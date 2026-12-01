@@ -14,14 +14,15 @@
  *
  *   - de prijzen komen uit BBQ Architect, nooit uit het verzoek (de route is
  *     openbaar); rekent de site iets anders, dan zegt de opmerking dat;
- *   - alleen actieve, publieke artikelen; de Kerst-Box en de
+ *   - de slug van de site wijst naar een artikel via website_slug (of de slug
+ *     zelf); alleen actieve artikelen die publiek of zo gekoppeld zijn; de Kerst-Box en de
  *     geschenkpakketten doen niet mee (die hebben hun eigen weg);
  *   - een regel zonder dag krijgt de eerste dag van de aanvraag;
  *   - wat er niet vrij is, wordt geweigerd met de naam en zonder aantal.
  */
 import { z } from 'zod';
 import { bouwHandmatig, type HandmatigeBronnen, type HandmatigeRegel } from './handmatig';
-import { dagInWoorden } from './rekenen';
+import { dagInWoorden, type Artikel } from './rekenen';
 import type { PakjesProduct, VrijProduct } from './vrij';
 
 /** De lead is een afhaaltas als het type zo begint ("Afhaaltas · betalen bij afhalen"). */
@@ -72,17 +73,29 @@ export type AfhaaltasUitkomst = { ok: true; plan: AfhaaltasPlan } | { ok: false;
  * Van de afhaaltas naar orderregels in centen, met de prijzen van BBQ
  * Architect. Een reden als het niet kan; dan blijft het bij de lead.
  */
+/**
+ * Het artikel achter een slug van de website: eerst website_slug (de kassa-
+ * import gaf slugs met een achtervoegsel), dan de slug zelf — behalve als een
+ * ander artikel die slug als website_slug heeft.
+ */
+export function artikelVoorSiteSlug<T extends Pick<Artikel, 'slug' | 'website_slug'>>(artikelen: readonly T[], siteSlug: string): T | undefined {
+    return artikelen.find((x) => x.website_slug === siteSlug)
+        ?? artikelen.find((x) => x.slug === siteSlug && !artikelen.some((y) => y !== x && y.website_slug === siteSlug));
+}
+
 export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasUitkomst {
-    const opSlug = new Map(bron.artikelen.map((x) => [x.slug, x]));
     const redenen: string[] = [];
+    const kassaSlug: string[] = [];
     for (const r of a.regels) {
-        const art = opSlug.get(r.slug);
+        const art = artikelVoorSiteSlug(bron.artikelen, r.slug);
+        kassaSlug.push(art?.slug ?? r.slug);
         if (!art) { redenen.push(`Het artikel "${r.slug}" bestaat niet in BBQ Architect.`); continue; }
         if (art.moment_groep && NIET_IN_AFHAALTAS.includes(art.moment_groep)) {
             redenen.push(`${art.naam} gaat niet via de afhaaltas, maar via zijn eigen bestelweg.`);
             continue;
         }
-        if (!art.publiek) redenen.push(`${art.naam} staat niet open voor de website (Webshop → Artikelen).`);
+        /* Publiek, of uitdrukkelijk gekoppeld aan een slug van de website. */
+        if (!art.publiek && !art.website_slug) redenen.push(`${art.naam} staat niet open voor de website (Webshop → Artikelen).`);
     }
     if (redenen.length) return { ok: false, reden: [...new Set(redenen)].join(' ') };
 
@@ -90,7 +103,7 @@ export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasU
     const eersteDag = dagen[0];
     if (!eersteDag) return { ok: false, reden: 'De aanvraag heeft geen afhaaldag.' };
 
-    const uit = bouwHandmatig({ regels: a.regels.map((r) => ({ soort: 'artikel' as const, slug: r.slug, aantal: r.aantal, stukCenten: null, toelichting: '' })) }, bron);
+    const uit = bouwHandmatig({ regels: a.regels.map((r, i) => ({ soort: 'artikel' as const, slug: kassaSlug[i]!, aantal: r.aantal, stukCenten: null, toelichting: '' })) }, bron);
     if (uit.ok === false) return { ok: false, reden: uit.fouten.join(' ') };
     const regels = uit.plan.regels.map((r, i) => ({ ...r, datum: a.regels[i]!.datum ?? eersteDag }));
     return { ok: true, plan: { regels, subtotaalCenten: uit.plan.subtotaalCenten, btwCenten: uit.plan.btwCenten, eersteDag } };

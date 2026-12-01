@@ -222,7 +222,9 @@ export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Prom
         const bron = await ctx.store.laadBeschikbaarheid(tenant.orgId);
         if (!bron) return onbekend;
         const artikelen = await ctx.store.laadArtikelen(tenant.orgId);
-        const tonen = new Set(artikelen.filter((a) => a.actief && a.publiek).map((a) => a.id));
+        /* Actief, en publiek of gekoppeld aan een slug van de website; die slug is wat de site terugkrijgt. */
+        const tonen = new Set(artikelen.filter((a) => a.actief && (a.publiek || a.website_slug)).map((a) => a.id));
+        const siteSlug = new Map(artikelen.filter((a) => a.website_slug).map((a) => [a.id, a.website_slug as string]));
         const actief = new Set(artikelen.filter((a) => a.actief).map((a) => a.id));
         const drempel = (id: string) => geldendeDrempel({ id, drempel: bron.drempels[id] ?? null }, bron.slots, actief).waarde;
         const body: Beschikbaarheid = {
@@ -231,7 +233,10 @@ export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Prom
             vrij_verloopt_at: bron.stand.vrij_verloopt_at,
             artikelen: bron.artikelen
                 .filter((v) => tonen.has(v.artikel_id))
-                .map((v) => ({ slug: v.slug, stand: standVoorSite(v, bron.slots, bron.producten, drempel, bron.pakjes) })),
+                /* Een slug die een ander artikel als website_slug heeft, is van dat artikel. */
+                .filter((v) => siteSlug.has(v.artikel_id) || ![...siteSlug.values()].includes(v.slug))
+                .map((v) => ({ slug: siteSlug.get(v.artikel_id) ?? v.slug, stand: standVoorSite(v, bron.slots, bron.producten, drempel, bron.pakjes) }))
+                .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)),
         };
         return { status: 200, body };
     } catch (e) {

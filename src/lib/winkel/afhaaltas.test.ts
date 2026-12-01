@@ -149,3 +149,23 @@ describe('afhaaltasOpmerking', () => {
         expect(afhaaltasOpmerking(a, u.plan)).not.toContain('Let op');
     });
 });
+
+describe('slug van de website (website_slug, §6.5)', () => {
+    const ROOM = artikel({ id: 'a-room', slug: 'roomschijf-7795', naam: 'Roomschijf', prijs_cents: 175, publiek: false, website_slug: 'roomschijf' });
+    const bron: HandmatigeBronnen = { ...BRON, artikelen: [...BRON.artikelen, ROOM] };
+
+    it('de site stuurt haar eigen slug; de order gaat op het gekoppelde kassa-artikel', () => {
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'roomschijf', aantal: 2, datum: '2026-12-09' }] }), bron);
+        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-room', slug: 'roomschijf-7795', stukCenten: 175 });
+    });
+
+    it('gekoppeld telt als open voor de website, ook zonder vinkje publiek', () => {
+        expect(planAfhaaltas(tas({ regels: [{ slug: 'roomschijf', aantal: 1, datum: '2026-12-09' }] }), bron).ok).toBe(true);
+    });
+
+    it('een slug die een ander artikel als website_slug heeft, wijst naar dat andere artikel', () => {
+        const OUD = artikel({ id: 'a-oud', slug: 'roomschijf', naam: 'Oude roomschijf', prijs_cents: 999 });
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'roomschijf', aantal: 1, datum: '2026-12-09' }] }), { ...bron, artikelen: [OUD, ...bron.artikelen] });
+        expect(uit.ok && uit.plan.regels[0]!.artikel_id).toBe('a-room');
+    });
+});

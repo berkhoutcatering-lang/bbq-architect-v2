@@ -332,3 +332,53 @@ Vragen 1 en 2 uit 6.3 zijn hiermee beantwoord: gewogen artikelen per gestickerd 
 per pakje, en het vlees van de slager wordt wél bijgehouden, via de scan bij de levering en de
 sticker. Nieuw open punt: **280 kassaregels met open prijs** kunnen niet afboeken. Moet de kassa
 daar het artikel laten scannen of kiezen?
+
+### 6.5 De slugs van de website (1 dec)
+
+De site verkoopt 183 artikelen onder haar eigen slugs. 100 daarvan vindt BBQ Architect op `slug`
+terug, en 80 daarvan zijn actief én publiek. Zonder koppeling wordt een afhaaltas met zo'n artikel
+geen order (alleen de lead), en krijgt de site er geen stand voor.
+
+**Gebouwd:** `winkel_artikelen.website_slug` (migratie `20261201140000`), uniek per organisatie. De
+afhaaltas en `GET …/beschikbaarheid` zoeken eerst op `website_slug` en daarna op `slug`, en geven de
+site haar eigen slug terug. Een artikel met een `website_slug` telt als open voor de website, ook
+zonder het vinkje *Publiek*. Invullen kan bij het artikel in *Webshop → Artikelen*, veld
+*Slug op de website*.
+
+**Gekoppeld (zeker hetzelfde: zelfde naam, per stuk, € 1,75 op site en kassa):** `roomschijf` →
+`roomschijf-7795`, `zigeunerschijf` → `zigeunerschijf-2b9c`.
+
+**Niet gekoppeld: aan de kassa per kilo, op de site per stuk of per 100 g (13).** De prijs en de
+voorraad tellen dan anders. Een kassa-artikel per kilo heeft als onderdeel 1 gram per "stuk", dus
+2 × zou 2 gram afboeken. Hiervoor is een artikel per stuk of per 100 g nodig, of een besluit van
+Mathijs:
+`baked-milk-caramel` (kassa € 16,98/kg), `boereneiersalade` (€ 17,54/kg), `bretonse-kipsalade`
+(€ 23,72/kg), `hollandse-vleessalade` (€ 12,67/kg), `hooibloemkaas` (€ 24,29/kg), `kip-kerriesalade`
+(€ 19,01/kg), `koningsolijven-knoflook-basilicum` (€ 19,45/kg), `tapenade-oude-kaas` (€ 19,19/kg),
+`tapenade-tomaat-basilicum` (€ 19,19/kg). En vier waar naast het kilo-artikel ook een
+**uitgeschakeld** artikel per stuk bestaat met de prijs per 100 g van de site. Dat is waarschijnlijk
+hetzelfde, maar het staat uit: `cowboyvlees` (`cowboyvlees-6eb4`, € 3,75), `javaanse-bites`
+(`javaanse-bites-294b`, € 3,75), `gebraden-rosbief` (`gebraden-rosbief-17e6`, € 3,95),
+`speenvarken` (`speenvarken-5247`, € 3,50).
+
+**Geen artikel in de kassa gevonden (68):** amandelfeest, barmix, beynat-abracadabra-bio, bierkaas,
+blokjes-scharrelkipfilet, boerenkaas-fenegriek, boerenkaas-jong, boerenkaas-jong-belegen,
+boerenkaas-oud, brie, cacaotruffels, cashewnoten-gezouten, chocoladereep-melk, chocoladereep-puur,
+chocoladereep-wit, cocktailnoten, drentsche-notenmix, droge-worst-eekhoorntjesbrood,
+droge-worst-hazelnoot, fudge-karamel-zeezout, fudge-vanille, geheime-dip, geitenkaas-naturel,
+grana-padano, grand-launay-lion-noir-bio, groene-olijven-italiaanse-mix, haknougat, huismix,
+jean-faux-sainte-radegonde-rouge-bio, kaasbollen, komijnekaas-jong, kruidenkaasdip, lenne-pinot-noir,
+loichet-bourgogne-aligote-bio, louis-de-grenelle-grande-cuvee-brut, macadamiamix-gezouten,
+marmelade-dadels, marmelade-granaatappel, marmelade-mango, marmelade-rode-peper, marmelade-ui,
+marmelade-vijgen, nagelhout, oranje-notenmix, oriol-rossell-cava-rosado-brut-bio, pesto-sticks,
+pindarotsen-melk, pindarotsen-puur, pindarotsen-wit, pretzelmix, ratjetoe, riceballs-choco,
+rioja-blanco-lar-de-sotomayor, rioja-gran-reserva-lar-de-sotomayor, sporthaver, stoere-vrouwenmix,
+stroopwafelreep, studentenhaver-naturel, suikerpindas, sushi-cheese,
+sylva-plana-les-novices-faugeres-bio, teanum-bombino-spumante-brut, tezza-ma-roat-ripasso-bio,
+tezza-ripasso-valpantena-superiore-bio, wilde-mannenmix, zeistermix, zoete-olijven-ui. Gezocht op
+dezelfde slug met een achtervoegsel en op een naam die dezelfde slug geeft. Misschien staan ze onder
+een andere naam in de kassa; anders ontbreken ze daar.
+
+**Ook open:** de 20 artikelen die BBQ Architect wel op `slug` vindt, maar die niet actief of niet
+publiek zijn (de lijst staat bij de websitesessie). Die worden geen order en krijgen geen stand,
+tot ze aan staan of een *Slug op de website* hebben.

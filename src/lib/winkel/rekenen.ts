@@ -39,6 +39,8 @@ export interface Artikel {
     voorraad_bezet?: number;
     actief: boolean;
     publiek: boolean;
+    /** De slug waaronder de website dit artikel verkoopt, als die anders is (kassa-import met achtervoegsel). Leeg = slug. */
+    website_slug?: string | null;
     /* Koppeling voor de vakjes (plan §2.1). De kassa rekent er niet mee; de
        plaatsing wel. Hooguit één van gerecht_id / inventory_id is gevuld. */
     gerecht_id?: string | null;

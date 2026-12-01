@@ -76,6 +76,9 @@ const ArtikelVelden = z.object({
     voorraad: z.number().int().min(0).nullable().default(null),
     actief: z.boolean().default(false),
     publiek: z.boolean().default(true),
+    /* Voorraad aan §6.5: de slug waaronder de website dit artikel verkoopt, als die anders is. Leeg = de slug zelf. */
+    website_slug: z.union([z.literal(''), z.string().trim().toLowerCase().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'De slug op de website bestaat uit kleine letters, cijfers en koppeltekens')]).nullable().default(null)
+        .transform((v) => (v ? v : null)),
     dieet: z.enum(['vegetarisch', 'veganistisch']).nullable().default(null),
     /* Sinterklaas (plan §1.3). */
     segment: z.enum(['bier', 'wijn', 'combi']).nullable().default(null),
@@ -116,7 +119,7 @@ function artikelRij(a: ArtikelVelden) {
         afhaalmoment_tekst: a.afhaalmoment_tekst || null, capaciteit_soort: a.capaciteit_soort,
         doos_klein_max: a.capaciteit_soort === 'dozen' ? a.doos_klein_max : null,
         doos_groot: a.capaciteit_soort === 'dozen' ? a.doos_groot : null,
-        voorraad: a.voorraad, actief: a.actief, publiek: a.publiek, dieet: a.dieet,
+        voorraad: a.voorraad, actief: a.actief, publiek: a.publiek, website_slug: a.website_slug, dieet: a.dieet,
         segment: a.segment, alcohol: a.alcohol, schaal_verdeling: a.schaal_verdeling,
         btw_verdeling: a.btw_verdeling && Object.keys(a.btw_verdeling).length ? a.btw_verdeling : null,
         verpakking_klein_cents: a.verpakking_klein_cents, verpakking_groot_cents: a.verpakking_groot_cents,
@@ -139,7 +142,7 @@ export async function maakArtikel(input: unknown): Promise<ActionResult<{ id: st
         .insert({ organization_id: s.orgId, slug: parsed.data.slug, ...artikelRij(parsed.data) })
         .select('id')
         .single();
-    if (error) return { error: error.code === '23505' ? 'Er is al een artikel met deze slug.' : error.message };
+    if (error) return { error: error.code === '23505' ? 'Er is al een artikel met deze slug (of slug op de website).' : error.message };
     revalidatePath(PAD);
     return { data: { id: data.id as string } };
 }
@@ -154,7 +157,7 @@ export async function werkArtikelBij(input: unknown): Promise<ActionResult<{ ok:
     if (!s) return { error: 'unauthorized' };
 
     const { error } = await s.supabase.from('winkel_artikelen').update(artikelRij(parsed.data)).eq('id', parsed.data.id).eq('organization_id', s.orgId);
-    if (error) return { error: error.message };
+    if (error) return { error: error.code === '23505' ? 'Een ander artikel heeft deze slug op de website al.' : error.message };
     /* Quotum (voorraad), actief of publiek kan de beschikbaarheid veranderen. */
     verversNaAfloop();
     revalidatePath(PAD);

@@ -122,6 +122,15 @@ describe('beschikbaarheid voor de website (Voorraad aan, V3)', () => {
         expect((await haal()).artikelen.find((a) => a.slug === 'roeg-naober')).toEqual({ slug: 'roeg-naober', stand: 'op_voorraad' });
     });
 
+    it('slug van de website: de site krijgt haar eigen slug terug, ook voor een artikel dat niet publiek is', async () => {
+        const kassa = { ...basis, id: 'a-kassa', slug: 'naober-7795', naam: 'Naober kassa', publiek: false, website_slug: 'naober-site' };
+        store = maakGeheugenStore({ tenant, artikelen: [...artikelen, kassa], momenten: [], instellingen, nu, producten: [product('p-naober', 'Naober', 6, 2)], slots: [...slots, slot('s9', 'a-kassa', 1, 'p-naober')] });
+        ctx = { ...ctx, store };
+        const b = await haal();
+        expect(b.artikelen.find((a) => a.slug === 'naober-site')).toEqual({ slug: 'naober-site', stand: 'op_voorraad' });
+        expect(b.artikelen.some((a) => a.slug === 'naober-7795')).toBe(false);
+    });
+
     it('onbekende winkel → 404; een storing → 503 (de website verkoopt dan gewoon)', async () => {
         expect((await haalBeschikbaarheid(ctx, 'bestaat-niet')).status).toBe(404);
         const kapot: KassaContext = { ...ctx, store: { ...store, laadBeschikbaarheid: async () => { throw new Error('db weg'); } } };
