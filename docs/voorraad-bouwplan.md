@@ -345,23 +345,38 @@ site haar eigen slug terug. Een artikel met een `website_slug` telt als open voo
 zonder het vinkje *Publiek*. Invullen kan bij het artikel in *Webshop → Artikelen*, veld
 *Slug op de website*.
 
-**Gekoppeld (zeker hetzelfde: zelfde naam, per stuk, € 1,75 op site en kassa):** `roomschijf` →
-`roomschijf-7795`, `zigeunerschijf` → `zigeunerschijf-2b9c`.
+**De eenheid: `website_factor`.** De site verkoopt per 4, per 2, een bakje van ± G gram of een zakje
+van 500 g; de kassa per stuk, per 100 gram of per verpakking. `website_factor` zegt hoeveel kassa-
+artikelen één site-eenheid is. De afhaaltas rekent er de prijs (kassaprijs × factor, op de cent
+afgerond) en de voorraad (onderdelen × factor) mee uit; de beschikbaarheid deelt het vrije aantal
+erdoor. Op de order staat de eenheid als *per 2,5 × 100 gram*. Het gewicht van een bakje is wat de
+site de klant belooft (± G gram, nog *[BEVESTIGEN]* aan de websitekant); bij het afhalen geldt het etiket.
 
-**Niet gekoppeld: aan de kassa per kilo, op de site per stuk of per 100 g (13).** De prijs en de
+**Gekoppeld en omgerekend (migratie, uit de verpakkingen van de site, alleen waar de eenheid past):**
+- per stuk ↔ per 4 of 2: slavink, katenvlinder, metschijf, varkenssaucijs (4), gehaktbal (2), en via
+  `website_slug` roomschijf → `roomschijf-7795` en zigeunerschijf → `zigeunerschijf-2b9c` (4);
+- per 100 gram ↔ bakje: entrecote, rib-eye, kogelbiefstuk (2,5), haasbiefstuk (1,7), sucadelap,
+  varkenshaas (3), rolladelapjes (7), schnitzel-gepaneerd (5,75), houthakkerssteak (4),
+  verse-worst-grof (2,8), scharrelkip-schnitzel (3,5), speklap-zonder-zwoerd, scharrelkipfilet,
+  half-om-half-gehakt, grillworst-ham-kaas, boerenachterham (5), en via `website_slug` cowboyvlees,
+  javaanse-bites, gebraden-rosbief, speenvarken (5) en kipfilet-indiana (3,2). **Die laatste vijf
+  staan aan de kassa uit**: zo worden ze geen order, tot Mathijs ze aanzet.
+- de zakjes (pulled-pork, buikspek, spareribs, rendang, pulled-chicken) zijn aan de kassa "per
+  verpakking van 500 gram" (factor 1), maar **staan uit**.
+
+**Niet gekoppeld, de eenheid past niet:** `speklap-gekruid` (site bakje ± 550 g, kassa per stuk: hoeveel
+speklappen is een bakje?). Let op: die vindt BBQ Architect wel op de slug, dus een afhaaltas rekent nu
+1 bakje = 1 speklap. Vul de factor in, of zet het artikel op de site niet in de afhaaltas.
+
+**Niet gekoppeld: aan de kassa alleen per kilo, op de site per stuk of per 100 g (9).** De prijs en de
 voorraad tellen dan anders. Een kassa-artikel per kilo heeft als onderdeel 1 gram per "stuk", dus
-2 × zou 2 gram afboeken. Hiervoor is een artikel per stuk of per 100 g nodig, of een besluit van
-Mathijs:
+2 × zou 2 gram afboeken. Hiervoor is een artikel per stuk of per 100 g nodig:
 `baked-milk-caramel` (kassa € 16,98/kg), `boereneiersalade` (€ 17,54/kg), `bretonse-kipsalade`
 (€ 23,72/kg), `hollandse-vleessalade` (€ 12,67/kg), `hooibloemkaas` (€ 24,29/kg), `kip-kerriesalade`
 (€ 19,01/kg), `koningsolijven-knoflook-basilicum` (€ 19,45/kg), `tapenade-oude-kaas` (€ 19,19/kg),
-`tapenade-tomaat-basilicum` (€ 19,19/kg). En vier waar naast het kilo-artikel ook een
-**uitgeschakeld** artikel per stuk bestaat met de prijs per 100 g van de site. Dat is waarschijnlijk
-hetzelfde, maar het staat uit: `cowboyvlees` (`cowboyvlees-6eb4`, € 3,75), `javaanse-bites`
-(`javaanse-bites-294b`, € 3,75), `gebraden-rosbief` (`gebraden-rosbief-17e6`, € 3,95),
-`speenvarken` (`speenvarken-5247`, € 3,50).
+`tapenade-tomaat-basilicum` (€ 19,19/kg).
 
-**Geen artikel in de kassa gevonden (68):** amandelfeest, barmix, beynat-abracadabra-bio, bierkaas,
+**Geen artikel in de kassa gevonden (68, waaronder ook nagelhout):** amandelfeest, barmix, beynat-abracadabra-bio, bierkaas,
 blokjes-scharrelkipfilet, boerenkaas-fenegriek, boerenkaas-jong, boerenkaas-jong-belegen,
 boerenkaas-oud, brie, cacaotruffels, cashewnoten-gezouten, chocoladereep-melk, chocoladereep-puur,
 chocoladereep-wit, cocktailnoten, drentsche-notenmix, droge-worst-eekhoorntjesbrood,

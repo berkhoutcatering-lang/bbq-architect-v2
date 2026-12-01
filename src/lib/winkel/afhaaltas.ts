@@ -83,12 +83,20 @@ export function artikelVoorSiteSlug<T extends Pick<Artikel, 'slug' | 'website_sl
         ?? artikelen.find((x) => x.slug === siteSlug && !artikelen.some((y) => y !== x && y.website_slug === siteSlug));
 }
 
+/** Hoeveel van het kassa-artikel één eenheid op de site is; 1 als er niets (geldigs) staat. */
+export function siteFactor(a: Pick<Artikel, 'website_factor'>): number {
+    const f = Number(a.website_factor ?? 1);
+    return Number.isFinite(f) && f > 0 ? f : 1;
+}
+
+const getal = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 3 });
+
 export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasUitkomst {
     const redenen: string[] = [];
-    const kassaSlug: string[] = [];
+    const kassa: (Artikel | undefined)[] = [];
     for (const r of a.regels) {
         const art = artikelVoorSiteSlug(bron.artikelen, r.slug);
-        kassaSlug.push(art?.slug ?? r.slug);
+        kassa.push(art);
         if (!art) { redenen.push(`Het artikel "${r.slug}" bestaat niet in BBQ Architect.`); continue; }
         if (art.moment_groep && NIET_IN_AFHAALTAS.includes(art.moment_groep)) {
             redenen.push(`${art.naam} gaat niet via de afhaaltas, maar via zijn eigen bestelweg.`);
@@ -103,9 +111,31 @@ export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasU
     const eersteDag = dagen[0];
     if (!eersteDag) return { ok: false, reden: 'De aanvraag heeft geen afhaaldag.' };
 
-    const uit = bouwHandmatig({ regels: a.regels.map((r, i) => ({ soort: 'artikel' as const, slug: kassaSlug[i]!, aantal: r.aantal, stukCenten: null, toelichting: '' })) }, bron);
+    /* Eén eenheid op de site is `factor` keer het kassa-artikel (per 4, een bakje
+       van ± 500 g = 5 × per 100 gram). De prijs per site-eenheid is de kassaprijs
+       maal de factor; de onderdelen gaan maal de factor mee. */
+    const fouten: string[] = [];
+    const invoer = a.regels.map((r, i) => {
+        const art = kassa[i]!;
+        const f = siteFactor(art);
+        if (f !== 1 && art.prijs_cents == null) fouten.push(`${art.naam} heeft nog geen prijs.`);
+        return { soort: 'artikel' as const, slug: art.slug, aantal: r.aantal, stukCenten: f === 1 || art.prijs_cents == null ? null : Math.round(art.prijs_cents * f), toelichting: '' };
+    });
+    if (fouten.length) return { ok: false, reden: [...new Set(fouten)].join(' ') };
+    const uit = bouwHandmatig({ regels: invoer }, bron);
     if (uit.ok === false) return { ok: false, reden: uit.fouten.join(' ') };
-    const regels = uit.plan.regels.map((r, i) => ({ ...r, datum: a.regels[i]!.datum ?? eersteDag }));
+    const regels = uit.plan.regels.map((r, i) => {
+        const art = kassa[i]!;
+        const f = siteFactor(art);
+        const datum = a.regels[i]!.datum ?? eersteDag;
+        if (f === 1) return { ...r, datum };
+        return {
+            ...r,
+            datum,
+            eenheid: `per ${getal(f)} × ${art.eenheid.replace(/^per\s+/i, '')}`,
+            componenten: r.componenten.map((c) => ({ ...c, hoeveelheid: Math.round(c.hoeveelheid * f * 1000) / 1000 })),
+        };
+    });
     return { ok: true, plan: { regels, subtotaalCenten: uit.plan.subtotaalCenten, btwCenten: uit.plan.btwCenten, eersteDag } };
 }
 

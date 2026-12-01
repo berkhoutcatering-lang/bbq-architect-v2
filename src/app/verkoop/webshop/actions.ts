@@ -79,6 +79,8 @@ const ArtikelVelden = z.object({
     /* Voorraad aan §6.5: de slug waaronder de website dit artikel verkoopt, als die anders is. Leeg = de slug zelf. */
     website_slug: z.union([z.literal(''), z.string().trim().toLowerCase().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'De slug op de website bestaat uit kleine letters, cijfers en koppeltekens')]).nullable().default(null)
         .transform((v) => (v ? v : null)),
+    /* Hoeveel van dit artikel één eenheid op de website is (per 4 = 4; een bakje van ± 250 g bij per 100 gram = 2,5). */
+    website_factor: z.number().positive('De omrekening naar de website is groter dan 0').max(1000).default(1),
     dieet: z.enum(['vegetarisch', 'veganistisch']).nullable().default(null),
     /* Sinterklaas (plan §1.3). */
     segment: z.enum(['bier', 'wijn', 'combi']).nullable().default(null),
@@ -119,7 +121,7 @@ function artikelRij(a: ArtikelVelden) {
         afhaalmoment_tekst: a.afhaalmoment_tekst || null, capaciteit_soort: a.capaciteit_soort,
         doos_klein_max: a.capaciteit_soort === 'dozen' ? a.doos_klein_max : null,
         doos_groot: a.capaciteit_soort === 'dozen' ? a.doos_groot : null,
-        voorraad: a.voorraad, actief: a.actief, publiek: a.publiek, website_slug: a.website_slug, dieet: a.dieet,
+        voorraad: a.voorraad, actief: a.actief, publiek: a.publiek, website_slug: a.website_slug, website_factor: a.website_factor, dieet: a.dieet,
         segment: a.segment, alcohol: a.alcohol, schaal_verdeling: a.schaal_verdeling,
         btw_verdeling: a.btw_verdeling && Object.keys(a.btw_verdeling).length ? a.btw_verdeling : null,
         verpakking_klein_cents: a.verpakking_klein_cents, verpakking_groot_cents: a.verpakking_groot_cents,

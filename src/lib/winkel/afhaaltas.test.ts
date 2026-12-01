@@ -151,12 +151,23 @@ describe('afhaaltasOpmerking', () => {
 });
 
 describe('slug van de website (website_slug, §6.5)', () => {
-    const ROOM = artikel({ id: 'a-room', slug: 'roomschijf-7795', naam: 'Roomschijf', prijs_cents: 175, publiek: false, website_slug: 'roomschijf' });
-    const bron: HandmatigeBronnen = { ...BRON, artikelen: [...BRON.artikelen, ROOM] };
+    const ROOM = artikel({ id: 'a-room', slug: 'roomschijf-7795', naam: 'Roomschijf', prijs_cents: 175, publiek: false, website_slug: 'roomschijf', website_factor: 4 });
+    const bron: HandmatigeBronnen = { ...BRON, artikelen: [...BRON.artikelen, ROOM], slots: [...BRON.slots, slot('s9', 'a-room', 'p-room', 1)] };
 
-    it('de site stuurt haar eigen slug; de order gaat op het gekoppelde kassa-artikel', () => {
+    it('de site stuurt haar eigen slug en eenheid: 2 × per 4 = 8 roomschijven aan de kassaprijs', () => {
         const uit = planAfhaaltas(tas({ regels: [{ slug: 'roomschijf', aantal: 2, datum: '2026-12-09' }] }), bron);
-        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-room', slug: 'roomschijf-7795', stukCenten: 175 });
+        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-room', slug: 'roomschijf-7795', aantal: 2, stukCenten: 700, bedragCenten: 1400, eenheid: 'per 4 × stuk' });
+        expect(uit.ok && uit.plan.regels[0]!.componenten).toEqual([expect.objectContaining({ product_id: 'p-room', hoeveelheid: 8 })]);
+    });
+
+    it('een bakje van ± 250 gram bij een kassa-artikel per 100 gram: factor 2,5, ook in de voorraad', () => {
+        const ENTRE = artikel({ id: 'a-entre', slug: 'entrecote', naam: 'Entrecote', eenheid: 'per 100 gram', prijs_cents: 575, website_factor: 2.5 });
+        const b2: HandmatigeBronnen = { ...BRON, artikelen: [...BRON.artikelen, ENTRE], slots: [...BRON.slots, slot('s10', 'a-entre', 'p-entre', 100, 'gram')] };
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'entrecote', aantal: 2, datum: '2026-12-09' }] }), b2);
+        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ stukCenten: 1438, bedragCenten: 2876, eenheid: 'per 2,5 × 100 gram' });
+        expect(uit.ok && uit.plan.regels[0]!.componenten[0]!.hoeveelheid).toBe(500);
+        expect(afhaaltasTekort(uit.ok ? uit.plan.regels : [], [{ product_id: 'p-entre', naam: 'Entrecote', eenheid: 'gram', ligt_er: 400, gereserveerd: 0, vrij: 400, bijgehouden: true }]))
+            .toEqual(['Zoveel Entrecote hebben we nu niet. Neem er minder, of bel ons.']);
     });
 
     it('gekoppeld telt als open voor de website, ook zonder vinkje publiek', () => {

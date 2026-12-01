@@ -20,6 +20,7 @@ import { plaatsBestelling } from './plaatsing';
 import type { OrderRegelRij, OrderRij, Tenant, WinkelStore } from './store';
 import type { Mand, Moment, Offerte, Offerteregel, OfferteUitkomst, OrderUitkomst, Orderstatus } from './types';
 import { standVoorSite, type SiteStand } from './vrij';
+import { siteFactor } from './afhaaltas';
 import { geldendeDrempel } from './voorraad';
 
 /* ── Context ───────────────────────────────────────────────────────────────── */
@@ -225,6 +226,8 @@ export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Prom
         /* Actief, en publiek of gekoppeld aan een slug van de website; die slug is wat de site terugkrijgt. */
         const tonen = new Set(artikelen.filter((a) => a.actief && (a.publiek || a.website_slug)).map((a) => a.id));
         const siteSlug = new Map(artikelen.filter((a) => a.website_slug).map((a) => [a.id, a.website_slug as string]));
+        /* Eén eenheid op de site is soms meer dan één aan de kassa (per 4, een bakje van ± 500 g). */
+        const factor = new Map(artikelen.map((a) => [a.id, siteFactor(a)]));
         const actief = new Set(artikelen.filter((a) => a.actief).map((a) => a.id));
         const drempel = (id: string) => geldendeDrempel({ id, drempel: bron.drempels[id] ?? null }, bron.slots, actief).waarde;
         const body: Beschikbaarheid = {
@@ -235,7 +238,10 @@ export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Prom
                 .filter((v) => tonen.has(v.artikel_id))
                 /* Een slug die een ander artikel als website_slug heeft, is van dat artikel. */
                 .filter((v) => siteSlug.has(v.artikel_id) || ![...siteSlug.values()].includes(v.slug))
-                .map((v) => ({ slug: siteSlug.get(v.artikel_id) ?? v.slug, stand: standVoorSite(v, bron.slots, bron.producten, drempel, bron.pakjes) }))
+                .map((v) => ({
+                    slug: siteSlug.get(v.artikel_id) ?? v.slug,
+                    stand: standVoorSite({ ...v, vrij: v.vrij == null ? null : v.vrij / (factor.get(v.artikel_id) ?? 1) }, bron.slots, bron.producten, drempel, bron.pakjes),
+                }))
                 .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)),
         };
         return { status: 200, body };
