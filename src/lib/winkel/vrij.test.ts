@@ -14,7 +14,7 @@ import { MYPOS_TEST } from '@/lib/mypos/ipc';
 import { maakGeheugenStore, type GeheugenStore } from './geheugenStore';
 import { _resetControleKlok, plaatsOrder, type KassaContext } from './kassa';
 import type { Artikel, Product, Slot } from './rekenen';
-import { kassaPil, standVoorWebsite, vrijArtikel, vrijProducten, type VrijProduct } from './vrij';
+import { kassaPil, standVoorSite, vrijArtikel, vrijProducten, type VrijProduct } from './vrij';
 
 const product = (id: string, naam: string, voorraad: number | null, eenheid: 'stuk' | 'gram' = 'stuk'): Omit<Product, 'voorraad_bezet'> =>
     ({ id, naam, type: 'overig', eenheid, prijs_per: eenheid === 'gram' ? 100 : 1, winkelprijs_incl_cents: null, inkoop_excl_cents: null, btw_pct: 21, alcohol: false, voorraad, actief: true });
@@ -135,19 +135,33 @@ describe('vrij per artikel — pakket = minimum', () => {
     });
 });
 
-describe('standVoorWebsite', () => {
-    it('onbeperkt, op, nog n en ruim', () => {
-        expect(standVoorWebsite(null, false)).toEqual({ stand: 'onbeperkt', nog: null });
-        expect(standVoorWebsite(0, true)).toEqual({ stand: 'op', nog: 0 });
-        expect(standVoorWebsite(-1, true)).toEqual({ stand: 'op', nog: 0 });
-        expect(standVoorWebsite(2, true)).toEqual({ stand: 'nog', nog: 2 });
-        expect(standVoorWebsite(5, true)).toEqual({ stand: 'nog', nog: 5 });
-        expect(standVoorWebsite(6, true)).toEqual({ stand: 'ruim', nog: null });
+describe('standVoorSite (Voorraad aan, V3): nooit een aantal', () => {
+    const vp = (product_id: string, vrij: number | null): VrijProduct => ({ product_id, naam: product_id, eenheid: 'stuk', ligt_er: vrij, gereserveerd: 0, vrij, bijgehouden: vrij != null });
+    const sl = [slot('s1', 'a-bier', 1, 5, 'p-bier'), slot('s2', 'a-bier', 2, 1, 'p-worst')];
+    const zonderMinimum = () => null;
+    const art = (vrij: number | null, bijgehouden = vrij != null) => ({ artikel_id: 'a-bier', vrij, bijgehouden });
+
+    it('niets bijgehouden: null (gewoon te koop)', () => {
+        expect(standVoorSite(art(null, false), sl, [], zonderMinimum)).toBeNull();
     });
-    it('de grens is in te stellen; 0 = nooit een getal', () => {
-        expect(standVoorWebsite(6, true, 10)).toEqual({ stand: 'nog', nog: 6 });
-        expect(standVoorWebsite(1, true, 0)).toEqual({ stand: 'ruim', nog: null });
-        expect(standVoorWebsite(0, true, 0)).toEqual({ stand: 'op', nog: 0 });
+    it('er is er geen één meer te maken: op (ook bij een tekort)', () => {
+        expect(standVoorSite(art(0), sl, [vp('p-bier', 4)], zonderMinimum)).toBe('op');
+        expect(standVoorSite(art(0.6), sl, [vp('p-bier', 4)], zonderMinimum)).toBe('op');
+    });
+    it('een onderdeel op of onder zijn minimum: bijna_op', () => {
+        const min = (id: string) => (id === 'p-worst' ? 3 : null);
+        expect(standVoorSite(art(3), sl, [vp('p-bier', 40), vp('p-worst', 3)], min)).toBe('bijna_op');
+        expect(standVoorSite(art(3), sl, [vp('p-bier', 40), vp('p-worst', 4)], min)).toBe('op_voorraad');
+    });
+    it('een onderdeel dat niet wordt bijgehouden telt niet mee voor bijna_op', () => {
+        expect(standVoorSite(art(8), sl, [vp('p-bier', 40), vp('p-worst', null)], () => 100)).toBe('bijna_op');
+        expect(standVoorSite(art(8), sl, [vp('p-worst', null)], () => 100)).toBe('op_voorraad');
+    });
+    it('het antwoord is altijd een woord, nooit een getal', () => {
+        for (const v of [null, 0, 1, 5, 500]) {
+            const st = standVoorSite(art(v), sl, [vp('p-bier', v)], () => 2);
+            expect(st === null || ['op_voorraad', 'bijna_op', 'op'].includes(st)).toBe(true);
+        }
     });
 });
 

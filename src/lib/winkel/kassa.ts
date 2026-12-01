@@ -19,7 +19,8 @@ import { berekenOfferte, maskeerEmail, momentOpen, naarMoment, vandaagISO, type 
 import { plaatsBestelling } from './plaatsing';
 import type { OrderRegelRij, OrderRij, Tenant, WinkelStore } from './store';
 import type { Mand, Moment, Offerte, Offerteregel, OfferteUitkomst, OrderUitkomst, Orderstatus } from './types';
-import { standVoorWebsite, type WebsiteStand } from './vrij';
+import { standVoorSite, type SiteStand } from './vrij';
+import { geldendeDrempel } from './voorraad';
 
 /* ── Context ───────────────────────────────────────────────────────────────── */
 
@@ -191,9 +192,8 @@ export async function haalMomenten(ctx: KassaContext, slug: string, groep = 'age
 
 export interface BeschikbaarheidArtikel {
     slug: string;
-    stand: WebsiteStand;
-    /** Alleen bij 'op' (0) en 'nog' (1..grens); anders null. */
-    nog: number | null;
+    /** null = niet bijgehouden: gewoon te koop. Nooit een aantal (Voorraad aan, V3). */
+    stand: SiteStand | null;
 }
 
 export interface Beschikbaarheid {
@@ -206,11 +206,11 @@ export interface Beschikbaarheid {
 }
 
 /**
- * Wat de website per artikel mag weten: op, nog n (tot en met de grens uit
- * winkel_instellingen.beschikbaar_grens), ruim of onbeperkt. Alleen artikelen
- * die actief én publiek zijn. Geen getallen boven de grens, geen producten,
- * geen orders. BBQ Architect blijft de poort bij de order (WK002/WK009); dit
- * is alleen de badge.
+ * Wat de website per artikel mag weten (Voorraad aan, V3): op_voorraad,
+ * bijna_op, op of null (niet bijgehouden). Alleen artikelen die actief én
+ * publiek zijn. Geen aantallen, geen producten, geen orders. BBQ Architect
+ * blijft de poort bij de order (WK002/WK009 en de afhaaltas-controle); dit is
+ * alleen wat de site toont.
  */
 export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Promise<Antwoord> {
     const onbekend: Antwoord = { status: 404, body: { ok: false, soort: 'niet-beschikbaar', melding: 'Onbekende winkel.' } };
@@ -223,13 +223,15 @@ export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Prom
         if (!bron) return onbekend;
         const artikelen = await ctx.store.laadArtikelen(tenant.orgId);
         const tonen = new Set(artikelen.filter((a) => a.actief && a.publiek).map((a) => a.id));
+        const actief = new Set(artikelen.filter((a) => a.actief).map((a) => a.id));
+        const drempel = (id: string) => geldendeDrempel({ id, drempel: bron.drempels[id] ?? null }, bron.slots, actief).waarde;
         const body: Beschikbaarheid = {
             ok: true,
             versie: bron.stand.versie,
             vrij_verloopt_at: bron.stand.vrij_verloopt_at,
             artikelen: bron.artikelen
                 .filter((v) => tonen.has(v.artikel_id))
-                .map((v) => ({ slug: v.slug, ...standVoorWebsite(v.vrij, v.bijgehouden, bron.grens) })),
+                .map((v) => ({ slug: v.slug, stand: standVoorSite(v, bron.slots, bron.producten, drempel) })),
         };
         return { status: 200, body };
     } catch (e) {

@@ -16,7 +16,7 @@
  * hetzelfde zeggen.
  *
  * En twee vertalingen naar woorden:
- *   standVoorWebsite  'onbeperkt' | 'ruim' | 'nog' | 'op' (+ het getal bij 'nog')
+ *   standVoorSite     'op_voorraad' | 'bijna_op' | 'op' | null — nooit een getal
  *   kassaPil          de voorraadpil van de Toonbank, met vaste woorden uit
  *                     prototype v4 (V4-Verkopen.dc.html, pillTxt)
  */
@@ -128,22 +128,36 @@ export function vrijArtikelen(
 
 /* ── Woorden ──────────────────────────────────────────────────────────────── */
 
-export type WebsiteStand = 'onbeperkt' | 'ruim' | 'nog' | 'op';
+/** Wat de site over één artikel te horen krijgt (Voorraad aan, V3). Nooit een aantal. */
+export type SiteStand = 'op_voorraad' | 'bijna_op' | 'op';
 
 /**
- * Wat de website over één artikel te horen krijgt (BA-5b). Alleen bij 'nog'
- * komt er een getal mee; boven de grens zegt BA niet hoeveel er ligt.
- *   niet bijgehouden → onbeperkt (de website toont niets en begrenst niets)
- *   vrij ≤ 0         → op
- *   vrij ≤ grens     → nog n
- *   anders           → ruim
+ * De stand van één artikel voor de website (V3):
+ *   niets bijgehouden                      → null (gewoon te koop, zoals nu)
+ *   er is er geen één meer te maken        → op
+ *   een onderdeel vrij ≤ zijn minimum      → bijna_op
+ *   anders                                 → op_voorraad
+ * Het minimum is dat van het product, of het voorstel (genoeg voor 5
+ * pakketten); `drempel` geeft het per product. Een aantal gaat nooit mee:
+ * dat is voor Mathijs, niet voor de klant.
  */
-export function standVoorWebsite(vrij: number | null, bijgehouden: boolean, grens: number = BESCHIKBAAR_GRENS): { stand: WebsiteStand; nog: number | null } {
-    if (!bijgehouden || vrij == null) return { stand: 'onbeperkt', nog: null };
-    const n = Math.max(0, Math.floor(vrij));
-    if (n <= 0) return { stand: 'op', nog: 0 };
-    if (n <= grens) return { stand: 'nog', nog: n };
-    return { stand: 'ruim', nog: null };
+export function standVoorSite(
+    a: Pick<VrijArtikel, 'artikel_id' | 'vrij' | 'bijgehouden'>,
+    slots: readonly Slot[],
+    producten: readonly VrijProduct[],
+    drempel: (productId: string) => number | null,
+): SiteStand | null {
+    if (!a.bijgehouden || a.vrij == null) return null;
+    if (Math.floor(a.vrij) <= 0) return 'op';
+    const perProduct = new Map(producten.map((p) => [p.product_id, p]));
+    for (const s of slots) {
+        if (s.artikel_id !== a.artikel_id || !s.standaard_product_id) continue;
+        const p = perProduct.get(s.standaard_product_id);
+        if (!p || !p.bijgehouden || p.vrij == null) continue;
+        const d = drempel(p.product_id);
+        if (d != null && p.vrij <= d) return 'bijna_op';
+    }
+    return 'op_voorraad';
 }
 
 export type PilSoort = 'op' | 'tekort' | 'webshop' | 'nog' | 'ruim';

@@ -194,6 +194,11 @@ export interface Beschikbaarheidsbron {
     /** winkel_instellingen.beschikbaar_grens (standaard 5). */
     grens: number;
     artikelen: VrijArtikel[];
+    /** Per product: vrij en of hij wordt bijgehouden (winkel_vrij_producten). Voor "bijna op" (V3). */
+    producten: VrijProduct[];
+    /** Het eigen minimum per product (winkel_producten.drempel); ontbreekt = geen eigen minimum. */
+    drempels: Record<string, number | null>;
+    slots: Slot[];
 }
 
 export interface WinkelStore {

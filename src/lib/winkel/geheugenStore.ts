@@ -635,6 +635,9 @@ export function maakGeheugenStore(g: Omit<Geheugen, 'nu'> & { nu?: Date }): Gehe
                 stand: { versie, gewijzigd_at: versieAt, vrij_verloopt_at: wachtTot[0] ?? null },
                 grens: g.instellingen.beschikbaar_grens ?? BESCHIKBAAR_GRENS,
                 artikelen: vrijArtikelen(artikelen, g.slots ?? [], vrij),
+                producten: vrij,
+                drempels: Object.fromEntries(producten.map((p) => [p.id, (p as { drempel?: number | null }).drempel ?? null])),
+                slots: g.slots ?? [],
             };
         },
     };

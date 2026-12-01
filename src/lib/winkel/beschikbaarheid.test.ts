@@ -1,9 +1,9 @@
 /**
- * BA-5b — GET /api/public-winkel/{slug}/beschikbaarheid (haalBeschikbaarheid),
- * tegen de geheugen-opslag. De website krijgt per artikel dat actief én
- * publiek is alleen een stand ('op' | 'nog' | 'ruim' | 'onbeperkt') en bij
- * 'nog' het getal tot en met de grens. De Vier Naober: 6 geteld → ruim;
- * order van 4 → nog 2; nog 2 verkocht → op.
+ * GET /api/public-winkel/{slug}/beschikbaarheid (haalBeschikbaarheid), tegen
+ * de geheugen-opslag. Voorraad aan, V3: de website krijgt per artikel dat
+ * actief én publiek is alleen een stand — 'op_voorraad' | 'bijna_op' | 'op' |
+ * null — en nooit een aantal. De Vier Naober met een minimum van 2: 6 geteld →
+ * op voorraad; order van 4 → bijna op; nog 2 verkocht → op.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MYPOS_TEST } from '@/lib/mypos/ipc';
@@ -11,8 +11,8 @@ import { maakGeheugenStore, type GeheugenStore } from './geheugenStore';
 import { _resetControleKlok, haalBeschikbaarheid, plaatsOrder, type Beschikbaarheid, type KassaContext } from './kassa';
 import type { Artikel, Product, Slot } from './rekenen';
 
-const product = (id: string, naam: string, voorraad: number | null): Omit<Product, 'voorraad_bezet'> =>
-    ({ id, naam, type: 'bier', eenheid: 'stuk', prijs_per: 1, winkelprijs_incl_cents: 345, inkoop_excl_cents: null, btw_pct: 21, alcohol: true, voorraad, actief: true });
+const product = (id: string, naam: string, voorraad: number | null, drempel: number | null = null): Omit<Product, 'voorraad_bezet'> =>
+    ({ id, naam, type: 'bier', eenheid: 'stuk', prijs_per: 1, winkelprijs_incl_cents: 345, inkoop_excl_cents: null, btw_pct: 21, alcohol: true, voorraad, actief: true, ...(drempel == null ? {} : { drempel }) });
 const slot = (id: string, artikelId: string, hoeveelheid: number, p: string): Slot =>
     ({ id, artikel_id: artikelId, volgorde: 1, slot_type: 'bier', naam: id, hoeveelheid, eenheid: 'stuk', per: 'stuk', standaard_product_id: p, wisselbaar: false, alternatieven: [] });
 const basis: Omit<Artikel, 'id' | 'slug' | 'naam'> = {
@@ -37,9 +37,10 @@ const instellingen = { verzendkosten_cents: null, gratis_verzenden_vanaf_cents: 
 let nu: Date;
 let store: GeheugenStore;
 let ctx: KassaContext;
-function maak(extra: { beschikbaar_grens?: number } = {}) {
+/** Standaard een eigen minimum van 2 Naober; null = het voorstel (genoeg voor 5 pakketten). */
+function maak(drempel: number | null = 2) {
     nu = new Date('2027-03-04T12:00:00Z');
-    store = maakGeheugenStore({ tenant, artikelen, momenten: [], instellingen: { ...instellingen, ...extra }, nu, producten: [product('p-naober', 'Naober', 6)], slots });
+    store = maakGeheugenStore({ tenant, artikelen, momenten: [], instellingen, nu, producten: [product('p-naober', 'Naober', 6, drempel)], slots });
     ctx = { store, mypos: MYPOS_TEST, appUrl: 'http://localhost:3000', mail: async () => ({ success: true }), nu: () => nu };
 }
 beforeEach(() => {
@@ -64,30 +65,36 @@ async function haal(): Promise<Beschikbaarheid> {
     return uit.body as Beschikbaarheid;
 }
 
-describe('beschikbaarheid voor de website (BA-5b)', () => {
-    it('alleen actief én publiek; zonder grens onbeperkt; 6 vrij boven de grens = ruim zonder getal', async () => {
+describe('beschikbaarheid voor de website (Voorraad aan, V3)', () => {
+    it('alleen actief én publiek; niet bijgehouden = null; nooit een aantal', async () => {
         const b = await haal();
         expect(b.ok).toBe(true);
         expect(b.artikelen).toEqual([
-            { slug: 'borrelplank', stand: 'onbeperkt', nog: null },
-            { slug: 'naober-duo', stand: 'nog', nog: 3 },
-            { slug: 'roeg-naober', stand: 'ruim', nog: null },
+            { slug: 'borrelplank', stand: null },
+            { slug: 'naober-duo', stand: 'op_voorraad' },
+            { slug: 'roeg-naober', stand: 'op_voorraad' },
         ]);
-        expect(JSON.stringify(b)).not.toMatch(/geheim|"uit"|p-naober|Jansen/);
+        expect(JSON.stringify(b)).not.toMatch(/geheim|"uit"|p-naober|Jansen|"nog"|"vrij"\s*:/);
+        expect(JSON.stringify(b.artikelen)).not.toMatch(/\d/);
     });
 
-    it('de Vier Naober: een betaalde order van 4 → nog 2; nog 2 erbij → op', async () => {
+    it('de Vier Naober: een betaalde order van 4 → bijna op; nog 2 erbij → op', async () => {
         await betaal('vier-naober', 4);
         let b = await haal();
-        expect(b.artikelen.find((a) => a.slug === 'roeg-naober')).toEqual({ slug: 'roeg-naober', stand: 'nog', nog: 2 });
-        expect(b.artikelen.find((a) => a.slug === 'naober-duo')).toEqual({ slug: 'naober-duo', stand: 'nog', nog: 1 });
+        expect(b.artikelen.find((a) => a.slug === 'roeg-naober')).toEqual({ slug: 'roeg-naober', stand: 'bijna_op' });
+        expect(b.artikelen.find((a) => a.slug === 'naober-duo')).toEqual({ slug: 'naober-duo', stand: 'bijna_op' });
         await betaal('laatste-twee', 2);
         b = await haal();
-        expect(b.artikelen.find((a) => a.slug === 'roeg-naober')).toEqual({ slug: 'roeg-naober', stand: 'op', nog: 0 });
-        expect(b.artikelen.find((a) => a.slug === 'naober-duo')).toEqual({ slug: 'naober-duo', stand: 'op', nog: 0 });
+        expect(b.artikelen.find((a) => a.slug === 'roeg-naober')).toEqual({ slug: 'roeg-naober', stand: 'op' });
+        expect(b.artikelen.find((a) => a.slug === 'naober-duo')).toEqual({ slug: 'naober-duo', stand: 'op' });
     });
 
-    it('versie en vrij_verloopt_at: een lopende reservering zegt wanneer opnieuw vragen; verlopen = weer ruim', async () => {
+    it('zonder eigen minimum geldt het voorstel (genoeg voor 5 pakketten): 6 Naober is dan bijna op', async () => {
+        maak(null);
+        expect((await haal()).artikelen.find((a) => a.slug === 'roeg-naober')?.stand).toBe('bijna_op');
+    });
+
+    it('versie en vrij_verloopt_at: een lopende reservering zegt wanneer opnieuw vragen; verlopen = weer op voorraad', async () => {
         const voor = await haal();
         expect(voor.versie).toBe(0);
         expect(voor.vrij_verloopt_at).toBeNull();
@@ -95,24 +102,17 @@ describe('beschikbaarheid voor de website (BA-5b)', () => {
         const tijdens = await haal();
         expect(tijdens.versie).toBe(1);
         expect(tijdens.vrij_verloopt_at).toBe(store.orders[0]!.reservering_tot);
-        expect(tijdens.artikelen.find((a) => a.slug === 'roeg-naober')?.stand).toBe('nog');
-        /* Niemand schrijft iets, de versie blijft gelijk — maar na vrij_verloopt_at is het weer ruim. */
+        expect(tijdens.artikelen.find((a) => a.slug === 'roeg-naober')?.stand).toBe('bijna_op');
+        /* Niemand schrijft iets, de versie blijft gelijk — maar na vrij_verloopt_at is het weer op voorraad. */
         nu = new Date(new Date(tijdens.vrij_verloopt_at!).getTime() + 1000);
         store.zetNu(nu);
         const na = await haal();
         expect(na.versie).toBe(1);
         expect(na.vrij_verloopt_at).toBeNull();
-        expect(na.artikelen.find((a) => a.slug === 'roeg-naober')).toEqual({ slug: 'roeg-naober', stand: 'ruim', nog: null });
+        expect(na.artikelen.find((a) => a.slug === 'roeg-naober')).toEqual({ slug: 'roeg-naober', stand: 'op_voorraad' });
     });
 
-    it('de grens komt uit winkel_instellingen.beschikbaar_grens', async () => {
-        maak({ beschikbaar_grens: 10 });
-        expect((await haal()).artikelen.find((a) => a.slug === 'roeg-naober')).toEqual({ slug: 'roeg-naober', stand: 'nog', nog: 6 });
-        maak({ beschikbaar_grens: 0 });
-        expect((await haal()).artikelen.find((a) => a.slug === 'naober-duo')).toEqual({ slug: 'naober-duo', stand: 'ruim', nog: null });
-    });
-
-    it('onbekende winkel → 404; een storing → 503 (de website toont dan geen badge)', async () => {
+    it('onbekende winkel → 404; een storing → 503 (de website verkoopt dan gewoon)', async () => {
         expect((await haalBeschikbaarheid(ctx, 'bestaat-niet')).status).toBe(404);
         const kapot: KassaContext = { ...ctx, store: { ...store, laadBeschikbaarheid: async () => { throw new Error('db weg'); } } };
         const uit = await haalBeschikbaarheid(kapot, 'e2e-hop-en-bites');
@@ -120,11 +120,12 @@ describe('beschikbaarheid voor de website (BA-5b)', () => {
         expect(uit.body).toMatchObject({ ok: false, soort: 'niet-beschikbaar' });
     });
 
-    it('de opslag rekent per artikel hetzelfde als winkel_vrij_artikelen', async () => {
+    it('de opslag rekent per artikel hetzelfde als winkel_vrij_artikelen, en geeft de producten en minima mee', async () => {
         expect((await bestel('sleutel-artikel', 4)).status).toBe(200);
         const b = await store.laadBeschikbaarheid('org-e2e');
-        expect(b?.grens).toBe(5);
         expect(b?.artikelen.find((a) => a.artikel_id === 'a-naober')).toEqual({ artikel_id: 'a-naober', slug: 'roeg-naober', vrij: 2, beperkend_product_id: 'p-naober', bijgehouden: true });
+        expect(b?.producten.find((p) => p.product_id === 'p-naober')).toMatchObject({ vrij: 2, bijgehouden: true });
+        expect(b?.drempels).toEqual({ 'p-naober': 2 });
         expect(await store.laadBeschikbaarheid('andere-org')).toBeNull();
     });
 });
