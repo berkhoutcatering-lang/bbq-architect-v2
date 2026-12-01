@@ -9,10 +9,10 @@ import type { Product, Slot } from '@/lib/winkel/rekenen';
 import { beperkendProduct, beschikbaar, geldendeDrempel, hoeveelheidKort, pakkettenTeMaken } from '@/lib/winkel/voorraad';
 import { bestelVoorstel } from '@/lib/winkel/bestellen';
 
-export type Meldingsoort = 'voorraad_laag' | 'voorraad_op' | 'artikel_dicht' | 'voorraad_tekort_vooruit' | 'voorraad_tellen' | 'tht_bijna' | 'tht_verlopen';
+export type Meldingsoort = 'voorraad_laag' | 'voorraad_op' | 'artikel_dicht' | 'voorraad_tekort_vooruit' | 'voorraad_tellen' | 'tht_bijna' | 'tht_verlopen' | 'verkocht_zonder_voorraad';
 export type Meldingbron = 'winkel' | 'keuken' | 'artikel';
 
-export const MELDINGSOORTEN: Meldingsoort[] = ['voorraad_laag', 'voorraad_op', 'artikel_dicht', 'voorraad_tekort_vooruit', 'voorraad_tellen', 'tht_bijna', 'tht_verlopen'];
+export const MELDINGSOORTEN: Meldingsoort[] = ['voorraad_laag', 'voorraad_op', 'artikel_dicht', 'voorraad_tekort_vooruit', 'voorraad_tellen', 'tht_bijna', 'tht_verlopen', 'verkocht_zonder_voorraad'];
 
 /** Direct mailen; de rest gaat mee in het overzicht van 8:00 (besluit Mathijs, 26 sep). */
 export const DIRECT_MAILEN: Meldingsoort[] = ['voorraad_op', 'artikel_dicht'];
@@ -234,6 +234,114 @@ export function thtMeldingen(producten: Pick<WinkelProduct, 'id' | 'naam'>[], st
                 link: '/winkel/leveringen', metadata: { stuks: r.bijna.length, tht: eerste },
             });
         }
+    }
+    return uit;
+}
+
+/**
+ * Eén verkoopregel van een Toonbank-bon, zoals verkochtZonderVoorraadMeldingen
+ * hem nodig heeft (toonbank_bon_regels + de tijd van de bon).
+ */
+export interface VerkoopRegel {
+    gebeurd_at: string;
+    naam: string;
+    aantal: number;
+    bedrag_cents: number;
+    artikel_id: string | null;
+    open_prijs_groep: string | null;
+    prijs_bron: string | null;
+    voorraad_status: string | null;
+    /** De producten uit de onderdelen; leeg = niets om af te boeken. */
+    product_ids: string[];
+}
+
+/** Hoe ver "Verkocht zonder voorraad" terugkijkt. Wat langer stil is, valt weg; komt het terug, dan meldt hij opnieuw. */
+export const ZONDER_VOORRAAD_DAGEN = 14;
+
+/**
+ * "Verkocht zonder voorraad" (opdracht Voorraad aan, V1): aan de Toonbank
+ * verkocht, maar er ging niets van de voorraad af. Nooit stil, maar ook geen
+ * melding per bon: één per product, per artikel of per groep met open prijs.
+ *
+ *   - Alleen bonnen vanaf `aanSinds` (de eerste telling: dan staat de voorraad
+ *     aan). Daarvoor is alles "niet bijgehouden" en zegt dat niets.
+ *   - Product nog niet geteld (`niet_bijgehouden`): per product, weg zodra het
+ *     geteld is.
+ *   - Geen onderdelen: per artikel (hangt aan geen voorraadproduct) of per
+ *     groep met open prijs (welk product het was, weet niemand).
+ *   - Een Veerbeek-pakje (prijscode) niet: dat telt per pakje in winkel_stuks.
+ *   - Een tegenbon (aantal < 0) niet: die verkoopt niets.
+ */
+export function verkochtZonderVoorraadMeldingen(
+    producten: Pick<WinkelProduct, 'id' | 'naam' | 'voorraad' | 'actief'>[],
+    regels: readonly VerkoopRegel[],
+    aanSinds: string | null,
+): Melding[] {
+    if (!aanSinds) return [];
+    const product = new Map(producten.map((p) => [p.id, p]));
+    type Groep = { naam: string; regels: number; aantal: number; centen: number; eerste: string };
+    const perProduct = new Map<string, Groep>();
+    const perArtikel = new Map<string, Groep>();
+    const perOpen = new Map<string, Groep>();
+    const tel = (m: Map<string, Groep>, sleutel: string, naam: string, r: VerkoopRegel) => {
+        const g = m.get(sleutel) ?? { naam, regels: 0, aantal: 0, centen: 0, eerste: r.gebeurd_at };
+        g.regels += 1;
+        g.aantal += r.aantal;
+        g.centen += r.bedrag_cents;
+        if (r.gebeurd_at < g.eerste) g.eerste = r.gebeurd_at;
+        m.set(sleutel, g);
+    };
+
+    for (const r of regels) {
+        if (r.gebeurd_at < aanSinds || !(r.aantal > 0)) continue;
+        if (r.product_ids.length) {
+            if (r.voorraad_status !== 'niet_bijgehouden') continue;
+            for (const id of new Set(r.product_ids)) {
+                const p = product.get(id);
+                /* Inmiddels geteld: dan gaat het er voortaan af, de melding mag weg. */
+                if (!p || p.voorraad != null) continue;
+                tel(perProduct, id, p.naam, r);
+            }
+        } else if (r.prijs_bron === 'prijscode') {
+            continue;
+        } else if (r.artikel_id) {
+            tel(perArtikel, r.artikel_id, r.naam, r);
+        } else {
+            const groep = (r.open_prijs_groep ?? '').trim() || 'zonder groep';
+            tel(perOpen, groep.toLowerCase(), groep, r);
+        }
+    }
+
+    const dag = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
+    const euro = (c: number) => (c / 100).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
+    const keer = (g: Groep) => `${g.aantal.toLocaleString('nl-NL', { maximumFractionDigits: 2 })}× verkocht aan de Toonbank sinds ${dag(g.eerste)}`;
+    const uit: Melding[] = [];
+    for (const [id, g] of perProduct) {
+        uit.push({
+            bron: 'winkel', item_id: id, soort: 'verkocht_zonder_voorraad',
+            titel: `Verkocht zonder voorraad: ${g.naam}`,
+            tekst: `${keer(g)}, maar ${g.naam} is nog niet geteld. Tel het, dan gaat het er voortaan vanaf.`,
+            link: WINKEL_LINK(id),
+            metadata: { reden: 'niet_geteld', regels: g.regels, aantal: g.aantal, sinds: g.eerste },
+        });
+    }
+    for (const [id, g] of perArtikel) {
+        uit.push({
+            bron: 'artikel', item_id: id, soort: 'verkocht_zonder_voorraad',
+            titel: `Verkocht zonder voorraad: ${g.naam}`,
+            tekst: `${keer(g)}, maar dit artikel hangt aan geen voorraadproduct. Kies het product in zijn vak, dan gaat het er voortaan vanaf.`,
+            link: '/verkoop/webshop#artikelen',
+            metadata: { reden: 'geen_product', regels: g.regels, aantal: g.aantal, sinds: g.eerste },
+        });
+    }
+    for (const [sleutel, g] of perOpen) {
+        uit.push({
+            bron: 'artikel', item_id: `open:${sleutel}`, soort: 'verkocht_zonder_voorraad',
+            titel: `Verkocht zonder voorraad: open prijs ${g.naam}`,
+            tekst: `${g.regels} ${g.regels === 1 ? 'regel' : 'regels'} met open prijs (${euro(g.centen)}) sinds ${dag(g.eerste)}. Daar is niet te zien welk product het was, dus er gaat niets van de voorraad af. Scan of kies het artikel, dan klopt de voorraad.`,
+            link: '/verkoop/toonbank',
+            metadata: { reden: 'open_prijs', regels: g.regels, centen: g.centen, sinds: g.eerste },
+        });
     }
     return uit;
 }

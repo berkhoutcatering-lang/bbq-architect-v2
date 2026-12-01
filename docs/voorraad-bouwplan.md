@@ -187,3 +187,102 @@ Wens van Mathijs: net als de keuken (par level). Een minimum per product: eronde
 - Per blok: migratie, dan de SQL-test in `supabase/tests/` (draait op live en draait zichzelf terug), dan pure TypeScript met vitest, dan het scherm.
 - `npx tsc --noEmit`, `npm test` en `npm run build` moeten groen zijn vóór elke commit.
 - Migraties draaien één voor één via `npx supabase db query --linked -f`, nooit via `db push`.
+
+## 6. Voorraad aan: kassa, site en bestellijst (1 dec 2026)
+
+Opdracht: `docs/OPDRACHT-BBQ-ARCHITECT-VOORRAAD-AAN.md`. Tak `claude/voorraad-aan-faf2d9`.
+**Niets op live aangezet of afgeboekt**: dat gebeurt pas als Mathijs zegt dat de beginvoorraad geteld is.
+
+### 6.1 Controle van §2 van de opdracht (live, 1 dec)
+
+Wat klopt: 312 winkelproducten, geen enkele met voorraad, minimum, aanvullen-tot of besteleenheid;
+267 actieve artikelen; 0 voorraadmutaties; 235 Toonbank-bonnen met 848 regels; de site maakt een
+lead, geen order (er staan nog 0 afhaaltas-leads op live).
+
+Wat anders is:
+
+1. **De Toonbank boekt al af (BA-9, `20261028160000_toonbank_bonnen.sql`).** `toonbank_boek_bon`
+   boekt per regel en per product `verkoop_kassa` met sleutel `tb:{bon}:{regelnr}:{product}:verkoop`
+   (dubbel verwerken boekt niets dubbel), een tegenbon met goederen terug boekt `retour`. Er ging
+   niets af omdat geen enkel product geteld is: 166 regels staan op `niet_bijgehouden`, 682 op `nvt`.
+   V1 is dus geen nieuwe boeking, maar het gat eromheen (zie 6.2).
+2. **Hoe een artikel aan een product hangt:** via `winkel_artikel_slots.standaard_product_id` ×
+   `hoeveelheid` (260 van de 267 actieve artikelen hebben er een). `winkel_plaatsingen` is waar een
+   product in de winkel staat (schap), geen koppeling met artikelen. De Toonbank krijgt de slots als
+   `onderdelen` in zijn catalogus en stuurt ze per bonregel terug als momentopname.
+3. **439 van de 605 verkoopregels hebben geen onderdelen**, en boeken dus nooit iets af:
+   - **280 × open prijs** (een bedrag op een groep, geen artikel). Daar is niet te zien welk product
+     het was. Dit is de grootste lek in de voorraad: bijna de helft van wat aan de toonbank gaat.
+   - **159 × prijscode** (Veerbeek-pakjes, `21…`). Bewust: zo'n pakje telt als stuk in `winkel_stuks`
+     (op verkocht bij de bon), niet in gram op het product (`20261118130000`, punt 7).
+4. **Meer verkocht dan er ligt wordt geen negatieve voorraad.** De Toonbank-afspraak (contract
+   §4.2) boekt eerst een `tekort_correctie` (+ wat er ontbrak, met de bon in de notitie) en dan de
+   hele verkoop, zodat de voorraad op 0 uitkomt, en zet de melding **"Tel {product}"** aan tot er
+   weer geteld is. Niet stil (het staat in het logboek en in de bel), wel anders dan "wordt negatief"
+   in de opdracht. Zo gelaten: het is afgesproken met de Toonbank-app en getest.
+5. **Niet met terugwerkende kracht: zit er al in.** De 235 bonnen zijn al verwerkt (status gezet) en
+   worden niet opnieuw geboekt. Een bon die pas binnenkomt na de telling van een product, maar
+   ervóór gebeurde, wordt `voor_telling` (niet geboekt, wel "Te controleren").
+6. **Gewogen artikelen hebben al een eenheid**, en die verschilt per soort:
+   - kaas en eigen gewogen vlees met een Hop & Bites-sticker: **gram** (de sticker geeft het
+     gewicht, het onderdeel is `{gewicht_g, gram}`; PR #272);
+   - Veerbeek-pakjes met een prijscode: **per pakje** in `winkel_stuks`;
+   - op de site: vlees per 100 g, het product in gram.
+   Het voorstel "stuks/bakjes" uit §6 van de opdracht zou dat omgooien. Niet gedaan; zie vraag 1.
+7. **`winkel_orders` kent "betalen bij afhalen" al**: status `betaald` met `betaalwijze
+   'bij_afhalen'` en € 0 online (Kerst-Box, Bestelling invoeren). Zo'n order reserveert
+   (`winkel_vrij_producten`: betaald en niet klaargezet) en gaat eraf bij het klaarzetten (W3).
+   Een aparte status "aangevraagd" is niet nodig. Annuleren bestaat inmiddels (2 orders).
+8. **Een order die niet wordt opgehaald blijft reserveren** tot hij geannuleerd wordt; er is geen
+   automatisch vervallen. Zo gelaten (een vergeten vinkje mag geen dubbele verkoop geven).
+9. **`GET …/beschikbaarheid` bestaat, maar zegt het anders**: `onbeperkt | ruim | nog | op` mét
+   een getal bij "nog". De site gebruikt hem nog nergens, dus V3 kan de vorm veranderen. Het
+   ververs-signaal naar de site (`verversNaAfloop`) zit al achter elke voorraadmutatie.
+10. **Het minimum heeft een standaard.** Zonder eigen minimum rekent BBQ Architect met "genoeg voor 5
+    pakketten" (besluit Mathijs, 26 sep; `geldendeDrempel`). De opdracht zegt "zonder minimum nooit
+    op de bestellijst". Zo gelaten; zie vraag 4. Vandaag heeft het geen gevolg: niets is geteld.
+11. **Vlees van de slager wordt niet bijgehouden** (product in gram, voorraad leeg) en blijft dus
+    "gewoon te koop" op de site (`null`), tot vraag 1 beantwoord is.
+
+### 6.2 Keuzes per blok
+
+**Wanneer staat de voorraad "aan"?** Vanaf de eerste telling in de winkel (`winkel_voorraad_mutaties`
+type `telling`). Geen schakelaar en geen migratie nodig: wie de beginvoorraad telt, zet hem aan. Alles
+hieronder doet daarvoor niets.
+
+- **V1 — verkocht zonder voorraad.** Nieuwe melding `verkocht_zonder_voorraad` in de bel en in het
+  overzicht van 8:00, alleen voor bonnen ná de eerste telling, over de laatste 14 dagen:
+  - per product dat verkocht is maar nog niet geteld (*"Verkocht zonder voorraad: Mr. Hop — 3× sinds
+    di 8 dec, nog niet geteld"*); weg zodra het product geteld is;
+  - per artikel zonder product (*"… hangt aan geen voorraadproduct"*);
+  - per groep met open prijs (*"Verkocht zonder voorraad: open prijs Vlees — 12 regels, € 84,10"*).
+  Prijscode-pakjes niet: die tellen per pakje. De bonnenroute laat de meldingen ook bijwerken als
+  er niets geboekt werd. Migratie: alleen de soort erbij in de check van `voorraad_melding_staat`.
+- **V2 — afhaaltas wordt een order.** De site stuurt naast de lead een veld `afhaaltas`
+  (`{ regels: [{ slug, aantal, datum }], ophaler, opmerking, totaalCenten }`). Is de voorraad aan,
+  dan maakt `public-lead-form` er een winkelorder van zoals bij Bestelling invoeren: bron `website`,
+  `lead_id`, betalen bij afhalen (de kassa vraagt het hele bedrag), per afhaaldag een moment in de
+  groep `op-maat`, en in de agenda. **Prijzen uit BBQ Architect**, nooit uit het verzoek (de route is
+  openbaar); rekent de site iets anders, dan staat dat in de opmerking. Kerst-Box en
+  geschenkpakketten doen niet mee: dan geen order. Mislukt het, dan blijft de lead, staat de reden
+  in `omzet_fout` en komt er een melding in de bel. De lead en de mails blijven zoals ze zijn.
+- **V3 — wat de site mag weten.** `GET …/beschikbaarheid` geeft per publiek artikel `op_voorraad`,
+  `bijna_op` (een onderdeel vrij ≤ zijn minimum), `op` (er is er geen één meer te maken) of `null`
+  (niets bijgehouden). Geen getal. 60 seconden gecachet. De lead-route weigert een afhaaltas met een
+  artikel dat `op` is of waarvan er minder vrij is dan gevraagd (400, met de naam, zonder aantal);
+  de betaalde orderroute weigerde al (WK002/WK009).
+- **V4 — bestellijst.** De rekenregel bestond; V1 verlaagt de voorraad, V2 verhoogt het
+  gereserveerde, en beide tellen mee via `beschikbaar = voorraad − gereserveerd`. Het gereserveerde
+  komt nu in één aanroep (`winkel_vrij_producten`) in plaats van één per product.
+
+### 6.3 Vragen aan Mathijs (gebouwd op het voorstel)
+
+1. Gewogen artikelen: stuks of gram? *Voorstel opdracht: stuks.* Gebouwd is al: kaas en eigen
+   stickers in gram, Veerbeek-pakjes per pakje. Niet omgegooid; vlees blijft voorlopig niet
+   bijgehouden.
+2. Combideal (*4 voor € 11*): 4 losse worsten eraf? *Voorstel: ja.* Zo werkt het al: het slot zegt
+   hoeveelheid 4.
+3. *Even op* op de site, of niet tonen? *Voorstel: Even op.* BBQ Architect geeft `op`; wat de site
+   toont bouwt de websitesessie (V5).
+4. Nieuw: zonder eigen minimum rekent BBQ Architect met "genoeg voor 5 pakketten" (jouw keuze van
+   26 sep). Blijft dat, of alleen op de bestellijst met een eigen minimum?

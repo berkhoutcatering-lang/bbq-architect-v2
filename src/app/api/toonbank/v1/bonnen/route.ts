@@ -22,6 +22,6 @@ export const OPTIONS = optionsRoute;
 export const POST = toonbankRoute({ naam: 'bonnen', maxBody: 1024 * 1024, bewaarVerouderd: true }, async ({ store, apparaat, body, contract, verouderd }) => {
     const orgId = apparaat!.organization_id;
     const r = await ontvangBonnen(store, { orgId, apparaatId: apparaat!.id, contract, verouderd }, body);
-    naToonbankBoekingen(orgId, r.productIds);
+    naToonbankBoekingen(orgId, r.productIds, { ookZonderBoeking: true });
     return vanUitkomst(r.uitkomst);
 });

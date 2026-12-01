@@ -8,8 +8,10 @@ import { after } from 'next/server';
 import { evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { verversNaAfloop } from '@/lib/website/verversSignaal';
 
-export function naToonbankBoekingen(orgId: string, productIds: string[]): void {
-    if (!productIds.length) return;
+export function naToonbankBoekingen(orgId: string, productIds: string[], opties: { ookZonderBoeking?: boolean } = {}): void {
+    /* ookZonderBoeking (de bonnenroute): ook een bon die niets afboekte kan
+       "Verkocht zonder voorraad" geven (Voorraad aan, V1). */
+    if (!productIds.length && !opties.ookZonderBoeking) return;
     const werk = async () => {
         try {
             await evalueerWinkelMeldingen(orgId, productIds);
@@ -22,5 +24,5 @@ export function naToonbankBoekingen(orgId: string, productIds: string[]): void {
     } catch {
         void werk();
     }
-    verversNaAfloop();
+    if (productIds.length) verversNaAfloop();
 }
