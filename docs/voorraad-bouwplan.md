@@ -293,6 +293,8 @@ Wat anders is:
 de bbq architect, als de bestelling van veerbeek binnenkomt moet ik ze allemaal scannen, dan weet de
 site plus bbq architect de voorraad"*
 
+Bevestigd toen tellen plus factuur-ontvangst werd voorgesteld: *"doe wel echt scannen"*.
+
 Geen beginvoorraad tellen als voorwaarde. Elke scan erbij is één stuk erbij, de kassa haalt het
 eraf. Wat er al was, en wat erbij kwam:
 
