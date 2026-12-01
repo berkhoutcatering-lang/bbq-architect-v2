@@ -12,7 +12,7 @@ import { createServiceSupabase } from '@/lib/supabase-server';
 import type { Artikel, MomentRij, Product, Slot } from './rekenen';
 import { vandaagISO } from './rekenen';
 import type { Bronnen, ComponentRij, EventVakje, NieuweOrder, OpslagCode, OpslagUitkomst, OrderRegelRij, OrderRij, RegelOpEvent, Tenant, WinkelStore } from './store';
-import { BESCHIKBAAR_GRENS, type VoorraadStand, type VrijArtikel, type VrijProduct } from './vrij';
+import { BESCHIKBAAR_GRENS, pakjesPerProduct, type VoorraadStand, type VrijArtikel, type VrijProduct } from './vrij';
 
 const ORDER_KOLOMMEN = 'id, organization_id, nummer, token, sleutel, status, status_reden, leverwijze, moment_id, contact_naam, contact_email, contact_telefoon, adres, opmerking, subtotaal_cents, leverkosten_cents, totaal_cents, btw_cents, reservering_tot, terug_url, betaalpoging, mypos_order_id, mypos_trnref, betaald_cents, betaald_at, betaalmethode, refund_status, refund_fout, mail_status, mail_fout, created_at, wensen, wensen_bron, plaatsing_status, plaatsing_fout, plaatsing_at, betaalwijze, nu_te_betalen_cents, rest_cents, rest_betaald_at, rest_betaalmethode';
 const ARTIKEL_KOLOMMEN = 'id, slug, naam, eenheid, telt, prijs_cents, btw_pct, minimum, maximum, verzendbaar, gekoeld, moment_soort, moment_groep, afhaalmoment_tekst, capaciteit_soort, doos_klein_max, doos_groot, voorraad, actief, publiek, gerecht_id, inventory_id, inkoop_per_stuk, dieet, segment, vast, alcohol, schaal_verdeling, btw_verdeling, verpakking_klein_cents, verpakking_groot_cents';
@@ -293,6 +293,12 @@ export function maakSupabaseStore(client?: SupabaseClient): WinkelStore {
             if (error) throw new Error(`winkel_vrij_producten faalde: ${error.code ?? ''} ${error.message}`);
             return ((data ?? []) as Record<string, unknown>[]).map(naarVrijProduct);
         },
+        async laadPakjes(orgId) {
+            const { data, error } = await sb.from('winkel_stuks')
+                .select('winkel_product_id, status').eq('organization_id', orgId).eq('bron', 'prijscode').limit(20000);
+            if (error) throw new Error(`winkel_stuks lezen faalde: ${error.code ?? ''} ${error.message}`);
+            return pakjesPerProduct((data ?? []) as { winkel_product_id: string; status: string }[]);
+        },
         async laadBeschikbaarheid(orgId) {
             const { data: inst, error: e0 } = await sb.from('winkel_instellingen').select('beschikbaar_grens').eq('organization_id', orgId).maybeSingle();
             if (e0) throw new Error(`winkel_instellingen lezen faalde: ${e0.message}`);
@@ -306,11 +312,13 @@ export function maakSupabaseStore(client?: SupabaseClient): WinkelStore {
             const { data: artikelen, error: e2 } = await sb.rpc('winkel_vrij_artikelen', { p_org: orgId });
             if (e2) throw new Error(`winkel_vrij_artikelen faalde: ${e2.code ?? ''} ${e2.message}`);
             /* Voor "bijna op" (Voorraad aan, V3): vrij per product, het eigen minimum en de slots. */
-            const [{ data: vrij, error: e3 }, { data: drempels, error: e4 }, { data: slots, error: e5 }] = await Promise.all([
+            const [{ data: vrij, error: e3 }, { data: drempels, error: e4 }, { data: slots, error: e5 }, { data: stuks, error: e6 }] = await Promise.all([
                 sb.rpc('winkel_vrij_producten', { p_org: orgId }),
                 sb.from('winkel_producten').select('id, drempel').eq('organization_id', orgId),
                 sb.from('winkel_artikel_slots').select(SLOT_KOLOMMEN).eq('organization_id', orgId),
+                sb.from('winkel_stuks').select('winkel_product_id, status').eq('organization_id', orgId).eq('bron', 'prijscode').limit(20000),
             ]);
+            if (e6) throw new Error(`winkel_stuks lezen faalde: ${e6.code ?? ''} ${e6.message}`);
             if (e3) throw new Error(`winkel_vrij_producten faalde: ${e3.code ?? ''} ${e3.message}`);
             if (e4) throw new Error(`winkel_producten lezen faalde: ${e4.message}`);
             if (e5) throw new Error(`winkel_artikel_slots lezen faalde: ${e5.message}`);
@@ -322,6 +330,7 @@ export function maakSupabaseStore(client?: SupabaseClient): WinkelStore {
                 producten: ((vrij ?? []) as Record<string, unknown>[]).map(naarVrijProduct),
                 drempels: Object.fromEntries(((drempels ?? []) as { id: string; drempel: unknown }[]).map((d) => [d.id, d.drempel == null ? null : Number(d.drempel)])),
                 slots: (slots ?? []).map((x) => ({ ...x, hoeveelheid: Number(x.hoeveelheid), alternatieven: x.alternatieven ?? [] })) as Slot[],
+                pakjes: pakjesPerProduct((stuks ?? []) as { winkel_product_id: string; status: string }[]),
             };
         },
         async maakMoment(m) {

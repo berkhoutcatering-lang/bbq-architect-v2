@@ -8,6 +8,7 @@ import { NextRequest } from 'next/server';
 const h = vi.hoisted(() => ({
     aan: null as string | null,
     vrij: [] as unknown[],
+    pakjes: [] as unknown[],
     inserts: [] as { tabel: string; rij: unknown }[],
     updates: [] as { tabel: string; rij: unknown }[],
     geplaatst: [] as unknown[],
@@ -52,6 +53,7 @@ vi.mock('@/lib/winkel/supabaseStore', () => ({
             producten: [], slots: [{ id: 's1', artikel_id: 'a-mrhop', volgorde: 0, slot_type: 'bier', naam: 'Mr. Hop', hoeveelheid: 1, eenheid: 'stuk', per: 'stuk', standaard_product_id: 'p-mrhop', wisselbaar: false, alternatieven: [] }],
         }),
         laadVrij: async () => h.vrij,
+        laadPakjes: async () => h.pakjes,
     }),
 }));
 vi.mock('@/lib/winkel/afhaaltasPlaatsen', () => ({ plaatsAfhaaltas: async (...args: unknown[]) => { h.geplaatst.push(args[4]); return h.plaatsUitkomst; } }));
@@ -73,7 +75,7 @@ const params = { params: Promise.resolve({ slug: 'hop-en-bites' }) };
 beforeEach(() => {
     h.aan = '2026-12-07T08:00:00Z';
     h.vrij = [{ product_id: 'p-mrhop', naam: 'Mr. Hop', eenheid: 'stuk', ligt_er: 10, gereserveerd: 0, vrij: 10, bijgehouden: true }];
-    h.inserts = []; h.updates = []; h.geplaatst = []; h.mails = 0;
+    h.inserts = []; h.updates = []; h.geplaatst = []; h.mails = 0; h.pakjes = [];
     h.plaatsUitkomst = { ok: true, nummer: 'W-2026-0001', nieuw: true };
 });
 
@@ -86,7 +88,7 @@ describe('afhaaltas op de leadroute', () => {
         expect(h.mails).toBe(2);
     });
 
-    it('voorraad nog niet aan (niet geteld): alleen de lead, zoals altijd', async () => {
+    it('voorraad nog niet aan (nog niets geboekt): alleen de lead, zoals altijd', async () => {
         h.aan = null;
         const res = await POST(lead(), params);
         expect(res.status).toBe(200);
@@ -102,6 +104,14 @@ describe('afhaaltas op de leadroute', () => {
         expect(b).toEqual({ error: 'validation', fields: { afhaaltas: ['Mr. Hop is even op. Haal het uit je afhaaltas.'] } });
         expect(h.inserts).toEqual([]);
         expect(h.mails).toBe(0);
+    });
+
+    it('per pakje geteld (Veerbeek) en geen pakje meer: ook geweigerd', async () => {
+        h.vrij = [{ product_id: 'p-mrhop', naam: 'Mr. Hop', eenheid: 'stuk', ligt_er: null, gereserveerd: 0, vrij: null, bijgehouden: false }];
+        h.pakjes = [{ product_id: 'p-mrhop', op_voorraad: 0 }];
+        const res = await POST(lead(), params);
+        expect(res.status).toBe(400);
+        expect(h.inserts).toEqual([]);
     });
 
     it('zonder het veld afhaaltas: alleen de lead (de site stuurt het pas na V5)', async () => {

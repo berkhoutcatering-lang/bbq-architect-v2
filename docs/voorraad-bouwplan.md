@@ -15,7 +15,7 @@ Branch: `feat/winkelvoorraad`, gestapeld op `feat/sinterklaas-2026`. **Stacked P
 | W5 Afwijkingen | gebouwd: `/voorraad/afwijking` |
 | Geschenkpakketten §0, S4, S7 | gebouwd, migratie live (`20260928130000`) |
 | Fase 2 en 3 | na fase 1 |
-| Voorraad aan V1–V4 (§6) | gebouwd op `claude/voorraad-aan-faf2d9`, **niet live**: migratie `20261201120000` niet gedraaid, niets geteld of afgeboekt |
+| Voorraad aan V1–V4 + voorraad uit scans (§6) | gebouwd op `claude/voorraad-aan-faf2d9`, **niet live**: `20261201120000` en het aanzet-script `20261201130000` niet gedraaid, niets afgeboekt |
 
 **Niet in productie tellen vóór PR #240 én deze branch gemerged zijn** (kort na elkaar).
 De SQL-tests (`supabase/tests/winkel_voorraad.sql`, `winkel_inpakken.sql`) draaien op een
@@ -247,9 +247,8 @@ Wat anders is:
 
 ### 6.2 Keuzes per blok
 
-**Wanneer staat de voorraad "aan"?** Vanaf de eerste telling in de winkel (`winkel_voorraad_mutaties`
-type `telling`). Geen schakelaar en geen migratie nodig: wie de beginvoorraad telt, zet hem aan. Alles
-hieronder doet daarvoor niets.
+**Wanneer staat de voorraad "aan"?** Vanaf de eerste regel in het winkellogboek, van welke soort ook
+(zie 6.4: de voorraad komt uit de scans, niet uit één telling). Alles hieronder doet daarvoor niets.
 
 - **V1 — verkocht zonder voorraad.** Nieuwe melding `verkocht_zonder_voorraad` in de bel en in het
   overzicht van 8:00, alleen voor bonnen ná de eerste telling, over de laatste 14 dagen:
@@ -258,7 +257,7 @@ hieronder doet daarvoor niets.
   - per artikel zonder product (*"… hangt aan geen voorraadproduct"*);
   - per groep met open prijs (*"Verkocht zonder voorraad: open prijs Vlees — 12 regels, € 84,10"*).
   Prijscode-pakjes niet: die tellen per pakje. De bonnenroute laat de meldingen ook bijwerken als
-  er niets geboekt werd. Migratie: alleen de soort erbij in de check van `voorraad_melding_staat`.
+  er niets geboekt werd. (Tekst sinds 6.4: *"nog nooit binnen gescand"* in plaats van *"nog niet geteld"*.) Migratie: alleen de soort erbij in de check van `voorraad_melding_staat`.
 - **V2 — afhaaltas wordt een order.** De site stuurt naast de lead een veld `afhaaltas`
   (`{ regels: [{ slug, aantal, datum }], ophaler, opmerking, totaalCenten }`). Is de voorraad aan,
   dan maakt `public-lead-form` er een winkelorder van zoals bij Bestelling invoeren: bron `website`,
@@ -276,7 +275,7 @@ hieronder doet daarvoor niets.
   gereserveerde, en beide tellen mee via `beschikbaar = voorraad − gereserveerd`. Het gereserveerde
   komt nu in één aanroep (`winkel_vrij_producten`) in plaats van één per product.
 
-### 6.3 Vragen aan Mathijs (gebouwd op het voorstel)
+### 6.3 Vragen aan Mathijs (gebouwd op het voorstel; zie 6.4 voor zijn antwoord)
 
 1. Gewogen artikelen: stuks of gram? *Voorstel opdracht: stuks.* Gebouwd is al: kaas en eigen
    stickers in gram, Veerbeek-pakjes per pakje. Niet omgegooid; vlees blijft voorlopig niet
@@ -287,3 +286,47 @@ hieronder doet daarvoor niets.
    toont bouwt de websitesessie (V5).
 4. Nieuw: zonder eigen minimum rekent BBQ Architect met "genoeg voor 5 pakketten" (jouw keuze van
    26 sep). Blijft dat, of alleen op de bestellijst met een eigen minimum?
+
+### 6.4 De voorraad komt uit de scans (antwoord Mathijs, 1 dec)
+
+*"nee moet dus per scan, ik weeg een blokje kaas en ga stickeren, dan voegt de toonbank dat toe aan
+de bbq architect, als de bestelling van veerbeek binnenkomt moet ik ze allemaal scannen, dan weet de
+site plus bbq architect de voorraad"*
+
+Geen beginvoorraad tellen als voorwaarde. Elke scan erbij is één stuk erbij, de kassa haalt het
+eraf. Wat er al was, en wat erbij kwam:
+
+| Stroom | Stand |
+|---|---|
+| **Sticker** (weegschaal/Toonbank): één stuk met zijn gewicht erbij | Bestond: `toonbank_verwerk_sticker` boekt een `ontvangst` als *sticker is de ontvangst* (`binnen_per_sticker`) aan staat, en start een product dat nog niet werd bijgehouden bij 0. **Maar die stond op live bij geen enkel product aan**: de ~200 stuks die al gestickerd zijn, telden niet. Het aanzet-script zet hem aan (zie onder). |
+| **Levering met streepjescodes** (bier, wijn, potten): elke scan +1 | Bestond: `/voorraad/ontvangst`, barcode (handscanner of camera), bekende code = +1, eerst het controlescherm, dan *Klopt, boeken*. Een product dat nog niet werd bijgehouden start bij 0. |
+| **Levering Veerbeek** (pakjes met prijscode 21…): elk pakje scannen | Bestond: Toonbank `POST pakjes` en *Winkel → Leveringen*; elk pakje is een stuk in `winkel_stuks`. Telde niet mee voor de site en de afhaaltas. **Nu wel**: een product waarvan ooit een pakje is gescand, wordt per pakje bijgehouden. Geen pakje meer = `op` op de site en de afhaaltas weigert hem. Een pakje heeft geen gram, dus geen `bijna_op` en geen aftrek van reserveringen (100 g op de site is geen pakje). |
+| **Kassa**: eraf | Bestond (V1). Een sticker gaat eraf met zijn gewicht; een pakje gaat als dat ene pakje op verkocht. |
+
+Gebouwd:
+- **Aan = de eerste regel in het logboek**, van welke soort ook (`voorraadAanSinds`), niet meer de
+  eerste telling.
+- **Pakjes tellen mee** in `GET …/beschikbaarheid` en in de afhaaltas-controle (`laadPakjes`,
+  `pakjesPerProduct`, `standVoorSite`, `afhaaltasTekort`).
+- **Aanzet-script** `20261201130000_voorraad_aanzetten_uit_stickers.sql` (**niet gedraaid**):
+  1. *sticker is de ontvangst* aan voor elk product waar al eens een sticker voor is gedrukt (14
+     producten: 10 kaas, 4 overig);
+  2. de start per product = wat er nu gestickerd in de winkel ligt (de som van de gewichten van de
+     stuks *op voorraad*: op 1 dec 204 stuks, 51,3 kg kaas en 24,7 kg overig). Alleen gescand, niets
+     geschat.
+  Controle: `supabase/tests/voorraad_aanzetten_uit_stickers.sql`.
+
+Gevolgen om te weten:
+- **Kaas niet dubbel boeken.** Met *sticker is de ontvangst* komt kaas binnen per gestickerd blokje.
+  Boek de hele kaas dan niet óók via Ontvangst.
+- **Gewogen vlees op een afhaalbestelling**: klaarzetten boekt het bestelde gewicht af (W3). Wordt bij
+  het afhalen ook de sticker aan de kassa gescand, dan gaat het er twee keer af. Aan de kassa de
+  bestelling via de afhaallijst afrekenen, niet de sticker los.
+- **10 vleeswaren staan in stuks.** Een sticker boekt bij een stuk-product 1 stuk erbij, maar de
+  kassa geeft bij een sticker het gewicht in gram als onderdeel mee. Nakijken in de Toonbank-app
+  voordat die producten stickers krijgen.
+
+Vragen 1 en 2 uit 6.3 zijn hiermee beantwoord: gewogen artikelen per gestickerd stuk (in gram) of
+per pakje, en het vlees van de slager wordt wél bijgehouden, via de scan bij de levering en de
+sticker. Nieuw open punt: **280 kassaregels met open prijs** kunnen niet afboeken. Moet de kassa
+daar het artikel laten scannen of kiezen?

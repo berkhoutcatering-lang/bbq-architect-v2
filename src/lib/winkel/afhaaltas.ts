@@ -8,7 +8,7 @@
  *
  *   { regels: [{ slug, aantal, datum }], ophaler, opmerking, totaalCenten }
  *
- * Staat de voorraad aan (er is in de winkel geteld), dan wordt het ook een
+ * Staat de voorraad aan (er is in de winkel iets geboekt: een scan, sticker of telling), dan wordt het ook een
  * winkelorder zoals Bestelling invoeren: betalen bij afhalen, en dus een
  * reservering tot het klaarzetten. Hier het rekenwerk, zuiver:
  *
@@ -22,7 +22,7 @@
 import { z } from 'zod';
 import { bouwHandmatig, type HandmatigeBronnen, type HandmatigeRegel } from './handmatig';
 import { dagInWoorden } from './rekenen';
-import type { VrijProduct } from './vrij';
+import type { PakjesProduct, VrijProduct } from './vrij';
 
 /** De lead is een afhaaltas als het type zo begint ("Afhaaltas · betalen bij afhalen"). */
 export const AFHAALTAS_TYPE = /^afhaaltas\b/i;
@@ -98,12 +98,19 @@ export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasU
 
 /**
  * Wat er niet vrij is (V3: de order weigert wat op is). Per product telt alles
- * uit de tas samen; een product dat niet wordt bijgehouden doet niet mee.
+ * uit de tas samen; een product dat niet wordt bijgehouden doet niet mee. Een
+ * product dat per pakje wordt geteld (Veerbeek) is op als er geen pakje meer
+ * ligt; meer kan er niet van gezegd worden (een pakje heeft geen gram).
  * Eén zin per artikel, met de naam en zonder aantal: het aantal is voor
  * Mathijs, niet voor de klant. Leeg = alles kan.
  */
-export function afhaaltasTekort(regels: readonly Pick<HandmatigeRegel, 'naam' | 'componenten'>[], vrij: readonly VrijProduct[]): string[] {
+export function afhaaltasTekort(
+    regels: readonly Pick<HandmatigeRegel, 'naam' | 'componenten'>[],
+    vrij: readonly VrijProduct[],
+    pakjes: readonly PakjesProduct[] = [],
+): string[] {
     const stand = new Map(vrij.filter((v) => v.bijgehouden && v.vrij != null).map((v) => [v.product_id, v.vrij as number]));
+    const perPakje = new Map(pakjes.map((p) => [p.product_id, p.op_voorraad]));
     const nodig = new Map<string, number>();
     for (const r of regels) {
         for (const c of r.componenten) {
@@ -116,11 +123,15 @@ export function afhaaltasTekort(regels: readonly Pick<HandmatigeRegel, 'naam' | 
         let op = false;
         let teWeinig = false;
         for (const c of r.componenten) {
-            if (!c.product_id || !stand.has(c.product_id)) continue;
-            const v = stand.get(c.product_id)!;
-            if (v < (nodig.get(c.product_id) ?? 0) - 1e-9) {
-                if (v <= 0) op = true;
-                else teWeinig = true;
+            if (!c.product_id) continue;
+            if (stand.has(c.product_id)) {
+                const v = stand.get(c.product_id)!;
+                if (v < (nodig.get(c.product_id) ?? 0) - 1e-9) {
+                    if (v <= 0) op = true;
+                    else teWeinig = true;
+                }
+            } else if (perPakje.has(c.product_id) && perPakje.get(c.product_id)! <= 0) {
+                op = true;
             }
         }
         if (op) zinnen.push(`${r.naam} is even op. Haal het uit je afhaaltas.`);

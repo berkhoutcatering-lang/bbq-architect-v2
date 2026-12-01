@@ -14,7 +14,7 @@ import { MYPOS_TEST } from '@/lib/mypos/ipc';
 import { maakGeheugenStore, type GeheugenStore } from './geheugenStore';
 import { _resetControleKlok, plaatsOrder, type KassaContext } from './kassa';
 import type { Artikel, Product, Slot } from './rekenen';
-import { kassaPil, standVoorSite, vrijArtikel, vrijProducten, type VrijProduct } from './vrij';
+import { kassaPil, pakjesPerProduct, standVoorSite, vrijArtikel, vrijProducten, type VrijProduct } from './vrij';
 
 const product = (id: string, naam: string, voorraad: number | null, eenheid: 'stuk' | 'gram' = 'stuk'): Omit<Product, 'voorraad_bezet'> =>
     ({ id, naam, type: 'overig', eenheid, prijs_per: eenheid === 'gram' ? 100 : 1, winkelprijs_incl_cents: null, inkoop_excl_cents: null, btw_pct: 21, alcohol: false, voorraad, actief: true });
@@ -156,6 +156,20 @@ describe('standVoorSite (Voorraad aan, V3): nooit een aantal', () => {
     it('een onderdeel dat niet wordt bijgehouden telt niet mee voor bijna_op', () => {
         expect(standVoorSite(art(8), sl, [vp('p-bier', 40), vp('p-worst', null)], () => 100)).toBe('bijna_op');
         expect(standVoorSite(art(8), sl, [vp('p-worst', null)], () => 100)).toBe('op_voorraad');
+    });
+    it('voorraad uit scans: een Veerbeek-product per pakje — geen pakje meer = op, wel een pakje = op voorraad', () => {
+        const haas = [slot('h1', 'a-haas', 1, 100, 'p-haas', 'gram')];
+        const art0 = { artikel_id: 'a-haas', vrij: null, bijgehouden: false };
+        expect(standVoorSite(art0, haas, [vp('p-haas', null)], zonderMinimum, [{ product_id: 'p-haas', op_voorraad: 0 }])).toBe('op');
+        expect(standVoorSite(art0, haas, [vp('p-haas', null)], zonderMinimum, [{ product_id: 'p-haas', op_voorraad: 3 }])).toBe('op_voorraad');
+        /* Nooit een pakje gescand: niet bijgehouden, gewoon te koop. */
+        expect(standVoorSite(art0, haas, [vp('p-haas', null)], zonderMinimum, [])).toBeNull();
+    });
+    it('pakjesPerProduct: ook een product waarvan alles weg is staat erin (met 0)', () => {
+        expect(pakjesPerProduct([
+            { winkel_product_id: 'p-haas', status: 'op_voorraad' }, { winkel_product_id: 'p-haas', status: 'verkocht' },
+            { winkel_product_id: 'p-kogel', status: 'verkocht' }, { winkel_product_id: 'p-haas', status: 'op_voorraad' },
+        ])).toEqual([{ product_id: 'p-haas', op_voorraad: 2 }, { product_id: 'p-kogel', op_voorraad: 0 }]);
     });
     it('het antwoord is altijd een woord, nooit een getal', () => {
         for (const v of [null, 0, 1, 5, 500]) {

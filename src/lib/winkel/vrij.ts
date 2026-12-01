@@ -128,31 +128,56 @@ export function vrijArtikelen(
 
 /* ── Woorden ──────────────────────────────────────────────────────────────── */
 
+/** Een product dat per pakje wordt geteld (Veerbeek, prijscode 21…): hoeveel pakjes er nu in de winkel liggen. */
+export interface PakjesProduct {
+    product_id: string;
+    op_voorraad: number;
+}
+
+/**
+ * Van de binnengemelde pakjes (winkel_stuks, bron prijscode) naar een telling
+ * per product. Een product staat erin zodra er ooit een pakje van is gescand
+ * (voorraad uit scans: dan wordt het bijgehouden), ook als ze nu allemaal weg zijn.
+ */
+export function pakjesPerProduct(stuks: readonly { winkel_product_id: string; status: string }[]): PakjesProduct[] {
+    const per = new Map<string, number>();
+    for (const s of stuks) per.set(s.winkel_product_id, (per.get(s.winkel_product_id) ?? 0) + (s.status === 'op_voorraad' ? 1 : 0));
+    return [...per].map(([product_id, op_voorraad]) => ({ product_id, op_voorraad })).sort((a, b) => (a.product_id < b.product_id ? -1 : 1));
+}
+
 /** Wat de site over één artikel te horen krijgt (Voorraad aan, V3). Nooit een aantal. */
 export type SiteStand = 'op_voorraad' | 'bijna_op' | 'op';
 
 /**
  * De stand van één artikel voor de website (V3):
- *   niets bijgehouden                      → null (gewoon te koop, zoals nu)
- *   er is er geen één meer te maken        → op
- *   een onderdeel vrij ≤ zijn minimum      → bijna_op
- *   anders                                 → op_voorraad
+ *   niets bijgehouden                          → null (gewoon te koop, zoals nu)
+ *   er is er geen één meer te maken            → op
+ *   een product per pakje en geen pakje meer   → op
+ *   een onderdeel vrij ≤ zijn minimum          → bijna_op
+ *   anders                                     → op_voorraad
  * Het minimum is dat van het product, of het voorstel (genoeg voor 5
- * pakketten); `drempel` geeft het per product. Een aantal gaat nooit mee:
- * dat is voor Mathijs, niet voor de klant.
+ * pakketten); `drempel` geeft het per product. Pakjes (Veerbeek, gescand bij de
+ * levering) tellen per stuk: daar is geen gram van bekend, dus geen bijna_op en
+ * geen aftrek van reserveringen. Een aantal gaat nooit mee: dat is voor
+ * Mathijs, niet voor de klant.
  */
 export function standVoorSite(
     a: Pick<VrijArtikel, 'artikel_id' | 'vrij' | 'bijgehouden'>,
     slots: readonly Slot[],
     producten: readonly VrijProduct[],
     drempel: (productId: string) => number | null,
+    pakjes: readonly PakjesProduct[] = [],
 ): SiteStand | null {
-    if (!a.bijgehouden || a.vrij == null) return null;
-    if (Math.floor(a.vrij) <= 0) return 'op';
+    const eigen = slots.filter((s) => s.artikel_id === a.artikel_id && s.standaard_product_id);
+    const perPakje = new Map(pakjes.map((p) => [p.product_id, p.op_voorraad]));
+    const pakjesVanArtikel = eigen.map((s) => perPakje.get(s.standaard_product_id!)).filter((n): n is number => n != null);
+    const telt = a.bijgehouden && a.vrij != null;
+    if (!telt && !pakjesVanArtikel.length) return null;
+    if (telt && Math.floor(a.vrij!) <= 0) return 'op';
+    if (pakjesVanArtikel.some((n) => n <= 0)) return 'op';
     const perProduct = new Map(producten.map((p) => [p.product_id, p]));
-    for (const s of slots) {
-        if (s.artikel_id !== a.artikel_id || !s.standaard_product_id) continue;
-        const p = perProduct.get(s.standaard_product_id);
+    for (const s of eigen) {
+        const p = perProduct.get(s.standaard_product_id!);
         if (!p || !p.bijgehouden || p.vrij == null) continue;
         const d = drempel(p.product_id);
         if (d != null && p.vrij <= d) return 'bijna_op';

@@ -11,7 +11,8 @@
  */
 import type { Artikel, Component, Instellingen, MomentRij, Product, Regelintern, Slot } from './rekenen';
 import type { Betaalwijze, Leverwijze, Orderstatussoort } from './types';
-import type { VoorraadStand, VrijArtikel, VrijProduct } from './vrij';
+import type { PakjesProduct, VoorraadStand, VrijArtikel, VrijProduct } from './vrij';
+export type { PakjesProduct } from './vrij';
 
 export interface Tenant {
     orgId: string;
@@ -199,6 +200,8 @@ export interface Beschikbaarheidsbron {
     /** Het eigen minimum per product (winkel_producten.drempel); ontbreekt = geen eigen minimum. */
     drempels: Record<string, number | null>;
     slots: Slot[];
+    /** Per pakje bijgehouden producten (laadPakjes). */
+    pakjes: PakjesProduct[];
 }
 
 export interface WinkelStore {
@@ -249,6 +252,13 @@ export interface WinkelStore {
      * nooit geraden.
      */
     laadVrij(orgId: string): Promise<VrijProduct[]>;
+    /**
+     * Producten die per pakje worden bijgehouden (Veerbeek, prijscode 21…):
+     * hoeveel pakjes er nu in de winkel liggen. Alleen producten waarvan ooit
+     * een pakje is binnengemeld (winkel_stuks, bron prijscode). Voorraad uit
+     * scans, docs/voorraad-bouwplan.md §6.4. Gooit bij een fout.
+     */
+    laadPakjes(orgId: string): Promise<PakjesProduct[]>;
     /**
      * Voor de website: eerst de voorraadstand, dan vrij per artikel, en de
      * grens. null = deze organisatie heeft geen kassa. Gooit bij een fout.

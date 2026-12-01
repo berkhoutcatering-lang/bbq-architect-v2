@@ -19,7 +19,7 @@
  *
  * Afhaaltas (Voorraad aan, V2/V3 — docs/voorraad-bouwplan.md §6.2): een lead
  * met event_type "Afhaaltas …" en het veld `afhaaltas` wordt, als de
- * winkelvoorraad aan staat (er is geteld), óók een winkelorder die
+ * winkelvoorraad aan staat (er is iets geboekt: een scan, sticker of telling), óók een winkelorder die
  * reserveert (src/lib/winkel/afhaaltas.ts). Wat op is, weigert de route vóór
  * er iets wordt opgeslagen: 400 validation met fields.afhaaltas (de naam,
  * nooit een aantal). Mislukt het omzetten, dan blijft de lead, staat de reden
@@ -309,7 +309,7 @@ async function naMislukken(
   }
 }
 
-/** Staat de winkelvoorraad aan (er is in de winkel geteld)? Anders blijft de afhaaltas een lead, zoals altijd. */
+/** Staat de winkelvoorraad aan (er is in de winkel iets geboekt)? Anders blijft de afhaaltas een lead, zoals altijd. */
 async function afhaaltasMetOrder(t: TenantRes): Promise<boolean> {
   try {
     return (await voorraadAanSinds(t.supabase, t.org.id)) != null;
@@ -330,7 +330,8 @@ async function afhaaltasOp(t: TenantRes, a: Afhaaltas): Promise<string[]> {
     if (!bronnen) return [];
     const plan = planAfhaaltas(a, bronnen);
     if (plan.ok === false) return [];
-    return afhaaltasTekort(plan.plan.regels, await store.laadVrij(t.org.id));
+    const [vrij, pakjes] = await Promise.all([store.laadVrij(t.org.id), store.laadPakjes(t.org.id)]);
+    return afhaaltasTekort(plan.plan.regels, vrij, pakjes);
   } catch (e) {
     console.warn('[public-lead-form] afhaaltas nakijken mislukt:', e instanceof Error ? e.message : e);
     return [];

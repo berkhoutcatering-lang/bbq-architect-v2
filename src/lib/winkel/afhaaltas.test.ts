@@ -119,6 +119,12 @@ describe('afhaaltasTekort (V3: de order weigert wat op is)', () => {
         expect(afhaaltasTekort(plan(tas()), [])).toEqual([]);
     });
 
+    it('per pakje (Veerbeek): geen pakje meer = op; nog een pakje = mag (een pakje heeft geen gram)', () => {
+        const r = plan(tas({ regels: [{ slug: 'haasbiefstuk', aantal: 3, datum: '2026-12-11' }] }));
+        expect(afhaaltasTekort(r, [vrij('p-haas', null)], [{ product_id: 'p-haas', op_voorraad: 0 }])).toEqual(['Haasbiefstuk is even op. Haal het uit je afhaaltas.']);
+        expect(afhaaltasTekort(r, [vrij('p-haas', null)], [{ product_id: 'p-haas', op_voorraad: 1 }])).toEqual([]);
+    });
+
     it('telt de hele tas per product: twee regels die samen te veel vragen', () => {
         const r = plan(tas({ regels: [{ slug: 'droge-worst-4', aantal: 1, datum: '2026-12-09' }, { slug: 'droge-worst-4', aantal: 1, datum: '2026-12-11' }] }));
         expect(afhaaltasTekort(r, [vrij('p-worst', 6)])).toEqual(['Zoveel Droge worst, 4 voor € 11 hebben we nu niet. Neem er minder, of bel ons.']);

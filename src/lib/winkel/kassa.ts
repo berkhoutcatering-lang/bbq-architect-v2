@@ -231,7 +231,7 @@ export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Prom
             vrij_verloopt_at: bron.stand.vrij_verloopt_at,
             artikelen: bron.artikelen
                 .filter((v) => tonen.has(v.artikel_id))
-                .map((v) => ({ slug: v.slug, stand: standVoorSite(v, bron.slots, bron.producten, drempel) })),
+                .map((v) => ({ slug: v.slug, stand: standVoorSite(v, bron.slots, bron.producten, drempel, bron.pakjes) })),
         };
         return { status: 200, body };
     } catch (e) {

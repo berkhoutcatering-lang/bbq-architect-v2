@@ -96,12 +96,16 @@ async function laadWinkel(sb: Sb, orgId: string) {
 }
 
 /**
- * Sinds wanneer de winkelvoorraad "aan" staat: de eerste telling in de winkel.
- * null = nog nooit geteld (alles staat uit). Voorraad aan, docs/voorraad-bouwplan.md §6.2.
+ * Sinds wanneer de winkelvoorraad "aan" staat: de eerste regel in het
+ * winkellogboek, van welke soort ook — een scan bij de levering, een sticker
+ * (bij "sticker is de ontvangst"), een telling of het aanzet-script.
+ * Mathijs, 1 dec 2026: de voorraad komt uit de scans, niet uit één grote
+ * telling. null = er is nog nooit iets geboekt (alles staat uit).
+ * docs/voorraad-bouwplan.md §6.4.
  */
 export async function voorraadAanSinds(sb: Sb, orgId: string): Promise<string | null> {
     const { data, error } = await sb.from('winkel_voorraad_mutaties')
-        .select('created_at').eq('organization_id', orgId).eq('type', 'telling')
+        .select('created_at').eq('organization_id', orgId)
         .order('created_at', { ascending: true }).limit(1).maybeSingle();
     if (error || !data) return null;
     return String(data.created_at);
@@ -109,7 +113,7 @@ export async function voorraadAanSinds(sb: Sb, orgId: string): Promise<string | 
 
 /**
  * De verkoopregels van de Toonbank waar "Verkocht zonder voorraad" naar kijkt:
- * vanaf de eerste telling, hooguit ZONDER_VOORRAAD_DAGEN terug. Zonder telling
+ * vanaf de eerste boeking, hooguit ZONDER_VOORRAAD_DAGEN terug. Zonder boeking
  * of zonder Toonbank-tabellen: niets (bekend = false, de staat blijft staan).
  */
 async function laadVerkochtZonderVoorraad(sb: Sb, orgId: string): Promise<{ aanSinds: string | null; verkoopRegels: VerkoopRegel[]; verkochtBekend: boolean }> {

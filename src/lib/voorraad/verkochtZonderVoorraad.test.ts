@@ -15,11 +15,11 @@ const regel = (over: Partial<VerkoopRegel>): VerkoopRegel => ({
 });
 
 describe('verkocht zonder voorraad', () => {
-    it('staat de voorraad nog niet aan (geen telling), dan zegt het niets', () => {
+    it('staat de voorraad nog niet aan (nog nooit iets geboekt), dan zegt het niets', () => {
         expect(verkochtZonderVoorraadMeldingen([prod('p-mrhop', 'Mr. Hop', null)], [regel({})], null)).toEqual([]);
     });
 
-    it('niet met terugwerkende kracht: bonnen van vóór de eerste telling tellen niet', () => {
+    it('niet met terugwerkende kracht: bonnen van vóór de eerste boeking tellen niet', () => {
         const m = verkochtZonderVoorraadMeldingen([prod('p-mrhop', 'Mr. Hop', null)], [regel({ gebeurd_at: '2026-12-06T10:00:00Z' })], AAN);
         expect(m).toEqual([]);
     });
@@ -32,11 +32,11 @@ describe('verkocht zonder voorraad', () => {
         expect(m).toHaveLength(1);
         expect(m[0]).toMatchObject({ bron: 'winkel', item_id: 'p-mrhop', soort: 'verkocht_zonder_voorraad', titel: 'Verkocht zonder voorraad: Mr. Hop' });
         expect(m[0].tekst).toContain('3× verkocht aan de Toonbank sinds di 8 dec');
-        expect(m[0].tekst).toContain('nog niet geteld');
+        expect(m[0].tekst).toContain('nog nooit binnen gescand');
         expect(m[0].link).toBe('/voorraad/winkel?product=p-mrhop');
     });
 
-    it('zodra het product geteld is, hoort de melding weg', () => {
+    it('zodra het product bijgehouden wordt (gescand of geteld), hoort de melding weg', () => {
         const m = verkochtZonderVoorraadMeldingen([prod('p-mrhop', 'Mr. Hop', 12)], [regel({})], AAN);
         expect(m).toEqual([]);
     });

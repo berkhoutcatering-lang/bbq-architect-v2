@@ -12,7 +12,7 @@ import { regelBoekingen } from './voorraad';
 import { heeftAlcohol, nogOpen, opDezelfdeDag, ophaalBlokkade, restOpen, type Boeking, type Leeftijd, type OphaalBron, type OphaalUitkomst, type RestMethode, type TerugUitkomst } from './ophalen';
 import { tekortenVoorApart, zelfdeBedrijfsdag, type Tekort } from './wegzetten';
 import type { Bronnen, ComponentRij, EventTotalen, NieuweOrder, OpslagUitkomst, OrderRegelRij, OrderRij, Tenant, WinkelStore } from './store';
-import { BESCHIKBAAR_GRENS, vrijArtikelen, vrijProducten } from './vrij';
+import { BESCHIKBAAR_GRENS, pakjesPerProduct, vrijArtikelen, vrijProducten } from './vrij';
 
 /** Eén boeking van apart zetten of terugdraaien, zoals winkel_zet_order_apart(_terug) hem teruggeeft. */
 export interface ApartBoeking {
@@ -76,6 +76,8 @@ interface Geheugen {
     /** Producten en slots (templates); ontbreekt = geen templates. */
     producten?: Omit<Product, 'voorraad_bezet'>[];
     slots?: Slot[];
+    /** Binnengemelde pakjes (winkel_stuks, bron prijscode): product en status. */
+    pakjes?: { winkel_product_id: string; status: string }[];
     instellingen: Instellingen & { site_url: string | null; qr_basis_url?: string | null; beschikbaar_grens?: number };
     nu: () => Date;
 }
@@ -623,6 +625,10 @@ export function maakGeheugenStore(g: Omit<Geheugen, 'nu'> & { nu?: Date }): Gehe
             if (orgId !== g.tenant.orgId) return [];
             return vrijProducten(producten, new Map(producten.map((p) => [p.id, bezetProduct(p.id, null)])));
         },
+        async laadPakjes(orgId) {
+            if (orgId !== g.tenant.orgId) return [];
+            return pakjesPerProduct(g.pakjes ?? []);
+        },
         async laadBeschikbaarheid(orgId) {
             if (orgId !== g.tenant.orgId) return null;
             const wachtTot = orders
@@ -638,6 +644,7 @@ export function maakGeheugenStore(g: Omit<Geheugen, 'nu'> & { nu?: Date }): Gehe
                 producten: vrij,
                 drempels: Object.fromEntries(producten.map((p) => [p.id, (p as { drempel?: number | null }).drempel ?? null])),
                 slots: g.slots ?? [],
+                pakjes: pakjesPerProduct(g.pakjes ?? []),
             };
         },
     };

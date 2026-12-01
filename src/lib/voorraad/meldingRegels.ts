@@ -263,10 +263,10 @@ export const ZONDER_VOORRAAD_DAGEN = 14;
  * verkocht, maar er ging niets van de voorraad af. Nooit stil, maar ook geen
  * melding per bon: één per product, per artikel of per groep met open prijs.
  *
- *   - Alleen bonnen vanaf `aanSinds` (de eerste telling: dan staat de voorraad
- *     aan). Daarvoor is alles "niet bijgehouden" en zegt dat niets.
- *   - Product nog niet geteld (`niet_bijgehouden`): per product, weg zodra het
- *     geteld is.
+ *   - Alleen bonnen vanaf `aanSinds` (de eerste boeking in het winkellogboek:
+ *     dan staat de voorraad aan). Daarvoor is alles "niet bijgehouden".
+ *   - Product nog nooit binnen gescand of geteld (`niet_bijgehouden`): per
+ *     product, weg zodra het bijgehouden wordt.
  *   - Geen onderdelen: per artikel (hangt aan geen voorraadproduct) of per
  *     groep met open prijs (welk product het was, weet niemand).
  *   - Een Veerbeek-pakje (prijscode) niet: dat telt per pakje in winkel_stuks.
@@ -298,7 +298,7 @@ export function verkochtZonderVoorraadMeldingen(
             if (r.voorraad_status !== 'niet_bijgehouden') continue;
             for (const id of new Set(r.product_ids)) {
                 const p = product.get(id);
-                /* Inmiddels geteld: dan gaat het er voortaan af, de melding mag weg. */
+                /* Inmiddels bijgehouden (gescand of geteld): dan gaat het er voortaan af, de melding mag weg. */
                 if (!p || p.voorraad != null) continue;
                 tel(perProduct, id, p.naam, r);
             }
@@ -320,9 +320,9 @@ export function verkochtZonderVoorraadMeldingen(
         uit.push({
             bron: 'winkel', item_id: id, soort: 'verkocht_zonder_voorraad',
             titel: `Verkocht zonder voorraad: ${g.naam}`,
-            tekst: `${keer(g)}, maar ${g.naam} is nog niet geteld. Tel het, dan gaat het er voortaan vanaf.`,
+            tekst: `${keer(g)}, maar ${g.naam} is nog nooit binnen gescand. Scan het bij binnenkomst (levering of sticker) of tel het, dan gaat het er voortaan vanaf.`,
             link: WINKEL_LINK(id),
-            metadata: { reden: 'niet_geteld', regels: g.regels, aantal: g.aantal, sinds: g.eerste },
+            metadata: { reden: 'niet_bijgehouden', regels: g.regels, aantal: g.aantal, sinds: g.eerste },
         });
     }
     for (const [id, g] of perArtikel) {
