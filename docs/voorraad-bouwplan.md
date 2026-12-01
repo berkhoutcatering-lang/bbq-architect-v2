@@ -15,6 +15,7 @@ Branch: `feat/winkelvoorraad`, gestapeld op `feat/sinterklaas-2026`. **Stacked P
 | W5 Afwijkingen | gebouwd: `/voorraad/afwijking` |
 | Geschenkpakketten §0, S4, S7 | gebouwd, migratie live (`20260928130000`) |
 | Fase 2 en 3 | na fase 1 |
+| Voorraad aan V1–V4 (§6) | gebouwd op `claude/voorraad-aan-faf2d9`, **niet live**: migratie `20261201120000` niet gedraaid, niets geteld of afgeboekt |
 
 **Niet in productie tellen vóór PR #240 én deze branch gemerged zijn** (kort na elkaar).
 De SQL-tests (`supabase/tests/winkel_voorraad.sql`, `winkel_inpakken.sql`) draaien op een
