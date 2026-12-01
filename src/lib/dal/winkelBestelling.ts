@@ -5,7 +5,8 @@
  *
  *   minimum   = winkel_producten.drempel, anders het voorstel (5 pakketten)
  *   onderweg  = inkoop_order_lines met winkel_product_id van verstuurde orders
- *   bezet     = besteld in de webshop en nog niet ingepakt
+ *   bezet     = besteld (webshop, afhaaltas van de site, zelf ingevoerd) en nog niet ingepakt
+ *   voorraad  = de som van het logboek: de Toonbank boekt per bon af
  *
  * Zelf op de lijst gezet (bestel_handmatig) telt ook mee als er nog niet
  * geteld is; de automatische regel alleen bij getelde producten.
@@ -41,11 +42,20 @@ export async function laadWinkelBestelRegels(supabase: SupabaseClient, orgId: st
             .in('winkel_product_id', ids)
             .eq('concept_inkoop_orders.status', 'sent'),
     ]);
+    /* Gereserveerd (betaald of lopend, nog niet klaargezet) voor alle producten in
+       één aanroep; zelfde regel als winkel_bezetting_product. Hier telt ook een
+       afhaaltas-order van de site mee (Voorraad aan, V2), en de Toonbank heeft
+       de voorraad zelf al verlaagd (V1). */
     const bezet = new Map<string, number>();
-    await Promise.all(producten.filter((p) => p.voorraad != null).map((p) => p.id as string).map(async (id) => {
-        const { data: n } = await supabase.rpc('winkel_bezetting_product', { p_product_id: id, p_zonder_order: null });
-        bezet.set(id, Number(n ?? 0));
-    }));
+    const { data: vrij, error: vrijFout } = await supabase.rpc('winkel_vrij_producten', { p_org: orgId });
+    if (!vrijFout) {
+        for (const v of (vrij ?? []) as { product_id: string; gereserveerd: unknown }[]) bezet.set(v.product_id, Number(v.gereserveerd ?? 0));
+    } else {
+        await Promise.all(producten.filter((p) => p.voorraad != null).map((p) => p.id as string).map(async (id) => {
+            const { data: n } = await supabase.rpc('winkel_bezetting_product', { p_product_id: id, p_zonder_order: null });
+            bezet.set(id, Number(n ?? 0));
+        }));
+    }
     const onderweg = new Map<string, number>();
     for (const l of (lijnen ?? []) as { winkel_product_id: string; qty_ordered: number; qty_received: number | null }[]) {
         const open = Math.max(0, Number(l.qty_ordered ?? 0) - Number(l.qty_received ?? 0));
