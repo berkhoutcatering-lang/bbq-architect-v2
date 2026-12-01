@@ -1,0 +1,147 @@
+/**
+ * Voorraad aan, V2 — de afhaaltas van de website wordt ook een winkelorder.
+ * Opdracht: docs/OPDRACHT-BBQ-ARCHITECT-VOORRAAD-AAN.md §3 V2 · Plan: docs/voorraad-bouwplan.md §6.2.
+ *
+ * De site stuurt de afhaaltas als lead (`event_type` "Afhaaltas · betalen bij
+ * afhalen") naar /api/public-lead-form/{slug}. Daar komt nu een gestructureerd
+ * veld `afhaaltas` bij:
+ *
+ *   { regels: [{ slug, aantal, datum }], ophaler, opmerking, totaalCenten }
+ *
+ * Staat de voorraad aan (er is in de winkel geteld), dan wordt het ook een
+ * winkelorder zoals Bestelling invoeren: betalen bij afhalen, en dus een
+ * reservering tot het klaarzetten. Hier het rekenwerk, zuiver:
+ *
+ *   - de prijzen komen uit BBQ Architect, nooit uit het verzoek (de route is
+ *     openbaar); rekent de site iets anders, dan zegt de opmerking dat;
+ *   - alleen actieve, publieke artikelen; de Kerst-Box en de
+ *     geschenkpakketten doen niet mee (die hebben hun eigen weg);
+ *   - een regel zonder dag krijgt de eerste dag van de aanvraag;
+ *   - wat er niet vrij is, wordt geweigerd met de naam en zonder aantal.
+ */
+import { z } from 'zod';
+import { bouwHandmatig, type HandmatigeBronnen, type HandmatigeRegel } from './handmatig';
+import { dagInWoorden } from './rekenen';
+import type { VrijProduct } from './vrij';
+
+/** De lead is een afhaaltas als het type zo begint ("Afhaaltas · betalen bij afhalen"). */
+export const AFHAALTAS_TYPE = /^afhaaltas\b/i;
+
+/** Momentgroepen die niet via de afhaaltas gaan: die hebben hun eigen weg (Kerst-route, geschenkpakketten). */
+export const NIET_IN_AFHAALTAS: readonly string[] = ['kerst-box', 'geschenkpakket'];
+
+const Datum = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const AfhaaltasSchema = z.object({
+    regels: z.array(z.object({
+        slug: z.string().trim().min(1).max(80),
+        aantal: z.number().int().min(1).max(500),
+        /** De afhaaldag die de klant koos; null = geen dag nodig (krijgt de eerste dag van de aanvraag). */
+        datum: Datum.nullable().default(null),
+    })).min(1).max(40),
+    ophaler: z.string().trim().max(80).default(''),
+    opmerking: z.string().trim().max(2000).default(''),
+    /** Wat de site de klant liet zien; alleen om een verschil te melden, nooit om mee te rekenen. */
+    totaalCenten: z.number().int().min(0).max(10_000_000).nullable().default(null),
+});
+export type Afhaaltas = z.infer<typeof AfhaaltasSchema>;
+
+/** De afhaaltas uit een lead, of null (geen afhaaltas, of een vorm die niet klopt: dan alleen de lead, zoals altijd). */
+export function leesAfhaaltas(l: { event_type?: string | null; afhaaltas?: unknown }): Afhaaltas | null {
+    if (l.afhaaltas == null || !AFHAALTAS_TYPE.test((l.event_type ?? '').trim())) return null;
+    const p = AfhaaltasSchema.safeParse(l.afhaaltas);
+    return p.success ? p.data : null;
+}
+
+export interface AfhaaltasRegel extends HandmatigeRegel {
+    /** De afhaaldag van deze regel (JJJJ-MM-DD). */
+    datum: string;
+}
+
+export interface AfhaaltasPlan {
+    regels: AfhaaltasRegel[];
+    subtotaalCenten: number;
+    btwCenten: Record<string, number>;
+    /** De vroegste afhaaldag: het moment van de order als geheel. */
+    eersteDag: string;
+}
+
+export type AfhaaltasUitkomst = { ok: true; plan: AfhaaltasPlan } | { ok: false; reden: string };
+
+/**
+ * Van de afhaaltas naar orderregels in centen, met de prijzen van BBQ
+ * Architect. Een reden als het niet kan; dan blijft het bij de lead.
+ */
+export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasUitkomst {
+    const opSlug = new Map(bron.artikelen.map((x) => [x.slug, x]));
+    const redenen: string[] = [];
+    for (const r of a.regels) {
+        const art = opSlug.get(r.slug);
+        if (!art) { redenen.push(`Het artikel "${r.slug}" bestaat niet in BBQ Architect.`); continue; }
+        if (art.moment_groep && NIET_IN_AFHAALTAS.includes(art.moment_groep)) {
+            redenen.push(`${art.naam} gaat niet via de afhaaltas, maar via zijn eigen bestelweg.`);
+            continue;
+        }
+        if (!art.publiek) redenen.push(`${art.naam} staat niet open voor de website (Webshop → Artikelen).`);
+    }
+    if (redenen.length) return { ok: false, reden: [...new Set(redenen)].join(' ') };
+
+    const dagen = a.regels.map((r) => r.datum).filter((d): d is string => !!d).sort();
+    const eersteDag = dagen[0];
+    if (!eersteDag) return { ok: false, reden: 'De aanvraag heeft geen afhaaldag.' };
+
+    const uit = bouwHandmatig({ regels: a.regels.map((r) => ({ soort: 'artikel' as const, slug: r.slug, aantal: r.aantal, stukCenten: null, toelichting: '' })) }, bron);
+    if (uit.ok === false) return { ok: false, reden: uit.fouten.join(' ') };
+    const regels = uit.plan.regels.map((r, i) => ({ ...r, datum: a.regels[i]!.datum ?? eersteDag }));
+    return { ok: true, plan: { regels, subtotaalCenten: uit.plan.subtotaalCenten, btwCenten: uit.plan.btwCenten, eersteDag } };
+}
+
+/**
+ * Wat er niet vrij is (V3: de order weigert wat op is). Per product telt alles
+ * uit de tas samen; een product dat niet wordt bijgehouden doet niet mee.
+ * Eén zin per artikel, met de naam en zonder aantal: het aantal is voor
+ * Mathijs, niet voor de klant. Leeg = alles kan.
+ */
+export function afhaaltasTekort(regels: readonly Pick<HandmatigeRegel, 'naam' | 'componenten'>[], vrij: readonly VrijProduct[]): string[] {
+    const stand = new Map(vrij.filter((v) => v.bijgehouden && v.vrij != null).map((v) => [v.product_id, v.vrij as number]));
+    const nodig = new Map<string, number>();
+    for (const r of regels) {
+        for (const c of r.componenten) {
+            if (!c.product_id || !stand.has(c.product_id)) continue;
+            nodig.set(c.product_id, (nodig.get(c.product_id) ?? 0) + Number(c.hoeveelheid));
+        }
+    }
+    const zinnen: string[] = [];
+    for (const r of regels) {
+        let op = false;
+        let teWeinig = false;
+        for (const c of r.componenten) {
+            if (!c.product_id || !stand.has(c.product_id)) continue;
+            const v = stand.get(c.product_id)!;
+            if (v < (nodig.get(c.product_id) ?? 0) - 1e-9) {
+                if (v <= 0) op = true;
+                else teWeinig = true;
+            }
+        }
+        if (op) zinnen.push(`${r.naam} is even op. Haal het uit je afhaaltas.`);
+        else if (teWeinig) zinnen.push(`Zoveel ${r.naam} hebben we nu niet. Neem er minder, of bel ons.`);
+    }
+    return [...new Set(zinnen)];
+}
+
+const euro = (c: number) => (c / 100).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
+
+/** De opmerking op de order: waar hij vandaan kwam, wie ophaalt, wat de klant schreef, en een prijsverschil als dat er is. */
+export function afhaaltasOpmerking(a: Afhaaltas, plan: Pick<AfhaaltasPlan, 'regels' | 'subtotaalCenten'>): string {
+    const dagen = [...new Set(plan.regels.map((r) => r.datum))].sort();
+    const regels = [
+        'Afhaaltas via de website, betalen bij afhalen.',
+        dagen.length > 1 ? `Afhaaldagen: ${dagen.map(dagInWoorden).join(', ')}.` : null,
+        a.ophaler ? `Haalt op: ${a.ophaler}.` : null,
+        a.opmerking ? `Opmerking van de klant: ${a.opmerking}` : null,
+        a.totaalCenten != null && a.totaalCenten !== plan.subtotaalCenten
+            ? `Let op: de site rekende ${euro(a.totaalCenten)}, BBQ Architect ${euro(plan.subtotaalCenten)}. De kassa vraagt ${euro(plan.subtotaalCenten)}; kijk de prijs na.`
+            : null,
+    ];
+    return regels.filter(Boolean).join('\n');
+}

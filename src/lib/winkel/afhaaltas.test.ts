@@ -1,0 +1,145 @@
+/**
+ * Voorraad aan, V2 en V3: de afhaaltas van de site als order die reserveert,
+ * en de weigering van wat op is (zonder aantal).
+ * Opdracht: docs/OPDRACHT-BBQ-ARCHITECT-VOORRAAD-AAN.md §3.
+ */
+import { describe, expect, it } from 'vitest';
+import { afhaaltasOpmerking, afhaaltasTekort, leesAfhaaltas, planAfhaaltas, type Afhaaltas } from './afhaaltas';
+import type { HandmatigeBronnen } from './handmatig';
+import type { Artikel, Product, Slot } from './rekenen';
+import type { VrijProduct } from './vrij';
+
+function artikel(p: Partial<Artikel> & Pick<Artikel, 'id' | 'slug' | 'naam'>): Artikel {
+    return {
+        eenheid: 'per stuk', telt: 'stuks', prijs_cents: null, btw_pct: 9, minimum: 1, maximum: null,
+        verzendbaar: false, gekoeld: false, moment_soort: 'geen', moment_groep: null, afhaalmoment_tekst: null,
+        capaciteit_soort: 'aantal', doos_klein_max: null, doos_groot: null, voorraad: null, actief: true, publiek: true,
+        ...p,
+    };
+}
+const product = (id: string, naam: string, eenheid: 'stuk' | 'gram' = 'stuk'): Product =>
+    ({ id, naam, type: 'overig', eenheid, prijs_per: 1, winkelprijs_incl_cents: null, inkoop_excl_cents: null, btw_pct: 9, alcohol: false, voorraad: null, actief: true });
+const slot = (id: string, artikel_id: string, product: string, hoeveelheid: number, eenheid: 'stuk' | 'gram' = 'stuk'): Slot =>
+    ({ id, artikel_id, volgorde: 0, slot_type: 'overig', naam: 'x', hoeveelheid, eenheid, per: 'stuk', standaard_product_id: product, wisselbaar: false, alternatieven: [] });
+
+const MRHOP = artikel({ id: 'a-mrhop', slug: 'mr-hop', naam: 'Mr. Hop', prijs_cents: 350, btw_pct: 21 });
+const WORST4 = artikel({ id: 'a-worst4', slug: 'droge-worst-4', naam: 'Droge worst, 4 voor € 11', prijs_cents: 1100 });
+const HAAS = artikel({ id: 'a-haas', slug: 'haasbiefstuk', naam: 'Haasbiefstuk', prijs_cents: 899, moment_soort: 'dag', moment_groep: 'vlees' });
+const BOX = artikel({ id: 'a-box', slug: 'kerst-box', naam: 'Kerst-Box', prijs_cents: 2350, moment_soort: 'dag', moment_groep: 'kerst-box' });
+const PAKKET = artikel({ id: 'a-pak', slug: 'bierpakket-35', naam: 'Bierpakket € 35', prijs_cents: 3500, moment_groep: 'geschenkpakket' });
+const INTERN = artikel({ id: 'a-int', slug: 'alleen-toonbank', naam: 'Alleen aan de toonbank', prijs_cents: 100, publiek: false });
+
+const BRON: HandmatigeBronnen = {
+    artikelen: [MRHOP, WORST4, HAAS, BOX, PAKKET, INTERN],
+    producten: [product('p-mrhop', 'Mr. Hop'), product('p-worst', 'Droge worst'), product('p-haas', 'Haasbiefstuk', 'gram')],
+    slots: [slot('s1', 'a-mrhop', 'p-mrhop', 1), slot('s2', 'a-worst4', 'p-worst', 4), slot('s3', 'a-haas', 'p-haas', 100, 'gram')],
+};
+
+const tas = (over: Partial<Afhaaltas> = {}): Afhaaltas => ({
+    regels: [{ slug: 'mr-hop', aantal: 2, datum: '2026-12-09' }],
+    ophaler: '', opmerking: '', totaalCenten: null,
+    ...over,
+});
+
+const vrij = (product_id: string, n: number | null): VrijProduct =>
+    ({ product_id, naam: product_id, eenheid: 'stuk', ligt_er: n, gereserveerd: 0, vrij: n, bijgehouden: n != null });
+
+describe('leesAfhaaltas', () => {
+    it('alleen bij een afhaaltas-lead met een geldig veld', () => {
+        const veld = { regels: [{ slug: 'mr-hop', aantal: 1, datum: '2026-12-09' }] };
+        expect(leesAfhaaltas({ event_type: 'Afhaaltas · betalen bij afhalen', afhaaltas: veld })).toMatchObject({ regels: [{ slug: 'mr-hop', aantal: 1 }], ophaler: '' });
+        expect(leesAfhaaltas({ event_type: 'Bruiloft', afhaaltas: veld })).toBeNull();
+        expect(leesAfhaaltas({ event_type: 'Afhaaltas · betalen bij afhalen' })).toBeNull();
+        expect(leesAfhaaltas({ event_type: 'Afhaaltas', afhaaltas: { regels: [{ slug: 'mr-hop', aantal: 0 }] } })).toBeNull();
+    });
+});
+
+describe('planAfhaaltas', () => {
+    it('rekent met de prijzen van BBQ Architect, ook als de site iets anders stuurt', () => {
+        const uit = planAfhaaltas(tas({ totaalCenten: 1 }), BRON);
+        expect(uit.ok).toBe(true);
+        if (uit.ok === false) return;
+        expect(uit.plan.subtotaalCenten).toBe(700);
+        expect(uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-mrhop', stukCenten: 350, datum: '2026-12-09' });
+    });
+
+    it('een combideal boekt de losse producten: 4 voor € 11 = 4 worsten per stuk', () => {
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'droge-worst-4', aantal: 2, datum: '2026-12-09' }] }), BRON);
+        expect(uit.ok && uit.plan.regels[0]!.componenten).toEqual([expect.objectContaining({ product_id: 'p-worst', hoeveelheid: 8 })]);
+    });
+
+    it('per regel een eigen afhaaldag; zonder dag de eerste dag van de aanvraag', () => {
+        const uit = planAfhaaltas(tas({ regels: [
+            { slug: 'haasbiefstuk', aantal: 3, datum: '2026-12-11' },
+            { slug: 'mr-hop', aantal: 1, datum: null },
+            { slug: 'droge-worst-4', aantal: 1, datum: '2026-12-09' },
+        ] }), BRON);
+        expect(uit.ok).toBe(true);
+        if (uit.ok === false) return;
+        expect(uit.plan.eersteDag).toBe('2026-12-09');
+        expect(uit.plan.regels.map((r) => r.datum)).toEqual(['2026-12-11', '2026-12-09', '2026-12-09']);
+        expect(uit.plan.regels[0]).toMatchObject({ groep: 'vlees', vasteDag: true });
+    });
+
+    it('de Kerst-Box en de geschenkpakketten doen niet mee', () => {
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'kerst-box', aantal: 4, datum: '2026-12-24' }, { slug: 'bierpakket-35', aantal: 1, datum: '2026-12-09' }] }), BRON);
+        expect(uit.ok).toBe(false);
+        expect(uit.ok === false && uit.reden).toContain('Kerst-Box gaat niet via de afhaaltas');
+        expect(uit.ok === false && uit.reden).toContain('Bierpakket € 35');
+    });
+
+    it('een onbekend of niet-publiek artikel: geen order (de lead blijft)', () => {
+        expect(planAfhaaltas(tas({ regels: [{ slug: 'bestaat-niet', aantal: 1, datum: '2026-12-09' }] }), BRON))
+            .toEqual({ ok: false, reden: 'Het artikel "bestaat-niet" bestaat niet in BBQ Architect.' });
+        expect(planAfhaaltas(tas({ regels: [{ slug: 'alleen-toonbank', aantal: 1, datum: '2026-12-09' }] }), BRON).ok).toBe(false);
+    });
+
+    it('zonder enige afhaaldag geen order: niets raden', () => {
+        expect(planAfhaaltas(tas({ regels: [{ slug: 'mr-hop', aantal: 1, datum: null }] }), BRON)).toEqual({ ok: false, reden: 'De aanvraag heeft geen afhaaldag.' });
+    });
+});
+
+describe('afhaaltasTekort (V3: de order weigert wat op is)', () => {
+    const plan = (a: Afhaaltas) => { const u = planAfhaaltas(a, BRON); if (u.ok === false) throw new Error(u.reden); return u.plan.regels; };
+
+    it('op: de naam, zonder aantal', () => {
+        const m = afhaaltasTekort(plan(tas()), [vrij('p-mrhop', 0)]);
+        expect(m).toEqual(['Mr. Hop is even op. Haal het uit je afhaaltas.']);
+        expect(m.join(' ')).not.toMatch(/\d/);
+    });
+
+    it('minder vrij dan gevraagd: geen aantal, wel de naam', () => {
+        expect(afhaaltasTekort(plan(tas({ regels: [{ slug: 'mr-hop', aantal: 5, datum: '2026-12-09' }] })), [vrij('p-mrhop', 3)]))
+            .toEqual(['Zoveel Mr. Hop hebben we nu niet. Neem er minder, of bel ons.']);
+    });
+
+    it('wat er wel is, en wat niet bijgehouden wordt: geen weigering', () => {
+        expect(afhaaltasTekort(plan(tas()), [vrij('p-mrhop', 2)])).toEqual([]);
+        expect(afhaaltasTekort(plan(tas()), [vrij('p-mrhop', null)])).toEqual([]);
+        expect(afhaaltasTekort(plan(tas()), [])).toEqual([]);
+    });
+
+    it('telt de hele tas per product: twee regels die samen te veel vragen', () => {
+        const r = plan(tas({ regels: [{ slug: 'droge-worst-4', aantal: 1, datum: '2026-12-09' }, { slug: 'droge-worst-4', aantal: 1, datum: '2026-12-11' }] }));
+        expect(afhaaltasTekort(r, [vrij('p-worst', 6)])).toEqual(['Zoveel Droge worst, 4 voor € 11 hebben we nu niet. Neem er minder, of bel ons.']);
+    });
+});
+
+describe('afhaaltasOpmerking', () => {
+    it('herkomst, ophaler, opmerking en een prijsverschil', () => {
+        const a = tas({ ophaler: 'Jan', opmerking: 'graag in een doos', totaalCenten: 650 });
+        const u = planAfhaaltas(a, BRON);
+        if (u.ok === false) throw new Error(u.reden);
+        const t = afhaaltasOpmerking(a, u.plan);
+        expect(t).toContain('Afhaaltas via de website, betalen bij afhalen.');
+        expect(t).toContain('Haalt op: Jan.');
+        expect(t).toContain('Opmerking van de klant: graag in een doos');
+        expect(t).toMatch(/de site rekende €\s?6,50, BBQ Architect €\s?7,00/);
+    });
+    it('geen verschil: geen let-op', () => {
+        const a = tas({ totaalCenten: 700 });
+        const u = planAfhaaltas(a, BRON);
+        if (u.ok === false) throw new Error(u.reden);
+        expect(afhaaltasOpmerking(a, u.plan)).not.toContain('Let op');
+    });
+});
