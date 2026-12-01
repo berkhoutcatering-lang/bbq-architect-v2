@@ -165,6 +165,10 @@ export interface ArtikelRij {
     voorraad: number | null;
     actief: boolean;
     publiek: boolean;
+    /** Voorraad aan §6.5: de slug waaronder de website dit artikel verkoopt. Ontbreekt vóór migratie 20261201140000. */
+    website_slug?: string | null;
+    /** Hoeveel van dit artikel één eenheid op de website is. Ontbreekt vóór migratie 20261201140000 = 1. */
+    website_factor?: number | null;
     gerecht_id: string | null;
     inventory_id: number | null;
     inkoop_per_stuk: number | null;

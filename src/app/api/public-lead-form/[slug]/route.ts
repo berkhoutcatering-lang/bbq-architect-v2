@@ -16,6 +16,15 @@
  * (src/lib/winkel/kerst.ts). De klant krijgt de Kerst-bevestiging in plaats
  * van de cateringmail; Mathijs krijgt alleen een mail als het omzetten
  * mislukt — de bestelling staat dan als lead in Verkoop → Kerst.
+ *
+ * Afhaaltas (Voorraad aan, V2/V3 — docs/voorraad-bouwplan.md §6.2): een lead
+ * met event_type "Afhaaltas …" en het veld `afhaaltas` wordt, als de
+ * winkelvoorraad aan staat (er is iets geboekt: een scan, sticker of telling), óók een winkelorder die
+ * reserveert (src/lib/winkel/afhaaltas.ts). Wat op is, weigert de route vóór
+ * er iets wordt opgeslagen: 400 validation met fields.afhaaltas (de naam,
+ * nooit een aantal). Mislukt het omzetten, dan blijft de lead, staat de reden
+ * in leads.omzet_fout en komt er een melding in de bel. De lead en de mails
+ * blijven verder zoals ze waren.
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
@@ -28,6 +37,10 @@ import { basisUit } from '@/lib/winkel/context';
 import { kerstTotaalCenten, leesKerstLead, plaatsKerstBestelling, type KerstAanvraag } from '@/lib/winkel/kerst';
 import { afhaaldagVoluit, euroKerst, stuurKerstBevestiging, stuurKerstMail, voornaamVan } from '@/lib/winkel/kerstMail';
 import { maakSupabaseStore } from '@/lib/winkel/supabaseStore';
+import { voorraadAanSinds } from '@/lib/voorraad/meldingen';
+import { afhaaltasTekort, leesAfhaaltas, planAfhaaltas, type Afhaaltas } from '@/lib/winkel/afhaaltas';
+import { plaatsAfhaaltas } from '@/lib/winkel/afhaaltasPlaatsen';
+import { verversNaAfloop } from '@/lib/website/verversSignaal';
 
 /* Publiek-veilige settings-subset voor het formulier (géén interne velden). */
 async function resolveTenant(slug: string) {
@@ -91,6 +104,8 @@ const LeadSchema = z.object({
   website: z.string().max(0).optional(),
   /* Kerst-Box: de bestelling gestructureerd naast de bon (kerst.ts leest hem). */
   bestelling: z.unknown().optional(),
+  /* Afhaaltas: de regels gestructureerd naast de bon (afhaaltas.ts leest hem). */
+  afhaaltas: z.unknown().optional(),
 });
 
 export async function POST(
@@ -134,6 +149,16 @@ export async function POST(
   const d = parsed.data;
   const empty = (s?: string) => (s && s.length > 0 ? s : null);
 
+  /* Afhaaltas en de voorraad staat aan: eerst kijken of alles er is. */
+  const afhaaltas = leesAfhaaltas({ event_type: d.event_type, afhaaltas: d.afhaaltas });
+  const metOrder = afhaaltas ? await afhaaltasMetOrder(t) : false;
+  if (afhaaltas && metOrder) {
+    const op = await afhaaltasOp(t, afhaaltas);
+    if (op.length) {
+      return NextResponse.json({ error: 'validation', fields: { afhaaltas: op } }, { status: 400 });
+    }
+  }
+
   const { data: lead, error } = await t.supabase
     .from('leads')
     .insert({
@@ -163,6 +188,10 @@ export async function POST(
   if (kerst) {
     await verwerkKerst(req, t, lead.id, { naam: d.naam, email: d.email, telefoon: empty(d.telefoon) }, kerst);
     return NextResponse.json({ success: true });
+  }
+
+  if (afhaaltas && metOrder) {
+    await verwerkAfhaaltas(t, lead.id, { naam: d.naam, email: d.email, telefoon: empty(d.telefoon) }, afhaaltas);
   }
 
   /* E-mails best-effort: een mislukte mail mag de aanvraag niet laten falen
@@ -278,4 +307,69 @@ async function naMislukken(
       html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5">${regels.map((r) => (r ? r.replace(/&/g, '&amp;').replace(/</g, '&lt;') : '<br>')).join('<br>')}</div>`,
     }).catch(() => undefined);
   }
+}
+
+/** Staat de winkelvoorraad aan (er is in de winkel iets geboekt)? Anders blijft de afhaaltas een lead, zoals altijd. */
+async function afhaaltasMetOrder(t: TenantRes): Promise<boolean> {
+  try {
+    return (await voorraadAanSinds(t.supabase, t.org.id)) != null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * V3: wat er in de tas zit en niet vrij is. Leeg als alles kan, of als het
+ * nakijken zelf niet lukt (dan houdt de databasefunctie het bij de order tegen,
+ * en blijft de lead staan).
+ */
+async function afhaaltasOp(t: TenantRes, a: Afhaaltas): Promise<string[]> {
+  try {
+    const store = maakSupabaseStore(t.supabase);
+    const bronnen = await store.laadBronnen(t.org.id);
+    if (!bronnen) return [];
+    const plan = planAfhaaltas(a, bronnen);
+    if (plan.ok === false) return [];
+    const [vrij, pakjes] = await Promise.all([store.laadVrij(t.org.id), store.laadPakjes(t.org.id)]);
+    return afhaaltasTekort(plan.plan.regels, vrij, pakjes);
+  } catch (e) {
+    console.warn('[public-lead-form] afhaaltas nakijken mislukt:', e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+
+/** De lead staat er al; nu de order. Mislukt het, dan de reden bij de lead en een melding in de bel. Gooit nooit. */
+async function verwerkAfhaaltas(
+  t: TenantRes,
+  leadId: number,
+  contact: { naam: string; email: string; telefoon: string | null },
+  a: Afhaaltas,
+) {
+  const store = maakSupabaseStore(t.supabase);
+  let reden: string;
+  try {
+    const tenant = await store.laadTenant(t.org.slug);
+    if (!tenant) throw new Error('De webshop heeft nog geen instellingen.');
+    const uit = await plaatsAfhaaltas(t.supabase, store, tenant, { id: leadId, ...contact }, a);
+    if (uit.ok === false) {
+      reden = uit.reden;
+    } else {
+      await evalueerWinkelMeldingen(t.org.id).catch(() => undefined);
+      verversNaAfloop();
+      return;
+    }
+  } catch (e) {
+    reden = e instanceof Error ? e.message : 'onbekende fout';
+  }
+  console.warn('[public-lead-form] afhaaltas niet omgezet, lead', leadId, ':', reden);
+  try {
+    await t.supabase.from('leads').update({ omzet_fout: reden }).eq('id', leadId);
+    await t.supabase.from('notifications').insert({
+      organization_id: t.org.id, user_id: null, type: 'afhaaltas_niet_omgezet',
+      title: `Afhaaltas van ${contact.naam} staat niet als bestelling`,
+      body: `${reden} De aanvraag staat wel in Verkoop; zet hem met de hand in via Webshop → Bestelling invoeren.`,
+      link: '/verkoop/webshop',
+      metadata: { lead_id: leadId },
+    });
+  } catch { /* de lead staat er; de mail aan Mathijs gaat hieronder gewoon */ }
 }

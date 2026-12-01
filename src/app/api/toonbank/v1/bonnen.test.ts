@@ -14,9 +14,11 @@ import { BonnenAntwoord, FoutAntwoord } from '@/lib/toonbank/contract';
 import { maakToonbankGeheugenStore, type ToonbankGeheugenStore } from '@/lib/toonbank/geheugenStore';
 import { genereerSleutel } from '@/lib/toonbank/sleutel';
 
-const houder = vi.hoisted(() => ({ store: null as unknown, na: [] as { orgId: string; productIds: string[] }[] }));
+const houder = vi.hoisted(() => ({ store: null as unknown, na: [] as { orgId: string; productIds: string[] }[], opties: [] as unknown[] }));
 vi.mock('@/lib/toonbank/supabaseStore', () => ({ maakToonbankSupabaseStore: () => houder.store }));
-vi.mock('@/lib/toonbank/naAfloop', () => ({ naToonbankBoekingen: (orgId: string, productIds: string[]) => { houder.na.push({ orgId, productIds }); } }));
+vi.mock('@/lib/toonbank/naAfloop', () => ({
+    naToonbankBoekingen: (orgId: string, productIds: string[], opties?: unknown) => { houder.na.push({ orgId, productIds }); houder.opties.push(opties); },
+}));
 
 import { POST as bonnenPOST } from './bonnen/route';
 import { GET as statusGET } from './status/route';
@@ -33,6 +35,7 @@ let ip = 0;
 
 beforeEach(() => {
     houder.na = [];
+    houder.opties = [];
     store = maakToonbankGeheugenStore({
         apparaten: [{
             id: T1, organization_id: ORG, naam: 'Toonbank winkel', code: 'T1', locatie: 'winkel', ingetrokken_at: null,
@@ -74,6 +77,8 @@ describe('POST bonnen', () => {
         for (const m of meldingen) expect(store.g.meldingen.find((x) => x.gebeurtenis_id === m.gebeurtenis_id)!.payload).toEqual(m);
         expect(store.g.meldingen.find((x) => x.volgnummer === 1204)!.gat_voor).toBe(true);
         expect(houder.na).toEqual([{ orgId: ORG, productIds: [NAOBER] }]);
+        /* Voorraad aan, V1: ook een bon die niets afboekte werkt de bel bij ("Verkocht zonder voorraad"). */
+        expect(houder.opties).toEqual([{ ookZonderBoeking: true }]);
     });
 
     it('twee keer hetzelfde: bestond, niets dubbel verwerkt', async () => {

@@ -152,7 +152,7 @@ function Koppeling({ a, gerechtOpId, voorraadOpId, bezig, onJa, onAnders }: { a:
 
 interface Form {
     slug: string; naam: string; eenheid: string; telt: 'stuks' | 'personen'; prijs: string; btw_pct: 0 | 9 | 21;
-    minimum: string; maximum: string; verzendbaar: boolean; gekoeld: boolean; actief: boolean; publiek: boolean;
+    minimum: string; maximum: string; verzendbaar: boolean; gekoeld: boolean; actief: boolean; publiek: boolean; website_slug: string; website_factor: string;
     dieet: ArtikelRij['dieet']; moment_soort: ArtikelRij['moment_soort']; moment_groep: string; afhaalmoment_tekst: string;
     capaciteit_soort: ArtikelRij['capaciteit_soort']; doos_klein_max: string; doos_groot: string; voorraad: string;
     koppel: 'gerecht' | 'voorraad' | 'geen'; gerecht_id: string | null; inventory_id: number | null; inkoop_per_stuk: string;
@@ -174,7 +174,7 @@ function vanArtikel(a: ArtikelRij | null): Form {
     return {
         slug: a?.slug ?? '', naam: a?.naam ?? '', eenheid: a?.eenheid ?? 'per stuk', telt: a?.telt ?? 'stuks', prijs: toonEuro(a?.prijs_cents), btw_pct: (a?.btw_pct as 0 | 9 | 21) ?? 9,
         minimum: String(a?.minimum ?? 1), maximum: a?.maximum == null ? '' : String(a.maximum), verzendbaar: a?.verzendbaar ?? false, gekoeld: a?.gekoeld ?? false,
-        actief: a?.actief ?? false, publiek: a?.publiek ?? true, dieet: a?.dieet ?? null, moment_soort: a?.moment_soort ?? 'geen', moment_groep: a?.moment_groep ?? '',
+        actief: a?.actief ?? false, publiek: a?.publiek ?? true, website_slug: a?.website_slug ?? '', website_factor: String(a?.website_factor ?? 1).replace('.', ','), dieet: a?.dieet ?? null, moment_soort: a?.moment_soort ?? 'geen', moment_groep: a?.moment_groep ?? '',
         afhaalmoment_tekst: a?.afhaalmoment_tekst ?? '', capaciteit_soort: a?.capaciteit_soort ?? 'regel', doos_klein_max: a?.doos_klein_max == null ? '' : String(a.doos_klein_max),
         doos_groot: a?.doos_groot == null ? '' : String(a.doos_groot), voorraad: a?.voorraad == null ? '' : String(a.voorraad),
         koppel: a?.gerecht_id ? 'gerecht' : a?.inventory_id != null ? 'voorraad' : 'geen', gerecht_id: a?.gerecht_id ?? null, inventory_id: a?.inventory_id ?? null,
@@ -222,12 +222,14 @@ function ArtikelDrawer({ artikel, gerechten, voorraad, producten, slots, groepen
         if (btw21 != null && !(btw21 >= 0 && btw21 <= 100)) { melding('De btw-verdeling is een percentage tussen 0 en 100.', 'error'); return; }
         const tbVolgorde = f.toonbank_volgorde.trim() === '' ? 0 : Number(f.toonbank_volgorde);
         if (!Number.isInteger(tbVolgorde) || Math.abs(tbVolgorde) > 9999) { melding('Volgorde op de Toonbank: een heel getal.', 'error'); return; }
+        const siteFactor = Number(f.website_factor.replace(',', '.'));
+        if (!(siteFactor > 0 && siteFactor <= 1000)) { melding('Eén eenheid op de website: een getal groter dan 0, bijvoorbeeld 4 of 2,5.', 'error'); return; }
         const velden = {
             naam: f.naam, eenheid: f.eenheid, telt: f.telt, prijs_cents: prijs, btw_pct: f.btw_pct,
             minimum: Number(f.minimum) || 1, maximum: n(f.maximum), verzendbaar: f.verzendbaar, gekoeld: f.gekoeld,
             moment_soort: f.moment_soort, moment_groep: f.moment_groep.trim() || null, afhaalmoment_tekst: f.afhaalmoment_tekst.trim() || null,
             capaciteit_soort: f.capaciteit_soort, doos_klein_max: n(f.doos_klein_max), doos_groot: n(f.doos_groot), voorraad: n(f.voorraad),
-            actief: f.actief, publiek: f.publiek, dieet: f.dieet,
+            actief: f.actief, publiek: f.publiek, website_slug: f.website_slug.trim() || null, website_factor: siteFactor, dieet: f.dieet,
             segment: f.segment, alcohol: f.alcohol, schaal_verdeling: f.schaal_verdeling,
             btw_verdeling: btw21 == null ? null : { '21': btw21, '9': Math.round((100 - btw21) * 100) / 100 },
             verpakking_klein_cents: verpKlein, verpakking_groot_cents: verpGroot,
@@ -318,6 +320,8 @@ function ArtikelDrawer({ artikel, gerechten, voorraad, producten, slots, groepen
                         <button type="button" className="ws-chip" aria-pressed={f.actief} onClick={() => zet('actief', !f.actief)}><Check size={14} />Actief</button>
                         <button type="button" className="ws-chip" aria-pressed={f.publiek} onClick={() => zet('publiek', !f.publiek)}><Eye size={14} />Publiek</button>
                     </div>
+                    <div className="field"><label>Slug op de website</label><input value={f.website_slug} onChange={(e) => zet('website_slug', e.target.value.toLowerCase())} placeholder={f.slug || 'roomschijf'} /><div className="field-hint">Alleen als de website dit artikel onder een andere slug verkoopt (bijv. roomschijf in plaats van roomschijf-7795). Dan komt een afhaaltas-bestelling hier terecht en ziet de site of het op is.</div></div>
+                    <div className="field"><label>Eén eenheid op de website is</label><input inputMode="decimal" value={f.website_factor} onChange={(e) => zet('website_factor', e.target.value)} placeholder="1" /><div className="field-hint">Keer dit artikel. Per 4 op de site en per stuk aan de kassa: 4. Een bakje van ± 500 gram op de site en per 100 gram aan de kassa: 5.</div></div>
                     <div className="field"><label>Dieet</label><div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {([['vegetarisch', 'vegetarisch'], ['veganistisch', 'veganistisch']] as const).map(([k, l]) => <button key={k} type="button" className="ws-pil" aria-pressed={f.dieet === k} onClick={() => zet('dieet', f.dieet === k ? null : k)}>{l}</button>)}
                     </div><div className="field-hint">Telt mee bij de keuken: een vegetarische box is een vegetarische gast</div></div>

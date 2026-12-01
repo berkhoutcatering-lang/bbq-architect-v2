@@ -20,8 +20,9 @@ import { sendServerMail } from '@/lib/serverMail';
 import type { Slot } from '@/lib/winkel/rekenen';
 import { maakSupabaseStore } from '@/lib/winkel/supabaseStore';
 import {
-    DIRECT_MAILEN, artikelDichtMeldingen, keukenMeldingen, tekortVooruitMeldingen, tellenMeldingen, thtMeldingen, verschil, winkelProductMeldingen,
-    type ArtikelKort, type KeukenItem, type Melding, type TelMutatie, type ThtStuk, type Vraag, type WinkelProduct,
+    DIRECT_MAILEN, ZONDER_VOORRAAD_DAGEN, artikelDichtMeldingen, keukenMeldingen, tekortVooruitMeldingen, tellenMeldingen, thtMeldingen,
+    verkochtZonderVoorraadMeldingen, verschil, winkelProductMeldingen,
+    type ArtikelKort, type KeukenItem, type Melding, type TelMutatie, type ThtStuk, type VerkoopRegel, type Vraag, type WinkelProduct,
 } from './meldingRegels';
 
 type Sb = ReturnType<typeof createServiceSupabase>;
@@ -89,7 +90,62 @@ async function laadWinkel(sb: Sb, orgId: string) {
         .select('winkel_product_id, tht').eq('organization_id', orgId).eq('status', 'op_voorraad').limit(5000);
     const thtStuks: ThtStuk[] = stukFout ? [] : (stuks ?? []).map((s) => ({ product_id: s.winkel_product_id as string, tht: String(s.tht) }));
 
-    return { producten: prods, slots: sl, artikelen: (artikelen ?? []) as ArtikelKort[], vraag, telMutaties, thtStuks, thtBekend: !stukFout };
+    const verkocht = await laadVerkochtZonderVoorraad(sb, orgId);
+
+    return { producten: prods, slots: sl, artikelen: (artikelen ?? []) as ArtikelKort[], vraag, telMutaties, thtStuks, thtBekend: !stukFout, ...verkocht };
+}
+
+/**
+ * Sinds wanneer de winkelvoorraad "aan" staat: de eerste regel in het
+ * winkellogboek, van welke soort ook — een scan bij de levering, een sticker
+ * (bij "sticker is de ontvangst"), een telling of het aanzet-script.
+ * Mathijs, 1 dec 2026: de voorraad komt uit de scans, niet uit één grote
+ * telling. null = er is nog nooit iets geboekt (alles staat uit).
+ * docs/voorraad-bouwplan.md §6.4.
+ */
+export async function voorraadAanSinds(sb: Sb, orgId: string): Promise<string | null> {
+    const { data, error } = await sb.from('winkel_voorraad_mutaties')
+        .select('created_at').eq('organization_id', orgId)
+        .order('created_at', { ascending: true }).limit(1).maybeSingle();
+    if (error || !data) return null;
+    return String(data.created_at);
+}
+
+/**
+ * De verkoopregels van de Toonbank waar "Verkocht zonder voorraad" naar kijkt:
+ * vanaf de eerste boeking, hooguit ZONDER_VOORRAAD_DAGEN terug. Zonder boeking
+ * of zonder Toonbank-tabellen: niets (bekend = false, de staat blijft staan).
+ */
+async function laadVerkochtZonderVoorraad(sb: Sb, orgId: string): Promise<{ aanSinds: string | null; verkoopRegels: VerkoopRegel[]; verkochtBekend: boolean }> {
+    const aanSinds = await voorraadAanSinds(sb, orgId);
+    if (!aanSinds) return { aanSinds: null, verkoopRegels: [], verkochtBekend: true };
+    const venster = new Date(Date.now() - ZONDER_VOORRAAD_DAGEN * 24 * 3_600_000).toISOString();
+    const vanaf = aanSinds > venster ? aanSinds : venster;
+    const { data, error } = await sb.from('toonbank_bon_regels')
+        .select('naam, aantal, bedrag_cents, artikel_id, open_prijs_groep, prijs_bron, voorraad_status, onderdelen, toonbank_bonnen!inner(gebeurd_at, status)')
+        .eq('organization_id', orgId)
+        .eq('soort', 'verkoop')
+        .eq('toonbank_bonnen.status', 'afgerond')
+        .gte('toonbank_bonnen.gebeurd_at', vanaf)
+        .or('voorraad_status.eq.niet_bijgehouden,voorraad_status.eq.nvt')
+        .limit(5000);
+    if (error) {
+        console.error('[voorraad-meldingen] toonbank-regels', error.message);
+        return { aanSinds, verkoopRegels: [], verkochtBekend: false };
+    }
+    type Rij = { naam: string; aantal: number; bedrag_cents: number; artikel_id: string | null; open_prijs_groep: string | null; prijs_bron: string | null; voorraad_status: string | null; onderdelen: { product_id?: string }[] | null; toonbank_bonnen: { gebeurd_at: string } };
+    const verkoopRegels = ((data ?? []) as unknown as Rij[]).map((r) => ({
+        gebeurd_at: String(r.toonbank_bonnen.gebeurd_at),
+        naam: r.naam,
+        aantal: Number(r.aantal),
+        bedrag_cents: Number(r.bedrag_cents ?? 0),
+        artikel_id: r.artikel_id,
+        open_prijs_groep: r.open_prijs_groep,
+        prijs_bron: r.prijs_bron,
+        voorraad_status: r.voorraad_status,
+        product_ids: (Array.isArray(r.onderdelen) ? r.onderdelen : []).map((o) => o.product_id).filter((x): x is string => typeof x === 'string'),
+    }));
+    return { aanSinds, verkoopRegels, verkochtBekend: true };
 }
 
 async function laadInstellingen(sb: Sb, orgId: string) {
@@ -100,7 +156,9 @@ async function laadInstellingen(sb: Sb, orgId: string) {
 /** Vergelijk met de staat, maak nieuwe meldingen, ruim de rest op. */
 async function verwerk(sb: Sb, orgId: string, gewenst: Melding[], bekeken: (m: Staat) => boolean): Promise<Melding[]> {
     const { data: aanRaw } = await sb.from('voorraad_melding_staat').select('bron, item_id, soort').eq('organization_id', orgId);
-    const { nieuw, weg } = verschil((aanRaw ?? []) as Staat[], gewenst, bekeken);
+    const v = verschil((aanRaw ?? []) as Staat[], gewenst, bekeken);
+    const weg = v.weg;
+    let nieuw = v.nieuw;
 
     for (const w of weg) {
         await sb.from('voorraad_melding_staat').delete()
@@ -109,12 +167,20 @@ async function verwerk(sb: Sb, orgId: string, gewenst: Melding[], bekeken: (m: S
     if (!nieuw.length) return [];
 
     /* Alleen wat echt nieuw in de staat komt, wordt een melding. */
-    const { data: ingevoegd, error } = await sb
+    const zetInStaat = (lijst: Melding[]) => sb
         .from('voorraad_melding_staat')
-        .upsert(nieuw.map((m) => ({ organization_id: orgId, bron: m.bron, item_id: m.item_id, soort: m.soort })), {
+        .upsert(lijst.map((m) => ({ organization_id: orgId, bron: m.bron, item_id: m.item_id, soort: m.soort })), {
             onConflict: 'organization_id,bron,item_id,soort', ignoreDuplicates: true,
         })
         .select('bron, item_id, soort');
+    let { data: ingevoegd, error } = await zetInStaat(nieuw);
+    if (error?.code === '23514' && nieuw.some((m) => m.soort === 'verkocht_zonder_voorraad')) {
+        /* De migratie 20261201120000 is er nog niet: de rest van de meldingen mag daar niet op stuklopen. */
+        console.error('[voorraad-meldingen] verkocht_zonder_voorraad kent de database nog niet (migratie 20261201120000)');
+        nieuw = nieuw.filter((m) => m.soort !== 'verkocht_zonder_voorraad');
+        if (!nieuw.length) return [];
+        ({ data: ingevoegd, error } = await zetInStaat(nieuw));
+    }
     if (error) { console.error('[voorraad-meldingen] staat', error.message); return []; }
     const echtNieuw = new Set(((ingevoegd ?? []) as Staat[]).map((s) => `${s.bron}:${s.item_id}:${s.soort}`));
     const maken = nieuw.filter((m) => echtNieuw.has(`${m.bron}:${m.item_id}:${m.soort}`));
@@ -167,11 +233,14 @@ export async function evalueerWinkelMeldingen(orgId: string, productIds?: string
             ...tekortVooruitMeldingen(w.producten, w.vraag),
             ...tellenMeldingen(w.producten, w.telMutaties),
             ...thtMeldingen(w.producten, w.thtStuks, vandaagNL()),
+            ...verkochtZonderVoorraadMeldingen(w.producten, w.verkoopRegels, w.aanSinds),
         ];
         const scope = productIds ? new Set(productIds) : null;
         /* THT hangt aan de klok, niet aan een mutatie: altijd helemaal bekijken (als de tabel er is). */
+        /* "Verkocht zonder voorraad" kijkt naar de bonnen, niet naar één product: altijd helemaal (als de regels te lezen waren). */
         return await verwerk(sb, orgId, gewenst, (m) =>
-            m.bron === 'artikel' || m.soort === 'voorraad_tekort_vooruit'
+            m.soort === 'verkocht_zonder_voorraad' ? w.verkochtBekend
+            : m.bron === 'artikel' || m.soort === 'voorraad_tekort_vooruit'
             || ((m.soort === 'tht_bijna' || m.soort === 'tht_verlopen') && w.thtBekend)
             || (m.bron === 'winkel' && m.soort !== 'tht_bijna' && m.soort !== 'tht_verlopen' && (!scope || scope.has(m.item_id))));
     } catch (e) {
@@ -214,7 +283,7 @@ export async function stuurDagoverzicht(orgId: string): Promise<{ verstuurd: boo
     const ids = (staat ?? []).map((s) => s.notification_id).filter((x): x is string => !!x);
     if (!ids.length) return { verstuurd: false, aantal: 0 };
     const { data: notes } = await sb.from('notifications').select('id, type, title, body, link').in('id', ids);
-    const volgorde: Record<string, number> = { tht_verlopen: 0, voorraad_tekort_vooruit: 1, voorraad_op: 2, tht_bijna: 3, artikel_dicht: 4, voorraad_tellen: 5, voorraad_laag: 6 };
+    const volgorde: Record<string, number> = { tht_verlopen: 0, voorraad_tekort_vooruit: 1, voorraad_op: 2, tht_bijna: 3, artikel_dicht: 4, voorraad_tellen: 5, voorraad_laag: 6, verkocht_zonder_voorraad: 7 };
     const lijst = ((notes ?? []) as { type: string; title: string; body: string | null; link: string | null }[])
         .sort((a, b) => (volgorde[a.type] ?? 9) - (volgorde[b.type] ?? 9))
         .map((n) => ({ titel: n.title, tekst: n.body ?? '', link: n.link ?? '' }));

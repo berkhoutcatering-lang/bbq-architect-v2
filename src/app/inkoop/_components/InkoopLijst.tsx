@@ -760,17 +760,16 @@ interface ItemRowProps {
    en de besteleenheid van het winkelproduct bepalen het aantal. Aanpassen doe
    je bij het product zelf; bij ontvangst gaat het naar de winkelvoorraad. */
 function WinkelItemRow({ item, isLast }: { item: BestelvoorstelItem; isLast: boolean }) {
-    const [waarom, setWaarom] = useState(false);
+    /* De regel waarom staat er altijd (Voorraad aan, V4): "7 st. vrij · minimum 10 st. · aanvullen tot 30 st. → … → 1 krat (24)". */
     return (
         <div style={{ padding: '12px 18px', borderBottom: isLast ? 'none' : '1px solid var(--border)', fontSize: 13 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                                 <span style={{ fontWeight: 600, flex: 1, minWidth: 140 }}>{item.naam}</span>
                 <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{item.pack_label ?? fmtQty(item.qty, item.unit)}</span>
                 <span style={{ color: 'var(--muted)', fontVariantNumeric: 'tabular-nums', minWidth: 70, textAlign: 'right' }}>{item.price_unknown ? 'prijs ?' : formatEur(item.est_total_eur)}</span>
-                <button type="button" onClick={() => setWaarom(!waarom)} style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>waarom?</button>
                 <Link href={`/voorraad/winkel?product=${item.winkel_product_id}`} style={{ color: 'var(--brand)', fontSize: 12 }}>aanpassen</Link>
             </div>
-            {waarom && item.uitleg && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{item.uitleg}</div>}
+            {item.uitleg && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{item.uitleg}</div>}
             {item.rounding_reason === 'no_pack' && <div style={{ fontSize: 12, color: 'var(--brand-gold, #c4a35a)', marginTop: 4 }}>Besteleenheid nog niet ingevuld: nu 1-op-1. Vul hem in bij het product (krat, doos, wiel).</div>}
         </div>
     );

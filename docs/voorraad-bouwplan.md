@@ -15,6 +15,7 @@ Branch: `feat/winkelvoorraad`, gestapeld op `feat/sinterklaas-2026`. **Stacked P
 | W5 Afwijkingen | gebouwd: `/voorraad/afwijking` |
 | Geschenkpakketten §0, S4, S7 | gebouwd, migratie live (`20260928130000`) |
 | Fase 2 en 3 | na fase 1 |
+| Voorraad aan V1–V4 + voorraad uit scans (§6) | gebouwd op `claude/voorraad-aan-faf2d9`, **niet live**: `20261201120000` en het aanzet-script `20261201130000` niet gedraaid, niets afgeboekt |
 
 **Niet in productie tellen vóór PR #240 én deze branch gemerged zijn** (kort na elkaar).
 De SQL-tests (`supabase/tests/winkel_voorraad.sql`, `winkel_inpakken.sql`) draaien op een
@@ -187,3 +188,212 @@ Wens van Mathijs: net als de keuken (par level). Een minimum per product: eronde
 - Per blok: migratie, dan de SQL-test in `supabase/tests/` (draait op live en draait zichzelf terug), dan pure TypeScript met vitest, dan het scherm.
 - `npx tsc --noEmit`, `npm test` en `npm run build` moeten groen zijn vóór elke commit.
 - Migraties draaien één voor één via `npx supabase db query --linked -f`, nooit via `db push`.
+
+## 6. Voorraad aan: kassa, site en bestellijst (1 dec 2026)
+
+Opdracht: `docs/OPDRACHT-BBQ-ARCHITECT-VOORRAAD-AAN.md`. Tak `claude/voorraad-aan-faf2d9`.
+**Niets op live aangezet of afgeboekt**: dat gebeurt pas als Mathijs zegt dat de beginvoorraad geteld is.
+
+### 6.1 Controle van §2 van de opdracht (live, 1 dec)
+
+Wat klopt: 312 winkelproducten, geen enkele met voorraad, minimum, aanvullen-tot of besteleenheid;
+267 actieve artikelen; 0 voorraadmutaties; 235 Toonbank-bonnen met 848 regels; de site maakt een
+lead, geen order (er staan nog 0 afhaaltas-leads op live).
+
+Wat anders is:
+
+1. **De Toonbank boekt al af (BA-9, `20261028160000_toonbank_bonnen.sql`).** `toonbank_boek_bon`
+   boekt per regel en per product `verkoop_kassa` met sleutel `tb:{bon}:{regelnr}:{product}:verkoop`
+   (dubbel verwerken boekt niets dubbel), een tegenbon met goederen terug boekt `retour`. Er ging
+   niets af omdat geen enkel product geteld is: 166 regels staan op `niet_bijgehouden`, 682 op `nvt`.
+   V1 is dus geen nieuwe boeking, maar het gat eromheen (zie 6.2).
+2. **Hoe een artikel aan een product hangt:** via `winkel_artikel_slots.standaard_product_id` ×
+   `hoeveelheid` (260 van de 267 actieve artikelen hebben er een). `winkel_plaatsingen` is waar een
+   product in de winkel staat (schap), geen koppeling met artikelen. De Toonbank krijgt de slots als
+   `onderdelen` in zijn catalogus en stuurt ze per bonregel terug als momentopname.
+3. **439 van de 605 verkoopregels hebben geen onderdelen**, en boeken dus nooit iets af:
+   - **280 × open prijs** (een bedrag op een groep, geen artikel). Daar is niet te zien welk product
+     het was. Dit is de grootste lek in de voorraad: bijna de helft van wat aan de toonbank gaat.
+   - **159 × prijscode** (Veerbeek-pakjes, `21…`). Bewust: zo'n pakje telt als stuk in `winkel_stuks`
+     (op verkocht bij de bon), niet in gram op het product (`20261118130000`, punt 7).
+4. **Meer verkocht dan er ligt wordt geen negatieve voorraad.** De Toonbank-afspraak (contract
+   §4.2) boekt eerst een `tekort_correctie` (+ wat er ontbrak, met de bon in de notitie) en dan de
+   hele verkoop, zodat de voorraad op 0 uitkomt, en zet de melding **"Tel {product}"** aan tot er
+   weer geteld is. Niet stil (het staat in het logboek en in de bel), wel anders dan "wordt negatief"
+   in de opdracht. Zo gelaten: het is afgesproken met de Toonbank-app en getest.
+5. **Niet met terugwerkende kracht: zit er al in.** De 235 bonnen zijn al verwerkt (status gezet) en
+   worden niet opnieuw geboekt. Een bon die pas binnenkomt na de telling van een product, maar
+   ervóór gebeurde, wordt `voor_telling` (niet geboekt, wel "Te controleren").
+6. **Gewogen artikelen hebben al een eenheid**, en die verschilt per soort:
+   - kaas en eigen gewogen vlees met een Hop & Bites-sticker: **gram** (de sticker geeft het
+     gewicht, het onderdeel is `{gewicht_g, gram}`; PR #272);
+   - Veerbeek-pakjes met een prijscode: **per pakje** in `winkel_stuks`;
+   - op de site: vlees per 100 g, het product in gram.
+   Het voorstel "stuks/bakjes" uit §6 van de opdracht zou dat omgooien. Niet gedaan; zie vraag 1.
+7. **`winkel_orders` kent "betalen bij afhalen" al**: status `betaald` met `betaalwijze
+   'bij_afhalen'` en € 0 online (Kerst-Box, Bestelling invoeren). Zo'n order reserveert
+   (`winkel_vrij_producten`: betaald en niet klaargezet) en gaat eraf bij het klaarzetten (W3).
+   Een aparte status "aangevraagd" is niet nodig. Annuleren bestaat inmiddels (2 orders).
+8. **Een order die niet wordt opgehaald blijft reserveren** tot hij geannuleerd wordt; er is geen
+   automatisch vervallen. Zo gelaten (een vergeten vinkje mag geen dubbele verkoop geven).
+9. **`GET …/beschikbaarheid` bestaat, maar zegt het anders**: `onbeperkt | ruim | nog | op` mét
+   een getal bij "nog". De site gebruikt hem nog nergens, dus V3 kan de vorm veranderen. Het
+   ververs-signaal naar de site (`verversNaAfloop`) zit al achter elke voorraadmutatie.
+10. **Het minimum heeft een standaard.** Zonder eigen minimum rekent BBQ Architect met "genoeg voor 5
+    pakketten" (besluit Mathijs, 26 sep; `geldendeDrempel`). De opdracht zegt "zonder minimum nooit
+    op de bestellijst". Zo gelaten; zie vraag 4. Vandaag heeft het geen gevolg: niets is geteld.
+11. **Vlees van de slager wordt niet bijgehouden** (product in gram, voorraad leeg) en blijft dus
+    "gewoon te koop" op de site (`null`), tot vraag 1 beantwoord is.
+
+### 6.2 Keuzes per blok
+
+**Wanneer staat de voorraad "aan"?** Vanaf de eerste regel in het winkellogboek, van welke soort ook
+(zie 6.4: de voorraad komt uit de scans, niet uit één telling). Alles hieronder doet daarvoor niets.
+
+- **V1 — verkocht zonder voorraad.** Nieuwe melding `verkocht_zonder_voorraad` in de bel en in het
+  overzicht van 8:00, alleen voor bonnen ná de eerste telling, over de laatste 14 dagen:
+  - per product dat verkocht is maar nog niet geteld (*"Verkocht zonder voorraad: Mr. Hop — 3× sinds
+    di 8 dec, nog niet geteld"*); weg zodra het product geteld is;
+  - per artikel zonder product (*"… hangt aan geen voorraadproduct"*);
+  - per groep met open prijs (*"Verkocht zonder voorraad: open prijs Vlees — 12 regels, € 84,10"*).
+  Prijscode-pakjes niet: die tellen per pakje. De bonnenroute laat de meldingen ook bijwerken als
+  er niets geboekt werd. (Tekst sinds 6.4: *"nog nooit binnen gescand"* in plaats van *"nog niet geteld"*.) Migratie: alleen de soort erbij in de check van `voorraad_melding_staat`.
+- **V2 — afhaaltas wordt een order.** De site stuurt naast de lead een veld `afhaaltas`
+  (`{ regels: [{ slug, aantal, datum }], ophaler, opmerking, totaalCenten }`). Is de voorraad aan,
+  dan maakt `public-lead-form` er een winkelorder van zoals bij Bestelling invoeren: bron `website`,
+  `lead_id`, betalen bij afhalen (de kassa vraagt het hele bedrag), per afhaaldag een moment in de
+  groep `op-maat`, en in de agenda. **Prijzen uit BBQ Architect**, nooit uit het verzoek (de route is
+  openbaar); rekent de site iets anders, dan staat dat in de opmerking. Kerst-Box en
+  geschenkpakketten doen niet mee: dan geen order. Mislukt het, dan blijft de lead, staat de reden
+  in `omzet_fout` en komt er een melding in de bel. De lead en de mails blijven zoals ze zijn.
+- **V3 — wat de site mag weten.** `GET …/beschikbaarheid` geeft per publiek artikel `op_voorraad`,
+  `bijna_op` (een onderdeel vrij ≤ zijn minimum), `op` (er is er geen één meer te maken) of `null`
+  (niets bijgehouden). Geen getal. 60 seconden gecachet. De lead-route weigert een afhaaltas met een
+  artikel dat `op` is of waarvan er minder vrij is dan gevraagd (400, met de naam, zonder aantal);
+  de betaalde orderroute weigerde al (WK002/WK009).
+- **V4 — bestellijst.** De rekenregel bestond; V1 verlaagt de voorraad, V2 verhoogt het
+  gereserveerde, en beide tellen mee via `beschikbaar = voorraad − gereserveerd`. Het gereserveerde
+  komt nu in één aanroep (`winkel_vrij_producten`) in plaats van één per product.
+
+### 6.3 Vragen aan Mathijs (gebouwd op het voorstel; zie 6.4 voor zijn antwoord)
+
+1. Gewogen artikelen: stuks of gram? *Voorstel opdracht: stuks.* Gebouwd is al: kaas en eigen
+   stickers in gram, Veerbeek-pakjes per pakje. Niet omgegooid; vlees blijft voorlopig niet
+   bijgehouden.
+2. Combideal (*4 voor € 11*): 4 losse worsten eraf? *Voorstel: ja.* Zo werkt het al: het slot zegt
+   hoeveelheid 4.
+3. *Even op* op de site, of niet tonen? *Voorstel: Even op.* BBQ Architect geeft `op`; wat de site
+   toont bouwt de websitesessie (V5).
+4. Nieuw: zonder eigen minimum rekent BBQ Architect met "genoeg voor 5 pakketten" (jouw keuze van
+   26 sep). Blijft dat, of alleen op de bestellijst met een eigen minimum?
+
+### 6.4 De voorraad komt uit de scans (antwoord Mathijs, 1 dec)
+
+*"nee moet dus per scan, ik weeg een blokje kaas en ga stickeren, dan voegt de toonbank dat toe aan
+de bbq architect, als de bestelling van veerbeek binnenkomt moet ik ze allemaal scannen, dan weet de
+site plus bbq architect de voorraad"*
+
+Bevestigd toen tellen plus factuur-ontvangst werd voorgesteld: *"doe wel echt scannen"*.
+
+Geen beginvoorraad tellen als voorwaarde. Elke scan erbij is één stuk erbij, de kassa haalt het
+eraf. Wat er al was, en wat erbij kwam:
+
+| Stroom | Stand |
+|---|---|
+| **Sticker** (weegschaal/Toonbank): één stuk met zijn gewicht erbij | Bestond: `toonbank_verwerk_sticker` boekt een `ontvangst` als *sticker is de ontvangst* (`binnen_per_sticker`) aan staat, en start een product dat nog niet werd bijgehouden bij 0. **Maar die stond op live bij geen enkel product aan**: de ~200 stuks die al gestickerd zijn, telden niet. Het aanzet-script zet hem aan (zie onder). |
+| **Levering met streepjescodes** (bier, wijn, potten): elke scan +1 | Bestond: `/voorraad/ontvangst`, barcode (handscanner of camera), bekende code = +1, eerst het controlescherm, dan *Klopt, boeken*. Een product dat nog niet werd bijgehouden start bij 0. |
+| **Levering Veerbeek** (pakjes met prijscode 21…): elk pakje scannen | Bestond: Toonbank `POST pakjes` en *Winkel → Leveringen*; elk pakje is een stuk in `winkel_stuks`. Telde niet mee voor de site en de afhaaltas. **Nu wel**: een product waarvan ooit een pakje is gescand, wordt per pakje bijgehouden. Geen pakje meer = `op` op de site en de afhaaltas weigert hem. Een pakje heeft geen gram, dus geen `bijna_op` en geen aftrek van reserveringen (100 g op de site is geen pakje). |
+| **Kassa**: eraf | Bestond (V1). Een sticker gaat eraf met zijn gewicht; een pakje gaat als dat ene pakje op verkocht. |
+
+Gebouwd:
+- **Aan = de eerste regel in het logboek**, van welke soort ook (`voorraadAanSinds`), niet meer de
+  eerste telling.
+- **Pakjes tellen mee** in `GET …/beschikbaarheid` en in de afhaaltas-controle (`laadPakjes`,
+  `pakjesPerProduct`, `standVoorSite`, `afhaaltasTekort`).
+- **Aanzet-script** `20261201130000_voorraad_aanzetten_uit_stickers.sql` (**niet gedraaid**):
+  1. *sticker is de ontvangst* aan voor elk product waar al eens een sticker voor is gedrukt (14
+     producten: 10 kaas, 4 overig);
+  2. de start per product = wat er nu gestickerd in de winkel ligt (de som van de gewichten van de
+     stuks *op voorraad*: op 1 dec 204 stuks, 51,3 kg kaas en 24,7 kg overig). Alleen gescand, niets
+     geschat.
+  Controle: `supabase/tests/voorraad_aanzetten_uit_stickers.sql`.
+
+Gevolgen om te weten:
+- **Kaas niet dubbel boeken.** Met *sticker is de ontvangst* komt kaas binnen per gestickerd blokje.
+  Boek de hele kaas dan niet óók via Ontvangst.
+- **Gewogen vlees op een afhaalbestelling**: klaarzetten boekt het bestelde gewicht af (W3). Wordt bij
+  het afhalen ook de sticker aan de kassa gescand, dan gaat het er twee keer af. Aan de kassa de
+  bestelling via de afhaallijst afrekenen, niet de sticker los.
+- **10 vleeswaren staan in stuks.** Een sticker boekt bij een stuk-product 1 stuk erbij, maar de
+  kassa geeft bij een sticker het gewicht in gram als onderdeel mee. Nakijken in de Toonbank-app
+  voordat die producten stickers krijgen.
+
+Vragen 1 en 2 uit 6.3 zijn hiermee beantwoord: gewogen artikelen per gestickerd stuk (in gram) of
+per pakje, en het vlees van de slager wordt wél bijgehouden, via de scan bij de levering en de
+sticker. Nieuw open punt: **280 kassaregels met open prijs** kunnen niet afboeken. Moet de kassa
+daar het artikel laten scannen of kiezen?
+
+### 6.5 De slugs van de website (1 dec)
+
+De site verkoopt 183 artikelen onder haar eigen slugs. 100 daarvan vindt BBQ Architect op `slug`
+terug, en 80 daarvan zijn actief én publiek. Zonder koppeling wordt een afhaaltas met zo'n artikel
+geen order (alleen de lead), en krijgt de site er geen stand voor.
+
+**Gebouwd:** `winkel_artikelen.website_slug` (migratie `20261201140000`), uniek per organisatie. De
+afhaaltas en `GET …/beschikbaarheid` zoeken eerst op `website_slug` en daarna op `slug`, en geven de
+site haar eigen slug terug. Een artikel met een `website_slug` telt als open voor de website, ook
+zonder het vinkje *Publiek*. Invullen kan bij het artikel in *Webshop → Artikelen*, veld
+*Slug op de website*.
+
+**De eenheid: `website_factor`.** De site verkoopt per 4, per 2, een bakje van ± G gram of een zakje
+van 500 g; de kassa per stuk, per 100 gram of per verpakking. `website_factor` zegt hoeveel kassa-
+artikelen één site-eenheid is. De afhaaltas rekent er de prijs (kassaprijs × factor, op de cent
+afgerond) en de voorraad (onderdelen × factor) mee uit; de beschikbaarheid deelt het vrije aantal
+erdoor. Op de order staat de eenheid als *per 2,5 × 100 gram*. Het gewicht van een bakje is wat de
+site de klant belooft (± G gram, nog *[BEVESTIGEN]* aan de websitekant); bij het afhalen geldt het etiket.
+
+**Gekoppeld en omgerekend (migratie, uit de verpakkingen van de site, alleen waar de eenheid past):**
+- per stuk ↔ per 4 of 2: slavink, katenvlinder, metschijf, varkenssaucijs (4), gehaktbal (2), en via
+  `website_slug` roomschijf → `roomschijf-7795` en zigeunerschijf → `zigeunerschijf-2b9c` (4);
+- per 100 gram ↔ bakje: entrecote, rib-eye, kogelbiefstuk (2,5), haasbiefstuk (1,7), sucadelap,
+  varkenshaas (3), rolladelapjes (7), schnitzel-gepaneerd (5,75), houthakkerssteak (4),
+  verse-worst-grof (2,8), scharrelkip-schnitzel (3,5), speklap-zonder-zwoerd, scharrelkipfilet,
+  half-om-half-gehakt, grillworst-ham-kaas, boerenachterham (5), en via `website_slug` cowboyvlees,
+  javaanse-bites, gebraden-rosbief, speenvarken (5) en kipfilet-indiana (3,2). **Die laatste vijf
+  staan aan de kassa uit**: zo worden ze geen order, tot Mathijs ze aanzet.
+- de zakjes (pulled-pork, buikspek, spareribs, rendang, pulled-chicken) zijn aan de kassa "per
+  verpakking van 500 gram" (factor 1), maar **staan uit**.
+
+**Niet gekoppeld, de eenheid past niet:** `speklap-gekruid` (site bakje ± 550 g, kassa per stuk: hoeveel
+speklappen is een bakje?). Let op: die vindt BBQ Architect wel op de slug, dus een afhaaltas rekent nu
+1 bakje = 1 speklap. Vul de factor in, of zet het artikel op de site niet in de afhaaltas.
+
+**Niet gekoppeld: aan de kassa alleen per kilo, op de site per stuk of per 100 g (9).** De prijs en de
+voorraad tellen dan anders. Een kassa-artikel per kilo heeft als onderdeel 1 gram per "stuk", dus
+2 × zou 2 gram afboeken. Hiervoor is een artikel per stuk of per 100 g nodig:
+`baked-milk-caramel` (kassa € 16,98/kg), `boereneiersalade` (€ 17,54/kg), `bretonse-kipsalade`
+(€ 23,72/kg), `hollandse-vleessalade` (€ 12,67/kg), `hooibloemkaas` (€ 24,29/kg), `kip-kerriesalade`
+(€ 19,01/kg), `koningsolijven-knoflook-basilicum` (€ 19,45/kg), `tapenade-oude-kaas` (€ 19,19/kg),
+`tapenade-tomaat-basilicum` (€ 19,19/kg).
+
+**Geen artikel in de kassa gevonden (68, waaronder ook nagelhout):** amandelfeest, barmix, beynat-abracadabra-bio, bierkaas,
+blokjes-scharrelkipfilet, boerenkaas-fenegriek, boerenkaas-jong, boerenkaas-jong-belegen,
+boerenkaas-oud, brie, cacaotruffels, cashewnoten-gezouten, chocoladereep-melk, chocoladereep-puur,
+chocoladereep-wit, cocktailnoten, drentsche-notenmix, droge-worst-eekhoorntjesbrood,
+droge-worst-hazelnoot, fudge-karamel-zeezout, fudge-vanille, geheime-dip, geitenkaas-naturel,
+grana-padano, grand-launay-lion-noir-bio, groene-olijven-italiaanse-mix, haknougat, huismix,
+jean-faux-sainte-radegonde-rouge-bio, kaasbollen, komijnekaas-jong, kruidenkaasdip, lenne-pinot-noir,
+loichet-bourgogne-aligote-bio, louis-de-grenelle-grande-cuvee-brut, macadamiamix-gezouten,
+marmelade-dadels, marmelade-granaatappel, marmelade-mango, marmelade-rode-peper, marmelade-ui,
+marmelade-vijgen, nagelhout, oranje-notenmix, oriol-rossell-cava-rosado-brut-bio, pesto-sticks,
+pindarotsen-melk, pindarotsen-puur, pindarotsen-wit, pretzelmix, ratjetoe, riceballs-choco,
+rioja-blanco-lar-de-sotomayor, rioja-gran-reserva-lar-de-sotomayor, sporthaver, stoere-vrouwenmix,
+stroopwafelreep, studentenhaver-naturel, suikerpindas, sushi-cheese,
+sylva-plana-les-novices-faugeres-bio, teanum-bombino-spumante-brut, tezza-ma-roat-ripasso-bio,
+tezza-ripasso-valpantena-superiore-bio, wilde-mannenmix, zeistermix, zoete-olijven-ui. Gezocht op
+dezelfde slug met een achtervoegsel en op een naam die dezelfde slug geeft. Misschien staan ze onder
+een andere naam in de kassa; anders ontbreken ze daar.
+
+**Ook open:** de 20 artikelen die BBQ Architect wel op `slug` vindt, maar die niet actief of niet
+publiek zijn (de lijst staat bij de websitesessie). Die worden geen order en krijgen geen stand,
+tot ze aan staan of een *Slug op de website* hebben.
