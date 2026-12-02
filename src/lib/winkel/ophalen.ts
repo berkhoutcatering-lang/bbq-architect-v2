@@ -157,6 +157,7 @@ const STATUS_WOORD: Record<string, string> = {
     afgebroken: 'betaling afgebroken',
     mislukt: 'betaling mislukt',
     verlopen: 'reservering verlopen',
+    bestelling: 'bestelling van de toonbank; reken af en geef mee aan de toonbank',
 };
 
 function tijd(iso: string | null): string {

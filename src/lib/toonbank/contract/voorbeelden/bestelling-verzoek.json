@@ -1,0 +1,31 @@
+{
+  "gebeurtenis_id": "0d4f8b2c-9e17-4a35-b6c8-1f3a5c7e9d24",
+  "moment": "2027-03-04T14:20:00+01:00",
+  "naam": "Jansen",
+  "ophaaldag": "2027-03-05",
+  "regels": [
+    {
+      "soort": "pakket",
+      "naam": "Kadopakket",
+      "prijs_cents": 2750,
+      "inhoud": [
+        {
+          "artikel_id": "3f2b9d5e-71c4-4b0a-9a64-0d1e2f7a8b11",
+          "aantal": 2
+        },
+        {
+          "artikel_id": "cdfad5ab-e04d-41d4-ba04-f34968b2125c",
+          "aantal": 2
+        },
+        {
+          "artikel_id": "9a1c6e42-5d83-4f27-b0c9-6e4a1d2c7f35",
+          "aantal": 1
+        },
+        {
+          "artikel_id": "620b126a-12c4-4ffa-8ea8-1d2a0e208280",
+          "aantal": 1
+        }
+      ]
+    }
+  ]
+}

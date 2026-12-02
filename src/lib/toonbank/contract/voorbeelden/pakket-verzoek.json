@@ -1,0 +1,25 @@
+{
+  "gebeurtenis_id": "5b0c7a1e-3d24-4e6f-8a91-c2d4e6f80a13",
+  "moment": "2027-03-05T11:05:00+01:00",
+  "goedkeuring_id": "b7e1f3a9-6c25-4d80-9e14-a3c5d7e9f102",
+  "naam": "Bierpakket Drenthe",
+  "prijs_cents": 2750,
+  "inhoud": [
+    {
+      "artikel_id": "3f2b9d5e-71c4-4b0a-9a64-0d1e2f7a8b11",
+      "aantal": 2
+    },
+    {
+      "artikel_id": "cdfad5ab-e04d-41d4-ba04-f34968b2125c",
+      "aantal": 2
+    },
+    {
+      "artikel_id": "9a1c6e42-5d83-4f27-b0c9-6e4a1d2c7f35",
+      "aantal": 1
+    },
+    {
+      "artikel_id": "620b126a-12c4-4ffa-8ea8-1d2a0e208280",
+      "aantal": 1
+    }
+  ]
+}

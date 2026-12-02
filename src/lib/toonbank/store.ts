@@ -15,7 +15,7 @@ import type { EanOpslag } from '@/lib/winkel/eanKoppelen';
 import type { BonKop } from './contract';
 
 export type ToonbankRol = 'medewerker' | 'eigenaar';
-export type SessieDoel = 'dienst' | 'vrij_overschrijden';
+export type SessieDoel = 'dienst' | 'vrij_overschrijden' | 'pakket_maken';
 
 /** Een rij van toonbank_apparaten, zonder de hashes. */
 export interface Apparaat {
@@ -377,8 +377,11 @@ export interface ToonbankStore {
     vrij(orgId: string): Promise<{ versie: number; volledig: boolean; vrij_verloopt_at: string | null; producten: unknown[] }>;
     wegzetTaken(orgId: string): Promise<WegzetTaakRij[]>;
     wegzetVraag(v: WegzetVraag): Promise<WegzetVraagRuw>;
-    /** toonbank_afhaallijst: al in de vorm van het contract (AfhaallijstAntwoord). */
-    afhaallijst(orgId: string, datum: string): Promise<{ versie: number; datum: string; orders: unknown[] }>;
+    /**
+     * toonbank_afhaallijst: al in de vorm van het contract (AfhaallijstAntwoord). Met
+     * metBestellingen (contract 1.4) ook de bestellingen uit de toonbank, met het veld bestelling.
+     */
+    afhaallijst(orgId: string, datum: string, metBestellingen?: boolean): Promise<{ versie: number; datum: string; orders: unknown[] }>;
     /** scan_resolve: {soort, code, …}. */
     scan(orgId: string, code: string): Promise<Record<string, unknown>>;
 
@@ -444,7 +447,51 @@ export interface ToonbankStore {
     codeArtikel(orgId: string, artikelId: string): Promise<CodeArtikelRuw | null>;
     /** De opslag van winkel_producten.ean voor deze organisatie (lib/winkel/eanKoppelen.ts). */
     eanOpslag(orgId: string): EanOpslag;
+    /* ── Contract 1.4: kadopakketten en bestellingen ── */
+    /** toonbank_pakket_maken: een pakket als artikel, met de goedkeuring van de eigenaar. Idempotent op gebeurtenis_id. */
+    pakketMaken(v: PakketMakenVraag): Promise<PakketMakenRuw>;
+    /** toonbank_bestelling_maken: een bestelling, betalen bij ophalen. Idempotent op gebeurtenis_id. */
+    bestellingMaken(v: BestellingMakenVraag): Promise<BestellingMakenRuw>;
+    /** toonbank_bestelling_wijzigen: een andere ophaaldag, of annuleren. */
+    bestellingWijzigen(orgId: string, orderId: number, actie: 'verlengen' | 'annuleren', ophaaldag: string | null): Promise<BestellingWijzigRuw>;
 }
+
+/** Een regel van een pakket: een artikel uit de catalogus met een aantal. */
+export interface PakketInhoud { artikel_id: string; aantal: number }
+
+export interface PakketMakenVraag {
+    orgId: string;
+    apparaatId: string;
+    gebeurtenisId: string;
+    goedkeuringId: string;
+    naam: string;
+    prijsCents: number;
+    inhoud: PakketInhoud[];
+}
+
+/** Wat toonbank_pakket_maken teruggeeft. goedkeuring_onjuist: verlopen, al gebruikt of niet van de eigenaar. */
+export type PakketMakenRuw =
+    | { uitkomst: 'aangemaakt'; artikel_id: string }
+    | { uitkomst: 'ongeldig'; reden: string }
+    | { uitkomst: 'goedkeuring_onjuist' };
+
+export interface BestellingMakenVraag {
+    orgId: string;
+    gebeurtenisId: string;
+    medewerkerId: string;
+    naam: string;
+    /** jjjj-mm-dd */
+    ophaaldag: string;
+    regels: ({ soort: 'artikel'; artikel_id: string; aantal: number } | { soort: 'pakket'; naam: string; prijs_cents: number; inhoud: PakketInhoud[] })[];
+}
+
+/** Wat toonbank_bestelling_maken teruggeeft. Bij te_weinig_vrij is er niets vastgelegd. */
+export type BestellingMakenRuw =
+    | { uitkomst: 'aangemaakt'; order_id: number; nummer: string }
+    | { uitkomst: 'te_weinig_vrij'; tekorten: { product_id: string; naam: string; vrij: number; nodig: number }[] }
+    | { uitkomst: 'ongeldig'; reden: string };
+
+export interface BestellingWijzigRuw { uitkomst: 'verlengd' | 'geannuleerd' | 'al_opgehaald' | 'onbekend' }
 
 export interface CodeArtikelRuw {
     artikel_id: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dagPseudoEventId, leesVakjeSleutel, webshopRegelsNaarVraag, type WebshopRegel } from './vakje';
+import { WEBSHOP_VRAAG_STATUSSEN, dagPseudoEventId, leesVakjeSleutel, webshopRegelsNaarVraag, type WebshopRegel } from './vakje';
 
 describe('leesVakjeSleutel', () => {
     it('leest moment en dag, weigert onzin', () => {
@@ -44,5 +44,19 @@ describe('webshopRegelsNaarVraag', () => {
         expect(webshopRegelsNaarVraag([regel(1, '2026-12-23'), regel(1, '2026-09-25')], { ...opts, datum: '2026-12-23' }).map((v) => v.event.date)).toEqual(['2026-12-23']);
         /* Vandaag als vakje: ook wat van eerder is blijven liggen. */
         expect(webshopRegelsNaarVraag([regel(1, '2026-09-20')], { ...opts, datum: '2026-09-25' })).toHaveLength(1);
+    });
+});
+
+describe('WEBSHOP_VRAAG_STATUSSEN', () => {
+    it('betaalde webshoporders en open bestellingen van de toonbank tellen als vraag', () => {
+        /* Een bestelling aan de toonbank (betalen bij ophalen) houdt voorraad vast tot ophalen of
+           annuleren; dus moet de bestellijst hem ook zien. Wachtend en geannuleerd niet. */
+        expect([...WEBSHOP_VRAAG_STATUSSEN].sort()).toEqual(['bestelling', 'betaald']);
+    });
+
+    it('een open bestelling van gisteren telt vandaag nog mee', () => {
+        const r: WebshopRegel = { aantal: 2, klaar_op: '2026-12-01', inventory_id: 9, inkoop_per_stuk: null, artikel_naam: 'Kaas' };
+        const v = webshopRegelsNaarVraag([r], { vandaag: '2026-12-02', vensterEind: '2026-12-16' });
+        expect(v.map((x) => [x.event.date, x.qty])).toEqual([['2026-12-02', 2]]);
     });
 });

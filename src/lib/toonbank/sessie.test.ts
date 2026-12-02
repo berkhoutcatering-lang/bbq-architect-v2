@@ -107,6 +107,26 @@ describe('eigenaarcode voor verkopen boven vrij', () => {
     });
 });
 
+describe('eigenaarcode voor een pakket vastleggen (contract 1.4)', () => {
+    it('eigenaar: goedkeuring van 60 s met doel pakket_maken; geen dienst', async () => {
+        const s = store();
+        const r = await inloggen(s, ctx, { medewerker_id: EIG, inlogcode: '999999', doel: 'pakket_maken' }, s.g.nu);
+        if (!r.ok || r.doel !== 'pakket_maken') throw new Error('verwacht goedkeuring');
+        expect(new Date(r.antwoord.geldig_tot).getTime() - s.g.nu.getTime()).toBe(60_000);
+        expect(s.g.sessies[0]).toMatchObject({ id: r.antwoord.goedkeuring_id, doel: 'pakket_maken', rol: 'eigenaar' });
+        expect(await controleerSessie(s, ctx, r.antwoord.eigenaar_token, s.g.nu)).toBeNull();
+    });
+
+    it('een medewerker met een goede code: geen_recht, met een melding over het pakket', async () => {
+        const s = store();
+        const r = await inloggen(s, ctx, { medewerker_id: JAN, inlogcode: '1234', doel: 'pakket_maken' }, s.g.nu);
+        expect(r).toMatchObject({ ok: false, code: 'geen_recht' });
+        expect(r.ok === false && r.melding).toContain('pakket');
+        expect(await inloggen(s, ctx, { medewerker_id: EIG, inlogcode: '123456', doel: 'pakket_maken' }, s.g.nu)).toMatchObject({ ok: false, code: 'eigenaarcode_onjuist' });
+        expect(s.g.sessies).toHaveLength(0);
+    });
+});
+
 describe('controleerSessie', () => {
     it('alleen een geldige dienst van dit apparaat', async () => {
         const s = store();

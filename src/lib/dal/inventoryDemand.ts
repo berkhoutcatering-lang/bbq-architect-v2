@@ -31,7 +31,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { gastenVoorGerecht } from '@/lib/menuGasten';
 import { vandaagISO } from '@/lib/winkel/rekenen';
-import { webshopRegelsNaarVraag, type VakjeFilter, type WebshopRegel } from './vakje';
+import { WEBSHOP_VRAAG_STATUSSEN, webshopRegelsNaarVraag, type VakjeFilter, type WebshopRegel } from './vakje';
 import {
   DEFAULT_DERVING_PCT,
   norm,
@@ -437,6 +437,9 @@ export async function getInventoryWithDemand(
   // 6b. Tweede vraagbron (plan §4.4): losse webshop-producten. Bier, saus en
   //     noten lopen niet via een gerecht; het artikel wijst rechtstreeks naar
   //     een voorraad-item. Betaald, nog niet klaargezet, niet in een event.
+  //     Ook een bestelling van de toonbank (status 'bestelling', betalen bij
+  //     ophalen) telt mee tot ze is opgehaald of geannuleerd; een ophaaldag
+  //     die al voorbij is schuift naar vandaag (webshopRegelsNaarVraag).
   //     Geen AI, geen gok: aantal × inkoop_per_stuk op dat item.
   /* Verkochte stuks zijn precies wat ze zijn: geen derving erop (zie berekenTekort). */
   const exactByInv = new Map<number, number>();
@@ -448,9 +451,10 @@ export async function getInventoryWithDemand(
         .from('winkel_order_regels')
         .select('aantal, klaar_op, winkel_orders!inner(status), winkel_artikelen!inner(naam, inventory_id, inkoop_per_stuk)')
         .eq('organization_id', orgId)
-        .eq('winkel_orders.status', 'betaald')
+        .in('winkel_orders.status', [...WEBSHOP_VRAAG_STATUSSEN])
         .is('event_id', null)
         .is('klaargezet_at', null)
+        .is('opgehaald_at', null)
         .not('winkel_artikelen.inventory_id', 'is', null);
       if (!vakje) q = q.lte('klaar_op', vensterEind);
       const { data: regelRows } = await q;

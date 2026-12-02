@@ -106,7 +106,8 @@ export type OrderUitkomst =
     | { ok: false; soort: 'validatie'; fouten: string[] }
     | { ok: false; soort: 'moment-vol' | 'moment-verlopen' | 'niet-beschikbaar'; melding: string };
 
-export type Orderstatussoort = 'wacht' | 'betaald' | 'afgebroken' | 'mislukt' | 'verlopen' | 'geannuleerd';
+/** 'bestelling': ingevoerd aan de toonbank, betalen bij ophalen (Toonbank-contract 1.4). */
+export type Orderstatussoort = 'wacht' | 'betaald' | 'afgebroken' | 'mislukt' | 'verlopen' | 'geannuleerd' | 'bestelling';
 
 export interface Orderstatus {
     token: string;

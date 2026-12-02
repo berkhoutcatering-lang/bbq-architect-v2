@@ -18,6 +18,7 @@ import {
     type CadeaubonReserveerFout, type CadeaubonReserveerRuw, type CadeaubonStand, type CadeaubonStatusRuw, type CadeaubonVrijgeefRuw,
     type PakjeBinnenRuw,
     type CodeArtikelRuw,
+    type BestellingMakenRuw, type BestellingWijzigRuw, type PakketMakenRuw,
 } from './store';
 import { supabaseEanOpslag } from '@/lib/winkel/eanKoppelen';
 
@@ -305,8 +306,8 @@ export function maakToonbankSupabaseStore(client?: SupabaseClient): ToonbankStor
             return data as WegzetVraagRuw;
         },
 
-        async afhaallijst(orgId, datum) {
-            const { data, error } = await sb.rpc('toonbank_afhaallijst', { p_org: orgId, p_datum: datum });
+        async afhaallijst(orgId, datum, metBestellingen = false) {
+            const { data, error } = await sb.rpc('toonbank_afhaallijst', { p_org: orgId, p_datum: datum, p_met_bestellingen: metBestellingen });
             if (error) throw new OpslagFout('toonbank_afhaallijst', error);
             return data as { versie: number; datum: string; orders: unknown[] };
         },
@@ -507,6 +508,30 @@ export function maakToonbankSupabaseStore(client?: SupabaseClient): ToonbankStor
                 ok: true, reservering_id: String(r.reservering_id), vrijgegeven: r.vrijgegeven === true,
                 beschikbaar_cents: Math.max(0, Number(r.beschikbaar_cents ?? 0)),
             } satisfies CadeaubonVrijgeefRuw;
+        },
+
+        /* ── Contract 1.4: kadopakketten en bestellingen ── */
+        async pakketMaken(v) {
+            const { data, error } = await sb.rpc('toonbank_pakket_maken', {
+                p_org: v.orgId, p_apparaat_id: v.apparaatId, p_gebeurtenis_id: v.gebeurtenisId, p_goedkeuring_id: v.goedkeuringId,
+                p_naam: v.naam, p_prijs_cents: v.prijsCents, p_inhoud: v.inhoud,
+            });
+            if (error) throw new OpslagFout('toonbank_pakket_maken', error);
+            return data as PakketMakenRuw;
+        },
+
+        async bestellingMaken(v) {
+            const { data, error } = await sb.rpc('toonbank_bestelling_maken', {
+                p_org: v.orgId, p_gebeurtenis_id: v.gebeurtenisId, p_naam: v.naam, p_ophaaldag: v.ophaaldag, p_regels: v.regels, p_medewerker_id: v.medewerkerId,
+            });
+            if (error) throw new OpslagFout('toonbank_bestelling_maken', error);
+            return data as BestellingMakenRuw;
+        },
+
+        async bestellingWijzigen(orgId, orderId, actie, ophaaldag) {
+            const { data, error } = await sb.rpc('toonbank_bestelling_wijzigen', { p_org: orgId, p_order_id: orderId, p_actie: actie, p_ophaaldag: ophaaldag });
+            if (error) throw new OpslagFout('toonbank_bestelling_wijzigen', error);
+            return data as BestellingWijzigRuw;
         },
     };
 }
