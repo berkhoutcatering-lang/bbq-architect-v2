@@ -42,6 +42,8 @@ import QuickActions from '@/components/dashboard/today/QuickActions';
 import TakenLijst from '@/components/dashboard/today/TakenLijst';
 import { voegTakenSamen, type Taak, type TaakUrgentie } from '@/lib/today/taken-samenvoegen';
 import { wegzetTakenNaarTaken } from '@/lib/today/wegzet-taken';
+import { notitiesNaarTaken } from '@/lib/today/notitie-taken';
+import { useOpenNotities } from '@/lib/today/useOpenNotities';
 import { bestellingTaken } from '@/lib/today/bestelling-taken';
 import { useBestellingSeintje } from '@/lib/today/useBestellingSeintje';
 
@@ -94,6 +96,8 @@ export default function DashboardPage() {
      het venster opnieuw ophalen, zodat een net betaalde order zonder herladen
      als taak verschijnt. */
   const wegzetVerversen = wgz.refetch;
+  /* Notities uit de souschef: het hele team ziet ze en kan ze afvinken. */
+  const notities = useOpenNotities();
   useEffect(() => {
     const t = window.setInterval(wegzetVerversen, 60_000);
     window.addEventListener('focus', wegzetVerversen);
@@ -793,6 +797,7 @@ export default function DashboardPage() {
     aandacht: takenUitAandacht,
     shift: takenUitShift,
     winkel: takenUitWinkel,
+    notitie: notitiesNaarTaken(notities.rijen, currentTime, notities.afvinken),
   });
 
   return (
