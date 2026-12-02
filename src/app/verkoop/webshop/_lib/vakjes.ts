@@ -107,7 +107,8 @@ export interface Wensen {
 export interface OrderRij {
     id: number;
     nummer: string;
-    status: 'wacht' | 'betaald' | 'afgebroken' | 'mislukt' | 'verlopen';
+    /** 'bestelling' = aan de toonbank ingevoerd, betalen bij ophalen; geen vakje, wel vastgezette voorraad. */
+    status: 'wacht' | 'betaald' | 'afgebroken' | 'mislukt' | 'verlopen' | 'geannuleerd' | 'bestelling';
     status_reden: string | null;
     leverwijze: 'afhalen' | 'verzenden';
     moment_id: string | null;

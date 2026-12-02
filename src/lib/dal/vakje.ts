@@ -64,6 +64,13 @@ export function datumLangNl(datum: string): string {
 
 /* ── De vraag van losse webshop-regels ─────────────────────────────────────── */
 
+/**
+ * Welke orders meetellen als vraag op de bestellijst: betaalde webshoporders, en bestellingen
+ * van de toonbank (betalen bij ophalen, contract 1.4) zolang ze open staan. De query sluit
+ * klaargezette en opgehaalde regels uit.
+ */
+export const WEBSHOP_VRAAG_STATUSSEN = ['betaald', 'bestelling'] as const;
+
 export interface WebshopRegel {
     aantal: number;
     klaar_op: string;

@@ -223,13 +223,14 @@ export const MedewerkersAntwoord = z.object({
 export type MedewerkersAntwoord = z.infer<typeof MedewerkersAntwoord>;
 
 /**
- * POST inloggen. Het contract kent doel 'sessie' en 'vrij_overschrijden';
- * BBQ Architect neemt ook 'dienst' aan (zo heet het in toonbank_sessies).
+ * POST inloggen. Het contract kent doel 'sessie', 'vrij_overschrijden' en
+ * (1.4) 'pakket_maken'; BBQ Architect neemt ook 'dienst' aan (zo heet het in
+ * toonbank_sessies).
  */
 export const InlogVerzoek = z.object({
     medewerker_id: Uuid,
     inlogcode: z.string().regex(/^\d{4,6}$/, '4 tot 6 cijfers'),
-    doel: z.enum(['sessie', 'dienst', 'vrij_overschrijden']),
+    doel: z.enum(['sessie', 'dienst', 'vrij_overschrijden', 'pakket_maken']),
 });
 
 export const InlogAntwoord = z.object({
@@ -475,6 +476,20 @@ export type OngedaanAntwoord = z.infer<typeof OngedaanAntwoord>;
 
 /* ═══ Afhalen en scannen (contract §3.3) ═════════════════════════════════ */
 
+/**
+ * Contract 1.4: de bestelling achter een order uit de toonbank, betaald bij het
+ * ophalen. De regels zoals ze bij het bestellen vastlagen; te_betalen_cents is
+ * inclusief statiegeld; statiegeld per product zoals het toen was. Alleen voor
+ * een tablet met contract 1.4.0 of hoger.
+ */
+export const AfhaalBestelling = z.object({
+    ophaaldag: Datum,
+    te_betalen_cents: PositieveCents,
+    regels: z.array(z.object({ artikel: Artikel, aantal: z.int().positive() })).min(1),
+    statiegeld: z.array(z.object({ product_id: Uuid, statiegeld_cents: PositieveCents })).optional(),
+});
+export type AfhaalBestelling = z.infer<typeof AfhaalBestelling>;
+
 export const AfhaallijstAntwoord = z.object({
     versie: Versie,
     datum: Datum,
@@ -487,6 +502,8 @@ export const AfhaallijstAntwoord = z.object({
         rest_cents: PositieveCents,
         status: z.string().min(1),
         apart_gezet: z.boolean(),
+        /** Contract 1.4: alleen bij een bestelling uit de toonbank. */
+        bestelling: AfhaalBestelling.nullable().optional(),
         dozen: z.array(z.object({
             code: z.string().min(1),
             omschrijving: z.string(),
@@ -559,7 +576,13 @@ const VerkoopRegel = z.object({
      * [voorstel] "prijscode" = een pakje van de leverancier met de prijs in de code (21 AAAAA PPPPP C):
      * scan_code is die code, stuk_cents de prijs uit de code, onderdelen leeg.
      */
-    prijs_bron: z.enum(['catalogus', 'open_prijs', 'sticker', 'prijscode']),
+    /**
+     * Contract 1.4: "bestelling" = een regel van een bestelling uit de toonbank, afgerekend bij het
+     * ophalen; prijs, btw-verdeling en onderdelen zoals bij het bestellen, met order_id.
+     */
+    prijs_bron: z.enum(['catalogus', 'open_prijs', 'sticker', 'prijscode', 'bestelling']),
+    /** Contract 1.4: de order van de bestelling; er precies dan als prijs_bron "bestelling" is. */
+    order_id: OrderId.optional(),
     verwijst_naar_regelnr: z.int().positive().optional(),
     /**
      * Op een tegenbon: kwam de waar terug (true: retour op de voorraad) of niet (false). De
@@ -1017,7 +1040,70 @@ export type CodeKoppelAntwoord = z.infer<typeof CodeKoppelAntwoord>;
 export const CodeWeghalenAntwoord = z.object({ weg: z.boolean(), catalogus_versie: z.int().nonnegative() });
 export type CodeWeghalenAntwoord = z.infer<typeof CodeWeghalenAntwoord>;
 
+/* ═══ Kadopakketten en bestellingen (contract 1.4) ═════════════════════════ */
+
+/** Een artikel in een pakket, met een aantal. Prijzen komen uit de catalogus. */
+export const PakketInhoudRegel = z.object({ artikel_id: Uuid, aantal: z.int().min(1).max(99) });
+const PakketNaam = z.string().trim().min(1).max(40);
+const PakketPrijs = z.int().min(1).max(99_999);
+const PakketInhoud = z.array(PakketInhoudRegel).min(1).max(30);
+
+/** POST pakketten: een kant-en-klaar pakket als artikel, alleen met het goedkeuring_id van de eigenaar. */
+export const PakketVerzoek = z.object({
+    gebeurtenis_id: Uuid,
+    moment: Moment,
+    goedkeuring_id: Uuid,
+    naam: PakketNaam,
+    prijs_cents: PakketPrijs,
+    inhoud: PakketInhoud,
+});
+export type PakketVerzoek = z.infer<typeof PakketVerzoek>;
+
+export const PakketAntwoord = z.discriminatedUnion('uitkomst', [
+    z.object({ uitkomst: z.literal('aangemaakt'), artikel: Artikel, catalogus_versie: Versie }),
+    z.object({ uitkomst: z.literal('ongeldig'), reden: z.string().min(1) }),
+]);
+export type PakketAntwoord = z.infer<typeof PakketAntwoord>;
+
+/** Een regel van een bestelling: een artikel uit de catalogus, of een ter plekke samengesteld pakket. */
+export const BestellingRegelVerzoek = z.discriminatedUnion('soort', [
+    z.object({ soort: z.literal('artikel'), artikel_id: Uuid, aantal: z.int().min(1).max(99) }),
+    z.object({ soort: z.literal('pakket'), naam: PakketNaam, prijs_cents: PakketPrijs, inhoud: PakketInhoud }),
+]);
+
+/** POST bestellingen: betalen bij ophalen; ophaaldag vandaag of later. */
+export const BestellingVerzoek = z.object({
+    gebeurtenis_id: Uuid,
+    moment: Moment,
+    naam: z.string().trim().min(1).max(60),
+    ophaaldag: Datum,
+    regels: z.array(BestellingRegelVerzoek).min(1),
+});
+export type BestellingVerzoek = z.infer<typeof BestellingVerzoek>;
+
+export const BestellingTekort = z.object({ product_id: Uuid, naam: z.string().min(1), vrij: z.number(), nodig: z.number() });
+
+/** Elke uitkomst is een 200. Bij te_weinig_vrij is er niets vastgelegd. */
+export const BestellingAntwoord = z.discriminatedUnion('uitkomst', [
+    z.object({ uitkomst: z.literal('aangemaakt'), order_id: OrderId, nummer: Ordernummer, voorraad_versie: Versie }),
+    z.object({ uitkomst: z.literal('te_weinig_vrij'), tekorten: z.array(BestellingTekort).min(1) }),
+    z.object({ uitkomst: z.literal('ongeldig'), reden: z.string().min(1) }),
+]);
+export type BestellingAntwoord = z.infer<typeof BestellingAntwoord>;
+
+export const BestellingVerlengVerzoek = z.object({ gebeurtenis_id: Uuid, moment: Moment, ophaaldag: Datum });
+export type BestellingVerlengVerzoek = z.infer<typeof BestellingVerlengVerzoek>;
+export const BestellingAnnuleerVerzoek = z.object({ gebeurtenis_id: Uuid, moment: Moment });
+export type BestellingAnnuleerVerzoek = z.infer<typeof BestellingAnnuleerVerzoek>;
+
+export const BestellingWijzigAntwoord = z.object({
+    uitkomst: z.enum(['verlengd', 'geannuleerd', 'al_opgehaald', 'onbekend']),
+    voorraad_versie: Versie,
+});
+export type BestellingWijzigAntwoord = z.infer<typeof BestellingWijzigAntwoord>;
+
 export const SCHEMAS = {
+    PakketVerzoek, PakketAntwoord, BestellingVerzoek, BestellingAntwoord, BestellingVerlengVerzoek, BestellingAnnuleerVerzoek, BestellingWijzigAntwoord,
     PakjeBinnenVerzoek, PakjeBinnenAntwoord, PakjeWegAntwoord,
     CodeKoppelVerzoek, CodeKoppelAntwoord, CodeWeghalenAntwoord,
     StickerMelding, PartijenAntwoord,
@@ -1051,6 +1137,11 @@ export const VOORBEELDEN = {
     'cadeaubon.json': 'CadeaubonAntwoord',
     'cadeaubon-reserveren.json': 'CadeaubonReserveerVerzoek',
     'bon-cadeaubon.json': 'BonMelding',
+    // Contract 1.4: kadopakketten en bestellingen.
+    'pakket-verzoek.json': 'PakketVerzoek',
+    'bestelling-verzoek.json': 'BestellingVerzoek',
+    'bestelling-te-weinig-vrij.json': 'BestellingAntwoord',
+    'afhaallijst-bestelling.json': 'AfhaallijstAntwoord',
 } as const satisfies Record<string, keyof typeof SCHEMAS>;
 
 /* ═══ Versies vergelijken ════════════════════════════════════════════════ */

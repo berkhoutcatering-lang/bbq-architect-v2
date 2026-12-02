@@ -2,8 +2,9 @@
  * POST /api/toonbank/v1/inloggen (BA-7b, contract §3.3).
  * Body {medewerker_id, inlogcode (4–6 cijfers), doel}:
  *   - doel 'sessie' (of 'dienst'): {sessie, geldig_tot, medewerker_id, naam, rechten}, 12 uur;
- *   - doel 'vrij_overschrijden': {eigenaar_token, geldig_tot, medewerker_id,
- *     goedkeuring_id}, 60 seconden, alleen voor rol eigenaar.
+ *   - doel 'vrij_overschrijden' of (contract 1.4) 'pakket_maken': {eigenaar_token,
+ *     geldig_tot, medewerker_id, goedkeuring_id}, 60 seconden, alleen voor rol
+ *     eigenaar. Het goedkeuring_id van pakket_maken gaat mee in POST pakketten.
  * Fouten zijn 403, nooit 401: inlogcode_onjuist / eigenaarcode_onjuist (met
  * pogingen_over), medewerker_geblokkeerd (na 5 fouten, 5 minuten),
  * geen_recht. De inlogcode wordt nergens bewaard of gelogd.

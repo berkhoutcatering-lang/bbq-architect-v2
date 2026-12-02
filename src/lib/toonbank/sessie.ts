@@ -10,8 +10,9 @@
  * - Fouten zijn 403, nooit 401 (dat is alleen de apparaatsleutel):
  *   inlogcode_onjuist, eigenaarcode_onjuist, medewerker_geblokkeerd, geen_recht.
  * - doel 'sessie' (contract) of 'dienst' (de naam in toonbank_sessies): een
- *   sessie van 12 uur. doel 'vrij_overschrijden': alleen voor rol eigenaar,
- *   60 seconden; het id van die sessie is het goedkeuring_id.
+ *   sessie van 12 uur. doel 'vrij_overschrijden' en (contract 1.4)
+ *   'pakket_maken': alleen voor rol eigenaar, 60 seconden; het id van die
+ *   sessie is het goedkeuring_id.
  * - Het token gaat één keer naar de tablet; de database kent alleen de hash.
  *   De inlogcode zelf wordt nergens bewaard of gelogd.
  */
@@ -40,7 +41,7 @@ export interface InlogVerzoek {
     medewerker_id: string;
     inlogcode: string;
     /** 'sessie' is de naam in het contract, 'dienst' die in de database. */
-    doel: 'sessie' | 'dienst' | 'vrij_overschrijden';
+    doel: 'sessie' | 'dienst' | 'vrij_overschrijden' | 'pakket_maken';
 }
 
 export interface InlogAntwoord {
@@ -62,11 +63,11 @@ export type InlogFoutCode = 'inlogcode_onjuist' | 'eigenaarcode_onjuist' | 'mede
 
 export type InlogUitkomst =
     | { ok: true; doel: 'dienst'; antwoord: InlogAntwoord }
-    | { ok: true; doel: 'vrij_overschrijden'; antwoord: EigenaarcodeAntwoord }
+    | { ok: true; doel: 'vrij_overschrijden' | 'pakket_maken'; antwoord: EigenaarcodeAntwoord }
     | { ok: false; code: InlogFoutCode; melding: string; details: Record<string, unknown> };
 
 export function sessieDoel(doel: InlogVerzoek['doel']): SessieDoel {
-    return doel === 'vrij_overschrijden' ? 'vrij_overschrijden' : 'dienst';
+    return doel === 'vrij_overschrijden' || doel === 'pakket_maken' ? doel : 'dienst';
 }
 
 function fout(code: InlogFoutCode, melding: string, details: Record<string, unknown> = {}): InlogUitkomst {
@@ -75,7 +76,8 @@ function fout(code: InlogFoutCode, melding: string, details: Record<string, unkn
 
 export async function inloggen(store: ToonbankStore, ctx: InlogContext, v: InlogVerzoek, nu: Date = new Date()): Promise<InlogUitkomst> {
     const doel = sessieDoel(v.doel);
-    const codeFout: InlogFoutCode = doel === 'vrij_overschrijden' ? 'eigenaarcode_onjuist' : 'inlogcode_onjuist';
+    const eigenaarDoel = doel !== 'dienst';
+    const codeFout: InlogFoutCode = eigenaarDoel ? 'eigenaarcode_onjuist' : 'inlogcode_onjuist';
     const m = await store.medewerker(ctx.orgId, v.medewerker_id);
 
     if (!m || !m.actief || !m.toonbank_rol) {
@@ -96,11 +98,11 @@ export async function inloggen(store: ToonbankStore, ctx: InlogContext, v: Inlog
         if (teller.geblokkeerd_tot) {
             return fout('medewerker_geblokkeerd', 'Te vaak een verkeerde code. Probeer het over 5 minuten opnieuw.', { geblokkeerd_tot: teller.geblokkeerd_tot });
         }
-        return fout(codeFout, doel === 'vrij_overschrijden' ? 'De code van de eigenaar klopt niet.' : 'Deze code klopt niet.', { pogingen_over: teller.over });
+        return fout(codeFout, eigenaarDoel ? 'De code van de eigenaar klopt niet.' : 'Deze code klopt niet.', { pogingen_over: teller.over });
     }
 
-    if (doel === 'vrij_overschrijden' && m.toonbank_rol !== 'eigenaar') {
-        return fout('geen_recht', 'Alleen de eigenaar mag verkopen boven vrij goedkeuren.');
+    if (eigenaarDoel && m.toonbank_rol !== 'eigenaar') {
+        return fout('geen_recht', doel === 'pakket_maken' ? 'Alleen de eigenaar kan een pakket vastleggen.' : 'Alleen de eigenaar mag verkopen boven vrij goedkeuren.');
     }
 
     const { token, hash } = genereerSessieToken();
@@ -115,7 +117,7 @@ export async function inloggen(store: ToonbankStore, ctx: InlogContext, v: Inlog
         geldig_tot: geldigTot,
     });
 
-    if (doel === 'vrij_overschrijden') {
+    if (doel !== 'dienst') {
         return { ok: true, doel, antwoord: { eigenaar_token: token, geldig_tot: geldigTot, medewerker_id: m.id, goedkeuring_id: id } };
     }
     return { ok: true, doel, antwoord: { sessie: token, geldig_tot: geldigTot, medewerker_id: m.id, naam: m.naam, rechten: RECHTEN[m.toonbank_rol] } };

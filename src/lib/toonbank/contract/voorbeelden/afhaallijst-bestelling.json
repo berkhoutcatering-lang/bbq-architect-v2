@@ -1,0 +1,83 @@
+{
+  "versie": 1210,
+  "datum": "2027-03-05",
+  "orders": [
+    {
+      "order_id": 1051,
+      "nummer": "HB-2027-1051",
+      "naam": "Jansen",
+      "afhaalmoment": null,
+      "alcohol": true,
+      "rest_cents": 0,
+      "status": "bestelling",
+      "apart_gezet": false,
+      "dozen": [],
+      "bestelling": {
+        "ophaaldag": "2027-03-05",
+        "te_betalen_cents": 2810,
+        "regels": [
+          {
+            "artikel": {
+              "artikel_id": "e6a2c4b8-1f37-4d59-8b0a-7c9e1d3f5a46",
+              "naam": "Kadopakket",
+              "prijs_cents": 2750,
+              "btw_pct": 21,
+              "btw_verdeling": [
+                {
+                  "pct": 21,
+                  "gewicht": 1210
+                },
+                {
+                  "pct": 9,
+                  "gewicht": 1655
+                }
+              ],
+              "alcohol": true,
+              "groep": null,
+              "volgorde": 0,
+              "favoriet": false,
+              "foto_url": null,
+              "onderdelen": [
+                {
+                  "product_id": "5c7d9e1f-2a4b-4c6d-8e0f-1a3b5c7d9e2f",
+                  "hoeveelheid": 2,
+                  "eenheid": "stuk"
+                },
+                {
+                  "product_id": "8e8f4864-9729-43e2-830e-98bd8eb188b4",
+                  "hoeveelheid": 2,
+                  "eenheid": "stuk"
+                },
+                {
+                  "product_id": "7d2e4f60-8a1c-4b3d-9e5f-0a2c4e6f8b13",
+                  "hoeveelheid": 1,
+                  "eenheid": "stuk"
+                },
+                {
+                  "product_id": "b4031e10-fa38-4186-8d58-133ea69360d1",
+                  "hoeveelheid": 1,
+                  "eenheid": "stuk"
+                }
+              ],
+              "actief": true,
+              "kanalen": [
+                "toonbank"
+              ]
+            },
+            "aantal": 1
+          }
+        ],
+        "statiegeld": [
+          {
+            "product_id": "5c7d9e1f-2a4b-4c6d-8e0f-1a3b5c7d9e2f",
+            "statiegeld_cents": 15
+          },
+          {
+            "product_id": "8e8f4864-9729-43e2-830e-98bd8eb188b4",
+            "statiegeld_cents": 15
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import {
     type NieuweSessie, type OphaalVraag, type OphaalVraagRuw, type Sessie, type StatusBron, type ToonbankStore, type VerwerktRij, type WegzetTaakRij,
     type Pinbetaling, type WegzetVraag, type WegzetVraagRuw,
     type CadeaubonStand, type CadeaubonStatusRuw,
+    type BestellingMakenRuw, type BestellingMakenVraag, type BestellingWijzigRuw, type PakketMakenRuw, type PakketMakenVraag,
 } from './store';
 import { GEDEELDE_PLU, leesPrijscode } from '@/lib/winkel/prijscode';
 
@@ -159,6 +160,13 @@ export interface ToonbankGeheugen {
     /* Contract 1.4: streepjescodes koppelen vanaf de kassa. */
     codeArtikelen: GeheugenCodeArtikel[];
     codeProducten: GeheugenCodeProduct[];
+    /* Contract 1.4: kadopakketten en bestellingen. De test zegt wat de database antwoordt; de vragen worden bewaard. */
+    pakketResultaat: (v: PakketMakenVraag) => PakketMakenRuw;
+    pakketVragen: PakketMakenVraag[];
+    bestellingResultaat: (v: BestellingMakenVraag) => BestellingMakenRuw;
+    bestellingVragen: BestellingMakenVraag[];
+    bestellingWijzigResultaat: (v: { orgId: string; orderId: number; actie: 'verlengen' | 'annuleren'; ophaaldag: string | null }) => BestellingWijzigRuw;
+    bestellingWijzigVragen: { orgId: string; orderId: number; actie: 'verlengen' | 'annuleren'; ophaaldag: string | null }[];
 }
 
 export function standaardVerwerking(m: GeheugenMelding): { status: string; product_ids?: string[]; fout_code?: string } {
@@ -219,6 +227,12 @@ export function maakToonbankGeheugenStore(start: Partial<ToonbankGeheugen> = {})
         pakjes: start.pakjes ?? [],
         codeArtikelen: start.codeArtikelen ?? [],
         codeProducten: start.codeProducten ?? [],
+        pakketResultaat: start.pakketResultaat ?? (() => ({ uitkomst: 'goedkeuring_onjuist' })),
+        pakketVragen: [],
+        bestellingResultaat: start.bestellingResultaat ?? (() => ({ uitkomst: 'ongeldig', reden: 'Geen bestelling ingesteld in de test.' })),
+        bestellingVragen: [],
+        bestellingWijzigResultaat: start.bestellingWijzigResultaat ?? (() => ({ uitkomst: 'onbekend' })),
+        bestellingWijzigVragen: [],
     };
     const nu = () => g.nu.getTime();
     const open = (a: GeheugenApparaat) =>
@@ -367,7 +381,7 @@ export function maakToonbankGeheugenStore(start: Partial<ToonbankGeheugen> = {})
 
         async maakSessie(s: NieuweSessie) {
             if (g.sessies.some((x) => x.token_hash === s.token_hash)) throw new Error('token_hash bestaat al');
-            if (s.doel === 'vrij_overschrijden' && s.rol !== 'eigenaar') throw new Error('toonbank_sessies_eigenaar');
+            if ((s.doel === 'vrij_overschrijden' || s.doel === 'pakket_maken') && s.rol !== 'eigenaar') throw new Error('toonbank_sessies_eigenaar');
             const id = randomUUID();
             g.sessies.push({ ...s, id, beeindigd_at: null, aangemaakt_at: g.nu.toISOString() });
             return { id };
@@ -425,8 +439,16 @@ export function maakToonbankGeheugenStore(start: Partial<ToonbankGeheugen> = {})
             g.journaal.push({ organization_id: v.orgId, gebeurtenis_id: v.gebeurtenisId, payload, resultaat });
             return { journaal: 'nieuw', soort: 'wegzetten', payload, resultaat } satisfies WegzetVraagRuw;
         },
-        async afhaallijst(orgId, datum) {
-            return g.afhaallijst[orgId]?.[datum] ?? { versie: 0, datum, orders: [] };
+        async afhaallijst(orgId, datum, metBestellingen = false) {
+            const lijst = g.afhaallijst[orgId]?.[datum] ?? { versie: 0, datum, orders: [] };
+            if (metBestellingen) return lijst;
+            /* Zoals toonbank_afhaallijst zonder p_met_bestellingen: geen bestellingen, geen veld bestelling. */
+            return {
+                ...lijst,
+                orders: lijst.orders
+                    .filter((o) => (o as { bestelling?: unknown }).bestelling == null)
+                    .map((o) => { const { bestelling: _weg, ...rest } = o as Record<string, unknown>; return rest; }),
+            };
         },
         async scan(orgId, code) {
             return g.scan[orgId]?.[code] ?? { soort: 'onbekend', code };
@@ -703,6 +725,21 @@ export function maakToonbankGeheugenStore(start: Partial<ToonbankGeheugen> = {})
                 vrij = true;
             }
             return { ok: true, reservering_id: v.reserveringId.toLowerCase(), vrijgegeven: vrij, beschikbaar_cents: cbStand(c).beschikbaar_cents };
+        },
+
+        /* ── Contract 1.4: kadopakketten en bestellingen ── */
+        async pakketMaken(v) {
+            g.pakketVragen.push(v);
+            return g.pakketResultaat(v);
+        },
+        async bestellingMaken(v) {
+            g.bestellingVragen.push(v);
+            return g.bestellingResultaat(v);
+        },
+        async bestellingWijzigen(orgId, orderId, actie, ophaaldag) {
+            const v = { orgId, orderId, actie, ophaaldag };
+            g.bestellingWijzigVragen.push(v);
+            return g.bestellingWijzigResultaat(v);
         },
     };
 }

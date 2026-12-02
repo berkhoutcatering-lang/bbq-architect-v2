@@ -16,7 +16,7 @@
  *                                 P0002 → 404, WV011 → 422 al_opgehaald
  */
 import { codeUitScan } from '@/lib/winkel/productie';
-import type { AfhaallijstAntwoord, CatalogusAntwoord, OngedaanAntwoord, PartijenAntwoord, ScanAntwoord, VrijAntwoord, WegzetAntwoord, WegzettenAntwoord } from './contract';
+import type { AfhaalBestelling, AfhaallijstAntwoord, CatalogusAntwoord, OngedaanAntwoord, PartijenAntwoord, ScanAntwoord, VrijAntwoord, WegzetAntwoord, WegzettenAntwoord } from './contract';
 import type { CatalogusArtikelRuw, CatalogusRuw, PartijRuw, ToonbankStore, WegzetTaakRij } from './store';
 import { gelukt, mislukt, type Uitkomst } from './uitkomst';
 
@@ -300,11 +300,30 @@ export function afhaallijstAntwoord(ruw: { versie: number; datum: string; orders
                 rest_cents: Math.max(0, Number(o.rest_cents ?? 0)),
                 status: String(o.status || 'betaald'),
                 apart_gezet: !!o.apart_gezet,
+                ...(o.bestelling != null ? { bestelling: naarAfhaalBestelling(o.bestelling as Record<string, unknown>) } : {}),
                 dozen: ((o.dozen as Record<string, unknown>[] | null) ?? []).map((d) => ({
                     code: String(d.code), omschrijving: String(d.omschrijving ?? ''), volgnr: Number(d.volgnr), opgehaald_at: iso(d.opgehaald_at),
                 })),
             };
         }),
+    };
+}
+
+/**
+ * Contract 1.4: de bestelling achter een order uit de toonbank (private.toonbank_bestelling_json),
+ * met de regels als artikel zoals ze bij het bestellen vastlagen. Het veld komt alleen mee als de
+ * databasefunctie het meegaf, dus alleen voor een tablet met contract 1.4.0 of hoger.
+ */
+export function naarAfhaalBestelling(b: Record<string, unknown>): AfhaalBestelling {
+    const regels = (b.regels as { artikel?: unknown; aantal?: unknown }[] | null) ?? [];
+    const statiegeld = (b.statiegeld as { product_id?: unknown; statiegeld_cents?: unknown }[] | null) ?? [];
+    return {
+        ophaaldag: String(b.ophaaldag),
+        te_betalen_cents: Math.max(0, Math.round(Number(b.te_betalen_cents ?? 0))),
+        regels: regels.map((r) => ({ artikel: naarArtikel(r.artikel as CatalogusArtikelRuw, null), aantal: Number(r.aantal) })),
+        ...(statiegeld.length ? {
+            statiegeld: statiegeld.map((x) => ({ product_id: String(x.product_id), statiegeld_cents: Math.max(0, Math.round(Number(x.statiegeld_cents ?? 0))) })),
+        } : {}),
     };
 }
 
