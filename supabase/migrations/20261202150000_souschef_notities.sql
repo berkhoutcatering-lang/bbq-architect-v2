@@ -10,10 +10,11 @@
 --  Telegram per organisatie, en alleen als bel_aan aan staat.
 --
 --  Eén deur: lezen mag via RLS, schrijven alleen via deze functies.
---    notitie_maken / notitie_afvinken / notitie_verzetten / telegram_koppelcode_maken
+--    notitie_maken / notitie_afvinken / notitie_verzetten
 --        authenticated (lid, via private.vereis_org) en service_role.
---    notities_te_bellen / notitie_bel_resultaat / telegram_koppelen / telegram_org_van_chat
---        alleen service_role (de routes in BBQ Architect).
+--    telegram_koppelcode_maken / notities_te_bellen / notitie_bel_resultaat /
+--    telegram_koppelen / telegram_org_van_chat
+--        alleen service_role (de routes) en de directe verbinding van de souschef.
 --
 --  Bellen: notities_te_bellen claimt atomisch (SKIP LOCKED) wat aan de beurt is;
 --  een claim geldt 10 minuten, hooguit 5 pogingen. Eerst claimen, dan versturen,
@@ -155,7 +156,7 @@ BEGIN
                          AT TIME ZONE 'Europe/Amsterdam',
            herinnerd_at = NULL, bel_geclaimd_at = NULL, bel_pogingen = 0, bel_fout = NULL,
            updated_at = now()
-     WHERE id = p_id AND organization_id = p_org
+     WHERE id = p_id AND organization_id = p_org AND status = 'open'
     RETURNING herinner_at INTO v_nieuw;
     IF v_nieuw IS NULL THEN
         RETURN jsonb_build_object('uitkomst', 'onbekend');
@@ -201,7 +202,12 @@ BEGIN
            FOR UPDATE OF n SKIP LOCKED
     ), geclaimd AS (
         UPDATE public.notities n
-           SET bel_geclaimd_at = p_nu, bel_pogingen = n.bel_pogingen + 1
+           SET bel_geclaimd_at = p_nu, bel_pogingen = n.bel_pogingen + 1,
+               -- Een verlopen claim zonder uitslag: de vorige ronde viel om (Telegram hing,
+               -- de route werd afgebroken). Leg dat vast, anders blijft het stil.
+               bel_fout = CASE WHEN n.bel_geclaimd_at IS NOT NULL
+                               THEN COALESCE(n.bel_fout, 'Geen antwoord van de bel: de vorige poging gaf geen uitslag.')
+                               ELSE n.bel_fout END
           FROM aan_de_beurt a
          WHERE n.id = a.id
         RETURNING n.id, n.organization_id, n.tekst, n.herinner_at
@@ -232,6 +238,8 @@ END $$;
 -- ── 4. Koppelen ─────────────────────────────────────────────────────────────
 
 -- 8 tekens uit 32 (zonder I, O, 0, 1): 256 is deelbaar door 32, dus zonder scheefheid.
+-- Alleen de souschef (directe verbinding) en service_role: anders kan elke medewerker
+-- met een login de bel naar zijn eigen Telegram omzetten.
 CREATE OR REPLACE FUNCTION public.telegram_koppelcode_maken(p_org UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -297,11 +305,11 @@ $$;
 REVOKE ALL ON FUNCTION public.notitie_maken(UUID, UUID, TEXT, TIMESTAMPTZ, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.notitie_afvinken(UUID, UUID, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.notitie_verzetten(UUID, UUID, TIMESTAMPTZ) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.telegram_koppelcode_maken(UUID) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.telegram_koppelcode_maken(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.notitie_maken(UUID, UUID, TEXT, TIMESTAMPTZ, TEXT) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.notitie_afvinken(UUID, UUID, TEXT) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.notitie_verzetten(UUID, UUID, TIMESTAMPTZ) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.telegram_koppelcode_maken(UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.telegram_koppelcode_maken(UUID) TO service_role;
 
 REVOKE ALL ON FUNCTION public.notities_te_bellen(TIMESTAMPTZ, INTEGER, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.notitie_bel_resultaat(UUID, BOOLEAN, TEXT) FROM PUBLIC, anon, authenticated;

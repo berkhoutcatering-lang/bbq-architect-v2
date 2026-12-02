@@ -8,7 +8,7 @@ import { voegTakenSamen, BRON_LABEL } from './taken-samenvoegen';
 const NU = new Date('2026-12-02T11:00:00Z'); // 12:00 in Amsterdam
 
 function rij(p: Partial<NotitieRij> & { id: string }): NotitieRij {
-    return { tekst: 'Groothandel bestellen', herinner_at: null, bel_fout: null, ...p };
+    return { tekst: 'Groothandel bestellen', herinner_at: null, herinnerd_at: null, bel_fout: null, ...p };
 }
 
 describe('notitiesNaarTaken', () => {
@@ -36,6 +36,15 @@ describe('notitiesNaarTaken', () => {
     it('als de bel niet werkt, staat dat erbij', () => {
         const [t] = notitiesNaarTaken([rij({ id: 'a', herinner_at: '2026-12-02T08:00:00Z', bel_fout: 'Forbidden: bot was blocked by the user' })], NU);
         expect(t.detail).toBe('Telegram-bel werkt niet: Forbidden: bot was blocked by the user');
+    });
+
+    it('een moment dat 15 minuten voorbij is zonder bel: dat staat erbij, ook zonder foutmelding', () => {
+        const [t] = notitiesNaarTaken([rij({ id: 'a', herinner_at: '2026-12-02T10:40:00Z' })], NU);
+        expect(t.detail).toBe('Telegram-bel heeft niet gebeld');
+        const [binnen] = notitiesNaarTaken([rij({ id: 'b', herinner_at: '2026-12-02T10:50:00Z' })], NU);
+        expect(binnen.detail).toBe('');
+        const [gebeld] = notitiesNaarTaken([rij({ id: 'c', herinner_at: '2026-12-02T08:00:00Z', herinnerd_at: '2026-12-02T08:01:00Z' })], NU);
+        expect(gebeld.detail).toBe('');
     });
 
     it('de knop vinkt af met de id van de notitie', () => {

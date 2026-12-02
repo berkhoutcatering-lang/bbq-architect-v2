@@ -19,7 +19,7 @@ export function useOpenNotities(): { rijen: NotitieRij[]; afvinken: (id: string)
         if (!orgId) return;
         void supabase
             .from('notities')
-            .select('id, tekst, herinner_at, bel_fout')
+            .select('id, tekst, herinner_at, herinnerd_at, bel_fout')
             .eq('organization_id', orgId)
             .eq('status', 'open')
             .order('herinner_at', { ascending: true, nullsFirst: false })

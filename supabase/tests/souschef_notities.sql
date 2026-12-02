@@ -122,6 +122,9 @@ begin
     if v_tel <> 0 then v_fouten := v_fouten || 'claim na 9 minuten al vervallen; '; end if;
     select count(*) into v_tel from public.notities_te_bellen('2026-12-03 20:11+01') b where b.organization_id = v_org;
     if v_tel <> 1 then v_fouten := v_fouten || 'claim na 11 minuten niet vervallen; '; end if;
+    if (select bel_fout from public.notities where id = v_id) is null then
+        v_fouten := v_fouten || 'claim zonder resultaat liet geen fout achter; ';
+    end if;
     perform public.notitie_bel_resultaat(v_id, false, 'Forbidden: bot was blocked by the user');
     select * into v_n from public.notities where id = v_id;
     if v_n.bel_fout is distinct from 'Forbidden: bot was blocked by the user' or v_n.bel_geclaimd_at is not null or v_n.bel_pogingen <> 2 then
@@ -169,6 +172,8 @@ begin
     v_r := public.notitie_afvinken(v_org, v_id2, 'app');
     if v_r->>'uitkomst' <> 'gedaan' then v_fouten := v_fouten || 'twee keer afvinken: ' || v_r::text || '; '; end if;
     if (select gedaan_bron from public.notities where id = v_id2) <> 'telegram' then v_fouten := v_fouten || 'tweede keer afvinken overschreef de bron; '; end if;
+    v_r := public.notitie_verzetten(v_org, v_id2, now());
+    if v_r->>'uitkomst' <> 'onbekend' then v_fouten := v_fouten || 'morgen op een afgevinkte notitie: ' || v_r::text || '; '; end if;
     v_r := public.notitie_afvinken(v_vreemd, v_id_oud, 'app');
     if v_r->>'uitkomst' <> 'onbekend' then v_fouten := v_fouten || 'afvinken bij andere organisatie: ' || v_r::text || '; '; end if;
     update public.notities set herinnerd_at = null, bel_pogingen = 0, herinner_at = now() - interval '1 hour' where id = v_id2;
@@ -235,8 +240,11 @@ begin
                 v_fouten := v_fouten || 'lid mocht telegram_koppelen; ';
             exception when insufficient_privilege then null;
             end;
-            v_r := public.telegram_koppelcode_maken(v_org);
-            if v_r->>'code' is null then v_fouten := v_fouten || 'lid kon geen koppelcode maken; '; end if;
+            begin
+                perform public.telegram_koppelcode_maken(v_org);
+                v_fouten := v_fouten || 'lid mocht een koppelcode maken (dan kan een medewerker de bel kapen); ';
+            exception when insufficient_privilege then null;
+            end;
 
             perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
             select count(*) into v_tel from public.notities;
@@ -276,14 +284,14 @@ begin
     foreach v_sig in array array[
         'public.notitie_maken(uuid, uuid, text, timestamptz, text)',
         'public.notitie_afvinken(uuid, uuid, text)',
-        'public.notitie_verzetten(uuid, uuid, timestamptz)',
-        'public.telegram_koppelcode_maken(uuid)'
+        'public.notitie_verzetten(uuid, uuid, timestamptz)'
     ] loop
         if has_function_privilege('anon', v_sig, 'EXECUTE') then v_fouten := v_fouten || 'anon mag ' || v_sig || '; '; end if;
         if not has_function_privilege('authenticated', v_sig, 'EXECUTE') then v_fouten := v_fouten || 'authenticated mist ' || v_sig || '; '; end if;
         if not has_function_privilege('service_role', v_sig, 'EXECUTE') then v_fouten := v_fouten || 'service_role mist ' || v_sig || '; '; end if;
     end loop;
     foreach v_sig in array array[
+        'public.telegram_koppelcode_maken(uuid)',
         'public.notities_te_bellen(timestamptz, integer, boolean)',
         'public.notitie_bel_resultaat(uuid, boolean, text)',
         'public.telegram_koppelen(text, bigint)',

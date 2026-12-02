@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { NextRequest } from 'next/server';
-import { belBericht, leesUpdate, geheimKlopt, verwerkHerinneringen, verwerkUpdate, type Rpc, type Stuur } from './bel';
+import { belBericht, leesUpdate, geheimKlopt, verwerkHerinneringen, verwerkUpdate, maakStuur, type Rpc, type Stuur } from './bel';
 
 /* De Telegram-bel van de souschef. Wat hier bewaakt wordt, raakt Mathijs
    direct: geen dubbele of verdwenen herinnering, en een vreemde die de bot
@@ -182,6 +182,16 @@ describe('verwerkUpdate', () => {
         await verwerkUpdate({ soort: 'negeer' }, { rpc, stuur });
         expect(calls).toEqual([]);
         expect(stuur).not.toHaveBeenCalled();
+    });
+});
+
+describe('maakStuur', () => {
+    it('breekt een Telegram dat niet antwoordt af, zonder de sleutel in de fout', async () => {
+        const hangt = ((_url: string, init: RequestInit) => new Promise((_ok, nee) => {
+            init.signal?.addEventListener('abort', () => nee(new Error('aborted bot-geheim')));
+        })) as unknown as typeof fetch;
+        const stuur = maakStuur('bot-geheim', hangt, 20);
+        await expect(stuur('sendMessage', {})).rejects.toThrow(/aborted \*\*\*/);
     });
 });
 

@@ -155,14 +155,17 @@ export async function verwerkUpdate(u: Update, o: { rpc: Rpc; stuur: Stuur }): P
     await o.stuur('editMessageText', { chat_id: u.chatId, message_id: u.messageId, text: `${u.berichtTekst}\n\n${toevoeging}` });
 }
 
-/** Eén Telegram-aanroep. De sleutel komt nooit in een foutmelding terecht. */
-export function maakStuur(token: string, f: typeof fetch = fetch): Stuur {
+/** Eén Telegram-aanroep. De sleutel komt nooit in een foutmelding terecht.
+ *  Na `wachtMs` zonder antwoord breekt hij af, zodat één hangende aanroep
+ *  de hele ronde niet over de tijdslimiet van de route duwt. */
+export function maakStuur(token: string, f: typeof fetch = fetch, wachtMs = 8000): Stuur {
     return async (methode, body) => {
         try {
             const r = await f(`https://api.telegram.org/bot${token}/${methode}`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify(body),
+                signal: AbortSignal.timeout(wachtMs),
             });
             const j = (await r.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
             return { ok: j?.ok === true, description: j?.description ?? `HTTP ${r.status}` };

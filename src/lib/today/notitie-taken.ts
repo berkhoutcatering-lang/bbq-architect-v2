@@ -16,7 +16,18 @@ export interface NotitieRij {
     id: string;
     tekst: string;
     herinner_at: string | null;
+    /** Wanneer de bel deze notitie heeft gestuurd; null = nog niet. */
+    herinnerd_at: string | null;
     bel_fout: string | null;
+}
+
+/** Na zoveel minuten zonder bel is er iets mis (de bel loopt elke 5 minuten). */
+const BEL_TE_LAAT_MS = 15 * 60_000;
+
+function detail(n: NotitieRij, moment: Date | null, nu: Date): string {
+    if (n.bel_fout) return `Telegram-bel werkt niet: ${n.bel_fout}`;
+    if (moment && !n.herinnerd_at && nu.getTime() - moment.getTime() > BEL_TE_LAAT_MS) return 'Telegram-bel heeft niet gebeld';
+    return '';
 }
 
 const TZ = 'Europe/Amsterdam';
@@ -44,7 +55,7 @@ export function notitiesNaarTaken(rijen: readonly NotitieRij[], nu: Date, afvink
             urgentie: urgentie(moment, nu),
             tijd: tijd(moment, nu),
             titel: n.tekst,
-            detail: n.bel_fout ? `Telegram-bel werkt niet: ${n.bel_fout}` : '',
+            detail: detail(n, moment, nu),
             actie: 'Afvinken',
             href: '',
             bron: 'notitie' as const,
