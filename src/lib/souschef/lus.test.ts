@@ -64,6 +64,15 @@ describe('draaiBeurt', () => {
         expect(b.gebruik.input).toBe(20);
         expect(b.rondes).toBe(2);
     });
+    it('zet een witregel tussen tekst uit verschillende rondes', async () => {
+        const { client } = nepClient([
+            { content: [tekst('Even kijken.'), gebruik('t1', 'omzet', { van: '2026-12-03', tot: '2026-12-03' })], stop_reason: 'tool_use' },
+            { content: [tekst('Vandaag € 312,40.')], stop_reason: 'end_turn' },
+        ]);
+        const uit: SouschefGebeurtenis[] = [];
+        await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist: nepKist(), stuur: (g) => uit.push(g) });
+        expect(uit).toEqual([{ type: 'tekst', tekst: 'Even kijken.' }, { type: 'tekst', tekst: '\n\nVandaag € 312,40.' }]);
+    });
     it('stuurt kaartjes door', async () => {
         const { client } = nepClient([
             { content: [gebruik('t1', 'recept', { id: '6', bron: 'recept' })], stop_reason: 'tool_use' },

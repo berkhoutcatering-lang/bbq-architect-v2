@@ -23,6 +23,7 @@ export async function draaiBeurt(o: {
     const gebruik: Gebruik = { input: 0, output: 0, cacheLezen: 0, cacheSchrijven: 0 };
     let model = MODEL;
 
+    let alGezegd = false;
     for (let ronde = 1; ronde <= maxRondes; ronde++) {
         const stream = o.client.messages.stream({
             model: MODEL,
@@ -34,7 +35,13 @@ export async function draaiBeurt(o: {
             tools: GEREEDSCHAP,
             messages: [...o.geschiedenis, ...toegevoegd],
         });
-        stream.on('text', (t: string) => o.stuur({ type: 'tekst', tekst: t }));
+        let eerste = true;
+        stream.on('text', (t: string) => {
+            /* Nieuwe ronde na eerdere tekst: witregel ertussen, anders plakken de zinnen aan elkaar. */
+            o.stuur({ type: 'tekst', tekst: eerste && alGezegd ? `\n\n${t}` : t });
+            eerste = false;
+            alGezegd = true;
+        });
         const bericht = await stream.finalMessage();
         model = bericht.model ?? model;
         gebruik.input += bericht.usage.input_tokens ?? 0;
