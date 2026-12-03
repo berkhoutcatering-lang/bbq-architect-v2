@@ -197,6 +197,27 @@ Stuurt iemand "1,5 kg rollade, vrijdag ophalen", dan komt de regel erin met het 
 - De kiloprijs komt altijd uit de database (`verkoop_per = 'kg'`, migratie `20261103120000`). Ontbreekt die, dan staat er "prijs volgt" en nooit € 0.
 - Bestelling invoeren werkt nu per stuk (`src/lib/winkel/handmatig.ts`). De bouwer zorgt dat een kg-artikel daar met gewicht, kiloprijs en ongeveer-bedrag in komt. De afrekening aan de toonbank verandert niet.
 
+## Uiterlijk (gekozen door Mathijs, 3 december)
+
+Mathijs koos uit klikbare voorbeelden op het ontwerp-canvas "Souschef — vijf schermen" (https://claude.ai/artifact/QMi5z1b2Ro5AQGBAP3J2Jz, de borden onder "Mijn advies"). Donker met goud, licht crème, vijf kleuren, kraftpapier en kraftgroen vielen af: "dit is niks". Gekozen: zoals de systemen die goed werken, met een rustige basis en kleur alleen waar die iets betekent. "Ja, dit is hem."
+
+**Telefoon (`/souschef`): zoals de Claude-app**
+- Witte achtergrond, bijna-zwarte letters (`#1a1a1a`), grijs voor bijzaken (`#6b6b6b`), lichte vlakken `#f5f5f3`, randen `#e6e6e3`.
+- Eén gewone systeemletter (SF/Inter), geen smalle posterletter.
+- Ronde vlakken (12 px) en bovenaan drie tellers: ophalen, te doen en omzet nu.
+- Voorbeeldvragen als omlijnde regels.
+- Invoerbalk onderin: afgerond vak met fotoknop links, microfoon en een ronde verstuurknop rechts.
+- Olijfgroen `#6b7a3f` (de merkkleur van offertes en facturen) alleen op de knop die telt.
+- 's Avonds volgt hij de donkere stand van de telefoon. *(keuze Claude: de donkere stand is niet getekend)*
+
+**Keukenscherm (`/scherm`): zoals keukenschermen in restaurants**
+- Donker (`#111214`, kaarten `#1c1d21`), grote witte letters en dezelfde systeemletter.
+- Kleur betekent iets: oranje `#f5a524` = bijna tijd, groen `#30b05a` = klaar. Niets anders kleurt.
+- Links Ophalen als kaarten met tijd, rechts Klussen als grote tikvlakken (minstens 84 px hoog).
+- Een recept toont één stap groot, met Vorige en een witte knop Volgende stap, en de lijst van alle stappen ernaast.
+
+De oudere borden op het canvas (donker met goud) laten wat er op elk scherm staat. Hoe het eruitziet, volgt deze paragraaf.
+
 ## Kosten
 
 Elk gesprek kost geld via de eigen API-sleutel. Dat loopt via dezelfde boekhouding als de huidige chat (`ai_usage`, met een limiet per organisatie). Er staan geen bedragen in dit ontwerp: de echte kosten meten we in de eerste week en laten we op de pagina AI-verbruik zien. Vaste systeemprompt en gereedschappen worden gecachet.
