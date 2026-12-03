@@ -1,0 +1,4 @@
+/* De gedeelde Button zet zijn inhoud in één <span>; op het keukenscherm moet die de hele knop vullen. */
+.vul > span { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-left: 0 !important; }
+.rij > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin-left: 0 !important; }
+.vul:hover, .rij:hover { border-color: transparent; }

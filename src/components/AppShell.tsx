@@ -32,7 +32,7 @@ const ContextualHelp = dynamic(() => import('@/components/ContextualHelp'), { ss
 const FAB = dynamic(() => import('@/components/FAB'), { ssr: false });
 
 const AUTH_PAGES = ['/login', '/signup', '/auth/', '/onboarding'];
-const PUBLIC_PAGES = ['/q/', '/invite', '/aanvraag/', '/arrangement/', '/bestellen/', '/welkom', '/pricing', '/legal/', '/share/', '/m/', '/toonbank/'];
+const PUBLIC_PAGES = ['/q/', '/invite', '/aanvraag/', '/arrangement/', '/bestellen/', '/welkom', '/pricing', '/legal/', '/share/', '/m/', '/toonbank/', '/scherm'];
 
 // KDS-pagina's = fullscreen kookbord. Geen sidebar, geen breadcrumb, geen tabs.
 // Match:
@@ -43,8 +43,10 @@ const PUBLIC_PAGES = ['/q/', '/invite', '/aanvraag/', '/arrangement/', '/bestell
 //                                      read-only. Een sidebar zou er letterlijk
 //                                      overheen vallen en is er ook niet te bedienen.
 //   /keuken/tablet                   — de tablet in de hand, drie knoppen, verder niets.
+//   /souschef                        — de telefoonapp: een eigen scherm zoals de Claude-app.
 function isKdsPage(pathname: string): boolean {
   return (
+    /^\/souschef(\/.*)?$/.test(pathname) ||
     /^\/events\/[^/]+\/service(\/.*)?$/.test(pathname) ||
     /^\/keuken\/(kookbord|board|scherm|tablet)(\/.*)?$/.test(pathname)
   );

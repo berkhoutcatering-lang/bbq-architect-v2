@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/q/', '/aanvraag/', '/arrangement/', '/bestellen/', '/invite', '/contact', '/api/contact', '/api/accept-offerte', '/api/public-offerte', '/api/public-lead-form', '/api/public-arrangement', '/api/public-bestelling', '/api/public-winkel', '/api/kassa/', '/api/public-bijsturing', '/api/public-wachtlijst', '/api/email/klant-inbound', '/api/billing/webhook', '/api/email/inbound', '/api/extension/', '/api/toonbank/', '/api/cron/', '/api/telegram/', '/toonbank', '/welkom', '/pricing', '/legal'];
+const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/q/', '/aanvraag/', '/arrangement/', '/bestellen/', '/invite', '/contact', '/api/contact', '/api/accept-offerte', '/api/public-offerte', '/api/public-lead-form', '/api/public-arrangement', '/api/public-bestelling', '/api/public-winkel', '/api/kassa/', '/api/public-bijsturing', '/api/public-wachtlijst', '/api/email/klant-inbound', '/api/billing/webhook', '/api/email/inbound', '/api/extension/', '/api/toonbank/', '/api/cron/', '/api/telegram/', '/api/scherm/', '/scherm', '/toonbank', '/welkom', '/pricing', '/legal'];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -73,7 +73,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Skip static assets
-  if (pathname.startsWith('/_next') || pathname.startsWith('/icons') || pathname === '/manifest.json' || pathname === '/favicon.ico') {
+  if (pathname.startsWith('/_next') || pathname.startsWith('/icons') || pathname === '/manifest.json' || pathname === '/souschef.webmanifest' || pathname === '/favicon.ico') {
     return NextResponse.next();
   }
 
