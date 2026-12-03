@@ -4,7 +4,7 @@ import { bevestig, naarEvent, type Uitvoerders, type VoorstelOpslag } from './ui
 const orgId = '3f6f7bfd-4f0d-407e-b505-7c6ab0c2c879';
 const geldigeNotitie = { tekst: 'Rollade snijden', moment: 'geen' };
 
-function nepOpslag(rij: { id: string; soort: 'bestelling' | 'klus' | 'notitie' | 'scherm'; velden: unknown; status?: string; org?: string }): VoorstelOpslag & { rij: { status: string; resultaat?: unknown; fout?: string } } {
+function nepOpslag(rij: { id: string; soort: 'bestelling' | 'klus' | 'notitie' | 'scherm' | 'mailbon'; velden: unknown; status?: string; org?: string }): VoorstelOpslag & { rij: { status: string; resultaat?: unknown; fout?: string } } {
     const r = { status: rij.status ?? 'open', resultaat: undefined as unknown, fout: undefined as string | undefined, velden: rij.velden };
     return {
         rij: r,
@@ -26,6 +26,7 @@ function nepUitvoerders(): Uitvoerders & { [k in keyof Uitvoerders]: ReturnType<
         klus: vi.fn(async () => ({ ok: true as const, tekst: 'Buffet staat in de agenda.' })),
         notitie: vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); return { ok: true as const, tekst: 'Genoteerd.' }; }),
         scherm: vi.fn(async () => ({ ok: true as const, tekst: 'Keuken links is gekoppeld.' })),
+        mailbon: vi.fn(async () => ({ ok: true as const, tekst: 'Bon van Veerbeek staat in het bonnenkistje.' })),
     } as never;
 }
 
@@ -90,6 +91,30 @@ describe('bevestig', () => {
         doe.klus.mockRejectedValueOnce(new Error('boem'));
         const opslag = nepOpslag({ id: 'v1', soort: 'klus', velden: { naam: 'Buffet', datum: '2026-12-17' } });
         expect(await bevestig('v1', undefined, { orgId, opslag, doe })).toEqual({ ok: false, fout: 'Er ging iets mis. Probeer het opnieuw.' });
+        expect(opslag.rij.status).toBe('mislukt');
+    });
+});
+
+describe('mailbon', () => {
+    const velden = { mail_id: 'm1', bijlage_id: '1', naam: 'factuur.pdf', van: 'Veerbeek <info@veerbeek.nl>', onderwerp: 'Factuur', datum: '2026-12-01' };
+    it('Ja: de bijlage gaat naar het bonnenkistje', async () => {
+        const doe = nepUitvoerders();
+        const opslag = nepOpslag({ id: 'v1', soort: 'mailbon', velden });
+        expect(await bevestig('v1', undefined, { orgId, opslag, doe })).toEqual({ ok: true, tekst: 'Bon van Veerbeek staat in het bonnenkistje.' });
+        expect(doe.mailbon).toHaveBeenCalledWith(velden);
+        expect(opslag.rij.status).toBe('uitgevoerd');
+    });
+    it('kapotte velden gaan niet door', async () => {
+        const doe = nepUitvoerders();
+        const opslag = nepOpslag({ id: 'v1', soort: 'mailbon', velden: { ...velden, mail_id: '' } });
+        expect((await bevestig('v1', undefined, { orgId, opslag, doe })).ok).toBe(false);
+        expect(doe.mailbon).not.toHaveBeenCalled();
+    });
+    it('bijlage weg uit de mail: mislukt met die zin', async () => {
+        const doe = nepUitvoerders();
+        doe.mailbon.mockResolvedValueOnce({ ok: false, fout: 'Die bijlage staat niet meer in de mail.' });
+        const opslag = nepOpslag({ id: 'v1', soort: 'mailbon', velden });
+        expect(await bevestig('v1', undefined, { orgId, opslag, doe })).toEqual({ ok: false, fout: 'Die bijlage staat niet meer in de mail.' });
         expect(opslag.rij.status).toBe('mislukt');
     });
 });

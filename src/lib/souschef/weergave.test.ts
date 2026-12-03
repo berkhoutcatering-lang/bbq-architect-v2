@@ -38,4 +38,20 @@ describe('naarWeergave', () => {
         ];
         expect(naarWeergave(kapot, {})).toEqual([]);
     });
+    it('Gmail niet gekoppeld: het koppelkaartje komt terug na herladen', () => {
+        const g: Anthropic.MessageParam[] = [
+            { role: 'user', content: [{ type: 'text', text: 'Pak de factuur van Veerbeek uit de mail' }] },
+            { role: 'assistant', content: [{ type: 'tool_use', id: 'g1', name: 'zoek_mail', input: { zoek: 'from:veerbeek' } }] },
+            { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'g1', content: JSON.stringify({ gekoppeld: false, reden: 'niet_gekoppeld', uitleg: '…' }) }] },
+            { role: 'assistant', content: [{ type: 'text', text: 'Koppel eerst Gmail.' }] },
+        ];
+        expect(naarWeergave(g, {})[1]).toEqual({ rol: 'souschef', tekst: 'Koppel eerst Gmail.', foto: false, kaarten: [{ soort: 'gmail', reden: 'niet_gekoppeld' }] });
+    });
+    it('niet ingesteld: geen koppelkaartje', () => {
+        const g: Anthropic.MessageParam[] = [
+            { role: 'assistant', content: [{ type: 'tool_use', id: 'g1', name: 'zoek_mail', input: { zoek: 'factuur' } }] },
+            { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'g1', content: JSON.stringify({ gekoppeld: false, reden: 'niet_ingesteld', uitleg: '…' }) }] },
+        ];
+        expect(naarWeergave(g, {})).toEqual([]);
+    });
 });

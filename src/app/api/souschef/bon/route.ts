@@ -1,14 +1,12 @@
 // POST /api/souschef/bon — bonnetje vanaf de telefoon in het bonnenkistje.
-// Geen eigen bonnenlezer: dezelfde uitlezing (/api/bonnen/extract) en hetzelfde
-// bewaren (/api/bonnen/commit) als op /bonnen, in één keer op de server, zodat de
-// bon er ook in komt als de telefoon halverwege dichtklapt.
+// Lezen en bewaren gebeurt in één keer op de server (zetBonInKistje), zodat de bon
+// er ook in komt als de telefoon halverwege dichtklapt.
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { POST as leesBon } from '@/app/api/bonnen/extract/route';
-import { POST as bewaarBon } from '@/app/api/bonnen/commit/route';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { bonBerichten, bonZin, commitBody, naCommit, naExtract } from '@/lib/souschef/bon';
+import { bonBerichten, bonZin } from '@/lib/souschef/bon';
+import { zetBonInKistje } from '@/lib/souschef/bonServer';
 import { bewaarGesprek, zorgVoorGesprek } from '@/lib/souschef/gesprek';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 
@@ -35,19 +33,9 @@ export async function POST(req: NextRequest) {
     const p = Verzoek.safeParse(await req.json().catch(() => null));
     if (!p.success) return NextResponse.json({ error: 'Stuur een foto (JPEG, PNG) of een PDF van de bon, kleiner dan 10 MB.' }, { status: 400 });
     const { bestand, naam } = p.data;
-    const pdf = bestand.startsWith('data:application/pdf');
-
-    const intern = (pad: string, body: unknown) => new NextRequest(new URL(pad, req.url), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
 
     try {
-        const r1 = await leesBon(intern('/api/bonnen/extract', { source_type: pdf ? 'pdf' : 'camera', file_data_url: bestand, filename: naam }));
-        let stap = naExtract(r1.status, await r1.json().catch(() => null));
-        if (stap.soort === 'lees') {
-            const r2 = await bewaarBon(intern('/api/bonnen/commit', commitBody(stap.extract, { dataUrl: bestand, naam })));
-            stap = naCommit(stap.extract, r2.status, await r2.json().catch(() => null));
-        }
+        const stap = await zetBonInKistje(bestand, naam);
         if (stap.soort === 'fout') return NextResponse.json({ error: stap.fout }, { status: 422 });
 
         /* In het gesprek van vandaag, zodat het er morgenochtend nog staat en de souschef het weet. */

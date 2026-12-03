@@ -6,6 +6,10 @@ import { upsertEvent } from '@/app/events/actions';
 import { voerBestellingIn } from '@/app/verkoop/webshop/invoeren';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { naarInvoer, waarschuwingen } from '@/lib/souschef/bestelling';
+import { bonZin } from '@/lib/souschef/bon';
+import { zetBonInKistje } from '@/lib/souschef/bonServer';
+import { GmailToegangFout, haalBijlage } from '@/lib/souschef/gmail';
+import { gmailToegang } from '@/lib/souschef/gmailServer';
 import { zoekArtikelen } from '@/lib/souschef/lezen';
 import { StandSchema } from '@/lib/souschef/scherm';
 import { koppelScherm, zetOpSchermVanOrg } from '@/lib/souschef/schermServer';
@@ -90,6 +94,21 @@ export async function bevestigVoorstel(input: unknown): Promise<Uitslag> {
             },
             async scherm(v) {
                 return koppelScherm(svc, s.orgId, v.code, v.naam);
+            },
+            async mailbon(v) {
+                const nietGekoppeld = 'Gmail is niet (meer) gekoppeld. Koppel Gmail opnieuw en probeer het nog eens.';
+                const t = await gmailToegang(svc, s.user.id, s.orgId);
+                if (t.ok === false) return { ok: false, fout: t.reden === 'niet_ingesteld' ? 'Gmail koppelen is in BBQ Architect nog niet ingesteld.' : nietGekoppeld };
+                let bijlage;
+                try {
+                    bijlage = await haalBijlage(t.token, v.mail_id, v.bijlage_id);
+                } catch (e) {
+                    return { ok: false, fout: e instanceof GmailToegangFout ? nietGekoppeld : 'Gmail gaf geen antwoord. Probeer het opnieuw.' };
+                }
+                if (!bijlage) return { ok: false, fout: 'Die bijlage staat niet meer in de mail.' };
+                const u = await zetBonInKistje(bijlage.dataUrl, bijlage.naam);
+                if (u.soort === 'fout') return { ok: false, fout: u.fout };
+                return { ok: true, tekst: bonZin(u.kaart) };
             },
         },
     });

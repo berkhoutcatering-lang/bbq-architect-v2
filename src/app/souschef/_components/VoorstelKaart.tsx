@@ -4,6 +4,7 @@ import type { KaartWeergave } from '@/lib/souschef/weergave';
 import type { VoorstelKaart as Voorstel } from '@/lib/souschef/kaarten';
 import { bevestigVoorstel } from '../acties';
 import s from './souschef.module.css';
+import Link from 'next/link';
 import Button from '@/components/Button';
 
 type Props = { kaart: Extract<KaartWeergave, { soort: 'voorstel' }> };
@@ -15,11 +16,12 @@ const BEWERK: Record<Voorstel['type'], [sleutel: string, label: string, soort: '
     klus: [['naam', 'Wat', 'tekst'], ['datum', 'Datum', 'datum'], ['start_tijd', 'Begint', 'tijd'], ['eind_tijd', 'Eindigt', 'tijd'], ['adres', 'Waar', 'tekst'], ['klant', 'Klant', 'tekst'], ['gasten', 'Gasten', 'getal'], ['notitie', 'Notitie', 'lang']],
     notitie: [['tekst', 'Tekst', 'lang'], ['moment', 'Herinnering', 'moment']],
     scherm: [['code', 'Code', 'tekst'], ['naam', 'Naam van het scherm', 'tekst']],
+    mailbon: [],
 };
 
 type Regel = { slug?: string | null; omschrijving?: string; aantal?: number; gram?: number };
 
-const JA: Record<Voorstel['type'], string> = { bestelling: 'Ja, zet erin', klus: 'Ja, zet erin', notitie: 'Ja, noteer', scherm: 'Ja, koppel' };
+const JA: Record<Voorstel['type'], string> = { bestelling: 'Ja, zet erin', klus: 'Ja, zet erin', notitie: 'Ja, noteer', scherm: 'Ja, koppel', mailbon: 'Ja, zet in kistje' };
 const MOMENTEN: [string, string][] = [['geen', 'Geen'], ['vanavond', 'Vanavond'], ['morgenochtend', 'Morgenochtend']];
 
 /** "Klopt dit?" — er gebeurt pas iets na Ja. */
@@ -58,6 +60,7 @@ export default function VoorstelKaart({ kaart }: Props) {
             <div className={s.kaart}>
                 <div className={s.kaartTitel}>{kaart.titel}</div>
                 <div className={s.uitslag}><span className={s.vinkje}>✓</span><span>{uitslag ?? 'Gedaan.'}</span></div>
+                {kaart.type === 'mailbon' && <div className={s.knoppen}><Link className={s.knop} href="/archief">Bekijk in het bonnenkistje</Link></div>}
             </div>
         );
     }
@@ -108,9 +111,10 @@ export default function VoorstelKaart({ kaart }: Props) {
             {kaart.waarschuwingen.map((w, i) => <div key={i} className={s.waarschuwing}>{w}</div>)}
             <div className={s.knoppen}>
                 <Button variant="ghost" type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={!kan} onClick={ja}>{bezig ? 'Bezig…' : JA[kaart.type]}</Button>
-                {!velden && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(structuredClone(kaart.velden) as Velden)}>Aanpassen</Button>}
+                {!velden && BEWERK[kaart.type].length > 0 && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(structuredClone(kaart.velden) as Velden)}>Aanpassen</Button>}
                 {velden && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(null)}>Terug</Button>}
             </div>
+            {bezig && kaart.type === 'mailbon' && <div className={s.melding}>Ik haal de bijlage uit de mail en lees hem. Dat duurt even.</div>}
             {productOntbreekt && <div className={s.melding}>Zeg in het gesprek welk product je bedoelt; dan komt er een nieuw kaartje.</div>}
             {fout && <div className={`${s.melding} ${s.fout}`}>{fout}</div>}
             {status === 'bezig' && !bezig && !fout && <div className={s.melding}>Dit wordt al uitgevoerd.</div>}

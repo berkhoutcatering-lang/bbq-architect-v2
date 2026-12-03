@@ -27,7 +27,7 @@ function zin(strook: StrookGetallen): string {
     return `${ophalen} en ${doen}.`;
 }
 
-export default function Souschef({ dag, datum, groet, strook, begin }: { dag: string; datum: string; groet: string; strook: StrookGetallen; begin: Weergave[] }) {
+export default function Souschef({ dag, datum, groet, strook, begin, melding }: { dag: string; datum: string; groet: string; strook: StrookGetallen; begin: Weergave[]; melding?: string }) {
     const { berichten, bezig, stuur, stuurBon } = useSouschef({ berichten: begin });
     const router = useRouter();
     const camera = useRef<HTMLInputElement>(null);
@@ -63,7 +63,7 @@ export default function Souschef({ dag, datum, groet, strook, begin }: { dag: st
         <div className={s.leeg}>
             <div className={s.groet}>{groet}.</div>
             <div className={s.groetSub}>
-                {zin(strook)} Vraag alles: omzet, recepten, bestellingen, de agenda. Tik op Bonnetje voor een kassabon of factuur: die gaat het bonnenkistje in. Briefje is voor een bestelling op papier.
+                {zin(strook)} Vraag alles: omzet, recepten, bestellingen, de agenda. Tik op Bonnetje voor een kassabon of factuur: die gaat het bonnenkistje in. Of zeg: zet de factuur uit de mail van Veerbeek in het bonnenkistje. Briefje is voor een bestelling op papier.
             </div>
             <div className={s.voorbeelden}>
                 {VOORBEELDEN.map((v) => <Button variant="ghost" key={v} type="button" className={s.voorbeeld} onClick={() => vraag(v)}>{v}</Button>)}
@@ -90,6 +90,7 @@ export default function Souschef({ dag, datum, groet, strook, begin }: { dag: st
                 {/* Geen capture: dan kiest de telefoon zelf tussen camera, foto's en bestanden (PDF uit de mail). */}
                 <input ref={bonKiezer} className={s.verborgen} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" onChange={bonnetje} />
             </div>
+            {melding && <div className={s.melding} style={{ padding: '0 16px' }}>{melding}</div>}
             {fotoFout && <div className={`${s.melding} ${s.fout}`} style={{ padding: '0 16px' }}>{fotoFout}</div>}
             <Berichten berichten={berichten} bezig={bezig} leeg={leeg} />
             <Invoer bezig={bezig} onStuur={(t, f) => { void stuur(t, f); }} />

@@ -1,10 +1,10 @@
 // Het opgeslagen gesprek → bubbels op de telefoon. Thinking, tijdregels en
 // tool-resultaten zie je niet; recepten en kaartjes worden herbouwd.
 import type Anthropic from '@anthropic-ai/sdk';
-import { BON_HERKEN, type BonKaart, type ReceptBron, type ReceptKaart, type VoorstelKaart } from './kaarten';
+import { BON_HERKEN, type BonKaart, type GmailKaart, type ReceptBron, type ReceptKaart, type VoorstelKaart } from './kaarten';
 
 export type VoorstelStatus = 'open' | 'bezig' | 'uitgevoerd' | 'mislukt';
-export type KaartWeergave = ReceptKaart | BonKaart | (VoorstelKaart & { status: VoorstelStatus; uitslag?: string });
+export type KaartWeergave = ReceptKaart | BonKaart | GmailKaart | (VoorstelKaart & { status: VoorstelStatus; uitslag?: string });
 export interface Weergave { rol: 'jij' | 'souschef'; tekst: string; foto: boolean; kaarten: KaartWeergave[] }
 
 const blokken = (m: Anthropic.MessageParam): Anthropic.ContentBlockParam[] =>
@@ -44,6 +44,8 @@ export function naarWeergave(berichten: Anthropic.MessageParam[], statussen: Rec
                 if (g.name === 'recept' && Array.isArray(v.stappen)) {
                     const inp = g.input as { id: string; bron: ReceptBron };
                     souschef().kaarten.push({ soort: 'recept', id: inp.id, bron: inp.bron, naam: String(v.naam ?? ''), ondertitel: (v.ondertitel as string) ?? null, ingredienten: (v.ingredienten as string[]) ?? [], stappen: v.stappen as ReceptKaart['stappen'] });
+                } else if (v.gekoppeld === false && (v.reden === 'niet_gekoppeld' || v.reden === 'verlopen')) {
+                    souschef().kaarten.push({ soort: 'gmail', reden: v.reden });
                 } else if (g.name.startsWith('stel_') && v.kaart && typeof v.kaart === 'object') {
                     const k = v.kaart as VoorstelKaart;
                     const st = statussen[k.voorstelId];

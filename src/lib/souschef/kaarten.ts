@@ -1,6 +1,6 @@
 // Wat de souschef naar de telefoon stuurt: tekst en kaartjes. Gedeeld door server en browser.
 
-export type VoorstelSoort = 'bestelling' | 'klus' | 'notitie' | 'scherm';
+export type VoorstelSoort = 'bestelling' | 'klus' | 'notitie' | 'scherm' | 'mailbon';
 
 /** gerecht = gerechten, component = components, recept = de receptenlijst (tabel recepten). */
 export type ReceptBron = 'gerecht' | 'component' | 'recept';
@@ -42,7 +42,13 @@ export const BON_VOORVOEGSEL = 'Bon in het bonnenkistje gezet (bedragen in euro)
 /** Herkenning, ook voor regels van vóór "(bedragen in euro)". */
 export const BON_HERKEN = 'Bon in het bonnenkistje gezet';
 
-export type Kaart = ReceptKaart | VoorstelKaart;
+/** Gmail is (nog) niet gekoppeld: kaartje met de knop om te koppelen. */
+export interface GmailKaart {
+    soort: 'gmail';
+    reden: 'niet_gekoppeld' | 'verlopen' | 'niet_ingesteld';
+}
+
+export type Kaart = ReceptKaart | VoorstelKaart | GmailKaart;
 
 export type SouschefGebeurtenis =
     | { type: 'tekst'; tekst: string }

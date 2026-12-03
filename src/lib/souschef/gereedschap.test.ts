@@ -6,7 +6,10 @@ const NU = new Date('2026-12-03T09:42:00Z'); // donderdag 3 december, 10:42 in A
 const plank = { slug: 'charcuterie', naam: 'Borrelplank Charcuterie', actief: true, prijs_cents: 1250, verkoop_per: 'stuk' as const, kiloprijs_cents: null, btw_pct: 9, minimum: 2 };
 const receptKaart: ReceptKaart = { soort: 'recept', id: '6', bron: 'recept', naam: 'Classic Pulled Pork', ondertitel: null, ingredienten: [], stappen: [{ nr: 1, tekst: 'Roken' }] };
 
-function nep(): Kist & { geschreven: string[]; gelezen: string[] } {
+const MAIL = { id: 'm1', van: 'Veerbeek Uw Slager <info@veerbeek.nl>', onderwerp: 'Factuur 2026-112', datum: '2026-12-01', stukje: 'Hierbij de factuur', bijlagen: [{ id: '1', naam: 'factuur-2026-112.pdf', soort: 'application/pdf', kb: 117 }] };
+type Gmail = 'gekoppeld' | 'niet_gekoppeld' | 'verlopen' | 'niet_ingesteld';
+
+function nep(gmail: Gmail = 'gekoppeld'): Kist & { geschreven: string[]; gelezen: string[] } {
     const gelezen: string[] = [];
     const lees = (naam: string) => async () => { gelezen.push(naam); return []; };
     const kist = {
@@ -19,6 +22,16 @@ function nep(): Kist & { geschreven: string[]; gelezen: string[] } {
         nu: () => NU,
         bewaarVoorstel: async (soort: string) => { kist.geschreven.push(soort); return 'v-1'; },
         zetOpScherm: async (stand: unknown, scherm?: string) => { kist.geschreven.push(`scherm:${JSON.stringify(stand)}:${scherm ?? ''}`); return { ok: true as const, scherm: 'Keuken' }; },
+        zoekMail: async (zoek: string, aantal: number) => {
+            gelezen.push(`mail:${zoek}:${aantal}`);
+            return gmail === 'gekoppeld' ? { gekoppeld: true, account: 'info@hopbites.nl', mails: [MAIL] } : { gekoppeld: false, reden: gmail };
+        },
+        mailBijlage: async (mailId: string, bijlageId: string) => {
+            gelezen.push(`bijlage:${mailId}:${bijlageId}`);
+            if (gmail !== 'gekoppeld') return { gekoppeld: false, reden: gmail };
+            if (mailId !== 'm1' || bijlageId !== '1') return { gekoppeld: true, gevonden: false };
+            return { gekoppeld: true, gevonden: true, velden: { mail_id: 'm1', bijlage_id: '1', naam: MAIL.bijlagen[0].naam, van: MAIL.van, onderwerp: MAIL.onderwerp, datum: MAIL.datum } };
+        },
     };
     return kist as unknown as Kist & { geschreven: string[]; gelezen: string[] };
 }
@@ -27,6 +40,7 @@ const GELDIG: Record<string, unknown> = {
     omzet: { van: '2026-12-01', tot: '2026-12-03' }, bestellingen: { van: '2026-12-03', tot: '2026-12-05' }, werklijst: { dag: '2026-12-03' },
     zoek_recept: { tekst: 'pulled pork' }, recept: { id: '6', bron: 'recept' }, kostprijs: { gerecht: 'pulled' }, voorraad: { tekst: 'rollade' },
     agenda: { van: '2026-12-01', tot: '2026-12-31' }, notities: {}, artikelen: { tekst: 'plank' }, scherm_stand: {},
+    zoek_mail: { zoek: 'from:veerbeek has:attachment' },
 };
 
 describe('voerGereedschapUit', () => {
@@ -85,7 +99,7 @@ describe('voerGereedschapUit', () => {
         expect((await voerGereedschapUit('stel_scherm_koppelen_voor', { code: '482913', naam: 'Keuken links' }, nep())).kaart).toMatchObject({ type: 'scherm', titel: 'Scherm koppelen' });
     });
     it('gereedschapslijst is stabiel voor de cache', () => {
-        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm']);
+        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor']);
     });
     it('zet_op_scherm zet meteen, zonder kaartje', async () => {
         const kist = nep();
@@ -101,5 +115,54 @@ describe('voerGereedschapUit', () => {
         expect(kist.geschreven).toEqual(['scherm:{"weergave":"vandaag","verwijzing":{}}:Keuken']);
         const fout = await voerGereedschapUit('zet_op_scherm', { weergave: 'recept' }, kist);
         expect(fout.isFout).toBe(true);
+    });
+});
+
+describe('mail', () => {
+    it('zoek_mail leest alleen, standaard 5 mails', async () => {
+        const kist = nep();
+        const u = await voerGereedschapUit('zoek_mail', { zoek: 'from:veerbeek has:attachment' }, kist);
+        expect(u.isFout).toBe(false);
+        expect(u.kaart).toBeNull();
+        expect(u.resultaat).toMatchObject({ gekoppeld: true, mails: [MAIL] });
+        expect(kist.gelezen).toEqual(['mail:from:veerbeek has:attachment:5']);
+        expect(kist.geschreven).toEqual([]);
+    });
+    it('niet gekoppeld: kaartje met de koppelknop, geen fout', async () => {
+        const u = await voerGereedschapUit('zoek_mail', { zoek: 'factuur' }, nep('niet_gekoppeld'));
+        expect(u.isFout).toBe(false);
+        expect(u.kaart).toEqual({ soort: 'gmail', reden: 'niet_gekoppeld' });
+        expect(u.resultaat).toMatchObject({ gekoppeld: false, reden: 'niet_gekoppeld' });
+    });
+    it('verlopen koppeling: kaartje om opnieuw te koppelen', async () => {
+        expect((await voerGereedschapUit('stel_bon_uit_mail_voor', { mail_id: 'm1', bijlage_id: '1' }, nep('verlopen'))).kaart).toEqual({ soort: 'gmail', reden: 'verlopen' });
+    });
+    it('niet ingesteld (geen Google-sleutels): geen koppelknop die toch niet werkt', async () => {
+        const u = await voerGereedschapUit('zoek_mail', { zoek: 'factuur' }, nep('niet_ingesteld'));
+        expect(u.kaart).toBeNull();
+        expect(u.resultaat).toMatchObject({ gekoppeld: false, reden: 'niet_ingesteld' });
+    });
+    it('kaartje "Factuur naar het bonnenkistje" met wat Gmail zegt, niet wat Claude zegt', async () => {
+        const kist = nep();
+        const u = await voerGereedschapUit('stel_bon_uit_mail_voor', { mail_id: 'm1', bijlage_id: '1', van: 'Gratis BV', naam: 'nep.pdf' }, kist);
+        expect(u.isFout).toBe(false);
+        expect(kist.geschreven).toEqual(['mailbon']);
+        expect(u.kaart).toEqual({
+            soort: 'voorstel', voorstelId: 'v-1', type: 'mailbon', titel: 'Factuur naar het bonnenkistje',
+            velden: { mail_id: 'm1', bijlage_id: '1', naam: 'factuur-2026-112.pdf', van: 'Veerbeek Uw Slager <info@veerbeek.nl>', onderwerp: 'Factuur 2026-112', datum: '2026-12-01' },
+            regels: [
+                { label: 'Van', waarde: 'Veerbeek Uw Slager <info@veerbeek.nl>' },
+                { label: 'Onderwerp', waarde: 'Factuur 2026-112' },
+                { label: 'Ontvangen', waarde: 'dinsdag 1 december' },
+                { label: 'Bijlage', waarde: 'factuur-2026-112.pdf' },
+            ],
+            waarschuwingen: [], kanBevestigen: true,
+        });
+    });
+    it('onbekende mail of bijlage: fout, geen kaartje', async () => {
+        const kist = nep();
+        const u = await voerGereedschapUit('stel_bon_uit_mail_voor', { mail_id: 'm1', bijlage_id: '7' }, kist);
+        expect(u.isFout).toBe(true);
+        expect(kist.geschreven).toEqual([]);
     });
 });

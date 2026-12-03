@@ -43,6 +43,8 @@ function nepKist(): Kist & { log: string[] } {
         nu: () => new Date('2026-12-03T09:42:00Z'),
         bewaarVoorstel: async () => 'v-1',
         zetOpScherm: async () => ({ ok: true as const, scherm: 'Keuken' }),
+        zoekMail: async () => ({ gekoppeld: false as const, reden: 'niet_gekoppeld' as const }),
+        mailBijlage: async () => ({ gekoppeld: false as const, reden: 'niet_gekoppeld' as const }),
     } as Kist & { log: string[] };
 }
 
@@ -138,6 +140,6 @@ describe('draaiBeurt', () => {
         expect(p).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 16000, output_config: { effort: 'low' }, thinking: { type: 'adaptive' }, cache_control: { type: 'ephemeral' } });
         expect(p.tool_choice).toBeUndefined();
         expect((p.system as Anthropic.TextBlockParam[])[0].cache_control).toEqual({ type: 'ephemeral' });
-        expect(p.tools?.length).toBe(16);
+        expect(p.tools?.length).toBe(18);
     });
 });

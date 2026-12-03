@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Bubbel } from '../_lib/useSouschef';
 import BonKaart from './BonKaart';
+import GmailKaart from './GmailKaart';
 import ReceptKaart from './ReceptKaart';
 import VoorstelKaart from './VoorstelKaart';
 import s from './souschef.module.css';
@@ -49,6 +50,8 @@ export default function Berichten({ berichten, bezig, leeg }: { berichten: Bubbe
                         ? <ReceptKaart key={`${i}-${j}`} recept={k} />
                         : k.soort === 'bon'
                             ? <BonKaart key={`${i}-${j}`} bon={k} />
+                            : k.soort === 'gmail'
+                            ? <GmailKaart key={`${i}-${j}`} kaart={k} />
                             : <VoorstelKaart key={k.voorstelId} kaart={k} />)}
                     {b.fout && <div className={s.fout}>{b.fout}</div>}
                     {bezig && i === berichten.length - 1 && !b.fout && (

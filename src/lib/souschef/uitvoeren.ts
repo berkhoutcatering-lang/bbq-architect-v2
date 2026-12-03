@@ -3,7 +3,7 @@
 import type { z } from 'zod';
 import type { EventInput } from '@/app/events/actions';
 import { BestelVoorstelSchema, type BestelVoorstel } from './bestelling';
-import { KlusSchema, NotitieSchema, SchermKoppelSchema, type KlusVelden, type NotitieVelden, type SchermKoppelVelden } from './gereedschap';
+import { KlusSchema, MailBonSchema, NotitieSchema, SchermKoppelSchema, type KlusVelden, type MailBonVelden, type NotitieVelden, type SchermKoppelVelden } from './gereedschap';
 import type { VoorstelSoort } from './kaarten';
 import { amsterdamDatum, herinnerMoment, type Moment } from './tijd';
 
@@ -21,9 +21,11 @@ export interface Uitvoerders {
     klus(v: KlusVelden): Promise<Uitslag>;
     notitie(v: NotitieVelden, sleutel: string): Promise<Uitslag>;
     scherm(v: SchermKoppelVelden): Promise<Uitslag>;
+    /** Opnieuw uitvoeren is veilig: het bonnenkistje herkent een bon die er al in staat. */
+    mailbon(v: MailBonVelden): Promise<Uitslag>;
 }
 
-const SCHEMA: Record<VoorstelSoort, z.ZodType> = { bestelling: BestelVoorstelSchema, klus: KlusSchema, notitie: NotitieSchema, scherm: SchermKoppelSchema };
+const SCHEMA: Record<VoorstelSoort, z.ZodType> = { bestelling: BestelVoorstelSchema, klus: KlusSchema, notitie: NotitieSchema, scherm: SchermKoppelSchema, mailbon: MailBonSchema };
 
 export function naarEvent(k: KlusVelden, orgId: string): EventInput & { notitie: string | null; start_time: string | null; end_time: string | null } {
     return {
@@ -76,6 +78,7 @@ export async function bevestig(id: string, nieuweVelden: unknown, ctx: { orgId: 
             case 'klus': uit = await ctx.doe.klus(p.data as KlusVelden); break;
             case 'notitie': uit = await ctx.doe.notitie(p.data as NotitieVelden, id); break;
             case 'scherm': uit = await ctx.doe.scherm(p.data as SchermKoppelVelden); break;
+            case 'mailbon': uit = await ctx.doe.mailbon(p.data as MailBonVelden); break;
         }
     } catch {
         uit = { ok: false, fout: 'Er ging iets mis. Probeer het opnieuw.' };

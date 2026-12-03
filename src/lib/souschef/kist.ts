@@ -5,6 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Kist } from './gereedschap';
 import { laadAgenda, laadBestellingen, laadKostprijs, laadNotities, laadOmzet, laadRecept, laadSchermStand, laadVoorraad, laadWerklijst, zoekArtikelen, zoekRecept } from './lezen';
 import { zetOpSchermVanOrg } from './schermServer';
+import { GmailToegangFout, haalBericht, leesBericht, vindBijlage, zoekMails } from './gmail';
+import { gmailToegang } from './gmailServer';
 
 export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: string; userId: string; gesprekId: string | null; nu: Date }): Kist {
     const { sb, svc, orgId } = o;
@@ -22,6 +24,35 @@ export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: st
         schermStand: () => laadSchermStand(sb, orgId),
         nu: () => o.nu,
         zetOpScherm: (stand, scherm) => zetOpSchermVanOrg(svc, orgId, stand, { naam: scherm }),
+        async zoekMail(zoek, aantal) {
+            const t = await gmailToegang(svc, o.userId, orgId);
+            if (t.ok === false) return { gekoppeld: false, reden: t.reden };
+            try {
+                return { gekoppeld: true, account: t.email, mails: await zoekMails(t.token, zoek, aantal) };
+            } catch (e) {
+                if (e instanceof GmailToegangFout) return { gekoppeld: false, reden: 'verlopen' };
+                throw e;
+            }
+        },
+        async mailBijlage(mailId, bijlageId) {
+            const t = await gmailToegang(svc, o.userId, orgId);
+            if (t.ok === false) return { gekoppeld: false, reden: t.reden };
+            let bericht;
+            try {
+                bericht = await haalBericht(t.token, mailId);
+            } catch (e) {
+                if (e instanceof GmailToegangFout) return { gekoppeld: false, reden: 'verlopen' };
+                return { gekoppeld: true, gevonden: false }; // onbekende of verkeerde mail-id
+            }
+            const b = vindBijlage(bericht, bijlageId);
+            if (!b) return { gekoppeld: true, gevonden: false };
+            const m = leesBericht(bericht);
+            /* Alles op het kaartje komt uit Gmail zelf, niet uit wat Claude zegt. */
+            return { gekoppeld: true, gevonden: true, velden: {
+                mail_id: m.id, bijlage_id: bijlageId, naam: b.naam.slice(0, 255),
+                van: m.van.slice(0, 300), onderwerp: m.onderwerp.slice(0, 500), datum: m.datum,
+            } };
+        },
         async bewaarVoorstel(soort, velden) {
             const id = crypto.randomUUID();
             const { error } = await svc.from('souschef_voorstellen').insert({
