@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Bubbel } from '../_lib/useSouschef';
+import BonKaart from './BonKaart';
 import ReceptKaart from './ReceptKaart';
 import VoorstelKaart from './VoorstelKaart';
 import s from './souschef.module.css';
@@ -46,7 +47,9 @@ export default function Berichten({ berichten, bezig, leeg }: { berichten: Bubbe
                     {b.tekst && <div className={s.antwoord}>{b.tekst}</div>}
                     {b.kaarten.map((k, j) => k.soort === 'recept'
                         ? <ReceptKaart key={`${i}-${j}`} recept={k} />
-                        : <VoorstelKaart key={k.voorstelId} kaart={k} />)}
+                        : k.soort === 'bon'
+                            ? <BonKaart key={`${i}-${j}`} bon={k} />
+                            : <VoorstelKaart key={k.voorstelId} kaart={k} />)}
                     {b.fout && <div className={s.fout}>{b.fout}</div>}
                     {bezig && i === berichten.length - 1 && !b.fout && (
                         <div className={s.stipjes} aria-label="De souschef denkt na"><span /><span /><span /></div>

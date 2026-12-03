@@ -1,10 +1,10 @@
 // Het opgeslagen gesprek → bubbels op de telefoon. Thinking, tijdregels en
 // tool-resultaten zie je niet; recepten en kaartjes worden herbouwd.
 import type Anthropic from '@anthropic-ai/sdk';
-import type { ReceptBron, ReceptKaart, VoorstelKaart } from './kaarten';
+import { BON_HERKEN, type BonKaart, type ReceptBron, type ReceptKaart, type VoorstelKaart } from './kaarten';
 
 export type VoorstelStatus = 'open' | 'bezig' | 'uitgevoerd' | 'mislukt';
-export type KaartWeergave = ReceptKaart | (VoorstelKaart & { status: VoorstelStatus; uitslag?: string });
+export type KaartWeergave = ReceptKaart | BonKaart | (VoorstelKaart & { status: VoorstelStatus; uitslag?: string });
 export interface Weergave { rol: 'jij' | 'souschef'; tekst: string; foto: boolean; kaarten: KaartWeergave[] }
 
 const blokken = (m: Anthropic.MessageParam): Anthropic.ContentBlockParam[] =>
@@ -52,8 +52,12 @@ export function naarWeergave(berichten: Anthropic.MessageParam[], statussen: Rec
             }
             continue;
         }
-        const teksten = b.filter((x): x is Anthropic.TextBlockParam => x.type === 'text').map((x) => x.text).filter((t) => !t.startsWith('Nu: '));
-        uit.push({ rol: 'jij', tekst: teksten.join('\n'), foto: b.some((x) => x.type === 'image'), kaarten: [] });
+        const alle = b.filter((x): x is Anthropic.TextBlockParam => x.type === 'text').map((x) => x.text);
+        const bon = alle.find((t) => t.startsWith(BON_HERKEN));
+        const teksten = alle.filter((t) => !t.startsWith('Nu: ') && !t.startsWith(BON_HERKEN));
+        uit.push({ rol: 'jij', tekst: teksten.join('\n'), foto: !!bon || b.some((x) => x.type === 'image'), kaarten: [] });
+        /* Een bonnetje: het kaartje hoort bij het antwoord dat erna komt. */
+        if (bon) { const k = json(bon.slice(bon.indexOf('{'))); if (k?.soort === 'bon') souschef().kaarten.push(k as unknown as BonKaart); }
     }
     return uit;
 }

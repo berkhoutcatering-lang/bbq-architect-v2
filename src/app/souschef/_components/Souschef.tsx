@@ -28,9 +28,10 @@ function zin(strook: StrookGetallen): string {
 }
 
 export default function Souschef({ dag, datum, groet, strook, begin }: { dag: string; datum: string; groet: string; strook: StrookGetallen; begin: Weergave[] }) {
-    const { berichten, bezig, stuur } = useSouschef({ berichten: begin });
+    const { berichten, bezig, stuur, stuurBon } = useSouschef({ berichten: begin });
     const router = useRouter();
     const camera = useRef<HTMLInputElement>(null);
+    const bonKiezer = useRef<HTMLInputElement>(null);
     const [fotoFout, setFotoFout] = useState<string | null>(null);
     const vraag = (t: string) => { void stuur(t); };
 
@@ -50,11 +51,19 @@ export default function Souschef({ dag, datum, groet, strook, begin }: { dag: st
         try { await stuur('', await verkleinFoto(f)); } catch { setFotoFout('Deze foto kan ik niet openen.'); }
     }
 
+    async function bonnetje(e: React.ChangeEvent<HTMLInputElement>) {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        setFotoFout(null);
+        try { await stuurBon(f); } catch (x) { setFotoFout(x instanceof Error ? x.message : 'Dit bestand kan ik niet openen.'); }
+    }
+
     const leeg = (
         <div className={s.leeg}>
             <div className={s.groet}>{groet}.</div>
             <div className={s.groetSub}>
-                {zin(strook)} Vraag alles: omzet, recepten, bestellingen, de agenda. Of tik op Briefje en maak een foto van een bestelling.
+                {zin(strook)} Vraag alles: omzet, recepten, bestellingen, de agenda. Tik op Bonnetje voor een kassabon of factuur: die gaat het bonnenkistje in. Briefje is voor een bestelling op papier.
             </div>
             <div className={s.voorbeelden}>
                 {VOORBEELDEN.map((v) => <Button variant="ghost" key={v} type="button" className={s.voorbeeld} onClick={() => vraag(v)}>{v}</Button>)}
@@ -74,9 +83,12 @@ export default function Souschef({ dag, datum, groet, strook, begin }: { dag: st
             </div>
             <Strook getallen={strook} onVraag={vraag} />
             <div className={s.snel}>
+                <Button variant="ghost" type="button" className={s.snelKnop} disabled={bezig} onClick={() => bonKiezer.current?.click()}>Bonnetje</Button>
                 <Button variant="ghost" type="button" className={s.snelKnop} disabled={bezig} onClick={() => camera.current?.click()}>Briefje</Button>
                 {SNEL.map((v) => <Button variant="ghost" key={v} type="button" className={s.snelKnop} disabled={bezig} onClick={() => vraag(v)}>{v}</Button>)}
                 <input ref={camera} className={s.verborgen} type="file" accept="image/*" capture="environment" onChange={briefje} />
+                {/* Geen capture: dan kiest de telefoon zelf tussen camera, foto's en bestanden (PDF uit de mail). */}
+                <input ref={bonKiezer} className={s.verborgen} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" onChange={bonnetje} />
             </div>
             {fotoFout && <div className={`${s.melding} ${s.fout}`} style={{ padding: '0 16px' }}>{fotoFout}</div>}
             <Berichten berichten={berichten} bezig={bezig} leeg={leeg} />

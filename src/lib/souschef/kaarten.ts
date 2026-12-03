@@ -26,6 +26,22 @@ export interface VoorstelKaart {
     velden: unknown;
 }
 
+/** Een bonnetje dat de souschef in het bonnenkistje zette (of dat er al in stond). */
+export interface BonKaart {
+    soort: 'bon';
+    bonId: number | null;
+    winkel: string | null;
+    datum: string | null;
+    totaal: number | null;
+    staat: 'bewaard' | 'al_bewaard';
+    nakijken: string[];
+}
+
+/** Zo staat een bonnetje in het gesprek; de weergave herkent het hieraan en Claude leest het mee. */
+export const BON_VOORVOEGSEL = 'Bon in het bonnenkistje gezet (bedragen in euro): ';
+/** Herkenning, ook voor regels van vóór "(bedragen in euro)". */
+export const BON_HERKEN = 'Bon in het bonnenkistje gezet';
+
 export type Kaart = ReceptKaart | VoorstelKaart;
 
 export type SouschefGebeurtenis =
