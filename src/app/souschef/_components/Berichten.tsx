@@ -4,6 +4,7 @@ import type { Bubbel } from '../_lib/useSouschef';
 import ReceptKaart from './ReceptKaart';
 import VoorstelKaart from './VoorstelKaart';
 import s from './souschef.module.css';
+import Button from '@/components/Button';
 
 function Voorlees({ tekst }: { tekst: string }) {
     const kan = useSyncExternalStore(() => () => {}, () => 'speechSynthesis' in window, () => false);
@@ -22,7 +23,7 @@ function Voorlees({ tekst }: { tekst: string }) {
         setPraat(true);
         synth.speak(u);
     }
-    return <button type="button" className={s.voorlees} onClick={klik}>{praat ? '■ Stop' : '▶ Voorlees'}</button>;
+    return <Button variant="ghost" type="button" className={s.voorlees} onClick={klik}>{praat ? '■ Stop' : '▶ Voorlees'}</Button>;
 }
 
 /** Het gesprek van vandaag. Scrolt mee naar beneden terwijl het antwoord binnenkomt. */

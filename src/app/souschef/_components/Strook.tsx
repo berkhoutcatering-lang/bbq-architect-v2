@@ -1,5 +1,6 @@
 import { formatEur } from '@/lib/format';
 import s from './souschef.module.css';
+import Button from '@/components/Button';
 
 export interface StrookGetallen { ophalen: number; teDoen: number; omzetCents: number | null }
 
@@ -13,10 +14,10 @@ export default function Strook({ getallen, onVraag }: { getallen: StrookGetallen
     return (
         <div className={s.strook}>
             {vakken.map((v) => (
-                <button key={v.label} type="button" className={s.vak} onClick={() => onVraag(v.vraag)}>
+                <Button variant="ghost" key={v.label} type="button" className={s.vak} onClick={() => onVraag(v.vraag)}>
                     <div className={s.vakGetal}>{v.getal}</div>
                     <div className={s.vakLabel}>{v.label}</div>
-                </button>
+                </Button>
             ))}
         </div>
     );

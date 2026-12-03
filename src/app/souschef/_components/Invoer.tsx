@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useVoiceSearch } from '@/app/m/gerechten/_components/useVoiceSearch';
 import { verkleinFoto, type Foto } from '../_lib/useSouschef';
 import s from './souschef.module.css';
+import Button from '@/components/Button';
 
 /** Onderaan: foto, typen of inspreken, en de ronde olijfgroene knop. */
 export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (tekst: string, foto?: Foto) => void }) {
@@ -50,15 +51,15 @@ export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (t
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={foto.url} alt="" />
                     <span>Foto klaar</span>
-                    <button type="button" className={s.voorlees} onClick={() => setFoto(null)}>Weghalen</button>
+                    <Button variant="ghost" type="button" className={s.voorlees} onClick={() => setFoto(null)}>Weghalen</Button>
                 </div>
             )}
             {fotoFout && <div className={`${s.voorbeeldFoto} ${s.fout}`}>{fotoFout}</div>}
             {spraak.error && <div className={s.voorbeeldFoto}>{spraak.error}</div>}
             <div className={s.balk}>
-                <button type="button" className={s.ikoon} aria-label="Foto" onClick={() => kiezer.current?.click()}>
+                <Button variant="ghost" type="button" className={s.ikoon} aria-label="Foto" onClick={() => kiezer.current?.click()}>
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-                </button>
+                </Button>
                 <input ref={kiezer} className={s.verborgen} type="file" accept="image/*" capture="environment" onChange={kies} />
                 <textarea
                     ref={vak} className={s.tekstvak} rows={1} value={tekst} placeholder="Vraag de souschef…"
@@ -67,14 +68,14 @@ export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (t
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); verstuur(); } }}
                 />
                 {spraak.supported && (
-                    <button type="button" className={`${s.ikoon} ${spraak.listening ? s.ikoonAan : ''}`} aria-label={spraak.listening ? 'Stop met luisteren' : 'Inspreken'}
+                    <Button variant="ghost" type="button" className={`${s.ikoon} ${spraak.listening ? s.ikoonAan : ''}`} aria-label={spraak.listening ? 'Stop met luisteren' : 'Inspreken'}
                         onClick={() => (spraak.listening ? spraak.stop() : spraak.start())}>
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-                    </button>
+                    </Button>
                 )}
-                <button type="button" className={s.stuur} aria-label="Versturen" disabled={bezig || (!tekst.trim() && !foto)} onClick={verstuur}>
+                <Button variant="ghost" type="button" className={s.stuur} aria-label="Versturen" disabled={bezig || (!tekst.trim() && !foto)} onClick={verstuur}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
-                </button>
+                </Button>
             </div>
         </div>
     );

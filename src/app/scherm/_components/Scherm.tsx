@@ -5,8 +5,11 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { supabaseAnon } from '@/lib/supabase';
 import type { ReceptKaart } from '@/lib/souschef/kaarten';
 import { isSchermSleutel, nieuweSchermSleutel, schermKanaal, type Stand } from '@/lib/souschef/scherm';
+import Button from '@/components/Button';
+import { KEUKEN } from '@/lib/souschef/kleuren';
+import css from './scherm.module.css';
 
-const K = { bg: '#111214', kaart: '#1c1d21', knop: '#2c2d32', grijs: '#a1a1a6', zacht: '#c7c7cc', stil: '#8e8e93', oranje: '#f5a524', groen: '#30b05a', rand: '#3a3b40' };
+const K = KEUKEN;
 const LETTER = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Helvetica Neue', Arial, sans-serif";
 const OPSLAG = 'scherm-sleutel';
 
@@ -176,10 +179,10 @@ export default function Scherm() {
                                 )}
                                 {r.stappen.map((s, n) => (
                                     <li key={s.nr}>
-                                        <button type="button" onClick={() => setStap(n)} style={{ width: '100%', display: 'flex', gap: 8, alignItems: 'center', minHeight: 52, padding: '0 16px', marginBottom: 4, borderRadius: 12, border: 0, fontFamily: 'inherit', fontSize: 21, textAlign: 'left', cursor: 'pointer', background: n === i ? K.knop : 'transparent', color: n === i ? '#fff' : n < i ? '#5d5d62' : K.grijs, fontWeight: n === i ? 600 : 400, textDecoration: n < i ? 'line-through' : 'none' }}>
+                                        <Button variant="ghost" type="button" className={css.rij} onClick={() => setStap(n)} style={{ width: '100%', display: 'flex', gap: 8, alignItems: 'center', minHeight: 52, padding: '0 16px', marginBottom: 4, borderRadius: 12, border: 0, fontFamily: 'inherit', fontSize: 21, textAlign: 'left', cursor: 'pointer', background: n === i ? K.knop : 'transparent', color: n === i ? '#fff' : n < i ? K.klaar : K.grijs, fontWeight: n === i ? 600 : 400, textDecoration: n < i ? 'line-through' : 'none' }}>
                                             <span style={{ width: 30, flex: 'none', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{s.nr}</span>
                                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.tekst}</span>
-                                        </button>
+                                        </Button>
                                     </li>
                                 ))}
                             </ol>
@@ -278,7 +281,7 @@ function Klaar({ children }: { children: ReactNode }) {
     return (
         <div style={{ minHeight: 72, border: `1px solid ${K.knop}`, borderRadius: 16, padding: '0 24px', display: 'flex', alignItems: 'center', gap: 14, color: K.stil }}>
             <span aria-hidden="true" style={{ width: 32, height: 32, flex: 'none', borderRadius: 16, background: K.groen, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={K.wit} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
             </span>
             <span style={{ fontSize: 22, textDecoration: 'line-through' }}>{children}</span>
         </div>
@@ -292,17 +295,17 @@ function Tegel({ titel, onder, knop, oranje, onClick }: { titel: string; onder?:
                 <span style={{ fontSize: 28, fontWeight: 600 }}>{titel}</span>
                 {onder && <span style={{ fontSize: 18, color: oranje ? K.oranje : K.grijs }}>{onder}</span>}
             </span>
-            {knop && <span style={{ height: 56, padding: '0 22px', flex: 'none', borderRadius: 28, background: knop === 'Recept' ? '#ffffff' : K.knop, color: knop === 'Recept' ? K.bg : '#fff', display: 'flex', alignItems: 'center', fontSize: 19, fontWeight: 600 }}>{knop}</span>}
+            {knop && <span style={{ height: 56, padding: '0 22px', flex: 'none', borderRadius: 28, background: knop === 'Recept' ? K.wit : K.knop, color: knop === 'Recept' ? K.bg : '#fff', display: 'flex', alignItems: 'center', fontSize: 19, fontWeight: 600 }}>{knop}</span>}
         </>
     );
     const stijl: CSSProperties = { minHeight: 104, background: K.kaart, border: 0, borderLeft: oranje ? `8px solid ${K.oranje}` : 0, borderRadius: 16, padding: '0 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, color: '#fff', fontFamily: 'inherit', textAlign: 'left' };
-    return onClick ? <button type="button" onClick={onClick} style={{ ...stijl, cursor: 'pointer' }}>{inhoud}</button> : <div style={stijl}>{inhoud}</div>;
+    return onClick ? <Button variant="ghost" type="button" className={css.vul} onClick={onClick} style={{ ...stijl, cursor: 'pointer' }}>{inhoud}</Button> : <div style={stijl}>{inhoud}</div>;
 }
 
 function Knop({ children, onClick, groot, wit, uit }: { children: ReactNode; onClick: () => void; groot?: boolean; wit?: boolean; uit?: boolean }) {
     return (
-        <button type="button" onClick={onClick} disabled={uit} style={{ height: groot ? 72 : 56, padding: groot ? '0 36px' : '0 22px', borderRadius: 36, border: 0, background: wit ? '#ffffff' : K.knop, color: wit ? K.bg : '#fff', fontFamily: 'inherit', fontSize: groot ? 21 : 19, fontWeight: 600, cursor: uit ? 'default' : 'pointer', opacity: uit ? 0.4 : 1 }}>
+        <Button variant="ghost" type="button" onClick={onClick} disabled={uit} style={{ height: groot ? 72 : 56, padding: groot ? '0 36px' : '0 22px', borderRadius: 36, border: 0, background: wit ? K.wit : K.knop, color: wit ? K.bg : '#fff', fontFamily: 'inherit', fontSize: groot ? 21 : 19, fontWeight: 600, cursor: uit ? 'default' : 'pointer', opacity: uit ? 0.4 : 1 }}>
             {children}
-        </button>
+        </Button>
     );
 }

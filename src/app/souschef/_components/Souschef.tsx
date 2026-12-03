@@ -8,6 +8,7 @@ import Berichten from './Berichten';
 import Invoer from './Invoer';
 import Strook, { type StrookGetallen } from './Strook';
 import s from './souschef.module.css';
+import Button from '@/components/Button';
 
 /** Altijd zichtbaar onder de strook (spec: "ze verdwijnen niet zodra het gesprek begint"). */
 const SNEL = ['Vertel me de dag', 'Vertel me de week', 'Wat staat er op het scherm?'];
@@ -56,7 +57,7 @@ export default function Souschef({ dag, datum, groet, strook, begin }: { dag: st
                 {zin(strook)} Vraag alles: omzet, recepten, bestellingen, de agenda. Of tik op Briefje en maak een foto van een bestelling.
             </div>
             <div className={s.voorbeelden}>
-                {VOORBEELDEN.map((v) => <button key={v} type="button" className={s.voorbeeld} onClick={() => vraag(v)}>{v}</button>)}
+                {VOORBEELDEN.map((v) => <Button variant="ghost" key={v} type="button" className={s.voorbeeld} onClick={() => vraag(v)}>{v}</Button>)}
             </div>
         </div>
     );
@@ -73,8 +74,8 @@ export default function Souschef({ dag, datum, groet, strook, begin }: { dag: st
             </div>
             <Strook getallen={strook} onVraag={vraag} />
             <div className={s.snel}>
-                <button type="button" className={s.snelKnop} disabled={bezig} onClick={() => camera.current?.click()}>Briefje</button>
-                {SNEL.map((v) => <button key={v} type="button" className={s.snelKnop} disabled={bezig} onClick={() => vraag(v)}>{v}</button>)}
+                <Button variant="ghost" type="button" className={s.snelKnop} disabled={bezig} onClick={() => camera.current?.click()}>Briefje</Button>
+                {SNEL.map((v) => <Button variant="ghost" key={v} type="button" className={s.snelKnop} disabled={bezig} onClick={() => vraag(v)}>{v}</Button>)}
                 <input ref={camera} className={s.verborgen} type="file" accept="image/*" capture="environment" onChange={briefje} />
             </div>
             {fotoFout && <div className={`${s.melding} ${s.fout}`} style={{ padding: '0 16px' }}>{fotoFout}</div>}

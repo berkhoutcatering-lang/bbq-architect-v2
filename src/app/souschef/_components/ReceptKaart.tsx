@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReceptKaart as Recept } from '@/lib/souschef/kaarten';
 import { mijnSchermen, zetOpScherm } from '../acties';
 import s from './souschef.module.css';
+import Button from '@/components/Button';
 
 /** Een recept in de chat: ingrediënten en stappen, en met één tik op het keukenscherm. */
 export default function ReceptKaart({ recept }: { recept: Recept }) {
@@ -44,12 +45,12 @@ export default function ReceptKaart({ recept }: { recept: Recept }) {
                 </>
             )}
             <div className={s.knoppen}>
-                <button type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={bezig} onClick={() => opScherm()}>{bezig ? 'Even…' : 'Op scherm'}</button>
-                <button type="button" className={s.knop} onClick={() => setOpen((o) => !o)}>{open ? 'Inklappen' : 'Uitklappen'}</button>
+                <Button variant="ghost" type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={bezig} onClick={() => opScherm()}>{bezig ? 'Even…' : 'Op scherm'}</Button>
+                <Button variant="ghost" type="button" className={s.knop} onClick={() => setOpen((o) => !o)}>{open ? 'Inklappen' : 'Uitklappen'}</Button>
             </div>
             {keuze && (
                 <div className={s.knoppen}>
-                    {keuze.map((k) => <button key={k.id} type="button" className={s.knop} disabled={bezig} onClick={() => opScherm(k.id)}>{k.naam}</button>)}
+                    {keuze.map((k) => <Button variant="ghost" key={k.id} type="button" className={s.knop} disabled={bezig} onClick={() => opScherm(k.id)}>{k.naam}</Button>)}
                 </div>
             )}
             {melding && <div className={s.melding}>{melding}</div>}

@@ -4,6 +4,7 @@ import type { KaartWeergave } from '@/lib/souschef/weergave';
 import type { VoorstelKaart as Voorstel } from '@/lib/souschef/kaarten';
 import { bevestigVoorstel } from '../acties';
 import s from './souschef.module.css';
+import Button from '@/components/Button';
 
 type Props = { kaart: Extract<KaartWeergave, { soort: 'voorstel' }> };
 type Velden = Record<string, unknown>;
@@ -106,9 +107,9 @@ export default function VoorstelKaart({ kaart }: Props) {
             )}
             {kaart.waarschuwingen.map((w, i) => <div key={i} className={s.waarschuwing}>{w}</div>)}
             <div className={s.knoppen}>
-                <button type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={!kan} onClick={ja}>{bezig ? 'Bezig…' : JA[kaart.type]}</button>
-                {!velden && <button type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(structuredClone(kaart.velden) as Velden)}>Aanpassen</button>}
-                {velden && <button type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(null)}>Terug</button>}
+                <Button variant="ghost" type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={!kan} onClick={ja}>{bezig ? 'Bezig…' : JA[kaart.type]}</Button>
+                {!velden && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(structuredClone(kaart.velden) as Velden)}>Aanpassen</Button>}
+                {velden && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(null)}>Terug</Button>}
             </div>
             {productOntbreekt && <div className={s.melding}>Zeg in het gesprek welk product je bedoelt; dan komt er een nieuw kaartje.</div>}
             {fout && <div className={`${s.melding} ${s.fout}`}>{fout}</div>}
