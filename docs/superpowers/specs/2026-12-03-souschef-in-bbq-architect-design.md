@@ -1,6 +1,6 @@
 # Souschef in BBQ Architect — ontwerp project 1
 
-**Datum:** 3 december 2026 · **Status:** concept, wacht op akkoord van Mathijs
+**Datum:** 3 december 2026 · **Status:** uiterlijk gekozen door Mathijs (3 december); bouwplan `docs/superpowers/plans/2026-12-03-souschef-telefoon.md` wacht op zijn akkoord
 **Onderzoek vooraf:** [Wat AFAS en Odoo beter doen](https://claude.ai/artifact/SPPZZULdaL9ECtWt3DJ6G8)
 **Bouwt voort op:** de souschef-pagina op claude.ai (werkmap `scratch-2026-12-02-1bcf82`, `souschef-ontwerp.md`) en [souschef-notities](2026-12-02-souschef-notities-design.md) (live sinds 3 december, PR #288 en #289)
 
@@ -92,7 +92,7 @@ VANDAAG  2 ophalen · 3 klussen open · omzet € …
 - **Snelknoppen** zetten een vraag in de chat, alsof Mathijs die typte: "Vertel me de dag", "Vertel me de week", "Wat staat er op het scherm?". **Briefje** opent de camera. Ze verdwijnen niet zodra het gesprek begint; ze schuiven mee onder de strook. *(keuze Claude)*
 - **Invoer:** typen, inspreken (dicteerfunctie van de telefoon, of de microfoonknop via de spraakherkenning van de browser) en een foto.
 - **Voorlezen:** onder elk antwoord een knop die het voorleest, via de spraak van de browser. De oude souschef kon dat ook. *(keuze Claude)*
-- **Stijl:** die van de huidige souschef. Zwart en goud, dikke koppen, één gouden hoofdknop, grote vlakken voor één hand. Dat is meteen de proef voor het nieuwe uiterlijk van project 3.
+- **Stijl:** zie "Uiterlijk" hieronder (gekozen 3 december): wit zoals de Claude-app, één olijfgroene hoofdknop, grote vlakken voor één hand. Dat is meteen de proef voor het nieuwe uiterlijk van project 3.
 - **Gesprekken** worden bewaard. Na een dag begint de chat leeg met de vandaag-strook; oude gesprekken zijn terug te vinden. *(keuze Claude)*
 
 ### 2. Het gesprek: een echte zoekronde
