@@ -188,12 +188,14 @@ Het bestaande `/keuken/scherm` blijft zoals het is. Project 2 bepaalt of die twe
 
 De claude.ai-souschef blijft werken tot de nieuwe live staat. Daarna kan hij weg.
 
-## Open vraag voor Mathijs
+## Vlees op gewicht (besluit Mathijs, 3 december)
 
-**Vlees op gewicht via de telefoon.** Stuurt iemand "1,5 kg rollade, vrijdag ophalen", hoe gaat dat in de winkel?
+Stuurt iemand "1,5 kg rollade, vrijdag ophalen", dan komt de regel erin met het gevraagde gewicht en de kiloprijs uit BBQ Architect. Erbij staat een ongeveer-bedrag: het gewicht maal de kiloprijs. Bij het ophalen weeg je, en de Toonbank rekent het echte gewicht af. Mathijs: "Stel die bestelt 1,5 kg en ze rekenen 1,47 af, dan is dat toch gewoon zo."
 
-- **Voorstel:** de regel komt erin als "1,5 kg rollade, prijs volgt bij wegen". Je weegt bij het ophalen en de kassa rekent af. Dit kan via Bestelling invoeren zonder nieuw databasewerk. Voorraad wordt dan niet per gram vastgezet.
-- **Alternatief:** gewicht en voorraad direct vastzetten bij het bestellen. Dat vraagt nieuw werk in de database en in de Toonbank (nieuw soort orderregel, reservering op gewicht, prijs bij ophalen).
+- De klant krijgt van de souschef niets; er gaat geen bericht naar de klant.
+- Voorraad wordt bij het bestellen niet per gram vastgezet.
+- De kiloprijs komt altijd uit de database (`verkoop_per = 'kg'`, migratie `20261103120000`). Ontbreekt die, dan staat er "prijs volgt" en nooit € 0.
+- Bestelling invoeren werkt nu per stuk (`src/lib/winkel/handmatig.ts`). De bouwer zorgt dat een kg-artikel daar met gewicht, kiloprijs en ongeveer-bedrag in komt. De afrekening aan de toonbank verandert niet.
 
 ## Kosten
 
