@@ -101,9 +101,15 @@ export default function TakenLijst({ taken, zichtbaar = 6, onMeer, allesTonen = 
                 </span>
               </span>
             </span>
-            <Link href={t.href} className="btn btn-ghost btn-sm" style={{ whiteSpace: 'nowrap', minHeight: 40 }}>
-              {t.actie}
-            </Link>
+            {t.opKlik ? (
+              <button type="button" onClick={t.opKlik} className="btn btn-ghost btn-sm" style={{ whiteSpace: 'nowrap', minHeight: 40 }}>
+                {t.actie}
+              </button>
+            ) : (
+              <Link href={t.href} className="btn btn-ghost btn-sm" style={{ whiteSpace: 'nowrap', minHeight: 40 }}>
+                {t.actie}
+              </Link>
+            )}
           </li>
         ))}
       </ol>

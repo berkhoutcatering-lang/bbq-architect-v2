@@ -18,8 +18,9 @@
  */
 
 export type TaakUrgentie = 'nu' | 'vandaag' | 'deze-week' | 'later';
-/** 'winkel' = een wegzet-taak uit de webshop (BA-6, src/lib/today/wegzet-taken.ts). */
-export type TaakBron = 'dagbriefing' | 'aandacht' | 'shift' | 'winkel';
+/** 'winkel' = een wegzet-taak uit de webshop (BA-6, src/lib/today/wegzet-taken.ts).
+ *  'notitie' = een notitie uit de souschef (src/lib/today/notitie-taken.ts). */
+export type TaakBron = 'dagbriefing' | 'aandacht' | 'shift' | 'winkel' | 'notitie';
 
 export interface Taak {
   id: string;
@@ -39,6 +40,8 @@ export interface Taak {
    * laten samenvallen: "Zet 4 × Naober apart voor …" is geen voorraadmelding.
    */
   onderwerp?: string;
+  /** Een actie op de plek zelf (bv. een notitie afvinken) in plaats van een link. */
+  opKlik?: () => void;
 }
 
 const URGENTIE_VOLGORDE: Record<TaakUrgentie, number> = {
@@ -58,6 +61,7 @@ export const BRON_LABEL: Record<TaakBron, string> = {
   aandacht: 'Aandacht',
   shift: 'Planning',
   winkel: 'Winkel',
+  notitie: 'Notitie',
 };
 
 /**
@@ -106,10 +110,11 @@ export function voegTakenSamen(stromen: {
   aandacht: Taak[];
   shift: Taak[];
   winkel?: Taak[];
+  notitie?: Taak[];
 }): Taak[] {
   /* Volgorde bepaalt wie wint bij een dubbeling. Shift eerst: die heeft een
      tijdsindicatie en een werkwoord op de knop. */
-  const alles = [...stromen.shift, ...stromen.aandacht, ...stromen.dagbriefing, ...(stromen.winkel ?? [])];
+  const alles = [...stromen.shift, ...stromen.aandacht, ...stromen.dagbriefing, ...(stromen.winkel ?? []), ...(stromen.notitie ?? [])];
 
   const perOnderwerp = new Map<string, Taak>();
   for (const taak of alles) {
