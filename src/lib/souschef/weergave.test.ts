@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import type Anthropic from '@anthropic-ai/sdk';
+import { naarWeergave } from './weergave';
+
+const kaartVoorstel = { soort: 'voorstel', voorstelId: 'v-1', type: 'notitie', titel: 'Notitie', regels: [{ label: 'Notitie', waarde: 'Snijden' }], waarschuwingen: [], kanBevestigen: true, velden: { tekst: 'Snijden', moment: 'geen' } };
+
+const gesprek: Anthropic.MessageParam[] = [
+    { role: 'user', content: [{ type: 'text', text: 'Nu: donderdag 3 december 2026, 10:42 (Amsterdam).' }, { type: 'text', text: 'Recept pulled pork' }] },
+    { role: 'assistant', content: [{ type: 'thinking', thinking: '…', signature: 'x' }, { type: 'tool_use', id: 't1', name: 'zoek_recept', input: { tekst: 'pulled pork' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '{"treffers":[]}' }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 't2', name: 'recept', input: { id: '6', bron: 'recept' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't2', content: JSON.stringify({ getoond: true, naam: 'Classic Pulled Pork', ingredienten: ['1000 gram Pulled Pork'], stappen: [{ nr: 1, tekst: 'Roken' }] }) }] },
+    { role: 'assistant', content: [{ type: 'text', text: 'Hier is hij.' }] },
+    { role: 'user', content: [{ type: 'text', text: 'Nu: …' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }, { type: 'text', text: 'Zet dit erin' }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 't3', name: 'stel_notitie_voor', input: { tekst: 'Snijden', moment: 'geen' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't3', content: JSON.stringify({ getoond: true, uitgevoerd: false, kaart: kaartVoorstel }) }] },
+    { role: 'assistant', content: [{ type: 'text', text: 'Kaartje staat klaar.' }] },
+];
+
+describe('naarWeergave', () => {
+    it('maakt bubbels: jouw tekst zonder de tijdregel, souschef met kaarten', () => {
+        const w = naarWeergave(gesprek, {});
+        expect(w).toEqual([
+            { rol: 'jij', tekst: 'Recept pulled pork', foto: false, kaarten: [] },
+            { rol: 'souschef', tekst: 'Hier is hij.', foto: false, kaarten: [{ soort: 'recept', id: '6', bron: 'recept', naam: 'Classic Pulled Pork', ondertitel: null, ingredienten: ['1000 gram Pulled Pork'], stappen: [{ nr: 1, tekst: 'Roken' }] }] },
+            { rol: 'jij', tekst: 'Zet dit erin', foto: true, kaarten: [] },
+            { rol: 'souschef', tekst: 'Kaartje staat klaar.', foto: false, kaarten: [{ ...kaartVoorstel, status: 'open' }] },
+        ]);
+    });
+    it('status van een voorstel komt uit de database', () => {
+        const w = naarWeergave(gesprek, { 'v-1': { status: 'uitgevoerd', tekst: 'Genoteerd.' } });
+        expect(w[3].kaarten[0]).toMatchObject({ status: 'uitgevoerd', uitslag: 'Genoteerd.' });
+    });
+    it('foute tool_result-tekst breekt niets', () => {
+        const kapot: Anthropic.MessageParam[] = [
+            { role: 'assistant', content: [{ type: 'tool_use', id: 'x', name: 'recept', input: { id: '1', bron: 'gerecht' } }] },
+            { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'x', content: 'Kon het recept niet lezen.', is_error: true }] },
+        ];
+        expect(naarWeergave(kapot, {})).toEqual([]);
+    });
+});

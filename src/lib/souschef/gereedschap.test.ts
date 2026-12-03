@@ -34,7 +34,7 @@ describe('voerGereedschapUit', () => {
         const u = await voerGereedschapUit('stel_notitie_voor', { tekst: 'Snijden', moment: 'vanavond' }, kist);
         expect(kist.geschreven).toEqual(['notitie']);
         expect(u.kaart).toMatchObject({ soort: 'voorstel', voorstelId: 'v-1', type: 'notitie', kanBevestigen: true });
-        expect(u.resultaat).toEqual({ getoond: true, uitgevoerd: false, uitleg: 'Kaartje staat klaar. Het gebeurt pas als Mathijs op Ja tikt.' });
+        expect(u.resultaat).toMatchObject({ getoond: true, uitgevoerd: false, uitleg: 'Kaartje staat klaar. Het gebeurt pas als Mathijs op Ja tikt.', kaart: { voorstelId: 'v-1', titel: 'Notitie', kanBevestigen: true } });
     });
     it('lezen schrijft nooit', async () => {
         const kist = nep();

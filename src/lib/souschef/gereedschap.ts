@@ -188,6 +188,9 @@ const fout = (resultaat: string): Uitkomst => ({ resultaat, isFout: true, kaart:
 const zodFout = (e: z.ZodError) => fout('Invoer klopt niet: ' + e.issues.map((i) => `${i.path.join('.') || 'invoer'}: ${i.message}`).join('; '));
 const VOORSTEL_RESULTAAT = { getoond: true, uitgevoerd: false, uitleg: 'Kaartje staat klaar. Het gebeurt pas als Mathijs op Ja tikt.' };
 
+/** Het kaartje gaat ook mee terug naar Claude: zo weet hij wat erop staat, en kan de telefoon het later herbouwen. */
+const voorstel = (kaart: VoorstelKaart): Uitkomst => ({ resultaat: { ...VOORSTEL_RESULTAAT, kaart }, isFout: false, kaart });
+
 async function lees(naam: string, f: () => Promise<unknown>): Promise<Uitkomst> {
     try { return { resultaat: await f(), isFout: false, kaart: null }; } catch { return fout(`Kon ${naam} niet lezen.`); }
 }
@@ -220,15 +223,14 @@ export async function voerGereedschapUit(naam: string, invoer: unknown, kist: Ki
         case 'stel_bestelling_voor':
             return met(BestelVoorstelSchema, async (v) => {
                 const artikelen = await kist.artikelen('');
-                const id = await kist.bewaarVoorstel('bestelling', v);
-                return { resultaat: VOORSTEL_RESULTAAT, isFout: false, kaart: kaartVanBestelling(v, artikelen, vandaag, id) };
+                return voorstel(kaartVanBestelling(v, artikelen, vandaag, await kist.bewaarVoorstel('bestelling', v)));
             });
         case 'stel_klus_voor':
-            return met(KlusSchema, async (v) => ({ resultaat: VOORSTEL_RESULTAAT, isFout: false, kaart: kaartVanKlus(v, vandaag, await kist.bewaarVoorstel('klus', v)) }));
+            return met(KlusSchema, async (v) => voorstel(kaartVanKlus(v, vandaag, await kist.bewaarVoorstel('klus', v))));
         case 'stel_notitie_voor':
-            return met(NotitieSchema, async (v) => ({ resultaat: VOORSTEL_RESULTAAT, isFout: false, kaart: kaartVanNotitie(v, kist.nu(), await kist.bewaarVoorstel('notitie', v)) }));
+            return met(NotitieSchema, async (v) => voorstel(kaartVanNotitie(v, kist.nu(), await kist.bewaarVoorstel('notitie', v))));
         case 'stel_scherm_koppelen_voor':
-            return met(SchermKoppelSchema, async (v) => ({ resultaat: VOORSTEL_RESULTAAT, isFout: false, kaart: kaartVanScherm(v, await kist.bewaarVoorstel('scherm', v)) }));
+            return met(SchermKoppelSchema, async (v) => voorstel(kaartVanScherm(v, await kist.bewaarVoorstel('scherm', v))));
         default:
             return fout(`Onbekend gereedschap: ${naam}.`);
     }
