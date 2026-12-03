@@ -4,6 +4,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Kist } from './gereedschap';
 import { laadAgenda, laadBestellingen, laadKostprijs, laadNotities, laadOmzet, laadRecept, laadSchermStand, laadVoorraad, laadWerklijst, zoekArtikelen, zoekRecept } from './lezen';
+import { zetOpSchermVanOrg } from './schermServer';
 
 export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: string; userId: string; gesprekId: string | null; nu: Date }): Kist {
     const { sb, svc, orgId } = o;
@@ -20,6 +21,7 @@ export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: st
         artikelen: (tekst) => zoekArtikelen(sb, orgId, tekst),
         schermStand: () => laadSchermStand(sb, orgId),
         nu: () => o.nu,
+        zetOpScherm: (stand, scherm) => zetOpSchermVanOrg(svc, orgId, stand, { naam: scherm }),
         async bewaarVoorstel(soort, velden) {
             const id = crypto.randomUUID();
             const { error } = await svc.from('souschef_voorstellen').insert({

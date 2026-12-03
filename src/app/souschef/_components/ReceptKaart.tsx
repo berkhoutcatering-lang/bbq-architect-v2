@@ -17,7 +17,7 @@ export default function ReceptKaart({ recept }: { recept: Recept }) {
         const uit = await zetOpScherm({ stand: { weergave: 'recept', verwijzing: { id: recept.id, bron: recept.bron } }, ...(schermId ? { schermId } : {}) });
         setBezig(false);
         if (uit.ok === false) {
-            if (uit.fout === 'Welk scherm?') { setKeuze(await mijnSchermen()); return; }
+            if (uit.fout.startsWith('Welk scherm?')) { setKeuze(await mijnSchermen()); return; }
             setMelding(uit.fout);
             return;
         }

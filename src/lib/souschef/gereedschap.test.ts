@@ -18,6 +18,7 @@ function nep(): Kist & { geschreven: string[]; gelezen: string[] } {
         artikelen: async () => { gelezen.push('artikelen'); return [plank]; },
         nu: () => NU,
         bewaarVoorstel: async (soort: string) => { kist.geschreven.push(soort); return 'v-1'; },
+        zetOpScherm: async (stand: unknown, scherm?: string) => { kist.geschreven.push(`scherm:${JSON.stringify(stand)}:${scherm ?? ''}`); return { ok: true as const, scherm: 'Keuken' }; },
     };
     return kist as unknown as Kist & { geschreven: string[]; gelezen: string[] };
 }
@@ -38,7 +39,7 @@ describe('voerGereedschapUit', () => {
     });
     it('lezen schrijft nooit', async () => {
         const kist = nep();
-        for (const g of GEREEDSCHAP.filter((g) => !g.name.startsWith('stel_'))) {
+        for (const g of GEREEDSCHAP.filter((g) => !g.name.startsWith('stel_') && !g.name.startsWith('zet_'))) {
             const u = await voerGereedschapUit(g.name, GELDIG[g.name], kist);
             expect(u.isFout, g.name).toBe(false);
         }
@@ -84,6 +85,21 @@ describe('voerGereedschapUit', () => {
         expect((await voerGereedschapUit('stel_scherm_koppelen_voor', { code: '482913', naam: 'Keuken links' }, nep())).kaart).toMatchObject({ type: 'scherm', titel: 'Scherm koppelen' });
     });
     it('gereedschapslijst is stabiel voor de cache', () => {
-        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor']);
+        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm']);
+    });
+    it('zet_op_scherm zet meteen, zonder kaartje', async () => {
+        const kist = nep();
+        const u = await voerGereedschapUit('zet_op_scherm', { weergave: 'recept', recept_id: '6', bron: 'recept' }, kist);
+        expect(u.isFout).toBe(false);
+        expect(u.kaart).toBeNull();
+        expect(u.resultaat).toEqual({ gezet: true, scherm: 'Keuken' });
+        expect(kist.geschreven).toEqual(['scherm:{"weergave":"recept","verwijzing":{"id":"6","bron":"recept"}}:']);
+    });
+    it('zet_op_scherm: vandaag op een genoemd scherm, en recept zonder id is een fout', async () => {
+        const kist = nep();
+        await voerGereedschapUit('zet_op_scherm', { weergave: 'vandaag', scherm: 'Keuken' }, kist);
+        expect(kist.geschreven).toEqual(['scherm:{"weergave":"vandaag","verwijzing":{}}:Keuken']);
+        const fout = await voerGereedschapUit('zet_op_scherm', { weergave: 'recept' }, kist);
+        expect(fout.isFout).toBe(true);
     });
 });

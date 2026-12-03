@@ -42,6 +42,7 @@ function nepKist(): Kist & { log: string[] } {
         kostprijs: async () => [], voorraad: async () => [], agenda: async () => [], notities: async () => [], artikelen: async () => [], schermStand: async () => [],
         nu: () => new Date('2026-12-03T09:42:00Z'),
         bewaarVoorstel: async () => 'v-1',
+        zetOpScherm: async () => ({ ok: true as const, scherm: 'Keuken' }),
     } as Kist & { log: string[] };
 }
 
@@ -99,6 +100,13 @@ describe('draaiBeurt', () => {
         expect(JSON.stringify(geschiedenis)).toBe(voor);
         expect(JSON.stringify(params[0].messages.slice(0, 2))).toBe(voor);
     });
+    it('een weigering wordt niet bewaard: het volgende bericht blijft geldig', async () => {
+        const { client } = nepClient([{ content: [], stop_reason: 'refusal' }]);
+        const uit: SouschefGebeurtenis[] = [];
+        const b = await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist: nepKist(), stuur: (g) => uit.push(g) });
+        expect(b.toegevoegd).toEqual([]);
+        expect(uit).toEqual([{ type: 'fout', bericht: 'Claude wilde hier niet op antwoorden.' }]);
+    });
     it('stopt bij refusal zonder gereedschap te draaien', async () => {
         const { client } = nepClient([{ content: [gebruik('t1', 'omzet', { van: '2026-12-03', tot: '2026-12-03' })], stop_reason: 'refusal' }]);
         const kist = nepKist();
@@ -130,6 +138,6 @@ describe('draaiBeurt', () => {
         expect(p).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 16000, output_config: { effort: 'low' }, thinking: { type: 'adaptive' }, cache_control: { type: 'ephemeral' } });
         expect(p.tool_choice).toBeUndefined();
         expect((p.system as Anthropic.TextBlockParam[])[0].cache_control).toEqual({ type: 'ephemeral' });
-        expect(p.tools?.length).toBe(15);
+        expect(p.tools?.length).toBe(16);
     });
 });

@@ -64,6 +64,8 @@ export default function Scherm() {
             setLaatst(Date.now());
             setFout(null);
             if (j.status === 'gekoppeld') setCode(null);
+            /* Code verlopen terwijl het scherm sliep (timers staan stil in een verborgen tabblad): nieuwe halen. */
+            if (j.status === 'wacht' && (!j.tot || Date.parse(j.tot) < Date.now())) await meldAan(s);
             if (j.status === 'gekoppeld' && j.stand.weergave === 'recept') {
                 const id = (j.inhoud as ReceptKaart).id + (j.stand.gezet_at ?? '');
                 if (receptId.current !== id) { receptId.current = id; setStap(0); }
@@ -76,8 +78,10 @@ export default function Scherm() {
         const s = sleutelVanDitScherm();
         setSleutel(s);
         void (async () => {
+            /* Nog niet gekoppeld (nieuw of herladen): altijd een verse code, want de oude staat alleen als hash bewaard. */
             const r = await fetch('/api/scherm/stand', { headers: { 'x-scherm-sleutel': s }, cache: 'no-store' });
-            if (r.status === 401) await meldAan(s);
+            const j = r.ok ? await r.json().catch(() => null) as { status?: string } | null : null;
+            if (r.status === 401 || j?.status === 'wacht') await meldAan(s);
             await haal(s);
         })();
     }, [haal, meldAan]);

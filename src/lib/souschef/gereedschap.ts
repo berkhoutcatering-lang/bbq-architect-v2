@@ -6,6 +6,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { BestelVoorstelSchema, kaartVanBestelling, type ArtikelInfo } from './bestelling';
 import type { Kaart, ReceptBron, ReceptKaart, VoorstelKaart, VoorstelSoort } from './kaarten';
+import type { Stand } from './scherm';
 import { amsterdamDatum, dagNaam, dagenTussen, herinnerMoment, isDatum, wanneerTekst, type Moment } from './tijd';
 
 /* ── Schema's (ook gebruikt na Ja, bij "Aanpassen") ────────────────────── */
@@ -35,6 +36,13 @@ export type NotitieVelden = z.infer<typeof NotitieSchema>;
 export const SchermKoppelSchema = z.object({ code: z.string().regex(/^\d{6}$/, 'De code is 6 cijfers'), naam: z.string().trim().min(1).max(40) });
 export type SchermKoppelVelden = z.infer<typeof SchermKoppelSchema>;
 
+const OpSchermSchema = z.object({
+    weergave: z.enum(['vandaag', 'werklijst', 'recept']),
+    recept_id: z.string().trim().min(1).max(60).optional(),
+    bron: z.enum(['recept', 'gerecht', 'component']).optional(),
+    scherm: z.string().trim().min(1).max(40).optional(),
+}).refine((p) => p.weergave !== 'recept' || (p.recept_id && p.bron), 'Bij recept horen recept_id en bron (uit zoek_recept).');
+
 const Periode = z.object({ van: Datum, tot: Datum }).refine((p) => p.van <= p.tot, 'van moet vóór tot liggen')
     .refine((p) => dagenTussen(p.van, p.tot) < 62, 'Hooguit 62 dagen tegelijk; vraag het in stukken.');
 
@@ -55,6 +63,8 @@ export interface Kist {
     nu(): Date;
     /** Insert in souschef_voorstellen met status 'open'; geeft het id (= de sleutel). */
     bewaarVoorstel(soort: VoorstelSoort, velden: unknown): Promise<string>;
+    /** Meteen iets op een keukenscherm zetten (geen kaartje: het is terug te draaien met één tik). */
+    zetOpScherm(stand: Stand, scherm?: string): Promise<{ ok: true; scherm: string } | { ok: false; fout: string }>;
 }
 
 export type Uitkomst = { resultaat: unknown; isFout: boolean; kaart: Kaart | null };
@@ -178,6 +188,21 @@ const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.I
         description: 'Koppelt een keukenscherm met de code van 6 cijfers die op dat scherm staat.',
         input_schema: { type: 'object', properties: { code: tekst('6 cijfers'), naam: tekst('Naam van het scherm, bv. "Keuken links".') }, required: ['code', 'naam'], additionalProperties: false },
     },
+    {
+        name: 'zet_op_scherm',
+        description: 'Zet meteen iets op het keukenscherm: "vandaag" (het overzicht), "werklijst" (de snijlijst) of "recept" (met recept_id en bron uit zoek_recept). Geen kaartje nodig. Gebruik bij "zet … op het scherm", "laat … zien in de keuken". Bij meer schermen: noem het scherm.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                weergave: { type: 'string', enum: ['vandaag', 'werklijst', 'recept'] },
+                recept_id: tekst('Alleen bij recept: id uit zoek_recept.'),
+                bron: { type: 'string', enum: ['recept', 'gerecht', 'component'], description: 'Alleen bij recept.' },
+                scherm: tekst('Naam van het scherm, alleen als er meer dan één is.'),
+            },
+            required: ['weergave'],
+            additionalProperties: false,
+        },
+    },
 ];
 
 export const GEREEDSCHAP: Anthropic.Tool[] = LIJST.map((g) => ({ ...g, eager_input_streaming: true }));
@@ -217,7 +242,7 @@ export async function voerGereedschapUit(naam: string, invoer: unknown, kist: Ki
                 try {
                     const k = await kist.recept(p.id, p.bron);
                     if (!k) return fout('Dat recept bestaat niet (meer). Zoek opnieuw met zoek_recept.');
-                    return { resultaat: { getoond: true, naam: k.naam, ingredienten: k.ingredienten, stappen: k.stappen }, isFout: false, kaart: k };
+                    return { resultaat: { getoond: true, naam: k.naam, ondertitel: k.ondertitel, ingredienten: k.ingredienten, stappen: k.stappen }, isFout: false, kaart: k };
                 } catch { return fout('Kon het recept niet lezen.'); }
             });
         case 'stel_bestelling_voor':
@@ -231,6 +256,16 @@ export async function voerGereedschapUit(naam: string, invoer: unknown, kist: Ki
             return met(NotitieSchema, async (v) => voorstel(kaartVanNotitie(v, kist.nu(), await kist.bewaarVoorstel('notitie', v))));
         case 'stel_scherm_koppelen_voor':
             return met(SchermKoppelSchema, async (v) => voorstel(kaartVanScherm(v, await kist.bewaarVoorstel('scherm', v))));
+        case 'zet_op_scherm':
+            return met(OpSchermSchema, async (p) => {
+                const stand: Stand = p.weergave === 'recept'
+                    ? { weergave: 'recept', verwijzing: { id: p.recept_id!, bron: p.bron! } }
+                    : { weergave: p.weergave, verwijzing: {} };
+                try {
+                    const uit = await kist.zetOpScherm(stand, p.scherm);
+                    return uit.ok === false ? fout(uit.fout) : { resultaat: { gezet: true, scherm: uit.scherm }, isFout: false, kaart: null };
+                } catch { return fout('Het scherm kon niet worden bijgewerkt.'); }
+            });
         default:
             return fout(`Onbekend gereedschap: ${naam}.`);
     }

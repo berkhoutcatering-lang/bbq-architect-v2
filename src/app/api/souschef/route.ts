@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Log opnieuw in.' }, { status: 401 });
     const { data: lid } = await sb.from('organization_members').select('organization_id')
-        .eq('user_id', user.id).eq('status', 'active').limit(1).maybeSingle();
+        .eq('user_id', user.id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
     const orgId = lid?.organization_id as string | undefined;
     if (!orgId) return NextResponse.json({ error: 'Je bent geen lid van een organisatie.' }, { status: 403 });
 

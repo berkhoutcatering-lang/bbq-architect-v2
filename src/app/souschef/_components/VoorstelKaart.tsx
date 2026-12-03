@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { KaartWeergave } from '@/lib/souschef/weergave';
 import type { VoorstelKaart as Voorstel } from '@/lib/souschef/kaarten';
 import { bevestigVoorstel } from '../acties';
@@ -9,14 +9,17 @@ type Props = { kaart: Extract<KaartWeergave, { soort: 'voorstel' }> };
 type Velden = Record<string, unknown>;
 
 /** Welke velden je bij Aanpassen kunt wijzigen, met hun naam en soort vakje. */
-const BEWERK: Record<Voorstel['type'], [sleutel: string, label: string, soort: 'tekst' | 'datum' | 'tijd' | 'getal' | 'lang'][]> = {
+const BEWERK: Record<Voorstel['type'], [sleutel: string, label: string, soort: 'tekst' | 'datum' | 'tijd' | 'getal' | 'lang' | 'moment'][]> = {
     bestelling: [['naam', 'Naam', 'tekst'], ['telefoon', 'Telefoon', 'tekst'], ['ophaaldag', 'Ophaaldag', 'datum'], ['tijd', 'Tijd', 'tijd'], ['wens', 'Wens', 'lang']],
     klus: [['naam', 'Wat', 'tekst'], ['datum', 'Datum', 'datum'], ['start_tijd', 'Begint', 'tijd'], ['eind_tijd', 'Eindigt', 'tijd'], ['adres', 'Waar', 'tekst'], ['klant', 'Klant', 'tekst'], ['gasten', 'Gasten', 'getal'], ['notitie', 'Notitie', 'lang']],
-    notitie: [['tekst', 'Tekst', 'lang']],
+    notitie: [['tekst', 'Tekst', 'lang'], ['moment', 'Herinnering', 'moment']],
     scherm: [['code', 'Code', 'tekst'], ['naam', 'Naam van het scherm', 'tekst']],
 };
 
-type Regel = { omschrijving?: string; aantal?: number; gram?: number };
+type Regel = { slug?: string | null; omschrijving?: string; aantal?: number; gram?: number };
+
+const JA: Record<Voorstel['type'], string> = { bestelling: 'Ja, zet erin', klus: 'Ja, zet erin', notitie: 'Ja, noteer', scherm: 'Ja, koppel' };
+const MOMENTEN: [string, string][] = [['geen', 'Geen'], ['vanavond', 'Vanavond'], ['morgenochtend', 'Morgenochtend']];
 
 /** "Klopt dit?" — er gebeurt pas iets na Ja. */
 export default function VoorstelKaart({ kaart }: Props) {
@@ -34,12 +37,16 @@ export default function VoorstelKaart({ kaart }: Props) {
         return { ...(o ?? {}), regels };
     });
 
+    const loopt = useRef(false);
     async function ja() {
+        if (loopt.current) return;
+        loopt.current = true;
         setBezig(true);
         setFout(null);
         const uit = await bevestigVoorstel({ id: kaart.voorstelId, ...(velden ? { velden } : {}) });
         setBezig(false);
-        if (uit.ok === false) { setStatus('mislukt'); setFout(uit.fout); return; }
+        loopt.current = false;
+        if (uit.ok === false) { setStatus((oud) => (oud === 'uitgevoerd' ? oud : 'mislukt')); setFout(uit.fout); return; }
         setStatus('uitgevoerd');
         setUitslag(uit.tekst);
         setVelden(null);
@@ -54,8 +61,11 @@ export default function VoorstelKaart({ kaart }: Props) {
         );
     }
 
+    /* Een regel zonder gekozen product kan nooit door; dat los je op in het gesprek. */
+    const regels = ((velden ?? (kaart.velden as Velden | null))?.regels as Regel[] | undefined) ?? [];
+    const productOntbreekt = kaart.type === 'bestelling' && regels.some((r) => !r.slug);
     /* Na Aanpassen mag Ja weer: de server controleert alles opnieuw. */
-    const kan = (kaart.kanBevestigen || velden !== null) && !bezig;
+    const kan = (kaart.kanBevestigen || velden !== null) && !productOntbreekt && !bezig;
     return (
         <div className={s.kaart}>
             <div className={s.kaartKop} style={{ marginTop: 0 }}>Klopt dit?</div>
@@ -65,7 +75,14 @@ export default function VoorstelKaart({ kaart }: Props) {
                     {BEWERK[kaart.type].map(([k, label, soort]) => (
                         <label key={k} className={s.veld}>
                             {label}
-                            {soort === 'lang'
+                            {soort === 'moment'
+                                ? (
+                                    <select value={typeof velden[k] === 'string' ? String(velden[k]) : 'geen'} onChange={(e) => zet(k, e.target.value)}>
+                                        {typeof velden[k] === 'object' && velden[k] !== null && <option value="geen" disabled>{`${(velden[k] as { datum: string }).datum} ${(velden[k] as { tijd: string }).tijd}`}</option>}
+                                        {MOMENTEN.map(([w, l]) => <option key={w} value={w}>{l}</option>)}
+                                    </select>
+                                )
+                                : soort === 'lang'
                                 ? <textarea rows={2} value={String(velden[k] ?? '')} onChange={(e) => zet(k, e.target.value)} />
                                 : <input
                                     type={soort === 'datum' ? 'date' : soort === 'tijd' ? 'time' : soort === 'getal' ? 'number' : 'text'}
@@ -89,10 +106,11 @@ export default function VoorstelKaart({ kaart }: Props) {
             )}
             {kaart.waarschuwingen.map((w, i) => <div key={i} className={s.waarschuwing}>{w}</div>)}
             <div className={s.knoppen}>
-                <button type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={!kan} onClick={ja}>{bezig ? 'Bezig…' : 'Ja, zet erin'}</button>
+                <button type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={!kan} onClick={ja}>{bezig ? 'Bezig…' : JA[kaart.type]}</button>
                 {!velden && <button type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(structuredClone(kaart.velden) as Velden)}>Aanpassen</button>}
                 {velden && <button type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(null)}>Terug</button>}
             </div>
+            {productOntbreekt && <div className={s.melding}>Zeg in het gesprek welk product je bedoelt; dan komt er een nieuw kaartje.</div>}
             {fout && <div className={`${s.melding} ${s.fout}`}>{fout}</div>}
             {status === 'bezig' && !bezig && !fout && <div className={s.melding}>Dit wordt al uitgevoerd.</div>}
         </div>

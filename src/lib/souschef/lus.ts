@@ -52,7 +52,8 @@ export async function draaiBeurt(o: {
 
         if (bericht.stop_reason === 'refusal') {
             o.stuur({ type: 'fout', bericht: 'Claude wilde hier niet op antwoorden.' });
-            return { toegevoegd, gebruik, model, rondes: ronde };
+            /* Deze beurt niet bewaren: een (lege) weigering in de geschiedenis laat elk volgend bericht vandaag mislukken. */
+            return { toegevoegd: [], gebruik, model, rondes: ronde };
         }
         const gebruikt = bericht.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
         if (bericht.stop_reason === 'max_tokens') {

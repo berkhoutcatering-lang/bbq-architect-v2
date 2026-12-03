@@ -1,11 +1,18 @@
 'use client';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { amsterdamDatum } from '@/lib/souschef/tijd';
 import type { Weergave } from '@/lib/souschef/weergave';
-import { useSouschef } from '../_lib/useSouschef';
+import { useSouschef, verkleinFoto } from '../_lib/useSouschef';
 import Berichten from './Berichten';
 import Invoer from './Invoer';
 import Strook, { type StrookGetallen } from './Strook';
 import s from './souschef.module.css';
 
+/** Altijd zichtbaar onder de strook (spec: "ze verdwijnen niet zodra het gesprek begint"). */
+const SNEL = ['Vertel me de dag', 'Vertel me de week', 'Wat staat er op het scherm?'];
+
+/** Alleen in een leeg gesprek: om te laten zien wat je kunt vragen. */
 const VOORBEELDEN = [
     'Wat is de omzet vandaag?',
     'Receptuur pulled pork',
@@ -13,16 +20,40 @@ const VOORBEELDEN = [
     'Herinner me vanavond aan de bestelling bij Veerbeek',
 ];
 
-export default function Souschef({ datum, groet, strook, begin }: { datum: string; groet: string; strook: StrookGetallen; begin: Weergave[] }) {
+function zin(strook: StrookGetallen): string {
+    const ophalen = strook.ophalen === 0 ? 'Er haalt vandaag niemand iets op' : strook.ophalen === 1 ? 'Er haalt vandaag 1 klant iets op' : `Er halen vandaag ${strook.ophalen} klanten iets op`;
+    const doen = strook.teDoen === 0 ? 'er staat niets op de lijst' : strook.teDoen === 1 ? 'er staat 1 ding te doen' : `er staan ${strook.teDoen} dingen te doen`;
+    return `${ophalen} en ${doen}.`;
+}
+
+export default function Souschef({ dag, datum, groet, strook, begin }: { dag: string; datum: string; groet: string; strook: StrookGetallen; begin: Weergave[] }) {
     const { berichten, bezig, stuur } = useSouschef({ berichten: begin });
+    const router = useRouter();
+    const camera = useRef<HTMLInputElement>(null);
+    const [fotoFout, setFotoFout] = useState<string | null>(null);
     const vraag = (t: string) => { void stuur(t); };
+
+    /* Na middernacht (app bleef open): nieuwe dag, nieuwe strook, nieuw gesprek. */
+    useEffect(() => {
+        const kijk = () => { if (document.visibilityState === 'visible' && amsterdamDatum(new Date()) !== dag) router.refresh(); };
+        document.addEventListener('visibilitychange', kijk);
+        window.addEventListener('focus', kijk);
+        return () => { document.removeEventListener('visibilitychange', kijk); window.removeEventListener('focus', kijk); };
+    }, [dag, router]);
+
+    async function briefje(e: React.ChangeEvent<HTMLInputElement>) {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        setFotoFout(null);
+        try { await stuur('', await verkleinFoto(f)); } catch { setFotoFout('Deze foto kan ik niet openen.'); }
+    }
 
     const leeg = (
         <div className={s.leeg}>
             <div className={s.groet}>{groet}.</div>
             <div className={s.groetSub}>
-                Vandaag {strook.ophalen === 1 ? 'haalt 1 klant' : `halen ${strook.ophalen} klanten`} op en {strook.teDoen === 1 ? 'staat er 1 ding' : `staan er ${strook.teDoen} dingen`} te doen.
-                Vraag alles: omzet, recepten, bestellingen, de agenda. Of stuur een foto van een briefje.
+                {zin(strook)} Vraag alles: omzet, recepten, bestellingen, de agenda. Of tik op Briefje en maak een foto van een bestelling.
             </div>
             <div className={s.voorbeelden}>
                 {VOORBEELDEN.map((v) => <button key={v} type="button" className={s.voorbeeld} onClick={() => vraag(v)}>{v}</button>)}
@@ -41,6 +72,12 @@ export default function Souschef({ datum, groet, strook, begin }: { datum: strin
                 <div className={s.kopDatum}>{datum}</div>
             </div>
             <Strook getallen={strook} onVraag={vraag} />
+            <div className={s.snel}>
+                <button type="button" className={s.snelKnop} disabled={bezig} onClick={() => camera.current?.click()}>Briefje</button>
+                {SNEL.map((v) => <button key={v} type="button" className={s.snelKnop} disabled={bezig} onClick={() => vraag(v)}>{v}</button>)}
+                <input ref={camera} className={s.verborgen} type="file" accept="image/*" capture="environment" onChange={briefje} />
+            </div>
+            {fotoFout && <div className={`${s.melding} ${s.fout}`} style={{ padding: '0 16px' }}>{fotoFout}</div>}
             <Berichten berichten={berichten} bezig={bezig} leeg={leeg} />
             <Invoer bezig={bezig} onStuur={(t, f) => { void stuur(t, f); }} />
         </div>

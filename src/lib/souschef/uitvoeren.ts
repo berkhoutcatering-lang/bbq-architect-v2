@@ -5,6 +5,7 @@ import type { EventInput } from '@/app/events/actions';
 import { BestelVoorstelSchema, type BestelVoorstel } from './bestelling';
 import { KlusSchema, NotitieSchema, SchermKoppelSchema, type KlusVelden, type NotitieVelden, type SchermKoppelVelden } from './gereedschap';
 import type { VoorstelSoort } from './kaarten';
+import { amsterdamDatum, herinnerMoment, type Moment } from './tijd';
 
 export type Uitslag = { ok: true; tekst: string } | { ok: false; fout: string };
 
@@ -39,7 +40,17 @@ export function naarEvent(k: KlusVelden, orgId: string): EventInput & { notitie:
     };
 }
 
-export async function bevestig(id: string, nieuweVelden: unknown, ctx: { orgId: string; opslag: VoorstelOpslag; doe: Uitvoerders }): Promise<Uitslag> {
+/** Wat op het kaartje blokkeerde, blokkeert na Ja ook: het kaartje kan oud zijn of aangepast. */
+function alVoorbij(soort: VoorstelSoort, v: unknown, nu: Date): string | null {
+    if (soort === 'klus' && (v as KlusVelden).datum < amsterdamDatum(nu)) return 'Die datum is al geweest. Kies een andere datum.';
+    if (soort === 'notitie') {
+        const moment = herinnerMoment((v as NotitieVelden).moment as Moment, nu);
+        if (moment && Date.parse(moment) <= nu.getTime()) return 'Dat moment is al voorbij. Kies een nieuw moment.';
+    }
+    return null;
+}
+
+export async function bevestig(id: string, nieuweVelden: unknown, ctx: { orgId: string; opslag: VoorstelOpslag; doe: Uitvoerders; nu?: Date }): Promise<Uitslag> {
     const c = await ctx.opslag.claim(id, ctx.orgId);
     if (!c) return { ok: false, fout: 'Dit voorstel bestaat niet (meer).' };
     if ('al' in c) {
@@ -52,6 +63,11 @@ export async function bevestig(id: string, nieuweVelden: unknown, ctx: { orgId: 
         const fout = 'Klopt nog niet: ' + p.error.issues.map((i) => `${i.path.join('.') || 'invoer'} ${i.message}`).join('; ');
         await ctx.opslag.mislukt(id, fout);
         return { ok: false, fout };
+    }
+    const voorbij = alVoorbij(c.soort, p.data, ctx.nu ?? new Date());
+    if (voorbij) {
+        await ctx.opslag.mislukt(id, voorbij);
+        return { ok: false, fout: voorbij };
     }
     let uit: Uitslag;
     try {

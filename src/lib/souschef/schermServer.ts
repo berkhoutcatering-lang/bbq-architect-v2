@@ -69,6 +69,24 @@ export async function zetStand(svc: SupabaseClient, scherm: { id: string; organi
     await seinScherm(svc, scherm.kanaal);
 }
 
+/** Iets op een scherm van deze organisatie zetten. Eén scherm: dat. Meer: op id of naam, anders de vraag welk. */
+export async function zetOpSchermVanOrg(svc: SupabaseClient, orgId: string, stand: Stand, kies: { id?: string; naam?: string } = {}): Promise<{ ok: true; scherm: string } | { ok: false; fout: string }> {
+    const { data } = await svc.from('schermen').select('id, organization_id, naam, kanaal').eq('organization_id', orgId).order('naam');
+    const schermen = (data ?? []) as { id: string; organization_id: string; naam: string; kanaal: string }[];
+    if (schermen.length === 0) return { ok: false, fout: 'Er is nog geen scherm gekoppeld. Open /scherm op het keukenscherm en zeg de code tegen de souschef.' };
+    const naam = kies.naam?.trim().toLowerCase();
+    const scherm = kies.id ? schermen.find((x) => x.id === kies.id)
+        : naam ? schermen.find((x) => x.naam.toLowerCase() === naam) ?? schermen.find((x) => x.naam.toLowerCase().includes(naam))
+        : schermen.length === 1 ? schermen[0] : null;
+    if (!scherm) return { ok: false, fout: `Welk scherm? ${schermen.map((x) => x.naam).join(', ')}.` };
+    try {
+        await zetStand(svc, scherm, stand, 'telefoon');
+        return { ok: true, scherm: scherm.naam };
+    } catch {
+        return { ok: false, fout: 'Het scherm kon niet worden bijgewerkt.' };
+    }
+}
+
 /** Wat het scherm moet tonen: de stand plus de inhoud die erbij hoort. */
 export async function standVoorScherm(svc: SupabaseClient, scherm: { id: string; organization_id: string; naam: string | null; kanaal: string }, nu: Date) {
     const { data: s } = await svc.from('scherm_stand').select('weergave, verwijzing, gezet_door, gezet_at').eq('scherm_id', scherm.id).maybeSingle();
@@ -78,6 +96,10 @@ export async function standVoorScherm(svc: SupabaseClient, scherm: { id: string;
     if (stand.weergave === 'recept' && stand.verwijzing?.id) {
         inhoud = await laadRecept(svc, scherm.organization_id, stand.verwijzing.id, stand.verwijzing.bron as 'recept' | 'gerecht' | 'component');
     }
-    if (!inhoud) inhoud = await laadWerklijst(svc, scherm.organization_id, amsterdamDatum(nu));
+    if (!inhoud) {
+        /* Het scherm hangt zonder inloggen in de keuken: telefoonnummers van klanten gaan er niet heen. */
+        const w = await laadWerklijst(svc, scherm.organization_id, amsterdamDatum(nu));
+        inhoud = { ...w, ophalen: (w.ophalen as { telefoon?: string }[]).map(({ telefoon: _t, ...rest }) => rest) };
+    }
     return { status: 'gekoppeld' as const, naam: scherm.naam, kanaal: scherm.kanaal, stand: inhoud && stand.weergave === 'recept' && (inhoud as { soort?: string }).soort === 'recept' ? stand : { ...stand, weergave: 'vandaag' as const }, inhoud, nu: nu.toISOString() };
 }

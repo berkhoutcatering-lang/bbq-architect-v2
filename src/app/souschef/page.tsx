@@ -14,7 +14,7 @@ export default async function SouschefPagina() {
     const { data: { user } } = await sb.auth.getUser();
     if (!user) redirect('/login?redirect=/souschef');
     const { data: lid } = await sb.from('organization_members').select('organization_id')
-        .eq('user_id', user.id).eq('status', 'active').limit(1).maybeSingle();
+        .eq('user_id', user.id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
     const orgId = lid?.organization_id as string | undefined;
     if (!orgId) redirect('/');
 
@@ -37,5 +37,5 @@ export default async function SouschefPagina() {
 
     const uur = Number(amsterdamTijd(nu).slice(0, 2));
     const groet = uur < 12 ? 'Goedemorgen' : uur < 18 ? 'Goedemiddag' : 'Goedenavond';
-    return <Souschef datum={dagNaam(dag)} groet={groet} strook={strook} begin={naarWeergave(gesprek?.berichten ?? [], statussen)} />;
+    return <Souschef dag={dag} datum={dagNaam(dag)} groet={groet} strook={strook} begin={naarWeergave(gesprek?.berichten ?? [], statussen)} />;
 }

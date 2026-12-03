@@ -30,6 +30,28 @@ function nepUitvoerders(): Uitvoerders & { [k in keyof Uitvoerders]: ReturnType<
 }
 
 describe('bevestig', () => {
+    it('klus met een datum in het verleden gaat niet door, ook niet na Aanpassen', async () => {
+        const doe = nepUitvoerders();
+        const opslag = nepOpslag({ id: 'v1', soort: 'klus', velden: { naam: 'Buffet', datum: '2026-12-17' } });
+        const nu = new Date('2026-12-03T12:00:00Z');
+        const uit = await bevestig('v1', { naam: 'Buffet', datum: '2026-12-01' }, { orgId, opslag, doe, nu });
+        expect(uit).toEqual({ ok: false, fout: 'Die datum is al geweest. Kies een andere datum.' });
+        expect(doe.klus).not.toHaveBeenCalled();
+        expect(opslag.rij.status).toBe('mislukt');
+    });
+    it('herinnering op een moment dat al voorbij is gaat niet door', async () => {
+        const doe = nepUitvoerders();
+        const opslag = nepOpslag({ id: 'v1', soort: 'notitie', velden: { tekst: 'Veerbeek bellen', moment: 'vanavond' } });
+        const uit = await bevestig('v1', undefined, { orgId, opslag, doe, nu: new Date('2026-12-03T20:00:00Z') });
+        expect(uit).toEqual({ ok: false, fout: 'Dat moment is al voorbij. Kies een nieuw moment.' });
+        expect(doe.notitie).not.toHaveBeenCalled();
+    });
+    it('klus vandaag en herinnering straks gaan wel door', async () => {
+        const doe = nepUitvoerders();
+        const nu = new Date('2026-12-03T12:00:00Z');
+        expect((await bevestig('v1', undefined, { orgId, opslag: nepOpslag({ id: 'v1', soort: 'klus', velden: { naam: 'Buffet', datum: '2026-12-03' } }), doe, nu })).ok).toBe(true);
+        expect((await bevestig('v2', undefined, { orgId, opslag: nepOpslag({ id: 'v2', soort: 'notitie', velden: { tekst: 'Bellen', moment: 'vanavond' } }), doe, nu })).ok).toBe(true);
+    });
     it('twee keer Ja voert één keer uit', async () => {
         const doe = nepUitvoerders();
         const opslag = nepOpslag({ id: 'v1', soort: 'notitie', velden: geldigeNotitie });
