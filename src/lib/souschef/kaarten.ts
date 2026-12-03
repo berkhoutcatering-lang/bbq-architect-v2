@@ -2,12 +2,16 @@
 
 export type VoorstelSoort = 'bestelling' | 'klus' | 'notitie' | 'scherm';
 
+/** gerecht = gerechten, component = components, recept = de receptenlijst (tabel recepten). */
+export type ReceptBron = 'gerecht' | 'component' | 'recept';
+
 export interface ReceptKaart {
     soort: 'recept';
     id: string;
-    bron: 'gerecht' | 'component';
+    bron: ReceptBron;
     naam: string;
     ondertitel: string | null;
+    ingredienten: string[];
     stappen: { nr: number; tekst: string }[];
 }
 
