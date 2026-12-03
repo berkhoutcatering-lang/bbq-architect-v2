@@ -1,0 +1,235 @@
+// Het gereedschap van de souschef. Twee soorten:
+//   - lezen: zoekt op in BBQ Architect, schrijft nooit;
+//   - stel_…_voor: schrijft alleen een voorstel weg en toont een kaartje "Klopt dit?".
+//     Pas na Ja gebeurt er iets (zie uitvoeren.ts).
+import type Anthropic from '@anthropic-ai/sdk';
+import { z } from 'zod';
+import { BestelVoorstelSchema, kaartVanBestelling, type ArtikelInfo } from './bestelling';
+import type { Kaart, ReceptBron, ReceptKaart, VoorstelKaart, VoorstelSoort } from './kaarten';
+import { amsterdamDatum, dagNaam, dagenTussen, herinnerMoment, isDatum, wanneerTekst, type Moment } from './tijd';
+
+/* ── Schema's (ook gebruikt na Ja, bij "Aanpassen") ────────────────────── */
+
+const Datum = z.string().refine(isDatum, 'Datum als JJJJ-MM-DD');
+const Tijd = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Tijd als uu:mm');
+
+export const KlusSchema = z.object({
+    naam: z.string().trim().min(1).max(200),
+    datum: Datum,
+    start_tijd: Tijd.nullable().default(null),
+    eind_tijd: Tijd.nullable().default(null),
+    adres: z.string().trim().max(500).default(''),
+    klant: z.string().trim().max(200).default(''),
+    gasten: z.number().int().min(0).max(10_000).default(0),
+    notitie: z.string().trim().max(10_000).default(''),
+});
+export type KlusVelden = z.infer<typeof KlusSchema>;
+
+const MomentSchema = z.union([
+    z.enum(['vanavond', 'morgenochtend', 'geen']),
+    z.object({ datum: Datum, tijd: Tijd }),
+]);
+export const NotitieSchema = z.object({ tekst: z.string().trim().min(1).max(500), moment: MomentSchema.default('geen') });
+export type NotitieVelden = z.infer<typeof NotitieSchema>;
+
+export const SchermKoppelSchema = z.object({ code: z.string().regex(/^\d{6}$/, 'De code is 6 cijfers'), naam: z.string().trim().min(1).max(40) });
+export type SchermKoppelVelden = z.infer<typeof SchermKoppelSchema>;
+
+const Periode = z.object({ van: Datum, tot: Datum }).refine((p) => p.van <= p.tot, 'van moet vóór tot liggen')
+    .refine((p) => dagenTussen(p.van, p.tot) < 62, 'Hooguit 62 dagen tegelijk; vraag het in stukken.');
+
+/* ── De kist: waar het gereedschap mee werkt (in tests een nep) ────────── */
+
+export interface Kist {
+    omzet(van: string, tot: string): Promise<unknown>;
+    bestellingen(van: string, tot: string): Promise<unknown>;
+    werklijst(dag: string): Promise<unknown>;
+    zoekRecept(tekst: string): Promise<unknown>;
+    recept(id: string, bron: ReceptBron): Promise<ReceptKaart | null>;
+    kostprijs(gerecht: string): Promise<unknown>;
+    voorraad(tekst: string): Promise<unknown>;
+    agenda(van: string, tot: string): Promise<unknown>;
+    notities(): Promise<unknown>;
+    artikelen(tekst: string): Promise<ArtikelInfo[]>;
+    schermStand(): Promise<unknown>;
+    nu(): Date;
+    /** Insert in souschef_voorstellen met status 'open'; geeft het id (= de sleutel). */
+    bewaarVoorstel(soort: VoorstelSoort, velden: unknown): Promise<string>;
+}
+
+export type Uitkomst = { resultaat: unknown; isFout: boolean; kaart: Kaart | null };
+
+/* ── Kaartjes voor klus, notitie en scherm ─────────────────────────────── */
+
+export function kaartVanKlus(k: KlusVelden, vandaag: string, id: string): VoorstelKaart {
+    const verleden = k.datum < vandaag;
+    const tijd = k.start_tijd ? `, ${k.start_tijd}${k.eind_tijd ? `–${k.eind_tijd}` : ''}` : '';
+    return {
+        soort: 'voorstel', voorstelId: id, type: 'klus', titel: 'Klus in de agenda', velden: k,
+        regels: [
+            { label: 'Wat', waarde: k.naam },
+            { label: 'Wanneer', waarde: dagNaam(k.datum, vandaag) + tijd },
+            ...(k.adres ? [{ label: 'Waar', waarde: k.adres }] : []),
+            ...(k.klant ? [{ label: 'Klant', waarde: k.klant }] : []),
+            ...(k.gasten ? [{ label: 'Gasten', waarde: String(k.gasten) }] : []),
+            ...(k.notitie ? [{ label: 'Notitie', waarde: k.notitie }] : []),
+        ],
+        waarschuwingen: verleden ? ['Die datum is al geweest.'] : [],
+        kanBevestigen: !verleden,
+    };
+}
+
+export function kaartVanNotitie(n: NotitieVelden, nu: Date, id: string): VoorstelKaart {
+    let iso: string | null = null;
+    let fout: string | null = null;
+    try { iso = herinnerMoment(n.moment as Moment, nu); } catch (e) { fout = (e as Error).message; }
+    if (!fout && iso && Date.parse(iso) < nu.getTime()) fout = 'Dat moment is al voorbij.';
+    return {
+        soort: 'voorstel', voorstelId: id, type: 'notitie', titel: 'Notitie', velden: n,
+        regels: [
+            { label: 'Notitie', waarde: n.tekst },
+            { label: 'Herinnering', waarde: iso ? `Telegram belt ${wanneerTekst(iso, nu)}` : 'geen' },
+        ],
+        waarschuwingen: fout ? [fout] : [],
+        kanBevestigen: !fout,
+    };
+}
+
+export function kaartVanScherm(s: SchermKoppelVelden, id: string): VoorstelKaart {
+    return {
+        soort: 'voorstel', voorstelId: id, type: 'scherm', titel: 'Scherm koppelen', velden: s,
+        regels: [{ label: 'Code', waarde: s.code }, { label: 'Naam', waarde: s.naam }],
+        waarschuwingen: [], kanBevestigen: true,
+    };
+}
+
+/* ── De lijst voor Claude (vaste volgorde: de cache hangt ervan af) ────── */
+
+const datum = { type: 'string', description: 'Datum als JJJJ-MM-DD (Amsterdamse kalender).' } as const;
+const tijd = { type: ['string', 'null'], description: 'Tijd als uu:mm, of null.' } as const;
+const tekst = (description: string) => ({ type: 'string', description }) as const;
+const leeg = { type: 'object', properties: {}, additionalProperties: false } as const;
+const periode = { type: 'object', properties: { van: datum, tot: datum }, required: ['van', 'tot'], additionalProperties: false } as const;
+
+const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.InputSchema }[] = [
+    { name: 'omzet', description: 'Omzet van de Toonbank-kassa per dag (incl. btw, pin, contant). Gebruik bij elke vraag over omzet, verkoop of kassa.', input_schema: periode },
+    { name: 'bestellingen', description: 'Bestellingen (webshop, mail, telefoon, souschef) per ophaaldag: wie, wat, wens, opgehaald of niet.', input_schema: periode },
+    { name: 'werklijst', description: 'Alles voor één dag: wie ophaalt, de snijlijst voor de borrelplanken, keukenklussen en notities. Gebruik bij "wat moet er vandaag gebeuren", "vertel me de dag", mise-en-place.', input_schema: { type: 'object', properties: { dag: datum }, required: ['dag'], additionalProperties: false } },
+    { name: 'zoek_recept', description: 'Zoekt recepten op naam in de receptenlijst, de gerechten en de onderdelen. Gebruik bij elk "recept", "receptuur", "hoe maak ik". Daarna recept met het beste id.', input_schema: { type: 'object', properties: { tekst: tekst('Waar het recept over gaat, bv. "pulled pork".') }, required: ['tekst'], additionalProperties: false } },
+    { name: 'recept', description: 'Haalt één recept op en toont het als kaartje met stappen en de knop Op scherm.', input_schema: { type: 'object', properties: { id: tekst('id uit zoek_recept'), bron: { type: 'string', enum: ['recept', 'gerecht', 'component'] } }, required: ['id', 'bron'], additionalProperties: false } },
+    { name: 'kostprijs', description: 'Kostprijs per portie en verkoopprijs van een gerecht. Een onbekende kostprijs heet "Nog geen kostprijs".', input_schema: { type: 'object', properties: { gerecht: tekst('Naam of deel van de naam.') }, required: ['gerecht'], additionalProperties: false } },
+    { name: 'voorraad', description: 'Voorraad in de winkel en inkoopprijs van ingrediënten in de keuken.', input_schema: { type: 'object', properties: { tekst: tekst('Product of ingrediënt.') }, required: ['tekst'], additionalProperties: false } },
+    { name: 'agenda', description: 'Events en klussen in de agenda tussen twee datums.', input_schema: periode },
+    { name: 'notities', description: 'Open notities en wat de afgelopen week is afgevinkt.', input_schema: leeg },
+    { name: 'artikelen', description: 'Zoekt winkelartikelen (slug, prijs, per stuk of per kilo). Gebruik vóór stel_bestelling_voor om de slug te vinden.', input_schema: { type: 'object', properties: { tekst: tekst('Deel van de artikelnaam.') }, required: ['tekst'], additionalProperties: false } },
+    { name: 'scherm_stand', description: 'Welke keukenschermen gekoppeld zijn en wat erop staat.', input_schema: leeg },
+    {
+        name: 'stel_bestelling_voor',
+        description: 'Zet een bestelling klaar als kaartje "Klopt dit?". Schrijft niets: Mathijs tikt Ja. Prijzen niet meegeven; die komen uit BBQ Architect. Twijfel je tussen producten, laat slug dan null.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                naam: tekst('Naam van de klant.'),
+                telefoon: tekst('Telefoonnummer, of "".'),
+                ophaaldag: datum,
+                tijd,
+                wens: tekst('Wensen of opmerking, of "".'),
+                bron: { type: 'string', enum: ['mail', 'telefoon', 'balie', 'anders'], description: 'Hoe de bestelling binnenkwam; foto van een briefje = anders.' },
+                regels: {
+                    type: 'array',
+                    items: {
+                        anyOf: [
+                            { type: 'object', properties: { soort: { type: 'string', enum: ['stuk'] }, slug: { type: ['string', 'null'] }, omschrijving: tekst('Zoals op het briefje.'), aantal: { type: 'integer' } }, required: ['soort', 'slug', 'omschrijving', 'aantal'], additionalProperties: false },
+                            { type: 'object', properties: { soort: { type: 'string', enum: ['gewicht'] }, slug: { type: ['string', 'null'] }, omschrijving: tekst('Zoals op het briefje.'), gram: { type: 'integer' } }, required: ['soort', 'slug', 'omschrijving', 'gram'], additionalProperties: false },
+                        ],
+                    },
+                },
+                onzeker: { type: 'array', items: { type: 'string' }, description: 'Wat je niet zeker kon lezen.' },
+            },
+            required: ['naam', 'ophaaldag', 'regels'],
+            additionalProperties: false,
+        },
+    },
+    {
+        name: 'stel_klus_voor',
+        description: 'Zet een klus of event (bv. een buffet op locatie) klaar als kaartje. Na Ja komt het in de agenda.',
+        input_schema: {
+            type: 'object',
+            properties: { naam: tekst('Korte naam, bv. "Barbecuebuffet Brammershoop".'), datum, start_tijd: tijd, eind_tijd: tijd, adres: tekst('Adres of ""'), klant: tekst('Klant of ""'), gasten: { type: 'integer', description: 'Aantal gasten, 0 als onbekend.' }, notitie: tekst('De briefing: wat warm, wat koud, ophalen of brengen.') },
+            required: ['naam', 'datum'],
+            additionalProperties: false,
+        },
+    },
+    {
+        name: 'stel_notitie_voor',
+        description: 'Zet een notitie klaar als kaartje, eventueel met een herinnering via Telegram.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                tekst: tekst('De notitie, kort.'),
+                moment: { anyOf: [{ type: 'string', enum: ['vanavond', 'morgenochtend', 'geen'] }, { type: 'object', properties: { datum, tijd: tekst('uu:mm') }, required: ['datum', 'tijd'], additionalProperties: false }] },
+            },
+            required: ['tekst', 'moment'],
+            additionalProperties: false,
+        },
+    },
+    {
+        name: 'stel_scherm_koppelen_voor',
+        description: 'Koppelt een keukenscherm met de code van 6 cijfers die op dat scherm staat.',
+        input_schema: { type: 'object', properties: { code: tekst('6 cijfers'), naam: tekst('Naam van het scherm, bv. "Keuken links".') }, required: ['code', 'naam'], additionalProperties: false },
+    },
+];
+
+export const GEREEDSCHAP: Anthropic.Tool[] = LIJST.map((g) => ({ ...g, eager_input_streaming: true }));
+
+/* ── Uitvoeren ─────────────────────────────────────────────────────────── */
+
+const fout = (resultaat: string): Uitkomst => ({ resultaat, isFout: true, kaart: null });
+const zodFout = (e: z.ZodError) => fout('Invoer klopt niet: ' + e.issues.map((i) => `${i.path.join('.') || 'invoer'}: ${i.message}`).join('; '));
+const VOORSTEL_RESULTAAT = { getoond: true, uitgevoerd: false, uitleg: 'Kaartje staat klaar. Het gebeurt pas als Mathijs op Ja tikt.' };
+
+async function lees(naam: string, f: () => Promise<unknown>): Promise<Uitkomst> {
+    try { return { resultaat: await f(), isFout: false, kaart: null }; } catch { return fout(`Kon ${naam} niet lezen.`); }
+}
+
+export async function voerGereedschapUit(naam: string, invoer: unknown, kist: Kist): Promise<Uitkomst> {
+    const vandaag = amsterdamDatum(kist.nu());
+    const met = <T,>(schema: z.ZodType<T>, doe: (v: T) => Promise<Uitkomst>): Promise<Uitkomst> => {
+        const p = schema.safeParse(invoer ?? {});
+        return p.success ? doe(p.data) : Promise.resolve(zodFout(p.error));
+    };
+    switch (naam) {
+        case 'omzet': return met(Periode, (p) => lees('de omzet', () => kist.omzet(p.van, p.tot)));
+        case 'bestellingen': return met(Periode, (p) => lees('de bestellingen', () => kist.bestellingen(p.van, p.tot)));
+        case 'agenda': return met(Periode, (p) => lees('de agenda', () => kist.agenda(p.van, p.tot)));
+        case 'werklijst': return met(z.object({ dag: Datum }), (p) => lees('de werklijst', () => kist.werklijst(p.dag)));
+        case 'zoek_recept': return met(z.object({ tekst: z.string().trim().min(1).max(100) }), (p) => lees('de recepten', () => kist.zoekRecept(p.tekst)));
+        case 'kostprijs': return met(z.object({ gerecht: z.string().trim().min(1).max(100) }), (p) => lees('de kostprijs', () => kist.kostprijs(p.gerecht)));
+        case 'voorraad': return met(z.object({ tekst: z.string().trim().min(1).max(100) }), (p) => lees('de voorraad', () => kist.voorraad(p.tekst)));
+        case 'artikelen': return met(z.object({ tekst: z.string().trim().max(100) }), (p) => lees('de artikelen', () => kist.artikelen(p.tekst)));
+        case 'notities': return lees('de notities', () => kist.notities());
+        case 'scherm_stand': return lees('de schermen', () => kist.schermStand());
+        case 'recept':
+            return met(z.object({ id: z.string().trim().min(1).max(60), bron: z.enum(['recept', 'gerecht', 'component']) }), async (p) => {
+                try {
+                    const k = await kist.recept(p.id, p.bron);
+                    if (!k) return fout('Dat recept bestaat niet (meer). Zoek opnieuw met zoek_recept.');
+                    return { resultaat: { getoond: true, naam: k.naam, ingredienten: k.ingredienten, stappen: k.stappen }, isFout: false, kaart: k };
+                } catch { return fout('Kon het recept niet lezen.'); }
+            });
+        case 'stel_bestelling_voor':
+            return met(BestelVoorstelSchema, async (v) => {
+                const artikelen = await kist.artikelen('');
+                const id = await kist.bewaarVoorstel('bestelling', v);
+                return { resultaat: VOORSTEL_RESULTAAT, isFout: false, kaart: kaartVanBestelling(v, artikelen, vandaag, id) };
+            });
+        case 'stel_klus_voor':
+            return met(KlusSchema, async (v) => ({ resultaat: VOORSTEL_RESULTAAT, isFout: false, kaart: kaartVanKlus(v, vandaag, await kist.bewaarVoorstel('klus', v)) }));
+        case 'stel_notitie_voor':
+            return met(NotitieSchema, async (v) => ({ resultaat: VOORSTEL_RESULTAAT, isFout: false, kaart: kaartVanNotitie(v, kist.nu(), await kist.bewaarVoorstel('notitie', v)) }));
+        case 'stel_scherm_koppelen_voor':
+            return met(SchermKoppelSchema, async (v) => ({ resultaat: VOORSTEL_RESULTAAT, isFout: false, kaart: kaartVanScherm(v, await kist.bewaarVoorstel('scherm', v)) }));
+        default:
+            return fout(`Onbekend gereedschap: ${naam}.`);
+    }
+}
