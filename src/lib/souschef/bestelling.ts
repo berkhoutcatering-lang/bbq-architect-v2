@@ -130,7 +130,7 @@ export function kaartVanBestelling(v: BestelVoorstel, artikelen: ArtikelInfo[], 
         type: 'bestelling',
         titel: `Bestelling ${v.naam}`,
         regels,
-        waarschuwingen: [...(invoer.ok ? [] : invoer.fouten), ...w.map((x) => x.tekst)],
+        waarschuwingen: [...(invoer.ok === false ? invoer.fouten : []), ...w.map((x) => x.tekst)],
         kanBevestigen: invoer.ok && !w.some((x) => x.blokkeert),
         velden: v,
     };

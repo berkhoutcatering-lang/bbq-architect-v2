@@ -17,7 +17,7 @@ describe('gewichtRegel', () => {
         });
     });
     it('750 gram heet 0,75 kg', () => {
-        expect(gewichtRegel(rollade, 750).naam).toBe('Rollade, ± 0,75 kg');
+        expect(gewichtRegel(rollade, 750)).toMatchObject({ naam: 'Rollade, ± 0,75 kg' });
     });
     it('zonder kiloprijs: prijs volgt, nooit € 0', () => {
         expect(gewichtRegel({ ...rollade, kiloprijs_cents: null }, 1500).toelichting).toBe('Kiloprijs onbekend: prijs volgt na wegen.');
