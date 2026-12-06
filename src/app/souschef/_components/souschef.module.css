@@ -1,0 +1,100 @@
+/* Souschef op de telefoon — wit, rustig, olijfgroen alleen op de hoofdknop.
+   Donkere stand volgt het toestel. */
+.app {
+    --bg: #ffffff; --tekst: #1a1a1a; --grijs: #6b6b6b; --vlak: #f5f5f3; --rand: #e6e6e3;
+    --olijf: #6b7a3f; --geel: #fdf6e3; --geelrand: #f0e2b6; --groen: #30b05a; --rood: #b42318;
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    background: var(--bg); color: var(--tekst);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    padding: env(safe-area-inset-top) 0 0;
+}
+@media (prefers-color-scheme: dark) {
+    .app { --bg: #111214; --tekst: #ffffff; --grijs: #a3a3a8; --vlak: #1c1d21; --rand: #2a2b30; --geel: #2a2414; --geelrand: #4a3f1c; }
+}
+.kop { display: flex; align-items: center; gap: 10px; padding: 12px 16px 8px; }
+.logo { width: 32px; height: 32px; border-radius: 9px; background: var(--olijf); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 16px; }
+.kopNaam { font-weight: 650; font-size: 17px; line-height: 1.1; }
+.kopSub { color: var(--grijs); font-size: 13px; }
+.kopDatum { margin-left: auto; color: var(--grijs); font-size: 13px; }
+.kopDatum::first-letter { text-transform: uppercase; }
+
+.strook { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 4px 16px 10px; border-bottom: 1px solid var(--rand); }
+.app .vak { display: block; background: var(--vlak); border: 0; border-radius: 12px; padding: 8px 10px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.app .vak:active { opacity: .7; }
+.vakGetal { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.vakLabel { color: var(--grijs); font-size: 12px; }
+
+.berichten { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; -webkit-overflow-scrolling: touch; }
+.jij { align-self: flex-end; max-width: 82%; background: var(--vlak); border-radius: 18px 18px 4px 18px; padding: 9px 13px; white-space: pre-wrap; }
+.fotoLabel { display: block; color: var(--grijs); font-size: 13px; }
+.fotoKlein { display: block; max-width: 160px; max-height: 160px; border-radius: 10px; margin-bottom: 6px; }
+.souschef { max-width: 100%; }
+.antwoord { white-space: pre-wrap; }
+.app .voorlees { margin-top: 4px; background: none; border: 0; color: var(--grijs); font: inherit; font-size: 13px; padding: 4px 0; cursor: pointer; }
+.fout { color: var(--rood); }
+.stipjes { display: inline-flex; gap: 4px; padding: 6px 0; }
+.stipjes span { width: 7px; height: 7px; border-radius: 50%; background: var(--grijs); animation: stip 1s infinite ease-in-out; }
+.stipjes span:nth-child(2) { animation-delay: .15s; } .stipjes span:nth-child(3) { animation-delay: .3s; }
+@keyframes stip { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+.leeg { margin: auto 0 0; }
+.groet { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+.groetSub { color: var(--grijs); margin-bottom: 14px; }
+.voorbeelden { display: flex; flex-direction: column; gap: 8px; }
+.app .voorbeeld { text-align: left; background: none; border: 1px solid var(--rand); border-radius: 12px; padding: 11px 13px; color: inherit; font: inherit; cursor: pointer; }
+.app .voorbeeld:active { background: var(--vlak); }
+
+.kaart { border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px; margin-top: 10px; background: var(--bg); }
+.kaartTitel { font-weight: 650; font-size: 17px; }
+.kaartSub { color: var(--grijs); font-size: 14px; }
+.kaartKop { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--grijs); margin: 10px 0 4px; }
+.lijst { margin: 0; padding-left: 20px; }
+.lijst li { margin: 2px 0; }
+.stappen { margin: 0; padding-left: 22px; }
+.stappen li { margin: 6px 0; }
+.regels { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0; }
+.label { color: var(--grijs); }
+.waarde { white-space: pre-wrap; }
+.waarschuwing { background: var(--geel); border: 1px solid var(--geelrand); border-radius: 10px; padding: 8px 10px; margin: 6px 0; font-size: 14px; }
+.knoppen { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.app .knop { border: 1px solid var(--rand); background: var(--bg); color: inherit; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 550; cursor: pointer; min-height: 44px; }
+.app a.knop { display: inline-flex; align-items: center; text-decoration: none; }
+/* Geen overgang: anders tekent Safari 'Ja, zet in kistje' en 'Bezig…' even over elkaar. */
+.app .knop { transition: none; }
+.app .knop:disabled { opacity: .45; cursor: default; }
+.app .knopHoofd { background: var(--olijf); border-color: var(--olijf); color: #fff; }
+.uitslag { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+.vinkje { color: var(--groen); font-weight: 700; }
+.melding { color: var(--grijs); font-size: 14px; margin-top: 8px; }
+.veld { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 14px; color: var(--grijs); }
+.veld input, .veld textarea, .veld select { font: inherit; font-size: 16px; color: var(--tekst); background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 8px 10px; }
+
+.invoer { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rand); background: var(--bg); }
+.voorbeeldFoto { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; color: var(--grijs); font-size: 14px; }
+.voorbeeldFoto img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
+.balk { display: flex; align-items: flex-end; gap: 6px; background: var(--vlak); border: 1px solid var(--rand); border-radius: 24px; padding: 5px 5px 5px 6px; }
+.app .ikoon { padding: 0; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: none; color: var(--grijs); display: grid; place-items: center; cursor: pointer; }
+.app .ikoonAan { color: var(--rood); }
+.tekstvak:focus, .tekstvak:focus-visible { outline: none; box-shadow: none; }
+.tekstvak { flex: 1; border: 0; background: none; resize: none; font: inherit; font-size: 16px; color: var(--tekst); padding: 8px 2px; max-height: 120px; outline: none; }
+.app .stuur { padding: 0; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--olijf); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.app .stuur:disabled { opacity: .35; cursor: default; }
+.verborgen { display: none; }
+
+.snel { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; border-bottom: 1px solid var(--rand); scrollbar-width: none; }
+.snel::-webkit-scrollbar { display: none; }
+.app .snelKnop { flex: none; border: 1px solid var(--rand); background: var(--bg); color: inherit; border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.app .snelKnop:active { background: var(--vlak); }
+.app .snelKnop:disabled { opacity: .45; }
+
+/* De gedeelde Button (globals .btn/.btn-ghost) krijgt hier het souschef-uiterlijk. */
+.app .vak:hover, .app .voorlees:hover { color: inherit; }
+.app .voorlees:hover { color: var(--grijs); }
+.app .knop:hover, .app .voorbeeld:hover, .app .snelKnop:hover { color: var(--tekst); border-color: var(--rand); }
+.app .knopHoofd:hover { color: #fff; border-color: var(--olijf); }
+.app .ikoon:hover { color: var(--grijs); border: 0; }
+.app .ikoonAan:hover { color: var(--rood); }
+.app .stuur:hover { color: #fff; border: 0; }
+/* globals.css geeft .btn onder 380 px breed padding 10px !important; ronde knoppen en Voorlees houden hun maat. */
+.app .ikoon, .app .stuur { padding-left: 0 !important; padding-right: 0 !important; }
+.app .voorlees { padding-left: 0 !important; padding-right: 0 !important; }

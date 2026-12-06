@@ -33,6 +33,9 @@ export function estimateAiCostCents(params: {
        Cache-tarieven volgen de vaste verhouding: lezen is een tiende van de
        invoerprijs, schrijven anderhalf keer een kwart erbij. */
     const PRICING: Record<string, { input: number; output: number; cache_read: number; cache_write: number }> = {
+        'claude-opus-5-5': { input: 4, output: 20, cache_read: 0.2, cache_write: 5 },
+        'claude-sonnet-5-5': { input: 2, output: 10, cache_read: 0.1, cache_write: 2.5 },
+        'claude-haiku-5-5': { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125 },
         'claude-fable-5-1': { input: 10, output: 50, cache_read: 1, cache_write: 12.5 },
         'claude-fable-5': { input: 10, output: 50, cache_read: 1, cache_write: 12.5 },
         'claude-opus-5': { input: 5, output: 25, cache_read: 0.5, cache_write: 6.25 },
