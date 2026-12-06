@@ -59,6 +59,8 @@
 .knoppen { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .app .knop { border: 1px solid var(--rand); background: var(--bg); color: inherit; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 550; cursor: pointer; min-height: 44px; }
 .app a.knop { display: inline-flex; align-items: center; text-decoration: none; }
+/* Geen overgang: anders tekent Safari 'Ja, zet in kistje' en 'Bezig…' even over elkaar. */
+.app .knop { transition: none; }
 .app .knop:disabled { opacity: .45; cursor: default; }
 .app .knopHoofd { background: var(--olijf); border-color: var(--olijf); color: #fff; }
 .uitslag { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
