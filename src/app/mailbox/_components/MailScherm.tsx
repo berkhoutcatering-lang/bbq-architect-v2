@@ -9,7 +9,9 @@ import { useToast } from '@/components/Toast';
 import { formatEur } from '@/lib/format';
 import { begroeting, lijstVoor, voortgang, wanneerKort, wanneerLang, type Weergave } from '@/lib/mail/scherm';
 import type { Map } from '@/lib/mail/sorteer';
-import { afhandelen, andersSchrijven, eenMail, laadLijst, leesMail, naarKistje, ongedaan, vanAdressen, verplaatsMail, verstuur, zoekMail, type MailRij, type OpenMail } from '../acties';
+import type { MailRij, OpenMail } from '../acties';
+import { ECHTE_ACTIES, type MailActies } from './mailActies';
+import BijlageKijker from './BijlageKijker';
 import KoppelKaart, { type KoppelWaarom } from './KoppelKaart';
 import NieuweMailLade from './NieuweMailLade';
 
@@ -28,9 +30,9 @@ const VERPLAATSBAAR: Exclude<Map, 'verstuurd'>[] = ['aanvragen', 'offertes', 'fa
 const wanneer = (iso: string) => wanneerKort(iso, new Date());
 const dagLang = (iso: string) => new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso + 'T12:00:00Z'));
 
-interface Props { begin: MailRij[]; afgehandeldVandaag: number; naam: string | null; koppelen: KoppelWaarom | null; vragenNaam: string; openMail?: string | null }
+interface Props { begin: MailRij[]; afgehandeldVandaag: number; naam: string | null; koppelen: KoppelWaarom | null; vragenNaam: string; openMail?: string | null; acties?: MailActies }
 
-export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, koppelen: beginKoppelen, vragenNaam, openMail }: Props) {
+export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, koppelen: beginKoppelen, vragenNaam, openMail, acties: a = ECHTE_ACTIES }: Props) {
     const toast = useToast();
     const [mails, setMails] = useState<MailRij[]>(begin);
     const [afVandaag, setAfVandaag] = useState(beginAf);
@@ -55,34 +57,35 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const gestart = useRef(false);
 
     const herlaad = useCallback(async () => {
-        const r = await laadLijst();
+        const r = await a.laadLijst();
         if (r.ok === false) return;
         setMails(r.mails);
         setAfVandaag(r.afgehandeldVandaag);
-    }, []);
+    }, [a]);
 
     const haalOp = useCallback(async (metMelding: boolean) => {
         setOphalen(true);
         try {
-            const res = await fetch('/api/mail/vernieuw', { method: 'POST' });
-            const j = await res.json().catch(() => null) as { koppelen?: KoppelWaarom; error?: string; nieuw?: number; ok?: boolean } | null;
-            if (j?.koppelen) { setKoppelen(j.koppelen); return; }
-            if (!res.ok || !j?.ok) { if (metMelding) toast(j?.error ?? 'Mail ophalen is niet gelukt.', 'error'); return; }
+            const j = await a.vernieuw();
+            if (j.ok === false) {
+                if (j.koppelen) setKoppelen(j.koppelen);
+                else if (metMelding) toast(j.fout ?? 'Mail ophalen is niet gelukt.', 'error');
+                return;
+            }
             setKoppelen(null);
             await herlaad();
             if (metMelding) toast(j.nieuw ? `${j.nieuw} nieuwe ${j.nieuw === 1 ? 'mail' : 'mails'}` : 'Geen nieuwe mail', 'success');
             /* Facturen uitlezen op de achtergrond; pas daarna staat het bedrag erbij. */
-            const f = await fetch('/api/mail/facturen', { method: 'POST' }).then((x) => x.json()).catch(() => null) as { gelezen?: number } | null;
-            if (f?.gelezen) await herlaad();
+            if (await a.leesFacturen()) await herlaad();
         } finally { setOphalen(false); }
-    }, [herlaad, toast]);
+    }, [a, herlaad, toast]);
 
     useEffect(() => {
         if (gestart.current || beginKoppelen) return;
         gestart.current = true;
         void haalOp(false);
-        void vanAdressen().then((r) => { if (r.ok) { setAdressen(r.adressen); setVanAdres(r.gekozen); } });
-    }, [haalOp, beginKoppelen]);
+        void a.vanAdressen().then((r) => { if (r.ok) { setAdressen(r.adressen); setVanAdres(r.gekozen); } });
+    }, [a, haalOp, beginKoppelen]);
 
     const telling = useMemo(() => {
         const t: Record<Map, number> = { aanvragen: 0, offertes: 0, facturen: 0, vragen: 0, overig: 0, verstuurd: 0 };
@@ -90,21 +93,23 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
         return t;
     }, [mails]);
     const openBelangrijk = telling.aanvragen + telling.offertes + telling.facturen + telling.vragen;
-    const balk = voortgang(afVandaag, openBelangrijk);
+    /* Niet gekoppeld en nog nooit iets opgehaald: dan zeggen we niet dat de inbox leeg is. */
+    const nogGeenMail = !!koppelen && mails.length === 0;
+    const balk = voortgang(afVandaag, openBelangrijk, nogGeenMail);
     const groet = begroeting(new Date(), naam, telling);
     const lijst = gevonden ?? lijstVoor(mails, weergave);
     const gekozen = (gevonden ?? mails).find((m) => m.id === gekozenId) ?? (los?.id === gekozenId ? los : null);
 
     const kies = useCallback(async (m: MailRij) => {
         setGekozenId(m.id); setOpen(null); setOpenFout(null); setLaden(true); setSchrijven(false); setWens('');
-        const r = await leesMail(m.id);
+        const r = await a.leesMail(m.id);
         setLaden(false);
         if (r.ok === false) { setOpenFout(r.fout); if ('koppelen' in r && r.koppelen) setKoppelen('verlopen'); return; }
         setOpen(r);
         setOnderwerp(r.concept?.onderwerp ?? (/^re:/i.test(m.onderwerp) ? m.onderwerp : `Re: ${m.onderwerp}`));
         setTekst(r.concept?.tekst ?? '');
         setSchrijven(!!r.concept);
-    }, []);
+    }, [a]);
 
     /* Link vanaf een klantpagina (/mailbox?mail=…): die mail direct open, ook als hij al afgehandeld is. */
     const geopendVanLink = useRef(false);
@@ -113,8 +118,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
         geopendVanLink.current = true;
         const inLijst = begin.find((m) => m.id === openMail);
         if (inLijst) { void kies(inLijst); return; }
-        void eenMail(openMail).then((m) => { if (m) { setLos(m); void kies(m); } });
-    }, [openMail, begin, kies]);
+        void a.eenMail(openMail).then((m) => { if (m) { setLos(m); void kies(m); } });
+    }, [a, openMail, begin, kies]);
 
     /** Na afhandelen: uit de lijst, de volgende mail open, en een melding met Ongedaan maken. */
     const weg = useCallback((m: MailRij, melding: string, kanTerug: boolean) => {
@@ -124,8 +129,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
         setGekozenId(null); setOpen(null);
         if (volgende && !gevonden) void kies(volgende);
         if (!kanTerug) { toast(melding, 'success'); return; }
-        toast({ message: melding, type: 'success', duration: 6000, undo: { label: 'Ongedaan maken', onUndo: () => { void ongedaan(m.id).then((r) => { if (r.ok === false) toast(r.fout, 'error'); void herlaad(); }); } } });
-    }, [lijst, gevonden, kies, toast, herlaad]);
+        toast({ message: melding, type: 'success', duration: 6000, undo: { label: 'Ongedaan maken', onUndo: () => { void a.ongedaan(m.id).then((r) => { if (r.ok === false) toast(r.fout, 'error'); void herlaad(); }); } } });
+    }, [a, lijst, gevonden, kies, toast, herlaad]);
 
     const doe = async (wat: string, f: () => Promise<{ ok: boolean; fout?: string; koppelen?: boolean }>, klaar: () => void) => {
         if (bezig) return;
@@ -140,23 +145,23 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const stuur = () => {
         if (!gekozen || !vanAdres) return;
         const m = gekozen;
-        void doe('verstuur', () => verstuur({ mailId: m.id, onderwerp, tekst, vanAdres }), () => weg(m, `Verstuurd aan ${m.van_naam ?? m.van_email}`, false));
+        void doe('verstuur', () => a.verstuur({ mailId: m.id, onderwerp, tekst, vanAdres }), () => weg(m, `Verstuurd aan ${m.van_naam ?? m.van_email}`, false));
     };
     const handel = (hoe: 'klaar' | 'gelezen' | 'betaald', melding: string) => {
         if (!gekozen) return;
         const m = gekozen;
-        void doe(hoe, () => afhandelen(m.id, hoe), () => weg(m, melding, true));
+        void doe(hoe, () => a.afhandelen(m.id, hoe), () => weg(m, melding, true));
     };
     const kistje = () => {
         if (!gekozen) return;
         const m = gekozen;
-        void doe('kistje', () => naarKistje(m.id), () => weg(m, 'Staat in het bonnenkistje', true));
+        void doe('kistje', () => a.naarKistje(m.id), () => weg(m, 'Staat in het bonnenkistje', true));
     };
     const herschrijf = () => {
         if (!gekozen) return;
         const m = gekozen;
         setBezig('schrijf');
-        void andersSchrijven(m.id, wens).then((r) => {
+        void a.andersSchrijven(m.id, wens).then((r) => {
             setBezig(null);
             if (r.ok === false) { toast(r.fout, 'error'); if (r.koppelen) setKoppelen('verlopen'); return; }
             if (r.concept) { setOpen((o) => (o ? { ...o, concept: r.concept } : o)); setOnderwerp(r.concept.onderwerp); setTekst(r.concept.tekst); }
@@ -166,7 +171,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const verplaatsNaar = (map: string) => {
         if (!gekozen || map === gekozen.map) return;
         const m = gekozen;
-        void doe('map', () => verplaatsMail(m.id, map), () => {
+        void doe('map', () => a.verplaatsMail(m.id, map), () => {
             setMails((alle) => alle.map((x) => (x.id === m.id ? { ...x, map: map as Map, map_reden: 'Door jou hier gezet' } : x)));
             toast(`Naar ${MAPNAAM[map as Map]}. Mail van ${m.van_email} komt daar voortaan.`, 'success');
         });
@@ -174,23 +179,30 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const zoekNu = async () => {
         if (zoek.trim().length < 2) { setGevonden(null); return; }
         setBezig('zoek');
-        const r = await zoekMail(zoek);
+        const r = await a.zoekMail(zoek);
         setBezig(null);
         if (r.ok === false) { toast(r.fout, 'error'); if (r.koppelen) setKoppelen('verlopen'); return; }
         setGevonden(r.mails); setGekozenId(null); setOpen(null);
     };
 
-    const pdf = open?.bijlagen.find((b) => b.teOpenen && b.soort === 'application/pdf');
-    const plaatjes = open?.bijlagen.filter((b) => b.teOpenen && b.soort.startsWith('image/')) ?? [];
+    /* De eerste pdf en de plaatjes staan direct in beeld; de rest opent via de link. */
+    const tonen = useMemo(() => {
+        if (!open || !gekozenId) return [];
+        const pdf = open.bijlagen.find((b) => b.teOpenen && b.soort === 'application/pdf');
+        const plaatjes = open.bijlagen.filter((b) => b.teOpenen && b.soort.startsWith('image/')).slice(0, 4);
+        return [...(pdf ? [pdf] : []), ...plaatjes].map((b) => ({ ...b, haal: () => a.haalBijlage(gekozenId, b.deel) }));
+    }, [a, open, gekozenId]);
     const isOpen = gekozen?.status !== 'afgehandeld';
+    /* Een concept met een open plek gaat niet de deur uit: BBQ Architect vult geen prijzen of allergenen zelf in. */
+    const nogInvullen = tekst.includes('[in te vullen');
     const naamVan = (id: Weergave) => (id === 'vragen' ? vragenNaam : MAPPEN.find((x) => x.id === id)!.naam);
 
     return (
-        <div className="mailscherm">
+        <div className={'mailscherm' + (gekozenId ? ' heeft-open' : '')}>
             <header className="m-top">
                 <div className="m-groet">
-                    <h1>{groet.kop}</h1>
-                    <p className="m-zacht">{koppelen ? 'Koppel je Gmail om je mail hier te lezen en te versturen.' : groet.zin}</p>
+                    <h1 suppressHydrationWarning>{groet.kop}</h1>
+                    <p className="m-zacht">{nogGeenMail ? 'Koppel je Gmail om je mail hier te lezen en te versturen.' : koppelen ? 'Koppel je Gmail opnieuw om nieuwe mail op te halen en te versturen.' : groet.zin}</p>
                 </div>
                 <div className="m-kaart m-balk" role="status" aria-label="Vandaag afgehandeld">
                     <span className="m-kop">Vandaag afgehandeld</span>
@@ -209,7 +221,6 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                     {ophalen ? 'Mail ophalen' : 'Vernieuwen'}
                 </Button>
                 <Button variant="ghost" icon={<PenLine size={16} />} onClick={() => setNieuw(true)} disabled={!!koppelen || !vanAdres}>Nieuwe mail</Button>
-                <Link className="m-knop" href="/mailbox?tab=schrijfstijl"><Tags size={16} /> Schrijfstijl en templates</Link>
             </div>
 
             {koppelen && <KoppelKaart waarom={koppelen} />}
@@ -229,6 +240,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                             </span>
                         );
                     })}
+                    <span className="m-streep" />
+                    <Link className="m-map" href="/mailbox?tab=schrijfstijl"><span className="m-ic"><Tags size={15} /></span>Schrijfstijl en templates</Link>
                 </nav>
 
                 <section className="m-kaart m-lijst" aria-label="Mails">
@@ -239,8 +252,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                     <div className="m-rijen">
                         {lijst.length === 0 && (
                             <div className="m-leeg">
-                                <Check size={22} />
-                                <strong style={{ color: 'var(--m-tekst)' }}>{gevonden ? 'Niets gevonden' : weergave === 'belangrijk' ? 'Inbox leeg. Tijd voor de smoker.' : 'Niets hier'}</strong>
+                                {nogGeenMail ? <Inbox size={22} /> : <Check size={22} />}
+                                <strong style={{ color: 'var(--m-tekst)' }}>{gevonden ? 'Niets gevonden' : nogGeenMail ? 'Na het koppelen staat je mail hier.' : weergave === 'belangrijk' ? 'Inbox leeg. Tijd voor de smoker.' : 'Niets hier'}</strong>
                                 {ophalen && <span>Mail wordt opgehaald…</span>}
                             </div>
                         )}
@@ -249,7 +262,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                 <span className="m-rij-boven">
                                     <span className="m-rij-van">{m.map === 'verstuurd' ? `Aan ${m.aan.replace(/<[^>]+>/g, '').trim() || m.aan}` : (m.van_naam ?? m.van_email)}</span>
                                     {m.heeft_bijlage && <Paperclip size={13} aria-label="Met bijlage" />}
-                                    <span className="m-rij-tijd">{wanneer(m.ontvangen_at)}</span>
+                                    <span className="m-rij-tijd" suppressHydrationWarning>{wanneer(m.ontvangen_at)}</span>
                                 </span>
                                 <span className="m-rij-ond">{m.onderwerp || '(geen onderwerp)'}</span>
                                 <span className="m-rij-stuk">{m.stukje}</span>
@@ -320,15 +333,11 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                         {open.bijlagen.length > 0 && (
                                             <div className="m-regel">
                                                 {open.bijlagen.map((b) => b.teOpenen
-                                                    ? <a key={b.deel} className="m-pil" href={`/api/mail/bijlage/${gekozen.id}/${b.deel}`} target="_blank" rel="noreferrer"><Paperclip size={12} /> {b.naam}</a>
+                                                    ? <a key={b.deel} className="m-pil" href={a.bijlageLink(gekozen.id, b.deel)} target="_blank" rel="noreferrer"><Paperclip size={12} /> {b.naam}</a>
                                                     : <span key={b.deel} className="m-pil" title="Dit soort bestand kan hier niet geopend worden"><Paperclip size={12} /> {b.naam}</span>)}
                                             </div>
                                         )}
-                                        {pdf && <iframe className="m-pdf" title={pdf.naam} src={`/api/mail/bijlage/${gekozen.id}/${pdf.deel}`} />}
-                                        {plaatjes.map((p) => (
-                                            /* eslint-disable-next-line @next/next/no-img-element */
-                                            <img key={p.deel} className="m-plaatje" alt={p.naam} src={`/api/mail/bijlage/${gekozen.id}/${p.deel}`} />
-                                        ))}
+                                        {tonen.map((b) => <BijlageKijker key={gekozen.id + b.deel} naam={b.naam} soort={b.soort} haal={b.haal} />)}
 
                                         {open.gesprek.length > 0 && (
                                             <details>
@@ -360,7 +369,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                                 <input className="m-veld" value={onderwerp} onChange={(e) => setOnderwerp(e.target.value)} aria-label="Onderwerp" />
                                                 <textarea className="m-veld" value={tekst} onChange={(e) => setTekst(e.target.value)} aria-label="Antwoord" placeholder="Typ je antwoord, of laat er een schrijven." />
                                                 {open.concept?.steunt_op && <p className="m-zacht" style={{ fontSize: 13 }}><Sparkles size={12} style={{ verticalAlign: -1 }} /> {open.concept.steunt_op}</p>}
-                                                {tekst.includes('[in te vullen') && <div className="m-let">Er staat nog iets tussen [haken] dat je moet invullen.</div>}
+                                                {nogInvullen && <div className="m-let">Vul eerst in wat nog tussen [haken] staat. Daarna kun je versturen.</div>}
                                                 <div className="m-regel">
                                                     <input className="m-veld" style={{ flex: '1 1 200px', width: 'auto' }} value={wens} onChange={(e) => setWens(e.target.value)} placeholder="Anders schrijven: korter, vraag naar allergieën…" aria-label="Aanwijzing voor een nieuw concept"
                                                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); herschrijf(); } }} />
@@ -374,7 +383,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                                     </label>
                                                     <span style={{ marginLeft: 'auto' }} />
                                                     {gekozen.map !== 'facturen' && <Button variant="ghost" icon={<Check size={16} />} onClick={() => handel(gekozen.map === 'overig' ? 'gelezen' : 'klaar', 'Afgehandeld')} disabled={!!bezig}>{gekozen.map === 'overig' ? 'Gelezen' : 'Klaar zonder antwoord'}</Button>}
-                                                    <Button icon={<Send size={16} />} loading={bezig === 'verstuur'} onClick={stuur} disabled={!!bezig || !tekst.trim() || !onderwerp.trim() || !vanAdres}>Versturen</Button>
+                                                    <Button icon={<Send size={16} />} loading={bezig === 'verstuur'} onClick={stuur} disabled={!!bezig || !tekst.trim() || !onderwerp.trim() || !vanAdres || nogInvullen}>Versturen</Button>
                                                 </div>
                                             </div>
                                         )}
@@ -386,7 +395,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                 </article>
             </div>
 
-            {nieuw && vanAdres && <NieuweMailLade adressen={adressen} vanAdres={vanAdres} sluit={(verstuurd) => { setNieuw(false); if (verstuurd) void haalOp(false); }} />}
+            {nieuw && vanAdres && <NieuweMailLade acties={a} adressen={adressen} vanAdres={vanAdres} sluit={(verstuurd) => { setNieuw(false); if (verstuurd) void haalOp(false); }} />}
         </div>
     );
 }

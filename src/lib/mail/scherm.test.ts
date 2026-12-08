@@ -12,6 +12,9 @@ describe('voortgang', () => {
     it('nog niets gedaan', () => {
         expect(voortgang(0, 4)).toEqual({ procent: 0, tekst: '0 van 4 afgehandeld', leeg: false });
     });
+    it('nog nooit mail opgehaald: geen "inbox leeg", want dat weten we niet', () => {
+        expect(voortgang(0, 0, true)).toEqual({ procent: 0, tekst: 'Nog geen mail opgehaald', leeg: false });
+    });
 });
 
 describe('begroeting', () => {

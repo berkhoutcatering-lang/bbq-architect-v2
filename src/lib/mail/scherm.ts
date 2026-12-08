@@ -5,7 +5,9 @@ export type Weergave = 'belangrijk' | Map;
 
 export interface LijstMail { id: string; map: Map; status: 'open' | 'bezig' | 'afgehandeld'; ontvangen_at: string; prio: number }
 
-export function voortgang(afgehandeldVandaag: number, openBelangrijk: number): { procent: number; tekst: string; leeg: boolean } {
+/** `nogGeenMail`: Gmail is nog niet gekoppeld en er is nooit iets opgehaald. Dan weten we niet of de inbox leeg is. */
+export function voortgang(afgehandeldVandaag: number, openBelangrijk: number, nogGeenMail = false): { procent: number; tekst: string; leeg: boolean } {
+    if (nogGeenMail) return { procent: 0, tekst: 'Nog geen mail opgehaald', leeg: false };
     if (openBelangrijk <= 0) return { procent: 100, tekst: 'Inbox leeg. Tijd voor de smoker.', leeg: true };
     const totaal = afgehandeldVandaag + openBelangrijk;
     return { procent: Math.round((afgehandeldVandaag / totaal) * 100), tekst: `${afgehandeldVandaag} van ${totaal} afgehandeld`, leeg: false };

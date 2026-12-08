@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Send, X } from 'lucide-react';
 import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
-import { nieuweMail, zoekOntvangers } from '../acties';
+import type { MailActies } from './mailActies';
 
-interface Props { adressen: { adres: string; naam: string | null }[]; vanAdres: string; sluit: (verstuurd: boolean) => void }
+interface Props { acties: Pick<MailActies, 'nieuweMail' | 'zoekOntvangers'>; adressen: { adres: string; naam: string | null }[]; vanAdres: string; sluit: (verstuurd: boolean) => void }
 
-export default function NieuweMailLade({ adressen, vanAdres: beginVan, sluit }: Props) {
+export default function NieuweMailLade({ acties, adressen, vanAdres: beginVan, sluit }: Props) {
     const toast = useToast();
     const [aan, setAan] = useState('');
     const [klant, setKlant] = useState<{ id: number; naam: string } | null>(null);
@@ -34,14 +34,14 @@ export default function NieuweMailLade({ adressen, vanAdres: beginVan, sluit }: 
         const q = aan.trim();
         if (klant || q.length < 2 || q.includes('@')) return;
         const beurt = ++laatsteZoek.current;
-        const t = setTimeout(() => { void zoekOntvangers(q).then((r) => { if (beurt === laatsteZoek.current) setTips(r); }); }, 250);
+        const t = setTimeout(() => { void acties.zoekOntvangers(q).then((r) => { if (beurt === laatsteZoek.current) setTips(r); }); }, 250);
         return () => clearTimeout(t);
-    }, [aan, klant]);
+    }, [acties, aan, klant]);
 
     const stuur = async () => {
         if (bezig) return;
         setFout(null); setBezig(true);
-        const r = await nieuweMail({ aan: aan.trim(), aanNaam: klant?.naam ?? null, onderwerp, tekst, vanAdres: van, klantId: klant?.id ?? null });
+        const r = await acties.nieuweMail({ aan: aan.trim(), aanNaam: klant?.naam ?? null, onderwerp, tekst, vanAdres: van, klantId: klant?.id ?? null });
         setBezig(false);
         if (r.ok === false) { setFout(r.fout); return; }
         toast(`Verstuurd aan ${klant?.naam ?? aan.trim()}`, 'success');

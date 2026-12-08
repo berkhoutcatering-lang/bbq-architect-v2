@@ -2,7 +2,7 @@
 import { redirect } from 'next/navigation';
 import '@/styles/mail.css';
 import { mailSessie } from '@/lib/mail/sessie';
-import { createServerSupabase } from '@/lib/supabase-server';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { laadLijst } from './acties';
 import MailScherm from './_components/MailScherm';
 import OudeMailbox from './_components/OudeMailbox';
@@ -17,8 +17,13 @@ export default async function MailboxPagina({ searchParams }: { searchParams: Pr
     const s = await mailSessie();
     if (s.ok === false && s.reden === 'niet_ingelogd') redirect('/login?redirect=/mailbox');
 
-    /* Nooit Gmail gekoppeld (of geen organisatie): de mailbox zoals hij was, met Binnen via de doorstuurregel. */
-    const zonderGmail = s.ok === false && (s.reden !== 'koppelen' || s.waarom === 'niet_gekoppeld' || s.waarom === 'niet_ingesteld');
+    /* Nooit Gmail gekoppeld (of geen organisatie): de mailbox zoals hij was, met Binnen via de doorstuurregel.
+       Staat Google hier niet ingesteld, dan telt of hij ooit koppelde: zijn mail blijft dan gewoon in beeld. */
+    let zonderGmail = s.ok === false && (s.reden !== 'koppelen' || s.waarom === 'niet_gekoppeld');
+    if (s.ok === false && s.reden === 'koppelen' && s.waarom === 'niet_ingesteld') {
+        const { data } = await createServiceSupabase().from('google_koppelingen').select('user_id').eq('user_id', s.userId).maybeSingle();
+        zonderGmail = !data;
+    }
     const oudeTab = OUDE_TABS.includes(tab as OudeTab) ? (tab as OudeTab) : null;
     if (zonderGmail) return <OudeMailbox beginTab={oudeTab ?? 'binnen'} />;
     if (oudeTab) return <OudeMailbox beginTab={oudeTab} metGmail />;
