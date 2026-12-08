@@ -39,6 +39,13 @@ describe('thema-kleuren', () => {
         expect(missend).toEqual([]);
     });
 
+    it('de hoofdknop is op een licht thema olijfgroen met witte tekst, zoals in de mail', () => {
+        // Op donker is .btn-brand wit (de tekstkleur als achtergrond). Op licht werd dat zwart met zwarte tekst.
+        const regel = css.match(/\[data-theme-mode="light"\]\s+\.btn-brand\s*\{([^}]*)\}/)?.[1] ?? '';
+        expect(regel).toMatch(/background:\s*var\(--brand\)/);
+        expect(regel).toMatch(/color:\s*#fff/);
+    });
+
     it('heeft het lichte slagerij-thema van het mailscherm', () => {
         const t = THEMES.find((x) => x.id === 'slagerij');
         expect(t).toMatchObject({ mode: 'light', bg: '#dedcd5', card: '#ffffff', primary: '#6b7a3f' });

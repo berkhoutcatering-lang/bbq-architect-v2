@@ -1743,6 +1743,18 @@ aside[style*="background: var(--card)"]:not(.no-glow) {
   filter: none;
 }
 
+/* Op een licht thema zou de omgedraaide knop zwart worden met zwarte tekst:
+   daar is de hoofdknop de merkkleur met witte tekst, zoals in de mail. */
+[data-theme-mode="light"] .btn-brand {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+}
+[data-theme-mode="light"] .btn-brand:hover {
+  background: var(--brand);
+  filter: brightness(1.06);
+}
+
 .btn:disabled,
 .btn[disabled] {
   opacity: .45;
