@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import { GmailToegangFout } from '@/lib/souschef/gmail';
+import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, type MailDeur, type VerstuurBron } from './versturen';
+
+interface Rij { status: string; hoe: string | null; map: string; gmailId: string; threadId: string; messageId: string | null; references: string | null; vanEmail: string; vanNaam: string | null; klantId: number | null }
+
+function maak(o: { verstuurFout?: Error; rij?: Partial<Rij> } = {}) {
+    const rij: Rij = { status: 'open', hoe: null, map: 'vragen', gmailId: 'g1', threadId: 't1', messageId: '<a@x>', references: null, vanEmail: 'jan@x.nl', vanNaam: 'Jan', klantId: 7, ...o.rij };
+    const log: string[] = [];
+    let concept = 'klaar';
+    const deur: MailDeur = {
+        async claim() { if (rij.status !== 'open') return null; rij.status = 'bezig'; return { ...rij }; },
+        async laatLos() { rij.status = 'open'; log.push('laatLos'); },
+        async rondAf(_id, hoe) { rij.status = 'afgehandeld'; rij.hoe = hoe; log.push(`rondAf:${hoe}`); },
+        async conceptVerstuurd(_id, c) { concept = 'verstuurd'; log.push(`concept:${c.onderwerp}`); },
+        async logVerzonden(m) { log.push(`emails:${m.aan}:${m.klantId}`); },
+        async zetOpen() { if (rij.status !== 'afgehandeld') return null; rij.status = 'open'; rij.hoe = null; return { ...rij }; },
+        async lees() { return { ...rij }; },
+        async zetMap(_id, map) { rij.map = map; log.push(`map:${map}`); },
+        async bewaarRegel(email, map) { log.push(`regel:${email}:${map}`); },
+        async labelId(naam) { return `L:${naam}`; },
+    };
+    const bron: VerstuurBron = {
+        async verstuur(raw, threadId) {
+            await new Promise((r) => setTimeout(r, 5));
+            if (o.verstuurFout) throw o.verstuurFout;
+            log.push(`verstuur:${threadId ?? '-'}:${Buffer.from(raw, 'base64url').toString('utf8').split('\r\n').find((r) => r.startsWith('In-Reply-To')) ?? ''}`);
+            return { id: 'n1', threadId: threadId ?? 'nt' };
+        },
+        async wijzigLabels(id, w) { log.push(`labels:${id}:+${(w.erbij ?? []).join()}:-${(w.eraf ?? []).join()}`); },
+    };
+    return { deur, bron, rij, log, concept: () => concept };
+}
+
+const antwoord = { mailId: 'r1', onderwerp: 'Re: Vraag', tekst: 'Hoi Jan', van: 'Hop & Bites <info@hop-bites.nl>' };
+
+describe('verstuurAntwoord', () => {
+    it('verstuurt in het gesprek en rondt alles af', async () => {
+        const m = maak();
+        expect(await verstuurAntwoord(m.deur, m.bron, antwoord)).toEqual({ ok: true });
+        expect(m.log).toEqual(['verstuur:t1:In-Reply-To: <a@x>', 'rondAf:verstuurd', 'concept:Re: Vraag', 'emails:jan@x.nl:7', 'labels:g1:+:-INBOX,UNREAD']);
+        expect(m.rij.status).toBe('afgehandeld');
+        expect(m.concept()).toBe('verstuurd');
+    });
+    it('twee keer klikken geeft één mail', async () => {
+        const m = maak();
+        const [a, b] = await Promise.all([verstuurAntwoord(m.deur, m.bron, antwoord), verstuurAntwoord(m.deur, m.bron, antwoord)]);
+        expect(m.log.filter((l) => l.startsWith('verstuur:'))).toHaveLength(1);
+        expect([a, b].filter((r) => r.ok)).toHaveLength(1);
+        expect([a, b].find((r) => !r.ok)).toEqual({ ok: false, fout: 'Deze mail is al afgehandeld of wordt net verstuurd.' });
+    });
+    it('mislukt versturen: mail weer open, concept blijft, niets afgevinkt', async () => {
+        const m = maak({ verstuurFout: new Error('Gmail gaf 500') });
+        const r = await verstuurAntwoord(m.deur, m.bron, antwoord);
+        expect(r).toEqual({ ok: false, fout: 'Versturen is niet gelukt. Je concept staat er nog; probeer het zo opnieuw.' });
+        expect(m.rij.status).toBe('open');
+        expect(m.concept()).toBe('klaar');
+        expect(m.log).toEqual(['laatLos']);
+    });
+    it('verlopen koppeling: duidelijke melding en mail weer open', async () => {
+        const m = maak({ verstuurFout: new GmailToegangFout() });
+        const r = await verstuurAntwoord(m.deur, m.bron, antwoord);
+        expect(r).toEqual({ ok: false, fout: 'Je Gmail-koppeling is verlopen. Koppel opnieuw en probeer het nog eens.', koppelen: true });
+        expect(m.rij.status).toBe('open');
+    });
+    it('verstuurd, maar opruimen in Gmail faalt: toch gelukt (de mail is weg)', async () => {
+        const m = maak();
+        m.bron.wijzigLabels = async () => { throw new Error('Gmail gaf 500'); };
+        expect(await verstuurAntwoord(m.deur, m.bron, antwoord)).toEqual({ ok: true });
+        expect(m.rij.status).toBe('afgehandeld');
+    });
+    it('lege tekst of afzender met regeleinde wordt geweigerd vóór het claimen', async () => {
+        const m = maak();
+        expect((await verstuurAntwoord(m.deur, m.bron, { ...antwoord, tekst: '  ' })).ok).toBe(false);
+        expect((await verstuurAntwoord(m.deur, m.bron, { ...antwoord, van: 'x@y.nl\r\nBcc: boef@z.nl' })).ok).toBe(false);
+        expect(m.rij.status).toBe('open');
+        expect(m.log).toEqual([]);
+    });
+});
+
+describe('verstuurNieuw', () => {
+    it('verstuurt zonder gesprek en logt bij de klant', async () => {
+        const m = maak();
+        const r = await verstuurNieuw(m.deur, m.bron, { aan: 'piet@y.nl', aanNaam: 'Piet', onderwerp: 'Hoi', tekst: 'Tekst', van: 'info@hop-bites.nl', klantId: 3 });
+        expect(r).toEqual({ ok: true });
+        expect(m.log).toEqual(['verstuur:-:', 'emails:piet@y.nl:3']);
+    });
+    it('weigert een ongeldig adres', async () => {
+        const m = maak();
+        expect((await verstuurNieuw(m.deur, m.bron, { aan: 'geen adres', aanNaam: null, onderwerp: 'Hoi', tekst: 'x', van: 'info@hop-bites.nl' })).ok).toBe(false);
+        expect(m.log).toEqual([]);
+    });
+});
+
+describe('afhandelen', () => {
+    it('handelAf vinkt af en archiveert in Gmail', async () => {
+        const m = maak();
+        expect(await handelAf(m.deur, m.bron, 'r1', 'klaar')).toEqual({ ok: true });
+        expect(m.rij).toMatchObject({ status: 'afgehandeld', hoe: 'klaar' });
+        expect(m.log).toContain('labels:g1:+:-INBOX,UNREAD');
+    });
+    it('maakOngedaan zet hem terug, ook in Gmail', async () => {
+        const m = maak();
+        await handelAf(m.deur, m.bron, 'r1', 'gelezen');
+        expect(await maakOngedaan(m.deur, m.bron, 'r1')).toEqual({ ok: true });
+        expect(m.rij.status).toBe('open');
+        expect(m.log).toContain('labels:g1:+INBOX:-');
+    });
+    it('een verstuurde mail kan niet ongedaan', async () => {
+        const m = maak({ rij: { status: 'afgehandeld', hoe: 'verstuurd' } });
+        expect((await maakOngedaan(m.deur, m.bron, 'r1')).ok).toBe(false);
+        expect(m.rij.status).toBe('afgehandeld');
+    });
+    it('verplaats onthoudt de afzender en wisselt het label', async () => {
+        const m = maak();
+        expect(await verplaats(m.deur, m.bron, 'r1', 'overig')).toEqual({ ok: true });
+        expect(m.log).toEqual(['map:overig', 'regel:jan@x.nl:overig', 'labels:g1:+L:BBQ/Overig:-L:BBQ/Vragen']);
+    });
+});
