@@ -1,9 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import Link from 'next/link';
-import { Flame, Plus, X, ChevronRight, Car } from 'lucide-react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { Plus } from 'lucide-react';
 import { useSupabase } from '@/lib/useSupabase';
 import { useAuth } from '@/lib/AuthContext';
 import { calcMargeForOfferte, calcLineTotals, MAANDEN_KORT, plural } from '@/lib/utils';
@@ -28,17 +26,13 @@ import { useBrandLogo } from '@/lib/useBrandLogo';
 import { trackOnce } from '@/lib/track';
 
 // Today-redesign components
-import GreetingStrip from '@/components/dashboard/today/GreetingStrip';
 import VoorraadBel from '@/components/voorraad/VoorraadBel';
-import EventHero, { type EventHeroEvent } from '@/components/dashboard/today/EventHero';
-import AIQuickPrompts from '@/components/dashboard/today/AIQuickPrompts';
-import type { QuickPrompt } from '@/components/dashboard/today/AIPromptDrawer';
-const AIPromptDrawer = dynamic(() => import('@/components/dashboard/today/AIPromptDrawer'), { ssr: false });
-const BusinessCharts = dynamic(() => import('@/components/dashboard/today/BusinessCharts'), { ssr: false });
-import KPIStrip, { type KpiItem } from '@/components/dashboard/today/KPIStrip';
-import KPIStripEmpty from '@/components/dashboard/today/KPIStripEmpty';
+import type { EventHeroEvent } from '@/components/dashboard/today/EventHero';
+import { KlusBlok, MailBlok, SouschefBlok, StatBlok, type Klus } from '@/components/dashboard/today/Blokken';
+import Button from '@/components/Button';
+import { useVandaagCijfers } from '@/lib/today/useVandaagCijfers';
+import '@/styles/vandaag.css';
 import AttentionPanel, { type AttentionItem, type AttentionSeverity } from '@/components/dashboard/today/AttentionPanel';
-import QuickActions from '@/components/dashboard/today/QuickActions';
 import TakenLijst from '@/components/dashboard/today/TakenLijst';
 import { voegTakenSamen, type Taak, type TaakUrgentie } from '@/lib/today/taken-samenvoegen';
 import { wegzetTakenNaarTaken } from '@/lib/today/wegzet-taken';
@@ -48,21 +42,14 @@ import { bestellingTaken } from '@/lib/today/bestelling-taken';
 import { useBestellingSeintje } from '@/lib/today/useBestellingSeintje';
 
 // Today-data helpers
-import { computeRevenueMix } from '@/lib/today/revenue-mix';
-import { localMonthKey } from '@/lib/today/date-keys';
 import { isOpenstaand, isVervallen } from '@/lib/factuurStatus';
-import { compute6MonthRevenue } from '@/lib/today/revenue-buckets';
-import { computeSupplierSpend } from '@/lib/today/supplier-spend';
-import {
-  trendDaysToNext, trendEventsPerDay, trendMonthRevenue, trendPipelineEuro,
-  trendOpenInvoices, trendStockLow, trendStockValue, trendUnbookedReceipts, trendMargin,
-} from '@/lib/today/kpi-trends';
 import { computeTimelineItems } from '@/lib/today/timeline-items';
 import { computeCandidates, type BriefingInput } from '@/lib/today-briefing-rules';
-import { formatEur, formatPercent } from '@/lib/format';
+import { formatEur, formatEurInt, formatPercent } from '@/lib/format';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const cijfers = useVandaagCijfers();
   const [alleTakenOpen, setAlleTakenOpen] = useState(false);
   const brand = useBrandLogo();
   const ev = useSupabase<DbEvent>('events', []);
@@ -128,8 +115,6 @@ export default function DashboardPage() {
   const [greeting, setGreeting] = useState('Welkom');
   const [isMounted, setIsMounted] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
-  const [aiPrompt, setAiPrompt] = useState<QuickPrompt | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -178,12 +163,6 @@ export default function DashboardPage() {
 
   const heroRow = nextEventsList[0] || null;
 
-  const curMonthPrefix = localMonthKey(new Date());
-  const monthEvents = events.filter(
-    (e) => e.date?.startsWith(curMonthPrefix)
-      && e.status !== 'cancelled' && (e.status as string) !== 'geannuleerd',
-  );
-  const monthRevenue = monthEvents.reduce((s: number, e) => s + ((e.guests || 0) * (e.ppp || 0)), 0);
   const heroRevenue = heroRow ? (heroRow.guests || 0) * (heroRow.ppp || 0) : 0;
 
   // ─── Command-center signalen ──────────────────────────────────────────
@@ -299,11 +278,6 @@ export default function DashboardPage() {
 
   const unbookedReceiptsCount = bonnen.filter((b) => !b.processed_at).length;
 
-  /* Pillar #5 — Empty-state never blank. Fresh tenant = nieuwe Pro-tier user
-     die noch demo-data heeft ingeladen noch zelf data heeft toegevoegd.
-     Bestaat uit lege events/offertes/klanten — alle drie nodig zodat we niet
-     per ongeluk hide-en bij iemand die alleen klanten heeft toegevoegd. */
-  const isFreshTenant = events.length === 0 && offertes.length === 0 && klanten.length === 0;
 
   // ─── EventHero data ────────────────────────────────────────────────────
   const heroEvent: EventHeroEvent | null = heroRow ? {
@@ -317,111 +291,6 @@ export default function DashboardPage() {
     status: heroRow.status || null,
     type: heroRow.type || 'BBQ Catering',
   } : null;
-
-  // ─── BusinessCharts data ──────────────────────────────────────────────
-  const revenueMix = computeRevenueMix(events);
-  const monthBuckets = compute6MonthRevenue(events);
-  const supplierRows = computeSupplierSpend(bonnen, leveranciers, 5);
-
-  // ─── KPIStrip data ────────────────────────────────────────────────────
-  const pipelineEuro = openOffertes.reduce((s: number, o) => {
-    return s + (calcLineTotals(o.items).totaal || (o.aantal_gasten || 0) * (o.basis_prijs_pp || 0));
-  }, 0);
-  const stockValue = inventory.reduce(
-    (s: number, i) => {
-      /* Legacy DB-rijen kunnen `prijs_per_unit` of `inkoop_prijs` hebben
-         i.p.v. de nieuwe `purchase_price` kolom. Cast om beide pads te
-         kunnen lezen zonder de typed lookup te verliezen. */
-      const legacy = i as InventoryItem & { prijs_per_unit?: number; inkoop_prijs?: number };
-      const unitPrice = legacy.prijs_per_unit ?? legacy.inkoop_prijs ?? i.purchase_price ?? 0;
-      return s + (i.current_stock || 0) * unitPrice;
-    },
-    0,
-  );
-
-  const kpis: KpiItem[] = [
-    {
-      id: 'days-next',
-      label: 'Tot volgend event',
-      value: heroEvent ? `${heroEvent.daysAway}` : '—',
-      sub: heroEvent ? `${heroEvent.name}` : 'Geen event',
-      tone: 'default',
-      trend: trendDaysToNext(events),
-      href: '/agenda',
-    },
-    {
-      id: 'events-week',
-      label: 'Events deze week',
-      value: `${nextEventsList.filter((e) => e.date <= today7Iso).length}`,
-      sub: 'komende 7 dagen',
-      tone: 'default',
-      trend: trendEventsPerDay(events),
-      href: '/agenda',
-    },
-    {
-      id: 'revenue',
-      label: 'Omzet deze maand',
-      value: `€ ${Math.round(monthRevenue).toLocaleString('nl-NL')}`,
-      sub: MAANDEN_KORT?.[new Date().getMonth()] || '',
-      tone: 'ok',
-      trend: trendMonthRevenue(events),
-      href: '/financien',
-    },
-    {
-      id: 'pipeline',
-      label: 'Pipeline offertes',
-      value: `€ ${Math.round(pipelineEuro).toLocaleString('nl-NL')}`,
-      sub: `${openOffertes.length} ${openOffertes.length === 1 ? 'offerte' : 'offertes'} open`,
-      tone: 'default',
-      trend: trendPipelineEuro(offertes),
-      href: '/offertes',
-    },
-    {
-      id: 'open-inv',
-      label: 'Open facturen',
-      value: `€ ${Math.round(openFacturenBedrag).toLocaleString('nl-NL')}`,
-      sub: `${openFacturen.length} stuks · ${verlopenFacturen.length} > 30 dgn`,
-      tone: verlopenFacturen.length > 0 ? 'warn' : 'default',
-      trend: trendOpenInvoices(facturen),
-      href: '/facturen',
-    },
-    {
-      id: 'margin',
-      label: 'Marge gemiddeld',
-      value: avgMarge > 0 ? `${formatPercent(avgMarge)}` : '—',
-      sub: 'Doel ≥ 60%',
-      tone: avgMarge >= 60 ? 'ok' : avgMarge >= 40 ? 'warn' : avgMarge > 0 ? 'bad' : 'default',
-      trend: trendMargin(avgMarge),
-      href: '/financien',
-    },
-    {
-      id: 'stock-val',
-      label: 'Voorraadwaarde',
-      value: `€ ${Math.round(stockValue).toLocaleString('nl-NL')}`,
-      sub: `${inventory.length} items`,
-      tone: 'default',
-      trend: trendStockValue(inventory),
-      href: '/voorraad',
-    },
-    {
-      id: 'stock-low',
-      label: 'Onder minimum',
-      value: `${lowStockItems.length}`,
-      sub: lowStockItems.length > 0 ? 'Bestelling nodig' : 'Op niveau',
-      tone: lowStockItems.length > 0 ? 'bad' : 'ok',
-      trend: trendStockLow(inventory),
-      href: '/voorraad',
-    },
-    {
-      id: 'receipts',
-      label: 'Bonnen te boeken',
-      value: `${unbookedReceiptsCount}`,
-      sub: 'Wacht op verwerking',
-      tone: unbookedReceiptsCount > 5 ? 'warn' : 'default',
-      trend: trendUnbookedReceipts(unbookedReceiptsCount),
-      href: '/financien',
-    },
-  ];
 
   // ─── BriefingCandidates voor CompactDagbriefing ─────────────────────────
   // Memoized op data-refs zodat minuut-tick-renders geen nieuwe candidates-array
@@ -800,191 +669,88 @@ export default function DashboardPage() {
     notitie: notitiesNaarTaken(notities.rijen, currentTime, notities.afvinken),
   });
 
+  const voornaam = String((user as { user_metadata?: { name?: string } } | null)?.user_metadata?.name ?? '').trim().split(/\s+/)[0] || null;
+  const datumLabel = currentTime.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const klus: Klus | null = heroEvent && heroRow ? {
+    id: heroRow.id,
+    naam: heroEvent.name,
+    datum: heroEvent.date,
+    dagenWeg: heroEvent.daysAway,
+    gasten: heroEvent.guests,
+    plek: heroEvent.location,
+    klant: heroRow.client_naam || null,
+  } : null;
+  const euro = (o: { cents: number } | null) => (o ? formatEurInt(o.cents / 100) : null);
+
   return (
-    <div
-      className="mobile-safe-bottom min-h-screen text-[var(--text)] selection:bg-[var(--color-accent-gold)]/30"
-      style={{ background: 'var(--color-bg-primary)' }}
-    >
+    <div className="mobile-safe-bottom min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
       <PersonaQuiz />
 
-      <header
-        className="dashboard-header sticky top-0 z-40 backdrop-blur-xl"
-        style={{
-          background: 'color-mix(in srgb, var(--color-bg-primary) 80%, transparent)',
-          borderBottom: '1px solid var(--color-bg-elevated)',
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-        }}
-      >
-        <div className="dashboard-header__inner max-w-[1500px] mx-auto px-4 md:px-8 py-3 md:py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            {/* w-12 ≈ 48px = ruimte voor hamburger (44px) + 4px gap; spacer verborgen op desktop ≥md */}
-            <div className="w-12 shrink-0 sidebar-hidden-spacer" />
-            <div className="relative sidebar-hidden-logo shrink-0">
-              <div
-                className="w-10 h-10 rounded-full flex items-center justify-center"
-                style={{
-                  background: 'linear-gradient(135deg, #222228, #111115)',
-                  border: '1px solid var(--color-border-hover)',
-                }}
-              >
-                <Flame className="w-5 h-5" style={{ color: 'var(--color-accent-gold)' }} />
-              </div>
-              <div
-                className="absolute inset-0 rounded-full"
-                style={{ background: 'rgba(196,163,90,.05)', filter: 'blur(8px)' }}
-              />
-            </div>
-            <div className="sidebar-hidden-logo dashboard-header__title min-w-0">
-              {/* Bedrijfsnaam staat boven (belangrijker voor operator), brand-mark eronder.
-                  Op smal scherm krimpt de bedrijfsnaam mee zodat lange namen niet afkappen. */}
-              <h1
-                className="font-semibold truncate"
-                style={{
-                  color: 'var(--text)',
-                  fontFamily: "var(--font-outfit), sans-serif",
-                  fontSize: 'clamp(13px, 4vw, 15px)',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                {brand?.bedrijfsnaam || 'Hop & Bites'}
-              </h1>
-              <p
-                className="text-[9px] tracking-[0.2em] uppercase truncate"
-                style={{ color: 'var(--muted)' }}
-              >
-                BBQ ARCHITECT
-              </p>
-            </div>
+      <main className="vd max-w-[1500px] mx-auto px-4 md:px-8 py-6 md:py-10 dashboard-main" style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 24px)' }}>
+        <div className="vd-kop">
+          <div>
+            <div className="vd-datum">{datumLabel}</div>
+            <h1 className="vd-titel">{greeting}{voornaam ? `, ${voornaam}` : ''}</h1>
+            <p className="vd-zin">
+              {alleTaken.length === 0
+                ? 'Niets open vandaag.'
+                : `${alleTaken.length} ${alleTaken.length === 1 ? 'ding vraagt' : 'dingen vragen'} vandaag om jou.`}
+            </p>
           </div>
-          <div className="flex items-center gap-2 md:gap-3 shrink-0">
-            <div className="dashboard-header__time ml-1 md:ml-2 text-right">
-              <p
-                className="text-[11px] md:text-[11px] font-medium capitalize whitespace-nowrap"
-                style={{ color: 'var(--muted)' }}
-              >
-                <span className="hidden sm:inline">
-                  {currentTime.toLocaleDateString('nl-NL', {
-                    weekday: 'long',
-                    day: 'numeric',
-                    month: 'long',
-                  })}
-                </span>
-                <span className="sm:hidden">
-                  {currentTime.toLocaleDateString('nl-NL', {
-                    day: 'numeric',
-                    month: 'short',
-                  })}
-                </span>
-              </p>
-              <p
-                className="text-[12px] md:text-[13px] font-light tabular-nums"
-                style={{ color: 'var(--muted)' }}
-              >
-                {currentTime.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}
-              </p>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-[1500px] mx-auto px-4 md:px-8 py-6 md:py-10 dashboard-main">
-        <style>{`.dashboard-main a, .dashboard-main a *, .dashboard-main button, .dashboard-main button * { text-decoration: none !important; }`}</style>
-
-        {/* Top: greeting + nieuw-event CTA */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: 12,
-            marginBottom: 8,
-            flexWrap: 'wrap',
-          }}
-        >
-          <GreetingStrip
-            greeting={greeting}
-            brandName={brand?.bedrijfsnaam || 'Hop & Bites'}
-            currentTime={currentTime}
-            daysToNextEvent={heroEvent ? heroEvent.daysAway : null}
-          />
-          <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="vd-acties">
             <VoorraadBel />
-            <Link href="/administratie/rittenregistratie" className="btn btn-ghost" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Car size={14} /> Rit registreren
-            </Link>
-            <button onClick={() => setWizardOpen(true)} className="btn btn-brand">
+            <Button variant="ghost" onClick={() => setWizardOpen(true)}>
               <Plus size={14} /> Nieuw event
-            </button>
+            </Button>
           </div>
         </div>
 
         {/* Onboarding-checklist (auto-hide na voltooiing) */}
         <OnboardingChecklist data={onboardingData} />
 
-        {/* ── 1. EventHero ── */}
-        <EventHero
-          event={heroEvent}
-          onOpen={() => heroRow && setSelectedEvent(heroRow)}
-          onNewEvent={() => setWizardOpen(true)}
-        />
+        <div className="vd-raster">
+          {/* Wat er te doen is staat linksboven: daarvoor open je deze pagina. */}
+          <div className="vd-8 vd-zuil">
+            <TakenLijst
+              taken={alleTaken}
+              zichtbaar={6}
+              allesTonen={alleTakenOpen}
+              onMeer={function () { setAlleTakenOpen(true); }}
+            />
+          </div>
+          <MailBlok mail={cijfers.mail} geladen={cijfers.geladen} />
 
-        {/* ── 2. AIQuickPrompts ── Pillar 2 Vandaag: context-aware prompts obv heroEvent */}
-        {/* Wat er te doen is, staat boven de cijfers: je opent deze pagina om te
-            weten wat je moet doen, niet om een grafiek te lezen. */}
-        <div style={{ marginBottom: 18 }}>
-          <TakenLijst
-            taken={alleTaken}
-            zichtbaar={6}
-            allesTonen={alleTakenOpen}
-            onMeer={function () { setAlleTakenOpen(true); }}
+          <StatBlok
+            kop="Webshop · 30 dagen"
+            waarde={euro(cijfers.webshop)}
+            sub={cijfers.webshop ? `${cijfers.webshop.aantal} ${cijfers.webshop.aantal === 1 ? 'bestelling' : 'bestellingen'} betaald` : 'Nog niet geladen'}
+            href="/verkoop/webshop"
           />
+          <StatBlok
+            kop="Toonbank · 7 dagen"
+            waarde={euro(cijfers.toonbank)}
+            sub={cijfers.toonbank ? `${cijfers.toonbank.aantal} ${cijfers.toonbank.aantal === 1 ? 'bon' : 'bonnen'}` : 'Nog niet geladen'}
+            href="/winkel"
+          />
+          <StatBlok
+            kop="Bonnen te boeken"
+            waarde={String(unbookedReceiptsCount)}
+            sub={unbookedReceiptsCount === 0 ? 'Alles verwerkt' : 'Wacht op verwerking'}
+            href="/bonnen"
+            let={unbookedReceiptsCount > 5}
+          />
+          <StatBlok
+            kop="Open facturen"
+            waarde={formatEurInt(openFacturenBedrag)}
+            sub={`${openFacturen.length} ${openFacturen.length === 1 ? 'factuur' : 'facturen'}${verlopenFacturen.length > 0 ? ` · ${verlopenFacturen.length} te laat` : ''}`}
+            href="/facturen"
+            let={verlopenFacturen.length > 0}
+          />
+
+          <KlusBlok klus={klus} onNieuw={() => setWizardOpen(true)} />
+          <SouschefBlok />
         </div>
-
-        <AIQuickPrompts onPrompt={setAiPrompt} heroEvent={heroEvent} />
-
-        {/* Pillar #5 — Empty-state never blank. Voor een nieuwe tenant zonder
-           events/offertes/klanten verbergen we lege grafieken, KPI's en de
-           dagbriefing — die helpen pas zodra er data is. KPIStripEmpty geeft
-           3 actie-tegels om mee te starten. */}
-        {isFreshTenant ? (
-          <KPIStripEmpty />
-        ) : (
-          <>
-            {/* ── 3. BusinessCharts ── alleen tonen als er events zijn */}
-            {events.length > 0 && (
-              <BusinessCharts
-                revenueMix={revenueMix}
-                monthBuckets={monthBuckets}
-                suppliers={supplierRows}
-                monthLabel={MAANDEN_KORT?.[new Date().getMonth()] || ''}
-                updatedAt={currentTime.toISOString()}
-                onOpenFinancien={() => { window.location.href = '/financien'; }}
-              />
-            )}
-
-            {/* ── 4. KPIStrip ── */}
-            <KPIStrip kpis={kpis} updatedAt={currentTime.toISOString()} />
-
-          </>
-        )}
-
-        <QuickActions />
-
-        {/* De shift-briefing zat hier als derde lijst met dezelfde taken erin.
-            Die items lopen nu mee in "Vandaag te doen" hierboven. */}
-
-        <style>{`
-          @media (max-width: 1024px) {
-            .dagbrief-grid { grid-template-columns: 1fr !important; }
-          }
-        `}</style>
       </main>
-
-      <AnimatePresence>
-        {selectedEvent ? (
-          <EventDetailDrawer event={selectedEvent} onClose={() => setSelectedEvent(null)} />
-        ) : null}
-      </AnimatePresence>
 
       {/* Pas mounten als hij open gaat: dicht vroeg hij toch al vijf hele
           tabellen op (instellingen, gerechten, gangen, offertes, voorraad). */}
@@ -996,182 +762,7 @@ export default function DashboardPage() {
         />
       )}
 
-      <AIPromptDrawer prompt={aiPrompt} onClose={() => setAiPrompt(null)} />
     </div>
   );
 }
 
-/** Drawer: details van een event */
-function EventDetailDrawer({ event, onClose }: { event: DbEvent; onClose: () => void }) {
-  const revenue = (event.guests || 0) * (event.ppp || 0);
-  const days = Math.max(0, Math.ceil((new Date(event.date).getTime() - new Date().getTime()) / 86400000));
-  const reduceMotion = useReducedMotion();
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,.5)',
-        zIndex: 1000,
-        display: 'flex',
-        justifyContent: 'flex-end',
-      }}
-      onClick={onClose}
-    >
-      <motion.div
-        onClick={(e) => e.stopPropagation()}
-        initial={reduceMotion ? false : { x: '100%' }}
-        animate={{ x: 0 }}
-        exit={reduceMotion ? undefined : { x: '100%' }}
-        transition={{ type: 'spring', damping: 30, stiffness: 280 }}
-        style={{
-          width: 'min(560px, 100vw)',
-          background: 'var(--bg)',
-          borderLeft: '1px solid var(--border)',
-          overflow: 'auto',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        <div
-          style={{
-            padding: '20px 24px',
-            borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-          }}
-        >
-          <div>
-            <div
-              style={{
-                fontSize: 10,
-                textTransform: 'uppercase',
-                letterSpacing: '.2em',
-                color: 'var(--brand)',
-                fontWeight: 700,
-                marginBottom: 4,
-              }}
-            >
-              Nog {plural(days, 'dag', 'dagen')}
-            </div>
-            <div
-              style={{
-                fontFamily: 'var(--font-artisan)',
-                fontSize: 24,
-                fontWeight: 600,
-                color: 'var(--text)',
-              }}
-            >
-              {event.name || 'Event'}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-              {event.location || 'Locatie nog niet ingesteld'}
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--muted)',
-              cursor: 'pointer',
-              padding: 6,
-            }}
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-            <DrawerStat label="Datum" value={event.date} />
-            <DrawerStat label="Gasten" value={`${event.guests || 0}p`} />
-            <DrawerStat label="Status" value={event.status || 'nieuw'} />
-          </div>
-          <div
-            style={{
-              padding: 16,
-              borderRadius: 'var(--radius-lg)',
-              background: 'linear-gradient(135deg, rgba(255,191,0,.15), rgba(255,191,0,.05))',
-              border: '1px solid var(--brand-tint-border)',
-            }}
-          >
-            <div
-              style={{
-                fontSize: 10,
-                textTransform: 'uppercase',
-                letterSpacing: '.2em',
-                color: 'var(--brand)',
-                fontWeight: 700,
-                marginBottom: 6,
-              }}
-            >
-              Verwachte omzet
-            </div>
-            <div
-              style={{
-                fontSize: 28,
-                fontFamily: 'var(--font-artisan)',
-                fontWeight: 600,
-                color: 'var(--brand)',
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
-              {new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(revenue)}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
-              {event.guests || 0} gasten × {formatEur((event.ppp || 0))} per persoon
-            </div>
-          </div>
-          {event.client_naam ? <DrawerStat label="Klant" value={event.client_naam} /> : null}
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Link
-              href={`/events/${event.id}/hub`}
-              className="btn btn-brand"
-              style={{ flex: 1, justifyContent: 'center' }}
-            >
-              Open event
-            </Link>
-            <Link
-              href="/agenda"
-              className="btn btn-ghost"
-              style={{ flex: 1, justifyContent: 'center' }}
-            >
-              Naar agenda <ChevronRight size={14} />
-            </Link>
-          </div>
-        </div>
-      </motion.div>
-    </motion.div>
-  );
-}
-
-function DrawerStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div
-      style={{
-        padding: 14,
-        borderRadius: 'var(--radius-md)',
-        background: 'var(--color-bg-deep)',
-        border: '1px solid var(--card-solid)',
-      }}
-    >
-      <div
-        style={{
-          fontSize: 10,
-          textTransform: 'uppercase',
-          letterSpacing: '.15em',
-          color: 'var(--muted)',
-          marginBottom: 4,
-        }}
-      >
-        {label}
-      </div>
-      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{value}</div>
-    </div>
-  );
-}

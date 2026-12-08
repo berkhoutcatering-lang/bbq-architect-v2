@@ -1,0 +1,59 @@
+/* Vandaag in blokken, zoals het mailscherm: witte blokken met olijfgroene gloed op grijs.
+   Alleen themakleuren: op een donker thema worden de blokken vanzelf donker. */
+.vd {
+    --vd-rand: color-mix(in srgb, var(--brand) 75%, transparent);
+    --vd-gloed: 0 0 0 1px color-mix(in srgb, var(--brand) 18%, transparent), 0 0 18px 0 color-mix(in srgb, var(--brand) 45%, transparent), 0 10px 28px -18px rgba(0, 0, 0, .28);
+    /* De bronlabels in de takenlijst waren vast goud. */
+    --brand-gold: var(--brand);
+    color: var(--text);
+}
+.vd a, .vd a *, .vd button, .vd button * { text-decoration: none; }
+
+.vd-kop { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.vd-datum { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.vd-titel { font-family: var(--font-display); font-size: clamp(26px, 4vw, 34px); font-weight: 600; line-height: 1.15; margin: 4px 0 0; color: var(--text); }
+.vd-zin { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+.vd-acties { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.vd-raster { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.vd-blok {
+    background: var(--card-solid); border: 1px solid var(--vd-rand); border-radius: 18px; box-shadow: var(--vd-gloed);
+    padding: 18px 20px; min-width: 0; color: var(--text);
+}
+.vd-3 { grid-column: span 3; }
+.vd-4 { grid-column: span 4; }
+.vd-6 { grid-column: span 6; }
+.vd-8 { grid-column: span 8; }
+.vd-12 { grid-column: span 12; }
+.vd-zuil { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.vd-blokkop { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.vd-getal { font-family: var(--font-display); font-size: 30px; font-weight: 600; line-height: 1.1; margin-top: 8px; font-variant-numeric: tabular-nums; color: var(--text); }
+.vd-getal.vd-let { color: var(--brand-accent, var(--brand)); }
+.vd-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+.vd-sub.vd-groot { font-size: 14px; margin-top: 8px; }
+.vd-knop { margin-top: 14px; }
+
+a.vd-stat { display: block; text-decoration: none; transition: transform .15s ease; }
+a.vd-stat:hover { transform: translateY(-1px); }
+a.vd-stat:focus-visible, .vd-chip:focus-visible, .vd-klus:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+.vd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.vd-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px; background: color-mix(in oklch, var(--bg), var(--card-solid) 55%); color: var(--text); font-size: 12.5px; text-decoration: none; }
+.vd-chip b { font-variant-numeric: tabular-nums; }
+.vd-chip:hover { background: var(--brand-tint); }
+
+.vd-klus { display: flex; text-decoration: none; align-items: center; gap: 14px; width: 100%; margin-top: 12px; padding: 0; background: none; border: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.vd-klus-tekst { flex: 1; min-width: 0; }
+.vd-klus-tekst b { display: block; font-size: 16px; font-weight: 650; }
+.vd-datumtegel { flex: none; width: 58px; padding: 6px 0; border-radius: 14px; background: var(--brand); color: #fff; display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.vd-datumtegel b { font-size: 22px; font-weight: 700; }
+.vd-datumtegel small { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+
+/* De takenlijst (gedeeld onderdeel) krijgt hier dezelfde blokvorm. */
+.vd .panel { background: var(--card-solid); border: 1px solid var(--vd-rand); border-radius: 18px; box-shadow: var(--vd-gloed); }
+
+@media (max-width: 1100px) {
+    .vd-8, .vd-4, .vd-6 { grid-column: span 12; }
+    .vd-3 { grid-column: span 6; }
+}
