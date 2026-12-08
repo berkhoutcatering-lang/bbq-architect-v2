@@ -81,6 +81,12 @@ export function maakGmail(token: string, f: typeof fetch = fetch) {
         async wijzigLabels(gmailId: string, o: { erbij?: string[]; eraf?: string[] }): Promise<void> {
             await zeker(`/messages/${id(gmailId)}/modify`, { methode: 'POST', body: { addLabelIds: o.erbij ?? [], removeLabelIds: o.eraf ?? [] } });
         },
+        /** Labels voor veel berichten tegelijk (Gmail batchModify, 1000 per keer). */
+        async labelsVoorVeel(gmailIds: string[], o: { erbij?: string[]; eraf?: string[] }): Promise<void> {
+            for (let i = 0; i < gmailIds.length; i += 1000) {
+                await zeker('/messages/batchModify', { methode: 'POST', body: { ids: gmailIds.slice(i, i + 1000), addLabelIds: o.erbij ?? [], removeLabelIds: o.eraf ?? [] } });
+            }
+        },
         /** Label-ids per naam; ontbrekende labels worden aangemaakt. */
         async zorgVoorLabels(namen: string[]): Promise<Record<string, string>> {
             const j = await zeker<{ labels?: { id: string; name: string }[] }>('/labels');

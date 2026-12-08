@@ -65,4 +65,16 @@ describe('maakGmail', () => {
             : { json: { messages: [{ id: 'c' }, { id: 'd' }] } }) });
         expect(await maakGmail('tok', n.f).lijstBerichten('in:inbox', 3)).toEqual(['a', 'b', 'c']);
     });
+    it('labelt veel berichten in stukken van 1000', async () => {
+        const n = nep({ '/messages/batchModify': { json: {} } });
+        const ids = Array.from({ length: 1500 }, (_, i) => `g${i}`);
+        await maakGmail('tok', n.f).labelsVoorVeel(ids, { erbij: ['L1'] });
+        expect(n.verzoeken.map((v) => (v.body as { ids: string[] }).ids.length)).toEqual([1000, 500]);
+        expect(n.verzoeken[0].body).toMatchObject({ addLabelIds: ['L1'], removeLabelIds: [] });
+    });
+    it('labelt niets bij een lege lijst', async () => {
+        const n = nep({});
+        await maakGmail('tok', n.f).labelsVoorVeel([], { erbij: ['L1'] });
+        expect(n.verzoeken).toEqual([]);
+    });
 });
