@@ -22,10 +22,11 @@ export interface NieuweRij {
 export interface MailOpslag {
     stand(): Promise<{ historyId: string | null; labels: Record<string, string> } | null>;
     /**
+     * `gelezenOp`: het begin van de ronde, dus wanneer hij Gmail las. Mail die daarna binnenkwam zit er nog niet in.
      * `tussenstand`: de ronde is nog niet klaar, maar tot hier is alles verwerkt. Dat telt niet als "alles is opgehaald":
      * het tijdstip van de laatste volledige ronde blijft staan.
      */
-    bewaarStand(s: { historyId: string; labels: Record<string, string>; eersteKeer: boolean; tussenstand?: boolean }): Promise<void>;
+    bewaarStand(s: { historyId: string; labels: Record<string, string>; eersteKeer: boolean; gelezenOp: Date; tussenstand?: boolean }): Promise<void>;
     bestaand(o: { gmailIds: string[]; threadIds: string[]; messageIds: string[] }): Promise<Bestaand[]>;
     context(feiten: MailFeiten[]): Promise<ReadonlyMap<string, { sorteer: SorteerContext; koppels: Koppels }>>;
     voegToe(rijen: NieuweRij[]): Promise<void>;
@@ -222,7 +223,7 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: OphaalOp
         const labels = await zetLabels(bron, rijen, stand?.labels ?? {});
         await opslag.laatOudeClaimsLos(claimGrens(o.nu));
         /* Pas als alles binnen is onthouden we waar we zijn; tot dan begint elke ronde weer bij de lijst en slaat hij over wat er al staat. */
-        if (r.nogTeDoen === 0) await opslag.bewaarStand({ historyId, labels, eersteKeer: true });
+        if (r.nogTeDoen === 0) await opslag.bewaarStand({ historyId, labels, eersteKeer: true, gelezenOp: o.nu });
         return { nieuw: rijen.length, afgehandeld: r.afgehandeld, eersteKeer: true, nogTeDoen: r.nogTeDoen };
     }
 
@@ -252,7 +253,7 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: OphaalOp
             /* Dit stuk is helemaal verwerkt: onthoud het punt, dan vraagt de volgende ronde het niet opnieuw op. */
             labels = await zetLabels(bron, rijen.slice(gelabeld), labels);
             gelabeld = rijen.length;
-            await opslag.bewaarStand({ historyId: stuk.tot, labels, eersteKeer: false, tussenstand: true });
+            await opslag.bewaarStand({ historyId: stuk.tot, labels, eersteKeer: false, gelezenOp: o.nu, tussenstand: true });
             if (rest() > 0 && o.tijdOp?.()) { nogTeDoen = rest(); klaar = false; break; }
         }
     } catch (e) {
@@ -261,6 +262,6 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: OphaalOp
     }
     await opslag.laatOudeClaimsLos(claimGrens(o.nu)); // ná het afhandelen: wat echt verstuurd is, is dan al dicht
     if (rijen.length > gelabeld) labels = await zetLabels(bron, rijen.slice(gelabeld), labels);
-    if (klaar) await opslag.bewaarStand({ historyId: historie.historyId, labels, eersteKeer: false });
+    if (klaar) await opslag.bewaarStand({ historyId: historie.historyId, labels, eersteKeer: false, gelezenOp: o.nu });
     return { nieuw: rijen.length, afgehandeld, eersteKeer: false, nogTeDoen };
 }

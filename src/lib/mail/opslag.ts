@@ -92,8 +92,9 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
             const nu = new Date().toISOString();
             const { error } = await svc.from('mail_stand').upsert({
                 user_id: userId, organization_id: orgId, history_id: s.historyId, labels: s.labels,
-                /* Een tussenstand is geen volledige ronde: zoeken leunt op dit tijdstip om nieuwe mail van oude te onderscheiden. */
-                ...(s.tussenstand ? {} : { laatst_opgehaald_at: nu }),
+                /* Zoeken leunt op dit tijdstip om nieuwe mail van oude te onderscheiden. Daarom het moment waarop de ronde Gmail
+                   las (mail die tijdens de ronde binnenkwam is nog niet opgehaald), en niet bij een tussenstand. */
+                ...(s.tussenstand ? {} : { laatst_opgehaald_at: s.gelezenOp.toISOString() }),
                 ...(s.eersteKeer ? { eerste_sync_at: nu } : {}),
             }, { onConflict: 'user_id' });
             if (error) throw new Error(error.message);
@@ -193,10 +194,13 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
             }
         },
         async handelAfGmail(ids) {
-            const { error } = await svc.from('mail_berichten')
-                .update({ status: 'afgehandeld', afgehandeld_at: new Date().toISOString(), afgehandeld_hoe: 'gmail', updated_at: new Date().toISOString() })
-                .eq('user_id', userId).in('status', ['open', 'bezig']).in('id', ids);
-            if (error) throw new Error(error.message);
+            /* In stukken: ruimt hij in Gmail honderden mails tegelijk op, dan past de lijst niet in één vraag aan de database. */
+            for (const deel of passend(ids)) {
+                const { error } = await svc.from('mail_berichten')
+                    .update({ status: 'afgehandeld', afgehandeld_at: new Date().toISOString(), afgehandeld_hoe: 'gmail', updated_at: new Date().toISOString() })
+                    .eq('user_id', userId).in('status', ['open', 'bezig']).in('id', deel);
+                if (error) throw new Error(error.message);
+            }
         },
         async laatOudeClaimsLos(ouderDan) {
             const { error } = await svc.from('mail_berichten').update({ status: 'open', updated_at: new Date().toISOString() })

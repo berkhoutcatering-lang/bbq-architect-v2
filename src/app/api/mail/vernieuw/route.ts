@@ -11,6 +11,8 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 /** Zo lang haalt één aanroep op. Kort genoeg om de mail die er al is snel te laten zien, lang genoeg om door te werken. */
 const PORTIE_MS = 30_000;
+/** Het slot hooguit tot Vercel deze aanroep stopt; een ronde die uitloopt (trage concepten, wachten op Google) houdt het dan zelf vast. */
+const SLOT_MS = 290_000;
 
 export async function POST() {
     const s = await mailSessie();
@@ -22,7 +24,7 @@ export async function POST() {
     const rl = checkRateLimit(`mail-vernieuw:${s.userId}`, 20);
     if (!rl.allowed) return NextResponse.json({ error: `Even rustig aan. Probeer het over ${rl.resetInSeconds}s opnieuw.` }, { status: 429 });
     try {
-        const r = await mailRonde(s.svc, s.gmail, { userId: s.userId, orgId: s.orgId, maxConcepten: 5, maxMs: PORTIE_MS });
+        const r = await mailRonde(s.svc, s.gmail, { userId: s.userId, orgId: s.orgId, maxConcepten: 5, maxMs: PORTIE_MS, slotMs: SLOT_MS });
         if ('bezig' in r) return NextResponse.json({ ok: true, bezig: true, nieuw: 0, nogTeDoen: 0 });
         return NextResponse.json({ ok: true, ...r });
     } catch (e) {

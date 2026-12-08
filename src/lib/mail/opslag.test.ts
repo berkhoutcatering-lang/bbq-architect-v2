@@ -81,6 +81,16 @@ describe('maakOpslag: lange lijsten gaan in stukken naar de database', () => {
     });
 });
 
+describe('handelAfGmail', () => {
+    it('honderden mails tegelijk (hij ruimde zijn inbox op in Gmail) gaan in stukken naar de database, en gaan allemaal dicht', async () => {
+        const rijen = Array.from({ length: 300 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, user_id: 'u1', status: 'open' }));
+        const { svc, lijsten, tabellen } = nepSvc({ mail_berichten: rijen });
+        await maakOpslag(svc, 'u1', 'o1').handelAfGmail(rijen.map((r) => r.id));
+        expect(tabellen.mail_berichten.every((r) => r.status === 'afgehandeld')).toBe(true);
+        expect(Math.max(...lijsten.filter((l) => l.kolom === 'id').map((l) => l.tekens))).toBeLessThanOrEqual(3000);
+    });
+});
+
 describe('maakSlot: één ophaalronde per gebruiker tegelijk', () => {
     const NU = new Date('2026-12-08T11:00:00.000Z');
     const stand = (bezig_tot: string | null) => ({ user_id: 'u1', organization_id: 'o1', history_id: '100', labels: {}, bezig_tot });
@@ -111,6 +121,15 @@ describe('maakSlot: één ophaalronde per gebruiker tegelijk', () => {
         await maakSlot(db.svc, 'u1', 'o1', () => NU).claim(120_000);
         expect(db.tabellen.mail_stand.find((r) => r.user_id === 'u2')?.bezig_tot).toBeNull();
     });
+    it('is ons slot verlopen en heeft een andere ronde het gepakt, dan laat teruggeven dat van de ander staan', async () => {
+        const db = nepSvc({ mail_stand: [stand(null)] });
+        const traag = maakSlot(db.svc, 'u1', 'o1', () => NU);
+        await traag.claim(120_000);
+        const ander = maakSlot(db.svc, 'u1', 'o1', () => new Date(NU.getTime() + 180_000));
+        expect(await ander.claim(120_000)).toBe(true);
+        await traag.geefVrij();
+        expect(db.tabellen.mail_stand[0].bezig_tot).toBe('2026-12-08T11:05:00.000Z');
+    });
     it('teruggeven maakt het slot vrij voor de volgende', async () => {
         const db = nepSvc({ mail_stand: [stand(null)] });
         const slot = maakSlot(db.svc, 'u1', 'o1', () => NU);
@@ -126,14 +145,15 @@ describe('bewaarStand', () => {
 
     it('een tussenstand verzet het tijdstip van de laatste volledige ronde niet, en laat het slot met rust', async () => {
         const db = nepSvc({ mail_stand: [rij()] });
-        await maakOpslag(db.svc, 'u1', 'o1').bewaarStand({ historyId: '120', labels: { 'BBQ/Vragen': 'L1' }, eersteKeer: false, tussenstand: true });
+        await maakOpslag(db.svc, 'u1', 'o1').bewaarStand({ historyId: '120', labels: { 'BBQ/Vragen': 'L1' }, eersteKeer: false, tussenstand: true, gelezenOp: new Date('2026-12-08T11:00:00.000Z') });
         expect(db.tabellen.mail_stand[0]).toEqual({ ...rij(), history_id: '120', labels: { 'BBQ/Vragen': 'L1' } });
     });
-    it('een volledige ronde zet het tijdstip wel', async () => {
+    it('een volledige ronde bewaart het tijdstip waarop hij Gmail las, niet het tijdstip waarop hij klaar was', async () => {
+        /* Mail die tijdens de ronde binnenkomt zit niet in wat hij las. Voor het zoekvak moet die nog als nieuw tellen. */
         const db = nepSvc({ mail_stand: [rij()] });
-        await maakOpslag(db.svc, 'u1', 'o1').bewaarStand({ historyId: '900', labels: {}, eersteKeer: false });
+        await maakOpslag(db.svc, 'u1', 'o1').bewaarStand({ historyId: '900', labels: {}, eersteKeer: false, gelezenOp: new Date('2026-12-08T11:00:00.000Z') });
         expect(db.tabellen.mail_stand[0].history_id).toBe('900');
-        expect(Date.parse(String(db.tabellen.mail_stand[0].laatst_opgehaald_at))).toBeGreaterThan(Date.parse('2026-12-07T06:00:00.000Z'));
+        expect(db.tabellen.mail_stand[0].laatst_opgehaald_at).toBe('2026-12-08T11:00:00.000Z');
         expect(db.tabellen.mail_stand[0].bezig_tot).toBe('2026-12-08T11:02:00.000Z');
     });
 });

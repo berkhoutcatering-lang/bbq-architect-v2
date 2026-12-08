@@ -236,11 +236,35 @@ describe('maakGmail: stevigheid', () => {
         expect(eerst.every((r) => r.status === 'rejected')).toBe(true);
         expect(await Promise.all(Array.from({ length: 8 }, (_, i) => g.haalMeta(`b${i}`)))).toHaveLength(8);
     });
-    it('elk verzoek krijgt een tijdsgrens mee: een verbinding die blijft hangen houdt de ronde niet eindeloos vast', async () => {
+    it('een verzoek dat herhaald mag worden krijgt een tijdsgrens mee: een verbinding die blijft hangen houdt de ronde niet eindeloos vast', async () => {
         const grenzen: unknown[] = [];
         const f = (async (_url: string, init?: RequestInit) => { grenzen.push(init?.signal); return new Response('{}'); }) as unknown as typeof fetch;
         await maakGmail('tok', f).haalMeta('g1');
         expect(grenzen[0]).toBeInstanceOf(AbortSignal);
+    });
+    it('versturen krijgt geen tijdsgrens: breken we dat af, dan weten we niet of de mail al weg is', async () => {
+        const grenzen: unknown[] = [];
+        const f = (async (_url: string, init?: RequestInit) => { grenzen.push(init?.signal); return new Response('{"id":"n1","threadId":"t1"}'); }) as unknown as typeof fetch;
+        await maakGmail('tok', f).verstuur('UkFX');
+        expect(grenzen).toEqual([undefined]);
+    });
+    it('breekt het antwoord van Gmail halverwege af, dan is dat een fout en geen lege mail of een kortere lijst', async () => {
+        /* Gmail zei al "200", daarna viel de verbinding weg (of ging de tijdsgrens af) tijdens het lezen. */
+        const half = () => new Response(new ReadableStream<Uint8Array>({
+            start(c) { c.enqueue(new TextEncoder().encode('{"id":"g1","payl')); c.error(new DOMException('The operation was aborted due to timeout', 'TimeoutError')); },
+        }));
+        const g = maakGmail('tok', (async () => half()) as unknown as typeof fetch, async () => {});
+        await expect(g.haalVol('g1')).rejects.toThrow('timeout');
+        await expect(g.lijstBerichten('in:inbox', 10)).rejects.toThrow('timeout');
+        await expect(g.historieSinds('100')).rejects.toThrow('timeout');
+    });
+    it('een antwoord dat netjes eindigt maar niet compleet is, is ook een fout', async () => {
+        const f = (async () => new Response('{"id":"g1","payl')) as unknown as typeof fetch;
+        await expect(maakGmail('tok', f).haalVol('g1')).rejects.toThrow();
+    });
+    it('een leeg antwoord (labels zetten voor veel mails tegelijk) is gewoon gelukt', async () => {
+        const f = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+        await expect(maakGmail('tok', f).labelsVoorVeel(['a'], { erbij: ['L'] })).resolves.toBeUndefined();
     });
     it('te veel verzoeken is een eigen soort fout, zodat de ronde weet dat nog meer vragen geen zin heeft', async () => {
         const n = nep({ '/messages': { status: 429 } });

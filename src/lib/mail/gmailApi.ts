@@ -35,7 +35,7 @@ const KOST = { lijst: 5, kop: 20, vol: 60, gesprek: 120, historie: 2, profiel: 1
 /**
  * Ruim onder de grens: 50 per seconde is 3000 per minuut. Het scherm vraagt in aanroepen van een halve minuut, en elke
  * aanroep mag opnieuw 600 vooruit: twee in één minuut is 4200, drie 4800. De rest is voor wat hij intussen zelf doet
- * (een mail openen kost 120, zoeken tot 600).
+ * (een mail openen kost 120 plus 20 per bijlage, zoeken tot 1500).
  */
 const PER_SECONDE = 50;
 /** Zoveel mag vooruit, zonder wachten: tien volledige mails achter elkaar. Een gewone ronde merkt het tempo dus niet. */
@@ -44,7 +44,10 @@ const VOORUIT = 600;
 const MAX_TEGELIJK = 6;
 /** Langer wachten dan dit op één verzoek heeft geen zin; dan stopt de ronde en gaat de volgende verder. */
 const MAX_WACHT = 60_000;
-/** Een verbinding die blijft hangen breken we af: anders houdt één verzoek de hele ronde vast tot Vercel hem stopt. */
+/**
+ * Een verbinding die blijft hangen breken we af: anders houdt één verzoek de hele ronde vast tot Vercel hem stopt.
+ * Alleen bij verzoeken die herhaald mogen worden. Versturen niet: breken we dat af, dan weten we niet of de mail al weg is.
+ */
 const TIJDSGRENS = 25_000;
 
 async function redenVan(res: Response): Promise<string> {
@@ -96,11 +99,17 @@ export function maakGmail(token: string, f: typeof fetch = fetch, wacht: (ms: nu
                     method: init.methode ?? 'GET',
                     headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
                     body: init.body ? JSON.stringify(init.body) : undefined,
-                    signal: AbortSignal.timeout(TIJDSGRENS),
+                    signal: naStoring ? AbortSignal.timeout(TIJDSGRENS) : undefined,
                 });
                 if (res.status === 401) throw new GmailToegangFout();
                 if (res.status === 404 && init.mag404) return null;
-                if (res.ok) return (await res.json().catch(() => ({}))) as T;
+                if (res.ok) {
+                    /* Het hele antwoord lezen. Breekt dat af of is het niet compleet, dan is dat een fout: een half antwoord
+                       als "leeg" doorgeven laat een mail stil wegvallen of maakt een lijst korter dan hij is. */
+                    const tekst = res.status === 204 ? '' : await res.text();
+                    if (!tekst) return {} as T;
+                    try { return JSON.parse(tekst) as T; } catch { throw new Error('Gmail gaf een onvolledig antwoord'); }
+                }
                 const reden = res.status === 403 || res.status === 429 ? await redenVan(res) : '';
                 const teDruk = res.status === 429 || (res.status === 403 && TE_DRUK.test(reden));
                 if (res.status === 403 && !teDruk) throw new GmailToegangFout();

@@ -47,6 +47,7 @@ function maak(o: Opzet) {
     const toegevoegd: NieuweRij[] = [];
     const afgehandeld: string[] = [];
     let stand: { historyId: string } | null = o.stand ?? null;
+    const bewaard: Parameters<MailOpslag['bewaarStand']>[0][] = [];
     const haal = (soort: 'meta' | 'vol', id: string) => {
         if (id === o.struikel) throw o.struikelFout ?? new Error('Gmail gaf 403 (te veel verzoeken)');
         log.push(`${soort}:${id}`);
@@ -85,7 +86,7 @@ function maak(o: Opzet) {
     ];
     const opslag: MailOpslag = {
         async stand() { return stand ? { historyId: stand.historyId, labels: {} } : null; },
-        async bewaarStand(s) { stand = { historyId: s.historyId }; log.push(`${s.tussenstand ? 'tussenstand' : 'stand'}:${s.historyId}`); },
+        async bewaarStand(s) { stand = { historyId: s.historyId }; bewaard.push(s); log.push(`${s.tussenstand ? 'tussenstand' : 'stand'}:${s.historyId}`); },
         async bestaand(q) {
             return rijen().filter((b) => q.gmailIds.includes(b.gmailId) || q.threadIds.includes(b.threadId) || (!!b.messageId && q.messageIds.includes(b.messageId)));
         },
@@ -96,7 +97,7 @@ function maak(o: Opzet) {
     };
     const aiTekst: string[] = [];
     const aiKies = async (_f: unknown, tekst: string) => { aiTekst.push(tekst); return { map: 'vragen' as const, reden: 'ai' }; };
-    return { run: () => haalMailOp(bron, opslag, { nu: NU, aiKies, tijdOp: o.tijdOp }), bron, log, toegevoegd, afgehandeld, aiTekst, stand: () => stand };
+    return { run: () => haalMailOp(bron, opslag, { nu: NU, aiKies, tijdOp: o.tijdOp }), bron, log, toegevoegd, afgehandeld, aiTekst, bewaard, stand: () => stand };
 }
 
 describe('haalMailOp', () => {
@@ -193,6 +194,14 @@ describe('haalMailOp', () => {
         const eerste = maak({ berichten: [ruw('c', { dagen: 1 })], inbox: ['c'] });
         await eerste.run();
         expect(eerste.log).toContain('claims-los:2026-12-08T07:50:00.000Z');
+    });
+    it('onthoudt het begin van de ronde als "tot hier gelezen": mail die tijdens de ronde binnenkomt is dan nog nieuw voor het zoekvak', async () => {
+        const m = maak({ stand: { historyId: '100' }, berichten: [ruw('n', { dagen: 0 })], historie: [{ soort: 'nieuw', gmailId: 'n', threadId: 't-n', labels: ['INBOX'] }] });
+        await m.run();
+        expect(m.bewaard.map((s) => s.gelezenOp)).toEqual([NU]);
+        const eerste = maak({ berichten: [ruw('c', { dagen: 1 })], inbox: ['c'] });
+        await eerste.run();
+        expect(eerste.bewaard.map((s) => s.gelezenOp)).toEqual([NU]);
     });
     it('history te oud → opnieuw de eerste keer', async () => {
         const m = maak({ stand: { historyId: '1' }, historie: 'te_oud', berichten: [] });
@@ -383,6 +392,33 @@ describe('haalMailOp: bijhouden met een wijzer in de geschiedenis van Gmail', ()
         const tweede = await m.run();
         expect(m.afgehandeld).toEqual(['r1']);
         expect(tweede).toMatchObject({ afgehandeld: 1, nogTeDoen: 0 });
+    });
+    it('één punt in de geschiedenis met meerdere berichten wordt niet doormidden geknipt: anders slaat de volgende ronde de rest over', async () => {
+        const berichten = reeks(30, { dagen: 0 });
+        /* m18 t/m m22 horen bij hetzelfde punt (119): de grens van twintig valt er middenin. */
+        const punt = (i: number) => String(i < 18 ? 101 + i : i <= 22 ? 119 : 97 + i);
+        const historie = berichten.map((b, i) => ({ soort: 'nieuw' as const, gmailId: b.id, threadId: b.threadId, labels: ['INBOX'], historieId: punt(i) }));
+        const m = maak({ stand: { historyId: '100' }, berichten, historie, tijdOp: () => true });
+        const uitslagen = await totKlaar(m);
+        expect(uitslagen[uitslagen.length - 1].nogTeDoen).toBe(0);
+        expect(m.toegevoegd.map((r) => r.feiten.gmailId).sort()).toEqual(berichten.map((b) => b.id).sort());
+        expect(begint(m.log, 'tussenstand:')).toEqual(['tussenstand:119']);
+        expect(begint(m.log, 'vol:')).toHaveLength(30);
+    });
+    it('loopt een ronde stuk ná een tussenstand, dan gaat de volgende verder vanaf dat punt en komt alles één keer binnen', async () => {
+        const berichten = reeks(50, { dagen: 0 });
+        const opzet: Opzet = { stand: { historyId: '100' }, berichten, historie: meldingen(berichten), struikel: 'm25', struikelFout: new Error('Gmail gaf 500') };
+        const m = maak(opzet);
+        await expect(m.run()).rejects.toThrow('Gmail gaf 500');
+        expect(m.stand()).toEqual({ historyId: '120' });
+        expect(m.toegevoegd).toHaveLength(20);
+        expect(begint(m.log, 'labels:')).toEqual(['labels:L:BBQ/Vragen:20']); // het eerste stuk had zijn label al vóór de fout
+        opzet.struikel = undefined;
+        expect(await m.run()).toMatchObject({ nieuw: 30, nogTeDoen: 0 });
+        expect(new Set(m.toegevoegd.map((r) => r.feiten.gmailId)).size).toBe(50);
+        expect(m.toegevoegd).toHaveLength(50);
+        expect(m.stand()).toEqual({ historyId: '900' });
+        expect(begint(m.log, 'vol:m0')).toHaveLength(1); // wat vóór de tussenstand binnen was, wordt niet opnieuw opgevraagd
     });
     it('weigert Gmail halverwege een eerste ronde met een gewone fout, dan krijgt wat al binnen was toch zijn label in Gmail', async () => {
         const berichten = reeks(50, { dagen: 5 });
