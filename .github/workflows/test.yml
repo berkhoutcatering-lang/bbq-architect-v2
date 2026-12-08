@@ -45,6 +45,9 @@ jobs:
 
       - name: TypeScript check
         run: npx tsc --noEmit
+        env:
+          # Zit rond de standaardgrens van node; liep twee keer vast op 'heap out of memory'.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Unit tests (vitest)
         run: npm test
