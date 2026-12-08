@@ -90,7 +90,7 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: { nu: Da
     /* ── Eerste keer (of Gmail kent de oude stand niet meer) ─────────────── */
     if (!historie || 'te_oud' in historie) {
         const historyId = await bron.huidigeHistoryId(); // vóór het lijsten: dan mist er niets
-        const [inbox, sent] = await Promise.all([bron.lijstBerichten('in:inbox newer_than:14d', 500), bron.lijstBerichten('in:sent newer_than:14d', 300)]);
+        const [inbox, sent] = await Promise.all([bron.lijstBerichten('in:inbox newer_than:14d', 1000), bron.lijstBerichten('in:sent newer_than:14d', 400)]);
         const { feiten, teksten } = await haalFeiten(bron, [...inbox, ...sent]);
         const bestaand = await opslag.bestaand({ gmailIds: feiten.map((f) => f.gmailId), threadIds: [], messageIds: feiten.map((f) => f.messageId).filter((x): x is string => !!x) });
         const { toevoegen } = planSync(feiten.map((f) => ({ soort: 'nieuw' as const, gmailId: f.gmailId, threadId: f.threadId, labels: f.labels })), bestaand, new Map(feiten.map((f) => [f.gmailId, f])));

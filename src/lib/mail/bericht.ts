@@ -4,6 +4,25 @@ import { delen, type Deel, type RuwBericht } from '@/lib/souschef/gmail';
 
 export interface Bijlage { deel: string; naam: string; soort: string }
 
+/** Wat het scherm zelf kan laten zien; de rest wordt een download. */
+const IN_BEELD = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+
+/** Het soort bestand zoals wij het gebruiken: image/jpg heet image/jpeg, en een .pdf die als "onbekend bestand" is meegestuurd is een pdf. */
+function soortVan(d: Deel): string {
+    const s = (d.mimeType ?? '').toLowerCase();
+    if (s === 'image/jpg') return 'image/jpeg';
+    if ((s === '' || s === 'application/octet-stream' || s === 'application/x-pdf') && /\.pdf$/i.test(d.filename ?? '')) return 'application/pdf';
+    return s;
+}
+
+/** Een bijlage van een bericht. Gmail geeft bij elk ophalen een nieuwe sleutel; het onderdeel-nummer blijft gelijk. */
+export function vindMailBijlage(b: RuwBericht, deelId: string): { naam: string; soort: string; sleutel: string; inBeeld: boolean } | null {
+    const d = [...delen(b.payload)].find((x) => x.partId === deelId);
+    if (!d?.filename || !d.body?.attachmentId) return null;
+    const soort = soortVan(d);
+    return { naam: d.filename, soort, sleutel: d.body.attachmentId, inBeeld: IN_BEELD.has(soort) };
+}
+
 export interface MailFeiten {
     gmailId: string;
     threadId: string;
@@ -48,7 +67,7 @@ export function leesFeiten(b: RuwBericht): MailFeiten {
     const ms = Number(b.internalDate);
     const bijlagen: Bijlage[] = [...delen(b.payload)]
         .filter((d) => !!d.filename && !!d.body?.attachmentId)
-        .map((d) => ({ deel: d.partId ?? '', naam: d.filename!, soort: (d.mimeType ?? '').toLowerCase() }));
+        .map((d) => ({ deel: d.partId ?? '', naam: d.filename!, soort: soortVan(d) }));
     return {
         gmailId: b.id,
         threadId: b.threadId ?? b.id,

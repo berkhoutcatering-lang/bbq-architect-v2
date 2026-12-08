@@ -3,7 +3,7 @@
 // Het mailscherm: mapjes, lijst en de geopende mail. Versturen gebeurt alleen na een klik op Versturen.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Banknote, Check, FileText, Inbox, Loader2, MessageCircleQuestion, Paperclip, PenLine, Receipt, RefreshCw, Search, Send, Sparkles, Star, Tags, Undo2, UserPlus, Archive } from 'lucide-react';
+import { ArrowLeft, Banknote, Check, Download, FileText, Inbox, Loader2, MessageCircleQuestion, Paperclip, PenLine, Receipt, RefreshCw, Search, Send, Sparkles, Star, Tags, Undo2, UserPlus, Archive } from 'lucide-react';
 import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { formatEur } from '@/lib/format';
@@ -104,7 +104,9 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const openBelangrijk = telling.aanvragen + telling.offertes + telling.facturen + telling.vragen;
     /* Niet gekoppeld en nog nooit iets opgehaald: dan zeggen we niet dat de inbox leeg is. */
     const nogGeenMail = !!koppelen && mails.length === 0;
-    const balk = voortgang(afVandaag, openBelangrijk, nogGeenMail);
+    /* Nog niets in de lijst en de ophaalronde loopt: dat is de eerste keer, geen lege inbox. */
+    const eersteKeer = !koppelen && ophalen && mails.length === 0;
+    const balk = voortgang(afVandaag, openBelangrijk, nogGeenMail || eersteKeer);
     const groet = begroeting(new Date(), naam, telling);
     const lijst = gevonden ?? lijstVoor(mails, weergave);
     const gekozen = (gevonden ?? mails).find((m) => m.id === gekozenId) ?? (los?.id === gekozenId ? los : null);
@@ -166,7 +168,9 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const kistje = () => {
         if (!gekozen) return;
         const m = gekozen;
-        void doe('kistje', () => a.naarKistje(m.id), () => weg(m, 'Staat in het bonnenkistje', true));
+        let nakijken: string[] = [];
+        void doe('kistje', async () => { const r = await a.naarKistje(m.id); if (r.ok) nakijken = r.nakijken; return r; },
+            () => weg(m, nakijken.length ? `Staat in het bonnenkistje. Nog nakijken: ${nakijken.join(' ')}` : 'Staat in het bonnenkistje', true));
     };
     const herschrijf = () => {
         if (!gekozen) return;
@@ -216,6 +220,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
         const plaatjes = open.bijlagen.filter((b) => b.teOpenen && b.soort.startsWith('image/')).slice(0, 4);
         return [...(pdf ? [pdf] : []), ...plaatjes].map((b) => ({ ...b, haal: () => a.haalBijlage(gekozenId, b.deel) }));
     }, [a, open, gekozenId]);
+    const aantalPdf = open?.bijlagen.filter((b) => b.soort === 'application/pdf').length ?? 0;
     const isOpen = gekozen?.status !== 'afgehandeld';
     /* Een concept met een open plek gaat niet de deur uit: BBQ Architect vult geen prijzen of allergenen zelf in. */
     const nogInvullen = heeftOpenPlek(tekst) || heeftOpenPlek(onderwerp);
@@ -226,7 +231,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
             <header className="m-top">
                 <div className="m-groet">
                     <h1 suppressHydrationWarning>{groet.kop}</h1>
-                    <p className="m-zacht">{nogGeenMail ? 'Koppel je Gmail om je mail hier te lezen en te versturen.' : koppelen ? 'Koppel je Gmail opnieuw om nieuwe mail op te halen en te versturen.' : groet.zin}</p>
+                    <p className="m-zacht">{eersteKeer ? 'Je mail wordt opgehaald. De eerste keer duurt dat even.' : nogGeenMail ? 'Koppel je Gmail om je mail hier te lezen en te versturen.' : koppelen ? 'Koppel je Gmail opnieuw om nieuwe mail op te halen en te versturen.' : groet.zin}</p>
                 </div>
                 <div className="m-kaart m-balk" role="status" aria-label="Vandaag afgehandeld">
                     <span className="m-kop">Vandaag afgehandeld</span>
@@ -276,9 +281,9 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                     <div className="m-rijen">
                         {lijst.length === 0 && (
                             <div className="m-leeg">
-                                {nogGeenMail ? <Inbox size={22} /> : <Check size={22} />}
-                                <strong style={{ color: 'var(--m-tekst)' }}>{gevonden ? 'Niets gevonden' : nogGeenMail ? 'Na het koppelen staat je mail hier.' : weergave === 'belangrijk' ? 'Inbox leeg. Tijd voor de smoker.' : 'Niets hier'}</strong>
-                                {ophalen && <span>Mail wordt opgehaald…</span>}
+                                {eersteKeer && !gevonden ? <Loader2 size={22} className="m-draai" /> : nogGeenMail ? <Inbox size={22} /> : <Check size={22} />}
+                                <strong style={{ color: 'var(--m-tekst)' }}>{gevonden ? 'Niets gevonden' : eersteKeer ? 'Je mail wordt opgehaald…' : nogGeenMail ? 'Na het koppelen staat je mail hier.' : weergave === 'belangrijk' ? 'Inbox leeg. Tijd voor de smoker.' : 'Niets hier'}</strong>
+                                {eersteKeer && !gevonden ? <span>De eerste keer duurt dat even.</span> : ophalen && <span>Mail wordt opgehaald…</span>}
                             </div>
                         )}
                         {lijst.map((m) => (
@@ -342,6 +347,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                                         ? <p className="m-getal">{formatEur(gekozen.factuur_bedrag_cents / 100)}</p>
                                                         : <p style={{ fontWeight: 600 }}>{gekozen.factuur_gelezen_at ? 'Bedrag niet gevonden in de pdf' : 'Bedrag nog niet gelezen'}</p>}
                                                     {gekozen.factuur_datum && <p className="m-zacht">Factuurdatum {dagLang(gekozen.factuur_datum)}</p>}
+                                                    {aantalPdf > 1 && <p className="m-zacht">Er zitten {aantalPdf} pdf’s bij. Het bedrag komt uit de eerste; ze gaan alle {aantalPdf} naar het bonnenkistje.</p>}
                                                 </div>
                                                 {isOpen && (
                                                     <div className="m-regel" style={{ marginLeft: 'auto' }}>
@@ -358,7 +364,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                             <div className="m-regel">
                                                 {open.bijlagen.map((b) => b.teOpenen
                                                     ? <a key={b.deel} className="m-pil" href={a.bijlageLink(gekozen.id, b.deel)} target="_blank" rel="noreferrer"><Paperclip size={12} /> {b.naam}</a>
-                                                    : <span key={b.deel} className="m-pil" title="Dit soort bestand kan hier niet geopend worden"><Paperclip size={12} /> {b.naam}</span>)}
+                                                    : <a key={b.deel} className="m-pil" href={a.bijlageLink(gekozen.id, b.deel)} download={b.naam} title="Downloaden"><Download size={12} /> {b.naam}</a>)}
                                             </div>
                                         )}
                                         {tonen.map((b) => <BijlageKijker key={gekozen.id + b.deel} naam={b.naam} soort={b.soort} haal={b.haal} />)}

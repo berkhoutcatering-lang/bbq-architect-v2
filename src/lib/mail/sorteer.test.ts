@@ -19,6 +19,15 @@ describe('sorteerMetRegels', () => {
         const r = sorteerMetRegels(mail({ lijstUitschrijven: true }), ctx({ eigenRegel: 'vragen' }));
         expect(r).toEqual({ map: 'vragen', reden: 'Zo zette je mail van deze afzender eerder' });
     });
+    it('een mail van jou die niet aankwam → vragen, niet weggestopt in Overig', () => {
+        const r = sorteerMetRegels(mail({ vanEmail: 'mailer-daemon@googlemail.com', onderwerp: 'Delivery Status Notification (Failure)' }), ctx());
+        expect(r).toEqual({ map: 'vragen', reden: 'In Vragen omdat: een mail van jou is niet aangekomen' });
+        expect(sorteerMetRegels(mail({ vanEmail: 'postmaster@outlook.com', onderwerp: 'Undeliverable: Offerte bruiloft' }), ctx())?.map).toBe('vragen');
+        expect(sorteerMetRegels(mail({ vanEmail: 'bounces@mail.strato.nl', onderwerp: 'Mail delivery failed: returning message to sender' }), ctx())?.map).toBe('vragen');
+    });
+    it('een gewone melding van een dienst blijft in Overig, ook met "delivery" in het onderwerp', () => {
+        expect(sorteerMetRegels(mail({ vanEmail: 'no-reply@postnl.nl', onderwerp: 'Your delivery is on its way' }), ctx())?.map).toBe('overig');
+    });
     it('aanvraagformulier → aanvragen', () => {
         expect(sorteerMetRegels(mail(), ctx({ isAanvraagformulier: true }))?.map).toBe('aanvragen');
     });

@@ -78,3 +78,50 @@ describe('maakGmail', () => {
         expect(n.verzoeken).toEqual([]);
     });
 });
+
+describe('maakGmail: als Gmail hapert', () => {
+    const geenWacht = async () => {};
+    const limiet = (reden: string) => ({ status: 403, json: { error: { code: 403, errors: [{ reason: reden }] } } });
+
+    it('te druk (429): even wachten en opnieuw proberen', async () => {
+        let keer = 0;
+        const n = nep({ '/messages': () => (++keer < 3 ? { status: 429 } : { json: { messages: [{ id: 'a' }] } }) });
+        expect(await maakGmail('tok', n.f, geenWacht).lijstBerichten('in:inbox', 10)).toEqual(['a']);
+        expect(n.verzoeken).toHaveLength(3);
+    });
+    it('403 met een limiet-reden is geen verlopen koppeling', async () => {
+        const n = nep({ '/messages': limiet('rateLimitExceeded') });
+        const fout = await maakGmail('tok', n.f, geenWacht).lijstBerichten('in:inbox', 10).catch((e: unknown) => e);
+        expect(fout).toBeInstanceOf(Error);
+        expect(fout).not.toBeInstanceOf(GmailToegangFout);
+        expect(n.verzoeken).toHaveLength(3);
+    });
+    it('403 zonder limiet-reden blijft een verlopen koppeling, zonder opnieuw proberen', async () => {
+        const n = nep({ '/messages': limiet('insufficientPermissions') });
+        await expect(maakGmail('tok', n.f, geenWacht).lijstBerichten('in:inbox', 10)).rejects.toBeInstanceOf(GmailToegangFout);
+        expect(n.verzoeken).toHaveLength(1);
+    });
+    it('Gmail even plat (503) bij lezen: opnieuw proberen', async () => {
+        let keer = 0;
+        const n = nep({ '/messages/g1': () => (++keer < 2 ? { status: 503 } : { json: { id: 'g1' } }) });
+        expect(await maakGmail('tok', n.f, geenWacht).haalVol('g1')).toEqual({ id: 'g1' });
+        expect(n.verzoeken).toHaveLength(2);
+    });
+    it('Gmail even plat bij versturen: niet opnieuw, anders gaat de mail misschien twee keer', async () => {
+        const n = nep({ '/messages/send': { status: 503 } });
+        await expect(maakGmail('tok', n.f, geenWacht).verstuur('UkFX')).rejects.toThrow('Gmail gaf 503');
+        expect(n.verzoeken).toHaveLength(1);
+    });
+    it('te druk bij versturen: wel opnieuw, want de mail is dan nog niet aangenomen', async () => {
+        let keer = 0;
+        const n = nep({ '/messages/send': () => (++keer < 2 ? { status: 429 } : { json: { id: 'n1', threadId: 't1' } }) });
+        expect(await maakGmail('tok', n.f, geenWacht).verstuur('UkFX')).toEqual({ id: 'n1', threadId: 't1' });
+        expect(n.verzoeken).toHaveLength(2);
+    });
+    it('labels wijzigen mag na een 503 opnieuw (twee keer hetzelfde label zetten kan geen kwaad)', async () => {
+        let keer = 0;
+        const n = nep({ '/messages/g1/modify': () => (++keer < 2 ? { status: 503 } : { json: {} }) });
+        await maakGmail('tok', n.f, geenWacht).wijzigLabels('g1', { eraf: ['INBOX'] });
+        expect(n.verzoeken).toHaveLength(2);
+    });
+});

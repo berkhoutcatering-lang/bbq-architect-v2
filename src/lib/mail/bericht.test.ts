@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RuwBericht } from '@/lib/souschef/gmail';
-import { leesFeiten, leesTekst, vanMij } from './bericht';
+import { leesFeiten, leesTekst, vanMij, vindMailBijlage } from './bericht';
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
 
@@ -90,5 +90,34 @@ describe('leesTekst', () => {
     });
     it('geeft het stukje als er geen tekst is', () => {
         expect(leesTekst(bericht({}))).toBe('Hoi Mathijs');
+    });
+});
+
+describe('vindMailBijlage', () => {
+    type EenDeel = NonNullable<NonNullable<RuwBericht['payload']>['parts']>[number];
+    const met = (deel: EenDeel) => bericht({ delen: [{ partId: '0', mimeType: 'text/plain', body: { data: b64('Zie bijlage') } }, deel] });
+
+    it('een pdf kan in beeld', () => {
+        const b = met({ partId: '1', mimeType: 'application/pdf', filename: 'Factuur.pdf', body: { attachmentId: 'A1' } });
+        expect(vindMailBijlage(b, '1')).toEqual({ naam: 'Factuur.pdf', soort: 'application/pdf', sleutel: 'A1', inBeeld: true });
+    });
+    it('een pdf die als "onbekend bestand" is meegestuurd blijft een pdf', () => {
+        const b = met({ partId: '1', mimeType: 'application/octet-stream', filename: 'FACTUUR 12.PDF', body: { attachmentId: 'A1' } });
+        expect(vindMailBijlage(b, '1')).toMatchObject({ soort: 'application/pdf', inBeeld: true });
+        expect(leesFeiten(b).bijlagen).toEqual([{ deel: '1', naam: 'FACTUUR 12.PDF', soort: 'application/pdf' }]);
+    });
+    it('een Word-bestand is er wel, maar niet in beeld: dat wordt een download', () => {
+        const soort = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        const b = met({ partId: '1', mimeType: soort, filename: 'Draaiboek.docx', body: { attachmentId: 'A1' } });
+        expect(vindMailBijlage(b, '1')).toEqual({ naam: 'Draaiboek.docx', soort, sleutel: 'A1', inBeeld: false });
+    });
+    it('image/jpg heet image/jpeg', () => {
+        const b = met({ partId: '1', mimeType: 'image/jpg', filename: 'bon.jpg', body: { attachmentId: 'A1' } });
+        expect(vindMailBijlage(b, '1')).toMatchObject({ soort: 'image/jpeg', inBeeld: true });
+    });
+    it('zonder bestandsnaam, zonder sleutel of een ander onderdeel: geen bijlage', () => {
+        expect(vindMailBijlage(met({ partId: '1', mimeType: 'application/pdf', filename: 'x.pdf', body: {} }), '1')).toBeNull();
+        expect(vindMailBijlage(met({ partId: '1', mimeType: 'application/pdf', body: { attachmentId: 'A1' } }), '1')).toBeNull();
+        expect(vindMailBijlage(met({ partId: '1', mimeType: 'application/pdf', filename: 'x.pdf', body: { attachmentId: 'A1' } }), '2')).toBeNull();
     });
 });

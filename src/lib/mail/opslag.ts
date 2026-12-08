@@ -9,6 +9,31 @@ import type { Bestaand } from './sync';
 const uniek = <T,>(x: T[]) => [...new Set(x)];
 const stukken = <T,>(x: T[], n: number) => Array.from({ length: Math.ceil(x.length / n) }, (_, i) => x.slice(i * n, i * n + n));
 
+/**
+ * Een lange lijst in stukken die elk in één vraag aan de database passen. Honderden adressen of Message-ID's
+ * in één keer maken het adres van de vraag te lang; dan mislukt de hele ophaalronde.
+ */
+function passend<T extends string | number>(waarden: T[], maxTekens = 2500, maxAantal = 150): T[][] {
+    const uit: T[][] = [];
+    let huidig: T[] = [];
+    let tekens = 0;
+    for (const w of waarden) {
+        const n = String(w).length + 1;
+        if (huidig.length && (tekens + n > maxTekens || huidig.length >= maxAantal)) { uit.push(huidig); huidig = []; tekens = 0; }
+        huidig.push(w);
+        tekens += n;
+    }
+    if (huidig.length) uit.push(huidig);
+    return uit;
+}
+
+/** Dezelfde vraag per stuk van een lange lijst, de antwoorden bij elkaar. */
+async function perStuk<T, W extends string | number>(waarden: W[], vraag: (deel: W[]) => PromiseLike<{ data: T[] | null }>): Promise<{ data: T[] }> {
+    const data: T[] = [];
+    for (const deel of passend(waarden)) data.push(...((await vraag(deel)).data ?? []));
+    return { data };
+}
+
 /** sligro.nl → sligro; mail.hanos.nl → hanos. Alleen voor het herkennen van een leverancier. */
 function domeinNaam(email: string): string {
     const delen = (email.split('@')[1] ?? '').split('.');
@@ -34,7 +59,7 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
             const velden = 'id, gmail_id, thread_id, message_id_header, status, van_mij';
             const rijen = new Map<string, Bestaand>();
             const zoek = async (kolom: string, waarden: string[]) => {
-                for (const deel of stukken(uniek(waarden), 200)) {
+                for (const deel of passend(uniek(waarden))) {
                     const { data, error } = await svc.from('mail_berichten').select(velden).eq('user_id', userId).in(kolom, deel);
                     if (error) throw new Error(error.message);
                     for (const r of data ?? []) {
@@ -54,17 +79,17 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
             const threads = uniek(feiten.map((f) => f.threadId));
             const vandaag = new Date().toISOString().slice(0, 10);
             const [regels, klanten, leads, orders, leveranciers, offerteGesprekken] = await Promise.all([
-                svc.from('mail_regels').select('van_email, map').eq('user_id', userId).in('van_email', adressen),
-                svc.from('klanten').select('id, email').eq('organization_id', orgId).in('email', adressen),
-                svc.from('leads').select('id, email, status, offerte_id, klant_id').eq('organization_id', orgId).in('email', adressen).order('created_at', { ascending: false }),
-                svc.from('winkel_orders').select('id, contact_email').eq('organization_id', orgId).in('contact_email', adressen).order('created_at', { ascending: false }),
+                perStuk(adressen, (d) => svc.from('mail_regels').select('van_email, map').eq('user_id', userId).in('van_email', d)),
+                perStuk(adressen, (d) => svc.from('klanten').select('id, email').eq('organization_id', orgId).in('email', d)),
+                perStuk(adressen, (d) => svc.from('leads').select('id, email, status, offerte_id, klant_id').eq('organization_id', orgId).in('email', d).order('created_at', { ascending: false })),
+                perStuk(adressen, (d) => svc.from('winkel_orders').select('id, contact_email').eq('organization_id', orgId).in('contact_email', d).order('created_at', { ascending: false })),
                 svc.from('leveranciers').select('id, naam, email').eq('organization_id', orgId),
-                svc.from('mail_berichten').select('thread_id, offerte_id').eq('user_id', userId).eq('map', 'offertes').in('thread_id', threads.slice(0, 200)),
+                perStuk(threads, (d) => svc.from('mail_berichten').select('thread_id, offerte_id').eq('user_id', userId).eq('map', 'offertes').in('thread_id', d)),
             ]);
             const klantIds = uniek([...(klanten.data ?? []).map((k) => k.id as number), ...(leads.data ?? []).map((l) => l.klant_id as number | null).filter((x): x is number => x != null)]);
             const [offertes, events] = klantIds.length ? await Promise.all([
-                svc.from('offertes').select('id, klant_id, status').eq('organization_id', orgId).in('klant_id', klantIds).eq('status', 'verzonden').order('id', { ascending: false }),
-                svc.from('events').select('id, klant_id, date').eq('organization_id', orgId).in('klant_id', klantIds).gte('date', vandaag),
+                perStuk(klantIds, (d) => svc.from('offertes').select('id, klant_id, status').eq('organization_id', orgId).in('klant_id', d).eq('status', 'verzonden').order('id', { ascending: false })),
+                perStuk(klantIds, (d) => svc.from('events').select('id, klant_id, date').eq('organization_id', orgId).in('klant_id', d).gte('date', vandaag)),
             ]) : [{ data: [] }, { data: [] }];
             const eigenAfzender = (process.env.RESEND_FROM_EMAIL ?? '').match(/<([^>]+)>/)?.[1]?.toLowerCase() ?? (process.env.RESEND_FROM_EMAIL ?? '').toLowerCase();
 

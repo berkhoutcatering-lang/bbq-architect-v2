@@ -12,19 +12,40 @@ interface HistorieRij {
 
 export type Gmail = ReturnType<typeof maakGmail>;
 
-export function maakGmail(token: string, f: typeof fetch = fetch) {
-    async function vraag<T>(pad: string, init?: { methode?: string; body?: unknown; mag404?: boolean }): Promise<T | null> {
-        const res = await f(`${API}${pad}`, {
-            method: init?.methode ?? 'GET',
-            headers: { Authorization: `Bearer ${token}`, ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
-            body: init?.body ? JSON.stringify(init.body) : undefined,
-        });
-        if (res.status === 401 || res.status === 403) throw new GmailToegangFout();
-        if (res.status === 404 && init?.mag404) return null;
-        if (!res.ok) throw new Error(`Gmail gaf ${res.status}`);
-        return (await res.json().catch(() => ({}))) as T;
+/** Wachttijden voor een nieuwe poging; daarna geven we het op. */
+const PAUZES = [500, 1500];
+/** Gmail meldt "te veel verzoeken" soms als 403. Dat is geen verlopen koppeling. */
+const TE_DRUK = /rate.?limit|quota|limit.?exceeded|resource_exhausted/i;
+
+async function redenVan(res: Response): Promise<string> {
+    const j = (await res.json().catch(() => null)) as { error?: { status?: string; message?: string; errors?: { reason?: string }[] } } | null;
+    return [j?.error?.errors?.[0]?.reason, j?.error?.status, j?.error?.message].filter(Boolean).join(' ');
+}
+
+export function maakGmail(token: string, f: typeof fetch = fetch, wacht: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms))) {
+    /**
+     * `nogEens`: mag dit na een storing bij Gmail (5xx) opnieuw? Standaard alleen lezen. Labels zetten ook (twee keer kan geen kwaad).
+     * Versturen nooit: na een storing weten we niet of de mail al weg is. Bij "te druk" (429) is hij nog niet aangenomen, dan mag het altijd.
+     */
+    async function vraag<T>(pad: string, init?: { methode?: string; body?: unknown; mag404?: boolean; nogEens?: boolean }): Promise<T | null> {
+        const naStoring = init?.nogEens ?? (init?.methode ?? 'GET') === 'GET';
+        for (let poging = 0; ; poging++) {
+            const res = await f(`${API}${pad}`, {
+                method: init?.methode ?? 'GET',
+                headers: { Authorization: `Bearer ${token}`, ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+                body: init?.body ? JSON.stringify(init.body) : undefined,
+            });
+            if (res.status === 401) throw new GmailToegangFout();
+            if (res.status === 404 && init?.mag404) return null;
+            if (res.ok) return (await res.json().catch(() => ({}))) as T;
+            const reden = res.status === 403 ? await redenVan(res) : '';
+            const teDruk = res.status === 429 || (res.status === 403 && TE_DRUK.test(reden));
+            if (res.status === 403 && !teDruk) throw new GmailToegangFout();
+            if ((teDruk || (res.status >= 500 && naStoring)) && poging < PAUZES.length) { await wacht(PAUZES[poging]); continue; }
+            throw new Error(`Gmail gaf ${res.status}${teDruk && res.status === 403 ? ' (te veel verzoeken)' : ''}`);
+        }
     }
-    const zeker = async <T>(pad: string, init?: { methode?: string; body?: unknown }) => (await vraag<T>(pad, init)) as T;
+    const zeker = async <T>(pad: string, init?: { methode?: string; body?: unknown; nogEens?: boolean }) => (await vraag<T>(pad, init)) as T;
     const id = encodeURIComponent;
 
     return {
@@ -79,12 +100,12 @@ export function maakGmail(token: string, f: typeof fetch = fetch) {
             return (await zeker<{ historyId: string }>('/profile')).historyId;
         },
         async wijzigLabels(gmailId: string, o: { erbij?: string[]; eraf?: string[] }): Promise<void> {
-            await zeker(`/messages/${id(gmailId)}/modify`, { methode: 'POST', body: { addLabelIds: o.erbij ?? [], removeLabelIds: o.eraf ?? [] } });
+            await zeker(`/messages/${id(gmailId)}/modify`, { methode: 'POST', nogEens: true, body: { addLabelIds: o.erbij ?? [], removeLabelIds: o.eraf ?? [] } });
         },
         /** Labels voor veel berichten tegelijk (Gmail batchModify, 1000 per keer). */
         async labelsVoorVeel(gmailIds: string[], o: { erbij?: string[]; eraf?: string[] }): Promise<void> {
             for (let i = 0; i < gmailIds.length; i += 1000) {
-                await zeker('/messages/batchModify', { methode: 'POST', body: { ids: gmailIds.slice(i, i + 1000), addLabelIds: o.erbij ?? [], removeLabelIds: o.eraf ?? [] } });
+                await zeker('/messages/batchModify', { methode: 'POST', nogEens: true, body: { ids: gmailIds.slice(i, i + 1000), addLabelIds: o.erbij ?? [], removeLabelIds: o.eraf ?? [] } });
             }
         },
         /** Label-ids per naam; ontbrekende labels worden aangemaakt. */

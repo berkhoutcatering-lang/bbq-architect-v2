@@ -38,10 +38,21 @@ export function prioriteit(map: Map): number {
     return ({ aanvragen: 1, facturen: 2, vragen: 3, offertes: 4 } as Partial<Record<Map, number>>)[map] ?? 9;
 }
 
+const BEZORGER = /^(mailer-daemon|postmaster)$/i;
+const NIET_AANGEKOMEN = /undeliver|delivery status notification|delivery (has )?failed|mail delivery (failed|subsystem)|returned mail|failure notice|niet (af|be)?(ge)?(leverd|zorgd)|onbestelbaar|address not found|adres niet gevonden/i;
+
+/** Een melding dat een mail van hem niet is aangekomen (verkeerd adres, volle mailbox). */
+function isNietAangekomen(f: Pick<MailFeiten, 'afzenderEmail' | 'onderwerp'>): boolean {
+    const naam = f.afzenderEmail.toLowerCase().split('@')[0] ?? '';
+    return BEZORGER.test(naam) || (DIENST_NAAM.test(naam) && NIET_AANGEKOMEN.test(f.onderwerp));
+}
+
 /** Het mapje volgens de vaste regels, of null: dan kiest de AI. */
 export function sorteerMetRegels(f: MailFeiten, c: SorteerContext): Keuze | null {
     if (vanMij(f)) return { map: 'verstuurd', reden: 'Door jou verstuurd' };
     if (c.eigenRegel) return { map: c.eigenRegel, reden: 'Zo zette je mail van deze afzender eerder' };
+    /* Vóór de dienst-regel: een mail die terugkomt is geen ruis, die moet hij zien. */
+    if (isNietAangekomen(f)) return { map: 'vragen', reden: 'In Vragen omdat: een mail van jou is niet aangekomen' };
     if (c.isAanvraagformulier) return { map: 'aanvragen', reden: 'In Aanvragen omdat: via je aanvraagformulier' };
     if (c.openLeadZonderOfferte) return { map: 'aanvragen', reden: 'In Aanvragen omdat: deze afzender heeft een open aanvraag zonder offerte' };
     if (c.gesprekOverOfferte) return { map: 'offertes', reden: 'In Offertes omdat: antwoord op een offerte die je stuurde' };

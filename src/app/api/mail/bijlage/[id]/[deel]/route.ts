@@ -1,6 +1,8 @@
-// GET /api/mail/bijlage/[id]/[deel] — een bijlage uit Gmail in het scherm (pdf of plaatje), alleen voor de eigenaar.
+// GET /api/mail/bijlage/[id]/[deel] — een bijlage uit Gmail, alleen voor de eigenaar.
+// Een pdf of plaatje komt in beeld; elk ander soort bestand wordt een download en opent nooit in de browser.
 import { NextRequest, NextResponse } from 'next/server';
-import { GmailToegangFout, vindBijlage } from '@/lib/souschef/gmail';
+import { GmailToegangFout } from '@/lib/souschef/gmail';
+import { vindMailBijlage } from '@/lib/mail/bericht';
 import { mailSessie } from '@/lib/mail/sessie';
 
 export const runtime = 'nodejs';
@@ -16,14 +18,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     if (!mail) return NextResponse.json({ error: 'Onbekende mail.' }, { status: 404 });
     try {
         const bericht = await s.gmail.haalVol(mail.gmail_id as string);
-        const b = bericht ? vindBijlage(bericht, deel) : null; // alleen pdf en plaatjes
+        const b = bericht ? vindMailBijlage(bericht, deel) : null;
         const bytes = b ? await s.gmail.bijlage(mail.gmail_id as string, b.sleutel) : null;
         if (!b || !bytes) return NextResponse.json({ error: 'Deze bijlage is niet te openen.' }, { status: 404 });
         return new NextResponse(new Uint8Array(bytes), { headers: {
-            'Content-Type': b.soort === 'image/jpg' ? 'image/jpeg' : b.soort,
-            'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(b.naam)}`,
+            /* Alleen pdf/jpeg/png/webp krijgen hun eigen soort. Al het andere gaat als kaal bestand naar Downloads: zo kan een
+               meegestuurde html-pagina of svg nooit binnen BBQ Architect draaien. */
+            'Content-Type': b.inBeeld ? b.soort : 'application/octet-stream',
+            'Content-Disposition': `${b.inBeeld ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(b.naam)}`,
             'Cache-Control': 'private, no-store',
-            'X-Content-Type-Options': 'nosniff', // alleen pdf/jpeg/png/webp komen hier langs (vindBijlage)
+            'X-Content-Type-Options': 'nosniff',
         } });
     } catch (e) {
         if (e instanceof GmailToegangFout) return NextResponse.json({ error: 'Koppel je Gmail opnieuw.' }, { status: 401 });

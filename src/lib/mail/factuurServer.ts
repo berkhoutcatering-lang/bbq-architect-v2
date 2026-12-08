@@ -2,24 +2,23 @@
 // De bonnenlezer leest de ingelogde gebruiker uit de cookies: dit draait dus alleen in een verzoek van hemzelf, niet in de cron.
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { vindBijlage } from '@/lib/souschef/gmail';
 import type { Uitlezing } from '@/lib/souschef/bon';
 import { bewaarGelezenBon, leesBonUit, zetBonInKistje } from '@/lib/souschef/bonServer';
-import { leesFeiten } from './bericht';
-import { factuurVelden } from './factuur';
+import { leesFeiten, vindMailBijlage } from './bericht';
+import { factuurVelden, kiesFactuurBijlagen, vatKistjeSamen, type KistjeUitslag } from './factuur';
 import type { Gmail } from './gmailApi';
 
-/** De eerste pdf (anders het eerste plaatje) van een mail als data-URL. */
-async function factuurBestand(gmail: Gmail, gmailId: string): Promise<{ dataUrl: string; naam: string } | null> {
+/** De factuurbestanden van een mail (alle pdf's, anders de eerste foto) als data-URL; null als een bestand te groot of niet op te halen is. */
+async function factuurBestanden(gmail: Gmail, gmailId: string, max = 5): Promise<{ naam: string; dataUrl: string | null }[]> {
     const bericht = await gmail.haalVol(gmailId);
-    if (!bericht) return null;
-    const bijlagen = leesFeiten(bericht).bijlagen.map((b) => ({ ...b, vind: vindBijlage(bericht, b.deel) })).filter((b) => b.vind);
-    const kies = bijlagen.find((b) => b.vind!.soort === 'application/pdf') ?? bijlagen[0];
-    if (!kies?.vind) return null;
-    const bytes = await gmail.bijlage(gmailId, kies.vind.sleutel);
-    if (!bytes || bytes.length > 10_000_000) return null;
-    const soort = kies.vind.soort === 'image/jpg' ? 'image/jpeg' : kies.vind.soort;
-    return { dataUrl: `data:${soort};base64,${bytes.toString('base64')}`, naam: kies.vind.naam };
+    if (!bericht) return [];
+    const uit: { naam: string; dataUrl: string | null }[] = [];
+    for (const b of kiesFactuurBijlagen(leesFeiten(bericht).bijlagen).slice(0, max)) {
+        const vind = vindMailBijlage(bericht, b.deel);
+        const bytes = vind ? await gmail.bijlage(gmailId, vind.sleutel) : null;
+        uit.push({ naam: b.naam, dataUrl: vind && bytes && bytes.length <= 10_000_000 ? `data:${vind.soort};base64,${bytes.toString('base64')}` : null });
+    }
+    return uit;
 }
 
 /** Lees hooguit `max` open facturen die nog niet gelezen zijn. Mislukt = leeg laten, niet opnieuw proberen. */
@@ -32,8 +31,9 @@ export async function leesOpenFacturen(svc: SupabaseClient, gmail: Gmail, o: { u
         const nu = new Date().toISOString();
         const velden: Record<string, unknown> = { factuur_gelezen_at: nu, updated_at: nu };
         try {
-            const bestand = await factuurBestand(gmail, rij.gmail_id as string);
-            const stap = bestand ? await leesBonUit(bestand.dataUrl, bestand.naam) : null;
+            /* Het bedrag in de lijst komt uit het eerste bestand; naar het kistje gaan ze allemaal. */
+            const [bestand] = await factuurBestanden(gmail, rij.gmail_id as string, 1);
+            const stap = bestand?.dataUrl ? await leesBonUit(bestand.dataUrl, bestand.naam) : null;
             if (stap?.soort === 'lees') {
                 const v = factuurVelden(stap.extract);
                 Object.assign(velden, { factuur_bedrag_cents: v.bedragCents, factuur_datum: v.datum, factuur_uitlezing: stap.extract });
@@ -56,17 +56,20 @@ export async function leesOpenFacturen(svc: SupabaseClient, gmail: Gmail, o: { u
     return { gelezen };
 }
 
-export type KistjeUitslag = { ok: true; alBewaard: boolean; nakijken: string[] } | { ok: false; fout: string };
+export type { KistjeUitslag };
 
-/** Naar het bonnenkistje: met wat al gelezen is, anders nu lezen. Het kistje ontdubbelt zelf. */
+/** Naar het bonnenkistje, alle factuurbestanden van de mail: met wat al gelezen is, anders nu lezen. Het kistje ontdubbelt zelf. */
 export async function factuurNaarKistje(svc: SupabaseClient, gmail: Gmail, o: { userId: string; mailId: string }): Promise<KistjeUitslag> {
     const { data: rij } = await svc.from('mail_berichten').select('gmail_id, factuur_uitlezing').eq('id', o.mailId).eq('user_id', o.userId).maybeSingle();
     if (!rij) return { ok: false, fout: 'Deze mail is niet gevonden.' };
     const eerder = rij.factuur_uitlezing as (Uitlezing & { al_in_kistje?: boolean }) | null;
-    if (eerder?.al_in_kistje) return { ok: true, alBewaard: true, nakijken: [] };
-    const bestand = await factuurBestand(gmail, rij.gmail_id as string);
-    if (!bestand) return { ok: false, fout: 'Ik vind geen pdf of foto bij deze mail.' };
-    const uit = eerder?.bon_preview ? await bewaarGelezenBon(eerder, bestand.dataUrl, bestand.naam) : await zetBonInKistje(bestand.dataUrl, bestand.naam);
-    if (uit.soort === 'fout') return { ok: false, fout: uit.fout };
-    return { ok: true, alBewaard: uit.kaart.staat === 'al_bewaard', nakijken: uit.kaart.nakijken };
+    const bestanden = await factuurBestanden(gmail, rij.gmail_id as string);
+    const uitslagen: Parameters<typeof vatKistjeSamen>[0] = [];
+    for (const [i, b] of bestanden.entries()) {
+        /* Wat eerder gelezen is hoort bij het eerste bestand (leesOpenFacturen leest alleen dat). */
+        if (i === 0 && eerder?.al_in_kistje) uitslagen.push({ naam: b.naam, uit: { soort: 'klaar', kaart: { staat: 'al_bewaard', nakijken: [] } } });
+        else if (!b.dataUrl) uitslagen.push({ naam: b.naam, uit: { soort: 'fout', fout: 'Dit bestand is te groot of niet op te halen.' } });
+        else uitslagen.push({ naam: b.naam, uit: i === 0 && eerder?.bon_preview ? await bewaarGelezenBon(eerder, b.dataUrl, b.naam) : await zetBonInKistje(b.dataUrl, b.naam) });
+    }
+    return vatKistjeSamen(uitslagen);
 }

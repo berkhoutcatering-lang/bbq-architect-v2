@@ -5,8 +5,8 @@
 'use server';
 
 import { z } from 'zod';
-import { GmailToegangFout, vindBijlage } from '@/lib/souschef/gmail';
-import { leesFeiten, leesTekst, vanMij } from '@/lib/mail/bericht';
+import { GmailToegangFout } from '@/lib/souschef/gmail';
+import { leesFeiten, leesTekst, vanMij, vindMailBijlage } from '@/lib/mail/bericht';
 import { schrijfMailConcept } from '@/lib/mail/concepten';
 import { maakDeur } from '@/lib/mail/deur';
 import { adresKop } from '@/lib/mail/mime';
@@ -93,6 +93,7 @@ export interface OpenMail {
     ok: true;
     tekst: string;
     gesprek: { van: string; wanneer: string; tekst: string; vanMij: boolean }[];
+    /** teOpenen: een pdf of plaatje, dat kan in beeld. De rest is alleen te downloaden. */
     bijlagen: { deel: string; naam: string; soort: string; teOpenen: boolean }[];
     concept: { onderwerp: string; tekst: string; vragen: string; steunt_op: string } | null;
     buren: { soort: string; label: string; href: string }[];
@@ -131,7 +132,7 @@ export async function leesMail(id: string) {
                 const f = leesFeiten(b);
                 return { van: vanMij(f) ? 'Jij' : (f.vanNaam ?? f.vanEmail), wanneer: f.ontvangen.toISOString(), tekst: zonderCitaat(leesTekst(b)).slice(0, 8000), vanMij: vanMij(f) };
             }),
-            bijlagen: feiten.bijlagen.map((b) => ({ ...b, teOpenen: !!vindBijlage(deMail, b.deel) })),
+            bijlagen: feiten.bijlagen.map((b) => ({ ...b, teOpenen: !!vindMailBijlage(deMail, b.deel)?.inBeeld })),
             concept: (concept.data as OpenMail['concept']) ?? null,
             buren,
         };
