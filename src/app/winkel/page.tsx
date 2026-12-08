@@ -1,7 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { afdelingTegels, datumGroepen, datumNL, regelsPerProduct, urgentie } from '@/lib/winkel/afdelingen';
 import { laadWinkelOverzicht } from '@/lib/winkel/winkelOverzicht';
-import { webshopOmzet } from '@/lib/today/vandaagCijfers';
+import { toonbankOmzet, webshopOmzet } from '@/lib/today/vandaagCijfers';
 import { krijgtStreepjescode } from '@/lib/winkel/streepjescodes';
 import OverzichtClient from './_components/OverzichtClient';
 
@@ -21,10 +21,13 @@ export default async function WinkelPage() {
     const supabase = await createServerSupabase();
     const nu = new Date();
     /* Ruimer dan 30 dagen op aanmaakdatum: een bestelling kan later betaald zijn. webshopOmzet telt op betaaldatum. */
-    const [o, ws] = await Promise.all([
+    /* De toonbank-omzet telt de afgeronde kassabonnen, net als Vandaag: dan staat overal hetzelfde getal. */
+    const [o, ws, tb] = await Promise.all([
         laadWinkelOverzicht(supabase, nu),
         supabase.from('winkel_orders').select('status, totaal_cents, betaald_at, created_at').eq('status', 'betaald')
             .gte('created_at', new Date(nu.getTime() - 60 * 86_400_000).toISOString()).limit(2000),
+        supabase.from('toonbank_bonnen').select('status, omzet_incl_cents, gebeurd_at').eq('status', 'afgerond')
+            .gte('gebeurd_at', new Date(nu.getTime() - 7 * 86_400_000).toISOString()).limit(5000),
     ]);
 
     const tegels = afdelingTegels(o.afdelingen, o.plaatsingen, o.producten, o.regels, o.stuks, nu);
@@ -47,6 +50,7 @@ export default async function WinkelPage() {
     return (
         <OverzichtClient
             webshop={ws.error ? null : webshopOmzet(ws.data, nu)}
+            toonbank={tb.error ? null : toonbankOmzet(tb.data, nu)}
             tegels={tegels}
             heeftWinkel={!!o.ruimteId}
             plekkenOntbreken={o.ontbreekt.plekken}

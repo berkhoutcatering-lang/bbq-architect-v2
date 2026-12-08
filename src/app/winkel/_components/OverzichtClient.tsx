@@ -51,9 +51,11 @@ function Taak({ href, Icoon, kleur, children }: { href: string; Icoon: typeof Be
     );
 }
 
-export default function OverzichtClient({ webshop, tegels, heeftWinkel, plekkenOntbreken, zonderPlek, nietGeteld, zonderCode, nietsGeteld, urgent, thtProducten, pakketOmzet7_cents, heeftVerkoop }: {
+export default function OverzichtClient({ webshop, toonbank, tegels, heeftWinkel, plekkenOntbreken, zonderPlek, nietGeteld, zonderCode, nietsGeteld, urgent, thtProducten, pakketOmzet7_cents, heeftVerkoop }: {
     /** Betaalde webshop-bestellingen laatste 30 dagen; null als het laden mislukte. */
     webshop: Omzet | null;
+    /** Afgeronde kassabonnen laatste 7 dagen; null als het laden mislukte. */
+    toonbank: Omzet | null;
     tegels: AfdelingTegel[];
     heeftWinkel: boolean;
     plekkenOntbreken: boolean;
@@ -86,8 +88,11 @@ export default function OverzichtClient({ webshop, tegels, heeftWinkel, plekkenO
             <div className="vd-raster">
                 <StatBlok
                     kop="Toonbank · 7 dagen"
-                    waarde={heeftVerkoop ? euro(totaal7) : null}
-                    sub={heeftVerkoop ? (pakketOmzet7_cents !== 0 ? `waarvan pakketten ${euro(pakketOmzet7_cents)}` : 'aan de toonbank') : 'Nog geen verkoop'}
+                    waarde={toonbank ? euro(toonbank.cents) : heeftVerkoop ? euro(totaal7) : null}
+                    sub={[
+                        toonbank ? `${toonbank.aantal} ${toonbank.aantal === 1 ? 'bon' : 'bonnen'}` : heeftVerkoop ? null : 'Nog geen verkoop',
+                        pakketOmzet7_cents !== 0 ? `waarvan pakketten ${euro(pakketOmzet7_cents)}` : null,
+                    ].filter(Boolean).join(' · ')}
                     href="/verkoop/toonbank"
                 />
                 <StatBlok

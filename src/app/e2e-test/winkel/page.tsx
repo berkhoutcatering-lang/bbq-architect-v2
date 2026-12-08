@@ -30,6 +30,7 @@ export default async function WinkelProefPagina({ searchParams }: { searchParams
         <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh' }}>
             <OverzichtClient
                 webshop={{ cents: 86_970, aantal: 9 }}
+                toonbank={rustig ? { cents: 0, aantal: 0 } : { cents: 321_501, aantal: 111 }}
                 tegels={rustig ? TEGELS.map((t) => ({ ...t, over: 0, bijna: 0, omzet7_cents: 0, omzetVorige7_cents: 0, trend: null })) : TEGELS}
                 heeftWinkel
                 plekkenOntbreken={false}
