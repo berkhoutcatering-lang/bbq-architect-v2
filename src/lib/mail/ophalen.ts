@@ -49,7 +49,8 @@ type Teksten = ReadonlyMap<string, string>;
 
 /* De volledige vorm: de korte (format=metadata) geeft geen bijlagen, en dan wordt geen enkele factuur herkend. */
 async function haalFeiten(bron: MailBron, ids: string[]): Promise<{ feiten: MailFeiten[]; teksten: Teksten }> {
-    const ruw = (await perStuk([...new Set(ids)], 10, (id) => bron.haalVol(id))).filter((b): b is NonNullable<typeof b> => !!b);
+    /* Vijf tegelijk: Gmail telt per gebruiker, en met tien tegelijk loopt een eerste ronde van honderden mails tegen de limiet. */
+    const ruw = (await perStuk([...new Set(ids)], 5, (id) => bron.haalVol(id))).filter((b): b is NonNullable<typeof b> => !!b);
     const teksten = new Map<string, string>();
     const feiten = ruw.map((b) => { const f = leesFeiten(b); teksten.set(f.gmailId, leesTekst(b).slice(0, 1500)); return f; }).filter((f) => telt(f.labels));
     return { feiten, teksten };
