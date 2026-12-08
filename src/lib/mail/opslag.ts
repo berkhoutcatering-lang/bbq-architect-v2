@@ -127,7 +127,12 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
         async handelAfGmail(ids) {
             const { error } = await svc.from('mail_berichten')
                 .update({ status: 'afgehandeld', afgehandeld_at: new Date().toISOString(), afgehandeld_hoe: 'gmail', updated_at: new Date().toISOString() })
-                .eq('user_id', userId).eq('status', 'open').in('id', ids);
+                .eq('user_id', userId).in('status', ['open', 'bezig']).in('id', ids);
+            if (error) throw new Error(error.message);
+        },
+        async laatOudeClaimsLos(ouderDan) {
+            const { error } = await svc.from('mail_berichten').update({ status: 'open', updated_at: new Date().toISOString() })
+                .eq('user_id', userId).eq('status', 'bezig').lt('updated_at', ouderDan.toISOString());
             if (error) throw new Error(error.message);
         },
     };

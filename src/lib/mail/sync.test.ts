@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MailFeiten } from './bericht';
-import { beginStatus, planSync, type Bestaand } from './sync';
+import { beginStatus, isNogNietOpgehaald, planSync, type Bestaand } from './sync';
 
 const NU = new Date('2026-12-08T08:00:00Z');
 const dagenTerug = (n: number) => new Date(NU.getTime() - n * 86_400_000);
@@ -68,14 +68,57 @@ describe('planSync (bijhouden)', () => {
     });
     it('alleen gelezen in Gmail verandert niets', () => {
         const p = planSync([{ soort: 'label_weg', gmailId: 'g1', labels: ['UNREAD'] }], [rij({})], new Map());
-        expect(p).toEqual({ toevoegen: [], afhandelenGmail: [] });
+        expect(p).toEqual({ toevoegen: [], afhandelenGmail: [], alBeantwoord: [] });
     });
     it('archiveren van een al afgehandelde mail doet niets', () => {
         const p = planSync([{ soort: 'label_weg', gmailId: 'g1', labels: ['INBOX'] }], [rij({ status: 'afgehandeld' })], new Map());
         expect(p.afhandelenGmail).toEqual([]);
     });
+    it('"uit de inbox" in de historie, maar de mail staat er nu weer in (ongedaan gemaakt): niet afhandelen', () => {
+        const p = planSync([{ soort: 'label_weg', gmailId: 'g1', labels: ['INBOX'] }], [rij({})], new Map(), { nogInInbox: new Set(['g1']) });
+        expect(p.afhandelenGmail).toEqual([]);
+    });
+    it('klant mailt en hij antwoordt in Gmail vóór de volgende ophaalronde: de mail komt als beantwoord binnen', () => {
+        const feiten = new Map([
+            ['in', mail({ gmailId: 'in', threadId: 'T', ontvangen: dagenTerug(0.5) })],
+            ['uit', mail({ gmailId: 'uit', threadId: 'T', labels: ['SENT'], ontvangen: dagenTerug(0.4) })],
+        ]);
+        const p = planSync([{ soort: 'nieuw', gmailId: 'in', threadId: 'T', labels: ['INBOX'] }, { soort: 'nieuw', gmailId: 'uit', threadId: 'T', labels: ['SENT'] }], [], feiten);
+        expect(p.toevoegen.map((f) => f.gmailId)).toEqual(['in', 'uit']);
+        expect(p.alBeantwoord).toEqual(['in']);
+    });
+    it('antwoord van de klant ná zijn eigen bericht blijft open', () => {
+        const feiten = new Map([
+            ['uit', mail({ gmailId: 'uit', threadId: 'T', labels: ['SENT'], ontvangen: dagenTerug(0.5) })],
+            ['in', mail({ gmailId: 'in', threadId: 'T', ontvangen: dagenTerug(0.4) })],
+        ]);
+        const p = planSync([{ soort: 'nieuw', gmailId: 'uit', threadId: 'T', labels: ['SENT'] }, { soort: 'nieuw', gmailId: 'in', threadId: 'T', labels: ['INBOX'] }], [], feiten);
+        expect(p.alBeantwoord).toEqual([]);
+    });
+    it('een mail die bleef hangen tijdens het versturen sluit zodra zijn eigen antwoord in het gesprek staat', () => {
+        const p = planSync([{ soort: 'nieuw', gmailId: 'g9', threadId: 't1', labels: ['SENT'] }], [rij({ status: 'bezig' })],
+            new Map([['g9', mail({ gmailId: 'g9', threadId: 't1', labels: ['SENT'] })]]));
+        expect(p.afhandelenGmail).toEqual(['r1']);
+    });
     it('een bericht zonder feiten (weg in Gmail) wordt overgeslagen', () => {
         const p = planSync([{ soort: 'nieuw', gmailId: 'gx', threadId: 'tx', labels: ['INBOX'] }], [], new Map());
         expect(p.toevoegen).toEqual([]);
+    });
+});
+
+describe('isNogNietOpgehaald (zoektreffers)', () => {
+    const laatst = dagenTerug(0.1);
+    it('in de inbox en nieuwer dan de laatste ophaalronde: nieuwe mail, niet als oud wegzetten', () => {
+        expect(isNogNietOpgehaald(mail({ ontvangen: NU }), laatst)).toBe(true);
+    });
+    it('ouder dan de laatste ophaalronde: mag als "van vóór de start" bewaard worden', () => {
+        expect(isNogNietOpgehaald(mail({ ontvangen: dagenTerug(20) }), laatst)).toBe(false);
+    });
+    it('gearchiveerd of zelf verstuurd is nooit nieuwe mail', () => {
+        expect(isNogNietOpgehaald(mail({ ontvangen: NU, labels: [] }), laatst)).toBe(false);
+        expect(isNogNietOpgehaald(mail({ ontvangen: NU, labels: ['SENT', 'INBOX'] }), laatst)).toBe(false);
+    });
+    it('nog nooit opgehaald: alles in de inbox is nieuw', () => {
+        expect(isNogNietOpgehaald(mail({ ontvangen: dagenTerug(5) }), null)).toBe(true);
     });
 });

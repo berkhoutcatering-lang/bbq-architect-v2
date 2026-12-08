@@ -40,6 +40,15 @@ async function stil(f: () => Promise<unknown>): Promise<void> {
     try { await f(); } catch (e) { console.error('[mail/gmail-opruimen]', e instanceof Error ? e.message : e); }
 }
 
+/** Een paar keer proberen met een korte pauze. Geeft false als het blijft mislukken; gooit niet. */
+async function volhouden(wat: string, f: () => Promise<unknown>): Promise<boolean> {
+    for (const pauze of [0, 150, 400]) {
+        if (pauze) await new Promise((r) => setTimeout(r, pauze));
+        try { await f(); return true; } catch (e) { console.error(`[mail/${wat}]`, e instanceof Error ? e.message : e); }
+    }
+    return false;
+}
+
 export async function verstuurAntwoord(deur: MailDeur, bron: VerstuurBron, o: { mailId: string; onderwerp: string; tekst: string; van: string }): Promise<Uitslag> {
     if (!o.tekst.trim() || !o.onderwerp.trim()) return { ok: false, fout: 'Onderwerp of tekst ontbreekt.' };
     if (/[\r\n]/.test(o.van) || /[\r\n]/.test(o.onderwerp)) return { ok: false, fout: 'Afzender of onderwerp klopt niet.' };
@@ -55,8 +64,10 @@ export async function verstuurAntwoord(deur: MailDeur, bron: VerstuurBron, o: { 
         console.error('[mail/versturen]', e instanceof Error ? e.message : e);
         return { ok: false, fout: 'Versturen is niet gelukt. Je concept staat er nog; probeer het zo opnieuw.' };
     }
-    /* De mail is weg. Vanaf hier mag niets meer als "mislukt" terugkomen, anders stuurt hij hem nog eens. */
-    await deur.rondAf(o.mailId, 'verstuurd');
+    /* De mail is weg. Vanaf hier mag niets meer als "mislukt" terugkomen, anders stuurt hij hem nog eens.
+       Lukt het afvinken echt niet, dan blijft de mail "bezig" (niet opnieuw te versturen) en sluit de
+       volgende ophaalronde hem: die ziet zijn antwoord in het gesprek staan. */
+    await volhouden('afvinken-na-versturen', () => deur.rondAf(o.mailId, 'verstuurd'));
     await stil(() => deur.conceptVerstuurd(o.mailId, { onderwerp: o.onderwerp, tekst: o.tekst }));
     await stil(() => deur.logVerzonden({ aan: mail.vanEmail, aanNaam: mail.vanNaam, onderwerp: o.onderwerp, tekst: o.tekst, klantId: mail.klantId }));
     await stil(() => bron.wijzigLabels(mail.gmailId, { eraf: ['INBOX', 'UNREAD'] }));
@@ -82,7 +93,10 @@ export async function verstuurNieuw(deur: Pick<MailDeur, 'logVerzonden'>, bron: 
 export async function handelAf(deur: MailDeur, bron: VerstuurBron, mailId: string, hoe: Exclude<Hoe, 'verstuurd'>): Promise<Uitslag> {
     const mail = await deur.claim(mailId);
     if (!mail) return { ok: false, fout: 'Deze mail is al afgehandeld.' };
-    await deur.rondAf(mailId, hoe);
+    if (!(await volhouden('afvinken', () => deur.rondAf(mailId, hoe)))) {
+        await stil(() => deur.laatLos(mailId));
+        return { ok: false, fout: 'Afvinken is niet gelukt. Probeer het zo opnieuw.' };
+    }
     await stil(() => bron.wijzigLabels(mail.gmailId, { eraf: ['INBOX', 'UNREAD'] }));
     return { ok: true };
 }

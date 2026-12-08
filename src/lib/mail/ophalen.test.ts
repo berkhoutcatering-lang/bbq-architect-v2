@@ -54,7 +54,8 @@ function maak(o: { berichten: RuwBericht[]; vol?: RuwBericht[]; inbox?: string[]
         async bestaand() { return o.bestaand ?? []; },
         async context(feiten) { return new Map(feiten.map((f) => [f.gmailId, { sorteer: LEEG_CTX, koppels: GEEN_KOPPELS }])); },
         async voegToe(rijen) { toegevoegd.push(...rijen); },
-        async handelAfGmail(ids) { afgehandeld.push(...ids); },
+        async handelAfGmail(ids) { afgehandeld.push(...ids); log.push('afhandelen'); },
+        async laatOudeClaimsLos(ouderDan) { log.push(`claims-los:${ouderDan.toISOString()}`); },
     };
     const aiTekst: string[] = [];
     const aiKies = async (_f: unknown, tekst: string) => { aiTekst.push(tekst); return { map: 'vragen' as const, reden: 'ai' }; };
@@ -115,6 +116,46 @@ describe('haalMailOp', () => {
         const r = await m.run();
         expect(m.afgehandeld).toEqual(['r1']);
         expect(r.afgehandeld).toBe(1);
+    });
+    it('ongedaan gemaakt: een oude "uit de inbox"-melding sluit de mail niet opnieuw', async () => {
+        const m = maak({
+            stand: { historyId: '100' }, berichten: [ruw('g1', { labels: ['INBOX'] })],
+            historie: [{ soort: 'label_weg', gmailId: 'g1', labels: ['INBOX'] }],
+            bestaand: [{ id: 'r1', gmailId: 'g1', threadId: 't1', messageId: null, status: 'open', vanMij: false }],
+        });
+        await m.run();
+        expect(m.afgehandeld).toEqual([]);
+    });
+    it('echt gearchiveerd (de mail staat niet meer in de inbox) wordt wel afgehandeld', async () => {
+        const m = maak({
+            stand: { historyId: '100' }, berichten: [ruw('g1', { labels: ['CATEGORY_PERSONAL'] })],
+            historie: [{ soort: 'label_weg', gmailId: 'g1', labels: ['INBOX'] }],
+            bestaand: [{ id: 'r1', gmailId: 'g1', threadId: 't1', messageId: null, status: 'open', vanMij: false }],
+        });
+        await m.run();
+        expect(m.afgehandeld).toEqual(['r1']);
+    });
+    it('klant mailde en hij antwoordde al in Gmail: komt binnen als afgehandeld, niet als wachtend', async () => {
+        const m = maak({
+            stand: { historyId: '100' },
+            berichten: [ruw('in', { thread: 'T', dagen: 0.5 }), ruw('uit', { thread: 'T', dagen: 0.4, labels: ['SENT'], van: 'ik@hop-bites.nl' })],
+            historie: [{ soort: 'nieuw', gmailId: 'in', threadId: 'T', labels: ['INBOX'] }, { soort: 'nieuw', gmailId: 'uit', threadId: 'T', labels: ['SENT'] }],
+        });
+        await m.run();
+        expect(m.toegevoegd.find((x) => x.feiten.gmailId === 'in')).toMatchObject({ status: 'afgehandeld', hoe: 'gmail' });
+    });
+    it('laat na elke ronde claims los die langer dan tien minuten hangen, pas ná het afhandelen', async () => {
+        const m = maak({
+            stand: { historyId: '100' }, berichten: [],
+            historie: [{ soort: 'label_weg', gmailId: 'g1', labels: ['INBOX'] }],
+            bestaand: [{ id: 'r1', gmailId: 'g1', threadId: 't1', messageId: null, status: 'open', vanMij: false }],
+        });
+        await m.run();
+        const los = m.log.indexOf('claims-los:2026-12-08T07:50:00.000Z');
+        expect(los).toBeGreaterThan(m.log.indexOf('afhandelen'));
+        const eerste = maak({ berichten: [ruw('c', { dagen: 1 })], inbox: ['c'] });
+        await eerste.run();
+        expect(eerste.log).toContain('claims-los:2026-12-08T07:50:00.000Z');
     });
     it('history te oud → opnieuw de eerste keer', async () => {
         const m = maak({ stand: { historyId: '1' }, historie: 'te_oud', berichten: [] });

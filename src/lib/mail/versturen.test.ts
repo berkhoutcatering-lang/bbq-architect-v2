@@ -4,14 +4,15 @@ import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, typ
 
 interface Rij { status: string; hoe: string | null; map: string; gmailId: string; threadId: string; messageId: string | null; references: string | null; vanEmail: string; vanNaam: string | null; klantId: number | null }
 
-function maak(o: { verstuurFout?: Error; rij?: Partial<Rij> } = {}) {
+function maak(o: { verstuurFout?: Error; rij?: Partial<Rij>; rondAfFouten?: number } = {}) {
+    let rondAfFouten = o.rondAfFouten ?? 0;
     const rij: Rij = { status: 'open', hoe: null, map: 'vragen', gmailId: 'g1', threadId: 't1', messageId: '<a@x>', references: null, vanEmail: 'jan@x.nl', vanNaam: 'Jan', klantId: 7, ...o.rij };
     const log: string[] = [];
     let concept = 'klaar';
     const deur: MailDeur = {
         async claim() { if (rij.status !== 'open') return null; rij.status = 'bezig'; return { ...rij }; },
         async laatLos() { rij.status = 'open'; log.push('laatLos'); },
-        async rondAf(_id, hoe) { rij.status = 'afgehandeld'; rij.hoe = hoe; log.push(`rondAf:${hoe}`); },
+        async rondAf(_id, hoe) { if (rondAfFouten-- > 0) throw new Error('database even weg'); rij.status = 'afgehandeld'; rij.hoe = hoe; log.push(`rondAf:${hoe}`); },
         async conceptVerstuurd(_id, c) { concept = 'verstuurd'; log.push(`concept:${c.onderwerp}`); },
         async logVerzonden(m) { log.push(`emails:${m.aan}:${m.klantId}`); },
         async zetOpen() { if (rij.status !== 'afgehandeld') return null; rij.status = 'open'; rij.hoe = null; return { ...rij }; },
@@ -69,6 +70,18 @@ describe('verstuurAntwoord', () => {
         expect(await verstuurAntwoord(m.deur, m.bron, antwoord)).toEqual({ ok: true });
         expect(m.rij.status).toBe('afgehandeld');
     });
+    it('afvinken mislukt één keer na het versturen: nog eens proberen, en gewoon gelukt', async () => {
+        const m = maak({ rondAfFouten: 1 });
+        expect(await verstuurAntwoord(m.deur, m.bron, antwoord)).toEqual({ ok: true });
+        expect(m.rij.status).toBe('afgehandeld');
+        expect(m.log.filter((l) => l.startsWith('verstuur:'))).toHaveLength(1);
+    });
+    it('afvinken blijft mislukken na het versturen: toch gelukt, want de mail is weg', async () => {
+        const m = maak({ rondAfFouten: 99 });
+        expect(await verstuurAntwoord(m.deur, m.bron, antwoord)).toEqual({ ok: true });
+        expect(m.log.filter((l) => l.startsWith('verstuur:'))).toHaveLength(1);
+        expect(m.log).not.toContain('laatLos'); // niet opnieuw open: dan zou hij hem nog eens versturen
+    });
     it('lege tekst of afzender met regeleinde wordt geweigerd vóór het claimen', async () => {
         const m = maak();
         expect((await verstuurAntwoord(m.deur, m.bron, { ...antwoord, tekst: '  ' })).ok).toBe(false);
@@ -98,6 +111,12 @@ describe('afhandelen', () => {
         expect(await handelAf(m.deur, m.bron, 'r1', 'klaar')).toEqual({ ok: true });
         expect(m.rij).toMatchObject({ status: 'afgehandeld', hoe: 'klaar' });
         expect(m.log).toContain('labels:g1:+:-INBOX,UNREAD');
+    });
+    it('afvinken mislukt bij Klaar zonder antwoord: mail weer open, met een melding', async () => {
+        const m = maak({ rondAfFouten: 99 });
+        expect(await handelAf(m.deur, m.bron, 'r1', 'klaar')).toEqual({ ok: false, fout: 'Afvinken is niet gelukt. Probeer het zo opnieuw.' });
+        expect(m.rij.status).toBe('open');
+        expect(m.log.some((l) => l.startsWith('labels:'))).toBe(false);
     });
     it('maakOngedaan zet hem terug, ook in Gmail', async () => {
         const m = maak();

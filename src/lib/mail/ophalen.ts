@@ -13,7 +13,7 @@ export interface NieuweRij {
     feiten: MailFeiten;
     keuze: Keuze & { bron: 'regel' | 'ai' };
     status: 'open' | 'afgehandeld';
-    hoe: 'voor_start' | 'verstuurd' | null;
+    hoe: 'voor_start' | 'verstuurd' | 'gmail' | null;
     koppels: Koppels;
 }
 
@@ -24,6 +24,8 @@ export interface MailOpslag {
     context(feiten: MailFeiten[]): Promise<ReadonlyMap<string, { sorteer: SorteerContext; koppels: Koppels }>>;
     voegToe(rijen: NieuweRij[]): Promise<void>;
     handelAfGmail(ids: string[]): Promise<void>;
+    /** Mails die langer dan dit in "bezig" hangen (versturen of afvinken werd afgebroken) weer open zetten. */
+    laatOudeClaimsLos(ouderDan: Date): Promise<void>;
 }
 
 export type AiKies = (f: MailFeiten, tekst: string) => Promise<Keuze>;
@@ -78,6 +80,9 @@ async function zetLabels(bron: MailBron, rijen: NieuweRij[], bekend: Record<stri
 
 export interface OphaalUitslag { nieuw: number; afgehandeld: number; eersteKeer: boolean }
 
+/** Versturen en afvinken duren seconden; wat na tien minuten nog "bezig" is, is afgebroken. */
+const claimGrens = (nu: Date) => new Date(nu.getTime() - 10 * 60_000);
+
 export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: { nu: Date; aiKies: AiKies }): Promise<OphaalUitslag> {
     const stand = await opslag.stand();
     const historie = stand?.historyId ? await bron.historieSinds(stand.historyId) : null;
@@ -99,6 +104,7 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: { nu: Da
         });
         await opslag.voegToe(rijen);
         const labels = await zetLabels(bron, rijen, stand?.labels ?? {});
+        await opslag.laatOudeClaimsLos(claimGrens(o.nu));
         await opslag.bewaarStand({ historyId, labels, eersteKeer: true });
         return { nieuw: rijen.length, afgehandeld: 0, eersteKeer: true };
     }
@@ -111,13 +117,20 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: { nu: Da
         threadIds: feiten.map((f) => f.threadId),
         messageIds: feiten.map((f) => f.messageId).filter((x): x is string => !!x),
     });
-    const plan = planSync(historie.gebeurtenissen, bestaand, new Map(feiten.map((f) => [f.gmailId, f])));
+    /* "Uit de inbox" kan een oude melding zijn (afgehandeld en daarna ongedaan gemaakt): kijk hoe het er nu voor staat. */
+    const openIds = new Set(bestaand.filter((b) => b.status === 'open').map((b) => b.gmailId));
+    const twijfel = [...new Set(historie.gebeurtenissen.filter((g) => g.soort === 'label_weg' && g.labels.includes('INBOX') && openIds.has(g.gmailId)).map((g) => g.gmailId))];
+    const nu = await perStuk(twijfel, 10, async (id) => ((await bron.haalMeta(id))?.labelIds?.includes('INBOX') ? id : null));
+    const plan = planSync(historie.gebeurtenissen, bestaand, new Map(feiten.map((f) => [f.gmailId, f])), { nogInInbox: new Set(nu.filter((x): x is string => !!x)) });
+    const beantwoord = new Set(plan.alBeantwoord);
     const gesorteerd = await sorteer(plan.toevoegen, teksten, await opslag.context(plan.toevoegen), o.aiKies);
     const rijen: NieuweRij[] = gesorteerd.map(({ f, keuze, koppels }) => keuze.map === 'verstuurd'
         ? { feiten: f, keuze, koppels, status: 'afgehandeld', hoe: 'verstuurd' }
+        : beantwoord.has(f.gmailId) ? { feiten: f, keuze, koppels, status: 'afgehandeld', hoe: 'gmail' }
         : { feiten: f, keuze, koppels, status: 'open', hoe: null });
     await opslag.voegToe(rijen);
     if (plan.afhandelenGmail.length) await opslag.handelAfGmail(plan.afhandelenGmail);
+    await opslag.laatOudeClaimsLos(claimGrens(o.nu)); // ná het afhandelen: wat echt verstuurd is, is dan al dicht
     const labels = rijen.length ? await zetLabels(bron, rijen, stand?.labels ?? {}) : (stand?.labels ?? {});
     await opslag.bewaarStand({ historyId: historie.historyId, labels, eersteKeer: false });
     return { nieuw: rijen.length, afgehandeld: plan.afhandelenGmail.length, eersteKeer: false };

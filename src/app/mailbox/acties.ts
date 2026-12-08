@@ -12,9 +12,11 @@ import { maakDeur } from '@/lib/mail/deur';
 import { factuurNaarKistje } from '@/lib/mail/factuurServer';
 import { maakOpslag } from '@/lib/mail/opslag';
 import type { NieuweRij } from '@/lib/mail/ophalen';
+import { mailRonde } from '@/lib/mail/ronde';
 import { mailSessie, type MailSessie } from '@/lib/mail/sessie';
 import { beginVanDag } from '@/lib/mail/scherm';
 import { sorteerMetRegels, type Map } from '@/lib/mail/sorteer';
+import { isNogNietOpgehaald } from '@/lib/mail/sync';
 import { zonderCitaat } from '@/lib/mail/tekst';
 import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, type Uitslag } from '@/lib/mail/versturen';
 import { entityHref } from '@/lib/related-entities';
@@ -54,14 +56,17 @@ export async function laadLijst(): Promise<LijstUitslag | { ok: false; fout: str
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return { ok: false, fout: 'Log opnieuw in.' };
     const begin = beginVanDag(new Date()).toISOString();
-    const [open, verstuurd, vandaag] = await Promise.all([
-        sb.from('mail_berichten').select(LIJST_VELDEN).eq('user_id', user.id).in('status', ['open', 'bezig']).order('ontvangen_at', { ascending: false }).limit(400),
+    /* Overig apart: een berg nieuwsbrieven mag de aanvragen, offertes, facturen en vragen nooit uit de lijst drukken. */
+    const wachtend = () => sb.from('mail_berichten').select(LIJST_VELDEN).eq('user_id', user.id).in('status', ['open', 'bezig']).order('ontvangen_at', { ascending: false });
+    const [open, overig, verstuurd, vandaag] = await Promise.all([
+        wachtend().neq('map', 'overig').limit(300),
+        wachtend().eq('map', 'overig').limit(150),
         sb.from('mail_berichten').select(LIJST_VELDEN).eq('user_id', user.id).eq('map', 'verstuurd').order('ontvangen_at', { ascending: false }).limit(50),
         sb.from('mail_berichten').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'afgehandeld').not('map', 'in', '(verstuurd,overig)')
             .in('afgehandeld_hoe', ['verstuurd', 'klaar', 'kistje', 'betaald', 'gelezen', 'gmail']).gte('afgehandeld_at', begin),
     ]);
-    if (open.error) return { ok: false, fout: 'De mail kon niet geladen worden.' };
-    return { ok: true, mails: [...(open.data ?? []), ...(verstuurd.data ?? [])] as unknown as MailRij[], afgehandeldVandaag: vandaag.count ?? 0 };
+    if (open.error || overig.error) return { ok: false, fout: 'De mail kon niet geladen worden.' };
+    return { ok: true, mails: [...(open.data ?? []), ...(overig.data ?? []), ...(verstuurd.data ?? [])] as unknown as MailRij[], afgehandeldVandaag: vandaag.count ?? 0 };
 }
 
 /** Eén rij, ook als hij al afgehandeld is (link vanaf een klantpagina). Alleen de database; RLS toont alleen zijn eigen mail. */
@@ -244,11 +249,28 @@ export async function zoekMail(q: string): Promise<{ ok: true; mails: MailRij[] 
     return met(async (s) => {
         const ids = await s.gmail.lijstBerichten(zoek, 25);
         if (!ids.length) return { ok: true as const, mails: [] };
-        const { data: bekend } = await s.sb.from('mail_berichten').select('gmail_id').in('gmail_id', ids);
-        const nieuw = ids.filter((id) => !(bekend ?? []).some((b) => b.gmail_id === id));
+        const onbekend = async () => {
+            const { data: bekend } = await s.sb.from('mail_berichten').select('gmail_id').in('gmail_id', ids);
+            return ids.filter((id) => !(bekend ?? []).some((b) => b.gmail_id === id));
+        };
+        let nieuw = await onbekend();
         if (nieuw.length) {
-            const feiten = (await Promise.all(nieuw.map((id) => s.gmail.haalVol(id)))).filter((b): b is NonNullable<typeof b> => !!b).map(leesFeiten)
+            const alle = (await Promise.all(nieuw.map((id) => s.gmail.haalVol(id)))).filter((b): b is NonNullable<typeof b> => !!b).map(leesFeiten)
                 .filter((f) => !f.labels.some((l) => l === 'DRAFT' || l === 'SPAM' || l === 'TRASH'));
+            /* Nieuwe mail die de ophaalronde nog niet zag, mag hier niet als "van vóór de start" worden weggezet:
+               dan komt hij nooit meer als wachtend binnen. Eerst ophalen; wat daarna nog ontbreekt slaan we over. */
+            const { data: stand } = await s.sb.from('mail_stand').select('laatst_opgehaald_at').eq('user_id', s.userId).maybeSingle();
+            const laatst = stand?.laatst_opgehaald_at ? new Date(stand.laatst_opgehaald_at as string) : null;
+            if (alle.some((f) => isNogNietOpgehaald(f, laatst))) {
+                try {
+                    await mailRonde(s.svc, s.gmail, { userId: s.userId, orgId: s.orgId, maxConcepten: 0 });
+                } catch (e) {
+                    if (e instanceof GmailToegangFout) throw e;
+                    console.error('[mailbox/zoeken-ophalen]', e instanceof Error ? e.message : e);
+                }
+                nieuw = await onbekend();
+            }
+            const feiten = alle.filter((f) => nieuw.includes(f.gmailId) && !isNogNietOpgehaald(f, laatst));
             const opslag = maakOpslag(s.svc, s.userId, s.orgId);
             const ctx = await opslag.context(feiten);
             const geen = { klantId: null, leadId: null, offerteId: null, eventId: null, winkelOrderId: null, leverancierId: null };
