@@ -12,6 +12,15 @@ export interface MimeInvoer {
 
 const ascii = (s: string) => /^[\x20-\x7e]*$/.test(s);
 
+/**
+ * Naam en adres als één kopregel-adres. De naam staat altijd tussen aanhalingstekens:
+ * zonder wordt "Vries, Jan de <jan@x.nl>" gelezen als twee ontvangers.
+ */
+export function adresKop(naam: string | null | undefined, email: string): string {
+    const schoon = (naam ?? '').replace(/[<>"\\\r\n]/g, '').replace(/\s+/g, ' ').trim();
+    return schoon ? `"${schoon}" <${email}>` : email;
+}
+
 /** Geen regeleinden in kopregels: anders kan iemand er een Bcc in smokkelen. */
 function veilig(naam: string, waarde: string): string {
     if (/[\r\n]/.test(waarde)) throw new Error(`Ongeldige ${naam}`);

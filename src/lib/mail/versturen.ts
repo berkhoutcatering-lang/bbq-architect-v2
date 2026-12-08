@@ -3,9 +3,10 @@
 // De database (MailDeur) en Gmail (VerstuurBron) komen van buiten, zodat dit zonder netwerk te testen is.
 import { GmailToegangFout } from '@/lib/souschef/gmail';
 import type { Gmail } from './gmailApi';
-import { maakMime } from './mime';
+import { adresKop, maakMime } from './mime';
 import { LABELNAAM } from './ophalen';
 import type { Map } from './sorteer';
+import { heeftOpenPlek } from './tekst';
 
 export type Hoe = 'verstuurd' | 'klaar' | 'kistje' | 'betaald' | 'gelezen';
 export type Uitslag = { ok: true } | { ok: false; fout: string; koppelen?: boolean };
@@ -33,6 +34,7 @@ export interface MailDeur {
 export type VerstuurBron = Pick<Gmail, 'verstuur' | 'wijzigLabels'>;
 
 const VERLOPEN: Uitslag = { ok: false, fout: 'Je Gmail-koppeling is verlopen. Koppel opnieuw en probeer het nog eens.', koppelen: true };
+const OPEN_PLEK: Uitslag = { ok: false, fout: 'Vul eerst in wat nog tussen [haken] staat. Daarna kun je versturen.' };
 const isAdres = (s: string) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
 
 /** Opruimen in Gmail is extra: lukt het niet, dan blijft wat in BBQ Architect gebeurde gewoon staan. */
@@ -52,11 +54,13 @@ async function volhouden(wat: string, f: () => Promise<unknown>): Promise<boolea
 export async function verstuurAntwoord(deur: MailDeur, bron: VerstuurBron, o: { mailId: string; onderwerp: string; tekst: string; van: string }): Promise<Uitslag> {
     if (!o.tekst.trim() || !o.onderwerp.trim()) return { ok: false, fout: 'Onderwerp of tekst ontbreekt.' };
     if (/[\r\n]/.test(o.van) || /[\r\n]/.test(o.onderwerp)) return { ok: false, fout: 'Afzender of onderwerp klopt niet.' };
+    /* Ook hier, niet alleen in het scherm: een open plek van de AI gaat nooit naar een klant. */
+    if (heeftOpenPlek(o.tekst) || heeftOpenPlek(o.onderwerp)) return OPEN_PLEK;
 
     const mail = await deur.claim(o.mailId);
     if (!mail) return { ok: false, fout: 'Deze mail is al afgehandeld of wordt net verstuurd.' };
     try {
-        const raw = maakMime({ van: o.van, aan: mail.vanNaam ? `${mail.vanNaam.replace(/[<>"\r\n]/g, '')} <${mail.vanEmail}>` : mail.vanEmail, onderwerp: o.onderwerp, tekst: o.tekst, inReplyTo: mail.messageId, references: mail.references });
+        const raw = maakMime({ van: o.van, aan: adresKop(mail.vanNaam, mail.vanEmail), onderwerp: o.onderwerp, tekst: o.tekst, inReplyTo: mail.messageId, references: mail.references });
         await bron.verstuur(raw, mail.threadId);
     } catch (e) {
         await deur.laatLos(o.mailId);
@@ -78,8 +82,9 @@ export async function verstuurNieuw(deur: Pick<MailDeur, 'logVerzonden'>, bron: 
     const aan = o.aan.trim().toLowerCase();
     if (!isAdres(aan)) return { ok: false, fout: 'Dat is geen geldig e-mailadres.' };
     if (!o.tekst.trim() || !o.onderwerp.trim()) return { ok: false, fout: 'Onderwerp of tekst ontbreekt.' };
+    if (heeftOpenPlek(o.tekst) || heeftOpenPlek(o.onderwerp)) return OPEN_PLEK;
     try {
-        await bron.verstuur(maakMime({ van: o.van, aan: o.aanNaam ? `${o.aanNaam.replace(/[<>"\r\n]/g, '')} <${aan}>` : aan, onderwerp: o.onderwerp, tekst: o.tekst }));
+        await bron.verstuur(maakMime({ van: o.van, aan: adresKop(o.aanNaam, aan), onderwerp: o.onderwerp, tekst: o.tekst }));
     } catch (e) {
         if (e instanceof GmailToegangFout) return VERLOPEN;
         console.error('[mail/versturen-nieuw]', e instanceof Error ? e.message : e);
@@ -107,6 +112,20 @@ export async function maakOngedaan(deur: MailDeur, bron: VerstuurBron, mailId: s
     if (!nu || nu.status !== 'afgehandeld' || !['klaar', 'kistje', 'betaald', 'gelezen'].includes(nu.hoe ?? '')) return { ok: false, fout: 'Dit kan niet meer ongedaan gemaakt worden.' };
     const mail = await deur.zetOpen(mailId);
     if (!mail) return { ok: false, fout: 'Dit kan niet meer ongedaan gemaakt worden.' };
+    await stil(() => bron.wijzigLabels(mail.gmailId, { erbij: ['INBOX'] }));
+    return { ok: true };
+}
+
+/**
+ * Een afgehandelde mail terug bij wachtend: hij sloot te vroeg (in Gmail gearchiveerd, van vóór de start),
+ * of de klant heeft toch nog een antwoord nodig. Niet voor zijn eigen verstuurde mail.
+ */
+export async function zetTerugOpen(deur: MailDeur, bron: VerstuurBron, mailId: string): Promise<Uitslag> {
+    const nee: Uitslag = { ok: false, fout: 'Deze mail kan niet terug naar wachtend.' };
+    const nu = await deur.lees(mailId);
+    if (!nu || nu.status !== 'afgehandeld' || nu.map === 'verstuurd') return nee;
+    const mail = await deur.zetOpen(mailId);
+    if (!mail) return nee;
     await stil(() => bron.wijzigLabels(mail.gmailId, { erbij: ['INBOX'] }));
     return { ok: true };
 }

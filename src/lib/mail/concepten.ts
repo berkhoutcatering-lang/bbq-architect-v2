@@ -13,14 +13,18 @@ const MODEL = 'claude-opus-5-5';
 
 export type ConceptUitslag = { ok: true; geenAntwoordNodig?: boolean } | { ok: false; fout: string };
 
-interface MailRij { id: string; gmail_id: string; thread_id: string; van_naam: string | null; van_email: string; onderwerp: string; map: string; organization_id: string }
+interface MailRij { id: string; gmail_id: string; thread_id: string; van_naam: string | null; van_email: string; onderwerp: string; map: string }
 
-export async function schrijfMailConcept(svc: SupabaseClient, gmail: Gmail, o: { userId: string; mailId: string; opdracht?: string; nu?: Date }): Promise<ConceptUitslag> {
-    const { data: rij } = await svc.from('mail_berichten').select('id, gmail_id, thread_id, van_naam, van_email, onderwerp, map, organization_id')
-        .eq('id', o.mailId).eq('user_id', o.userId).maybeSingle();
+/**
+ * `orgId` is de organisatie van wie ingelogd is (of van de koppeling, bij de ochtendronde), nooit een waarde uit de mailrij:
+ * met de serversleutel bepaalt die van welke organisatie de klantgegevens in het concept komen.
+ */
+export async function schrijfMailConcept(svc: SupabaseClient, gmail: Gmail, o: { userId: string; orgId: string; mailId: string; opdracht?: string; nu?: Date }): Promise<ConceptUitslag> {
+    const orgId = o.orgId;
+    const { data: rij } = await svc.from('mail_berichten').select('id, gmail_id, thread_id, van_naam, van_email, onderwerp, map')
+        .eq('id', o.mailId).eq('user_id', o.userId).eq('organization_id', orgId).maybeSingle();
     const mail = rij as MailRij | null;
     if (!mail) return { ok: false, fout: 'Deze mail is niet gevonden.' };
-    const orgId = mail.organization_id;
 
     const [gesprekRuw, { data: s }, context] = await Promise.all([
         gmail.haalGesprek(mail.thread_id),
@@ -87,15 +91,15 @@ export async function schrijfMailConcept(svc: SupabaseClient, gmail: Gmail, o: {
 }
 
 /** Concepten voor open mail in Aanvragen, Offertes en Vragen die er nog geen hebben. */
-export async function schrijfOntbrekendeConcepten(svc: SupabaseClient, gmail: Gmail, o: { userId: string; max: number }): Promise<{ geschreven: number; mislukt: number }> {
+export async function schrijfOntbrekendeConcepten(svc: SupabaseClient, gmail: Gmail, o: { userId: string; orgId: string; max: number }): Promise<{ geschreven: number; mislukt: number }> {
     const { data: open } = await svc.from('mail_berichten').select('id, mail_concepten(id)')
-        .eq('user_id', o.userId).eq('status', 'open').in('map', ['aanvragen', 'offertes', 'vragen'])
+        .eq('user_id', o.userId).eq('organization_id', o.orgId).eq('status', 'open').in('map', ['aanvragen', 'offertes', 'vragen'])
         .order('ontvangen_at', { ascending: false }).limit(60);
     const zonder = (open ?? []).filter((m) => !(m.mail_concepten as unknown[] | null)?.length).slice(0, o.max);
     let geschreven = 0, mislukt = 0;
     for (const m of zonder) {
         try {
-            const r = await schrijfMailConcept(svc, gmail, { userId: o.userId, mailId: m.id as string });
+            const r = await schrijfMailConcept(svc, gmail, { userId: o.userId, orgId: o.orgId, mailId: m.id as string });
             if (r.ok && !r.geenAntwoordNodig) geschreven++;
             else if (!r.ok) mislukt++;
             /* Geen antwoord nodig: een leeg concept met status weg, zodat we het niet elke keer opnieuw vragen. */

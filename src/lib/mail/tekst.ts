@@ -23,3 +23,11 @@ export function antwoordOnderwerp(origineel: string): string {
     if (!o) return 'Re: (geen onderwerp)';
     return /^(re|antw|aw|fw|fwd)\s*:/i.test(o) ? o : `Re: ${o}`;
 }
+
+/**
+ * Staat er nog een plek in de tekst die de AI openliet, zoals [in te vullen: prijs per persoon]?
+ * Zo'n mail mag de deur niet uit: BBQ Architect verzint geen prijzen, datums of allergenen.
+ */
+export function heeftOpenPlek(tekst: string): boolean {
+    return /\[\s*(nog\s+)?(in\s+te\s+vullen|invullen)/i.test(tekst);
+}

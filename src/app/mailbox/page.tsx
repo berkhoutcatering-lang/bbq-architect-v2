@@ -8,6 +8,8 @@ import MailScherm from './_components/MailScherm';
 import OudeMailbox from './_components/OudeMailbox';
 
 export const dynamic = 'force-dynamic';
+/* Geldt ook voor de acties van dit scherm: een antwoord laten schrijven of zoeken in Gmail duurt langer dan de standaard. */
+export const maxDuration = 120;
 
 const OUDE_TABS = ['verzonden', 'nieuw', 'templates', 'schrijfstijl'] as const;
 type OudeTab = (typeof OUDE_TABS)[number];

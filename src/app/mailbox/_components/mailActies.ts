@@ -1,6 +1,6 @@
 // Alles wat het mailscherm aan de server vraagt, op één plek. Het scherm krijgt dit als pakketje mee,
 // zodat het proefscherm (/e2e-test/mail) dezelfde knoppen kan nalopen zonder echte Gmail.
-import { afhandelen, andersSchrijven, eenMail, laadLijst, leesMail, naarKistje, nieuweMail, ongedaan, vanAdressen, verplaatsMail, verstuur, zoekMail, zoekOntvangers } from '../acties';
+import { afhandelen, andersSchrijven, eenMail, laadLijst, leesMail, naarKistje, nieuweMail, ongedaan, terugOpen, vanAdressen, verplaatsMail, verstuur, zoekMail, zoekOntvangers } from '../acties';
 import type { KoppelWaarom } from './KoppelKaart';
 
 export type VernieuwUitslag = { ok: true; nieuw: number } | { ok: false; koppelen?: KoppelWaarom; fout?: string };
@@ -13,6 +13,7 @@ export interface MailActies {
     nieuweMail: typeof nieuweMail;
     afhandelen: typeof afhandelen;
     ongedaan: typeof ongedaan;
+    terugOpen: typeof terugOpen;
     verplaatsMail: typeof verplaatsMail;
     naarKistje: typeof naarKistje;
     andersSchrijven: typeof andersSchrijven;
@@ -58,5 +59,5 @@ async function leesFacturen(): Promise<number> {
 }
 
 export const ECHTE_ACTIES: MailActies = {
-    laadLijst, leesMail, eenMail, verstuur, nieuweMail, afhandelen, ongedaan, verplaatsMail, naarKistje, andersSchrijven, vanAdressen, zoekMail, zoekOntvangers, vernieuw, leesFacturen, haalBijlage, bijlageLink,
+    laadLijst, leesMail, eenMail, verstuur, nieuweMail, afhandelen, ongedaan, terugOpen, verplaatsMail, naarKistje, andersSchrijven, vanAdressen, zoekMail, zoekOntvangers, vernieuw, leesFacturen, haalBijlage, bijlageLink,
 };

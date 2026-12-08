@@ -9,6 +9,7 @@ import { GmailToegangFout, vindBijlage } from '@/lib/souschef/gmail';
 import { leesFeiten, leesTekst, vanMij } from '@/lib/mail/bericht';
 import { schrijfMailConcept } from '@/lib/mail/concepten';
 import { maakDeur } from '@/lib/mail/deur';
+import { adresKop } from '@/lib/mail/mime';
 import { factuurNaarKistje } from '@/lib/mail/factuurServer';
 import { maakOpslag } from '@/lib/mail/opslag';
 import type { NieuweRij } from '@/lib/mail/ophalen';
@@ -18,7 +19,7 @@ import { beginVanDag } from '@/lib/mail/scherm';
 import { sorteerMetRegels, type Map } from '@/lib/mail/sorteer';
 import { isNogNietOpgehaald } from '@/lib/mail/sync';
 import { zonderCitaat } from '@/lib/mail/tekst';
-import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, type Uitslag } from '@/lib/mail/versturen';
+import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, zetTerugOpen, type Uitslag } from '@/lib/mail/versturen';
 import { entityHref } from '@/lib/related-entities';
 import { createServerSupabase } from '@/lib/supabase-server';
 
@@ -152,9 +153,9 @@ async function afzender(s: Sessie, adres: string): Promise<string | null> {
     const kies = adressen.find((a) => a.adres === adres.toLowerCase() && a.geverifieerd);
     if (!kies) return null;
     const { data } = await s.sb.from('settings').select('bedrijfsnaam').eq('organization_id', s.orgId).maybeSingle();
-    const naam = (kies.naam ?? (data?.bedrijfsnaam as string | undefined) ?? '').replace(/[<>"\r\n]/g, '').trim();
-    await s.sb.from('mail_stand').update({ van_adres: kies.adres }).eq('user_id', s.userId);
-    return naam ? `${naam} <${kies.adres}>` : kies.adres;
+    /* Met de serversleutel: de ingelogde gebruiker mag zelf niets in de mailtabellen schrijven. */
+    await s.svc.from('mail_stand').update({ van_adres: kies.adres }).eq('user_id', s.userId);
+    return adresKop(kies.naam ?? (data?.bedrijfsnaam as string | undefined), kies.adres);
 }
 
 export async function verstuur(input: unknown): Promise<Uitslag> {
@@ -198,6 +199,12 @@ export async function ongedaan(mailId: string): Promise<Uitslag> {
     return met<Uitslag>((s) => maakOngedaan(maakDeur(s.svc, s.userId, s.orgId), s.gmail, mailId));
 }
 
+/** Een afgehandelde mail terug bij wachtend. */
+export async function terugOpen(mailId: string): Promise<Uitslag> {
+    if (!UUID.safeParse(mailId).success) return { ok: false, fout: 'Onbekende mail.' };
+    return met<Uitslag>((s) => zetTerugOpen(maakDeur(s.svc, s.userId, s.orgId), s.gmail, mailId));
+}
+
 export async function verplaatsMail(mailId: string, map: string): Promise<Uitslag> {
     if (!UUID.safeParse(mailId).success || !['aanvragen', 'offertes', 'facturen', 'vragen', 'overig'].includes(map)) return { ok: false, fout: 'Onbekend mapje.' };
     return met<Uitslag>((s) => verplaats(maakDeur(s.svc, s.userId, s.orgId), s.gmail, mailId, map as Exclude<Map, 'verstuurd'>));
@@ -217,7 +224,7 @@ export async function andersSchrijven(mailId: string, opdracht: string): Promise
     if (!UUID.safeParse(mailId).success) return { ok: false, fout: 'Onbekende mail.' };
     const wens = opdracht.trim().slice(0, 500);
     return met(async (s) => {
-        const r = await schrijfMailConcept(s.svc, s.gmail, { userId: s.userId, mailId, opdracht: wens || 'Schrijf een antwoord op deze mail.' });
+        const r = await schrijfMailConcept(s.svc, s.gmail, { userId: s.userId, orgId: s.orgId, mailId, opdracht: wens || 'Schrijf een antwoord op deze mail.' });
         if (r.ok === false) return { ok: false as const, fout: r.fout };
         const { data } = await s.sb.from('mail_concepten').select('onderwerp, tekst, vragen, steunt_op').eq('mail_id', mailId).eq('status', 'klaar').maybeSingle();
         return { ok: true as const, concept: (data as OpenMail['concept']) ?? null };

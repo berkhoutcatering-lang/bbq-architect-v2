@@ -114,6 +114,13 @@ function maakNepActies(begin: MailRij[]): MailActies {
             if (m.map !== 'overig') af--;
             return { ok: true };
         },
+        async terugOpen(id) {
+            await even();
+            const m = vind(id);
+            if (!m || m.status !== 'afgehandeld' || m.map === 'verstuurd') return { ok: false, fout: 'Deze mail kan niet terug naar wachtend.' };
+            m.status = 'open'; m.afgehandeld_hoe = null;
+            return { ok: true };
+        },
         async verplaatsMail(id, map) {
             await even();
             const m = vind(id);

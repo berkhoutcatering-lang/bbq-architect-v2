@@ -12,7 +12,7 @@ export async function mailRonde(svc: SupabaseClient, gmail: Gmail, o: { userId: 
         nu: new Date(),
         aiKies: (feiten, tekst) => kiesMapMetAi({ orgId: o.orgId, feiten, tekst }),
     });
-    const c = o.maxConcepten > 0 ? await schrijfOntbrekendeConcepten(svc, gmail, { userId: o.userId, max: o.maxConcepten }) : { geschreven: 0 };
+    const c = o.maxConcepten > 0 ? await schrijfOntbrekendeConcepten(svc, gmail, { userId: o.userId, orgId: o.orgId, max: o.maxConcepten }) : { geschreven: 0 };
     return { ...uitslag, concepten: c.geschreven };
 }
 

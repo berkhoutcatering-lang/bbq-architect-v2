@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { antwoordOnderwerp, zonderCitaat } from './tekst';
+import { antwoordOnderwerp, heeftOpenPlek, zonderCitaat } from './tekst';
 
 describe('zonderCitaat', () => {
     it('knipt het geciteerde bericht eraf', () => {
@@ -24,5 +24,19 @@ describe('antwoordOnderwerp', () => {
         expect(antwoordOnderwerp('RE: Bruiloft')).toBe('RE: Bruiloft');
         expect(antwoordOnderwerp('Antw: Bruiloft')).toBe('Antw: Bruiloft');
         expect(antwoordOnderwerp('')).toBe('Re: (geen onderwerp)');
+    });
+});
+
+describe('heeftOpenPlek', () => {
+    it('ziet een plek die de AI openliet', () => {
+        expect(heeftOpenPlek('Voor 40 gasten kom je uit op [in te vullen: prijs per persoon].')).toBe(true);
+        expect(heeftOpenPlek('[ In te vullen ]')).toBe(true);
+        expect(heeftOpenPlek('Dat is op [nog in te vullen: datum].')).toBe(true);
+        expect(heeftOpenPlek('[INVULLEN: prijs]')).toBe(true);
+    });
+    it('gewone tekst en gewone haken zijn geen open plek', () => {
+        expect(heeftOpenPlek('Het formulier is makkelijk in te vullen.')).toBe(false);
+        expect(heeftOpenPlek('Zie de offerte [bijlage 1].')).toBe(false);
+        expect(heeftOpenPlek('')).toBe(false);
     });
 });
