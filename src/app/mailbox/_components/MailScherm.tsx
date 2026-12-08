@@ -365,6 +365,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                         {isOpen && schrijven && (
                                             <div className="m-concept">
                                                 <p className="m-kop">{open.concept ? 'Antwoord staat klaar' : 'Jouw antwoord'}</p>
+                                                <p className="m-zacht" style={{ fontSize: 13 }}>Aan <strong style={{ color: 'var(--m-tekst)' }}>{gekozen.van_naam ? `${gekozen.van_naam} · ${gekozen.van_email}` : gekozen.van_email}</strong></p>
                                                 {open.concept?.vragen && <div className="m-let"><strong>Nog nakijken:</strong> {open.concept.vragen}</div>}
                                                 <input className="m-veld" value={onderwerp} onChange={(e) => setOnderwerp(e.target.value)} aria-label="Onderwerp" />
                                                 <textarea className="m-veld" value={tekst} onChange={(e) => setTekst(e.target.value)} aria-label="Antwoord" placeholder="Typ je antwoord, of laat er een schrijven." />

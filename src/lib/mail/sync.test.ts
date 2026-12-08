@@ -5,7 +5,7 @@ import { beginStatus, planSync, type Bestaand } from './sync';
 const NU = new Date('2026-12-08T08:00:00Z');
 const dagenTerug = (n: number) => new Date(NU.getTime() - n * 86_400_000);
 const mail = (o: Partial<MailFeiten> = {}): MailFeiten => ({
-    gmailId: 'm', threadId: 't', messageId: null, references: null, vanNaam: null, vanEmail: 'jan@x.nl', aan: '', onderwerp: '',
+    gmailId: 'm', threadId: 't', messageId: null, references: null, vanNaam: null, vanEmail: 'jan@x.nl', afzenderEmail: 'jan@x.nl', aan: '', onderwerp: '',
     ontvangen: NU, stukje: '', labels: ['INBOX'], lijstUitschrijven: false, bijlagen: [], heeftPdf: false, ...o,
 });
 

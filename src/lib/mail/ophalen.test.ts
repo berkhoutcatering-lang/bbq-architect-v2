@@ -16,7 +16,17 @@ function ruw(id: string, o: { thread?: string; van?: string; onderwerp?: string;
 const LEEG_CTX: SorteerContext = { eigenRegel: null, isAanvraagformulier: false, openLeadZonderOfferte: false, openOfferte: false, gesprekOverOfferte: false, isLeverancier: false };
 const GEEN_KOPPELS = { klantId: null, leadId: null, offerteId: null, eventId: null, winkelOrderId: null, leverancierId: null };
 
-function maak(o: { berichten: RuwBericht[]; inbox?: string[]; sent?: string[]; stand?: { historyId: string } | null; historie?: HistorieGebeurtenis[] | 'te_oud'; bestaand?: Bestaand[]; fout?: boolean }) {
+const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64url');
+
+/** Zoals Gmail het echt geeft: de korte vorm (format=metadata) heeft alleen kopregels, de volledige ook tekst en bijlagen. */
+function metBijlage(kaal: RuwBericht, tekst: string, bestand: string): RuwBericht {
+    return { ...kaal, payload: { ...kaal.payload, mimeType: 'multipart/mixed', parts: [
+        { partId: '0', mimeType: 'text/plain', body: { data: b64(tekst), size: tekst.length } },
+        { partId: '1', mimeType: 'application/pdf', filename: bestand, body: { attachmentId: 'att-1', size: 1000 } },
+    ] } };
+}
+
+function maak(o: { berichten: RuwBericht[]; vol?: RuwBericht[]; inbox?: string[]; sent?: string[]; stand?: { historyId: string } | null; historie?: HistorieGebeurtenis[] | 'te_oud'; bestaand?: Bestaand[]; fout?: boolean }) {
     const log: string[] = [];
     const toegevoegd: NieuweRij[] = [];
     const afgehandeld: string[] = [];
@@ -28,6 +38,7 @@ function maak(o: { berichten: RuwBericht[]; inbox?: string[]; sent?: string[]; s
             return q.startsWith('in:inbox') ? (o.inbox ?? []) : (o.sent ?? []);
         },
         async haalMeta(id) { return o.berichten.find((b) => b.id === id) ?? null; },
+        async haalVol(id) { return o.vol?.find((b) => b.id === id) ?? o.berichten.find((b) => b.id === id) ?? null; },
         async historieSinds() {
             log.push('historie');
             if (o.historie === 'te_oud') return { te_oud: true };
@@ -45,8 +56,9 @@ function maak(o: { berichten: RuwBericht[]; inbox?: string[]; sent?: string[]; s
         async voegToe(rijen) { toegevoegd.push(...rijen); },
         async handelAfGmail(ids) { afgehandeld.push(...ids); },
     };
-    const aiKies = async () => ({ map: 'vragen' as const, reden: 'ai' });
-    return { run: () => haalMailOp(bron, opslag, { nu: NU, aiKies }), log, toegevoegd, afgehandeld, stand: () => stand };
+    const aiTekst: string[] = [];
+    const aiKies = async (_f: unknown, tekst: string) => { aiTekst.push(tekst); return { map: 'vragen' as const, reden: 'ai' }; };
+    return { run: () => haalMailOp(bron, opslag, { nu: NU, aiKies }), log, toegevoegd, afgehandeld, aiTekst, stand: () => stand };
 }
 
 describe('haalMailOp', () => {
@@ -115,6 +127,20 @@ describe('haalMailOp', () => {
         await expect(m.run()).rejects.toBeInstanceOf(GmailToegangFout);
         expect(m.stand()).toBeNull();
         expect(m.toegevoegd).toEqual([]);
+    });
+    it('factuur met pdf komt in Facturen: bijlagen staan alleen in de volledige Gmail-vorm', async () => {
+        const kaal = ruw('f', { van: 'administratie@slager.nl', onderwerp: 'Factuur 2026-1187', dagen: 1 });
+        const m = maak({ berichten: [kaal], vol: [metBijlage(kaal, 'Bijgaand onze factuur over week 49.', 'Factuur-2026-1187.pdf')], inbox: ['f'] });
+        await m.run();
+        expect(m.toegevoegd[0].keuze).toMatchObject({ map: 'facturen', bron: 'regel' });
+        expect(m.toegevoegd[0].feiten.bijlagen).toEqual([{ deel: '1', naam: 'Factuur-2026-1187.pdf', soort: 'application/pdf' }]);
+    });
+    it('de AI krijgt de tekst van de mail, niet alleen het onderwerp', async () => {
+        const kaal = ruw('q', { onderwerp: 'Vraagje', dagen: 0 });
+        const m = maak({ berichten: [kaal], vol: [metBijlage(kaal, 'Zit er selderij in de rub van de brisket?', 'foto.pdf')], inbox: ['q'] });
+        await m.run();
+        expect(m.aiTekst[0]).toContain('Vraagje');
+        expect(m.aiTekst[0]).toContain('Zit er selderij in de rub van de brisket?');
     });
     it('zet BBQ-labels in Gmail', async () => {
         const m = maak({ berichten: [ruw('c', { dagen: 1 })], inbox: ['c'] });

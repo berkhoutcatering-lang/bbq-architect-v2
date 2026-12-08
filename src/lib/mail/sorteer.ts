@@ -21,10 +21,16 @@ const FACTUUR = /\b(factuur|facturen|invoice|nota|rekening)\b/i;
 const DIENST_NAAM = /^(no-?reply|do-?not-?reply|notifications?|notificaties?|mailer(-daemon)?|bounce[s]?|alerts?)([+.@-]|$)/i;
 const DIENST_DOMEIN = /(^|\.)(github\.com|google\.com|googlemail\.com|strato\.(nl|de|com)|vercel\.com|supabase\.(io|com)|stripe\.com|mollie\.com|facebookmail\.com|linkedin\.com|apple\.com|anthropic\.com)$/i;
 
+const isDienstDomein = (email: string) => { const domein = email.toLowerCase().split('@')[1] ?? ''; return DIENST_DOMEIN.test(domein) || domein.startsWith('accounts.'); };
+
 /** Een melding van een dienst, geen mens. */
 export function isDienstAfzender(email: string): boolean {
-    const [naam = '', domein = ''] = email.toLowerCase().split('@');
-    return DIENST_NAAM.test(naam) || DIENST_DOMEIN.test(domein) || domein.startsWith('accounts.');
+    return DIENST_NAAM.test(email.toLowerCase().split('@')[0] ?? '') || isDienstDomein(email);
+}
+
+/** De melding van ons eigen aanvraagformulier: vast onderwerp, verstuurd vanaf onze eigen afzender. Het antwoordadres is dat van de klant. */
+export function isAanvraagformulier(f: Pick<MailFeiten, 'onderwerp' | 'afzenderEmail'>, eigenAfzender: string): boolean {
+    return f.onderwerp.startsWith('Nieuwe aanvraag van ') && (!eigenAfzender || f.afzenderEmail === eigenAfzender.toLowerCase());
 }
 
 /** Volgorde in Belangrijk vandaag: aanvragen → facturen → vragen → offertes. */
@@ -46,7 +52,8 @@ export function sorteerMetRegels(f: MailFeiten, c: SorteerContext): Keuze | null
             return { map: 'facturen', reden: 'In Facturen omdat: pdf en er staat factuur in onderwerp of bestandsnaam' };
         }
     }
-    if (isDienstAfzender(f.vanEmail)) return { map: 'overig', reden: 'In Overig omdat: automatische melding van een dienst' };
+    /* Het antwoordadres telt (een contactformulier komt van een no-reply maar is van een mens); een bekende dienst blijft een dienst. */
+    if (isDienstAfzender(f.vanEmail) || isDienstDomein(f.afzenderEmail)) return { map: 'overig', reden: 'In Overig omdat: automatische melding van een dienst' };
     if (f.lijstUitschrijven) return { map: 'overig', reden: 'In Overig omdat: nieuwsbrief (met afmeldlink)' };
     if (f.labels.some((l) => l === 'CATEGORY_PROMOTIONS' || l === 'CATEGORY_SOCIAL')) return { map: 'overig', reden: 'In Overig omdat: Gmail ziet het als reclame of sociaal' };
     return null;

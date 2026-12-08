@@ -1,11 +1,11 @@
 // Mail ophalen uit Gmail: de eerste keer de laatste 14 dagen, daarna alleen wat er veranderde (history).
 // Gmail en de database komen binnen als twee kleine kastjes, zodat dit zonder netwerk te testen is.
 import type { Gmail } from './gmailApi';
-import { leesFeiten, vanMij, type MailFeiten } from './bericht';
+import { leesFeiten, leesTekst, vanMij, type MailFeiten } from './bericht';
 import { sorteerMetRegels, type Keuze, type Map, type SorteerContext } from './sorteer';
 import { beginStatus, planSync, type Bestaand, type HistorieGebeurtenis } from './sync';
 
-export type MailBron = Pick<Gmail, 'lijstBerichten' | 'haalMeta' | 'historieSinds' | 'huidigeHistoryId' | 'zorgVoorLabels' | 'labelsVoorVeel'>;
+export type MailBron = Pick<Gmail, 'lijstBerichten' | 'haalVol' | 'haalMeta' | 'historieSinds' | 'huidigeHistoryId' | 'zorgVoorLabels' | 'labelsVoorVeel'>;
 
 export interface Koppels { klantId: number | null; leadId: number | null; offerteId: number | null; eventId: number | null; winkelOrderId: number | null; leverancierId: number | null }
 
@@ -42,16 +42,22 @@ async function perStuk<T, U>(lijst: T[], n: number, f: (x: T) => Promise<U>): Pr
     return uit;
 }
 
-async function haalFeiten(bron: MailBron, ids: string[]): Promise<MailFeiten[]> {
-    const ruw = await perStuk([...new Set(ids)], 10, (id) => bron.haalMeta(id));
-    return ruw.filter((b): b is NonNullable<typeof b> => !!b).map(leesFeiten).filter((f) => telt(f.labels));
+/** Het begin van de tekst per mail, voor de AI die het mapje kiest. */
+type Teksten = ReadonlyMap<string, string>;
+
+/* De volledige vorm: de korte (format=metadata) geeft geen bijlagen, en dan wordt geen enkele factuur herkend. */
+async function haalFeiten(bron: MailBron, ids: string[]): Promise<{ feiten: MailFeiten[]; teksten: Teksten }> {
+    const ruw = (await perStuk([...new Set(ids)], 10, (id) => bron.haalVol(id))).filter((b): b is NonNullable<typeof b> => !!b);
+    const teksten = new Map<string, string>();
+    const feiten = ruw.map((b) => { const f = leesFeiten(b); teksten.set(f.gmailId, leesTekst(b).slice(0, 1500)); return f; }).filter((f) => telt(f.labels));
+    return { feiten, teksten };
 }
 
-async function sorteer(feiten: MailFeiten[], ctx: Awaited<ReturnType<MailOpslag['context']>>, aiKies: AiKies) {
+async function sorteer(feiten: MailFeiten[], teksten: Teksten, ctx: Awaited<ReturnType<MailOpslag['context']>>, aiKies: AiKies) {
     return perStuk(feiten, 8, async (f) => {
         const c = ctx.get(f.gmailId);
         const regel = sorteerMetRegels(f, c?.sorteer ?? { eigenRegel: null, isAanvraagformulier: false, openLeadZonderOfferte: false, openOfferte: false, gesprekOverOfferte: false, isLeverancier: false });
-        const keuze = regel ? { ...regel, bron: 'regel' as const } : { ...(await aiKies(f, `${f.onderwerp}\n\n${f.stukje}`)), bron: 'ai' as const };
+        const keuze = regel ? { ...regel, bron: 'regel' as const } : { ...(await aiKies(f, `${f.onderwerp}\n\n${teksten.get(f.gmailId) || f.stukje}`)), bron: 'ai' as const };
         return { f, keuze, koppels: c?.koppels ?? { klantId: null, leadId: null, offerteId: null, eventId: null, winkelOrderId: null, leverancierId: null } };
     });
 }
@@ -80,13 +86,13 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: { nu: Da
     if (!historie || 'te_oud' in historie) {
         const historyId = await bron.huidigeHistoryId(); // vóór het lijsten: dan mist er niets
         const [inbox, sent] = await Promise.all([bron.lijstBerichten('in:inbox newer_than:14d', 500), bron.lijstBerichten('in:sent newer_than:14d', 300)]);
-        const feiten = await haalFeiten(bron, [...inbox, ...sent]);
+        const { feiten, teksten } = await haalFeiten(bron, [...inbox, ...sent]);
         const bestaand = await opslag.bestaand({ gmailIds: feiten.map((f) => f.gmailId), threadIds: [], messageIds: feiten.map((f) => f.messageId).filter((x): x is string => !!x) });
         const { toevoegen } = planSync(feiten.map((f) => ({ soort: 'nieuw' as const, gmailId: f.gmailId, threadId: f.threadId, labels: f.labels })), bestaand, new Map(feiten.map((f) => [f.gmailId, f])));
         /* Laatste eigen antwoord per gesprek: daarmee weten we of hij al antwoordde. */
         const laatstVerstuurd = new Map<string, number>();
         for (const f of feiten) if (vanMij(f)) laatstVerstuurd.set(f.threadId, Math.max(laatstVerstuurd.get(f.threadId) ?? 0, f.ontvangen.getTime()));
-        const gesorteerd = await sorteer(toevoegen, await opslag.context(toevoegen), o.aiKies);
+        const gesorteerd = await sorteer(toevoegen, teksten, await opslag.context(toevoegen), o.aiKies);
         const rijen: NieuweRij[] = gesorteerd.map(({ f, keuze, koppels }) => {
             const status = beginStatus(f, keuze.map, { nu: o.nu, antwoordVanMijInGesprek: (laatstVerstuurd.get(f.threadId) ?? 0) > f.ontvangen.getTime() });
             return { feiten: f, keuze, koppels, status, hoe: keuze.map === 'verstuurd' ? 'verstuurd' : status === 'afgehandeld' ? 'voor_start' : null };
@@ -99,14 +105,14 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: { nu: Da
 
     /* ── Bijhouden via history ────────────────────────────────────────────── */
     const nieuweIds = historie.gebeurtenissen.filter((g): g is Extract<HistorieGebeurtenis, { soort: 'nieuw' }> => g.soort === 'nieuw' && telt(g.labels)).map((g) => g.gmailId);
-    const feiten = await haalFeiten(bron, nieuweIds);
+    const { feiten, teksten } = await haalFeiten(bron, nieuweIds);
     const bestaand = await opslag.bestaand({
         gmailIds: [...feiten.map((f) => f.gmailId), ...historie.gebeurtenissen.filter((g) => g.soort === 'label_weg').map((g) => g.gmailId)],
         threadIds: feiten.map((f) => f.threadId),
         messageIds: feiten.map((f) => f.messageId).filter((x): x is string => !!x),
     });
     const plan = planSync(historie.gebeurtenissen, bestaand, new Map(feiten.map((f) => [f.gmailId, f])));
-    const gesorteerd = await sorteer(plan.toevoegen, await opslag.context(plan.toevoegen), o.aiKies);
+    const gesorteerd = await sorteer(plan.toevoegen, teksten, await opslag.context(plan.toevoegen), o.aiKies);
     const rijen: NieuweRij[] = gesorteerd.map(({ f, keuze, koppels }) => keuze.map === 'verstuurd'
         ? { feiten: f, keuze, koppels, status: 'afgehandeld', hoe: 'verstuurd' }
         : { feiten: f, keuze, koppels, status: 'open', hoe: null });

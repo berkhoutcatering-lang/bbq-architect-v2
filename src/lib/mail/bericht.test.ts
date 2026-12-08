@@ -26,6 +26,27 @@ describe('leesFeiten', () => {
         expect(f.threadId).toBe('t1');
         expect(f.ontvangen.toISOString()).toBe('2026-12-07T09:00:00.000Z');
     });
+    it('Reply-To is het adres om te beantwoorden; From blijft de echte afzender', () => {
+        const f = leesFeiten(bericht({ koppen: { From: 'Hop & Bites <noreply@hop-bites.nl>', 'Reply-To': 'Sanne@Voorbeeld.nl', Subject: 'Nieuwe aanvraag van Sanne de Vries' } }));
+        expect(f.vanEmail).toBe('sanne@voorbeeld.nl');
+        expect(f.afzenderEmail).toBe('noreply@hop-bites.nl');
+        expect(f.vanNaam).toBeNull(); // "Hop & Bites" hoort niet bij het adres van de klant
+    });
+    it('Reply-To met een naam neemt die naam mee', () => {
+        const f = leesFeiten(bericht({ koppen: { From: 'Formulier <noreply@site.nl>', 'Reply-To': '"Vries, Jan de" <jan@x.nl>, tweede@x.nl' } }));
+        expect(f.vanNaam).toBe('Vries, Jan de');
+        expect(f.vanEmail).toBe('jan@x.nl');
+    });
+    it('zonder Reply-To, of met hetzelfde adres, is de afzender ook het antwoordadres', () => {
+        const zonder = leesFeiten(bericht({ koppen: { From: 'Jan <jan@x.nl>' } }));
+        expect([zonder.vanEmail, zonder.afzenderEmail, zonder.vanNaam]).toEqual(['jan@x.nl', 'jan@x.nl', 'Jan']);
+        const zelfde = leesFeiten(bericht({ koppen: { From: 'Jan <jan@x.nl>', 'Reply-To': 'JAN@x.nl' } }));
+        expect([zelfde.vanEmail, zelfde.vanNaam]).toEqual(['jan@x.nl', 'Jan']);
+    });
+    it('een Reply-To zonder echt adres telt niet', () => {
+        const f = leesFeiten(bericht({ koppen: { From: 'Jan <jan@x.nl>', 'Reply-To': 'undisclosed-recipients:;' } }));
+        expect(f.vanEmail).toBe('jan@x.nl');
+    });
     it('kaal adres heeft geen naam', () => {
         const f = leesFeiten(bericht({ koppen: { From: 'jan@x.nl' } }));
         expect(f.vanNaam).toBeNull();

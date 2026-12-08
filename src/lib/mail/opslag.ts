@@ -3,7 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { vanMij, type MailFeiten } from './bericht';
 import type { Koppels, MailOpslag, NieuweRij } from './ophalen';
-import { prioriteit, type Map as Mapje, type SorteerContext } from './sorteer';
+import { isAanvraagformulier, prioriteit, type Map as Mapje, type SorteerContext } from './sorteer';
 import type { Bestaand } from './sync';
 
 const uniek = <T,>(x: T[]) => [...new Set(x)];
@@ -88,7 +88,7 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
                 uit.set(f.gmailId, {
                     sorteer: {
                         eigenRegel: (regel?.map as SorteerContext['eigenRegel']) ?? null,
-                        isAanvraagformulier: f.onderwerp.startsWith('Nieuwe aanvraag van ') && (!eigenAfzender || adres === eigenAfzender),
+                        isAanvraagformulier: isAanvraagformulier(f, eigenAfzender),
                         openLeadZonderOfferte: !!openLead,
                         openOfferte: mijnOffertes.length > 0 || !!leadMetOfferte,
                         gesprekOverOfferte: !!gesprek,

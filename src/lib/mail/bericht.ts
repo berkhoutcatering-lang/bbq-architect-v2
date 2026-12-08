@@ -10,7 +10,10 @@ export interface MailFeiten {
     messageId: string | null;
     references: string | null;
     vanNaam: string | null;
+    /** Het adres om te beantwoorden: Reply-To als die er is (aanvraagformulier, contactformulieren), anders de afzender. */
     vanEmail: string;
+    /** De echte afzender (From). */
+    afzenderEmail: string;
     aan: string;
     onderwerp: string;
     ontvangen: Date;
@@ -29,9 +32,19 @@ export function splitsAdres(kop: string): { naam: string | null; email: string }
     return { naam: naam || null, email: m[2].trim().toLowerCase() };
 }
 
+const ADRES = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
+
+/** Het eerste echte adres uit een kopregel met mogelijk meer adressen. Komma's binnen aanhalingstekens horen bij een naam. */
+function eersteAdres(kop: string): { naam: string | null; email: string } | null {
+    const a = splitsAdres(kop.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)[0] ?? '');
+    return ADRES.test(a.email) ? a : null;
+}
+
 export function leesFeiten(b: RuwBericht): MailFeiten {
     const kop = (naam: string) => b.payload?.headers?.find((h) => h.name.toLowerCase() === naam)?.value ?? '';
     const van = splitsAdres(kop('from'));
+    const antwoord = eersteAdres(kop('reply-to'));
+    const naarAnder = !!antwoord && antwoord.email !== van.email;
     const ms = Number(b.internalDate);
     const bijlagen: Bijlage[] = [...delen(b.payload)]
         .filter((d) => !!d.filename && !!d.body?.attachmentId)
@@ -41,8 +54,9 @@ export function leesFeiten(b: RuwBericht): MailFeiten {
         threadId: b.threadId ?? b.id,
         messageId: kop('message-id') || null,
         references: kop('references') || null,
-        vanNaam: van.naam,
-        vanEmail: van.email,
+        vanNaam: naarAnder ? antwoord.naam : van.naam,
+        vanEmail: naarAnder ? antwoord.email : van.email,
+        afzenderEmail: van.email,
         aan: kop('to'),
         onderwerp: kop('subject'),
         ontvangen: new Date(Number.isFinite(ms) && ms > 0 ? ms : Date.now()),

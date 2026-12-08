@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { MailFeiten } from './bericht';
-import { isDienstAfzender, prioriteit, sorteerMetRegels, type SorteerContext } from './sorteer';
+import { isAanvraagformulier, isDienstAfzender, prioriteit, sorteerMetRegels, type SorteerContext } from './sorteer';
 
 const mail = (o: Partial<MailFeiten> = {}): MailFeiten => ({
-    gmailId: 'm', threadId: 't', messageId: null, references: null, vanNaam: null, vanEmail: 'jan@x.nl', aan: '', onderwerp: 'Vraag',
+    gmailId: 'm', threadId: 't', messageId: null, references: null, vanNaam: null, vanEmail: 'jan@x.nl', afzenderEmail: o.vanEmail ?? 'jan@x.nl', aan: '', onderwerp: 'Vraag',
     ontvangen: new Date('2026-12-07T09:00:00Z'), stukje: '', labels: ['INBOX'], lijstUitschrijven: false, bijlagen: [], heeftPdf: false, ...o,
 });
 const ctx = (o: Partial<SorteerContext> = {}): SorteerContext => ({
@@ -68,5 +68,30 @@ describe('isDienstAfzender', () => {
 describe('prioriteit', () => {
     it('aanvragen eerst, dan facturen, vragen, offertes', () => {
         expect([prioriteit('aanvragen'), prioriteit('facturen'), prioriteit('vragen'), prioriteit('offertes'), prioriteit('overig')]).toEqual([1, 2, 3, 4, 9]);
+    });
+});
+
+describe('antwoordadres en echte afzender', () => {
+    it('contactformulier: afzender is een no-reply, antwoordadres is een mens → niet naar Overig', () => {
+        expect(sorteerMetRegels(mail({ vanEmail: 'sanne@voorbeeld.nl', afzenderEmail: 'noreply@mijnsite.nl' }), ctx())).toBeNull();
+    });
+    it('melding van een bekende dienst blijft Overig, ook met een antwoordadres', () => {
+        expect(sorteerMetRegels(mail({ vanEmail: 'support@bedrijf.nl', afzenderEmail: 'notifications@github.com' }), ctx())?.map).toBe('overig');
+    });
+});
+
+describe('isAanvraagformulier', () => {
+    const eigen = 'noreply@hop-bites.nl';
+    it('onderwerp van het formulier en onze eigen afzender, ook al is het antwoordadres van de klant', () => {
+        expect(isAanvraagformulier({ onderwerp: 'Nieuwe aanvraag van Sanne de Vries — 14 juni', afzenderEmail: eigen }, eigen)).toBe(true);
+    });
+    it('iemand anders met hetzelfde onderwerp telt niet', () => {
+        expect(isAanvraagformulier({ onderwerp: 'Nieuwe aanvraag van Sanne', afzenderEmail: 'iemand@anders.nl' }, eigen)).toBe(false);
+    });
+    it('ander onderwerp telt niet', () => {
+        expect(isAanvraagformulier({ onderwerp: 'Re: Nieuwe aanvraag van Sanne', afzenderEmail: eigen }, eigen)).toBe(false);
+    });
+    it('zonder ingestelde eigen afzender beslist het onderwerp', () => {
+        expect(isAanvraagformulier({ onderwerp: 'Nieuwe aanvraag van Sanne', afzenderEmail: 'x@y.nl' }, '')).toBe(true);
     });
 });

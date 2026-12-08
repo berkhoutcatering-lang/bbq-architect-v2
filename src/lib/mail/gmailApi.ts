@@ -3,7 +3,7 @@ import { GmailToegangFout, type RuwBericht } from '@/lib/souschef/gmail';
 import type { HistorieGebeurtenis } from './sync';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
-const META_KOPPEN = ['From', 'To', 'Subject', 'Message-ID', 'References', 'List-Unsubscribe', 'Date'];
+const META_KOPPEN = ['From', 'Reply-To', 'To', 'Subject', 'Message-ID', 'References', 'List-Unsubscribe', 'Date'];
 
 interface HistorieRij {
     messagesAdded?: { message: { id: string; threadId: string; labelIds?: string[] } }[];
@@ -41,7 +41,7 @@ export function maakGmail(token: string, f: typeof fetch = fetch) {
             } while (pagina && ids.length < max);
             return ids.slice(0, max);
         },
-        /** Alleen kopregels en labels (snel). Null als het bericht weg is. */
+        /** Alleen kopregels en labels (snel). Geen tekst en geen bijlagen: gebruik haalVol om een mail te sorteren. Null als het bericht weg is. */
         haalMeta(gmailId: string): Promise<RuwBericht | null> {
             const p = new URLSearchParams({ format: 'metadata' });
             META_KOPPEN.forEach((k) => p.append('metadataHeaders', k));

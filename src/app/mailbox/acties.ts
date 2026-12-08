@@ -247,7 +247,7 @@ export async function zoekMail(q: string): Promise<{ ok: true; mails: MailRij[] 
         const { data: bekend } = await s.sb.from('mail_berichten').select('gmail_id').in('gmail_id', ids);
         const nieuw = ids.filter((id) => !(bekend ?? []).some((b) => b.gmail_id === id));
         if (nieuw.length) {
-            const feiten = (await Promise.all(nieuw.map((id) => s.gmail.haalMeta(id)))).filter((b): b is NonNullable<typeof b> => !!b).map(leesFeiten)
+            const feiten = (await Promise.all(nieuw.map((id) => s.gmail.haalVol(id)))).filter((b): b is NonNullable<typeof b> => !!b).map(leesFeiten)
                 .filter((f) => !f.labels.some((l) => l === 'DRAFT' || l === 'SPAM' || l === 'TRASH'));
             const opslag = maakOpslag(s.svc, s.userId, s.orgId);
             const ctx = await opslag.context(feiten);
