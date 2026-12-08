@@ -94,8 +94,8 @@ export function mailUitIdToken(idToken?: string): string | null {
 
 /* ── Mails lezen ───────────────────────────────────────────────────────── */
 
-interface Deel { partId?: string; mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { attachmentId?: string; size?: number }; parts?: Deel[] }
-export interface RuwBericht { id: string; snippet?: string; internalDate?: string; payload?: Deel }
+export interface Deel { partId?: string; mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { attachmentId?: string; size?: number; data?: string }; parts?: Deel[] }
+export interface RuwBericht { id: string; threadId?: string; labelIds?: string[]; historyId?: string; snippet?: string; internalDate?: string; payload?: Deel }
 
 export interface Mail {
     id: string;
@@ -106,7 +106,7 @@ export interface Mail {
     bijlagen: { id: string; naam: string; soort: string; kb: number }[];
 }
 
-function* delen(d: Deel | undefined): Generator<Deel> {
+export function* delen(d: Deel | undefined): Generator<Deel> {
     if (!d) return;
     yield d;
     for (const p of d.parts ?? []) yield* delen(p);
