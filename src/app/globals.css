@@ -7046,6 +7046,29 @@ aside[style*="background: var(--card)"]:not(.no-glow) {
   transform: translateY(-1px);
 }
 
+/* Op een licht thema volgt het oude zwart-goud van de offerteschermen de
+   themakleuren: witte blokken op de achtergrond, merkkleur in plaats van goud. */
+[data-theme-mode="light"] .hopbites-theme {
+  --hb-gold: var(--brand);
+  --hb-gold-light: var(--brand-tint-subtle);
+  --hb-gold-glow: var(--brand-tint-strong);
+  --hb-bg: var(--bg);
+  --hb-card: var(--card-solid);
+  --hb-border: var(--border);
+  --hb-border-strong: var(--border-strong);
+  --hb-text: var(--text);
+  --hb-muted: var(--muted);
+}
+[data-theme-mode="light"] .btn-gold {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+}
+[data-theme-mode="light"] .btn-gold:hover {
+  background: var(--brand);
+  filter: brightness(1.06);
+}
+
 /* Gold outline button */
 .btn-gold-outline {
   background: transparent;

@@ -46,6 +46,15 @@ describe('thema-kleuren', () => {
         expect(regel).toMatch(/color:\s*#fff/);
     });
 
+    it('de offerteschermen (oud zwart-goud) volgen op een licht thema de themakleuren', () => {
+        const regel = css.match(/\[data-theme-mode="light"\]\s+\.hopbites-theme\s*\{([^}]*)\}/)?.[1] ?? '';
+        for (const naam of ['--hb-bg', '--hb-card', '--hb-text', '--hb-muted', '--hb-border', '--hb-gold']) {
+            expect(regel, naam).toMatch(new RegExp(`${naam}:\\s*var\\(--`));
+        }
+        const knop = css.match(/\[data-theme-mode="light"\]\s+\.btn-gold\s*\{([^}]*)\}/)?.[1] ?? '';
+        expect(knop).toMatch(/background:\s*var\(--brand\)/);
+    });
+
     it('heeft het lichte slagerij-thema van het mailscherm', () => {
         const t = THEMES.find((x) => x.id === 'slagerij');
         expect(t).toMatchObject({ mode: 'light', bg: '#dedcd5', card: '#ffffff', primary: '#6b7a3f' });
