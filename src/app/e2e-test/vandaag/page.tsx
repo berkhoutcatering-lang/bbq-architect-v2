@@ -7,7 +7,7 @@
  * zonder die env een 404, dus nooit in productie.
  */
 import { notFound } from 'next/navigation';
-import '@/styles/vandaag.css';
+import '@/styles/blokken.css';
 import Proef from './Proef';
 
 export const dynamic = 'force-dynamic';

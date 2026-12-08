@@ -1,4 +1,4 @@
-/* Vandaag in blokken, zoals het mailscherm: witte blokken met olijfgroene gloed op grijs.
+/* Schermen in blokken (Vandaag, Winkel), zoals het mailscherm: witte blokken met olijfgroene gloed op grijs.
    Alleen themakleuren: op een donker thema worden de blokken vanzelf donker. */
 .vd {
     --vd-rand: color-mix(in srgb, var(--brand) 75%, transparent);
@@ -56,4 +56,15 @@ a.vd-stat:focus-visible, .vd-chip:focus-visible, .vd-klus:focus-visible { outlin
 @media (max-width: 1100px) {
     .vd-8, .vd-4, .vd-6 { grid-column: span 12; }
     .vd-3 { grid-column: span 6; }
+    .vd-3 .vd-getal { font-size: clamp(22px, 6.4vw, 30px); }
+    /* Op smalle schermen eerst wat er moet gebeuren, dan de lijsten. */
+    .vd-telefoon-1 { order: 1; }
+    .vd-telefoon-2 { order: 2; }
 }
+
+/* Lijsten van de winkel (.wk-lijst) binnen een blok: geen eigen kader, het blok is het kader. */
+.vd .wk-lijst { background: none; border: 0; border-radius: 0; margin: 10px -20px -18px; }
+.vd .wk-rij { padding-left: 20px; padding-right: 20px; }
+.vd .wk-rij:hover { background: color-mix(in oklch, var(--brand) 7%, transparent); }
+.vd .wk-rij-kop:hover { background: none; }
+.vd-blok > .kf-empty { margin-top: 10px; }

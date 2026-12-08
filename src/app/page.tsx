@@ -31,7 +31,7 @@ import type { EventHeroEvent } from '@/components/dashboard/today/EventHero';
 import { KlusBlok, MailBlok, SouschefBlok, StatBlok, type Klus } from '@/components/dashboard/today/Blokken';
 import Button from '@/components/Button';
 import { useVandaagCijfers } from '@/lib/today/useVandaagCijfers';
-import '@/styles/vandaag.css';
+import '@/styles/blokken.css';
 import AttentionPanel, { type AttentionItem, type AttentionSeverity } from '@/components/dashboard/today/AttentionPanel';
 import TakenLijst from '@/components/dashboard/today/TakenLijst';
 import { voegTakenSamen, type Taak, type TaakUrgentie } from '@/lib/today/taken-samenvoegen';
