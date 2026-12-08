@@ -90,7 +90,8 @@ function maakNepActies(begin: MailRij[]): MailActies {
     return {
         async laadLijst() { await even(150); return { ok: true, mails: mails.filter((m) => m.status !== 'afgehandeld' || m.map === 'verstuurd').map((m) => ({ ...m })), afgehandeldVandaag: af }; },
         async leesMail(id) {
-            await even();
+            /* De eerste factuur laadt expres traag: klik hem aan en meteen een andere mail, dan mag de trage de snelle niet overschrijven. */
+            await even(nr(id) === 3 ? 1500 : undefined);
             const t = TEKST[nr(id)];
             if (!t) return { ok: false as const, fout: 'Deze mail is niet gevonden.' };
             return { ok: true as const, tekst: '', gesprek: [], bijlagen: [], concept: null, buren: [], ...t };
