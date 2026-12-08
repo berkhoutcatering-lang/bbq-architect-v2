@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { googleInlogUrl, leesBericht, ontsleutel, versleutel, vindBijlage } from './gmail';
+import { googleInlogUrl, heeftLeesrecht, leesBericht, magMailen, ontsleutel, versleutel, vindBijlage } from './gmail';
 
 const GEHEIM = 'client-secret-test';
 
@@ -18,10 +18,10 @@ describe('versleutelen van het Google-sleuteltje', () => {
 });
 
 describe('googleInlogUrl', () => {
-    it('vraagt alleen lezen, offline en altijd toestemming', () => {
+    it('vraagt lezen, sorteren en versturen, offline en altijd toestemming', () => {
         const u = new URL(googleInlogUrl({ clientId: 'cid', redirectUri: 'https://app/api/google/terug', staat: 'abc' }));
         expect(u.origin + u.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
-        expect(u.searchParams.get('scope')).toBe('openid email https://www.googleapis.com/auth/gmail.readonly');
+        expect(u.searchParams.get('scope')).toBe('openid email https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send');
         expect(u.searchParams.get('access_type')).toBe('offline');
         expect(u.searchParams.get('prompt')).toBe('consent');
         expect(u.searchParams.get('state')).toBe('abc');
@@ -75,5 +75,27 @@ describe('vindBijlage', () => {
     it('onbekend onderdeel of een zip: niets', () => {
         expect(vindBijlage(BERICHT, '9')).toBeNull();
         expect(vindBijlage(BERICHT, '3')).toBeNull();
+    });
+});
+
+describe('wat een koppeling mag', () => {
+    const LEZEN = 'openid email https://www.googleapis.com/auth/gmail.readonly';
+    const MAILEN = 'openid email https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send';
+    it('oude koppeling mag lezen maar niet mailen', () => {
+        expect(heeftLeesrecht(LEZEN)).toBe(true);
+        expect(magMailen(LEZEN)).toBe(false);
+    });
+    it('nieuwe koppeling mag alles', () => {
+        expect(heeftLeesrecht(MAILEN)).toBe(true);
+        expect(magMailen(MAILEN)).toBe(true);
+    });
+    it('zonder Gmail mag niets', () => {
+        expect(heeftLeesrecht('openid email')).toBe(false);
+        expect(magMailen('openid email')).toBe(false);
+    });
+    it('inlog-url vraagt modify en send', () => {
+        const u = new URL(googleInlogUrl({ clientId: 'c', redirectUri: 'r', staat: 's' }));
+        expect(u.searchParams.get('scope')).toContain('gmail.modify');
+        expect(u.searchParams.get('scope')).toContain('gmail.send');
     });
 });

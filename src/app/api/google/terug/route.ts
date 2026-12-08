@@ -1,7 +1,7 @@
 // GET /api/google/terug — Google stuurt je hier terug; het sleuteltje wordt versleuteld bewaard.
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
-import { GMAIL_SCOPE, mailUitIdToken, wisselCode } from '@/lib/souschef/gmail';
+import { heeftLeesrecht, mailUitIdToken, wisselCode } from '@/lib/souschef/gmail';
 import { bewaarKoppeling, googleInstellingen } from '@/lib/souschef/gmailServer';
 
 export const runtime = 'nodejs';
@@ -31,8 +31,8 @@ export async function GET(req: NextRequest) {
 
     try {
         const t = await wisselCode({ code, clientId: g.clientId, geheim: g.geheim, redirectUri: `${req.nextUrl.origin}/api/google/terug` });
-        /* Vinkje "Gmail lezen" uitgezet op het Google-scherm? Dan heeft de souschef er niets aan. */
-        if (!t.refresh_token || !(t.scope ?? '').includes(GMAIL_SCOPE)) return naar('geen_toestemming');
+        /* Vinkje "Gmail" uitgezet op het Google-scherm? Dan heeft de souschef er niets aan. */
+        if (!t.refresh_token || !heeftLeesrecht(t.scope ?? '')) return naar('geen_toestemming');
         await bewaarKoppeling(createServiceSupabase(), { userId: user.id, orgId: lid.organization_id as string, email: mailUitIdToken(t.id_token), refresh: t.refresh_token, scope: t.scope ?? '' });
         return naar('gekoppeld');
     } catch (e) {
