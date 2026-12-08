@@ -1,6 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { afdelingTegels, datumGroepen, datumNL, regelsPerProduct, urgentie } from '@/lib/winkel/afdelingen';
 import { laadWinkelOverzicht } from '@/lib/winkel/winkelOverzicht';
+import { webshopOmzet } from '@/lib/today/vandaagCijfers';
 import { krijgtStreepjescode } from '@/lib/winkel/streepjescodes';
 import OverzichtClient from './_components/OverzichtClient';
 
@@ -12,14 +13,19 @@ export const metadata = {
 };
 
 /**
- * De werkruimte Winkel: bovenaan wat er nu moet gebeuren, daaronder één regel
- * per afdeling (Vlees, Kazen, Nootjes, Broodbeleg …) met de omzet van de
+ * De werkruimte Winkel: bovenaan vier cijfers (toonbank, webshop, datum, tellen),
+ * daaronder één regel per afdeling (Vlees, Kazen, Nootjes, Broodbeleg …) met de omzet van de
  * laatste 7 dagen tegen de week ervoor. Tik op een afdeling voor de producten.
  */
 export default async function WinkelPage() {
     const supabase = await createServerSupabase();
     const nu = new Date();
-    const o = await laadWinkelOverzicht(supabase, nu);
+    /* Ruimer dan 30 dagen op aanmaakdatum: een bestelling kan later betaald zijn. webshopOmzet telt op betaaldatum. */
+    const [o, ws] = await Promise.all([
+        laadWinkelOverzicht(supabase, nu),
+        supabase.from('winkel_orders').select('status, totaal_cents, betaald_at, created_at').eq('status', 'betaald')
+            .gte('created_at', new Date(nu.getTime() - 60 * 86_400_000).toISOString()).limit(2000),
+    ]);
 
     const tegels = afdelingTegels(o.afdelingen, o.plaatsingen, o.producten, o.regels, o.stuks, nu);
     const metPlek = new Set(o.plaatsingen.filter((p) => o.afdelingen.some((a) => a.id === p.locatie_id)).map((p) => p.product_id));
@@ -40,6 +46,7 @@ export default async function WinkelPage() {
 
     return (
         <OverzichtClient
+            webshop={ws.error ? null : webshopOmzet(ws.data, nu)}
             tegels={tegels}
             heeftWinkel={!!o.ruimteId}
             plekkenOntbreken={o.ontbreekt.plekken}

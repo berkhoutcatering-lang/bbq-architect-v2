@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Het overzicht van de winkel: bovenaan wat er nu moet gebeuren (alleen als
- * er iets is), daaronder de afdelingen als rustige lijst met de omzet van de
+ * Het overzicht van de winkel in blokken, zoals Vandaag en de mail: bovenaan vier
+ * cijfers, daaronder de afdelingen en (alleen als er iets is) wat er nu moet gebeuren. De afdelingen als rustige lijst met de omzet van de
  * laatste 7 dagen en een pijl tegen de week ervoor. Geen verzonnen getallen:
  * zonder verkoop staat er een streepje, niet € 0 met een pijl.
  */
@@ -10,6 +10,9 @@ import Link from 'next/link';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Barcode, Beef, Beer, ChevronRight, ClipboardList, Cookie, MapPinned, Minus, Nut, Package, Salad, Sandwich, Snowflake, Sparkles, Wine } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import '@/styles/winkel.css';
+import '@/styles/blokken.css';
+import { Blok, StatBlok } from '@/components/dashboard/today/Blokken';
+import type { Omzet } from '@/lib/today/vandaagCijfers';
 import VoorraadBel from '@/components/voorraad/VoorraadBel';
 import { formatEur } from '@/lib/format';
 import type { AfdelingTegel, Trend } from '@/lib/winkel/afdelingen';
@@ -48,7 +51,9 @@ function Taak({ href, Icoon, kleur, children }: { href: string; Icoon: typeof Be
     );
 }
 
-export default function OverzichtClient({ tegels, heeftWinkel, plekkenOntbreken, zonderPlek, nietGeteld, zonderCode, nietsGeteld, urgent, thtProducten, pakketOmzet7_cents, heeftVerkoop }: {
+export default function OverzichtClient({ webshop, tegels, heeftWinkel, plekkenOntbreken, zonderPlek, nietGeteld, zonderCode, nietsGeteld, urgent, thtProducten, pakketOmzet7_cents, heeftVerkoop }: {
+    /** Betaalde webshop-bestellingen laatste 30 dagen; null als het laden mislukte. */
+    webshop: Omzet | null;
     tegels: AfdelingTegel[];
     heeftWinkel: boolean;
     plekkenOntbreken: boolean;
@@ -64,72 +69,98 @@ export default function OverzichtClient({ tegels, heeftWinkel, plekkenOntbreken,
     const totaal7 = tegels.reduce((s, t) => s + t.omzet7_cents, 0) + pakketOmzet7_cents;
     const heeftTaken = urgent.over > 0 || urgent.bijna > 0 || thtProducten.over > 0 || thtProducten.bijna > 0 || nietGeteld > 0 || zonderPlek > 0 || zonderCode > 0;
 
+    const overDatum = urgent.over + thtProducten.over;
+    const bijnaDatum = urgent.bijna + thtProducten.bijna;
+
     return (
-        <div className="wk-pagina mobile-safe-bottom">
-            <div className="wk-kop">
+        <div className="wk-pagina vd mobile-safe-bottom">
+            <div className="vd-kop">
                 <div>
-                    <h1 className="chassis-titel" style={{ margin: 0 }}>Overzicht</h1>
-                    <div className="wk-onder">
-                        {heeftVerkoop ? `Laatste 7 dagen aan de toonbank: ${euro(totaal7)}.` : 'Zodra de kassa verkoopt, zie je hier wat het opbrengt.'}
-                    </div>
+                    <div className="vd-datum">Tramstraat · Schoonoord</div>
+                    <h1 className="vd-titel">Winkel</h1>
+                    <p className="vd-zin">{heeftTaken ? 'Hieronder wat er nu moet gebeuren.' : 'Niets wat nu moet. De winkel loopt.'}</p>
                 </div>
-                <VoorraadBel />
+                <div className="vd-acties"><VoorraadBel /></div>
             </div>
 
-            {heeftTaken && (
-                <>
-                    <div className="wk-sectie" style={{ marginTop: 0 }}>Nu te doen</div>
-                    <div className="wk-lijst">
-                        {urgent.over > 0 && <Taak href="/winkel/leveringen" Icoon={AlertTriangle} kleur="var(--red, #dc2626)">{urgent.over} {urgent.over === 1 ? 'stuk is' : 'stuks zijn'} over de datum</Taak>}
-                        {urgent.bijna > 0 && <Taak href="/winkel/leveringen" Icoon={AlertTriangle} kleur="#D9A520">{urgent.bijna} {urgent.bijna === 1 ? 'stuk gaat' : 'stuks gaan'} binnen twee dagen over de datum</Taak>}
-                        {thtProducten.over > 0 && <Taak href="/voorraad/winkel?toon=datum" Icoon={AlertTriangle} kleur="var(--red, #dc2626)">{thtProducten.over} {thtProducten.over === 1 ? 'product is' : 'producten zijn'} over de datum</Taak>}
-                        {thtProducten.bijna > 0 && <Taak href="/voorraad/winkel?toon=datum" Icoon={AlertTriangle} kleur="#D9A520">{thtProducten.bijna} {thtProducten.bijna === 1 ? 'product gaat' : 'producten gaan'} binnen twee dagen over de datum</Taak>}
-                        {nietGeteld > 0 && <Taak href="/voorraad/winkel/tellen" Icoon={ClipboardList}>{nietsGeteld ? 'De winkel tellen' : `${nietGeteld} ${nietGeteld === 1 ? 'product' : 'producten'} nog tellen`}</Taak>}
-                        {zonderPlek > 0 && <Taak href="/voorraad/winkel/vloer" Icoon={MapPinned}>{zonderPlek} {zonderPlek === 1 ? 'product' : 'producten'} een plek geven</Taak>}
-                        {zonderCode > 0 && <Taak href="/voorraad/winkel/codes" Icoon={Barcode}>{zonderCode} {zonderCode === 1 ? 'product' : 'producten'} nog een streepjescode geven</Taak>}
-                    </div>
-                </>
-            )}
+            <div className="vd-raster">
+                <StatBlok
+                    kop="Toonbank · 7 dagen"
+                    waarde={heeftVerkoop ? euro(totaal7) : null}
+                    sub={heeftVerkoop ? (pakketOmzet7_cents !== 0 ? `waarvan pakketten ${euro(pakketOmzet7_cents)}` : 'aan de toonbank') : 'Nog geen verkoop'}
+                    href="/verkoop/toonbank"
+                />
+                <StatBlok
+                    kop="Webshop · 30 dagen"
+                    waarde={webshop ? euro(webshop.cents) : null}
+                    sub={webshop ? `${webshop.aantal} ${webshop.aantal === 1 ? 'bestelling' : 'bestellingen'} betaald` : 'Niet geladen'}
+                    href="/verkoop/webshop"
+                />
+                <StatBlok
+                    kop="Over de datum"
+                    waarde={String(overDatum)}
+                    sub={bijnaDatum > 0 ? `en ${bijnaDatum} binnen twee dagen` : overDatum > 0 ? 'eruit halen of afprijzen' : 'niets over de datum'}
+                    href={urgent.over + urgent.bijna > 0 ? '/winkel/leveringen' : '/voorraad/winkel?toon=datum'}
+                    let={overDatum > 0}
+                />
+                <StatBlok
+                    kop="Nog tellen"
+                    waarde={String(nietGeteld)}
+                    sub={nietsGeteld && nietGeteld > 0 ? 'de winkel is nog niet geteld' : nietGeteld > 0 ? `${nietGeteld === 1 ? 'product' : 'producten'} zonder telling` : 'alles geteld'}
+                    href="/voorraad/winkel/tellen"
+                />
 
-            <div className="wk-sectie">Afdelingen</div>
-            {plekkenOntbreken ? (
-                <div className="kf-empty"><p>De winkel heeft nog geen afdelingen in de database. Eerst moet de update voor plekken in de winkel draaien (migratie 20261102120000).</p></div>
-            ) : !heeftWinkel || tegels.length === 0 ? (
-                <div className="kf-empty">
-                    <p>Nog geen afdelingen. Maak ze aan: Bier, Wijn, Nootjes, Kazen, Vlees en Broodbeleg.</p>
-                    <Link href="/voorraad/winkel/vloer" className="btn btn-brand" style={{ textDecoration: 'none' }}>Afdelingen indelen</Link>
-                </div>
-            ) : (
-                <div className="wk-lijst">
-                    <div className="wk-rij wk-rij-kop wk-afdeling">
-                        <span>Afdeling</span>
-                        <span className="wk-getal wk-alleen-breed" style={{ fontSize: 12 }}>Producten</span>
-                        <span className="wk-getal" style={{ fontSize: 12 }}>Laatste 7 dagen</span>
-                    </div>
-                    {tegels.map((t) => {
-                        const Icoon = icoonVan(t.afdeling.naam);
-                        const datum = t.over + t.bijna;
-                        const verkoop = t.omzet7_cents !== 0 || t.omzetVorige7_cents !== 0;
-                        return (
-                            <Link key={t.afdeling.id} href={`/voorraad/winkel?afdeling=${t.afdeling.id}`} className="wk-rij wk-afdeling">
-                                <Icoon size={18} style={{ color: 'var(--muted)' }} />
-                                <span style={{ minWidth: 0 }}>
-                                    <span className="wk-naam" style={{ display: 'block' }}>{t.afdeling.naam}</span>
-                                    {datum > 0 && <span className="wk-klein" style={{ display: 'block', color: t.over > 0 ? 'var(--red, #dc2626)' : '#D9A520' }}>{t.over > 0 ? `${t.over} over de datum` : `${t.bijna} bijna over de datum`}</span>}
-                                </span>
-                                <span className="wk-getal wk-stil wk-alleen-breed">{t.producten}</span>
-                                <span className={`wk-getal${verkoop ? '' : ' wk-stil'}`} title={verkoop ? `${t.verkocht7} verkocht · week ervoor ${euro(t.omzetVorige7_cents)}` : undefined}>
-                                    {verkoop ? <>{euro(t.omzet7_cents)}<TrendPijl trend={t.trend} /></> : '–'}
-                                </span>
-                            </Link>
-                        );
-                    })}
-                </div>
-            )}
+                <Blok kop="Afdelingen · laatste 7 dagen" breed={heeftTaken ? 8 : 12} className="vd-telefoon-2">
+                    {plekkenOntbreken ? (
+                        <div className="kf-empty"><p>De winkel heeft nog geen afdelingen in de database. Eerst moet de update voor plekken in de winkel draaien (migratie 20261102120000).</p></div>
+                    ) : !heeftWinkel || tegels.length === 0 ? (
+                        <div className="kf-empty">
+                            <p>Nog geen afdelingen. Maak ze aan: Bier, Wijn, Nootjes, Kazen, Vlees en Broodbeleg.</p>
+                            <Link href="/voorraad/winkel/vloer" className="btn btn-brand">Afdelingen indelen</Link>
+                        </div>
+                    ) : (
+                        <div className="wk-lijst">
+                            <div className="wk-rij wk-rij-kop wk-afdeling">
+                                <span>Afdeling</span>
+                                <span className="wk-getal wk-alleen-breed" style={{ fontSize: 12 }}>Producten</span>
+                                <span className="wk-getal" style={{ fontSize: 12 }}>Laatste 7 dagen</span>
+                            </div>
+                            {tegels.map((t) => {
+                                const Icoon = icoonVan(t.afdeling.naam);
+                                const datum = t.over + t.bijna;
+                                const verkoop = t.omzet7_cents !== 0 || t.omzetVorige7_cents !== 0;
+                                return (
+                                    <Link key={t.afdeling.id} href={`/voorraad/winkel?afdeling=${t.afdeling.id}`} className="wk-rij wk-afdeling">
+                                        <Icoon size={18} style={{ color: 'var(--muted)' }} />
+                                        <span style={{ minWidth: 0 }}>
+                                            <span className="wk-naam" style={{ display: 'block' }}>{t.afdeling.naam}</span>
+                                            {datum > 0 && <span className="wk-klein" style={{ display: 'block', color: t.over > 0 ? 'var(--red, #dc2626)' : '#D9A520' }}>{t.over > 0 ? `${t.over} over de datum` : `${t.bijna} bijna over de datum`}</span>}
+                                        </span>
+                                        <span className="wk-getal wk-stil wk-alleen-breed">{t.producten}</span>
+                                        <span className={`wk-getal${verkoop ? '' : ' wk-stil'}`} title={verkoop ? `${t.verkocht7} verkocht · week ervoor ${euro(t.omzetVorige7_cents)}` : undefined}>
+                                            {verkoop ? <>{euro(t.omzet7_cents)}<TrendPijl trend={t.trend} /></> : '–'}
+                                        </span>
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    )}
+                </Blok>
 
-            {pakketOmzet7_cents !== 0 && heeftWinkel && (
-                <div className="wk-klein" style={{ marginTop: 12, whiteSpace: 'normal' }}>Pakketten tellen niet bij een afdeling: {euro(pakketOmzet7_cents)} in de laatste 7 dagen.</div>
-            )}
+                {heeftTaken && (
+                    <Blok kop="Nu te doen" breed={4} className="vd-telefoon-1">
+                        <div className="wk-lijst">
+                            {urgent.over > 0 && <Taak href="/winkel/leveringen" Icoon={AlertTriangle} kleur="var(--red, #dc2626)">{urgent.over} {urgent.over === 1 ? 'stuk is' : 'stuks zijn'} over de datum</Taak>}
+                            {urgent.bijna > 0 && <Taak href="/winkel/leveringen" Icoon={AlertTriangle} kleur="#D9A520">{urgent.bijna} {urgent.bijna === 1 ? 'stuk gaat' : 'stuks gaan'} binnen twee dagen over de datum</Taak>}
+                            {thtProducten.over > 0 && <Taak href="/voorraad/winkel?toon=datum" Icoon={AlertTriangle} kleur="var(--red, #dc2626)">{thtProducten.over} {thtProducten.over === 1 ? 'product is' : 'producten zijn'} over de datum</Taak>}
+                            {thtProducten.bijna > 0 && <Taak href="/voorraad/winkel?toon=datum" Icoon={AlertTriangle} kleur="#D9A520">{thtProducten.bijna} {thtProducten.bijna === 1 ? 'product gaat' : 'producten gaan'} binnen twee dagen over de datum</Taak>}
+                            {nietGeteld > 0 && <Taak href="/voorraad/winkel/tellen" Icoon={ClipboardList}>{nietsGeteld ? 'De winkel tellen' : `${nietGeteld} ${nietGeteld === 1 ? 'product' : 'producten'} nog tellen`}</Taak>}
+                            {zonderPlek > 0 && <Taak href="/voorraad/winkel/vloer" Icoon={MapPinned}>{zonderPlek} {zonderPlek === 1 ? 'product' : 'producten'} een plek geven</Taak>}
+                            {zonderCode > 0 && <Taak href="/voorraad/winkel/codes" Icoon={Barcode}>{zonderCode} {zonderCode === 1 ? 'product' : 'producten'} nog een streepjescode geven</Taak>}
+                        </div>
+                    </Blok>
+                )}
+            </div>
         </div>
     );
 }
