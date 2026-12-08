@@ -79,8 +79,10 @@ a.m-pil:hover { border-color: var(--m-merk); }
 .m-regel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .m-lijf { padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
 .m-tekst { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 15px; }
-.m-eerder { border-left: 3px solid var(--m-lijn); padding: 4px 0 4px 12px; color: var(--m-zacht); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.m-eerder.mij { border-left-color: var(--m-merk); }
+/* Eerdere berichten als zachte blokjes; wat hij zelf schreef krijgt een olijf waas. */
+.m-eerder { padding: 10px 14px; border-radius: 12px; background: var(--m-vlak); color: var(--m-zacht); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.m-eerder strong { color: var(--m-tekst); }
+.m-eerder.mij { background: color-mix(in srgb, var(--m-merk) 9%, transparent); }
 .m-pdf { width: 100%; height: 520px; border: 1px solid var(--m-lijn); border-radius: 12px; background: var(--m-vlak); }
 .m-plaatje { max-width: 100%; border-radius: 12px; border: 1px solid var(--m-lijn); }
 .m-factuur { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; padding: 14px 16px; border-radius: 14px; background: var(--m-vlak); }
