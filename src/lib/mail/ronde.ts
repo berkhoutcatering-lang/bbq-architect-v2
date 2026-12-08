@@ -3,7 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { GmailToegangFout } from '@/lib/souschef/gmail';
 import { schrijfOntbrekendeConcepten } from './concepten';
-import type { Gmail } from './gmailApi';
+import { GmailTeDrukFout, type Gmail } from './gmailApi';
 import { haalMailOp, hersorteer, type AiKies, type OphaalUitslag } from './ophalen';
 import { maakOpslag, maakSlot, type MailSlot } from './opslag';
 import { kiesMapMetAi } from './sorteerAi';
@@ -25,14 +25,17 @@ export async function metSlot<T>(slot: MailSlot, ms: number, werk: () => Promise
 /**
  * Opnieuw sorteren is extra: mislukt het, dan telt de ophaalronde gewoon en probeert de volgende ronde het weer.
  * Alleen een verbroken koppeling gaat door, want dat moet het scherm weten.
+ * Geeft false als Google om rust vroeg: dan vraagt deze ronde Gmail niets meer (ook geen concepten).
  */
-export async function probeerHersorteren(werk: () => Promise<{ bekeken: number; verplaatst: number }>): Promise<void> {
+export async function probeerHersorteren(werk: () => Promise<{ bekeken: number; verplaatst: number }>): Promise<boolean> {
     try {
         const r = await werk();
         if (r.verplaatst > 0) console.log('[mail/hersorteren]', `${r.verplaatst} van ${r.bekeken} mails naar een ander mapje`);
+        return true;
     } catch (e) {
         if (e instanceof GmailToegangFout) throw e;
         console.error('[mail/hersorteren]', e instanceof Error ? e.message : e);
+        return !(e instanceof GmailTeDrukFout);
     }
 }
 
@@ -53,8 +56,8 @@ export async function mailRonde(svc: SupabaseClient, gmail: Gmail, o: { userId: 
         const opslag = maakOpslag(svc, o.userId, o.orgId);
         const aiKies: AiKies = (feiten, tekst) => kiesMapMetAi({ orgId: o.orgId, feiten, tekst });
         const uitslag = await haalMailOp(gmail, opslag, { nu: new Date(), aiKies, tijdOp: maxMs ? () => Date.now() - start > maxMs : undefined });
-        if (o.hersorteren && uitslag.nogTeDoen === 0) await probeerHersorteren(() => hersorteer(gmail, opslag, aiKies));
-        const max = conceptenNu(uitslag, o.maxConcepten);
+        const rustig = o.hersorteren && uitslag.nogTeDoen === 0 ? await probeerHersorteren(() => hersorteer(gmail, opslag, aiKies)) : true;
+        const max = rustig ? conceptenNu(uitslag, o.maxConcepten) : 0;
         const c = max > 0 ? await schrijfOntbrekendeConcepten(svc, gmail, { userId: o.userId, orgId: o.orgId, max }) : { geschreven: 0 };
         return { ...uitslag, concepten: c.geschreven };
     });

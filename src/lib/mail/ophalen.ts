@@ -303,8 +303,10 @@ async function wisselLabels(bron: MailBron, verplaatst: Verplaatst[], bekend: Re
  * De vaste regels zijn veranderd (SORTEER_VERSIE is verhoogd): wachtende mail gaat er opnieuw langs. De feiten waar de
  * regels op letten (bijlagen, afmeldlink, labels van Gmail) staan niet in de database, dus die halen we opnieuw op.
  * Wat hij zelf ergens neerzette blijft staan. Koos de AI eerder en beslist er nog steeds geen regel, dan blijft dat ook
- * staan: opnieuw vragen geeft alleen onrust. Stopt het halverwege, dan is de versie niet bewaard en maakt de volgende
- * ronde het af; wat al verplaatst is komt er dan hetzelfde uit.
+ * staan: opnieuw vragen geeft alleen onrust. Stopt het halverwege (Google vraagt om rust, de koppeling of de database
+ * is weg), dan is de versie niet bewaard en maakt de volgende ronde het af; wat al verplaatst is komt er dan hetzelfde uit.
+ * Geeft Gmail op een mail een gewone fout, dan blijft die portie zoals hij was: één kapotte mail mag dit niet bij elke
+ * ronde opnieuw laten beginnen.
  */
 export async function hersorteer(bron: MailBron, opslag: MailOpslag, aiKies: AiKies): Promise<{ bekeken: number; verplaatst: number }> {
     const stand = await opslag.stand();
@@ -314,20 +316,32 @@ export async function hersorteer(bron: MailBron, opslag: MailOpslag, aiKies: AiK
     let verplaatst = 0;
     for (let i = 0; i < rijen.length; i += PORTIE) {
         const portie = new Map(rijen.slice(i, i + PORTIE).map((r) => [r.gmailId, r]));
-        const { feiten, teksten } = await haalFeiten(bron, [...portie.keys()], (id) => !!portie.get(id)?.heeftBijlage);
+        let gehaald: Awaited<ReturnType<typeof haalFeiten>>;
+        try {
+            gehaald = await haalFeiten(bron, [...portie.keys()], (id) => !!portie.get(id)?.heeftBijlage);
+        } catch (e) {
+            if (e instanceof GmailTeDrukFout || e instanceof GmailToegangFout) throw e;
+            console.error('[mail/hersorteren]', `portie overgeslagen: ${e instanceof Error ? e.message : e}`);
+            continue;
+        }
+        const { feiten, teksten } = gehaald;
         const ctx = await opslag.context(feiten);
         const gewisseld: Verplaatst[] = [];
-        for (const f of feiten) {
-            const oud = portie.get(f.gmailId);
-            if (!oud || oud.map === 'verstuurd') continue;
-            const regel = sorteerMetRegels(f, ctx.get(f.gmailId)?.sorteer ?? LEGE_CONTEXT);
-            if (!regel && oud.bron === 'ai') continue;
-            const keuze = regel ? { ...regel, bron: 'regel' as const } : { ...(await aiKies(f, `${f.onderwerp}\n\n${teksten.get(f.gmailId) || f.stukje}`)), bron: 'ai' as const };
-            if (keuze.map === oud.map || keuze.map === 'verstuurd') continue;
-            if (await opslag.zetMapOpnieuw(oud.id, keuze)) gewisseld.push({ gmailId: f.gmailId, van: oud.map, naar: keuze.map });
+        try {
+            for (const f of feiten) {
+                const oud = portie.get(f.gmailId);
+                if (!oud || oud.map === 'verstuurd') continue;
+                const regel = sorteerMetRegels(f, ctx.get(f.gmailId)?.sorteer ?? LEGE_CONTEXT);
+                if (!regel && oud.bron === 'ai') continue;
+                const keuze = regel ? { ...regel, bron: 'regel' as const } : { ...(await aiKies(f, `${f.onderwerp}\n\n${teksten.get(f.gmailId) || f.stukje}`)), bron: 'ai' as const };
+                if (keuze.map === oud.map || keuze.map === 'verstuurd') continue;
+                if (await opslag.zetMapOpnieuw(oud.id, keuze)) gewisseld.push({ gmailId: f.gmailId, van: oud.map, naar: keuze.map });
+            }
+        } finally {
+            /* Ook als het hier afbreekt: wat al in een ander mapje staat krijgt zijn label, want de volgende ronde ziet daar geen verschil meer. */
+            labels = await wisselLabels(bron, gewisseld, labels);
+            verplaatst += gewisseld.length;
         }
-        labels = await wisselLabels(bron, gewisseld, labels);
-        verplaatst += gewisseld.length;
     }
     await opslag.bewaarSorteerVersie(SORTEER_VERSIE);
     return { bekeken: rijen.length, verplaatst };

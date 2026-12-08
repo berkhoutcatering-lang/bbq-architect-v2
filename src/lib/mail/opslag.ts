@@ -133,7 +133,7 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
                 perStuk(adressen, (d) => svc.from('leads').select('id, email, status, offerte_id, klant_id').eq('organization_id', orgId).in('email', d).order('created_at', { ascending: false })),
                 perStuk(adressen, (d) => svc.from('winkel_orders').select('id, contact_email').eq('organization_id', orgId).in('contact_email', d).order('created_at', { ascending: false })),
                 svc.from('leveranciers').select('id, naam, email').eq('organization_id', orgId),
-                perStuk(threads, (d) => svc.from('mail_berichten').select('thread_id, offerte_id').eq('user_id', userId).eq('map', 'offertes').in('thread_id', d)),
+                perStuk(threads, (d) => svc.from('mail_berichten').select('thread_id, offerte_id, gmail_id').eq('user_id', userId).eq('map', 'offertes').in('thread_id', d)),
                 svc.from('settings').select('email').eq('organization_id', orgId).maybeSingle(),
                 svc.from('google_koppelingen').select('email').eq('user_id', userId).maybeSingle(),
                 svc.from('mail_stand').select('van_adres').eq('user_id', userId).maybeSingle(),
@@ -143,6 +143,8 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
                 perStuk(klantIds, (d) => svc.from('offertes').select('id, klant_id, status').eq('organization_id', orgId).in('klant_id', d).eq('status', 'verzonden').order('id', { ascending: false })),
                 perStuk(klantIds, (d) => svc.from('events').select('id, klant_id, date').eq('organization_id', orgId).in('klant_id', d).gte('date', vandaag)),
             ]) : [{ data: [] }, { data: [] }];
+            /* Zonder zijn eigen adressen zou een bevestiging van zijn eigen site weer als aanvraag tellen: dan liever een ronde later. */
+            for (const vraag of [instellingen, koppeling, stand]) if (vraag.error) throw new Error(vraag.error.message);
             const eigenAfzender = adresUit(process.env.RESEND_FROM_EMAIL);
             /* Waarmee zijn site en BBQ Architect mailen, en de adressen van hemzelf: het zakelijke adres, het gekoppelde postvak, het adres waarmee hij verstuurt. */
             const siteAdressen = [eigenAfzender, adresUit(process.env.KERST_MAIL_FROM)].filter(Boolean);
@@ -162,7 +164,8 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
                 const dn = domeinNaam(adres);
                 const opNaam = dn.length >= 4 ? (leveranciers.data ?? []).filter((l) => kaal(String(l.naam ?? '')) === dn) : [];
                 const leverancier = opEmail.length === 1 ? opEmail[0] : opNaam.length === 1 ? opNaam[0] : null;
-                const gesprek = (offerteGesprekken.data ?? []).find((g) => g.thread_id === f.threadId);
+                /* Een ander bericht in dit gesprek: bij opnieuw sorteren staat de mail zelf ook in de database. */
+                const gesprek = (offerteGesprekken.data ?? []).find((g) => g.thread_id === f.threadId && g.gmail_id !== f.gmailId);
                 const regel = (regels.data ?? []).find((r) => r.van_email === adres);
 
                 uit.set(f.gmailId, {
@@ -214,10 +217,10 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
             return (data ?? []).map((r) => ({ id: r.id as string, gmailId: r.gmail_id as string, map: r.map as Mapje, bron: r.map_bron as 'regel' | 'ai', heeftBijlage: !!r.heeft_bijlage }));
         },
         async zetMapOpnieuw(id, keuze) {
-            /* Alleen als het mapje nog van de regels of de AI is: zette hij de mail intussen zelf ergens neer, dan blijft dat staan. */
+            /* Alleen als de mail nog wacht en het mapje nog van de regels of de AI is: wat hij intussen zelf deed blijft staan. */
             const { data, error } = await svc.from('mail_berichten')
                 .update({ map: keuze.map, map_reden: keuze.reden, map_bron: keuze.bron, prio: prioriteit(keuze.map), updated_at: new Date().toISOString() })
-                .eq('user_id', userId).eq('id', id).in('map_bron', ['regel', 'ai']).select('id');
+                .eq('user_id', userId).eq('id', id).eq('status', 'open').in('map_bron', ['regel', 'ai']).select('id');
             if (error) throw new Error(error.message);
             return (data ?? []).length > 0;
         },

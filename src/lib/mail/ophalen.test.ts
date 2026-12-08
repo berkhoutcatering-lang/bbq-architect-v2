@@ -494,7 +494,7 @@ describe('hersorteer: de regels zijn veranderd, wachtende mail gaat er opnieuw l
     function opzet(o: {
         versie?: number | null; rijen?: TeHersorteren[]; berichten?: RuwBericht[]; vol?: RuwBericht[];
         ctx?: Record<string, Partial<SorteerContext>>; labels?: Record<string, string>;
-        zelfVerplaatst?: string[]; struikel?: string; struikelFout?: Error; labelFout?: boolean; ai?: Keuze;
+        zelfVerplaatst?: string[]; struikel?: string; struikelFout?: Error; labelFout?: boolean; ai?: Keuze; zetFout?: string;
     }) {
         const log: string[] = [];
         const gezet: { id: string; keuze: Keuze & { bron: 'regel' | 'ai' } }[] = [];
@@ -519,7 +519,7 @@ describe('hersorteer: de regels zijn veranderd, wachtende mail gaat er opnieuw l
             bewaarStand: nooit, bestaand: nooit, voegToe: nooit, handelAfGmail: nooit, laatOudeClaimsLos: nooit,
             async context(feiten) { return new Map(feiten.map((f) => [f.gmailId, { sorteer: { ...LEEG_CTX, ...(o.ctx?.[f.gmailId] ?? {}) }, koppels: GEEN_KOPPELS }])); },
             async teHersorteren(max) { log.push(`vraag:${max}`); return (o.rijen ?? []).slice(0, max); },
-            async zetMapOpnieuw(id, keuze) { if (o.zelfVerplaatst?.includes(id)) return false; gezet.push({ id, keuze }); log.push(`zet:${id}`); return true; },
+            async zetMapOpnieuw(id, keuze) { if (id === o.zetFout) throw new Error('database weg'); if (o.zelfVerplaatst?.includes(id)) return false; gezet.push({ id, keuze }); log.push(`zet:${id}`); return true; },
             async bewaarSorteerVersie(v) { versies.push(v); log.push(`versie:${v}`); },
         };
         const aiKies = async (f: { gmailId: string }) => { aiGevraagd.push(f.gmailId); return o.ai ?? { map: 'vragen' as const, reden: 'ai' }; };
@@ -596,7 +596,28 @@ describe('hersorteer: de regels zijn veranderd, wachtende mail gaat er opnieuw l
         expect(m.log.at(-1)).toBe(`versie:${SORTEER_VERSIE}`);
         expect(m.log.filter((l) => l.startsWith('versie:'))).toHaveLength(1);
     });
-    it('struikelt Gmail halverwege, dan is de versie niet bewaard: de volgende ronde maakt het af, en wat al verplaatst is heeft zijn label', async () => {
+    it('breekt het midden in een portie af, dan krijgt wat al verplaatst is toch zijn label in Gmail', async () => {
+        const ids = ['n0', 'n1', 'n2', 'n3'];
+        const m = opzet({ rijen: ids.map((id) => rij(id)), berichten: ids.map((id) => ruw(id, { lijst: true })), zetFout: 'rij:n2' });
+        await expect(m.run()).rejects.toThrow('database weg');
+        expect(m.labelWissels).toEqual([{ ids: ['n0', 'n1'], erbij: ['L-overig'], eraf: ['L-vragen'] }]);
+        expect(m.versies).toEqual([]);
+    });
+    it('geeft Gmail op één mail een gewone fout, dan blijft die portie zoals hij was en gaat de rest door: één kapotte mail houdt het niet eeuwig tegen', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const ids = Array.from({ length: 45 }, (_, i) => `n${i}`);
+        const m = opzet({ rijen: ids.map((id) => rij(id)), berichten: ids.map((id) => ruw(id, { lijst: true })), struikel: 'n25', struikelFout: new Error('Gmail gaf 500') });
+        expect(await m.run()).toEqual({ bekeken: 45, verplaatst: 25 });
+        expect(m.labelWissels.map((w) => w.ids.length)).toEqual([20, 5]);
+        expect(m.versies).toEqual([SORTEER_VERSIE]);
+        expect(console.error).toHaveBeenCalledWith('[mail/hersorteren]', 'portie overgeslagen: Gmail gaf 500');
+    });
+    it('is de koppeling met Gmail weg, dan stopt het meteen en is de versie niet bewaard', async () => {
+        const m = opzet({ rijen: [rij('n0')], berichten: [ruw('n0', { lijst: true })], struikel: 'n0', struikelFout: new GmailToegangFout() });
+        await expect(m.run()).rejects.toThrow(GmailToegangFout);
+        expect(m.versies).toEqual([]);
+    });
+    it('vraagt Google om rust, dan stopt het en is de versie niet bewaard: de volgende ronde maakt het af. Wat al verplaatst is heeft zijn label', async () => {
         const ids = Array.from({ length: 30 }, (_, i) => `n${i}`);
         const m = opzet({ rijen: ids.map((id) => rij(id)), berichten: ids.map((id) => ruw(id, { lijst: true })), struikel: 'n25', struikelFout: new GmailTeDrukFout('Gmail gaf 429') });
         await expect(m.run()).rejects.toThrow(GmailTeDrukFout);

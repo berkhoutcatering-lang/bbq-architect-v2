@@ -28,10 +28,16 @@ export interface SorteerContext {
 export interface Keuze { map: Map; reden: string }
 
 const FACTUUR = /\b(factuur\w*|facturen|invoice\w*|creditnota|nota|rekening|betalingsherinnering|aanmaning|receipt)\b/i;
-/** Een pdf van een leverancier die iets anders is dan een factuur. */
-const ANDER_DOCUMENT = /\b(leveringsorder|leverbon|afleverbon|pakbon|vrachtbrief|orderbevestiging|bestelbevestiging|opdrachtbevestiging|bestelling|order|offerte|prijslijst|aanbieding(en)?|assortiment|catalogus)\b/i;
+/**
+ * Een pdf van een leverancier die duidelijk iets anders is dan een factuur. Bewust zonder "bestelling" en "order":
+ * een webwinkel stuurt de factuur vaak mee met de verzendmelding, en een factuur die in Overig verdwijnt is erger
+ * dan een pakbon in Facturen.
+ */
+const ANDER_DOCUMENT = /\b(leveringsorder|leverbon|afleverbon|pakbon|vrachtbrief|orderbevestiging|bestelbevestiging|opdrachtbevestiging|offerte|prijslijst|aanbieding(en)?|assortiment|catalogus)\b/i;
 /** "Je factuur staat klaar": de factuur zelf zit er niet bij. Strenger dan FACTUUR, want het woord alleen zegt zonder pdf weinig. */
-const FACTUUR_MELDING = /^(factuur|invoice|receipt)\b|\b(je|jouw|uw|your|onze|nieuwe|new)\b[^.!?:]{0,40}\b(factuur|invoice|receipt)\b|\b(factuur|invoice)\b[^.!?:]{0,40}\b(staat klaar|beschikbaar|is ready|available)\b/i;
+const FACTUUR_MELDING = /^(factuur|facturen|invoice|receipt)\b|\b(je|jouw|uw|your|onze)\b[^.!?:]{0,40}\b(factuur|facturen|invoice|receipt)\b|\b(nieuwe|new)\s+(factuur|invoice)\b|\b(factuur|facturen|invoice)\b[^.!?:]{0,40}\b(sta(at|an) klaar|beschikbaar|is ready|available)\b/i;
+/** Een melding dat een factuur betááld is gaat over geld dat binnenkwam, niet over iets dat hij moet betalen. */
+const AL_BETAALD = /\b(betaling ontvangen|(is|zijn) betaald|payment received|(has|have) been paid|was paid)\b/i;
 /** De bevestiging die een klant na een aanvraag krijgt. Die heeft geen apart antwoordadres en lijkt daardoor op een melding aan hemzelf. */
 const KLANTBEVESTIGING = /^aanvraag ontvangen\b/i;
 const DIENST_NAAM = /^(no-?reply|do-?not-?reply|notifications?|notificaties?|mailer(-daemon)?|bounce[s]?|alerts?)([+.@-]|$)/i;
@@ -110,7 +116,7 @@ export function sorteerMetRegels(f: MailFeiten, c: SorteerContext): Keuze | null
     const dienst = isDienstAfzender(f.vanEmail) || isDienstDomein(f.afzenderEmail);
     const reclame = f.labels.some((l) => l === 'CATEGORY_PROMOTIONS' || l === 'CATEGORY_SOCIAL');
     /* Alleen van een dienst: een mens die over een factuur mailt kan een vraag hebben, dat beoordeelt de AI. */
-    if (dienst && !f.lijstUitschrijven && !reclame && FACTUUR_MELDING.test(f.onderwerp)) {
+    if (dienst && !f.lijstUitschrijven && !reclame && FACTUUR_MELDING.test(f.onderwerp) && !AL_BETAALD.test(f.onderwerp)) {
         return { map: 'facturen', reden: 'In Facturen omdat: factuurmelding zonder pdf (de factuur staat bij de afzender zelf)' };
     }
     if (dienst) return { map: 'overig', reden: 'In Overig omdat: automatische melding van een dienst' };

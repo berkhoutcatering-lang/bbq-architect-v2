@@ -166,6 +166,14 @@ describe('facturen herkennen', () => {
         expect(sorteerMetRegels(mail({ vanEmail: 'noreply@boekhoudpakket.nl', onderwerp: 'Verstuur je factuur in één klik', lijstUitschrijven: true }), ctx())?.map).toBe('overig');
         expect(sorteerMetRegels(mail({ vanEmail: 'noreply@boekhoudpakket.nl', onderwerp: 'Je factuur sneller betaald', labels: ['INBOX', 'CATEGORY_PROMOTIONS'] }), ctx())?.map).toBe('overig');
     });
+    it('"Uw facturen staan klaar" → facturen', () => {
+        expect(sorteerMetRegels(mail({ vanEmail: 'noreply@energie.nl', onderwerp: 'Uw facturen staan klaar' }), ctx())?.map).toBe('facturen');
+        expect(sorteerMetRegels(mail({ vanEmail: 'noreply@hosting.nl', onderwerp: 'Nieuwe factuur beschikbaar' }), ctx())?.map).toBe('facturen');
+    });
+    it('een betaalmelding over een factuur die jij stuurde is geen factuur om te betalen', () => {
+        expect(sorteerMetRegels(mail({ vanEmail: 'no-reply@betaaldienst.nl', onderwerp: 'Nieuwe betaling ontvangen voor factuur F2026-018' }), ctx())?.map).toBe('overig');
+        expect(sorteerMetRegels(mail({ vanEmail: 'no-reply@betaaldienst.nl', onderwerp: 'Je factuur F2026-018 is betaald' }), ctx())?.map).toBe('overig');
+    });
     it('een melding van een dienst waar het woord toevallig in staat is geen factuur', () => {
         expect(sorteerMetRegels(mail({ vanEmail: 'notifications@vercel.com', onderwerp: 'Failed deployment on branch factuur-fix' }), ctx())?.map).toBe('overig');
     });
@@ -180,7 +188,11 @@ describe('pdf van een bekende leverancier die geen factuur is', () => {
         const order = mail({ ...pdf, vanEmail: 'notifications@beefclub29.com', onderwerp: 'Beef Club 29 BV Leveringsorder (Ref BC29/OUT/02409)' });
         expect(sorteerMetRegels(order, lev)).toEqual({ map: 'overig', reden: 'In Overig omdat: automatische melding van een dienst' });
         expect(sorteerMetRegels(mail({ ...pdf, vanEmail: 'verkoop@kroonvlees.nl', onderwerp: 'Orderbevestiging 1234' }), lev)).toBeNull();
-        expect(sorteerMetRegels(mail({ ...pdf, vanEmail: 'order@strato.de', onderwerp: 'Je bestelling bij STRATO' }), lev)?.map).toBe('overig');
+    });
+    it('"bestelling" of "order" in het onderwerp zegt niets: een webwinkel stuurt de factuur vaak mee met de verzendmelding. Liever een pakbon in Facturen dan een factuur die in Overig verdwijnt', () => {
+        const verzonden = mail({ bijlagen: [{ deel: '1', naam: 'F2026-123.pdf', soort: 'application/pdf' }], heeftPdf: true, vanEmail: 'noreply@groothandel.nl', onderwerp: 'Uw order 123 is verzonden' });
+        expect(sorteerMetRegels(verzonden, lev)?.map).toBe('facturen');
+        expect(sorteerMetRegels(mail({ ...pdf, vanEmail: 'order@strato.de', onderwerp: 'Je bestelling bij STRATO' }), lev)?.map).toBe('facturen');
     });
     it('staat er factuur bij, in het onderwerp of in de bestandsnaam, dan blijft het een factuur', () => {
         expect(sorteerMetRegels(mail({ ...pdf, onderwerp: 'Factuur bij je bestelling 1234' }), lev)?.map).toBe('facturen');

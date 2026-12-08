@@ -193,6 +193,13 @@ describe('context: mail van jezelf en van je eigen site', () => {
         expect(zie(5)).toEqual([false, true]);
         expect(zie(6)).toEqual([false, false]);
     });
+    it('lukt het opzoeken van zijn eigen adressen niet, dan sorteren we niet op een gok: de ronde stopt en probeert het later opnieuw', async () => {
+        const goed = db().svc;
+        const kapot = { from: (tabel: string) => (tabel === 'settings'
+            ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { message: 'verbinding weg' } }) }) }) }
+            : (goed as unknown as { from: (t: string) => unknown }).from(tabel)) } as unknown as SupabaseClient;
+        await expect(maakOpslag(kapot, 'u1', 'o1').context([van(1, 'klant@x.nl')])).rejects.toThrow('verbinding weg');
+    });
     it('zonder ingestelde afzender is niets "van je eigen site"', async () => {
         vi.stubEnv('RESEND_FROM_EMAIL', '');
         vi.stubEnv('KERST_MAIL_FROM', '');
@@ -235,6 +242,21 @@ describe('opnieuw sorteren', () => {
         const { svc, tabellen } = nepSvc({ mail_berichten: [rij('a', { map: 'aanvragen', map_bron: 'mathijs', map_reden: 'Door jou hier gezet' })] });
         expect(await maakOpslag(svc, 'u1', 'o1').zetMapOpnieuw('a', { map: 'overig', reden: 'x', bron: 'regel' })).toBe(false);
         expect(tabellen.mail_berichten[0]).toMatchObject({ map: 'aanvragen', map_bron: 'mathijs', map_reden: 'Door jou hier gezet' });
+    });
+    it('zetMapOpnieuw: handelde hij de mail intussen af, dan blijft die zoals hij was', async () => {
+        const { svc, tabellen } = nepSvc({ mail_berichten: [rij('a', { status: 'afgehandeld' })] });
+        expect(await maakOpslag(svc, 'u1', 'o1').zetMapOpnieuw('a', { map: 'overig', reden: 'x', bron: 'regel' })).toBe(false);
+        expect(tabellen.mail_berichten[0].map).toBe('vragen');
+    });
+    it('context bij opnieuw sorteren: een mail die zelf in Offertes staat is geen "antwoord op een offerte"; een ander bericht in dat gesprek wel', async () => {
+        const { svc } = nepSvc({ mail_berichten: [
+            { id: 'r1', user_id: 'u1', gmail_id: 'g1', thread_id: 't1', map: 'offertes', offerte_id: null },
+            { id: 'r2', user_id: 'u1', gmail_id: 'eerder', thread_id: 't2', map: 'offertes', offerte_id: 41 },
+        ] });
+        const ctx = await maakOpslag(svc, 'u1', 'o1').context([feit(1), feit(2)]);
+        expect(ctx.get('g1')?.sorteer.gesprekOverOfferte).toBe(false);
+        expect(ctx.get('g2')?.sorteer.gesprekOverOfferte).toBe(true);
+        expect(ctx.get('g2')?.koppels.offerteId).toBe(41);
     });
     it('zetMapOpnieuw: de mail van een ander blijft van een ander', async () => {
         const { svc, tabellen } = nepSvc({ mail_berichten: [rij('a', { user_id: 'u2' })] });
