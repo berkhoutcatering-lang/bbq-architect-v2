@@ -74,6 +74,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
+  // Proefschermen (/e2e-test/*) draaien zonder login en zonder database; alleen
+  // met NEXT_PUBLIC_E2E=1, net als in proxy.ts. In productie bestaat dit pad niet.
+  if (process.env.NEXT_PUBLIC_E2E === '1' && pathname.startsWith('/e2e-test/')) {
+    return <>{children}</>;
+  }
+
   // Still loading auth/org — show loading state
   if (authLoading || orgLoading) {
     return (

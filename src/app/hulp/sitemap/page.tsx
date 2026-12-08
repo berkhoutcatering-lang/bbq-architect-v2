@@ -34,6 +34,7 @@ const UIT_NAVIGATIE: SitemapRoute[] = navSections.flatMap(function (sectie) {
    de plekken missen die je moeilijk vindt. */
 const EXTRA: SitemapRoute[] = [
   { href: '/', label: 'Vandaag', desc: 'Wat er vandaag speelt, in één lijst', hub: 'Vandaag' },
+  { href: '/mailbox', label: 'Mail', desc: 'Je mail in mapjes: lezen, antwoorden en versturen', hub: 'Vandaag' },
   { href: '/gerechten/menukaarten', label: 'Menukaarten', desc: 'Menu\u2019s samenstellen en bewaren als sjabloon', hub: 'Keuken' },
   { href: '/gerechten/uit-catalogus', label: 'Receptuur uit de groothandel', desc: 'Een gerecht bouwen uit producten van je leveranciers', hub: 'Keuken' },
   { href: '/gerechten/analyse', label: 'Analyse', desc: 'Populariteit tegen marge, en de kwaliteit van je data', hub: 'Keuken' },

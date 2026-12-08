@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail, wanneerKort, laatsteGesprekken } from './scherm';
+
+describe('voortgang', () => {
+    it('rekent afgehandeld vandaag tegen wat nog open staat', () => {
+        expect(voortgang(3, 1)).toEqual({ procent: 75, tekst: '3 van 4 afgehandeld', leeg: false });
+    });
+    it('niets open: inbox leeg', () => {
+        expect(voortgang(5, 0)).toEqual({ procent: 100, tekst: 'Inbox leeg. Tijd voor de smoker.', leeg: true });
+        expect(voortgang(0, 0)).toEqual({ procent: 100, tekst: 'Inbox leeg. Tijd voor de smoker.', leeg: true });
+    });
+    it('nog niets gedaan', () => {
+        expect(voortgang(0, 4)).toEqual({ procent: 0, tekst: '0 van 4 afgehandeld', leeg: false });
+    });
+    it('nog nooit mail opgehaald: geen "inbox leeg", want dat weten we niet', () => {
+        expect(voortgang(0, 0, true)).toEqual({ procent: 0, tekst: 'Nog geen mail opgehaald', leeg: false });
+    });
+});
+
+describe('begroeting', () => {
+    const open = { aanvragen: 2, offertes: 0, facturen: 1, vragen: 3, overig: 9, verstuurd: 0 };
+    const om = (uur: number) => new Date(Date.UTC(2026, 11, 8, uur - 1)); // Amsterdam = UTC+1 in december
+    it('past bij het moment van de dag (Amsterdamse tijd)', () => {
+        expect(begroeting(om(8), 'Mathijs', open).kop).toBe('Goedemorgen, Mathijs');
+        expect(begroeting(om(14), 'Mathijs', open).kop).toBe('Goedemiddag, Mathijs');
+        expect(begroeting(om(20), 'Mathijs', open).kop).toBe('Goedenavond, Mathijs');
+        expect(begroeting(om(8), null, open).kop).toBe('Goedemorgen');
+    });
+    it('noemt alleen mapjes waar iets wacht, zonder Overig', () => {
+        expect(begroeting(om(8), 'Mathijs', open).zin).toBe('Er wachten 2 aanvragen, 1 factuur en 3 vragen.');
+        expect(begroeting(om(8), 'Mathijs', { ...open, aanvragen: 1, facturen: 0, vragen: 0 }).zin).toBe('Er wacht 1 aanvraag.');
+    });
+    it('niets te doen', () => {
+        expect(begroeting(om(8), 'Mathijs', { aanvragen: 0, offertes: 0, facturen: 0, vragen: 0, overig: 4, verstuurd: 0 }).zin).toBe('Er wacht niets op je.');
+    });
+});
+
+describe('lijstVoor', () => {
+    const m = (id: string, map: LijstMail['map'], dag: number, status: LijstMail['status'] = 'open'): LijstMail =>
+        ({ id, map, status, ontvangen_at: `2026-12-0${dag}T09:00:00Z`, prio: ({ aanvragen: 1, facturen: 2, vragen: 3, offertes: 4 } as Record<string, number>)[map] ?? 9 });
+    const alle = [m('v1', 'vragen', 5), m('a1', 'aanvragen', 3), m('o1', 'overig', 6), m('f1', 'facturen', 4), m('a2', 'aanvragen', 6), m('x', 'vragen', 6, 'afgehandeld'), m('s', 'verstuurd', 6, 'afgehandeld')];
+    it('Belangrijk vandaag: aanvragen → facturen → vragen → offertes, nieuwste eerst, zonder Overig', () => {
+        expect(lijstVoor(alle, 'belangrijk').map((x) => x.id)).toEqual(['a2', 'a1', 'f1', 'v1']);
+    });
+    it('een mapje: alleen open, nieuwste eerst', () => {
+        expect(lijstVoor(alle, 'vragen').map((x) => x.id)).toEqual(['v1']);
+        expect(lijstVoor(alle, 'overig').map((x) => x.id)).toEqual(['o1']);
+    });
+    it('Verstuurd toont wat verstuurd is', () => {
+        expect(lijstVoor(alle, 'verstuurd').map((x) => x.id)).toEqual(['s']);
+    });
+});
+
+describe('beginVanDag', () => {
+    it('middernacht in Amsterdam, winter en zomer', () => {
+        expect(beginVanDag(new Date('2026-12-08T08:00:00Z')).toISOString()).toBe('2026-12-07T23:00:00.000Z');
+        expect(beginVanDag(new Date('2026-07-08T08:00:00Z')).toISOString()).toBe('2026-07-07T22:00:00.000Z');
+    });
+    it('net na middernacht hoort bij de nieuwe dag', () => {
+        expect(beginVanDag(new Date('2026-12-07T23:30:00Z')).toISOString()).toBe('2026-12-07T23:00:00.000Z');
+    });
+});
+
+describe('wanneerKort', () => {
+    const nu = new Date('2026-12-08T09:00:00+01:00');
+    it('toont van vandaag alleen de tijd, in Amsterdamse tijd', () => {
+        expect(wanneerKort('2026-12-08T06:05:00Z', nu)).toBe('07:05');
+    });
+    it('toont van een andere dag de datum', () => {
+        expect(wanneerKort('2026-12-07T22:30:00Z', nu)).toBe('7 dec');
+    });
+    it('rekent de dag in Amsterdam, niet in UTC', () => {
+        // 23:30 UTC op 7 dec is in Amsterdam al 8 dec 00:30: vandaag.
+        expect(wanneerKort('2026-12-07T23:30:00Z', nu)).toBe('00:30');
+    });
+});
+
+describe('laatsteGesprekken', () => {
+    const rij = (id: string, thread_id: string, ontvangen_at: string) => ({ id, thread_id, ontvangen_at });
+    it('toont per gesprek alleen het nieuwste bericht, nieuwste gesprek eerst', () => {
+        const uit = laatsteGesprekken([
+            rij('a', 't1', '2026-12-01T10:00:00Z'),
+            rij('b', 't2', '2026-12-05T10:00:00Z'),
+            rij('c', 't1', '2026-12-07T10:00:00Z'),
+        ], 5);
+        expect(uit.map((r) => r.id)).toEqual(['c', 'b']);
+    });
+    it('houdt het bij het gevraagde aantal', () => {
+        const veel = Array.from({ length: 8 }, (_, i) => rij(`m${i}`, `t${i}`, `2026-12-0${i + 1}T10:00:00Z`));
+        expect(laatsteGesprekken(veel, 5)).toHaveLength(5);
+    });
+});

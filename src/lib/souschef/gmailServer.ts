@@ -1,7 +1,7 @@
 // Server-kant van de Gmail-koppeling: sleuteltje bewaren en een geldige toegang ophalen.
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { GMAIL_SCOPE, ontsleutel, toegang, versleutel } from './gmail';
+import { heeftLeesrecht, magMailen, ontsleutel, toegang, versleutel } from './gmail';
 
 export function googleInstellingen(): { clientId: string; geheim: string } | null {
     const clientId = process.env.GOOGLE_CLIENT_ID ?? '';
@@ -19,7 +19,7 @@ export async function bewaarKoppeling(svc: SupabaseClient, o: { userId: string; 
     if (error) throw new Error(error.message);
 }
 
-export type Toegang = { ok: true; token: string; email: string | null } | { ok: false; reden: 'niet_ingesteld' | 'niet_gekoppeld' | 'verlopen' };
+export type Toegang = { ok: true; token: string; email: string | null; magMailen: boolean } | { ok: false; reden: 'niet_ingesteld' | 'niet_gekoppeld' | 'verlopen' };
 
 /** Een toegangssleutel voor Gmail van deze gebruiker, of waarom niet. */
 export async function gmailToegang(svc: SupabaseClient, userId: string, orgId: string): Promise<Toegang> {
@@ -27,10 +27,10 @@ export async function gmailToegang(svc: SupabaseClient, userId: string, orgId: s
     if (!g) return { ok: false, reden: 'niet_ingesteld' };
     const { data } = await svc.from('google_koppelingen').select('refresh_token_versleuteld, scope, email')
         .eq('user_id', userId).eq('organization_id', orgId).maybeSingle();
-    if (!data || !String(data.scope).includes(GMAIL_SCOPE)) return { ok: false, reden: 'niet_gekoppeld' };
+    if (!data || !heeftLeesrecht(String(data.scope))) return { ok: false, reden: 'niet_gekoppeld' };
     try {
         const token = await toegang({ refresh: ontsleutel(data.refresh_token_versleuteld as string, g.geheim), clientId: g.clientId, geheim: g.geheim });
-        return { ok: true, token, email: (data.email as string | null) ?? null };
+        return { ok: true, token, email: (data.email as string | null) ?? null, magMailen: magMailen(String(data.scope)) };
     } catch (e) {
         /* Ingetrokken in Google, wachtwoord gewijzigd, of nieuw geheim: opnieuw koppelen.
            Een haperend netwerk is geen verlopen koppeling: die fout gaat gewoon door. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
-import { VANDAAG, zichtbareWerkruimtes, type ZichtbaarheidOpties } from '@/lib/navigation';
+import { MAIL, VANDAAG, isMailZichtbaar, zichtbareWerkruimtes, type ZichtbaarheidOpties } from '@/lib/navigation';
 import { useOnderdelen } from '@/lib/useOnderdelen';
 import { useRouter } from 'next/navigation';
 import { useIsPhone } from '@/hooks/useIsMobile';
@@ -55,6 +55,7 @@ function bouwPaginas(opties: ZichtbaarheidOpties): SearchResult[] {
     const uit: SearchResult[] = [
         { id: 'p_home', type: 'pagina', title: VANDAAG.title, subtitle: 'Startpagina', href: VANDAAG.href, icon: Flame, accent: VANDAAG.kleur },
     ];
+    if (isMailZichtbaar(opties)) uit.push({ id: 'p_mail', type: 'pagina', title: MAIL.title, subtitle: 'Lezen, antwoorden en versturen', href: MAIL.href, icon: ArrowRight, iconNode: MAIL.icon, accent: MAIL.kleur });
     for (const w of werkruimtes) {
         for (const c of w.children) {
             uit.push({ id: 'p_' + c.href, type: 'pagina', title: c.label, subtitle: w.title, href: c.href, icon: ArrowRight, iconNode: c.icon, accent: w.kleur });

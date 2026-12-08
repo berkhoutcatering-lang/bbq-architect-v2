@@ -1,4 +1,4 @@
-// GET /api/google/koppel — stuurt je naar Google om de souschef je Gmail te laten lezen (alleen lezen).
+// GET /api/google/koppel — stuurt je naar Google om BBQ Architect je Gmail te laten lezen, sorteren en versturen.
 import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';

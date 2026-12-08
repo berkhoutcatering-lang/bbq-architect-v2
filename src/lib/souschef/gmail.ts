@@ -1,10 +1,26 @@
-// Gmail voor de souschef: alleen lezen. Inloggen bij Google, mails zoeken, een bijlage ophalen.
+// Gmail voor de souschef en het mailscherm. Inloggen bij Google, mails zoeken, een bijlage ophalen.
 // Het Google-sleuteltje (refresh token) staat versleuteld in google_koppelingen; de sleutel
 // daarvoor wordt afgeleid van GOOGLE_CLIENT_SECRET, zodat er geen extra geheim nodig is.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'crypto';
 import { amsterdamDatum } from './tijd';
 
-export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+const G = 'https://www.googleapis.com/auth/gmail.';
+/** Oude koppelingen (alleen lezen) hebben deze. */
+export const GMAIL_SCOPE = `${G}readonly`;
+/** Wat BBQ Architect nu vraagt: lezen + sorteren + gelezen/archiveren (modify) en versturen (send). */
+export const GMAIL_SCOPES = [`${G}modify`, `${G}send`];
+
+const scopes = (s: string) => new Set(s.split(/\s+/));
+/** Mag deze koppeling mail lezen? (readonly of modify) */
+export function heeftLeesrecht(scope: string): boolean {
+    const s = scopes(scope);
+    return s.has(GMAIL_SCOPE) || s.has(`${G}modify`);
+}
+/** Mag deze koppeling sorteren, afhandelen en versturen? */
+export function magMailen(scope: string): boolean {
+    const s = scopes(scope);
+    return GMAIL_SCOPES.every((x) => s.has(x));
+}
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
 /** Alleen wat de bonnenlezer kan lezen. */
@@ -39,7 +55,7 @@ export function googleInlogUrl(o: { clientId: string; redirectUri: string; staat
         client_id: o.clientId,
         redirect_uri: o.redirectUri,
         response_type: 'code',
-        scope: `openid email ${GMAIL_SCOPE}`,
+        scope: ['openid', 'email', ...GMAIL_SCOPES].join(' '),
         access_type: 'offline',
         prompt: 'consent',
         state: o.staat,
@@ -78,8 +94,8 @@ export function mailUitIdToken(idToken?: string): string | null {
 
 /* ── Mails lezen ───────────────────────────────────────────────────────── */
 
-interface Deel { partId?: string; mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { attachmentId?: string; size?: number }; parts?: Deel[] }
-export interface RuwBericht { id: string; snippet?: string; internalDate?: string; payload?: Deel }
+export interface Deel { partId?: string; mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { attachmentId?: string; size?: number; data?: string }; parts?: Deel[] }
+export interface RuwBericht { id: string; threadId?: string; labelIds?: string[]; historyId?: string; snippet?: string; internalDate?: string; payload?: Deel }
 
 export interface Mail {
     id: string;
@@ -90,7 +106,7 @@ export interface Mail {
     bijlagen: { id: string; naam: string; soort: string; kb: number }[];
 }
 
-function* delen(d: Deel | undefined): Generator<Deel> {
+export function* delen(d: Deel | undefined): Generator<Deel> {
     if (!d) return;
     yield d;
     for (const p of d.parts ?? []) yield* delen(p);

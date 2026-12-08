@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
-import { VANDAAG, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
+import { MAIL, VANDAAG, isMailPad, isMailZichtbaar, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
 import { useOnderdelen } from '@/lib/useOnderdelen';
 import { useOrg } from '@/lib/OrgContext';
 import { useApp } from '@/lib/AppContext';
@@ -21,8 +21,8 @@ export default function Tegelscherm({ onClose }: { onClose: () => void }) {
     const pathname = usePathname();
     const { organization, isAdmin } = useOrg();
     const { badges } = useApp();
-    const { werkruimtes, toonbank } = useOnderdelen();
-    const huidige = vindWerkruimte(pathname)?.section.slug ?? (pathname === '/' ? 'vandaag' : null);
+    const { werkruimtes, toonbank, opties } = useOnderdelen();
+    const huidige = vindWerkruimte(pathname)?.section.slug ?? (pathname === '/' ? 'vandaag' : isMailPad(pathname) ? MAIL.slug : null);
     const paneelRef = useRef<HTMLDivElement>(null);
     const startPad = useRef(pathname);
 
@@ -75,6 +75,15 @@ export default function Tegelscherm({ onClose }: { onClose: () => void }) {
             kleur: VANDAAG.kleur,
             telling: 0,
         },
+        ...(isMailZichtbaar(opties) ? [{
+            slug: MAIL.slug,
+            titel: MAIL.title,
+            href: MAIL.href,
+            icoon: MAIL.icon,
+            uitleg: MAIL.description,
+            kleur: MAIL.kleur,
+            telling: 0,
+        }] : []),
         ...werkruimtes.map(function (s) {
             return {
                 slug: s.slug,

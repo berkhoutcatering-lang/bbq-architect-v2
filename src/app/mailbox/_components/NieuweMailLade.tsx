@@ -1,0 +1,103 @@
+'use client';
+
+// Lade rechts voor een nieuwe mail. Versturen gaat via Gmail, alleen na een klik op Versturen.
+import { useEffect, useRef, useState } from 'react';
+import { Send, X } from 'lucide-react';
+import Button from '@/components/Button';
+import { useToast } from '@/components/Toast';
+import type { MailActies } from './mailActies';
+
+interface Props { acties: Pick<MailActies, 'nieuweMail' | 'zoekOntvangers'>; adressen: { adres: string; naam: string | null }[]; vanAdres: string; sluit: (verstuurd: boolean) => void }
+
+export default function NieuweMailLade({ acties, adressen, vanAdres: beginVan, sluit }: Props) {
+    const toast = useToast();
+    const [aan, setAan] = useState('');
+    const [klant, setKlant] = useState<{ id: number; naam: string } | null>(null);
+    const [tips, setTips] = useState<{ id: number; naam: string; email: string }[]>([]);
+    const [onderwerp, setOnderwerp] = useState('');
+    const [tekst, setTekst] = useState('');
+    const [van, setVan] = useState(beginVan);
+    const [bezig, setBezig] = useState(false);
+    const [fout, setFout] = useState<string | null>(null);
+    const eerste = useRef<HTMLInputElement>(null);
+    const laatsteZoek = useRef(0);
+
+    useEffect(() => { eerste.current?.focus(); }, []);
+    useEffect(() => {
+        const toets = (e: KeyboardEvent) => { if (e.key === 'Escape' && !bezig) sluit(false); };
+        window.addEventListener('keydown', toets);
+        return () => window.removeEventListener('keydown', toets);
+    }, [sluit, bezig]);
+
+    /* Typt hij een naam, dan zoeken we in zijn klanten. Een los e-mailadres mag ook. */
+    useEffect(() => {
+        const q = aan.trim();
+        if (klant || q.length < 2 || q.includes('@')) return;
+        const beurt = ++laatsteZoek.current;
+        const t = setTimeout(() => { void acties.zoekOntvangers(q).then((r) => { if (beurt === laatsteZoek.current) setTips(r); }); }, 250);
+        return () => clearTimeout(t);
+    }, [acties, aan, klant]);
+
+    const stuur = async () => {
+        if (bezig) return;
+        setFout(null); setBezig(true);
+        const r = await acties.nieuweMail({ aan: aan.trim(), aanNaam: klant?.naam ?? null, onderwerp, tekst, vanAdres: van, klantId: klant?.id ?? null });
+        setBezig(false);
+        if (r.ok === false) { setFout(r.fout); return; }
+        toast(`Verstuurd aan ${klant?.naam ?? aan.trim()}`, 'success');
+        sluit(true);
+    };
+
+    const zoekt = !klant && aan.trim().length >= 2 && !aan.includes('@');
+    const zichtbaar = zoekt ? tips : [];
+    const klaar = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(aan.trim()) && !!onderwerp.trim() && !!tekst.trim();
+
+    return (
+        <>
+            <div className="m-scrim" onClick={() => { if (!bezig) sluit(false); }} aria-hidden />
+            <aside className="m-lade" role="dialog" aria-modal="true" aria-label="Nieuwe mail">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <h2 style={{ margin: 0, fontSize: 20, fontWeight: 650, flex: 1 }}>Nieuwe mail</h2>
+                    <Button variant="ghost" size="sm" icon={<X size={16} />} onClick={() => sluit(false)} disabled={bezig} aria-label="Sluiten" />
+                </div>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, position: 'relative' }}>
+                    <span className="m-kop">Aan</span>
+                    <input ref={eerste} className="m-veld" value={aan} onChange={(e) => { setAan(e.target.value); setKlant(null); }} placeholder="Naam van een klant of een e-mailadres" autoComplete="off" />
+                    {klant && <span className="m-zacht" style={{ fontSize: 13 }}>Klant: {klant.naam}</span>}
+                    {zichtbaar.length > 0 && (
+                        <div className="m-tips" role="listbox" aria-label="Klanten">
+                            {zichtbaar.map((k) => (
+                                <button type="button" key={k.id} role="option" aria-selected={false} className="m-tip" onClick={() => { setAan(k.email); setKlant({ id: k.id, naam: k.naam }); setTips([]); }}>
+                                    <strong>{k.naam}</strong><span className="m-zacht">{k.email}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span className="m-kop">Onderwerp</span>
+                    <input className="m-veld" value={onderwerp} onChange={(e) => setOnderwerp(e.target.value)} maxLength={300} />
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
+                    <span className="m-kop">Bericht</span>
+                    <textarea className="m-veld" style={{ flex: 1, minHeight: 260 }} value={tekst} onChange={(e) => setTekst(e.target.value)} />
+                </label>
+
+                {fout && <div className="m-fout" role="alert">{fout}</div>}
+
+                <div className="m-regel">
+                    <label className="m-zacht" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>Van
+                        <select className="m-veld" style={{ width: 'auto', padding: '6px 8px' }} value={van} onChange={(e) => setVan(e.target.value)} aria-label="Versturen vanaf">
+                            {adressen.map((a) => <option key={a.adres} value={a.adres}>{a.adres}</option>)}
+                        </select>
+                    </label>
+                    <span style={{ marginLeft: 'auto' }} />
+                    <Button icon={<Send size={16} />} loading={bezig} onClick={() => void stuur()} disabled={!klaar}>Versturen</Button>
+                </div>
+            </aside>
+        </>
+    );
+}

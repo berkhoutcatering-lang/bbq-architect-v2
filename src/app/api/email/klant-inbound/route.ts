@@ -10,6 +10,7 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { htmlNaarTekst, isAutomatisch, klopWebhookHandtekening, leesAfzender, slugUitAdressen } from '@/lib/klantMail/webhook';
 import { schrijfConcept, zoekKlantContext } from '@/lib/klantMail/concept';
+import { magMailen } from '@/lib/souschef/gmail';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
@@ -74,7 +75,11 @@ export async function POST(req: NextRequest) {
     if (dubbel) return NextResponse.json({ ok: true, dubbel: true });
 
     const context = await zoekKlantContext(sb, orgId, vanEmail);
-    const automatisch = isAutomatisch(vanEmail, koppen);
+    /* Heeft deze organisatie het mailscherm op Gmail (koppeling die mag mailen)? Dan komt de mail daar al binnen
+       en schrijft die route het concept: hier alleen bewaren, geen tweede concept. */
+    const { data: koppelingen } = await sb.from('google_koppelingen').select('scope').eq('organization_id', orgId);
+    const viaGmail = (koppelingen ?? []).some((k) => magMailen(String(k.scope)));
+    const automatisch = viaGmail || isAutomatisch(vanEmail, koppen);
 
     const { data: rij, error } = await sb.from('org_email_inbox').insert({
         organization_id: orgId,
@@ -89,7 +94,7 @@ export async function POST(req: NextRequest) {
         body_text: tekst,
         attachment_count: mail.attachments?.length ?? 0,
         status: 'parsed',
-        category: automatisch ? 'overig' : null,
+        category: automatisch && !viaGmail ? 'overig' : null,
         klant_id: context.klantId,
         lead_id: context.leadId,
         winkel_order_id: context.orderId,

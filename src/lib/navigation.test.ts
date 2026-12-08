@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    navSections,
-    vindWerkruimte,
-    zichtbareWerkruimtes,
-    isTabZichtbaar,
-    uitzetbareSleutels,
-    werkruimteStart,
-    toonbankTegel,
-    TOONBANK,
-    VASTE_TABS,
-} from './navigation';
+import { navSections, vindWerkruimte, zichtbareWerkruimtes, isTabZichtbaar, uitzetbareSleutels, werkruimteStart, toonbankTegel, TOONBANK, VASTE_TABS, MAIL, isMailZichtbaar } from './navigation';
 
 const iedereen = { verborgen: [] as string[], isPlatformAdmin: false };
 
@@ -193,5 +183,22 @@ describe('tegel Winkel-kassa (de Toonbank)', () => {
     it('is uit te zetten in Onderdelen en botst met geen werkruimte', () => {
         expect(uitzetbareSleutels().has(TOONBANK.slug)).toBe(true);
         expect(navSections.some((s) => s.slug === TOONBANK.slug)).toBe(false);
+    });
+});
+
+describe('Mail als eigen tegel', () => {
+    it('staat op /mailbox', () => {
+        expect(MAIL.href).toBe('/mailbox');
+    });
+
+    it('is geen tabblad van een werkruimte meer (één deur)', () => {
+        const tabs = navSections.flatMap((s) => s.children.map((c) => c.href));
+        expect(tabs).not.toContain('/mailbox');
+    });
+
+    it('is uit te zetten met dezelfde sleutel als voorheen', () => {
+        expect(uitzetbareSleutels().has('/mailbox')).toBe(true);
+        expect(isMailZichtbaar({ verborgen: ['/mailbox'], isPlatformAdmin: false })).toBe(false);
+        expect(isMailZichtbaar({ verborgen: [], isPlatformAdmin: false })).toBe(true);
     });
 });
