@@ -7,7 +7,7 @@ import { ArrowLeft, Banknote, Check, Download, FileText, Inbox, Loader2, Message
 import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { formatEur } from '@/lib/format';
-import { begroeting, lijstVoor, voortgang, wanneerKort, wanneerLang, type Weergave } from '@/lib/mail/scherm';
+import { begroeting, haalAllesOp, lijstVoor, voortgang, wanneerKort, wanneerLang, type Weergave } from '@/lib/mail/scherm';
 import type { Map } from '@/lib/mail/sorteer';
 import { heeftOpenPlek } from '@/lib/mail/tekst';
 import type { MailRij, OpenMail } from '../acties';
@@ -54,6 +54,15 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const [bezig, setBezig] = useState<string | null>(null);
     const [koppelen, setKoppelen] = useState<KoppelWaarom | null>(beginKoppelen);
     const [ophalen, setOphalen] = useState(false);
+    /** Mails die nog niet binnen zijn: de eerste keer en na een lange pauze komt de mail in porties. */
+    const [nogTeDoen, setNogTeDoen] = useState(0);
+    /** De laatste ophaalronde is mislukt. Dan zeggen we niet dat de inbox leeg is. */
+    const [mislukt, setMislukt] = useState(false);
+    /** Eén ophaalronde tegelijk: twee tegelijk vragen samen te veel van Gmail. */
+    const haaltOp = useRef(false);
+    /** Het scherm is weg (hij ging naar een andere pagina): dan vraagt het ophalen niet verder. */
+    const schermWeg = useRef(false);
+    useEffect(() => { schermWeg.current = false; return () => { schermWeg.current = true; }; }, []);
     const [adressen, setAdressen] = useState<{ adres: string; naam: string | null }[]>([]);
     const [vanAdres, setVanAdres] = useState<string | null>(null);
     const [zoek, setZoek] = useState('');
@@ -73,20 +82,28 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     }, [a]);
 
     const haalOp = useCallback(async (metMelding: boolean) => {
+        if (haaltOp.current) return;
+        haaltOp.current = true;
         setOphalen(true);
         try {
-            const j = await a.vernieuw();
+            /* Na elke portie de lijst verversen: wat binnen is, kan hij al openen terwijl de rest nog komt. */
+            const j = await haalAllesOp(a.vernieuw, async (tussen) => { setKoppelen(null); setMislukt(false); setNogTeDoen(tussen.nogTeDoen); await herlaad(); }, { gestopt: () => schermWeg.current });
+            if (schermWeg.current) return;
             if (j.ok === false) {
-                if (j.koppelen) setKoppelen(j.koppelen);
+                if (j.koppelen) { setKoppelen(j.koppelen); return; }
+                setMislukt(true);
+                /* Halverwege gestopt melden we altijd: anders denkt hij dat alles binnen is. */
+                if (j.nogTeDoen > 0) toast('Nog niet alle mail is binnen. Druk op Vernieuwen om verder te gaan.', 'error');
                 else if (metMelding) toast(j.fout ?? 'Mail ophalen is niet gelukt.', 'error');
                 return;
             }
-            setKoppelen(null);
-            await herlaad();
+            if (j.nogTeDoen > 0) { toast(`Nog ${j.nogTeDoen} ${j.nogTeDoen === 1 ? 'mail' : 'mails'} te gaan. Druk op Vernieuwen om verder te gaan.`, 'info'); return; }
+            /* Een andere ronde (ander tabblad, of de ochtendronde) is nog steeds bezig; die maakt het af. */
+            if (j.bezig) { if (metMelding) toast('Je mail wordt al opgehaald. Dat gaat op de achtergrond door.', 'info'); return; }
             if (metMelding) toast(j.nieuw ? `${j.nieuw} nieuwe ${j.nieuw === 1 ? 'mail' : 'mails'}` : 'Geen nieuwe mail', 'success');
             /* Facturen uitlezen op de achtergrond; pas daarna staat het bedrag erbij. */
             if (await a.leesFacturen()) await herlaad();
-        } finally { setOphalen(false); }
+        } finally { haaltOp.current = false; setOphalen(false); }
     }, [a, herlaad, toast]);
 
     useEffect(() => {
@@ -106,7 +123,11 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const nogGeenMail = !!koppelen && mails.length === 0;
     /* Nog niets in de lijst en de ophaalronde loopt: dat is de eerste keer, geen lege inbox. */
     const eersteKeer = !koppelen && ophalen && mails.length === 0;
-    const balk = voortgang(afVandaag, openBelangrijk, nogGeenMail || eersteKeer);
+    /* Ophalen mislukt en nog niets in de lijst: ook dan weten we niet of de inbox leeg is. */
+    const nietOpgehaald = !koppelen && !ophalen && mislukt && mails.length === 0;
+    /* Er komt nog mail bij: het aantal dat nog onderweg is. */
+    const onderweg = ophalen && nogTeDoen > 0 ? nogTeDoen : 0;
+    const balk = voortgang(afVandaag, openBelangrijk, nogGeenMail || eersteKeer || nietOpgehaald);
     const groet = begroeting(new Date(), naam, telling);
     const lijst = gevonden ?? lijstVoor(mails, weergave);
     const gekozen = (gevonden ?? mails).find((m) => m.id === gekozenId) ?? (los?.id === gekozenId ? los : null);
@@ -231,7 +252,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
             <header className="m-top">
                 <div className="m-groet">
                     <h1 suppressHydrationWarning>{groet.kop}</h1>
-                    <p className="m-zacht">{eersteKeer ? 'Je mail wordt opgehaald. De eerste keer duurt dat even.' : nogGeenMail ? 'Koppel je Gmail om je mail hier te lezen en te versturen.' : koppelen ? 'Koppel je Gmail opnieuw om nieuwe mail op te halen en te versturen.' : groet.zin}</p>
+                    <p className="m-zacht">{eersteKeer ? 'Je mail wordt opgehaald. De eerste keer duurt dat even.' : onderweg ? `Je mail komt binnen, de nieuwste eerst. Nog ${onderweg} te gaan; wat er al staat kun je gewoon openen.` : nietOpgehaald ? 'Je mail ophalen is niet gelukt. Druk op Vernieuwen om het opnieuw te proberen.' : nogGeenMail ? 'Koppel je Gmail om je mail hier te lezen en te versturen.' : koppelen ? 'Koppel je Gmail opnieuw om nieuwe mail op te halen en te versturen.' : groet.zin}</p>
                 </div>
                 <div className="m-kaart m-balk" role="status" aria-label="Vandaag afgehandeld">
                     <span className="m-kop">Vandaag afgehandeld</span>
@@ -281,9 +302,9 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                     <div className="m-rijen">
                         {lijst.length === 0 && (
                             <div className="m-leeg">
-                                {eersteKeer && !gevonden ? <Loader2 size={22} className="m-draai" /> : nogGeenMail ? <Inbox size={22} /> : <Check size={22} />}
-                                <strong style={{ color: 'var(--m-tekst)' }}>{gevonden ? 'Niets gevonden' : eersteKeer ? 'Je mail wordt opgehaald…' : nogGeenMail ? 'Na het koppelen staat je mail hier.' : weergave === 'belangrijk' ? 'Inbox leeg. Tijd voor de smoker.' : 'Niets hier'}</strong>
-                                {eersteKeer && !gevonden ? <span>De eerste keer duurt dat even.</span> : ophalen && <span>Mail wordt opgehaald…</span>}
+                                {(eersteKeer || onderweg > 0) && !gevonden ? <Loader2 size={22} className="m-draai" /> : nogGeenMail || nietOpgehaald ? <Inbox size={22} /> : <Check size={22} />}
+                                <strong style={{ color: 'var(--m-tekst)' }}>{gevonden ? 'Niets gevonden' : eersteKeer ? 'Je mail wordt opgehaald…' : onderweg ? 'Hier staat nog niets' : nietOpgehaald ? 'Je mail is nog niet opgehaald' : nogGeenMail ? 'Na het koppelen staat je mail hier.' : weergave === 'belangrijk' ? 'Inbox leeg. Tijd voor de smoker.' : 'Niets hier'}</strong>
+                                {gevonden ? null : eersteKeer ? <span>De eerste keer duurt dat even.</span> : onderweg ? <span>Er komt nog mail binnen: nog {onderweg} te gaan.</span> : nietOpgehaald ? <span>Druk op Vernieuwen om het opnieuw te proberen.</span> : ophalen && <span>Mail wordt opgehaald…</span>}
                             </div>
                         )}
                         {lijst.map((m) => (

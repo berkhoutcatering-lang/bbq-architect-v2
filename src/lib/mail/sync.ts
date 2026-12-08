@@ -19,11 +19,16 @@ export function beginStatus(f: Pick<MailFeiten, 'ontvangen'>, map: Map, o: { nu:
     return 'afgehandeld';
 }
 
+/** `historieId`: het punt in de geschiedenis van Gmail waar de melding bij hoort. Daarmee kan een ronde halverwege onthouden waar hij was. */
 export type HistorieGebeurtenis =
-    | { soort: 'nieuw'; gmailId: string; threadId: string; labels: string[] }
-    | { soort: 'label_weg'; gmailId: string; labels: string[] };
+    | { soort: 'nieuw'; gmailId: string; threadId: string; labels: string[]; historieId?: string }
+    | { soort: 'label_weg'; gmailId: string; labels: string[]; historieId?: string };
 
-export interface Bestaand { id: string; gmailId: string; threadId: string; messageId: string | null; status: string; vanMij: boolean }
+export interface Bestaand {
+    id: string; gmailId: string; threadId: string; messageId: string | null; status: string; vanMij: boolean;
+    /** Wanneer het bericht binnenkwam of wegging (ms). Nodig om te zien of hij al antwoordde op een mail die later wordt opgehaald. */
+    ontvangen?: number;
+}
 
 export interface SyncPlan {
     /** Nieuwe berichten, ontdubbeld op gmailId en Message-ID. */
@@ -35,11 +40,12 @@ export interface SyncPlan {
 }
 
 /**
- * Een zoektreffer die we nog niet kennen en die nieuwe mail is: in de inbox en binnengekomen na de laatste ophaalronde.
- * Die mag niet als "van vóór de start" worden weggezet; de ophaalronde moet hem nog sorteren.
+ * Een zoektreffer die we nog niet kennen en die nieuwe mail is: in de inbox of zelf verstuurd, na de laatste ophaalronde.
+ * Die mag niet als "van vóór de start" worden weggezet; de ophaalronde moet hem nog zien. Nieuwe mail moet nog gesorteerd
+ * worden, en zijn eigen antwoord sluit de vraag in dat gesprek: slaat het zoeken hem zelf op, dan blijft die vraag wachten.
  */
 export function isNogNietOpgehaald(f: Pick<MailFeiten, 'labels' | 'ontvangen'>, laatstOpgehaald: Date | null): boolean {
-    if (!f.labels.includes('INBOX') || vanMij(f)) return false;
+    if (!f.labels.includes('INBOX') && !f.labels.includes('SENT')) return false;
     return !laatstOpgehaald || f.ontvangen.getTime() > laatstOpgehaald.getTime();
 }
 
