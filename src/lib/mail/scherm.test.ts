@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail } from './scherm';
+import { beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail, wanneerKort } from './scherm';
 
 describe('voortgang', () => {
     it('rekent afgehandeld vandaag tegen wat nog open staat', () => {
@@ -55,5 +55,19 @@ describe('beginVanDag', () => {
     });
     it('net na middernacht hoort bij de nieuwe dag', () => {
         expect(beginVanDag(new Date('2026-12-07T23:30:00Z')).toISOString()).toBe('2026-12-07T23:00:00.000Z');
+    });
+});
+
+describe('wanneerKort', () => {
+    const nu = new Date('2026-12-08T09:00:00+01:00');
+    it('toont van vandaag alleen de tijd, in Amsterdamse tijd', () => {
+        expect(wanneerKort('2026-12-08T06:05:00Z', nu)).toBe('07:05');
+    });
+    it('toont van een andere dag de datum', () => {
+        expect(wanneerKort('2026-12-07T22:30:00Z', nu)).toBe('7 dec');
+    });
+    it('rekent de dag in Amsterdam, niet in UTC', () => {
+        // 23:30 UTC op 7 dec is in Amsterdam al 8 dec 00:30: vandaag.
+        expect(wanneerKort('2026-12-07T23:30:00Z', nu)).toBe('00:30');
     });
 });

@@ -42,3 +42,18 @@ export function beginVanDag(nu: Date): Date {
     const winter = new Date(`${dag}T00:00:00+01:00`);
     return uurIn(winter) === 0 ? winter : new Date(`${dag}T00:00:00+02:00`);
 }
+
+const AMS = 'Europe/Amsterdam';
+const dagIn = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: AMS }).format(d);
+
+/** Tijd voor in de lijst: van vandaag de tijd, anders de datum. Altijd Amsterdamse tijd, zodat server en browser hetzelfde tonen. */
+export function wanneerKort(iso: string, nu: Date): string {
+    const d = new Date(iso);
+    if (dagIn(d) === dagIn(nu)) return new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: AMS }).format(d);
+    return new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', timeZone: AMS }).format(d).replace('.', '');
+}
+
+/** Volledige datum en tijd boven een geopende mail. */
+export function wanneerLang(iso: string): string {
+    return new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: AMS }).format(new Date(iso));
+}

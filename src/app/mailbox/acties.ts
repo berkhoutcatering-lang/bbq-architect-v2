@@ -64,6 +64,23 @@ export async function laadLijst(): Promise<LijstUitslag | { ok: false; fout: str
     return { ok: true, mails: [...(open.data ?? []), ...(verstuurd.data ?? [])] as unknown as MailRij[], afgehandeldVandaag: vandaag.count ?? 0 };
 }
 
+/** Eén rij, ook als hij al afgehandeld is (link vanaf een klantpagina). Alleen de database; RLS toont alleen zijn eigen mail. */
+export async function eenMail(id: string): Promise<MailRij | null> {
+    if (!UUID.safeParse(id).success) return null;
+    const sb = await createServerSupabase();
+    const { data } = await sb.from('mail_berichten').select(LIJST_VELDEN).eq('id', id).maybeSingle();
+    return (data as unknown as MailRij | null) ?? null;
+}
+
+/** Klanten met een e-mailadres, voor de ontvanger van een nieuwe mail. */
+export async function zoekOntvangers(q: string): Promise<{ id: number; naam: string; email: string }[]> {
+    const zoek = q.trim().replace(/[%_,()]/g, ' ').trim().slice(0, 80);
+    if (zoek.length < 2) return [];
+    const sb = await createServerSupabase();
+    const { data } = await sb.from('klanten').select('id, naam, email').or(`naam.ilike.%${zoek}%,email.ilike.%${zoek}%,bedrijf.ilike.%${zoek}%`).neq('email', '').order('naam').limit(8);
+    return ((data ?? []) as { id: number; naam: string; email: string | null }[]).filter((k) => !!k.email).map((k) => ({ id: k.id, naam: k.naam, email: String(k.email) }));
+}
+
 /* ── Eén mail openen ───────────────────────────────────────────────────── */
 
 export interface OpenMail {
