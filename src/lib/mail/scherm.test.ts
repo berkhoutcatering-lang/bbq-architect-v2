@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { haalAllesOp, beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail, wanneerKort, laatsteGesprekken } from './scherm';
+import { haalAllesOp, beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail, wanneerKort, laatsteGesprekken, factuurBlok } from './scherm';
 
 describe('voortgang', () => {
     it('rekent afgehandeld vandaag tegen wat nog open staat', () => {
@@ -149,5 +149,19 @@ describe('haalAllesOp: een grote achterstand komt in porties binnen', () => {
         const r = await haalAllesOp(p.vernieuw, async () => { weg = true; }, { gestopt: () => weg });
         expect(p.keren()).toBe(1);
         expect(r).toEqual({ ok: true, nieuw: 20, nogTeDoen: 40 });
+    });
+});
+
+describe('factuurBlok', () => {
+    it('zonder bijlage valt er niets uit te lezen en niets naar het bonnenkistje te sturen: dat zeggen we eerlijk', () => {
+        expect(factuurBlok({ factuur_bedrag_cents: null, factuur_gelezen_at: null }, 0)).toEqual({
+            kop: 'Factuur zonder bijlage', melding: 'Geen pdf bij deze mail',
+            uitleg: 'De factuur staat bij de afzender zelf. Haal hem daar op en zet hem in het bonnenkistje.', naarKistje: false,
+        });
+    });
+    it('met een pdf: het bedrag, of eerlijk waarom het er niet staat', () => {
+        expect(factuurBlok({ factuur_bedrag_cents: 12491, factuur_gelezen_at: '2026-12-08T10:00:00Z' }, 1)).toEqual({ kop: 'Uit de pdf gelezen', melding: null, uitleg: null, naarKistje: true });
+        expect(factuurBlok({ factuur_bedrag_cents: null, factuur_gelezen_at: '2026-12-08T10:00:00Z' }, 1).melding).toBe('Bedrag niet gevonden in de pdf');
+        expect(factuurBlok({ factuur_bedrag_cents: null, factuur_gelezen_at: null }, 2)).toMatchObject({ melding: 'Bedrag nog niet gelezen', naarKistje: true });
     });
 });

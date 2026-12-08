@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { conceptenNu, metSlot, naCron } from './ronde';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GmailToegangFout } from '@/lib/souschef/gmail';
+import { GmailTeDrukFout } from './gmailApi';
+import { conceptenNu, metSlot, naCron, probeerHersorteren } from './ronde';
 
 describe('naCron', () => {
     it('telt gelukt en mislukt', () => {
@@ -42,5 +44,29 @@ describe('metSlot: één ophaalronde per gebruiker tegelijk', () => {
     it('lukt het teruggeven niet, dan telt de uitslag van het werk toch (het slot verloopt vanzelf)', async () => {
         const s = slot(true, { teruggevenMislukt: true });
         expect(await metSlot(s, 60_000, async () => 'klaar')).toBe('klaar');
+    });
+});
+
+describe('probeerHersorteren: opnieuw sorteren is extra', () => {
+    afterEach(() => vi.restoreAllMocks());
+    it('mislukt het, dan telt de ophaalronde gewoon; de fout staat in het logboek en de volgende ronde probeert het weer', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        await expect(probeerHersorteren(async () => { throw new Error('database weg'); })).resolves.toBe(true);
+        expect(console.error).toHaveBeenCalledWith('[mail/hersorteren]', 'database weg');
+    });
+    it('vroeg Google om rust, dan zegt hij dat: de ronde schrijft dan geen concepten meer, want ook die vragen Gmail', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        await expect(probeerHersorteren(async () => { throw new GmailTeDrukFout('Gmail gaf 429'); })).resolves.toBe(false);
+        await expect(probeerHersorteren(async () => ({ bekeken: 3, verplaatst: 0 }))).resolves.toBe(true);
+    });
+    it('is de koppeling met Gmail weg, dan moet het scherm dat weten', async () => {
+        await expect(probeerHersorteren(async () => { throw new GmailToegangFout(); })).rejects.toThrow(GmailToegangFout);
+    });
+    it('gaat het goed, dan meldt hij alleen iets als er mail is verplaatst', async () => {
+        const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        await probeerHersorteren(async () => ({ bekeken: 0, verplaatst: 0 }));
+        expect(log).not.toHaveBeenCalled();
+        await probeerHersorteren(async () => ({ bekeken: 99, verplaatst: 12 }));
+        expect(log).toHaveBeenCalledWith('[mail/hersorteren]', '12 van 99 mails naar een ander mapje');
     });
 });

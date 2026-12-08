@@ -3,7 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { vanMij, type MailFeiten } from './bericht';
 import type { Koppels, MailOpslag, NieuweRij } from './ophalen';
-import { isAanvraagformulier, prioriteit, type Map as Mapje, type SorteerContext } from './sorteer';
+import { isAanvraagformulier, isEigenAdres, prioriteit, type Map as Mapje, type SorteerContext } from './sorteer';
 import type { Bestaand } from './sync';
 
 const uniek = <T,>(x: T[]) => [...new Set(x)];
@@ -39,6 +39,8 @@ function domeinNaam(email: string): string {
     const delen = (email.split('@')[1] ?? '').split('.');
     return (delen.length >= 2 ? delen[delen.length - 2] : '').replace(/[^a-z0-9]/g, '');
 }
+/** "Hop & Bites <info@hopbites.nl>" → info@hopbites.nl */
+const adresUit = (afzender: string | undefined) => { const a = afzender ?? ''; return (a.match(/<([^>]+)>/)?.[1] ?? a).trim().toLowerCase(); };
 const kaal = (s: string) => s.toLowerCase().replace(/\b(b\.?v\.?|v\.?o\.?f\.?|groothandel|slagerij)\b/g, '').replace(/[^a-z0-9]/g, '');
 
 export interface MailSlot {
@@ -85,8 +87,10 @@ export function maakSlot(svc: SupabaseClient, userId: string, orgId: string, klo
 export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): MailOpslag {
     return {
         async stand() {
-            const { data } = await svc.from('mail_stand').select('history_id, labels').eq('user_id', userId).maybeSingle();
-            return data ? { historyId: (data.history_id as string | null) ?? null, labels: (data.labels as Record<string, string>) ?? {} } : null;
+            const { data, error } = await svc.from('mail_stand').select('history_id, labels, sorteer_versie').eq('user_id', userId).maybeSingle();
+            /* Een mislukte vraag is geen "nog nooit opgehaald": dan zou de ronde alles opnieuw gaan lijsten. */
+            if (error) throw new Error(error.message);
+            return data ? { historyId: (data.history_id as string | null) ?? null, labels: (data.labels as Record<string, string>) ?? {}, sorteerVersie: Number(data.sorteer_versie ?? 0) } : null;
         },
         async bewaarStand(s) {
             const nu = new Date().toISOString();
@@ -96,6 +100,7 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
                    las (mail die tijdens de ronde binnenkwam is nog niet opgehaald), en niet bij een tussenstand. */
                 ...(s.tussenstand ? {} : { laatst_opgehaald_at: s.gelezenOp.toISOString() }),
                 ...(s.eersteKeer ? { eerste_sync_at: nu } : {}),
+                ...(s.sorteerVersie != null ? { sorteer_versie: s.sorteerVersie } : {}),
             }, { onConflict: 'user_id' });
             if (error) throw new Error(error.message);
         },
@@ -122,20 +127,28 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
             if (!adressen.length) return uit;
             const threads = uniek(feiten.map((f) => f.threadId));
             const vandaag = new Date().toISOString().slice(0, 10);
-            const [regels, klanten, leads, orders, leveranciers, offerteGesprekken] = await Promise.all([
+            const [regels, klanten, leads, orders, leveranciers, offerteGesprekken, instellingen, koppeling, stand] = await Promise.all([
                 perStuk(adressen, (d) => svc.from('mail_regels').select('van_email, map').eq('user_id', userId).in('van_email', d)),
                 perStuk(adressen, (d) => svc.from('klanten').select('id, email').eq('organization_id', orgId).in('email', d)),
                 perStuk(adressen, (d) => svc.from('leads').select('id, email, status, offerte_id, klant_id').eq('organization_id', orgId).in('email', d).order('created_at', { ascending: false })),
                 perStuk(adressen, (d) => svc.from('winkel_orders').select('id, contact_email').eq('organization_id', orgId).in('contact_email', d).order('created_at', { ascending: false })),
                 svc.from('leveranciers').select('id, naam, email').eq('organization_id', orgId),
-                perStuk(threads, (d) => svc.from('mail_berichten').select('thread_id, offerte_id').eq('user_id', userId).eq('map', 'offertes').in('thread_id', d)),
+                perStuk(threads, (d) => svc.from('mail_berichten').select('thread_id, offerte_id, gmail_id').eq('user_id', userId).eq('map', 'offertes').in('thread_id', d)),
+                svc.from('settings').select('email').eq('organization_id', orgId).maybeSingle(),
+                svc.from('google_koppelingen').select('email').eq('user_id', userId).maybeSingle(),
+                svc.from('mail_stand').select('van_adres').eq('user_id', userId).maybeSingle(),
             ]);
             const klantIds = uniek([...(klanten.data ?? []).map((k) => k.id as number), ...(leads.data ?? []).map((l) => l.klant_id as number | null).filter((x): x is number => x != null)]);
             const [offertes, events] = klantIds.length ? await Promise.all([
                 perStuk(klantIds, (d) => svc.from('offertes').select('id, klant_id, status').eq('organization_id', orgId).in('klant_id', d).eq('status', 'verzonden').order('id', { ascending: false })),
                 perStuk(klantIds, (d) => svc.from('events').select('id, klant_id, date').eq('organization_id', orgId).in('klant_id', d).gte('date', vandaag)),
             ]) : [{ data: [] }, { data: [] }];
-            const eigenAfzender = (process.env.RESEND_FROM_EMAIL ?? '').match(/<([^>]+)>/)?.[1]?.toLowerCase() ?? (process.env.RESEND_FROM_EMAIL ?? '').toLowerCase();
+            /* Zonder zijn eigen adressen zou een bevestiging van zijn eigen site weer als aanvraag tellen: dan liever een ronde later. */
+            for (const vraag of [instellingen, koppeling, stand]) if (vraag.error) throw new Error(vraag.error.message);
+            const eigenAfzender = adresUit(process.env.RESEND_FROM_EMAIL);
+            /* Waarmee zijn site en BBQ Architect mailen, en de adressen van hemzelf: het zakelijke adres, het gekoppelde postvak, het adres waarmee hij verstuurt. */
+            const siteAdressen = [eigenAfzender, adresUit(process.env.KERST_MAIL_FROM)].filter(Boolean);
+            const eigenAdressen = [...siteAdressen, ...[instellingen.data?.email, koppeling.data?.email, stand.data?.van_adres].map((a) => String(a ?? '').trim().toLowerCase())].filter(Boolean);
 
             for (const f of feiten) {
                 const adres = f.vanEmail;
@@ -151,13 +164,16 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
                 const dn = domeinNaam(adres);
                 const opNaam = dn.length >= 4 ? (leveranciers.data ?? []).filter((l) => kaal(String(l.naam ?? '')) === dn) : [];
                 const leverancier = opEmail.length === 1 ? opEmail[0] : opNaam.length === 1 ? opNaam[0] : null;
-                const gesprek = (offerteGesprekken.data ?? []).find((g) => g.thread_id === f.threadId);
+                /* Een ander bericht in dit gesprek: bij opnieuw sorteren staat de mail zelf ook in de database. */
+                const gesprek = (offerteGesprekken.data ?? []).find((g) => g.thread_id === f.threadId && g.gmail_id !== f.gmailId);
                 const regel = (regels.data ?? []).find((r) => r.van_email === adres);
 
                 uit.set(f.gmailId, {
                     sorteer: {
                         eigenRegel: (regel?.map as SorteerContext['eigenRegel']) ?? null,
                         isAanvraagformulier: isAanvraagformulier(f, eigenAfzender),
+                        vanJezelf: isEigenAdres(adres, eigenAdressen),
+                        vanEigenSite: isEigenAdres(f.afzenderEmail, siteAdressen),
                         openLeadZonderOfferte: !!openLead,
                         openOfferte: mijnOffertes.length > 0 || !!leadMetOfferte,
                         gesprekOverOfferte: !!gesprek,
@@ -192,6 +208,25 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
                 })), { onConflict: 'user_id,gmail_id', ignoreDuplicates: true });
                 if (error) throw new Error(error.message);
             }
+        },
+        async teHersorteren(max) {
+            const { data, error } = await svc.from('mail_berichten').select('id, gmail_id, map, map_bron, heeft_bijlage')
+                .eq('user_id', userId).eq('status', 'open').in('map_bron', ['regel', 'ai']).neq('map', 'verstuurd')
+                .order('ontvangen_at', { ascending: false }).limit(max);
+            if (error) throw new Error(error.message);
+            return (data ?? []).map((r) => ({ id: r.id as string, gmailId: r.gmail_id as string, map: r.map as Mapje, bron: r.map_bron as 'regel' | 'ai', heeftBijlage: !!r.heeft_bijlage }));
+        },
+        async zetMapOpnieuw(id, keuze) {
+            /* Alleen als de mail nog wacht en het mapje nog van de regels of de AI is: wat hij intussen zelf deed blijft staan. */
+            const { data, error } = await svc.from('mail_berichten')
+                .update({ map: keuze.map, map_reden: keuze.reden, map_bron: keuze.bron, prio: prioriteit(keuze.map), updated_at: new Date().toISOString() })
+                .eq('user_id', userId).eq('id', id).eq('status', 'open').in('map_bron', ['regel', 'ai']).select('id');
+            if (error) throw new Error(error.message);
+            return (data ?? []).length > 0;
+        },
+        async bewaarSorteerVersie(versie) {
+            const { error } = await svc.from('mail_stand').update({ sorteer_versie: versie }).eq('user_id', userId);
+            if (error) throw new Error(error.message);
         },
         async handelAfGmail(ids) {
             /* In stukken: ruimt hij in Gmail honderden mails tegelijk op, dan past de lijst niet in één vraag aan de database. */

@@ -7,7 +7,7 @@ import { ArrowLeft, Banknote, Check, Download, FileText, Inbox, Loader2, Message
 import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { formatEur } from '@/lib/format';
-import { begroeting, haalAllesOp, lijstVoor, voortgang, wanneerKort, wanneerLang, type Weergave } from '@/lib/mail/scherm';
+import { begroeting, factuurBlok, haalAllesOp, lijstVoor, voortgang, wanneerKort, wanneerLang, type Weergave } from '@/lib/mail/scherm';
 import type { Map } from '@/lib/mail/sorteer';
 import { heeftOpenPlek } from '@/lib/mail/tekst';
 import type { MailRij, OpenMail } from '../acties';
@@ -242,6 +242,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
         return [...(pdf ? [pdf] : []), ...plaatjes].map((b) => ({ ...b, haal: () => a.haalBijlage(gekozenId, b.deel) }));
     }, [a, open, gekozenId]);
     const aantalPdf = open?.bijlagen.filter((b) => b.soort === 'application/pdf').length ?? 0;
+    const factuur = factuurBlok(gekozen ?? { factuur_bedrag_cents: null, factuur_gelezen_at: null }, open?.bijlagen.length ?? 0);
     const isOpen = gekozen?.status !== 'afgehandeld';
     /* Een concept met een open plek gaat niet de deur uit: BBQ Architect vult geen prijzen of allergenen zelf in. */
     const nogInvullen = heeftOpenPlek(tekst) || heeftOpenPlek(onderwerp);
@@ -363,16 +364,17 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                         {gekozen.map === 'facturen' && (
                                             <div className="m-factuur">
                                                 <div>
-                                                    <p className="m-kop">Uit de pdf gelezen</p>
-                                                    {gekozen.factuur_bedrag_cents != null
+                                                    <p className="m-kop">{factuur.kop}</p>
+                                                    {gekozen.factuur_bedrag_cents != null && factuur.melding == null
                                                         ? <p className="m-getal">{formatEur(gekozen.factuur_bedrag_cents / 100)}</p>
-                                                        : <p style={{ fontWeight: 600 }}>{gekozen.factuur_gelezen_at ? 'Bedrag niet gevonden in de pdf' : 'Bedrag nog niet gelezen'}</p>}
+                                                        : <p style={{ fontWeight: 600 }}>{factuur.melding}</p>}
+                                                    {factuur.uitleg && <p className="m-zacht">{factuur.uitleg}</p>}
                                                     {gekozen.factuur_datum && <p className="m-zacht">Factuurdatum {dagLang(gekozen.factuur_datum)}</p>}
                                                     {aantalPdf > 1 && <p className="m-zacht">Er zitten {aantalPdf} pdf’s bij. Het bedrag komt uit de eerste; ze gaan alle {aantalPdf} naar het bonnenkistje.</p>}
                                                 </div>
                                                 {isOpen && (
                                                     <div className="m-regel" style={{ marginLeft: 'auto' }}>
-                                                        <Button icon={<Receipt size={16} />} loading={bezig === 'kistje'} onClick={kistje} disabled={!!bezig}>Naar bonnenkistje</Button>
+                                                        {factuur.naarKistje && <Button icon={<Receipt size={16} />} loading={bezig === 'kistje'} onClick={kistje} disabled={!!bezig}>Naar bonnenkistje</Button>}
                                                         <Button variant="ghost" icon={<Banknote size={16} />} onClick={() => handel('betaald', 'Afgevinkt als betaald')} disabled={!!bezig}>Is al betaald</Button>
                                                     </div>
                                                 )}

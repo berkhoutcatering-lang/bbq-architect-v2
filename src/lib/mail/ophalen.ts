@@ -4,7 +4,7 @@
 import { GmailToegangFout } from '@/lib/souschef/gmail';
 import { GmailTeDrukFout, type Gmail } from './gmailApi';
 import { leesFeiten, leesTekst, vanMij, type MailFeiten } from './bericht';
-import { sorteerMetRegels, type Keuze, type Map, type SorteerContext } from './sorteer';
+import { LEGE_CONTEXT, SORTEER_VERSIE, sorteerMetRegels, type Keuze, type Map, type SorteerContext } from './sorteer';
 import { beginStatus, planSync, type Bestaand, type HistorieGebeurtenis } from './sync';
 
 export type MailBron = Pick<Gmail, 'lijstBerichten' | 'haalVol' | 'haalMeta' | 'historieSinds' | 'huidigeHistoryId' | 'zorgVoorLabels' | 'labelsVoorVeel'>;
@@ -19,18 +19,26 @@ export interface NieuweRij {
     koppels: Koppels;
 }
 
+export interface TeHersorteren { id: string; gmailId: string; map: Map; bron: 'regel' | 'ai'; heeftBijlage: boolean }
+
 export interface MailOpslag {
-    stand(): Promise<{ historyId: string | null; labels: Record<string, string> } | null>;
+    /** `sorteerVersie`: met welke versie van de vaste regels (SORTEER_VERSIE) de wachtende mail is gesorteerd. */
+    stand(): Promise<{ historyId: string | null; labels: Record<string, string>; sorteerVersie?: number } | null>;
     /**
      * `gelezenOp`: het begin van de ronde, dus wanneer hij Gmail las. Mail die daarna binnenkwam zit er nog niet in.
      * `tussenstand`: de ronde is nog niet klaar, maar tot hier is alles verwerkt. Dat telt niet als "alles is opgehaald":
      * het tijdstip van de laatste volledige ronde blijft staan.
      */
-    bewaarStand(s: { historyId: string; labels: Record<string, string>; eersteKeer: boolean; gelezenOp: Date; tussenstand?: boolean }): Promise<void>;
+    bewaarStand(s: { historyId: string; labels: Record<string, string>; eersteKeer: boolean; gelezenOp: Date; tussenstand?: boolean; sorteerVersie?: number }): Promise<void>;
     bestaand(o: { gmailIds: string[]; threadIds: string[]; messageIds: string[] }): Promise<Bestaand[]>;
     context(feiten: MailFeiten[]): Promise<ReadonlyMap<string, { sorteer: SorteerContext; koppels: Koppels }>>;
     voegToe(rijen: NieuweRij[]): Promise<void>;
     handelAfGmail(ids: string[]): Promise<void>;
+    /** Wachtende mail waarvan het mapje van de regels of de AI komt, nieuwste eerst. Wat hij zelf ergens neerzette hoort hier niet bij. */
+    teHersorteren(max: number): Promise<TeHersorteren[]>;
+    /** Geeft false als de mail intussen door hemzelf is verplaatst (of weg is): dan is er niets veranderd. */
+    zetMapOpnieuw(id: string, keuze: Keuze & { bron: 'regel' | 'ai' }): Promise<boolean>;
+    bewaarSorteerVersie(versie: number): Promise<void>;
     /** Mails die langer dan dit in "bezig" hangen (versturen of afvinken werd afgebroken) weer open zetten. */
     laatOudeClaimsLos(ouderDan: Date): Promise<void>;
 }
@@ -68,7 +76,7 @@ async function haalFeiten(bron: MailBron, ids: string[], volledig: (id: string) 
 async function sorteer(feiten: MailFeiten[], teksten: Teksten, ctx: Awaited<ReturnType<MailOpslag['context']>>, aiKies: AiKies) {
     return perStuk(feiten, 8, async (f) => {
         const c = ctx.get(f.gmailId);
-        const regel = sorteerMetRegels(f, c?.sorteer ?? { eigenRegel: null, isAanvraagformulier: false, openLeadZonderOfferte: false, openOfferte: false, gesprekOverOfferte: false, isLeverancier: false });
+        const regel = sorteerMetRegels(f, c?.sorteer ?? LEGE_CONTEXT);
         const keuze = regel ? { ...regel, bron: 'regel' as const } : { ...(await aiKies(f, `${f.onderwerp}\n\n${teksten.get(f.gmailId) || f.stukje}`)), bron: 'ai' as const };
         return { f, keuze, koppels: c?.koppels ?? { klantId: null, leadId: null, offerteId: null, eventId: null, winkelOrderId: null, leverancierId: null } };
     });
@@ -223,7 +231,9 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: OphaalOp
         const labels = await zetLabels(bron, rijen, stand?.labels ?? {});
         await opslag.laatOudeClaimsLos(claimGrens(o.nu));
         /* Pas als alles binnen is onthouden we waar we zijn; tot dan begint elke ronde weer bij de lijst en slaat hij over wat er al staat. */
-        if (r.nogTeDoen === 0) await opslag.bewaarStand({ historyId, labels, eersteKeer: true, gelezenOp: o.nu });
+        /* De allereerste ronde sorteert alles met de regels van nu. Stond er al mail (Gmail kent de oude stand niet meer), dan zegt dat niets over die mail. */
+        const sorteerVersie = stand?.historyId ? undefined : SORTEER_VERSIE;
+        if (r.nogTeDoen === 0) await opslag.bewaarStand({ historyId, labels, eersteKeer: true, gelezenOp: o.nu, ...(sorteerVersie != null ? { sorteerVersie } : {}) });
         return { nieuw: rijen.length, afgehandeld: r.afgehandeld, eersteKeer: true, nogTeDoen: r.nogTeDoen };
     }
 
@@ -264,4 +274,75 @@ export async function haalMailOp(bron: MailBron, opslag: MailOpslag, o: OphaalOp
     if (rijen.length > gelabeld) labels = await zetLabels(bron, rijen.slice(gelabeld), labels);
     if (klaar) await opslag.bewaarStand({ historyId: historie.historyId, labels, eersteKeer: false, gelezenOp: o.nu });
     return { nieuw: rijen.length, afgehandeld, eersteKeer: false, nogTeDoen };
+}
+
+/** Zoveel wachtende mails gaan in één keer opnieuw langs de regels, nieuwste eerst. Ruim genoeg voor een volle inbox, en het past in één ronde binnen het tegoed van Google. */
+const MAX_HERSORTEREN = 150;
+
+type Verplaatst = { gmailId: string; van: Exclude<Map, 'verstuurd'>; naar: Exclude<Map, 'verstuurd'> };
+
+/** Het label van het oude mapje eraf, dat van het nieuwe erbij: één verzoek per paar mapjes. Net als bij ophalen zijn labels extra. */
+async function wisselLabels(bron: MailBron, verplaatst: Verplaatst[], bekend: Record<string, string>): Promise<Record<string, string>> {
+    if (!verplaatst.length) return bekend;
+    try {
+        const ontbreekt = Object.values(LABELNAAM).filter((n) => !bekend[n]);
+        const labels = ontbreekt.length ? { ...bekend, ...(await bron.zorgVoorLabels(ontbreekt)) } : bekend;
+        const groepen = new Map<string, Verplaatst[]>();
+        for (const v of verplaatst) groepen.set(`${v.van}>${v.naar}`, [...(groepen.get(`${v.van}>${v.naar}`) ?? []), v]);
+        for (const groep of groepen.values()) {
+            await bron.labelsVoorVeel(groep.map((v) => v.gmailId), { erbij: [labels[LABELNAAM[groep[0].naar]]], eraf: [labels[LABELNAAM[groep[0].van]]] });
+        }
+        return labels;
+    } catch (e) {
+        console.error('[mail/labels]', e instanceof Error ? e.message : e);
+        return bekend;
+    }
+}
+
+/**
+ * De vaste regels zijn veranderd (SORTEER_VERSIE is verhoogd): wachtende mail gaat er opnieuw langs. De feiten waar de
+ * regels op letten (bijlagen, afmeldlink, labels van Gmail) staan niet in de database, dus die halen we opnieuw op.
+ * Wat hij zelf ergens neerzette blijft staan. Koos de AI eerder en beslist er nog steeds geen regel, dan blijft dat ook
+ * staan: opnieuw vragen geeft alleen onrust. Stopt het halverwege (Google vraagt om rust, de koppeling of de database
+ * is weg), dan is de versie niet bewaard en maakt de volgende ronde het af; wat al verplaatst is komt er dan hetzelfde uit.
+ * Geeft Gmail op een mail een gewone fout, dan blijft die portie zoals hij was: één kapotte mail mag dit niet bij elke
+ * ronde opnieuw laten beginnen.
+ */
+export async function hersorteer(bron: MailBron, opslag: MailOpslag, aiKies: AiKies): Promise<{ bekeken: number; verplaatst: number }> {
+    const stand = await opslag.stand();
+    if (!stand || (stand.sorteerVersie ?? 0) >= SORTEER_VERSIE) return { bekeken: 0, verplaatst: 0 };
+    const rijen = await opslag.teHersorteren(MAX_HERSORTEREN);
+    let labels = stand.labels;
+    let verplaatst = 0;
+    for (let i = 0; i < rijen.length; i += PORTIE) {
+        const portie = new Map(rijen.slice(i, i + PORTIE).map((r) => [r.gmailId, r]));
+        let gehaald: Awaited<ReturnType<typeof haalFeiten>>;
+        try {
+            gehaald = await haalFeiten(bron, [...portie.keys()], (id) => !!portie.get(id)?.heeftBijlage);
+        } catch (e) {
+            if (e instanceof GmailTeDrukFout || e instanceof GmailToegangFout) throw e;
+            console.error('[mail/hersorteren]', `portie overgeslagen: ${e instanceof Error ? e.message : e}`);
+            continue;
+        }
+        const { feiten, teksten } = gehaald;
+        const ctx = await opslag.context(feiten);
+        const gewisseld: Verplaatst[] = [];
+        try {
+            for (const f of feiten) {
+                const oud = portie.get(f.gmailId);
+                if (!oud || oud.map === 'verstuurd') continue;
+                const regel = sorteerMetRegels(f, ctx.get(f.gmailId)?.sorteer ?? LEGE_CONTEXT);
+                if (!regel && oud.bron === 'ai') continue;
+                const keuze = regel ? { ...regel, bron: 'regel' as const } : { ...(await aiKies(f, `${f.onderwerp}\n\n${teksten.get(f.gmailId) || f.stukje}`)), bron: 'ai' as const };
+                if (keuze.map === oud.map || keuze.map === 'verstuurd') continue;
+                if (await opslag.zetMapOpnieuw(oud.id, keuze)) gewisseld.push({ gmailId: f.gmailId, van: oud.map, naar: keuze.map });
+            }
+        } finally {
+            /* Ook als het hier afbreekt: wat al in een ander mapje staat krijgt zijn label, want de volgende ronde ziet daar geen verschil meer. */
+            labels = await wisselLabels(bron, gewisseld, labels);
+            verplaatst += gewisseld.length;
+        }
+    }
+    await opslag.bewaarSorteerVersie(SORTEER_VERSIE);
+    return { bekeken: rijen.length, verplaatst };
 }
