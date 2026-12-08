@@ -75,8 +75,12 @@ function voorbeeldPdf(regel: string): Blob {
     return new Blob([pdf], { type: 'application/pdf' });
 }
 
-function maakNepActies(begin: MailRij[]): MailActies {
+function maakNepActies(begin: MailRij[], inPorties: MailRij[] = [], ophalenMislukt = false, eerstBezig = 0): MailActies {
+    /* Stand "bezig": er loopt al een ophaalronde (ander tabblad); het scherm wacht en vraagt het opnieuw. */
+    let nogBezig = eerstBezig;
     let mails = begin.map((m) => ({ ...m }));
+    /* Stand "porties": de mail komt in drie keer binnen, zoals de eerste keer met een volle inbox. */
+    const wachtrij = inPorties.map((m) => ({ ...m }));
     let af = 2;
     const nr = (id: string) => Number(id.slice(-12));
     const vind = (id: string) => mails.find((m) => m.id === id);
@@ -145,16 +149,23 @@ function maakNepActies(begin: MailRij[]): MailActies {
             const z = q.toLowerCase();
             return [{ id: 1, naam: 'Lotte Bakker', email: 'lotte@voorbeeld.example' }, { id: 2, naam: 'Pieter Smit', email: 'pieter@voorbeeld.example' }].filter((k) => k.naam.toLowerCase().includes(z));
         },
-        async vernieuw() { await even(900); return { ok: true, nieuw: 0 }; },
+        async vernieuw() {
+            await even(wachtrij.length ? 1800 : 900);
+            if (ophalenMislukt) return { ok: false, fout: 'Mail ophalen is niet gelukt. Probeer het zo opnieuw.' };
+            if (nogBezig-- > 0) return { ok: true, nieuw: 0, nogTeDoen: 0, bezig: true };
+            const portie = wachtrij.splice(0, 4);
+            mails = [...portie, ...mails];
+            return { ok: true, nieuw: portie.length, nogTeDoen: wachtrij.length };
+        },
         async leesFacturen() { return 0; },
         async haalBijlage(id) { await even(500); return voorbeeldPdf(vind(id)?.onderwerp ?? 'Factuur'); },
         bijlageLink() { return '#'; },
     };
 }
 
-export default function Proef({ stand }: { stand: 'vol' | 'leeg' | 'koppelen' | 'verlopen' }) {
+export default function Proef({ stand }: { stand: 'vol' | 'leeg' | 'koppelen' | 'verlopen' | 'porties' | 'mislukt' | 'bezig' }) {
     const begin = stand === 'vol' || stand === 'verlopen' ? BEGIN : LEEG;
-    const acties = useMemo(() => maakNepActies(begin), [begin]);
+    const acties = useMemo(() => maakNepActies(begin, stand === 'porties' || stand === 'bezig' ? BEGIN : [], stand === 'mislukt', stand === 'bezig' ? 1 : 0), [begin, stand]);
     return (
         <MailScherm
                 begin={begin.filter((m) => m.status !== 'afgehandeld' || m.map === 'verstuurd')}

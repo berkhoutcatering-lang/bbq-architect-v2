@@ -12,7 +12,7 @@ import { maakDeur } from '@/lib/mail/deur';
 import { adresKop } from '@/lib/mail/mime';
 import { factuurNaarKistje } from '@/lib/mail/factuurServer';
 import { maakOpslag } from '@/lib/mail/opslag';
-import type { NieuweRij } from '@/lib/mail/ophalen';
+import { haalTreffers, type NieuweRij } from '@/lib/mail/ophalen';
 import { mailRonde } from '@/lib/mail/ronde';
 import { mailSessie, type MailSessie } from '@/lib/mail/sessie';
 import { beginVanDag } from '@/lib/mail/scherm';
@@ -263,15 +263,16 @@ export async function zoekMail(q: string): Promise<{ ok: true; mails: MailRij[] 
         };
         let nieuw = await onbekend();
         if (nieuw.length) {
-            const alle = (await Promise.all(nieuw.map((id) => s.gmail.haalVol(id)))).filter((b): b is NonNullable<typeof b> => !!b).map(leesFeiten)
-                .filter((f) => !f.labels.some((l) => l === 'DRAFT' || l === 'SPAM' || l === 'TRASH'));
+            /* De korte vorm (een derde van de kosten bij Google), behalve waar een bijlage in zit. */
+            const alle = await haalTreffers(s.gmail, zoek, nieuw);
             /* Nieuwe mail die de ophaalronde nog niet zag, mag hier niet als "van vóór de start" worden weggezet:
                dan komt hij nooit meer als wachtend binnen. Eerst ophalen; wat daarna nog ontbreekt slaan we over. */
             const { data: stand } = await s.sb.from('mail_stand').select('laatst_opgehaald_at').eq('user_id', s.userId).maybeSingle();
             const laatst = stand?.laatst_opgehaald_at ? new Date(stand.laatst_opgehaald_at as string) : null;
             if (alle.some((f) => isNogNietOpgehaald(f, laatst))) {
                 try {
-                    await mailRonde(s.svc, s.gmail, { userId: s.userId, orgId: s.orgId, maxConcepten: 0 });
+                    /* Loopt er al een ronde, dan doet deze niets; wat daarna nog ontbreekt slaan we hieronder over. */
+                    await mailRonde(s.svc, s.gmail, { userId: s.userId, orgId: s.orgId, maxConcepten: 0, maxMs: 15_000 });
                 } catch (e) {
                     if (e instanceof GmailToegangFout) throw e;
                     console.error('[mailbox/zoeken-ophalen]', e instanceof Error ? e.message : e);

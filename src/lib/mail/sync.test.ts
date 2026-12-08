@@ -114,9 +114,15 @@ describe('isNogNietOpgehaald (zoektreffers)', () => {
     it('ouder dan de laatste ophaalronde: mag als "van vóór de start" bewaard worden', () => {
         expect(isNogNietOpgehaald(mail({ ontvangen: dagenTerug(20) }), laatst)).toBe(false);
     });
-    it('gearchiveerd of zelf verstuurd is nooit nieuwe mail', () => {
+    it('gearchiveerd is nooit nieuwe mail', () => {
         expect(isNogNietOpgehaald(mail({ ontvangen: NU, labels: [] }), laatst)).toBe(false);
-        expect(isNogNietOpgehaald(mail({ ontvangen: NU, labels: ['SENT', 'INBOX'] }), laatst)).toBe(false);
+    });
+    it('zelf verstuurd na de laatste ophaalronde: de ronde moet hem nog zien, want die sluit de vraag in dat gesprek', () => {
+        expect(isNogNietOpgehaald(mail({ ontvangen: NU, labels: ['SENT'] }), laatst)).toBe(true);
+        expect(isNogNietOpgehaald(mail({ ontvangen: NU, labels: ['SENT', 'INBOX'] }), laatst)).toBe(true);
+    });
+    it('zelf verstuurd vóór de laatste ophaalronde: mag gewoon bewaard worden', () => {
+        expect(isNogNietOpgehaald(mail({ ontvangen: dagenTerug(20), labels: ['SENT'] }), laatst)).toBe(false);
     });
     it('nog nooit opgehaald: alles in de inbox is nieuw', () => {
         expect(isNogNietOpgehaald(mail({ ontvangen: dagenTerug(5) }), null)).toBe(true);

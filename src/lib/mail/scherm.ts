@@ -72,3 +72,55 @@ export function laatsteGesprekken<T extends { thread_id: string; ontvangen_at: s
     }
     return uit;
 }
+
+export interface PortieUitslag {
+    ok: true; nieuw: number; nogTeDoen: number;
+    /** Er loopt al een ophaalronde voor deze gebruiker (ander tabblad, of de ochtendronde). Deze aanroep deed niets. */
+    bezig?: boolean;
+}
+
+export interface OphaalLus {
+    maxRondes?: number;
+    /** Is het scherm weg? Dan vraagt het niet verder; een nieuw scherm neemt het over. */
+    gestopt?: () => boolean;
+    /** Wachten tot de andere ronde klaar is. Standaard acht seconden. */
+    pauze?: () => Promise<unknown>;
+    /** Zo vaak wachten we op een andere ronde; daarna houden we op. */
+    maxWachten?: number;
+}
+
+/**
+ * Mail ophalen tot alles binnen is. Een grote achterstand (de eerste keer, of na een week zonder koppeling) komt in
+ * porties: elke aanroep haalt een halve minuut op en zegt hoeveel er nog ligt. Na elke portie krijgt het scherm de
+ * tussenstand, zodat de mail die er al is meteen in de lijst staat. Loopt er al een ronde, dan wacht het even en
+ * probeert het opnieuw; ook dan ververst de lijst, want de andere ronde haalt intussen mail binnen.
+ */
+export async function haalAllesOp<F extends { ok: false }>(
+    vernieuw: () => Promise<PortieUitslag | F>,
+    naPortie: (tussenstand: { nieuw: number; nogTeDoen: number }) => Promise<void> | void,
+    o: OphaalLus = {},
+): Promise<PortieUitslag | (F & { nieuw: number; nogTeDoen: number })> {
+    const { maxRondes = 40, maxWachten = 40, pauze = () => new Promise((klaar) => setTimeout(klaar, 8000)) } = o;
+    let nieuw = 0;
+    let nogTeDoen = 0;
+    let gewacht = 0;
+    for (let ronde = 0; ronde < maxRondes;) {
+        const j = await vernieuw();
+        if (j.ok === false) return { ...j, nieuw, nogTeDoen };
+        if (j.bezig) {
+            await naPortie({ nieuw, nogTeDoen });
+            if (o.gestopt?.()) break;
+            if (gewacht++ >= maxWachten) return { ok: true, nieuw, nogTeDoen, bezig: true };
+            await pauze();
+            continue;
+        }
+        /* Komt er niets bij en wordt de stapel niet kleiner, dan zit er iets vast: stoppen, niet eindeloos doorvragen. */
+        const vooruit = ronde === 0 || j.nieuw > 0 || j.nogTeDoen < nogTeDoen;
+        nieuw += j.nieuw;
+        nogTeDoen = j.nogTeDoen;
+        await naPortie({ nieuw, nogTeDoen });
+        ronde++;
+        if (!nogTeDoen || !vooruit || o.gestopt?.()) break;
+    }
+    return { ok: true, nieuw, nogTeDoen };
+}

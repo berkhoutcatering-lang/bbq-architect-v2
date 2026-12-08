@@ -3,7 +3,8 @@
 import { afhandelen, andersSchrijven, eenMail, laadLijst, leesMail, naarKistje, nieuweMail, ongedaan, terugOpen, vanAdressen, verplaatsMail, verstuur, zoekMail, zoekOntvangers } from '../acties';
 import type { KoppelWaarom } from './KoppelKaart';
 
-export type VernieuwUitslag = { ok: true; nieuw: number } | { ok: false; koppelen?: KoppelWaarom; fout?: string };
+/** `nogTeDoen`: mails die nog niet binnen zijn; het scherm vraagt door tot dit nul is. `bezig`: er loopt al een ronde, deze deed niets. */
+export type VernieuwUitslag = { ok: true; nieuw: number; nogTeDoen: number; bezig?: boolean } | { ok: false; koppelen?: KoppelWaarom; fout?: string };
 
 export interface MailActies {
     laadLijst: typeof laadLijst;
@@ -20,7 +21,7 @@ export interface MailActies {
     vanAdressen: typeof vanAdressen;
     zoekMail: typeof zoekMail;
     zoekOntvangers: typeof zoekOntvangers;
-    /** Nieuwe mail ophalen uit Gmail en concepten klaarzetten. */
+    /** Nieuwe mail ophalen uit Gmail en concepten klaarzetten. Eén portie; `nogTeDoen` zegt of er nog meer ligt. */
     vernieuw(): Promise<VernieuwUitslag>;
     /** Open facturen uitlezen (bedrag en datum); geeft terug hoeveel er gelezen zijn. */
     leesFacturen(): Promise<number>;
@@ -40,10 +41,10 @@ async function haalBijlage(mailId: string, deel: string): Promise<Blob | null> {
 async function vernieuw(): Promise<VernieuwUitslag> {
     try {
         const res = await fetch('/api/mail/vernieuw', { method: 'POST' });
-        const j = await res.json().catch(() => null) as { koppelen?: KoppelWaarom; error?: string; nieuw?: number; ok?: boolean } | null;
+        const j = await res.json().catch(() => null) as { koppelen?: KoppelWaarom; error?: string; nieuw?: number; nogTeDoen?: number; ok?: boolean; bezig?: boolean } | null;
         if (j?.koppelen) return { ok: false, koppelen: j.koppelen };
         if (!res.ok || !j?.ok) return { ok: false, fout: j?.error ?? 'Mail ophalen is niet gelukt.' };
-        return { ok: true, nieuw: j.nieuw ?? 0 };
+        return { ok: true, nieuw: j.nieuw ?? 0, nogTeDoen: j.nogTeDoen ?? 0, bezig: !!j.bezig };
     } catch {
         return { ok: false, fout: 'Geen verbinding. Probeer het zo opnieuw.' };
     }

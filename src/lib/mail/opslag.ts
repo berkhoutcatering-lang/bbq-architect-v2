@@ -41,6 +41,47 @@ function domeinNaam(email: string): string {
 }
 const kaal = (s: string) => s.toLowerCase().replace(/\b(b\.?v\.?|v\.?o\.?f\.?|groothandel|slagerij)\b/g, '').replace(/[^a-z0-9]/g, '');
 
+export interface MailSlot {
+    /** Het slot pakken voor hooguit `ms`. False als er al een ronde loopt. */
+    claim(ms: number): Promise<boolean>;
+    geefVrij(): Promise<void>;
+}
+
+/**
+ * Eén ophaalronde per gebruiker tegelijk. Het tempo richting Google wordt per ronde bewaakt; twee rondes tegelijk
+ * (twee tabbladen, weggaan en terugkomen, zoeken tijdens het ophalen, de ochtendronde) vragen samen te veel.
+ * Het slot staat in mail_stand.bezig_tot en verloopt vanzelf: een ronde die is afgebroken houdt het niet vast.
+ */
+export function maakSlot(svc: SupabaseClient, userId: string, orgId: string, klok: () => Date = () => new Date()): MailSlot {
+    let mijn: string | null = null;
+    return {
+        async claim(ms) {
+            const nu = klok();
+            const tot = new Date(nu.getTime() + ms).toISOString();
+            /* Elke stap wijzigt alleen een rij die nog vrij is; de database laat van twee rondes die tegelijk vragen er één winnen. */
+            const stappen = [
+                () => svc.from('mail_stand').update({ bezig_tot: tot }).eq('user_id', userId).is('bezig_tot', null).select('user_id'),
+                () => svc.from('mail_stand').update({ bezig_tot: tot }).eq('user_id', userId).lt('bezig_tot', nu.toISOString()).select('user_id'),
+                /* De allereerste keer bestaat de rij nog niet. Bestaat hij wel, dan doet dit niets. */
+                () => svc.from('mail_stand').upsert({ user_id: userId, organization_id: orgId, bezig_tot: tot }, { onConflict: 'user_id', ignoreDuplicates: true }).select('user_id'),
+            ];
+            for (const stap of stappen) {
+                const { data, error } = await stap();
+                if (error) throw new Error(error.message);
+                if (data?.length) { mijn = tot; return true; }
+            }
+            return false;
+        },
+        async geefVrij() {
+            if (!mijn) return;
+            /* Alleen ons eigen slot: is het intussen verlopen en door een andere ronde gepakt, dan blijft dat staan. */
+            const { error } = await svc.from('mail_stand').update({ bezig_tot: null }).eq('user_id', userId).eq('bezig_tot', mijn);
+            mijn = null;
+            if (error) throw new Error(error.message);
+        },
+    };
+}
+
 export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): MailOpslag {
     return {
         async stand() {
@@ -50,20 +91,23 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
         async bewaarStand(s) {
             const nu = new Date().toISOString();
             const { error } = await svc.from('mail_stand').upsert({
-                user_id: userId, organization_id: orgId, history_id: s.historyId, labels: s.labels, laatst_opgehaald_at: nu,
+                user_id: userId, organization_id: orgId, history_id: s.historyId, labels: s.labels,
+                /* Zoeken leunt op dit tijdstip om nieuwe mail van oude te onderscheiden. Daarom het moment waarop de ronde Gmail
+                   las (mail die tijdens de ronde binnenkwam is nog niet opgehaald), en niet bij een tussenstand. */
+                ...(s.tussenstand ? {} : { laatst_opgehaald_at: s.gelezenOp.toISOString() }),
                 ...(s.eersteKeer ? { eerste_sync_at: nu } : {}),
             }, { onConflict: 'user_id' });
             if (error) throw new Error(error.message);
         },
         async bestaand(o) {
-            const velden = 'id, gmail_id, thread_id, message_id_header, status, van_mij';
+            const velden = 'id, gmail_id, thread_id, message_id_header, status, van_mij, ontvangen_at';
             const rijen = new Map<string, Bestaand>();
             const zoek = async (kolom: string, waarden: string[]) => {
                 for (const deel of passend(uniek(waarden))) {
                     const { data, error } = await svc.from('mail_berichten').select(velden).eq('user_id', userId).in(kolom, deel);
                     if (error) throw new Error(error.message);
                     for (const r of data ?? []) {
-                        rijen.set(r.id as string, { id: r.id as string, gmailId: r.gmail_id as string, threadId: r.thread_id as string, messageId: (r.message_id_header as string | null) ?? null, status: r.status as string, vanMij: !!r.van_mij });
+                        rijen.set(r.id as string, { id: r.id as string, gmailId: r.gmail_id as string, threadId: r.thread_id as string, messageId: (r.message_id_header as string | null) ?? null, status: r.status as string, vanMij: !!r.van_mij, ontvangen: r.ontvangen_at ? Date.parse(r.ontvangen_at as string) : undefined });
                     }
                 }
             };
@@ -150,10 +194,13 @@ export function maakOpslag(svc: SupabaseClient, userId: string, orgId: string): 
             }
         },
         async handelAfGmail(ids) {
-            const { error } = await svc.from('mail_berichten')
-                .update({ status: 'afgehandeld', afgehandeld_at: new Date().toISOString(), afgehandeld_hoe: 'gmail', updated_at: new Date().toISOString() })
-                .eq('user_id', userId).in('status', ['open', 'bezig']).in('id', ids);
-            if (error) throw new Error(error.message);
+            /* In stukken: ruimt hij in Gmail honderden mails tegelijk op, dan past de lijst niet in één vraag aan de database. */
+            for (const deel of passend(ids)) {
+                const { error } = await svc.from('mail_berichten')
+                    .update({ status: 'afgehandeld', afgehandeld_at: new Date().toISOString(), afgehandeld_hoe: 'gmail', updated_at: new Date().toISOString() })
+                    .eq('user_id', userId).in('status', ['open', 'bezig']).in('id', deel);
+                if (error) throw new Error(error.message);
+            }
         },
         async laatOudeClaimsLos(ouderDan) {
             const { error } = await svc.from('mail_berichten').update({ status: 'open', updated_at: new Date().toISOString() })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail, wanneerKort, laatsteGesprekken } from './scherm';
+import { haalAllesOp, beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail, wanneerKort, laatsteGesprekken } from './scherm';
 
 describe('voortgang', () => {
     it('rekent afgehandeld vandaag tegen wat nog open staat', () => {
@@ -88,5 +88,66 @@ describe('laatsteGesprekken', () => {
     it('houdt het bij het gevraagde aantal', () => {
         const veel = Array.from({ length: 8 }, (_, i) => rij(`m${i}`, `t${i}`, `2026-12-0${i + 1}T10:00:00Z`));
         expect(laatsteGesprekken(veel, 5)).toHaveLength(5);
+    });
+});
+
+describe('haalAllesOp: een grote achterstand komt in porties binnen', () => {
+    const porties = (...uitslagen: ({ ok: true; nieuw: number; nogTeDoen: number; bezig?: boolean } | { ok: false; fout: string })[]) => {
+        let keer = 0;
+        return { vernieuw: async () => uitslagen[Math.min(keer++, uitslagen.length - 1)], keren: () => keer };
+    };
+
+    it('blijft ophalen tot er niets meer te doen is, en meldt na elke portie de tussenstand', async () => {
+        const p = porties({ ok: true, nieuw: 20, nogTeDoen: 40 }, { ok: true, nieuw: 20, nogTeDoen: 20 }, { ok: true, nieuw: 20, nogTeDoen: 0 });
+        const tussen: { nieuw: number; nogTeDoen: number }[] = [];
+        const r = await haalAllesOp(p.vernieuw, async (t) => { tussen.push(t); });
+        expect(r).toEqual({ ok: true, nieuw: 60, nogTeDoen: 0 });
+        expect(p.keren()).toBe(3);
+        expect(tussen).toEqual([{ nieuw: 20, nogTeDoen: 40 }, { nieuw: 40, nogTeDoen: 20 }, { nieuw: 60, nogTeDoen: 0 }]);
+    });
+    it('een gewone ronde is één keer vragen', async () => {
+        const p = porties({ ok: true, nieuw: 2, nogTeDoen: 0 });
+        expect(await haalAllesOp(p.vernieuw, async () => {})).toEqual({ ok: true, nieuw: 2, nogTeDoen: 0 });
+        expect(p.keren()).toBe(1);
+    });
+    it('mislukt het halverwege, dan stopt het en weet het scherm wat er al binnen is', async () => {
+        const p = porties({ ok: true, nieuw: 20, nogTeDoen: 40 }, { ok: false, fout: 'Mail ophalen is niet gelukt.' });
+        const r = await haalAllesOp(p.vernieuw, async () => {});
+        expect(r).toEqual({ ok: false, fout: 'Mail ophalen is niet gelukt.', nieuw: 20, nogTeDoen: 40 });
+        expect(p.keren()).toBe(2);
+    });
+    it('komt er niets meer bij terwijl er nog wel werk ligt, dan stopt het in plaats van eindeloos door te vragen', async () => {
+        const p = porties({ ok: true, nieuw: 20, nogTeDoen: 40 }, { ok: true, nieuw: 0, nogTeDoen: 40 });
+        const r = await haalAllesOp(p.vernieuw, async () => {});
+        expect(r).toEqual({ ok: true, nieuw: 20, nogTeDoen: 40 });
+        expect(p.keren()).toBe(2);
+    });
+    it('houdt op na het afgesproken aantal rondes', async () => {
+        let nog = 1000;
+        const r = await haalAllesOp(async () => { nog -= 10; return { ok: true as const, nieuw: 10, nogTeDoen: nog }; }, async () => {}, { maxRondes: 5 });
+        expect(r).toEqual({ ok: true, nieuw: 50, nogTeDoen: 950 });
+    });
+    it('loopt er al een ronde (ander tabblad, of de ochtendronde), dan wacht het even en probeert het opnieuw', async () => {
+        const bezig = { ok: true as const, nieuw: 0, nogTeDoen: 0, bezig: true };
+        const p = porties(bezig, bezig, { ok: true, nieuw: 3, nogTeDoen: 0 });
+        let pauzes = 0;
+        let ververst = 0;
+        const r = await haalAllesOp(p.vernieuw, async () => { ververst++; }, { pauze: async () => { pauzes++; } });
+        expect(r).toEqual({ ok: true, nieuw: 3, nogTeDoen: 0 });
+        expect(pauzes).toBe(2);
+        expect(ververst).toBe(3); // ook tijdens het wachten: wat de andere ronde binnenhaalt, komt in de lijst
+    });
+    it('blijft de andere ronde bezig, dan houdt het wachten een keer op', async () => {
+        const p = porties({ ok: true, nieuw: 0, nogTeDoen: 0, bezig: true });
+        const r = await haalAllesOp(p.vernieuw, async () => {}, { pauze: async () => {}, maxWachten: 3 });
+        expect(r).toEqual({ ok: true, nieuw: 0, nogTeDoen: 0, bezig: true });
+        expect(p.keren()).toBe(4);
+    });
+    it('is het scherm weg, dan vraagt het niet verder: het nieuwe scherm neemt het over', async () => {
+        const p = porties({ ok: true, nieuw: 20, nogTeDoen: 40 });
+        let weg = false;
+        const r = await haalAllesOp(p.vernieuw, async () => { weg = true; }, { gestopt: () => weg });
+        expect(p.keren()).toBe(1);
+        expect(r).toEqual({ ok: true, nieuw: 20, nogTeDoen: 40 });
     });
 });
