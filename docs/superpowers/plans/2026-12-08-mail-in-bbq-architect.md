@@ -188,8 +188,8 @@ Elke reden is een korte Nederlandse zin, bijvoorbeeld "In Facturen omdat: pdf va
 - `HistorieGebeurtenis = { soort: 'nieuw'; gmailId: string; threadId: string; labels: string[] } | { soort: 'label_weg'; gmailId: string; labels: string[] }`
 - `Bestaand { id: string; gmailId: string; threadId: string; messageId: string|null; status: string; vanMij: boolean }`
 - `planSync(g: HistorieGebeurtenis[], bestaand: Bestaand[], nieuweFeiten: Map<string, MailFeiten>): SyncPlan`. Daarin:
-  - `SyncPlan = { toevoegen: MailFeiten[]; heropen: string[]; afhandelenGmail: string[] }` (ids)
-  - Nieuw bericht van iemand anders in een gesprek met een afgehandelde mail → `heropen`.
+  - `SyncPlan = { toevoegen: MailFeiten[]; afhandelenGmail: string[] }` (ids)
+  - Nieuw bericht van iemand anders in een afgehandeld gesprek komt als nieuwe open mail binnen (geen heropenen: anders staat één gesprek twee keer in de lijst). *Keuze tijdens bouwen, 8 dec.*
   - Nieuw bericht van mij in een gesprek → open mails in dat gesprek naar `afhandelenGmail`.
   - `INBOX` weggehaald (gearchiveerd in Gmail) → `afhandelenGmail`.
   - Een gmailId of messageId dat al bestaat wordt niet opnieuw toegevoegd.
