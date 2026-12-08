@@ -124,3 +124,15 @@ export async function haalAllesOp<F extends { ok: false }>(
     }
     return { ok: true, nieuw, nogTeDoen };
 }
+
+/**
+ * Wat er in het factuurblokje van een geopende mail staat. Een factuurmelding zonder bijlage ("je factuur staat klaar")
+ * heeft niets om uit te lezen en niets om naar het bonnenkistje te sturen.
+ */
+export function factuurBlok(m: { factuur_bedrag_cents: number | null; factuur_gelezen_at: string | null }, aantalBijlagen: number): { kop: string; melding: string | null; uitleg: string | null; naarKistje: boolean } {
+    if (aantalBijlagen === 0) {
+        return { kop: 'Factuur zonder bijlage', melding: 'Geen pdf bij deze mail', uitleg: 'De factuur staat bij de afzender zelf. Haal hem daar op en zet hem in het bonnenkistje.', naarKistje: false };
+    }
+    const melding = m.factuur_bedrag_cents != null ? null : m.factuur_gelezen_at ? 'Bedrag niet gevonden in de pdf' : 'Bedrag nog niet gelezen';
+    return { kop: 'Uit de pdf gelezen', melding, uitleg: null, naarKistje: true };
+}

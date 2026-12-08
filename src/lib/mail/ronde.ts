@@ -1,9 +1,10 @@
 // Eén ophaalronde voor één gebruiker: nieuwe mail binnenhalen en concepten klaarzetten.
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { GmailToegangFout } from '@/lib/souschef/gmail';
 import { schrijfOntbrekendeConcepten } from './concepten';
 import type { Gmail } from './gmailApi';
-import { haalMailOp, type OphaalUitslag } from './ophalen';
+import { haalMailOp, hersorteer, type AiKies, type OphaalUitslag } from './ophalen';
 import { maakOpslag, maakSlot, type MailSlot } from './opslag';
 import { kiesMapMetAi } from './sorteerAi';
 
@@ -21,6 +22,20 @@ export async function metSlot<T>(slot: MailSlot, ms: number, werk: () => Promise
     }
 }
 
+/**
+ * Opnieuw sorteren is extra: mislukt het, dan telt de ophaalronde gewoon en probeert de volgende ronde het weer.
+ * Alleen een verbroken koppeling gaat door, want dat moet het scherm weten.
+ */
+export async function probeerHersorteren(werk: () => Promise<{ bekeken: number; verplaatst: number }>): Promise<void> {
+    try {
+        const r = await werk();
+        if (r.verplaatst > 0) console.log('[mail/hersorteren]', `${r.verplaatst} van ${r.bekeken} mails naar een ander mapje`);
+    } catch (e) {
+        if (e instanceof GmailToegangFout) throw e;
+        console.error('[mail/hersorteren]', e instanceof Error ? e.message : e);
+    }
+}
+
 export type RondeUitslag = (OphaalUitslag & { concepten: number }) | { bezig: true };
 
 /**
@@ -28,16 +43,17 @@ export type RondeUitslag = (OphaalUitslag & { concepten: number }) | { bezig: tr
  * zonder koppeling), dan zegt `nogTeDoen` hoeveel, en gaat de volgende aanroep verder waar deze ophield.
  * `slotMs`: zo lang houdt deze ronde het slot hooguit vast. Standaard de ophaaltijd plus ruimte voor de portie die
  * nog loopt en de concepten. Loopt er al een ronde voor deze gebruiker, dan doet deze niets en zegt hij `bezig`.
+ * `hersorteren`: zijn de vaste sorteerregels veranderd sinds de wachtende mail is gesorteerd, dan gaat die er opnieuw
+ * langs zodra alle mail binnen is. Dat kost één keer extra tijd; daarna doet het niets meer tot de regels weer veranderen.
  */
-export async function mailRonde(svc: SupabaseClient, gmail: Gmail, o: { userId: string; orgId: string; maxConcepten: number; maxMs?: number; slotMs?: number }): Promise<RondeUitslag> {
+export async function mailRonde(svc: SupabaseClient, gmail: Gmail, o: { userId: string; orgId: string; maxConcepten: number; maxMs?: number; slotMs?: number; hersorteren?: boolean }): Promise<RondeUitslag> {
     const start = Date.now();
     const maxMs = o.maxMs;
     return metSlot(maakSlot(svc, o.userId, o.orgId), o.slotMs ?? (maxMs ?? 30_000) + 150_000, async () => {
-        const uitslag = await haalMailOp(gmail, maakOpslag(svc, o.userId, o.orgId), {
-            nu: new Date(),
-            aiKies: (feiten, tekst) => kiesMapMetAi({ orgId: o.orgId, feiten, tekst }),
-            tijdOp: maxMs ? () => Date.now() - start > maxMs : undefined,
-        });
+        const opslag = maakOpslag(svc, o.userId, o.orgId);
+        const aiKies: AiKies = (feiten, tekst) => kiesMapMetAi({ orgId: o.orgId, feiten, tekst });
+        const uitslag = await haalMailOp(gmail, opslag, { nu: new Date(), aiKies, tijdOp: maxMs ? () => Date.now() - start > maxMs : undefined });
+        if (o.hersorteren && uitslag.nogTeDoen === 0) await probeerHersorteren(() => hersorteer(gmail, opslag, aiKies));
         const max = conceptenNu(uitslag, o.maxConcepten);
         const c = max > 0 ? await schrijfOntbrekendeConcepten(svc, gmail, { userId: o.userId, orgId: o.orgId, max }) : { geschreven: 0 };
         return { ...uitslag, concepten: c.geschreven };

@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GmailToegangFout, type RuwBericht } from '@/lib/souschef/gmail';
 import { vanMij } from './bericht';
 import { GmailTeDrukFout } from './gmailApi';
-import { haalMailOp, haalTreffers, type MailBron, type MailOpslag, type NieuweRij } from './ophalen';
+import { haalMailOp, haalTreffers, hersorteer, type MailBron, type MailOpslag, type NieuweRij, type TeHersorteren } from './ophalen';
 import type { Bestaand, HistorieGebeurtenis } from './sync';
-import type { SorteerContext } from './sorteer';
+import { LEGE_CONTEXT, SORTEER_VERSIE, type Keuze, type SorteerContext } from './sorteer';
 
 const NU = new Date('2026-12-08T08:00:00Z');
 const dagenTerug = (n: number) => String(NU.getTime() - n * 86_400_000);
@@ -15,7 +15,7 @@ function ruw(id: string, o: { thread?: string; van?: string; onderwerp?: string;
     return { id, threadId: o.thread ?? `t-${id}`, labelIds: o.labels ?? ['INBOX'], internalDate: dagenTerug(o.dagen ?? 0), snippet: 'hoi', payload: { headers: koppen } };
 }
 
-const LEEG_CTX: SorteerContext = { eigenRegel: null, isAanvraagformulier: false, openLeadZonderOfferte: false, openOfferte: false, gesprekOverOfferte: false, isLeverancier: false };
+const LEEG_CTX: SorteerContext = LEGE_CONTEXT;
 const GEEN_KOPPELS = { klantId: null, leadId: null, offerteId: null, eventId: null, winkelOrderId: null, leverancierId: null };
 
 const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64url');
@@ -94,6 +94,9 @@ function maak(o: Opzet) {
         async voegToe(nieuw) { toegevoegd.push(...nieuw); },
         async handelAfGmail(ids) { afgehandeld.push(...ids); log.push('afhandelen'); },
         async laatOudeClaimsLos(ouderDan) { log.push(`claims-los:${ouderDan.toISOString()}`); },
+        async teHersorteren() { return []; },
+        async zetMapOpnieuw() { return true; },
+        async bewaarSorteerVersie() { /* niet in deze tests */ },
     };
     const aiTekst: string[] = [];
     const aiKies = async (_f: unknown, tekst: string) => { aiTekst.push(tekst); return { map: 'vragen' as const, reden: 'ai' }; };
@@ -461,5 +464,157 @@ describe('haalTreffers: zoektreffers die we nog niet kennen', () => {
     it('concepten, spam en prullenbak komen niet in de zoekuitslag', async () => {
         const m = maak({ berichten: [ruw('d', { labels: ['DRAFT'] }), ruw('s', { labels: ['SPAM'] }), ruw('t', { labels: ['TRASH'] }), ruw('ok', { labels: [] })], zoek: { '(x) has:attachment': [] } });
         expect((await haalTreffers(m.bron, 'x', ['d', 's', 't', 'ok', 'weg'])).map((f) => f.gmailId)).toEqual(['ok']);
+    });
+});
+
+describe('haalMailOp en de versie van de sorteerregels', () => {
+    it('de allereerste ronde is meteen met de huidige regels gesorteerd: dat schrijft hij erbij', async () => {
+        const m = maak({ berichten: [ruw('c', { dagen: 1 })], inbox: ['c'] });
+        await m.run();
+        expect(m.bewaard.at(-1)).toMatchObject({ eersteKeer: true, sorteerVersie: SORTEER_VERSIE });
+    });
+    it('een gewone ronde zegt niets over de versie: de mail die er al stond is niet opnieuw gesorteerd', async () => {
+        const m = maak({ stand: { historyId: '100' }, berichten: [ruw('n', { dagen: 0 })], historie: [{ soort: 'nieuw', gmailId: 'n', threadId: 't-n', labels: ['INBOX'] }] });
+        await m.run();
+        expect(m.bewaard.at(-1)?.sorteerVersie).toBeUndefined();
+    });
+    it('opnieuw lijsten omdat Gmail de oude stand niet meer kent: ook dan blijft de versie staan', async () => {
+        const m = maak({ stand: { historyId: '100' }, historie: 'te_oud', berichten: [ruw('c', { dagen: 1 })], inbox: ['c'] });
+        await m.run();
+        expect(m.bewaard.at(-1)).toMatchObject({ eersteKeer: true });
+        expect(m.bewaard.at(-1)?.sorteerVersie).toBeUndefined();
+    });
+});
+
+describe('hersorteer: de regels zijn veranderd, wachtende mail gaat er opnieuw langs', () => {
+    afterEach(() => vi.restoreAllMocks());
+    const LABELS = { 'BBQ/Aanvragen': 'L-aanvragen', 'BBQ/Offertes': 'L-offertes', 'BBQ/Facturen': 'L-facturen', 'BBQ/Vragen': 'L-vragen', 'BBQ/Overig': 'L-overig' };
+    const rij = (gmailId: string, o: Partial<TeHersorteren> = {}): TeHersorteren => ({ id: `rij:${gmailId}`, gmailId, map: 'vragen', bron: 'ai', heeftBijlage: false, ...o });
+
+    function opzet(o: {
+        versie?: number | null; rijen?: TeHersorteren[]; berichten?: RuwBericht[]; vol?: RuwBericht[];
+        ctx?: Record<string, Partial<SorteerContext>>; labels?: Record<string, string>;
+        zelfVerplaatst?: string[]; struikel?: string; struikelFout?: Error; labelFout?: boolean; ai?: Keuze;
+    }) {
+        const log: string[] = [];
+        const gezet: { id: string; keuze: Keuze & { bron: 'regel' | 'ai' } }[] = [];
+        const labelWissels: { ids: string[]; erbij?: string[]; eraf?: string[] }[] = [];
+        const versies: number[] = [];
+        const aiGevraagd: string[] = [];
+        const haal = (soort: 'meta' | 'vol', id: string) => {
+            if (id === o.struikel) throw o.struikelFout ?? new Error('Gmail gaf 403 (te veel verzoeken)');
+            log.push(`${soort}:${id}`);
+            return (soort === 'vol' ? o.vol?.find((b) => b.id === id) : undefined) ?? o.berichten?.find((b) => b.id === id) ?? null;
+        };
+        const nooit = async (): Promise<never> => { throw new Error('hoort hier niet te gebeuren'); };
+        const bron: MailBron = {
+            lijstBerichten: nooit, historieSinds: nooit, huidigeHistoryId: nooit,
+            async haalMeta(id) { return haal('meta', id); },
+            async haalVol(id) { return haal('vol', id); },
+            async zorgVoorLabels(namen) { log.push(`zorg:${namen.length}`); return Object.fromEntries(namen.map((n) => [n, `nieuw:${n}`])); },
+            async labelsVoorVeel(ids, w) { if (o.labelFout) throw new Error('Gmail gaf 500'); labelWissels.push({ ids, ...w }); log.push('labels'); },
+        };
+        const opslag: MailOpslag = {
+            async stand() { return o.versie === null ? null : { historyId: '100', labels: o.labels ?? LABELS, sorteerVersie: o.versie ?? SORTEER_VERSIE - 1 }; },
+            bewaarStand: nooit, bestaand: nooit, voegToe: nooit, handelAfGmail: nooit, laatOudeClaimsLos: nooit,
+            async context(feiten) { return new Map(feiten.map((f) => [f.gmailId, { sorteer: { ...LEEG_CTX, ...(o.ctx?.[f.gmailId] ?? {}) }, koppels: GEEN_KOPPELS }])); },
+            async teHersorteren(max) { log.push(`vraag:${max}`); return (o.rijen ?? []).slice(0, max); },
+            async zetMapOpnieuw(id, keuze) { if (o.zelfVerplaatst?.includes(id)) return false; gezet.push({ id, keuze }); log.push(`zet:${id}`); return true; },
+            async bewaarSorteerVersie(v) { versies.push(v); log.push(`versie:${v}`); },
+        };
+        const aiKies = async (f: { gmailId: string }) => { aiGevraagd.push(f.gmailId); return o.ai ?? { map: 'vragen' as const, reden: 'ai' }; };
+        return { run: () => hersorteer(bron, opslag, aiKies), log, gezet, labelWissels, versies, aiGevraagd };
+    }
+
+    it('zijn de regels niet veranderd, dan gebeurt er niets en vragen we Gmail niets', async () => {
+        const m = opzet({ versie: SORTEER_VERSIE, rijen: [rij('a')], berichten: [ruw('a', {})] });
+        expect(await m.run()).toEqual({ bekeken: 0, verplaatst: 0 });
+        expect(m.log).toEqual([]);
+    });
+    it('is er nog nooit mail opgehaald, dan valt er niets te sorteren', async () => {
+        const m = opzet({ versie: null });
+        await m.run();
+        expect(m.log).toEqual([]);
+    });
+    it('een factuur die de AI in Vragen zette gaat naar Facturen: in de database en met het label in Gmail', async () => {
+        const kaal = ruw('h', { van: 'henri@boer.nl', onderwerp: 'Factuurnummer 2026123' });
+        const m = opzet({ rijen: [rij('h', { heeftBijlage: true })], berichten: [kaal], vol: [metBijlage(kaal, 'Zie bijlage', 'scan.pdf')] });
+        expect(await m.run()).toEqual({ bekeken: 1, verplaatst: 1 });
+        expect(m.log.filter((l) => l.includes(':h'))).toEqual(['vol:h', 'zet:rij:h']); // volledig: alleen daar staat de bijlage in
+        expect(m.gezet).toEqual([{ id: 'rij:h', keuze: { map: 'facturen', reden: 'In Facturen omdat: pdf en er staat factuur in onderwerp of bestandsnaam', bron: 'regel' } }]);
+        expect(m.labelWissels).toEqual([{ ids: ['h'], erbij: ['L-facturen'], eraf: ['L-vragen'] }]);
+        expect(m.versies).toEqual([SORTEER_VERSIE]);
+    });
+    it('mail zonder bijlage halen we in de korte vorm op: een derde van de kosten bij Google', async () => {
+        const m = opzet({ rijen: [rij('k', { map: 'aanvragen', bron: 'regel' })], berichten: [ruw('k', { van: 'jan@x.nl' })], ctx: { k: { vanJezelf: true, vanEigenSite: true } } });
+        await m.run();
+        expect(m.log).toContain('meta:k');
+        expect(m.log).not.toContain('vol:k');
+        expect(m.gezet[0]).toMatchObject({ id: 'rij:k', keuze: { map: 'vragen', bron: 'regel' } });
+    });
+    it('koos de AI eerder en beslist er nog steeds geen regel, dan blijft de mail staan en vragen we de AI niet opnieuw', async () => {
+        const m = opzet({ rijen: [rij('a', { map: 'offertes', bron: 'ai' })], berichten: [ruw('a', {})], ai: { map: 'vragen', reden: 'ai' } });
+        expect(await m.run()).toEqual({ bekeken: 1, verplaatst: 0 });
+        expect(m.aiGevraagd).toEqual([]);
+        expect(m.gezet).toEqual([]);
+        expect(m.labelWissels).toEqual([]);
+        expect(m.versies).toEqual([SORTEER_VERSIE]);
+    });
+    it('besliste een regel eerder en nu niet meer, dan kiest de AI', async () => {
+        /* Een leveringsorder van een leverancier met een pdf: was "Facturen", is nu geen regel meer. */
+        const kaal = ruw('b', { van: 'verkoop@beefclub.nl', onderwerp: 'Leveringsorder 4411' });
+        const m = opzet({ rijen: [rij('b', { map: 'facturen', bron: 'regel', heeftBijlage: true })], berichten: [kaal], vol: [metBijlage(kaal, 'Zie bijlage', 'order.pdf')], ctx: { b: { isLeverancier: true } }, ai: { map: 'overig', reden: 'In Overig omdat: geen actie nodig' } });
+        await m.run();
+        expect(m.aiGevraagd).toEqual(['b']);
+        expect(m.gezet).toEqual([{ id: 'rij:b', keuze: { map: 'overig', reden: 'In Overig omdat: geen actie nodig', bron: 'ai' } }]);
+        expect(m.labelWissels).toEqual([{ ids: ['b'], erbij: ['L-overig'], eraf: ['L-facturen'] }]);
+    });
+    it('komt er hetzelfde mapje uit, dan verandert er niets', async () => {
+        const m = opzet({ rijen: [rij('n', { map: 'overig', bron: 'regel' })], berichten: [ruw('n', { lijst: true })] });
+        expect(await m.run()).toEqual({ bekeken: 1, verplaatst: 0 });
+        expect(m.gezet).toEqual([]);
+        expect(m.labelWissels).toEqual([]);
+    });
+    it('zette hij de mail intussen zelf ergens neer, dan blijft ook het label in Gmail zoals hij het zette', async () => {
+        const m = opzet({ rijen: [rij('n', { map: 'vragen', bron: 'ai' })], berichten: [ruw('n', { lijst: true })], zelfVerplaatst: ['rij:n'] });
+        expect(await m.run()).toEqual({ bekeken: 1, verplaatst: 0 });
+        expect(m.labelWissels).toEqual([]);
+    });
+    it('mail die in Gmail weg is of niet meer in de inbox staat, blijft liggen', async () => {
+        const m = opzet({ rijen: [rij('weg'), rij('archief')], berichten: [ruw('archief', { lijst: true, labels: ['CATEGORY_UPDATES'] })] });
+        expect(await m.run()).toEqual({ bekeken: 2, verplaatst: 0 });
+        expect(m.gezet).toEqual([]);
+        expect(m.versies).toEqual([SORTEER_VERSIE]);
+    });
+    it('meer dan één portie: alles komt aan bod, mails naar hetzelfde mapje gaan samen, en de versie wordt pas aan het eind bewaard', async () => {
+        const ids = Array.from({ length: 45 }, (_, i) => `n${i}`);
+        const m = opzet({ rijen: ids.map((id) => rij(id)), berichten: ids.map((id) => ruw(id, { lijst: true })) });
+        expect(await m.run()).toEqual({ bekeken: 45, verplaatst: 45 });
+        expect(m.log[0]).toBe('vraag:150');
+        expect(m.labelWissels.map((w) => w.ids.length)).toEqual([20, 20, 5]); // per portie één verzoek aan Gmail, niet per mail
+        expect(m.labelWissels.every((w) => w.erbij?.[0] === 'L-overig' && w.eraf?.[0] === 'L-vragen')).toBe(true);
+        expect(m.log.at(-1)).toBe(`versie:${SORTEER_VERSIE}`);
+        expect(m.log.filter((l) => l.startsWith('versie:'))).toHaveLength(1);
+    });
+    it('struikelt Gmail halverwege, dan is de versie niet bewaard: de volgende ronde maakt het af, en wat al verplaatst is heeft zijn label', async () => {
+        const ids = Array.from({ length: 30 }, (_, i) => `n${i}`);
+        const m = opzet({ rijen: ids.map((id) => rij(id)), berichten: ids.map((id) => ruw(id, { lijst: true })), struikel: 'n25', struikelFout: new GmailTeDrukFout('Gmail gaf 429') });
+        await expect(m.run()).rejects.toThrow(GmailTeDrukFout);
+        expect(m.versies).toEqual([]);
+        expect(m.gezet).toHaveLength(20);
+        expect(m.labelWissels.map((w) => w.ids.length)).toEqual([20]);
+    });
+    it('lukt het label in Gmail niet, dan staan de mapjes toch goed en is het klaar: labels zijn extra', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const m = opzet({ rijen: [rij('n')], berichten: [ruw('n', { lijst: true })], labelFout: true });
+        expect(await m.run()).toEqual({ bekeken: 1, verplaatst: 1 });
+        expect(m.gezet).toHaveLength(1);
+        expect(m.versies).toEqual([SORTEER_VERSIE]);
+        expect(console.error).toHaveBeenCalledWith('[mail/labels]', 'Gmail gaf 500');
+    });
+    it('kent de stand een label nog niet, dan zoekt hij het op in plaats van een leeg label te sturen', async () => {
+        const m = opzet({ rijen: [rij('n')], berichten: [ruw('n', { lijst: true })], labels: { 'BBQ/Vragen': 'L-vragen' } });
+        await m.run();
+        expect(m.labelWissels).toEqual([{ ids: ['n'], erbij: ['nieuw:BBQ/Overig'], eraf: ['L-vragen'] }]);
     });
 });
