@@ -7,6 +7,7 @@ export const metadata: Metadata = {
     title: 'Souschef',
     manifest: '/souschef.webmanifest',
     appleWebApp: { capable: true, title: 'Souschef', statusBarStyle: 'default' },
+    icons: { apple: '/icons/souschef-180.png' },
     robots: { index: false, follow: false },
 };
 export const viewport: Viewport = {

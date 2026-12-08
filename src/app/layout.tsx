@@ -142,6 +142,8 @@ export const metadata = {
     statusBarStyle: 'black-translucent' as const,
     title: 'BBQ Architect',
   },
+  // Een iPhone kan geen svg als app-icoon gebruiken.
+  icons: { apple: '/icons/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {
@@ -170,9 +172,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="nl" data-theme-mode={preset.mode} className={fontVariables} suppressHydrationWarning>
       <head>
         <style dangerouslySetInnerHTML={{ __html: initialTheme }} />
-        <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>
       <body>
         {/* NuqsAdapter wrapt het hele tree zodat useQueryState() in client
