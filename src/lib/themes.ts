@@ -69,6 +69,14 @@ export const THEMES: readonly ThemePreset[] = [
     },
     // ── 4 light ───────────────────────────────────────────────────────
     {
+        id: 'slagerij',
+        name: 'Slagerij',
+        description: 'Zoals het mailscherm — witte blokken op grijs, olijfgroen',
+        mode: 'light',
+        bg: '#dedcd5', card: '#ffffff', text: '#1c1c1a',
+        primary: '#6b7a3f', accent: '#9b4630', secondary: '#e9e7e1',
+    },
+    {
         id: 'witte-berken',
         name: 'Witte Berken',
         description: 'Wedding + vintage — berken-wit + walnut, hygge',

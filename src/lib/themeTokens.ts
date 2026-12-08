@@ -71,6 +71,22 @@ export function themeCssVars(input: ThemePreset | RawTokens): CssVar[] {
         // ── deep bg goes absolute darker, not text-direction ──────────
         ['--color-bg-deep', `color-mix(in oklch, ${bg}, black 5%)`],
         ['--color-bg-darker', `color-mix(in oklch, ${bg}, black 12%)`],
+
+        // ── oudere namen uit globals.css: zonder deze bleven segmenten,
+        //    tegels en de zijbalk op een licht thema zwart ──────────────
+        ['--bg-subtle', `color-mix(in oklch, ${bg}, black 5%)`],
+        ['--bg-deep', `color-mix(in oklch, ${bg}, black 8%)`],
+        ['--bg-primary', bg],
+        ['--bg-card', card],
+        ['--bg-elevated', `color-mix(in oklch, ${card}, ${text} 4%)`],
+        ['--surface', card],
+        ['--sidebar-bg', card],
+        ['--sidebar-border', `color-mix(in oklch, ${card}, ${text} 12%)`],
+        ['--color-text-secondary', `color-mix(in oklch, ${text} ${wMutedLight}, ${bg})`],
+        ['--muted-weak', `color-mix(in oklch, ${text} ${wGhost}, ${bg})`],
+        ['--brand-tint', `color-mix(in oklch, ${primary} 14%, transparent)`],
+        ['--brand-light', `color-mix(in oklch, ${primary} 12%, transparent)`],
+        ['--brand-hover', `color-mix(in oklch, ${primary}, ${mode === 'light' ? 'black' : 'white'} 15%)`],
     ];
 }
 
