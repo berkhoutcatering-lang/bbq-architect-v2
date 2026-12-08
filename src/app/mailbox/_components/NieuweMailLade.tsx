@@ -2,7 +2,8 @@
 
 // Lade rechts voor een nieuwe mail. Versturen gaat via Gmail, alleen na een klik op Versturen.
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Send, X } from 'lucide-react';
+import { Send, X } from 'lucide-react';
+import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { nieuweMail, zoekOntvangers } from '../acties';
 
@@ -57,7 +58,7 @@ export default function NieuweMailLade({ adressen, vanAdres: beginVan, sluit }: 
             <aside className="m-lade" role="dialog" aria-modal="true" aria-label="Nieuwe mail">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <h2 style={{ margin: 0, fontSize: 20, fontWeight: 650, flex: 1 }}>Nieuwe mail</h2>
-                    <button type="button" className="m-knop klein" onClick={() => sluit(false)} disabled={bezig} aria-label="Sluiten"><X size={16} /></button>
+                    <Button variant="ghost" size="sm" icon={<X size={16} />} onClick={() => sluit(false)} disabled={bezig} aria-label="Sluiten" />
                 </div>
 
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, position: 'relative' }}>
@@ -94,9 +95,7 @@ export default function NieuweMailLade({ adressen, vanAdres: beginVan, sluit }: 
                         </select>
                     </label>
                     <span style={{ marginLeft: 'auto' }} />
-                    <button type="button" className="m-knop hoofd" onClick={() => void stuur()} disabled={bezig || !klaar}>
-                        {bezig ? <Loader2 size={16} className="m-draai" /> : <Send size={16} />} Versturen
-                    </button>
+                    <Button icon={<Send size={16} />} loading={bezig} onClick={() => void stuur()} disabled={!klaar}>Versturen</Button>
                 </div>
             </aside>
         </>

@@ -6,7 +6,7 @@
  */
 
 import Link from 'next/link';
-import { Settings, Users, Inbox, Globe, HelpCircle, Building2, ArrowRight, ToggleRight } from 'lucide-react';
+import { Settings, Users, Globe, HelpCircle, Building2, ArrowRight, ToggleRight } from 'lucide-react';
 import { useOrg } from '@/lib/OrgContext';
 import { useIsPlatformAdmin } from '@/lib/useOnderdelen';
 
@@ -24,13 +24,6 @@ const HUB_CARDS = [
         title: 'Gebruikers',
         desc: 'Team-leden, rollen en uitnodigingen — wie mag wat.',
         cta: 'Open gebruikers',
-    },
-    {
-        href: '/mailbox',
-        icon: Inbox,
-        title: 'Mailbox',
-        desc: 'E-mail, templates en klant-correspondentie centraal.',
-        cta: 'Open mailbox',
     },
     {
         href: '/website',

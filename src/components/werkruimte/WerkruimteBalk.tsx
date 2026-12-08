@@ -5,7 +5,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { Flame, LayoutGrid, Search } from 'lucide-react';
-import { VANDAAG, isTabZichtbaar, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
+import { MAIL, VANDAAG, isMailPad, isTabZichtbaar, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
 import { useOnderdelen } from '@/lib/useOnderdelen';
 import { useOrg } from '@/lib/OrgContext';
 import { useApp } from '@/lib/AppContext';
@@ -49,10 +49,12 @@ export default function WerkruimteBalk() {
         if (actief) actief.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }, [pathname]);
 
-    const titel = section ? section.title : pathname === '/' ? VANDAAG.title : 'BBQ Architect';
-    const kleur = section ? section.kleur : VANDAAG.kleur;
-    const icoon = section ? section.icon : pathname === '/' ? VANDAAG.icon : <Flame size={18} />;
-    const start = section ? werkruimteStart({ ...section, children: tabs }) : '/';
+    /* Mail is een eigen tegel zonder tabbladen, net als Vandaag. */
+    const opMail = !section && isMailPad(pathname);
+    const titel = section ? section.title : opMail ? MAIL.title : pathname === '/' ? VANDAAG.title : 'BBQ Architect';
+    const kleur = section ? section.kleur : opMail ? MAIL.kleur : VANDAAG.kleur;
+    const icoon = section ? section.icon : opMail ? MAIL.icon : pathname === '/' ? VANDAAG.icon : <Flame size={18} />;
+    const start = section ? werkruimteStart({ ...section, children: tabs }) : opMail ? MAIL.href : '/';
 
     return (
         <header

@@ -35,13 +35,15 @@
 .m-balk-vul { height: 100%; border-radius: 999px; background: var(--m-merk); transition: width .4s ease; }
 .m-zoek { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 14px; background: var(--m-kaart); border: 1px solid var(--m-lijn); }
 .m-zoek input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; color: var(--m-tekst); }
-.m-knop { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--m-lijn); background: var(--m-kaart); color: var(--m-tekst); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
-.m-knop:hover { background: var(--m-vlak); }
-.m-knop:disabled { opacity: .55; cursor: default; }
-.m-knop.hoofd { background: var(--m-merk); border-color: var(--m-merk); color: #fff; }
-.m-knop.hoofd:hover { filter: brightness(1.06); background: var(--m-merk); }
-.m-knop.klein { min-height: 34px; padding: 0 10px; font-size: 13px; font-weight: 500; }
-.m-knop:focus-visible, .m-rij:focus-visible, .m-map:focus-visible { outline: 2px solid var(--m-merk); outline-offset: 2px; }
+/* Knoppen: de gedeelde Button (.btn) en links die eruitzien als een knop (.m-knop), in de kleuren van dit lichte eiland. */
+.m-knop, .mailscherm .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--m-lijn); background: var(--m-kaart); color: var(--m-tekst); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; opacity: 1; }
+.mailscherm .btn { gap: 0; }
+.m-knop:hover, .mailscherm .btn:hover { background: var(--m-vlak); color: var(--m-tekst); border-color: var(--m-lijn); opacity: 1; }
+.mailscherm .btn:disabled { opacity: .5; }
+.m-knop.hoofd, .mailscherm .btn-brand { background: var(--m-merk); border-color: var(--m-merk); color: #fff; font-weight: 650; }
+.m-knop.hoofd:hover, .mailscherm .btn-brand:hover { filter: brightness(1.06); background: var(--m-merk); border-color: var(--m-merk); color: #fff; }
+.mailscherm .btn-sm { min-height: 36px; padding: 0 10px; font-size: 13px; font-weight: 500; border-radius: 10px; }
+.m-knop:focus-visible, .mailscherm .btn:focus-visible, .m-rij:focus-visible, .m-map:focus-visible { outline: 2px solid var(--m-merk); outline-offset: 2px; }
 
 /* Drie kaarten */
 .m-vlakken { display: grid; grid-template-columns: 220px minmax(260px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; flex: 1; }
@@ -89,7 +91,7 @@ textarea.m-veld { min-height: 220px; resize: vertical; line-height: 1.55; font-s
 .m-veld:focus { outline: 2px solid color-mix(in srgb, var(--m-merk) 55%, transparent); border-color: transparent; }
 .m-let { padding: 10px 12px; border-radius: 10px; background: #fff7e0; border: 1px solid #ecd58a; font-size: 13px; color: #5c4400; }
 .m-fout { padding: 10px 12px; border-radius: 10px; background: #fdecec; border: 1px solid #f1b5b5; font-size: 13px; color: #7a1c1c; }
-.m-terug { display: none; }
+.mailscherm .btn.m-terug { display: none; }
 .m-koppel { padding: 26px; display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
 
 /* Lade voor een nieuwe mail */
@@ -114,7 +116,8 @@ textarea.m-veld { min-height: 220px; resize: vertical; line-height: 1.55; font-s
     .m-lijst { max-height: none; }
     .m-vlakken.detail .m-mappen, .m-vlakken.detail .m-lijst { display: none; }
     .m-vlakken:not(.detail) .m-open { display: none; }
-    .m-terug { display: inline-flex; }
+    .mailscherm .btn.m-terug { display: inline-flex; }
+    .m-knop, .mailscherm .btn, .mailscherm .btn-sm { min-height: 44px; }
     .m-pdf { height: 70vh; }
     .m-groet h1 { font-size: 24px; }
 }

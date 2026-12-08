@@ -57,3 +57,16 @@ export function wanneerKort(iso: string, nu: Date): string {
 export function wanneerLang(iso: string): string {
     return new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: AMS }).format(new Date(iso));
 }
+
+/** Per gesprek het nieuwste bericht, nieuwste gesprek eerst (voor "Mail" bij een klant). */
+export function laatsteGesprekken<T extends { thread_id: string; ontvangen_at: string }>(rijen: T[], max: number): T[] {
+    const gezien = new Set<string>();
+    const uit: T[] = [];
+    for (const r of [...rijen].sort((a, b) => b.ontvangen_at.localeCompare(a.ontvangen_at))) {
+        if (gezien.has(r.thread_id)) continue;
+        gezien.add(r.thread_id);
+        uit.push(r);
+        if (uit.length >= max) break;
+    }
+    return uit;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail, wanneerKort } from './scherm';
+import { beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail, wanneerKort, laatsteGesprekken } from './scherm';
 
 describe('voortgang', () => {
     it('rekent afgehandeld vandaag tegen wat nog open staat', () => {
@@ -69,5 +69,21 @@ describe('wanneerKort', () => {
     it('rekent de dag in Amsterdam, niet in UTC', () => {
         // 23:30 UTC op 7 dec is in Amsterdam al 8 dec 00:30: vandaag.
         expect(wanneerKort('2026-12-07T23:30:00Z', nu)).toBe('00:30');
+    });
+});
+
+describe('laatsteGesprekken', () => {
+    const rij = (id: string, thread_id: string, ontvangen_at: string) => ({ id, thread_id, ontvangen_at });
+    it('toont per gesprek alleen het nieuwste bericht, nieuwste gesprek eerst', () => {
+        const uit = laatsteGesprekken([
+            rij('a', 't1', '2026-12-01T10:00:00Z'),
+            rij('b', 't2', '2026-12-05T10:00:00Z'),
+            rij('c', 't1', '2026-12-07T10:00:00Z'),
+        ], 5);
+        expect(uit.map((r) => r.id)).toEqual(['c', 'b']);
+    });
+    it('houdt het bij het gevraagde aantal', () => {
+        const veel = Array.from({ length: 8 }, (_, i) => rij(`m${i}`, `t${i}`, `2026-12-0${i + 1}T10:00:00Z`));
+        expect(laatsteGesprekken(veel, 5)).toHaveLength(5);
     });
 });

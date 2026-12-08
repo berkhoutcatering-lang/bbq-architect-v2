@@ -4,6 +4,7 @@ import { useState, Suspense, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { entityHref } from '@/lib/related-entities';
 import RelatedEntityPills from '@/components/RelatedEntityPills';
+import KlantMail from '@/components/mail/KlantMail';
 import { formatEur } from '@/lib/format';
 import { useSupabase } from '@/lib/useSupabase';
 import { useToast } from '@/components/Toast';
@@ -277,6 +278,7 @@ function Klanten() {
                     {typeof editing === 'number' && (
                         <div style={{ marginTop: 24 }}>
                             <RelatedEntityPills kind="klant" id={editing} clientNaam={form.naam} title="Dossier" />
+                            <KlantMail klantId={editing} />
                         </div>
                     )}
 

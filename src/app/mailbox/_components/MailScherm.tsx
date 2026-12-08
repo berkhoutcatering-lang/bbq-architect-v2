@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Banknote, Check, FileText, Inbox, Loader2, MessageCircleQuestion, Paperclip, PenLine, Receipt, RefreshCw, Search, Send, Sparkles, Star, Tags, UserPlus, Archive } from 'lucide-react';
+import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { formatEur } from '@/lib/format';
 import { begroeting, lijstVoor, voortgang, wanneerKort, wanneerLang, type Weergave } from '@/lib/mail/scherm';
@@ -204,10 +205,10 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                     <input value={zoek} onChange={(e) => { setZoek(e.target.value); if (!e.target.value) setGevonden(null); }} placeholder="Zoek in al je mail" aria-label="Zoek in al je mail" />
                     {bezig === 'zoek' && <Loader2 size={16} className="m-draai" aria-label="Zoeken" />}
                 </form>
-                <button type="button" className="m-knop" onClick={() => void haalOp(true)} disabled={ophalen || !!koppelen}>
-                    {ophalen ? <Loader2 size={16} className="m-draai" /> : <RefreshCw size={16} />} {ophalen ? 'Mail ophalen' : 'Vernieuwen'}
-                </button>
-                <button type="button" className="m-knop" onClick={() => setNieuw(true)} disabled={!!koppelen || !vanAdres}><PenLine size={16} /> Nieuwe mail</button>
+                <Button variant="ghost" icon={<RefreshCw size={16} />} loading={ophalen} onClick={() => void haalOp(true)} disabled={!!koppelen}>
+                    {ophalen ? 'Mail ophalen' : 'Vernieuwen'}
+                </Button>
+                <Button variant="ghost" icon={<PenLine size={16} />} onClick={() => setNieuw(true)} disabled={!!koppelen || !vanAdres}>Nieuwe mail</Button>
                 <Link className="m-knop" href="/mailbox?tab=schrijfstijl"><Tags size={16} /> Schrijfstijl en templates</Link>
             </div>
 
@@ -269,7 +270,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                     {gekozen && (
                         <>
                             <div className="m-open-kop">
-                                <button type="button" className="m-knop klein m-terug" style={{ alignSelf: 'flex-start' }} onClick={() => { setGekozenId(null); setOpen(null); }}><ArrowLeft size={15} /> Terug</button>
+                                <Button variant="ghost" size="sm" className="m-terug" icon={<ArrowLeft size={15} />} style={{ alignSelf: 'flex-start' }} onClick={() => { setGekozenId(null); setOpen(null); }}>Terug</Button>
                                 <h2>{gekozen.onderwerp || '(geen onderwerp)'}</h2>
                                 <div className="m-regel m-zacht">
                                     <strong style={{ color: 'var(--m-tekst)' }}>{gekozen.van_naam ?? gekozen.van_email}</strong>
@@ -307,8 +308,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                                 </div>
                                                 {isOpen && (
                                                     <div className="m-regel" style={{ marginLeft: 'auto' }}>
-                                                        <button type="button" className="m-knop hoofd" onClick={kistje} disabled={!!bezig}>{bezig === 'kistje' ? <Loader2 size={16} className="m-draai" /> : <Receipt size={16} />} Naar bonnenkistje</button>
-                                                        <button type="button" className="m-knop" onClick={() => handel('betaald', 'Afgevinkt als betaald')} disabled={!!bezig}><Banknote size={16} /> Is al betaald</button>
+                                                        <Button icon={<Receipt size={16} />} loading={bezig === 'kistje'} onClick={kistje} disabled={!!bezig}>Naar bonnenkistje</Button>
+                                                        <Button variant="ghost" icon={<Banknote size={16} />} onClick={() => handel('betaald', 'Afgevinkt als betaald')} disabled={!!bezig}>Is al betaald</Button>
                                                     </div>
                                                 )}
                                             </div>
@@ -342,12 +343,12 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
 
                                         {isOpen && gekozen.map !== 'verstuurd' && !schrijven && (
                                             <div className="m-regel">
-                                                <button type="button" className="m-knop" onClick={() => setSchrijven(true)}><PenLine size={16} /> Antwoorden</button>
-                                                <button type="button" className="m-knop" onClick={herschrijf} disabled={!!bezig}>{bezig === 'schrijf' ? <Loader2 size={16} className="m-draai" /> : <Sparkles size={16} />} Laat een antwoord schrijven</button>
+                                                <Button variant="ghost" icon={<PenLine size={16} />} onClick={() => setSchrijven(true)}>Antwoorden</Button>
+                                                <Button variant="ghost" icon={<Sparkles size={16} />} loading={bezig === 'schrijf'} onClick={herschrijf} disabled={!!bezig}>Laat een antwoord schrijven</Button>
                                                 {gekozen.map !== 'facturen' && (
-                                                    <button type="button" className="m-knop" onClick={() => handel(gekozen.map === 'overig' ? 'gelezen' : 'klaar', 'Afgehandeld')} disabled={!!bezig}>
-                                                        <Check size={16} /> {gekozen.map === 'overig' ? 'Gelezen' : 'Klaar zonder antwoord'}
-                                                    </button>
+                                                    <Button variant="ghost" icon={<Check size={16} />} onClick={() => handel(gekozen.map === 'overig' ? 'gelezen' : 'klaar', 'Afgehandeld')} disabled={!!bezig}>
+                                                        {gekozen.map === 'overig' ? 'Gelezen' : 'Klaar zonder antwoord'}
+                                                    </Button>
                                                 )}
                                             </div>
                                         )}
@@ -363,7 +364,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                                 <div className="m-regel">
                                                     <input className="m-veld" style={{ flex: '1 1 200px', width: 'auto' }} value={wens} onChange={(e) => setWens(e.target.value)} placeholder="Anders schrijven: korter, vraag naar allergieën…" aria-label="Aanwijzing voor een nieuw concept"
                                                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); herschrijf(); } }} />
-                                                    <button type="button" className="m-knop" onClick={herschrijf} disabled={!!bezig}>{bezig === 'schrijf' ? <Loader2 size={16} className="m-draai" /> : <Sparkles size={16} />} Anders schrijven</button>
+                                                    <Button variant="ghost" icon={<Sparkles size={16} />} loading={bezig === 'schrijf'} onClick={herschrijf} disabled={!!bezig}>Anders schrijven</Button>
                                                 </div>
                                                 <div className="m-regel">
                                                     <label className="m-zacht" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>Van
@@ -372,10 +373,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                                         </select>
                                                     </label>
                                                     <span style={{ marginLeft: 'auto' }} />
-                                                    {gekozen.map !== 'facturen' && <button type="button" className="m-knop" onClick={() => handel(gekozen.map === 'overig' ? 'gelezen' : 'klaar', 'Afgehandeld')} disabled={!!bezig}><Check size={16} /> {gekozen.map === 'overig' ? 'Gelezen' : 'Klaar zonder antwoord'}</button>}
-                                                    <button type="button" className="m-knop hoofd" onClick={stuur} disabled={!!bezig || !tekst.trim() || !onderwerp.trim() || !vanAdres}>
-                                                        {bezig === 'verstuur' ? <Loader2 size={16} className="m-draai" /> : <Send size={16} />} Versturen
-                                                    </button>
+                                                    {gekozen.map !== 'facturen' && <Button variant="ghost" icon={<Check size={16} />} onClick={() => handel(gekozen.map === 'overig' ? 'gelezen' : 'klaar', 'Afgehandeld')} disabled={!!bezig}>{gekozen.map === 'overig' ? 'Gelezen' : 'Klaar zonder antwoord'}</Button>}
+                                                    <Button icon={<Send size={16} />} loading={bezig === 'verstuur'} onClick={stuur} disabled={!!bezig || !tekst.trim() || !onderwerp.trim() || !vanAdres}>Versturen</Button>
                                                 </div>
                                             </div>
                                         )}

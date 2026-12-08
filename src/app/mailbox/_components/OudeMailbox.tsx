@@ -2,6 +2,7 @@
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useSupabase } from '@/lib/useSupabase';
+import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import MetallicCard from '@/components/MetallicCard';
@@ -237,9 +238,7 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
                 title="Mailbox"
                 description="Verstuur e-mails naar klanten, bekijk je verzendhistorie en beheer e-mail templates"
                 actions={tab !== 'nieuw' ? (
-                    <button className="btn btn-brand" onClick={function () { resetCompose(); setTab('nieuw'); }}>
-                        <Send size={14} /> Nieuwe e-mail
-                    </button>
+                    <Button icon={<Send size={14} />} onClick={function () { resetCompose(); setTab('nieuw'); }}>Nieuwe e-mail</Button>
                 ) : undefined}
             />
 
@@ -269,7 +268,7 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
                         flexWrap: 'wrap',
                     }}
                 >
-                    <Inbox size={20} color="var(--color-accent-gold, #c4a35a)" />
+                    <Inbox size={20} color="var(--color-accent-gold)" />
                     <div style={{ flex: 1, minWidth: 240 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-light)', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 4 }}>
                             Email-in voor leverancier-PDFs
@@ -529,13 +528,10 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
 
                         {/* Send button */}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                            <button className="btn btn-ghost" onClick={function () { resetCompose(); setTab('verzonden'); }}>
-                                Annuleren
-                            </button>
-                            <button className="btn btn-brand" onClick={handleSend} disabled={sending || !composeEmail || !composeOnderwerp || !composeBericht}>
-                                {sending ? <Flame size={14} className="animate-pulse" /> : <Send size={14} />}
+                            <Button variant="ghost" onClick={function () { resetCompose(); setTab('verzonden'); }}>Annuleren</Button>
+                            <Button icon={<Send size={14} />} loading={sending} onClick={handleSend} disabled={!composeEmail || !composeOnderwerp || !composeBericht}>
                                 {sending ? 'Verzenden...' : 'Versturen'}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 </MetallicCard>
@@ -589,8 +585,8 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
                                     <strong>Variabelen:</strong> {'{{klant_naam}}'} = naam ontvanger, {'{{bedrijfsnaam}}'} = jouw bedrijfsnaam
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                                    <button className="btn btn-ghost" onClick={function () { setEditingTemplate(null); }}>Annuleren</button>
-                                    <button className="btn btn-brand" onClick={saveTemplate}>Opslaan</button>
+                                    <Button variant="ghost" onClick={function () { setEditingTemplate(null); }}>Annuleren</Button>
+                                    <Button onClick={saveTemplate}>Opslaan</Button>
                                 </div>
                             </div>
                         </MetallicCard>

@@ -6,7 +6,7 @@ import {
     HelpCircle, ScanLine, Car, Store, Layers,
     Receipt, TrendingUp, Boxes, BookOpen, Flame,
     Hammer, Truck, Archive, MonitorPlay, LayoutDashboard,
-    FileText, ShoppingBag, Gift, Tag, PackagePlus, Plug, Calculator, LayoutGrid, CalendarClock, MapPinned,
+    FileText, ShoppingBag, Gift, Tag, PackagePlus, Plug, Calculator, LayoutGrid, CalendarClock, MapPinned, Mail,
 } from "lucide-react";
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -62,6 +62,28 @@ export const VANDAAG = {
     description: "Wat speelt er nu: events, taken en wat aandacht vraagt.",
     kleur: "#C4A35A",
 };
+
+/* Mail is, net als Vandaag, een eigen tegel zonder tabbladen: je opent hem
+   elke ochtend, dus hij hoort niet drie klikken diep onder Systeem. De
+   sleutel om hem uit te zetten blijft het adres (/mailbox), zodat een
+   bedrijf dat de mailbox al uit had staan hem uit houdt. */
+export const MAIL = {
+    slug: "mail",
+    title: "Mail",
+    href: "/mailbox",
+    icon: <Mail size={18} />,
+    description: "Je mail in mapjes: lezen, antwoorden en versturen.",
+    kleur: "#4C8CA8",
+};
+
+export function isMailZichtbaar(opties: ZichtbaarheidOpties): boolean {
+    return !opties.verborgen.includes(MAIL.href);
+}
+
+/** Ben je op het mailscherm (of een pagina eronder)? */
+export function isMailPad(pathname: string | null | undefined): boolean {
+    return !!pathname && (pathname === MAIL.href || pathname.startsWith(MAIL.href + "/"));
+}
 
 /* ── De Toonbank: de kassa-app voor de winkel ──────────────────────────
    Een aparte web-app (eigen repo hopbites-toonbank), dus geen werkruimte
@@ -256,7 +278,7 @@ export const navSections: NavSection[] = [
         icon: <Settings size={18} />,
         type: "folder",
         slug: "systeem",
-        description: "Instellingen, gebruikers, koppelingen, mailbox, website en hulp.",
+        description: "Instellingen, gebruikers, koppelingen, website en hulp.",
         hubHref: "/systeem",
         kleur: "#6B7685",
         vast: true,
@@ -265,7 +287,6 @@ export const navSections: NavSection[] = [
             { label: "Instellingen", icon: <Settings size={16} />, href: "/instellingen", description: "Bedrijfsprofiel en voorkeuren" },
             { label: "Gebruikers", icon: <Users size={16} />, href: "/gebruikers", description: "Team-beheer en rollen" },
             { label: "Koppelingen", icon: <Plug size={16} />, href: "/instellingen/integraties", description: "Moneybird, Mollie, Google Calendar" },
-            { label: "Mailbox", icon: <Inbox size={16} />, href: "/mailbox", description: "E-mail en templates" },
             { label: "Website", icon: <Globe size={16} />, href: "/website", description: "Publieke site beheren" },
             { label: "Hulp", icon: <HelpCircle size={16} />, href: "/hulp", description: "Artikelen, FAQ, support" },
             { label: "Platform Beheer", icon: <Building2 size={16} />, href: "/admin", description: "Organisaties en klanten (admins)", adminOnly: true },
@@ -365,11 +386,11 @@ export function werkruimteStart(section: NavSection): string {
 }
 
 /** Alle sleutels die een bedrijf mag uitzetten: werkruimte-slugs (behalve
- *  vaste), tab-hrefs (behalve vaste en platform-only) en de tegel van de
- *  Toonbank. De server-actie
+ *  vaste), tab-hrefs (behalve vaste en platform-only) en de tegels van de
+ *  Toonbank en Mail. De server-actie
  *  laat alleen deze door. */
 export function uitzetbareSleutels(): Set<string> {
-    const sleutels = new Set<string>([TOONBANK.slug]);
+    const sleutels = new Set<string>([TOONBANK.slug, MAIL.href]);
     for (const s of navSections) {
         if (!s.vast) sleutels.add(s.slug);
         for (const c of s.children) {
