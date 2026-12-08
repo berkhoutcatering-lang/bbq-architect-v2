@@ -1,0 +1,249 @@
+/**
+ * Server actions van het mailscherm. Versturen gebeurt alleen hier, na een klik.
+ * Elke actie zoekt zelf uit wie er ingelogd is; een mail-id van een ander doet niets.
+ */
+'use server';
+
+import { z } from 'zod';
+import { GmailToegangFout, vindBijlage } from '@/lib/souschef/gmail';
+import { leesFeiten, leesTekst, vanMij } from '@/lib/mail/bericht';
+import { schrijfMailConcept } from '@/lib/mail/concepten';
+import { maakDeur } from '@/lib/mail/deur';
+import { factuurNaarKistje } from '@/lib/mail/factuurServer';
+import { maakOpslag } from '@/lib/mail/opslag';
+import type { NieuweRij } from '@/lib/mail/ophalen';
+import { mailSessie, type MailSessie } from '@/lib/mail/sessie';
+import { beginVanDag } from '@/lib/mail/scherm';
+import { sorteerMetRegels, type Map } from '@/lib/mail/sorteer';
+import { zonderCitaat } from '@/lib/mail/tekst';
+import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, type Uitslag } from '@/lib/mail/versturen';
+import { entityHref } from '@/lib/related-entities';
+import { createServerSupabase } from '@/lib/supabase-server';
+
+const LIJST_VELDEN = 'id, van_naam, van_email, aan, onderwerp, ontvangen_at, stukje, heeft_bijlage, map, map_reden, prio, status, afgehandeld_hoe, factuur_bedrag_cents, factuur_datum, factuur_gelezen_at';
+
+export interface MailRij {
+    id: string; van_naam: string | null; van_email: string; aan: string; onderwerp: string; ontvangen_at: string; stukje: string;
+    heeft_bijlage: boolean; map: Map; map_reden: string | null; prio: number; status: 'open' | 'bezig' | 'afgehandeld'; afgehandeld_hoe: string | null;
+    factuur_bedrag_cents: number | null; factuur_datum: string | null; factuur_gelezen_at: string | null;
+}
+
+type Sessie = Extract<MailSessie, { ok: true }>;
+const UUID = z.string().uuid();
+const VERLOPEN = { ok: false as const, fout: 'Je Gmail-koppeling is verlopen. Koppel opnieuw en probeer het nog eens.', koppelen: true };
+
+async function met<T>(f: (s: Sessie) => Promise<T>): Promise<T | { ok: false; fout: string; koppelen?: boolean }> {
+    const s = await mailSessie();
+    if (s.ok === false) return s.reden === 'koppelen' ? VERLOPEN : { ok: false, fout: 'Log opnieuw in.' };
+    try {
+        return await f(s);
+    } catch (e) {
+        if (e instanceof GmailToegangFout) return VERLOPEN;
+        console.error('[mailbox/actie]', e instanceof Error ? e.message : e);
+        return { ok: false, fout: 'Dat is niet gelukt. Probeer het zo opnieuw.' };
+    }
+}
+
+/* ── Lijst ─────────────────────────────────────────────────────────────── */
+
+export interface LijstUitslag { ok: true; mails: MailRij[]; afgehandeldVandaag: number }
+
+export async function laadLijst(): Promise<LijstUitslag | { ok: false; fout: string }> {
+    /* Alleen de database, geen Gmail: de lijst werkt ook als de koppeling verlopen is. RLS toont alleen zijn eigen mail. */
+    const sb = await createServerSupabase();
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user) return { ok: false, fout: 'Log opnieuw in.' };
+    const begin = beginVanDag(new Date()).toISOString();
+    const [open, verstuurd, vandaag] = await Promise.all([
+        sb.from('mail_berichten').select(LIJST_VELDEN).eq('user_id', user.id).in('status', ['open', 'bezig']).order('ontvangen_at', { ascending: false }).limit(400),
+        sb.from('mail_berichten').select(LIJST_VELDEN).eq('user_id', user.id).eq('map', 'verstuurd').order('ontvangen_at', { ascending: false }).limit(50),
+        sb.from('mail_berichten').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'afgehandeld').not('map', 'in', '(verstuurd,overig)')
+            .in('afgehandeld_hoe', ['verstuurd', 'klaar', 'kistje', 'betaald', 'gelezen', 'gmail']).gte('afgehandeld_at', begin),
+    ]);
+    if (open.error) return { ok: false, fout: 'De mail kon niet geladen worden.' };
+    return { ok: true, mails: [...(open.data ?? []), ...(verstuurd.data ?? [])] as unknown as MailRij[], afgehandeldVandaag: vandaag.count ?? 0 };
+}
+
+/* ── Eén mail openen ───────────────────────────────────────────────────── */
+
+export interface OpenMail {
+    ok: true;
+    tekst: string;
+    gesprek: { van: string; wanneer: string; tekst: string; vanMij: boolean }[];
+    bijlagen: { deel: string; naam: string; soort: string; teOpenen: boolean }[];
+    concept: { onderwerp: string; tekst: string; vragen: string; steunt_op: string } | null;
+    buren: { soort: string; label: string; href: string }[];
+}
+
+export async function leesMail(id: string) {
+    if (!UUID.safeParse(id).success) return { ok: false as const, fout: 'Onbekende mail.' };
+    return met<OpenMail | { ok: false; fout: string }>(async (s) => {
+        const { data: rij } = await s.sb.from('mail_berichten')
+            .select('gmail_id, thread_id, klant_id, lead_id, offerte_id, event_id, winkel_order_id, leverancier_id').eq('id', id).maybeSingle();
+        if (!rij) return { ok: false, fout: 'Deze mail is niet gevonden.' };
+        const [gesprekRuw, concept, klant, lead, offerte, event, order, leverancier] = await Promise.all([
+            s.gmail.haalGesprek(rij.thread_id as string),
+            s.sb.from('mail_concepten').select('onderwerp, tekst, vragen, steunt_op').eq('mail_id', id).eq('status', 'klaar').maybeSingle(),
+            rij.klant_id ? s.sb.from('klanten').select('id, naam').eq('id', rij.klant_id).maybeSingle() : null,
+            rij.lead_id ? s.sb.from('leads').select('id, naam').eq('id', rij.lead_id).maybeSingle() : null,
+            rij.offerte_id ? s.sb.from('offertes').select('id, nummer').eq('id', rij.offerte_id).maybeSingle() : null,
+            rij.event_id ? s.sb.from('events').select('id, name').eq('id', rij.event_id).maybeSingle() : null,
+            rij.winkel_order_id ? s.sb.from('winkel_orders').select('id, nummer').eq('id', rij.winkel_order_id).maybeSingle() : null,
+            rij.leverancier_id ? s.sb.from('leveranciers').select('id, naam').eq('id', rij.leverancier_id).maybeSingle() : null,
+        ]);
+        const deMail = gesprekRuw.find((b) => b.id === rij.gmail_id);
+        if (!deMail) return { ok: false, fout: 'Deze mail staat niet meer in Gmail.' };
+        const feiten = leesFeiten(deMail);
+        const buren: OpenMail['buren'] = [];
+        if (klant?.data) buren.push({ soort: 'Klant', label: String(klant.data.naam ?? 'Klant'), href: entityHref('klant', klant.data.id as number, String(klant.data.naam ?? '')) });
+        if (lead?.data) buren.push({ soort: 'Aanvraag', label: String(lead.data.naam ?? 'Aanvraag'), href: entityHref('lead', lead.data.id as number) });
+        if (offerte?.data) buren.push({ soort: 'Offerte', label: String(offerte.data.nummer ?? offerte.data.id), href: entityHref('offerte', offerte.data.id as number) });
+        if (event?.data) buren.push({ soort: 'Event', label: String(event.data.name ?? 'Event'), href: entityHref('event', event.data.id as number) });
+        if (order?.data) buren.push({ soort: 'Bestelling', label: String(order.data.nummer ?? order.data.id), href: '/verkoop/bestellingen' });
+        if (leverancier?.data) buren.push({ soort: 'Leverancier', label: String(leverancier.data.naam ?? 'Leverancier'), href: '/leveranciers' });
+        return {
+            ok: true,
+            tekst: leesTekst(deMail).slice(0, 60_000),
+            gesprek: gesprekRuw.filter((b) => b.id !== rij.gmail_id).map((b) => {
+                const f = leesFeiten(b);
+                return { van: vanMij(f) ? 'Jij' : (f.vanNaam ?? f.vanEmail), wanneer: f.ontvangen.toISOString(), tekst: zonderCitaat(leesTekst(b)).slice(0, 8000), vanMij: vanMij(f) };
+            }),
+            bijlagen: feiten.bijlagen.map((b) => ({ ...b, teOpenen: !!vindBijlage(deMail, b.deel) })),
+            concept: (concept.data as OpenMail['concept']) ?? null,
+            buren,
+        };
+    });
+}
+
+/* ── Versturen en afhandelen ───────────────────────────────────────────── */
+
+const Antwoord = z.object({
+    mailId: UUID,
+    onderwerp: z.string().trim().min(1, 'Onderwerp ontbreekt').max(300),
+    tekst: z.string().trim().min(1, 'Tekst ontbreekt').max(20000),
+    vanAdres: z.string().email(),
+});
+
+/** Het van-adres moet echt een adres van hem zijn (Gmail-adres of geverifieerd alias); de naam komt uit Gmail of de instellingen. */
+async function afzender(s: Sessie, adres: string): Promise<string | null> {
+    const adressen = await s.gmail.verstuurAdressen();
+    const kies = adressen.find((a) => a.adres === adres.toLowerCase() && a.geverifieerd);
+    if (!kies) return null;
+    const { data } = await s.sb.from('settings').select('bedrijfsnaam').eq('organization_id', s.orgId).maybeSingle();
+    const naam = (kies.naam ?? (data?.bedrijfsnaam as string | undefined) ?? '').replace(/[<>"\r\n]/g, '').trim();
+    await s.sb.from('mail_stand').update({ van_adres: kies.adres }).eq('user_id', s.userId);
+    return naam ? `${naam} <${kies.adres}>` : kies.adres;
+}
+
+export async function verstuur(input: unknown): Promise<Uitslag> {
+    const p = Antwoord.safeParse(input);
+    if (!p.success) return { ok: false, fout: p.error.issues[0]?.message ?? 'Controleer het antwoord.' };
+    return met<Uitslag>(async (s) => {
+        const van = await afzender(s, p.data.vanAdres);
+        if (!van) return { ok: false, fout: 'Vanaf dit adres kun je niet versturen.' };
+        return verstuurAntwoord(maakDeur(s.svc, s.userId, s.orgId), s.gmail, { mailId: p.data.mailId, onderwerp: p.data.onderwerp, tekst: p.data.tekst, van });
+    });
+}
+
+const Nieuw = z.object({
+    aan: z.string().trim().email('Dat is geen geldig e-mailadres'),
+    aanNaam: z.string().trim().max(200).nullable(),
+    onderwerp: z.string().trim().min(1, 'Onderwerp ontbreekt').max(300),
+    tekst: z.string().trim().min(1, 'Tekst ontbreekt').max(20000),
+    vanAdres: z.string().email(),
+    klantId: z.number().int().positive().nullable(),
+});
+
+export async function nieuweMail(input: unknown): Promise<Uitslag> {
+    const p = Nieuw.safeParse(input);
+    if (!p.success) return { ok: false, fout: p.error.issues[0]?.message ?? 'Controleer de mail.' };
+    return met<Uitslag>(async (s) => {
+        const van = await afzender(s, p.data.vanAdres);
+        if (!van) return { ok: false, fout: 'Vanaf dit adres kun je niet versturen.' };
+        /* Een klant-id telt alleen als die klant van deze organisatie is. */
+        const klant = p.data.klantId ? (await s.sb.from('klanten').select('id').eq('id', p.data.klantId).eq('organization_id', s.orgId).maybeSingle()).data : null;
+        return verstuurNieuw(maakDeur(s.svc, s.userId, s.orgId), s.gmail, { aan: p.data.aan, aanNaam: p.data.aanNaam ?? null, onderwerp: p.data.onderwerp, tekst: p.data.tekst, van, klantId: (klant?.id as number | undefined) ?? null });
+    });
+}
+
+export async function afhandelen(mailId: string, hoe: 'klaar' | 'gelezen' | 'betaald'): Promise<Uitslag> {
+    if (!UUID.safeParse(mailId).success || !['klaar', 'gelezen', 'betaald'].includes(hoe)) return { ok: false, fout: 'Onbekende mail.' };
+    return met<Uitslag>((s) => handelAf(maakDeur(s.svc, s.userId, s.orgId), s.gmail, mailId, hoe));
+}
+
+export async function ongedaan(mailId: string): Promise<Uitslag> {
+    if (!UUID.safeParse(mailId).success) return { ok: false, fout: 'Onbekende mail.' };
+    return met<Uitslag>((s) => maakOngedaan(maakDeur(s.svc, s.userId, s.orgId), s.gmail, mailId));
+}
+
+export async function verplaatsMail(mailId: string, map: string): Promise<Uitslag> {
+    if (!UUID.safeParse(mailId).success || !['aanvragen', 'offertes', 'facturen', 'vragen', 'overig'].includes(map)) return { ok: false, fout: 'Onbekend mapje.' };
+    return met<Uitslag>((s) => verplaats(maakDeur(s.svc, s.userId, s.orgId), s.gmail, mailId, map as Exclude<Map, 'verstuurd'>));
+}
+
+export async function naarKistje(mailId: string): Promise<{ ok: true; alBewaard: boolean; nakijken: string[] } | { ok: false; fout: string; koppelen?: boolean }> {
+    if (!UUID.safeParse(mailId).success) return { ok: false, fout: 'Onbekende mail.' };
+    return met(async (s) => {
+        const r = await factuurNaarKistje(s.svc, s.gmail, { userId: s.userId, mailId });
+        if (r.ok === false) return r;
+        const af = await handelAf(maakDeur(s.svc, s.userId, s.orgId), s.gmail, mailId, 'kistje');
+        return af.ok === false ? af : r;
+    });
+}
+
+export async function andersSchrijven(mailId: string, opdracht: string): Promise<{ ok: true; concept: OpenMail['concept'] } | { ok: false; fout: string; koppelen?: boolean }> {
+    if (!UUID.safeParse(mailId).success) return { ok: false, fout: 'Onbekende mail.' };
+    const wens = opdracht.trim().slice(0, 500);
+    return met(async (s) => {
+        const r = await schrijfMailConcept(s.svc, s.gmail, { userId: s.userId, mailId, opdracht: wens || 'Schrijf een antwoord op deze mail.' });
+        if (r.ok === false) return { ok: false as const, fout: r.fout };
+        const { data } = await s.sb.from('mail_concepten').select('onderwerp, tekst, vragen, steunt_op').eq('mail_id', mailId).eq('status', 'klaar').maybeSingle();
+        return { ok: true as const, concept: (data as OpenMail['concept']) ?? null };
+    });
+}
+
+/* ── Adressen en zoeken ────────────────────────────────────────────────── */
+
+export async function vanAdressen(): Promise<{ ok: true; adressen: { adres: string; naam: string | null }[]; gekozen: string | null } | { ok: false; fout: string; koppelen?: boolean }> {
+    return met(async (s) => {
+        const [alle, stand, instellingen] = await Promise.all([
+            s.gmail.verstuurAdressen(),
+            s.sb.from('mail_stand').select('van_adres').eq('user_id', s.userId).maybeSingle(),
+            s.sb.from('settings').select('email').eq('organization_id', s.orgId).maybeSingle(),
+        ]);
+        const bruikbaar = alle.filter((a) => a.geverifieerd);
+        const bewaard = (stand.data?.van_adres as string | null) ?? null;
+        const zakelijk = String(instellingen.data?.email ?? '').toLowerCase();
+        /* Eerder gekozen → het zakelijke adres uit de instellingen (als dat een geverifieerd alias is) → Gmail's standaard. */
+        const gekozen = bruikbaar.find((a) => a.adres === bewaard) ?? bruikbaar.find((a) => a.adres === zakelijk) ?? bruikbaar.find((a) => a.standaard) ?? bruikbaar[0];
+        return { ok: true as const, adressen: bruikbaar.map((a) => ({ adres: a.adres, naam: a.naam })), gekozen: gekozen?.adres ?? null };
+    });
+}
+
+/** Zoeken over al zijn mail (Gmail-zoeken). Wat nog niet in de lijst stond komt erbij als "van vóór de start", zodat het te openen is. */
+export async function zoekMail(q: string): Promise<{ ok: true; mails: MailRij[] } | { ok: false; fout: string; koppelen?: boolean }> {
+    const zoek = q.trim().slice(0, 200);
+    if (zoek.length < 2) return { ok: true, mails: [] };
+    return met(async (s) => {
+        const ids = await s.gmail.lijstBerichten(zoek, 25);
+        if (!ids.length) return { ok: true as const, mails: [] };
+        const { data: bekend } = await s.sb.from('mail_berichten').select('gmail_id').in('gmail_id', ids);
+        const nieuw = ids.filter((id) => !(bekend ?? []).some((b) => b.gmail_id === id));
+        if (nieuw.length) {
+            const feiten = (await Promise.all(nieuw.map((id) => s.gmail.haalMeta(id)))).filter((b): b is NonNullable<typeof b> => !!b).map(leesFeiten)
+                .filter((f) => !f.labels.some((l) => l === 'DRAFT' || l === 'SPAM' || l === 'TRASH'));
+            const opslag = maakOpslag(s.svc, s.userId, s.orgId);
+            const ctx = await opslag.context(feiten);
+            const geen = { klantId: null, leadId: null, offerteId: null, eventId: null, winkelOrderId: null, leverancierId: null };
+            const rijen: NieuweRij[] = feiten.map((f) => {
+                const c = ctx.get(f.gmailId);
+                const regel = c ? sorteerMetRegels(f, c.sorteer) : (vanMij(f) ? { map: 'verstuurd' as const, reden: 'Door jou verstuurd' } : null);
+                const keuze = { ...(regel ?? { map: 'vragen' as const, reden: 'Gevonden met zoeken' }), bron: 'regel' as const };
+                return { feiten: f, keuze, koppels: c?.koppels ?? geen, status: 'afgehandeld', hoe: keuze.map === 'verstuurd' ? 'verstuurd' : 'voor_start' };
+            });
+            await opslag.voegToe(rijen);
+        }
+        const { data } = await s.sb.from('mail_berichten').select(LIJST_VELDEN).in('gmail_id', ids).order('ontvangen_at', { ascending: false });
+        return { ok: true as const, mails: (data ?? []) as unknown as MailRij[] };
+    });
+}

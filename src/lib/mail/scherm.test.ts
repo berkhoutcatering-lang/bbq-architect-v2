@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { beginVanDag, begroeting, lijstVoor, voortgang, type LijstMail } from './scherm';
+
+describe('voortgang', () => {
+    it('rekent afgehandeld vandaag tegen wat nog open staat', () => {
+        expect(voortgang(3, 1)).toEqual({ procent: 75, tekst: '3 van 4 afgehandeld', leeg: false });
+    });
+    it('niets open: inbox leeg', () => {
+        expect(voortgang(5, 0)).toEqual({ procent: 100, tekst: 'Inbox leeg. Tijd voor de smoker.', leeg: true });
+        expect(voortgang(0, 0)).toEqual({ procent: 100, tekst: 'Inbox leeg. Tijd voor de smoker.', leeg: true });
+    });
+    it('nog niets gedaan', () => {
+        expect(voortgang(0, 4)).toEqual({ procent: 0, tekst: '0 van 4 afgehandeld', leeg: false });
+    });
+});
+
+describe('begroeting', () => {
+    const open = { aanvragen: 2, offertes: 0, facturen: 1, vragen: 3, overig: 9, verstuurd: 0 };
+    const om = (uur: number) => new Date(Date.UTC(2026, 11, 8, uur - 1)); // Amsterdam = UTC+1 in december
+    it('past bij het moment van de dag (Amsterdamse tijd)', () => {
+        expect(begroeting(om(8), 'Mathijs', open).kop).toBe('Goedemorgen, Mathijs');
+        expect(begroeting(om(14), 'Mathijs', open).kop).toBe('Goedemiddag, Mathijs');
+        expect(begroeting(om(20), 'Mathijs', open).kop).toBe('Goedenavond, Mathijs');
+        expect(begroeting(om(8), null, open).kop).toBe('Goedemorgen');
+    });
+    it('noemt alleen mapjes waar iets wacht, zonder Overig', () => {
+        expect(begroeting(om(8), 'Mathijs', open).zin).toBe('Er wachten 2 aanvragen, 1 factuur en 3 vragen.');
+        expect(begroeting(om(8), 'Mathijs', { ...open, aanvragen: 1, facturen: 0, vragen: 0 }).zin).toBe('Er wacht 1 aanvraag.');
+    });
+    it('niets te doen', () => {
+        expect(begroeting(om(8), 'Mathijs', { aanvragen: 0, offertes: 0, facturen: 0, vragen: 0, overig: 4, verstuurd: 0 }).zin).toBe('Er wacht niets op je.');
+    });
+});
+
+describe('lijstVoor', () => {
+    const m = (id: string, map: LijstMail['map'], dag: number, status: LijstMail['status'] = 'open'): LijstMail =>
+        ({ id, map, status, ontvangen_at: `2026-12-0${dag}T09:00:00Z`, prio: ({ aanvragen: 1, facturen: 2, vragen: 3, offertes: 4 } as Record<string, number>)[map] ?? 9 });
+    const alle = [m('v1', 'vragen', 5), m('a1', 'aanvragen', 3), m('o1', 'overig', 6), m('f1', 'facturen', 4), m('a2', 'aanvragen', 6), m('x', 'vragen', 6, 'afgehandeld'), m('s', 'verstuurd', 6, 'afgehandeld')];
+    it('Belangrijk vandaag: aanvragen → facturen → vragen → offertes, nieuwste eerst, zonder Overig', () => {
+        expect(lijstVoor(alle, 'belangrijk').map((x) => x.id)).toEqual(['a2', 'a1', 'f1', 'v1']);
+    });
+    it('een mapje: alleen open, nieuwste eerst', () => {
+        expect(lijstVoor(alle, 'vragen').map((x) => x.id)).toEqual(['v1']);
+        expect(lijstVoor(alle, 'overig').map((x) => x.id)).toEqual(['o1']);
+    });
+    it('Verstuurd toont wat verstuurd is', () => {
+        expect(lijstVoor(alle, 'verstuurd').map((x) => x.id)).toEqual(['s']);
+    });
+});
+
+describe('beginVanDag', () => {
+    it('middernacht in Amsterdam, winter en zomer', () => {
+        expect(beginVanDag(new Date('2026-12-08T08:00:00Z')).toISOString()).toBe('2026-12-07T23:00:00.000Z');
+        expect(beginVanDag(new Date('2026-07-08T08:00:00Z')).toISOString()).toBe('2026-07-07T22:00:00.000Z');
+    });
+    it('net na middernacht hoort bij de nieuwe dag', () => {
+        expect(beginVanDag(new Date('2026-12-07T23:30:00Z')).toISOString()).toBe('2026-12-07T23:00:00.000Z');
+    });
+});
