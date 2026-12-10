@@ -14,8 +14,8 @@ import { CalendarDays, Check, ChevronDown, ChevronUp, CircleAlert, ClipboardList
 import Button from '@/components/Button';
 import { formatEur } from '@/lib/format';
 import { wensenSamenvatting } from '@/lib/winkel/plaatsing';
-import { BRON_LABEL, isZelfIngevoerd, letOpPunten } from '@/lib/winkel/handmatig';
-import { vulRegelPrijsIn } from '../invoeren';
+import { BRON_LABEL, BTW_TARIEVEN, isZelfIngevoerd, letOpPunten, OP_MAAT_SLUG, type BtwTarief } from '@/lib/winkel/handmatig';
+import { vulRegelPrijsIn, zetRegelBtw } from '../invoeren';
 import { betaaltAanBalie, restOpen as heeftOpenRest, welkeStapNodig, type Melding as OphaalMelding, type OphaalKeuze } from '@/lib/winkel/ophalen';
 import Drawer from './Drawer';
 import ProductiePaneel, { EtiketKnop, useEtiketPrinter } from './ProductiePaneel';
@@ -663,7 +663,7 @@ const LEGE_WENSEN: Wensen = { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, al
 function ZelfIngevoerd({ order: o, herlaad, melding }: { order: OrderRij; herlaad: () => Promise<void>; melding: Melding }) {
     const punten = letOpPunten(o.wensen);
     const dieet = [o.wensen?.vegetarisch ? `${o.wensen.vegetarisch} vegetarisch` : null].filter(Boolean);
-    const metUitleg = o.winkel_order_regels.filter((r) => r.toelichting || r.prijs_volgt);
+    const metUitleg = o.winkel_order_regels.filter((r) => r.toelichting || r.prijs_volgt || r.slug === OP_MAAT_SLUG);
     const [prijzen, setPrijzen] = useState<Record<number, string>>({});
     const [bezig, setBezig] = useState<number | null>(null);
     async function bewaar(regelId: number) {
@@ -677,6 +677,17 @@ function ZelfIngevoerd({ order: o, herlaad, melding }: { order: OrderRij; herlaa
             await herlaad();
         } finally { setBezig(null); }
     }
+    async function zetBtw(regelId: number, btwPct: BtwTarief) {
+        setBezig(regelId);
+        try {
+            const r = await zetRegelBtw({ regelId, btwPct });
+            if ('error' in r) { melding(r.error, 'error'); return; }
+            melding(`Btw staat op ${btwPct}%.`, 'success');
+            await herlaad();
+        } finally { setBezig(null); }
+    }
+    /* Na afrekenen in de kassa staat de btw op de bon: dan niet meer wijzigen. */
+    const btwVast = !!o.rest_betaald_at;
     if (!punten.length && !dieet.length && !metUitleg.length && !o.opmerking) return null;
     return (
         <div className={`ws-wensen${punten.length ? ' ws-wensen-warn' : ''}`}>
@@ -689,6 +700,19 @@ function ZelfIngevoerd({ order: o, herlaad, melding }: { order: OrderRij; herlaa
             {metUitleg.map((r) => (
                 <div key={r.id} className="ws-wensen-origineel" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <span><b>{r.aantal}× {r.naam}</b>{r.toelichting ? ` — ${r.toelichting}` : ''}</span>
+                    {r.slug === OP_MAAT_SLUG && r.btw_pct != null && (
+                        <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <span className="ws-onderschrift">Btw</span>
+                            <span className="ws-keuze" role="radiogroup" aria-label={`Btw voor ${r.naam}`}>
+                                {BTW_TARIEVEN.map((p) => (
+                                    <label key={p}>
+                                        <input type="radio" name={`btw-${r.id}`} checked={r.btw_pct === p} disabled={btwVast || bezig === r.id} onChange={() => void zetBtw(r.id, p)} />{p}%
+                                    </label>
+                                ))}
+                            </span>
+                            {r.btw_pct !== 21 && /wijn|bier|cava|prosecco|champagne|cr[eé]mant|servies|verhuur/i.test(r.naam) && <span style={{ color: 'var(--ws-warn)', fontSize: 13 }}>Drank met alcohol, servies en verhuur: 21%</span>}
+                        </span>
+                    )}
                     {r.prijs_volgt && (
                         <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                             <span style={{ color: 'var(--ws-warn)', fontWeight: 600 }}>Prijs volgt</span>

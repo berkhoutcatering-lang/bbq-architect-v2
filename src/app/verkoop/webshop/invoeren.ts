@@ -23,7 +23,7 @@ import { plaatsBestelling } from '@/lib/winkel/plaatsing';
 import { momentVoor } from '@/lib/winkel/momentVoor';
 import { dagInWoorden } from '@/lib/winkel/rekenen';
 import {
-    bouwHandmatig, handmatigeOpmerking, InvoerSchema, OP_MAAT_ARTIKEL, OP_MAAT_GROEP, OP_MAAT_SLUG, ordergroep, regelgroep, vulPrijsIn,
+    bouwHandmatig, handmatigeOpmerking, InvoerSchema, isZelfIngevoerd, OP_MAAT_ARTIKEL, OP_MAAT_GROEP, OP_MAAT_SLUG, ordergroep, regelgroep, vulPrijsIn, zetBtw,
 } from '@/lib/winkel/handmatig';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -236,6 +236,41 @@ export async function vulRegelPrijsIn(input: unknown): Promise<ActionResult<{ to
     revalidatePath('/verkoop/webshop');
     revalidatePath('/verkoop/kerst');
     return { data: { totaalCenten: uit.order.totaal_cents } };
+}
+
+/**
+ * Een ander btw-tarief voor een regel op maat van een zelf ingevoerde
+ * bestelling (wijn hoort op 21%). Het bedrag blijft gelijk; regel en order
+ * krijgen de nieuwe btw-verdeling. Niet meer nadat de kassa heeft afgerekend:
+ * dan staat de btw al op de kassabon.
+ */
+export async function zetRegelBtw(input: unknown): Promise<ActionResult<{ btwPct: number }>> {
+    const parsed = z.object({
+        regelId: z.coerce.number().int().positive(),
+        btwPct: z.union([z.literal(9), z.literal(21), z.literal(0)]),
+    }).safeParse(input);
+    if (!parsed.success) return { error: 'Kies 9%, 21% of 0%.' };
+    const s = await ingelogdMetOrg();
+    if (!s) return { error: 'unauthorized' };
+
+    const { data: r } = await s.supabase.from('winkel_order_regels')
+        .select('id, slug, bedrag_cents, btw_pct, btw_cents, winkel_orders!inner(id, organization_id, bron, btw_cents, rest_betaald_at)')
+        .eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
+    if (!r) return { error: 'Regel niet gevonden' };
+    const o = r.winkel_orders as unknown as { id: number; bron: string | null; btw_cents: Record<string, number> | null; rest_betaald_at: string | null };
+    if (r.slug !== OP_MAAT_SLUG || !isZelfIngevoerd(o.bron)) return { error: 'Alleen bij een regel op maat van een zelf ingevoerde bestelling.' };
+    if (o.rest_betaald_at) return { error: 'De kassa heeft deze bestelling al afgerekend; de btw staat al op de bon.' };
+    if (r.btw_pct === parsed.data.btwPct) return { data: { btwPct: parsed.data.btwPct } };
+
+    const uit = zetBtw({ bedrag_cents: r.bedrag_cents, btw_cents: r.btw_cents }, parsed.data.btwPct, o.btw_cents ?? {});
+    const sb = createServiceSupabase();
+    const { error: rErr } = await sb.from('winkel_order_regels').update(uit.regel).eq('id', r.id).eq('btw_pct', r.btw_pct);
+    if (rErr) return { error: rErr.message };
+    const { error: oErr } = await sb.from('winkel_orders').update(uit.order).eq('id', o.id);
+    if (oErr) return { error: oErr.message };
+
+    revalidatePath('/verkoop/webshop');
+    return { data: { btwPct: parsed.data.btwPct } };
 }
 
 /** Aanvragen om aan te koppelen: de nieuwste, met een e-mailadres om op te herkennen. */

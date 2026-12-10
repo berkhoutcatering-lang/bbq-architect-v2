@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     bouwHandmatig, handmatigeOpmerking, InvoerSchema, isZelfIngevoerd, letOpPunten, OP_MAAT_GROEP, OP_MAAT_SLUG,
-    ordergroep, regelgroep, splitsRegels, vulPrijsIn, type HandmatigeBronnen,
+    ordergroep, regelgroep, splitsRegels, vulPrijsIn, zetBtw, type HandmatigeBronnen,
 } from './handmatig';
 import type { Artikel } from './rekenen';
 
@@ -147,5 +147,24 @@ describe('invoer', () => {
         expect(isZelfIngevoerd('telefoon')).toBe(true);
         expect(isZelfIngevoerd('website')).toBe(false);
         expect(isZelfIngevoerd(null)).toBe(false);
+    });
+});
+
+describe('zetBtw', () => {
+    it('wijn van 9% naar 21%: bedrag gelijk, btw opnieuw verdeeld', () => {
+        // 4 flessen à € 10: € 40 incl. btw. 9% = 330, 21% = 694. Daarnaast een schaal met 9% = 413.
+        const uit = zetBtw({ bedrag_cents: 4000, btw_cents: { '9': 330 } }, 21, { '9': 743 });
+        expect(uit.regel).toEqual({ btw_pct: 21, btw_cents: { '21': 694 } });
+        expect(uit.order.btw_cents).toEqual({ '9': 413, '21': 694 });
+    });
+    it('prijs volgt: alleen het tarief, geen btw-bedrag', () => {
+        expect(zetBtw({ bedrag_cents: 0, btw_cents: {} }, 21, {})).toEqual({ regel: { btw_pct: 21, btw_cents: {} }, order: { btw_cents: {} } });
+    });
+    it('naar 0%: het tarief verdwijnt uit de order', () => {
+        expect(zetBtw({ bedrag_cents: 1090, btw_cents: { '9': 90 } }, 0, { '9': 90 }).order.btw_cents).toEqual({});
+    });
+    it('daarna rekent de prijs met het nieuwe tarief', () => {
+        const prijs = vulPrijsIn({ id: 1, aantal: 4, bedrag_cents: 0, btw_pct: 21, btw_cents: {}, prijs_volgt: true }, 1000, { subtotaal_cents: 0, totaal_cents: 0, btw_cents: {}, rest_cents: 0, inDeKassa: true });
+        expect(prijs.regel.btw_cents).toEqual({ '21': 694 });
     });
 });
