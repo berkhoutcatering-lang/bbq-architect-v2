@@ -69,7 +69,6 @@ export async function bevestigVoorstel(input: unknown): Promise<Uitslag> {
                 const blok = waarschuwingen(v, artikelen, amsterdamDatum(nu)).filter((w) => w.blokkeert);
                 if (blok.length) return { ok: false, fout: blok.map((w) => w.tekst).join(' ') };
                 const inv = naarInvoer(v, artikelen, sleutel);
-                if (inv.ok === false) return { ok: false, fout: inv.fouten.join(' ') };
                 const uit = await voerBestellingIn(inv.invoer);
                 if ('error' in uit) return { ok: false, fout: uit.error === 'unauthorized' ? 'Log opnieuw in.' : String(uit.error) };
                 const extra = uit.data.let_op.length ? ' Let op: ' + uit.data.let_op.join(' ') : '';

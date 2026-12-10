@@ -17,7 +17,7 @@ function nep(gmail: Gmail = 'gekoppeld'): Kist & { geschreven: string[]; gelezen
         gelezen,
         omzet: lees('omzet'), bestellingen: lees('bestellingen'), werklijst: lees('werklijst'), zoekRecept: lees('zoekRecept'),
         recept: async () => { gelezen.push('recept'); return receptKaart; },
-        kostprijs: lees('kostprijs'), voorraad: lees('voorraad'), agenda: lees('agenda'), notities: lees('notities'), schermStand: lees('schermStand'),
+        kostprijs: lees('kostprijs'), voorraad: lees('voorraad'), agenda: lees('agenda'), notities: lees('notities'), schermStand: lees('schermStand'), klanten: lees('klanten'),
         artikelen: async () => { gelezen.push('artikelen'); return [plank]; },
         nu: () => NU,
         bewaarVoorstel: async (soort: string) => { kist.geschreven.push(soort); return 'v-1'; },
@@ -39,7 +39,7 @@ function nep(gmail: Gmail = 'gekoppeld'): Kist & { geschreven: string[]; gelezen
 const GELDIG: Record<string, unknown> = {
     omzet: { van: '2026-12-01', tot: '2026-12-03' }, bestellingen: { van: '2026-12-03', tot: '2026-12-05' }, werklijst: { dag: '2026-12-03' },
     zoek_recept: { tekst: 'pulled pork' }, recept: { id: '6', bron: 'recept' }, kostprijs: { gerecht: 'pulled' }, voorraad: { tekst: 'rollade' },
-    agenda: { van: '2026-12-01', tot: '2026-12-31' }, notities: {}, artikelen: { tekst: 'plank' }, scherm_stand: {},
+    agenda: { van: '2026-12-01', tot: '2026-12-31' }, notities: {}, artikelen: { tekst: 'plank' }, klanten: { tekst: 'Bericht' }, scherm_stand: {},
     zoek_mail: { zoek: 'from:veerbeek has:attachment' },
 };
 
@@ -99,7 +99,7 @@ describe('voerGereedschapUit', () => {
         expect((await voerGereedschapUit('stel_scherm_koppelen_voor', { code: '482913', naam: 'Keuken links' }, nep())).kaart).toMatchObject({ type: 'scherm', titel: 'Scherm koppelen' });
     });
     it('gereedschapslijst is stabiel voor de cache', () => {
-        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor']);
+        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'klanten', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor']);
     });
     it('zet_op_scherm zet meteen, zonder kaartje', async () => {
         const kist = nep();

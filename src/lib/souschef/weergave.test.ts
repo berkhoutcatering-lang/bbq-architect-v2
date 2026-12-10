@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type Anthropic from '@anthropic-ai/sdk';
-import { naarWeergave } from './weergave';
+import { naarWeergave, openBestelKaartjes } from './weergave';
 
 const kaartVoorstel = { soort: 'voorstel', voorstelId: 'v-1', type: 'notitie', titel: 'Notitie', regels: [{ label: 'Notitie', waarde: 'Snijden' }], waarschuwingen: [], kanBevestigen: true, velden: { tekst: 'Snijden', moment: 'geen' } };
 
@@ -53,5 +53,22 @@ describe('naarWeergave', () => {
             { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'g1', content: JSON.stringify({ gekoppeld: false, reden: 'niet_ingesteld', uitleg: '…' }) }] },
         ];
         expect(naarWeergave(g, {})).toEqual([]);
+    });
+});
+
+describe('openBestelKaartjes', () => {
+    const kaart = (voorstelId: string, extra: Record<string, unknown> = {}) => ({
+        soort: 'voorstel' as const, voorstelId, type: 'bestelling' as const, titel: '', regels: [], waarschuwingen: [], kanBevestigen: true, velden: {}, status: 'open' as const, ...extra,
+    });
+    it('alleen open bestelkaartjes waar Ja kan, in volgorde, elk één keer', () => {
+        const berichten = [
+            { kaarten: [kaart('a'), kaart('b', { status: 'uitgevoerd' }), kaart('c', { type: 'klus' })] },
+            { kaarten: [kaart('d', { status: 'mislukt' }), kaart('e', { kanBevestigen: false }), kaart('a')] },
+        ] as never;
+        expect(openBestelKaartjes(berichten, {})).toEqual(['a', 'd']);
+    });
+    it('niet als het kaartje al gedaan is of wordt aangepast', () => {
+        const berichten = [{ kaarten: [kaart('a'), kaart('b'), kaart('c')] }] as never;
+        expect(openBestelKaartjes(berichten, { a: 'klaar', b: 'bewerken' })).toEqual(['c']);
     });
 });

@@ -63,3 +63,24 @@ export function naarWeergave(berichten: Anthropic.MessageParam[], statussen: Rec
     }
     return uit;
 }
+
+/**
+ * De bestelkaartjes die "Alles klopt" mag bevestigen: nog open (of eerder
+ * mislukt), Ja kan, niet aan het aanpassen en niet al gedaan. In volgorde van
+ * het gesprek; ook als een voorstel twee keer in beeld staat maar één keer.
+ */
+export function openBestelKaartjes(
+    berichten: { kaarten: KaartWeergave[] }[],
+    staat: Record<string, 'open' | 'bewerken' | 'klaar'>,
+): string[] {
+    const uit: string[] = [];
+    for (const b of berichten) {
+        for (const k of b.kaarten) {
+            if (k.soort !== 'voorstel' || k.type !== 'bestelling') continue;
+            if (k.status !== 'open' && k.status !== 'mislukt') continue;
+            if (!k.kanBevestigen || (staat[k.voorstelId] ?? 'open') !== 'open') continue;
+            if (!uit.includes(k.voorstelId)) uit.push(k.voorstelId);
+        }
+    }
+    return uit;
+}

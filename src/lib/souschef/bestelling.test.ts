@@ -25,27 +25,48 @@ describe('gewichtRegel', () => {
 });
 
 describe('naarInvoer', () => {
-    it('een regel zonder gekozen product gaat er niet in', () => {
+    it('een regel zonder gekozen product wordt op maat, prijs volgt', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, regels: [{ soort: 'stuk', slug: null, omschrijving: 'rollade', aantal: 1 }] });
-        expect(naarInvoer(v, [rollade, plank], uuid)).toEqual({ ok: false, fouten: ['Kies het product voor "rollade".'] });
+        const uit = naarInvoer(v, [rollade, plank], uuid);
+        expect(uit.invoer.regels).toEqual([{ soort: 'op-maat', naam: 'rollade', aantal: 1, toelichting: '', stukCenten: null, btwPct: 9 }]);
+        expect(uit.meldingen).toEqual([]);
     });
-    it('een onbekende slug gaat er niet in', () => {
+    it('een onbekende slug wordt op maat', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, regels: [stuk(2, 'bestaat-niet')] });
-        expect(naarInvoer(v, [plank], uuid)).toEqual({ ok: false, fouten: ['Kies het product voor "plank".'] });
+        expect(naarInvoer(v, [plank], uuid).invoer.regels).toEqual([{ soort: 'op-maat', naam: 'plank', aantal: 2, toelichting: '', stukCenten: null, btwPct: 9 }]);
+    });
+    it('gewicht zonder product: op maat, prijs na wegen', () => {
+        const v = BestelVoorstelSchema.parse({ ...basis, regels: [{ soort: 'gewicht', slug: null, omschrijving: 'rollade', gram: 1500 }] });
+        expect(naarInvoer(v, [], uuid).invoer.regels).toEqual([{ soort: 'op-maat', naam: 'rollade, ± 1,5 kg', aantal: 1, toelichting: 'Afrekenen na wegen.', stukCenten: null, btwPct: 9 }]);
+    });
+    it('een regel op maat houdt naam, toelichting, afgesproken prijs en btw', () => {
+        const v = BestelVoorstelSchema.parse({ ...basis, regels: [{ soort: 'op-maat', naam: 'Wijn, zoet', aantal: 4, toelichting: 'wit of rosé', stukCenten: 895, btwPct: 21 }] });
+        expect(naarInvoer(v, [], uuid).invoer.regels).toEqual([{ soort: 'op-maat', naam: 'Wijn, zoet', aantal: 4, toelichting: 'wit of rosé', stukCenten: 895, btwPct: 21 }]);
     });
     it('een stukartikel neemt nooit een prijs uit het voorstel over', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, regels: [{ ...stuk(2), prijs: 1, stukCenten: 1 }] });
         const uit = naarInvoer(v, [plank], uuid);
-        expect(uit.ok && uit.invoer.regels[0]).toEqual({ soort: 'artikel', slug: 'charcuterie', aantal: 2, stukCenten: null, toelichting: '' });
+        expect(uit.invoer.regels[0]).toEqual({ soort: 'artikel', slug: 'charcuterie', aantal: 2, stukCenten: null, toelichting: '' });
     });
-    it('kg-artikel als stuk besteld: fout met uitleg', () => {
+    it('kg-artikel als stuk besteld: op maat met uitleg, Ja blijft kunnen', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, regels: [{ soort: 'stuk', slug: 'rollade', omschrijving: 'rollade', aantal: 2 }] });
-        expect(naarInvoer(v, [rollade], uuid)).toEqual({ ok: false, fouten: ['Rollade gaat op gewicht. Zeg hoeveel gram of kilo.'] });
+        const uit = naarInvoer(v, [rollade], uuid);
+        expect(uit.invoer.regels).toEqual([{ soort: 'op-maat', naam: 'Rollade', aantal: 2, toelichting: 'Gaat op gewicht: prijs na wegen.', stukCenten: null, btwPct: 9 }]);
+        expect(uit.meldingen).toEqual(['Rollade gaat op gewicht; gaat erin op maat, prijs volgt.']);
+        expect(kaartVanBestelling(v, [rollade], '2026-12-03', uuid).kanBevestigen).toBe(true);
+    });
+    it('aantal onzeker gaat mee en staat voorop in de opmerking', () => {
+        const v = BestelVoorstelSchema.parse({ ...basis, wens: 'Besteld via WhatsApp.', aantalOnzeker: true, regels: [stuk(2)] });
+        expect(naarInvoer(v, [plank], uuid).invoer).toMatchObject({ aantalOnzeker: true, opmerking: 'Aantal nog niet zeker: navragen.\nBesteld via WhatsApp.' });
+    });
+    it('allergenen alleen als woord uit de lijst; hoofdletters maken niet uit', () => {
+        expect(BestelVoorstelSchema.parse({ ...basis, regels: [stuk(2)], wensen: { allergenen: ['Gluten'] } }).wensen.allergenen).toEqual(['gluten']);
+        expect(BestelVoorstelSchema.safeParse({ ...basis, regels: [stuk(2)], wensen: { allergenen: ['coeliakie'] } }).success).toBe(false);
     });
     it('invoer: sleutel, bron, wens als opmerking, in de kassa', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, telefoon: '0612345678', wens: 'liever jong kaasje', regels: [stuk(2)] });
         const uit = naarInvoer(v, [plank], uuid);
-        expect(uit.ok && InvoerSchema.parse(uit.invoer)).toMatchObject({ sleutel: uuid, bron: 'anders', klant: { naam: 'Jansen', telefoon: '0612345678', email: '' }, opmerking: 'liever jong kaasje', inDeKassa: true, datum: '2026-12-05' });
+        expect(InvoerSchema.parse(uit.invoer)).toMatchObject({ sleutel: uuid, bron: 'anders', klant: { naam: 'Jansen', telefoon: '0612345678', email: '' }, opmerking: 'liever jong kaasje', inDeKassa: true, datum: '2026-12-05' });
     });
 });
 
@@ -58,9 +79,13 @@ describe('waarschuwingen', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, regels: [stuk(1)] });
         expect(waarschuwingen(v, [plank], '2026-12-03')).toContainEqual({ tekst: 'Borrelplank Charcuterie: minimaal 2.', blokkeert: false });
     });
-    it('een product dat uit staat blokkeert', () => {
+    it('een product dat uit staat gaat op maat, zonder te blokkeren', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, regels: [stuk(2)] });
-        expect(waarschuwingen(v, [{ ...plank, actief: false }], '2026-12-03')).toContainEqual({ tekst: 'Borrelplank Charcuterie staat uit.', blokkeert: true });
+        expect(waarschuwingen(v, [{ ...plank, actief: false }], '2026-12-03')).toEqual([{ tekst: 'Borrelplank Charcuterie staat uit in de webshop; gaat erin op maat, prijs volgt.', blokkeert: false }]);
+    });
+    it('meer vegetariërs dan er besteld is blokkeert (net als Bestelling invoeren)', () => {
+        const v = BestelVoorstelSchema.parse({ ...basis, regels: [stuk(2)], wensen: { vegetarisch: 3 } });
+        expect(waarschuwingen(v, [plank], '2026-12-03')).toContainEqual({ tekst: 'Meer vegetariërs dan er besteld is.', blokkeert: true });
     });
     it('ophalen op maandag en vandaag: waarschuwen, niet blokkeren', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, ophaaldag: '2026-12-07', regels: [stuk(2)] });
@@ -76,11 +101,11 @@ describe('waarschuwingen', () => {
 });
 
 describe('kaartVanBestelling', () => {
-    it('Ja kan niet bij een regel zonder product', () => {
+    it('Ja kan ook bij een regel zonder product: die gaat op maat', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, regels: [{ soort: 'gewicht', slug: null, omschrijving: 'rollade', gram: 1500 }] });
         const k = kaartVanBestelling(v, [rollade], '2026-12-03', uuid);
-        expect(k.kanBevestigen).toBe(false);
-        expect(k.waarschuwingen).toContain('Kies het product voor "rollade".');
+        expect(k.kanBevestigen).toBe(true);
+        expect(k.regels).toContainEqual({ label: 'Product', waarde: '1 × rollade, ± 1,5 kg — Afrekenen na wegen. · prijs volgt' });
     });
     it('Ja kan bij een goede bestelling; regels in gewone taal', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, tijd: '10:00', regels: [stuk(2), { soort: 'gewicht', slug: 'rollade', omschrijving: 'rollade', gram: 1500 }] });
