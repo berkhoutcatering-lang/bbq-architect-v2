@@ -319,10 +319,7 @@ export function vulPrijsIn(
     const bedrag = stukCenten * regel.aantal;
     const btw: Record<string, number> = bedrag > 0 ? { [String(regel.btw_pct)]: btwDeel(bedrag, regel.btw_pct) } : {};
     const verschil = bedrag - regel.bedrag_cents;
-    const orderBtw: Record<string, number> = { ...order.btw_cents };
-    for (const [pct, c] of Object.entries(regel.btw_cents ?? {})) orderBtw[pct] = (orderBtw[pct] ?? 0) - c;
-    for (const [pct, c] of Object.entries(btw)) orderBtw[pct] = (orderBtw[pct] ?? 0) + c;
-    for (const pct of Object.keys(orderBtw)) if (orderBtw[pct] === 0) delete orderBtw[pct];
+    const orderBtw = wisselBtw(order.btw_cents, regel.btw_cents, btw);
     return {
         regel: { stuk_cents: stukCenten, bedrag_cents: bedrag, btw_cents: btw, prijs_volgt: false },
         order: {
@@ -332,4 +329,33 @@ export function vulPrijsIn(
             rest_cents: order.inDeKassa ? Math.max(0, order.rest_cents + verschil) : order.rest_cents,
         },
     };
+}
+
+/** De btw van de order na het vervangen van de btw van één regel; tarieven op nul verdwijnen. */
+function wisselBtw(order: Record<string, number>, oud: Record<string, number> | null, nieuw: Record<string, number>): Record<string, number> {
+    const uit: Record<string, number> = { ...order };
+    for (const [pct, c] of Object.entries(oud ?? {})) uit[pct] = (uit[pct] ?? 0) - c;
+    for (const [pct, c] of Object.entries(nieuw)) uit[pct] = (uit[pct] ?? 0) + c;
+    for (const pct of Object.keys(uit)) if (uit[pct] === 0) delete uit[pct];
+    return uit;
+}
+
+/* ── Btw van een regel op maat wijzigen ────────────────────────────────────── */
+
+export const BTW_TARIEVEN = [9, 21, 0] as const;
+export type BtwTarief = (typeof BTW_TARIEVEN)[number];
+
+/**
+ * Een ander btw-tarief voor een regel op maat (wijn op 21% in plaats van 9%).
+ * Het bedrag blijft gelijk: prijzen zijn inclusief btw, alleen de verdeling
+ * verandert. Bij "prijs volgt" (bedrag 0) wijzigt alleen het tarief; de prijs
+ * die later komt rekent ermee.
+ */
+export function zetBtw(
+    regel: Pick<PrijsRegel, 'bedrag_cents' | 'btw_cents'>,
+    btwPct: BtwTarief,
+    orderBtw: Record<string, number>,
+): { regel: { btw_pct: BtwTarief; btw_cents: Record<string, number> }; order: { btw_cents: Record<string, number> } } {
+    const btw: Record<string, number> = regel.bedrag_cents > 0 && btwPct > 0 ? { [String(btwPct)]: btwDeel(regel.bedrag_cents, btwPct) } : {};
+    return { regel: { btw_pct: btwPct, btw_cents: btw }, order: { btw_cents: wisselBtw(orderBtw, regel.btw_cents, btw) } };
 }

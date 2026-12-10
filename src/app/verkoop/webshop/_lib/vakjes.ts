@@ -33,6 +33,8 @@ export interface RegelRij {
     /** Sinterklaas: 18+ en btw per tarief (leeg bij oude regels). */
     alcohol?: boolean;
     btw_cents?: Record<string, number> | null;
+    /** Het btw-tarief van de regel (9, 21 of 0). */
+    btw_pct?: number;
     /** Bestelling invoeren: een regel op maat zonder prijs, en wat erbij hoort. */
     prijs_volgt?: boolean;
     toelichting?: string | null;
