@@ -25,13 +25,19 @@ export function Blok({ kop, rechts, breed, children, className = '' }: { kop?: s
     );
 }
 
-/** Eén cijfer. Zonder waarde een streepje: liever leeg dan een verzonnen nul. */
-export function StatBlok({ kop, waarde, sub, href, let: letOp }: { kop: string; waarde: string | null; sub: string; href: string; let?: boolean }) {
-    return (
-        <Link href={href} className="vd-blok vd-3 vd-stat" aria-label={`${kop}: ${waarde ?? 'onbekend'}. ${sub}`}>
-            <div className="vd-blokkop"><span>{kop}</span><ChevronRight size={14} aria-hidden="true" /></div>
+/** Eén cijfer. Zonder waarde een streepje: liever leeg dan een verzonnen nul. Zonder href geen link. */
+export function StatBlok({ kop, waarde, sub, href, let: letOp }: { kop: string; waarde: string | null; sub: string; href?: string; let?: boolean }) {
+    const binnen = (
+        <>
+            <div className="vd-blokkop"><span>{kop}</span>{href && <ChevronRight size={14} aria-hidden="true" />}</div>
             <div className={`vd-getal${letOp ? ' vd-let' : ''}`}>{waarde ?? '—'}</div>
             <div className="vd-sub">{sub}</div>
+        </>
+    );
+    if (!href) return <div className="vd-blok vd-3">{binnen}</div>;
+    return (
+        <Link href={href} className="vd-blok vd-3 vd-stat" aria-label={`${kop}: ${waarde ?? 'onbekend'}. ${sub}`}>
+            {binnen}
         </Link>
     );
 }

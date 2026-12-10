@@ -69,3 +69,6 @@ a.vd-stat:focus-visible, .vd-chip:focus-visible, .vd-klus:focus-visible { outlin
 .vd .wk-rij:hover { background: color-mix(in oklch, var(--brand) 7%, transparent); }
 .vd .wk-rij-kop:hover { background: none; }
 .vd-blok > .kf-empty { margin-top: 10px; }
+/* Een tabel binnen een blok loopt tot de randen van het blok. */
+.vd-tabel { margin: 12px -20px -18px; }
+.vd-tabel > :last-child { border-bottom: 0; }

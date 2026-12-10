@@ -25,6 +25,7 @@ import { Plus } from 'lucide-react';
 import type { ArtikelRij, KerstLead, KerstOrderRij, MomentRij } from './_components/types';
 import '@/styles/menu-hub.css';
 import '../webshop/webshop.css';
+import '@/styles/blokken.css';
 import './kerst.css';
 
 type Paneel = 'overzicht' | 'bestellingen' | 'inhoud';
@@ -105,12 +106,12 @@ export default function KerstPagina() {
     const [invoeren, setInvoeren] = useState(false);
 
     return (
-        <div className="ws-root kr-root" style={{ padding: '18px 32px 48px', maxWidth: 1180, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div className="ws-eyebrow" style={{ letterSpacing: '.16em' }}>Verkoop · Kerst-Box 2026</div>
-                    <h1 className="ws-kop">Kerst</h1>
-                    <div className="ws-onderschrift">{actief.onderschrift}</div>
+        <div className="ws-root kr-root vd">
+            <div className="vd-kop" style={{ marginBottom: 0 }}>
+                <div>
+                    <div className="vd-datum">Verkoop · Kerst-Box 2026</div>
+                    <h1 className="vd-titel">Kerst</h1>
+                    <p className="vd-zin">{actief.onderschrift}</p>
                 </div>
                 {!laden && !migratieOntbreekt && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

@@ -1,7 +1,17 @@
 /* ── /verkoop/kerst — bovenop webshop.css (ws-*) ───────────────────────────
    Alleen wat dit scherm toevoegt, geprefixt kr-*. */
 
+.kr-root { padding: 18px 32px 48px; max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
 .kr-tegels { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+/* Afhalen per dag: één kaartje per afhaaldag. */
+.kr-dagen { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 12px; }
+.kr-dag { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 14px; background: color-mix(in oklch, var(--bg), var(--card-solid) 55%); }
+.kr-dag-leeg { opacity: .6; }
+.kr-dag-tekst { min-width: 0; display: flex; flex-direction: column; }
+.kr-dag-tekst b { font-size: 16px; font-weight: 650; }
+.kr-dag-tekst .vd-sub { margin-top: 2px; }
+.kr-kop-rechts { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12.5px; text-align: right; }
+.kr-let-blok { border-color: color-mix(in srgb, var(--ws-vuur) 55%, transparent); }
 .kr-dag-grid { grid-template-columns: minmax(150px,1.4fr) repeat(9, minmax(52px,.7fr)) minmax(90px,1fr); }
 .kr-prod-grid { grid-template-columns: minmax(160px,1.6fr) repeat(var(--kr-dagen, 4), minmax(70px,.8fr)) minmax(80px,.9fr); }
 .kr-best-grid { grid-template-columns: minmax(170px,1.6fr) minmax(110px,1fr) minmax(90px,.8fr) minmax(90px,.8fr) minmax(150px,1.3fr); }
@@ -17,15 +27,23 @@
 .kr-geannuleerd .ws-order-naam { text-decoration: line-through; }
 
 @media (max-width: 900px) {
+  .kr-root { padding: 16px var(--space-mobile-edge, 16px) 48px; }
   .kr-tegels { grid-template-columns: 1fr 1fr; }
   .kr-dag-grid, .kr-prod-grid, .kr-best-grid, .kr-ond-grid { grid-template-columns: 1fr 1fr; }
   .kr-aantal { grid-template-columns: 1fr 1fr; }
   .kr-getal { text-align: left; }
 }
 
+/* Op de telefoon houden de productietabellen hun dagkolommen; je schuift ze opzij. */
+@media (max-width: 900px) {
+  .vd-tabel:has(.kr-prod-grid) { overflow-x: auto; }
+  .vd-tabel .kr-prod-grid { grid-template-columns: minmax(130px,1.6fr) repeat(var(--kr-dagen, 4), minmax(64px,.8fr)) minmax(70px,.9fr); min-width: 560px; }
+  .vd-tabel .kr-prod-grid .kr-getal { text-align: right; }
+}
+
 /* Printen: alleen het overzicht, zonder knoppen en tabs. */
 @media print {
   .kr-niet-printen, nav, header, .hub-tabs { display: none !important; }
   .kr-root { padding: 0 !important; max-width: none !important; }
-  .kr-root .panel { break-inside: avoid; box-shadow: none; background: #fff; color: #000; border: 1px solid #ccc; }
+  .kr-root .panel, .kr-root .vd-blok { break-inside: avoid; box-shadow: none; background: #fff; color: #000; border: 1px solid #ccc; }
 }
