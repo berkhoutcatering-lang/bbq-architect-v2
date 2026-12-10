@@ -79,7 +79,7 @@ export default function Overzicht({ totalen, onderdelen, momenten, leads, vegaAp
             <StatBlok kop="Eerste afhaalmoment" waarde={volgende ? dagenTot(volgende.over) : null} sub={volgende ? (volgende.over > 1 ? `tot ${afhaaldagVoluit(volgende.dag)}` : afhaaldagVoluit(volgende.dag)) : 'niets meer af te halen'} />
             <StatBlok kop="Aantal nog niet zeker" waarde={String(t.onzeker)} sub={t.onzeker > 0 ? (t.onzeker === 1 ? 'persoon, nog navragen' : 'personen, nog navragen') : 'alle aantallen zeker'} let={t.onzeker > 0} />
 
-            <Blok kop="Afhalen per dag" breed={12} rechts={<span className="kr-kop-rechts">{t.orders} bestellingen · {t.dozen} dozen{extraRegel(t) ? ` · ${extraRegel(t)}` : ''}</span>}>
+            <Blok kop="Afhalen per dag" breed={12} rechts={<span className="kr-kop-rechts">{t.orders} {t.orders === 1 ? 'bestelling' : 'bestellingen'} · {t.dozen} {t.dozen === 1 ? 'doos' : 'dozen'}{extraRegel(t) ? ` · ${extraRegel(t)}` : ''}</span>}>
                 <div className="kr-dagen">
                     {totalen.dagen.map((d) => {
                         const cap = capaciteit(d.dag);
@@ -98,7 +98,7 @@ export default function Overzicht({ totalen, onderdelen, momenten, leads, vegaAp
                                     {d.orders > 0 ? (
                                         <>
                                             <span className="vd-sub">{d.gewoon} gewoon · {d.vega} vega</span>
-                                            <span className="vd-sub" style={vol ? { color: 'var(--ws-warn)' } : undefined}>{d.dozen}{cap != null ? ` van ${cap}` : ''} dozen</span>
+                                            <span className="vd-sub" style={vol ? { color: 'var(--ws-warn)' } : undefined}>{d.dozen}{cap != null ? ` van ${cap}` : ''} {d.dozen === 1 && cap == null ? 'doos' : 'dozen'}</span>
                                             {extra && <span className="vd-sub">{extra}</span>}
                                             {d.openCenten > 0 && <span className="vd-sub">nog {euroKerst(d.openCenten)} aan de balie</span>}
                                             <span className="vd-sub">{d.opgehaald > 0 ? `${d.opgehaald} van ${d.orders} opgehaald` : `${d.orders} ${d.orders === 1 ? 'bestelling' : 'bestellingen'}, nog niets opgehaald`}</span>
