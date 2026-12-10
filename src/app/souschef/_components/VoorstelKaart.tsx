@@ -1,31 +1,50 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { KaartWeergave } from '@/lib/souschef/weergave';
 import type { VoorstelKaart as Voorstel } from '@/lib/souschef/kaarten';
+import type { Uitslag } from '@/lib/souschef/uitvoeren';
 import { bevestigVoorstel } from '../acties';
 import s from './souschef.module.css';
 import Link from 'next/link';
 import Button from '@/components/Button';
 
-type Props = { kaart: Extract<KaartWeergave, { soort: 'voorstel' }> };
+/** Staat van een kaartje voor "Alles klopt": open, aan het aanpassen, of klaar. */
+export type KaartStaat = 'open' | 'bewerken' | 'klaar';
+
+type Props = {
+    kaart: Extract<KaartWeergave, { soort: 'voorstel' }>;
+    /** Uitslag van "Alles klopt", van buiten dit kaartje: bezig, of wat de server zei. */
+    extern?: 'bezig' | Uitslag;
+    onStaat?: (id: string, staat: KaartStaat) => void;
+};
 type Velden = Record<string, unknown>;
 
 /** Welke velden je bij Aanpassen kunt wijzigen, met hun naam en soort vakje. */
 const BEWERK: Record<Voorstel['type'], [sleutel: string, label: string, soort: 'tekst' | 'datum' | 'tijd' | 'getal' | 'lang' | 'moment'][]> = {
-    bestelling: [['naam', 'Naam', 'tekst'], ['telefoon', 'Telefoon', 'tekst'], ['ophaaldag', 'Ophaaldag', 'datum'], ['tijd', 'Tijd', 'tijd'], ['wens', 'Wens', 'lang']],
+    bestelling: [['naam', 'Naam', 'tekst'], ['telefoon', 'Telefoon', 'tekst'], ['ophaaldag', 'Ophaaldag', 'datum'], ['tijd', 'Tijd', 'tijd'], ['wens', 'Opmerking', 'lang']],
     klus: [['naam', 'Wat', 'tekst'], ['datum', 'Datum', 'datum'], ['start_tijd', 'Begint', 'tijd'], ['eind_tijd', 'Eindigt', 'tijd'], ['adres', 'Waar', 'tekst'], ['klant', 'Klant', 'tekst'], ['gasten', 'Gasten', 'getal'], ['notitie', 'Notitie', 'lang']],
     notitie: [['tekst', 'Tekst', 'lang'], ['moment', 'Herinnering', 'moment']],
     scherm: [['code', 'Code', 'tekst'], ['naam', 'Naam van het scherm', 'tekst']],
     mailbon: [],
 };
 
-type Regel = { slug?: string | null; omschrijving?: string; aantal?: number; gram?: number };
+type Regel = { soort?: 'stuk' | 'gewicht' | 'op-maat'; slug?: string | null; omschrijving?: string; naam?: string; toelichting?: string; aantal?: number; gram?: number; stukCenten?: number | null };
+
+/** 2350 → "23,50"; null → "". */
+const euroVeld = (c: number | null | undefined) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','));
+/** "23,50", "€ 23", "" → centen of null (leeg = prijs volgt); undefined als het geen bedrag is. */
+function leesCenten(t: string): number | null | undefined {
+    const s = t.replace(/[€\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+    if (!s) return null;
+    if (!/^\d+(\.\d{1,2})?$/.test(s)) return undefined;
+    return Math.round(Number(s) * 100);
+}
 
 const JA: Record<Voorstel['type'], string> = { bestelling: 'Ja, zet erin', klus: 'Ja, zet erin', notitie: 'Ja, noteer', scherm: 'Ja, koppel', mailbon: 'Ja, zet in kistje' };
 const MOMENTEN: [string, string][] = [['geen', 'Geen'], ['vanavond', 'Vanavond'], ['morgenochtend', 'Morgenochtend']];
 
 /** "Klopt dit?" — er gebeurt pas iets na Ja. */
-export default function VoorstelKaart({ kaart }: Props) {
+export default function VoorstelKaart({ kaart, extern, onStaat }: Props) {
     const [status, setStatus] = useState(kaart.status);
     const [uitslag, setUitslag] = useState<string | undefined>(kaart.uitslag);
     /* Bij een eerder mislukte poging staat de fout in uitslag. */
@@ -34,11 +53,31 @@ export default function VoorstelKaart({ kaart }: Props) {
     const [velden, setVelden] = useState<Velden | null>(null);
 
     const zet = (k: string, v: unknown) => setVelden((o) => ({ ...(o ?? {}), [k]: v }));
-    const zetRegel = (i: number, k: 'aantal' | 'gram', v: number) => setVelden((o) => {
+    const zetRegel = (i: number, k: keyof Regel, v: Regel[keyof Regel]) => setVelden((o) => {
         const regels = [...((o?.regels as Regel[]) ?? [])];
         regels[i] = { ...regels[i], [k]: v };
         return { ...(o ?? {}), regels };
     });
+    /* Wat er in de prijsvakjes getypt is, per regel; pas bij een geldig bedrag gaat het in velden. */
+    const [prijzen, setPrijzen] = useState<Record<number, string>>({});
+    const prijsFout = Object.values(prijzen).some((t) => leesCenten(t) === undefined);
+
+    /* "Alles klopt" bevestigt dit kaartje van buitenaf: bijwerken zodra die uitslag verandert. */
+    const [vorigExtern, setVorigExtern] = useState(extern);
+    if (extern !== vorigExtern) {
+        setVorigExtern(extern);
+        if (extern === 'bezig') { setBezig(true); setFout(null); }
+        else if (extern) {
+            setBezig(false);
+            if (extern.ok === false) { setStatus((oud) => (oud === 'uitgevoerd' ? oud : 'mislukt')); setFout(extern.fout); }
+            else { setStatus('uitgevoerd'); setUitslag(extern.tekst); setVelden(null); }
+        }
+    }
+
+    const id = kaart.voorstelId;
+    useEffect(() => {
+        onStaat?.(id, status === 'uitgevoerd' ? 'klaar' : velden ? 'bewerken' : 'open');
+    }, [onStaat, id, status, velden]);
 
     const loopt = useRef(false);
     async function ja() {
@@ -65,11 +104,8 @@ export default function VoorstelKaart({ kaart }: Props) {
         );
     }
 
-    /* Een regel zonder gekozen product kan nooit door; dat los je op in het gesprek. */
-    const regels = ((velden ?? (kaart.velden as Velden | null))?.regels as Regel[] | undefined) ?? [];
-    const productOntbreekt = kaart.type === 'bestelling' && regels.some((r) => !r.slug);
-    /* Na Aanpassen mag Ja weer: de server controleert alles opnieuw. */
-    const kan = (kaart.kanBevestigen || velden !== null) && !productOntbreekt && !bezig;
+    /* Na Aanpassen mag Ja weer: de server controleert alles opnieuw. Een regel zonder product gaat op maat. */
+    const kan = (kaart.kanBevestigen || velden !== null) && !prijsFout && !bezig;
     return (
         <div className={s.kaart}>
             <div className={s.kaartKop} style={{ marginTop: 0 }}>Klopt dit?</div>
@@ -95,13 +131,46 @@ export default function VoorstelKaart({ kaart }: Props) {
                                     onChange={(e) => zet(k, soort === 'getal' ? Number(e.target.value) : soort === 'tijd' && !e.target.value ? null : e.target.value)} />}
                         </label>
                     ))}
-                    {kaart.type === 'bestelling' && ((velden.regels as Regel[]) ?? []).map((r, i) => (
+                    {kaart.type === 'bestelling' && ((velden.regels as Regel[]) ?? []).map((r, i) => r.soort === 'op-maat' ? (
+                        <fieldset key={i} className={s.regelVak}>
+                            <legend>Regel {i + 1}</legend>
+                            <label className={s.veld}>
+                                Naam
+                                <input type="text" value={r.naam ?? ''} onChange={(e) => zetRegel(i, 'naam', e.target.value)} />
+                            </label>
+                            <label className={s.veld}>
+                                Aantal
+                                <input type="number" inputMode="numeric" min={1} value={r.aantal ?? ''} onChange={(e) => zetRegel(i, 'aantal', Number(e.target.value))} />
+                            </label>
+                            <label className={s.veld}>
+                                Toelichting
+                                <textarea rows={2} value={r.toelichting ?? ''} onChange={(e) => zetRegel(i, 'toelichting', e.target.value)} />
+                            </label>
+                            <label className={s.veld}>
+                                Prijs per stuk (leeg = prijs volgt)
+                                <input type="text" inputMode="decimal" placeholder="prijs volgt" value={prijzen[i] ?? euroVeld(r.stukCenten)}
+                                    onChange={(e) => {
+                                        const t = e.target.value;
+                                        setPrijzen((p) => ({ ...p, [i]: t }));
+                                        const c = leesCenten(t);
+                                        if (c !== undefined) zetRegel(i, 'stukCenten', c);
+                                    }} />
+                            </label>
+                            {leesCenten(prijzen[i] ?? '') === undefined && <div className={`${s.melding} ${s.fout}`}>Vul een bedrag in, bijvoorbeeld 23,50, of laat het leeg.</div>}
+                        </fieldset>
+                    ) : (
                         <label key={i} className={s.veld}>
                             {r.omschrijving}{r.gram != null ? ' (gram)' : ' (aantal)'}
                             <input type="number" inputMode="numeric" min={1} value={r.gram ?? r.aantal ?? ''}
                                 onChange={(e) => zetRegel(i, r.gram != null ? 'gram' : 'aantal', Number(e.target.value))} />
                         </label>
                     ))}
+                    {kaart.type === 'bestelling' && (
+                        <label className={s.vinkVeld}>
+                            <input type="checkbox" checked={velden.aantalOnzeker === true} onChange={(e) => zet('aantalOnzeker', e.target.checked)} />
+                            Aantal nog niet zeker
+                        </label>
+                    )}
                 </div>
             ) : (
                 <div className={s.regels}>
@@ -112,10 +181,9 @@ export default function VoorstelKaart({ kaart }: Props) {
             <div className={s.knoppen}>
                 <Button variant="ghost" type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={!kan} onClick={ja}>{bezig ? 'Bezig…' : JA[kaart.type]}</Button>
                 {!velden && BEWERK[kaart.type].length > 0 && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(structuredClone(kaart.velden) as Velden)}>Aanpassen</Button>}
-                {velden && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(null)}>Terug</Button>}
+                {velden && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => { setVelden(null); setPrijzen({}); }}>Terug</Button>}
             </div>
             {bezig && kaart.type === 'mailbon' && <div className={s.melding}>Ik haal de bijlage uit de mail en lees hem. Dat duurt even.</div>}
-            {productOntbreekt && <div className={s.melding}>Zeg in het gesprek welk product je bedoelt; dan komt er een nieuw kaartje.</div>}
             {fout && <div className={`${s.melding} ${s.fout}`}>{fout}</div>}
             {status === 'bezig' && !bezig && !fout && <div className={s.melding}>Dit wordt al uitgevoerd.</div>}
         </div>

@@ -3,7 +3,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Kist } from './gereedschap';
-import { laadAgenda, laadBestellingen, laadKostprijs, laadNotities, laadOmzet, laadRecept, laadSchermStand, laadVoorraad, laadWerklijst, zoekArtikelen, zoekRecept } from './lezen';
+import { laadAgenda, laadBestellingen, laadKostprijs, laadNotities, laadOmzet, laadRecept, laadSchermStand, laadVoorraad, laadWerklijst, zoekArtikelen, zoekKlanten, zoekRecept } from './lezen';
 import { zetOpSchermVanOrg } from './schermServer';
 import { GmailToegangFout, haalBericht, leesBericht, vindBijlage, zoekMails } from './gmail';
 import { gmailToegang } from './gmailServer';
@@ -21,6 +21,7 @@ export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: st
         agenda: (van, tot) => laadAgenda(sb, orgId, van, tot),
         notities: () => laadNotities(sb, orgId),
         artikelen: (tekst) => zoekArtikelen(sb, orgId, tekst),
+        klanten: (tekst) => zoekKlanten(sb, orgId, tekst),
         schermStand: () => laadSchermStand(sb, orgId),
         nu: () => o.nu,
         zetOpScherm: (stand, scherm) => zetOpSchermVanOrg(svc, orgId, stand, { naam: scherm }),

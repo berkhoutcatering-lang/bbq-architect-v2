@@ -162,7 +162,7 @@ export async function voerBestellingIn(input: unknown): Promise<ActionResult<Ing
         const o = geplaatst.waarde;
 
         /* Wat de databasefunctie niet kent: bron, wensen, de aanvraag, en per regel "prijs volgt" en de toelichting. */
-        const extra: Record<string, unknown> = { bron: inv.bron, ingevoerd_door: s.user.id, wensen: inv.wensen, wensen_bron: 'handmatig' };
+        const extra: Record<string, unknown> = { bron: inv.bron, ingevoerd_door: s.user.id, wensen: inv.wensen, wensen_bron: 'handmatig', aantal_onzeker: inv.aantalOnzeker };
         if (inv.leadId) {
             const { data: lead } = await sb.from('leads').select('id').eq('id', inv.leadId).eq('organization_id', s.orgId).maybeSingle();
             const { data: bezet } = await sb.from('winkel_orders').select('nummer').eq('lead_id', inv.leadId).neq('id', o.id).maybeSingle();

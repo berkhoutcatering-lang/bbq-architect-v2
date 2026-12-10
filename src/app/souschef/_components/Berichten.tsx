@@ -1,10 +1,13 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { openBestelKaartjes } from '@/lib/souschef/weergave';
+import type { Uitslag } from '@/lib/souschef/uitvoeren';
+import { bevestigVoorstel } from '../acties';
 import type { Bubbel } from '../_lib/useSouschef';
 import BonKaart from './BonKaart';
 import GmailKaart from './GmailKaart';
 import ReceptKaart from './ReceptKaart';
-import VoorstelKaart from './VoorstelKaart';
+import VoorstelKaart, { type KaartStaat } from './VoorstelKaart';
 import s from './souschef.module.css';
 import Button from '@/components/Button';
 
@@ -28,11 +31,59 @@ function Voorlees({ tekst }: { tekst: string }) {
     return <Button variant="ghost" type="button" className={s.voorlees} onClick={klik}>{praat ? '■ Stop' : '▶ Voorlees'}</Button>;
 }
 
+/**
+ * "Alles klopt": bij meer dan één open bestelkaartje bevestigt deze knop ze
+ * één voor één, met dezelfde Ja als op elk kaartje. Wat niet lukt blijft op
+ * zijn eigen kaartje staan, met de reden.
+ */
+function AllesKlopt({ ids, bevestig, bezig, uitslag }: { ids: string[]; bevestig: () => void; bezig: boolean; uitslag: string | null }) {
+    if (uitslag) return <div className={`${s.melding} ${s.allesKlopt}`}>{uitslag}</div>;
+    return (
+        <div className={`${s.knoppen} ${s.allesKlopt}`}>
+            <Button variant="ghost" type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={bezig} onClick={bevestig}>
+                {bezig ? 'Bezig…' : `Alles klopt (${ids.length} bestellingen)`}
+            </Button>
+        </div>
+    );
+}
+
 /** Het gesprek van vandaag. Scrolt mee naar beneden terwijl het antwoord binnenkomt. */
 export default function Berichten({ berichten, bezig, leeg }: { berichten: Bubbel[]; bezig: boolean; leeg: React.ReactNode }) {
     const einde = useRef<HTMLDivElement>(null);
     const laatste = berichten.at(-1);
     useEffect(() => { einde.current?.scrollIntoView({ block: 'end' }); }, [berichten.length, laatste?.tekst, laatste?.kaarten.length]);
+
+    /* Per kaartje: open, aan het aanpassen of klaar (de kaartjes melden het zelf). */
+    const [staat, setStaat] = useState<Record<string, KaartStaat>>({});
+    const meld = useCallback((id: string, st: KaartStaat) => setStaat((o) => (o[id] === st ? o : { ...o, [id]: st })), []);
+    const [extern, setExtern] = useState<Record<string, 'bezig' | Uitslag>>({});
+    const [allesBezig, setAllesBezig] = useState(false);
+    const [allesUit, setAllesUit] = useState<string | null>(null);
+    /* Tijdens en na "Alles klopt" blijft de knop op zijn plek staan, met de uitslag; een nieuw bericht ruimt hem op. */
+    const [lopend, setLopend] = useState<string[] | null>(null);
+    const [vorigAantal, setVorigAantal] = useState(berichten.length);
+    if (berichten.length !== vorigAantal) { setVorigAantal(berichten.length); setLopend(null); setAllesUit(null); }
+    const open = bezig ? [] : openBestelKaartjes(berichten, staat);
+    const toon = lopend ?? open;
+    /* De knop staat onder de bubbel met het laatste kaartje dat hij bevestigt. */
+    const knopBij = toon.length > 1 ? berichten.findLastIndex((b) => b.kaarten.some((k) => k.soort === 'voorstel' && toon.includes(k.voorstelId))) : -1;
+
+    async function allesBevestigen() {
+        if (allesBezig) return;
+        const ids = open;
+        setLopend(ids);
+        setAllesBezig(true);
+        setAllesUit(null);
+        let gelukt = 0;
+        for (const id of ids) {
+            setExtern((o) => ({ ...o, [id]: 'bezig' }));
+            const uit = await bevestigVoorstel({ id }).catch((): Uitslag => ({ ok: false, fout: 'Geen verbinding. Probeer het opnieuw.' }));
+            setExtern((o) => ({ ...o, [id]: uit }));
+            if (uit.ok) gelukt++;
+        }
+        setAllesBezig(false);
+        setAllesUit(gelukt === ids.length ? `Alle ${ids.length} bestellingen staan erin.` : `${gelukt} van de ${ids.length} staan erin. Bij de rest staat op het kaartje wat er misging.`);
+    }
 
     return (
         <div className={s.berichten}>
@@ -52,7 +103,8 @@ export default function Berichten({ berichten, bezig, leeg }: { berichten: Bubbe
                             ? <BonKaart key={`${i}-${j}`} bon={k} />
                             : k.soort === 'gmail'
                             ? <GmailKaart key={`${i}-${j}`} kaart={k} />
-                            : <VoorstelKaart key={k.voorstelId} kaart={k} />)}
+                            : <VoorstelKaart key={k.voorstelId} kaart={k} extern={extern[k.voorstelId]} onStaat={meld} />)}
+                    {i === knopBij && <AllesKlopt ids={toon} bevestig={allesBevestigen} bezig={allesBezig} uitslag={allesUit} />}
                     {b.fout && <div className={s.fout}>{b.fout}</div>}
                     {bezig && i === berichten.length - 1 && !b.fout && (
                         <div className={s.stipjes} aria-label="De souschef denkt na"><span /><span /><span /></div>

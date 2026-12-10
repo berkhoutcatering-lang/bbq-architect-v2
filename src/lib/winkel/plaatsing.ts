@@ -52,7 +52,7 @@ export function wensenSamenvatting(w: Wensen | null | undefined): string | null 
 
 /**
  * De regel van een zelf ingevoerde bestelling op het event: de let-op-punten
- * voorop (met !), dan wie en wat, het dieet, en de opmerking altijd letterlijk
+ * voorop (met !, ook glutenvrij), dan wie en wat, vega/vegan, en de opmerking altijd letterlijk
  * — daar staan de toelichting per regel en "prijs volgt" in.
  *
  *   "! allergie: noten · ! geen olijven · HB-2026-0006 · Nienke (mail) · 2× Kerst-Box · opmerking: \"…\""
@@ -65,7 +65,6 @@ export function handmatigeNotitie(order: Pick<OrderRij, 'nummer' | 'contact_naam
     if (w) {
         if (w.vegetarisch > 0) delen.push(`${w.vegetarisch} vegetarisch`);
         if (w.veganistisch > 0) delen.push(`${w.veganistisch} veganistisch`);
-        if (w.glutenvrij > 0) delen.push(`${w.glutenvrij} glutenvrij`);
     }
     if (order.opmerking?.trim()) delen.push(`opmerking: "${order.opmerking.trim().replace(/\s*\n\s*/g, ' / ')}"`);
     return delen.join(' · ');

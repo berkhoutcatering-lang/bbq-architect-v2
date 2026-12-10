@@ -111,6 +111,8 @@ export const InvoerSchema = z.object({
         overig: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
     }),
     opmerking: z.string().trim().max(2000).default(''),
+    /** Het aantal personen staat nog niet vast (bv. "tussen de 12 en 16"): navragen. Nooit een mail, ook niet hierdoor. */
+    aantalOnzeker: z.boolean().default(false),
     /** Aan: de kassa vraagt het hele bedrag bij het afhalen. Uit: factuur of al betaald, de kassa vraagt niets. */
     inDeKassa: z.boolean(),
     /** De aanvraag (lead) waar deze bestelling bij hoort, als die er is. */
@@ -250,16 +252,18 @@ export function regelgroep(r: Pick<HandmatigeRegel, 'groep' | 'vasteDag' | 'slug
 /* ── Let op ────────────────────────────────────────────────────────────────── */
 
 /**
- * Wat er met een uitroepteken bij hoort: allergenen en harde regels. Dieet
- * telt mee, maar is geen waarschuwing. Leeg als er niets is.
+ * Wat er met een uitroepteken bij hoort: allergenen, glutenvrij (coeliakie:
+ * daar mag niets misgaan) en harde regels. Vegetarisch en veganistisch tellen
+ * mee, maar zijn geen waarschuwing. Leeg als er niets is.
  *
- *   ["! allergie: noten, lactose", "! geen olijven"]
+ *   ["! allergie: noten, lactose", "! 2 glutenvrij", "! geen olijven"]
  */
-export function letOpPunten(w: Pick<Wensen, 'allergenen' | 'overig'> | null | undefined): string[] {
+export function letOpPunten(w: (Pick<Wensen, 'allergenen' | 'overig'> & { glutenvrij?: number }) | null | undefined): string[] {
     if (!w) return [];
     const uit: string[] = [];
     const allergenen = w.allergenen.map((a) => a.trim()).filter(Boolean);
     if (allergenen.length) uit.push(`! allergie: ${allergenen.join(', ')}`);
+    if (w.glutenvrij && w.glutenvrij > 0) uit.push(`! ${w.glutenvrij} glutenvrij`);
     for (const o of w.overig) if (o.trim()) uit.push(`! ${o.trim()}`);
     return uit;
 }

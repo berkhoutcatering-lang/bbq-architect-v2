@@ -8,6 +8,7 @@ import { cadeaubonVanRegels, dagTotalen, type BonRij } from '@/lib/toonbank/over
 import type { ArtikelInfo } from './bestelling';
 import type { ReceptBron, ReceptKaart } from './kaarten';
 import { amsterdamDatum, amsterdamIso, dagenTussen, plusDag, vandaagNog } from './tijd';
+import { besteNamen, zoekBegins, type BekendeNaam } from './namen';
 import { bundel, type Plank } from './werklijst';
 
 type Sb = SupabaseClient;
@@ -362,4 +363,26 @@ export async function laadVandaagStrook(sb: Sb, orgId: string, nu: Date): Promis
 /** Hoeveel dagen een periode beslaat (voor de grens van 62 dagen). */
 export function periodeDagen(van: string, tot: string): number {
     return dagenTussen(van, tot) + 1;
+}
+
+/* ── Klantnamen die lijken op een briefje ──────────────────────────────── */
+
+/** Klanten en eerdere bestellingen met een naam die begint zoals een gelezen woord; daarna gerangschikt op gelijkenis. */
+export async function zoekKlanten(sb: Sb, orgId: string, tekst: string) {
+    const begins = zoekBegins(tekst);
+    if (!begins.length) return { namen: [], bron: { tabel: 'klanten + winkel_orders', regels: 0 } satisfies Bron };
+    const of = (kolom: string) => begins.map((b) => `${kolom}.ilike.%${b.replace(/[%_\\,()]/g, '')}%`).join(',');
+    const [k, o] = await Promise.all([
+        sb.from('klanten').select('naam, telefoon').eq('organization_id', orgId).or(of('naam')).limit(200),
+        sb.from('winkel_orders').select('contact_naam, contact_telefoon, created_at').eq('organization_id', orgId).or(of('contact_naam'))
+            .order('created_at', { ascending: false }).limit(300),
+    ]);
+    if (k.error) throw new Error(k.error.message);
+    if (o.error) throw new Error(o.error.message);
+    const kandidaten: BekendeNaam[] = [
+        ...(k.data ?? []).map((r) => ({ naam: String(r.naam ?? ''), telefoon: (r.telefoon as string | null) || null, bron: 'klanten' as const, laatst: null })),
+        ...(o.data ?? []).map((r) => ({ naam: String(r.contact_naam ?? ''), telefoon: (r.contact_telefoon as string | null) || null, bron: 'bestelling' as const, laatst: String(r.created_at ?? '').slice(0, 10) || null })),
+    ];
+    const namen = besteNamen(tekst, kandidaten);
+    return { namen, bron: { tabel: 'klanten + winkel_orders', regels: kandidaten.length } satisfies Bron };
 }
