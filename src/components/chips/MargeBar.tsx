@@ -35,7 +35,7 @@ export default function MargeBar({ margin, compact = false, height = 6 }: Props)
                 aria-label={`Marge ${Math.round(clamped * 100)} procent`}
                 style={{ height, display: 'flex', gap: 1, borderRadius: 3, overflow: 'hidden', width: '100%' }}
             >
-                <div style={{ flex: left, background: '#2a2a2e', borderRadius: '3px 0 0 3px' }} />
+                <div style={{ flex: left, background: 'color-mix(in srgb, var(--text) 14%, transparent)', borderRadius: '3px 0 0 3px' }} />
                 <div style={{ flex: clamped, background: c, borderRadius: '0 3px 3px 0' }} />
             </div>
         );
@@ -54,7 +54,7 @@ export default function MargeBar({ margin, compact = false, height = 6 }: Props)
                     overflow: 'hidden',
                 }}
             >
-                <div style={{ flex: left, background: '#2a2a2e', borderRadius: '3px 0 0 3px' }} />
+                <div style={{ flex: left, background: 'color-mix(in srgb, var(--text) 14%, transparent)', borderRadius: '3px 0 0 3px' }} />
                 <div style={{ flex: clamped, background: c, borderRadius: '0 3px 3px 0' }} />
             </div>
             <span

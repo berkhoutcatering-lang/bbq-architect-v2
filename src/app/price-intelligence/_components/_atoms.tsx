@@ -47,7 +47,7 @@ export function Hint({ tip, children }: { tip: string; children: React.ReactNode
             {open && (
                 <div style={{
                     position: 'absolute', bottom: 'calc(100% + 6px)', left: '50%', transform: 'translateX(-50%)',
-                    background: '#0a0a0c', border: `1px solid ${GOLD}55`, borderRadius: 8,
+                    background: 'var(--card-solid)', border: '1px solid var(--border)', borderRadius: 8,
                     padding: '8px 12px', fontSize: 11, color: 'var(--text)', width: 260, zIndex: 50,
                     lineHeight: 1.5, boxShadow: '0 8px 24px rgba(0,0,0,.5)', textAlign: 'left',
                     whiteSpace: 'normal', fontWeight: 400, letterSpacing: 'normal', textTransform: 'none',

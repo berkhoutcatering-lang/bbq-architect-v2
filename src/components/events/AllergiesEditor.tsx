@@ -141,7 +141,7 @@ export default function AllergiesEditor({ eventId, onSaved }: Props) {
             )}
 
             {rows.map((r, idx) => (
-                <div key={idx} style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 10, background: 'rgba(28,28,32,.4)' }}>
+                <div key={idx} style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 10, background: 'color-mix(in oklch, var(--bg), var(--card-solid) 55%)' }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '80px 80px 1fr 140px 32px', gap: 8, marginBottom: 10 }}>
                         <div>
                             <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Tafel</label>

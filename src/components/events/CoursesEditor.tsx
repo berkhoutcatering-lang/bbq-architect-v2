@@ -332,7 +332,7 @@ export default function CoursesEditor({ eventId, eventGuests, onSaved }: Props) 
             {courses.map((c, idx) => {
                 const isOpen = openIdx === idx;
                 return (
-                    <div key={idx} style={{ border: '1px solid var(--border)', borderRadius: 10, background: 'rgba(28,28,32,.5)', overflow: 'hidden' }}>
+                    <div key={idx} style={{ border: '1px solid var(--border)', borderRadius: 10, background: 'color-mix(in oklch, var(--bg), var(--card-solid) 55%)', overflow: 'hidden' }}>
                         {/* Header — altijd zichtbaar */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12, cursor: 'pointer' }}
                             onClick={() => setOpenIdx(isOpen ? null : idx)}>

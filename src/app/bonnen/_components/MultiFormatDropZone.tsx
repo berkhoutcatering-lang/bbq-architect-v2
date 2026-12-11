@@ -658,7 +658,7 @@ export default function MultiFormatDropZone(props: DropZoneProps) {
                             border: '2px dashed rgba(255,191,0,.6)',
                             borderRadius: 20,
                             textAlign: 'center',
-                            background: 'rgba(30,30,34,.85)',
+                            background: 'var(--card-solid)',
                             boxShadow: '0 24px 60px rgba(0,0,0,.4)',
                         }}
                     >

@@ -2854,16 +2854,15 @@ aside[style*="background: var(--card)"]:not(.no-glow) {
 /* ============================================= */
 
 .uren-glass {
-  background: rgba(24, 24, 27, .7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 191, 0, .08);
+  background: var(--card-solid);
+  border: 1px solid var(--vd-rand);
+  box-shadow: var(--vd-gloed);
   transition: transform .2s ease, box-shadow .2s ease;
 }
 
 .uren-glass:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(255, 191, 0, .06);
+  box-shadow: var(--vd-gloed-sterk);
 }
 
 /* Punch section */
@@ -6792,8 +6791,8 @@ aside[style*="background: var(--card)"]:not(.no-glow) {
 }
 
 .ai-toggle-btn.active {
-  background: #2b2d31;
-  color: #fff;
+  background: var(--text);
+  color: var(--card-solid);
 }
 
 .ai-pulse-ring {
@@ -6845,13 +6844,13 @@ aside[style*="background: var(--card)"]:not(.no-glow) {
   display: flex;
   flexDirection: column;
   gap: 15px;
-  background: #1a1b1e;
+  background: var(--bg-subtle);
 }
 
 .ai-chat-input {
   padding: 15px;
   border-top: 1px solid color-mix(in srgb, var(--text) 5%, transparent);
-  background: #1a1b1e;
+  background: var(--card-solid);
 }
 
 .ai-textarea {

@@ -83,12 +83,11 @@ export default function ReceptuurLijst({ delen }: { delen: DeelRegel[] }) {
                     <div
                         key={deel.sleutel}
                         style={{
-                            background: '#1e1e22',
-                            border: '1px solid rgba(245,245,245,.10)',
-                            borderTop: '1px solid rgba(196,163,90,.22)',
+                            background: 'var(--card-solid)',
+                            border: '1px solid var(--vd-rand-zacht)',
+                            boxShadow: 'var(--vd-gloed-zacht)',
                             borderRadius: 14,
                             overflow: 'hidden',
-                            boxShadow: 'inset 0 1px 0 0 color-mix(in srgb, var(--text) 4%, transparent)',
                         }}
                     >
                         <button
