@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     if (verzoek.ok === false) return NextResponse.json({ error: verzoek.fout }, { status: 400 });
 
     const gesprek = await zorgVoorGesprek(sb, orgId, user.id, amsterdamDatum(nu));
-    const kist = maakKist({ sb, svc: createServiceSupabase(), orgId, userId: user.id, gesprekId: gesprek.id, nu });
+    const kist = maakKist({ sb, svc: createServiceSupabase(), orgId, userId: user.id, gesprekId: gesprek.id, nu, bijlage: verzoek.bijlage });
     const client = new Anthropic({ apiKey });
 
     const encoder = new TextEncoder();

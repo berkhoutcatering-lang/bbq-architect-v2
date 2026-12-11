@@ -125,3 +125,13 @@ describe('bonBerichten + weergave', () => {
         expect(naarWeergave([oud], {})[1].kaarten).toEqual([KAART]);
     });
 });
+
+describe('bonBerichten, stil', () => {
+    it('zonder de regel "Bonnetje": de foto stond al in het gesprek', () => {
+        const [jij] = bonBerichten(KAART, NU, { stil: true });
+        const teksten = (jij.content as { text: string }[]).map((b) => b.text);
+        expect(teksten).toHaveLength(2);
+        expect(teksten).not.toContain('Bonnetje');
+        expect(teksten[1]).toContain('Sligro');
+    });
+});

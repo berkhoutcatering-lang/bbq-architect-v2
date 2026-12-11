@@ -95,12 +95,15 @@ export function bonZin(k: BonKaart): string {
     return `${kern} staat in het bonnenkistje.${k.nakijken.length ? ' Kijk hem daar even na.' : ''}`;
 }
 
-/** Het bonnetje in het gesprek van vandaag: jouw foto (zonder beeld) en mijn antwoord. */
-export function bonBerichten(k: BonKaart, nu: Date): [Anthropic.MessageParam, Anthropic.MessageParam] {
+/**
+ * Het bonnetje in het gesprek van vandaag: jouw foto (zonder beeld) en mijn antwoord.
+ * stil: de foto stond al in het gesprek (de souschef herkende de bon zelf), dus zonder de regel "Bonnetje".
+ */
+export function bonBerichten(k: BonKaart, nu: Date, o: { stil?: boolean } = {}): [Anthropic.MessageParam, Anthropic.MessageParam] {
     return [
         { role: 'user', content: [
             { type: 'text', text: nuTekst(nu) },
-            { type: 'text', text: 'Bonnetje' },
+            ...(o.stil ? [] : [{ type: 'text' as const, text: 'Bonnetje' }]),
             { type: 'text', text: `${BON_VOORVOEGSEL}${JSON.stringify(k)}` },
         ] },
         { role: 'assistant', content: [{ type: 'text', text: bonZin(k) }] },

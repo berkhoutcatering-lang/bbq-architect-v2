@@ -16,6 +16,8 @@ export const maxDuration = 120;
 const Verzoek = z.object({
     bestand: z.string().max(14_000_000).regex(/^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/),
     naam: z.string().max(255).optional(),
+    /** De souschef herkende de bon zelf in een foto die al in het gesprek staat. */
+    stil: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -32,7 +34,7 @@ export async function POST(req: NextRequest) {
 
     const p = Verzoek.safeParse(await req.json().catch(() => null));
     if (!p.success) return NextResponse.json({ error: 'Stuur een foto (JPEG, PNG) of een PDF van de bon, kleiner dan 10 MB.' }, { status: 400 });
-    const { bestand, naam } = p.data;
+    const { bestand, naam, stil } = p.data;
 
     try {
         const stap = await zetBonInKistje(bestand, naam);
@@ -42,7 +44,7 @@ export async function POST(req: NextRequest) {
         const nu = new Date();
         try {
             const gesprek = await zorgVoorGesprek(sb, orgId, user.id, amsterdamDatum(nu));
-            await bewaarGesprek(sb, gesprek.id, [...gesprek.berichten, ...bonBerichten(stap.kaart, nu)]);
+            await bewaarGesprek(sb, gesprek.id, [...gesprek.berichten, ...bonBerichten(stap.kaart, nu, { stil })]);
         } catch (e) {
             console.error('[souschef/bon] gesprek', e); // de bon zelf staat wel in het kistje
         }

@@ -72,3 +72,25 @@ describe('openBestelKaartjes', () => {
         expect(openBestelKaartjes(berichten, { a: 'klaar', b: 'bewerken' })).toEqual(['c']);
     });
 });
+
+describe('naarWeergave: breder', () => {
+    it('plakt tekstblokken uit één antwoord aan elkaar (zoeken op internet knipt zinnen op)', () => {
+        const w = naarWeergave([
+            { role: 'user', content: [{ type: 'text', text: 'Hoe laat gaat de zon onder?' }] },
+            { role: 'assistant', content: [{ type: 'text', text: 'De zon gaat ' }, { type: 'text', text: 'om 16:16 onder.' }] },
+        ], {});
+        expect(w[1].tekst).toBe('De zon gaat om 16:16 onder.');
+    });
+    it('een bon die de souschef zelf doorstuurde geeft geen extra bubbel van jou, wel het kaartje', () => {
+        const kaart = { soort: 'bon', bonId: 7, winkel: 'Sligro', datum: '2026-12-02', totaal: 84.2, staat: 'bewaard', nakijken: [] };
+        const w = naarWeergave([
+            { role: 'user', content: [{ type: 'text', text: 'Nu: …' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }, { type: 'text', text: 'Kijk' }] },
+            { role: 'assistant', content: [{ type: 'text', text: 'Dat is een bon.' }] },
+            { role: 'user', content: [{ type: 'text', text: 'Nu: …' }, { type: 'text', text: `Bon in het bonnenkistje gezet (bedragen in euro): ${JSON.stringify(kaart)}` }] },
+            { role: 'assistant', content: [{ type: 'text', text: 'Bon van Sligro staat in het bonnenkistje.' }] },
+        ], {});
+        expect(w.map((b) => b.rol)).toEqual(['jij', 'souschef']);
+        expect(w[1].kaarten).toEqual([kaart]);
+        expect(w[1].tekst).toBe('Dat is een bon.\n\nBon van Sligro staat in het bonnenkistje.');
+    });
+});

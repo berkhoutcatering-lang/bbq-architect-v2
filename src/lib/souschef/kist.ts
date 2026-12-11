@@ -8,7 +8,7 @@ import { zetOpSchermVanOrg } from './schermServer';
 import { GmailToegangFout, haalBericht, leesBericht, vindBijlage, zoekMails } from './gmail';
 import { gmailToegang } from './gmailServer';
 
-export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: string; userId: string; gesprekId: string | null; nu: Date }): Kist {
+export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: string; userId: string; gesprekId: string | null; nu: Date; bijlage?: boolean }): Kist {
     const { sb, svc, orgId } = o;
     return {
         omzet: (van, tot) => laadOmzet(sb, orgId, van, tot),
@@ -24,6 +24,7 @@ export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: st
         klanten: (tekst) => zoekKlanten(sb, orgId, tekst),
         schermStand: () => laadSchermStand(sb, orgId),
         nu: () => o.nu,
+        heeftBijlage: () => !!o.bijlage,
         zetOpScherm: (stand, scherm) => zetOpSchermVanOrg(svc, orgId, stand, { naam: scherm }),
         async zoekMail(zoek, aantal) {
             const t = await gmailToegang(svc, o.userId, orgId);
