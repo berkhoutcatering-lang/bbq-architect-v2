@@ -13,7 +13,8 @@ import Proef from './Proef';
 
 export const dynamic = 'force-dynamic';
 
-export default function KerstProefPagina() {
+export default async function KerstProefPagina({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
-    return <Proef />;
+    const { tab } = await searchParams;
+    return <Proef tab={tab} />;
 }

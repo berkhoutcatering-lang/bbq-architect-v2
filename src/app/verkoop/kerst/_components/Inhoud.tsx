@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import Button from '@/components/Button';
 import { useConfirm } from '@/components/ConfirmDialog';
+import { Blok } from '@/components/dashboard/today/Blokken';
 import { euroKerst, KERST_DRANK, KERST_SLUG, WIJN_VOOR_PERSONEN, type KerstOnderdeel } from '@/lib/winkel/kerstTellen';
 import { bewaarOnderdeel, verwijderOnderdeel, zetProeverijPrijs } from '../actions';
 import type { ArtikelRij, Melding } from './types';
@@ -55,15 +57,13 @@ export default function Inhoud({ onderdelen, artikelen, herlaad, melding }: Prop
     const volgende = onderdelen.reduce((m, o) => Math.max(m, o.volgorde), 0) + 10;
 
     return (
-        <>
-            <div className="panel">
-                <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-                    <div className="ws-sectie-kop">Prijzen</div>
-                    <div className="ws-onderschrift" style={{ marginTop: 2 }}>
-                        Een bubbel of proeverij met een prijs staat binnen een minuut op het bestelformulier van de site; leeg = niet te bestellen. De klant kiest zelf hoeveel. Bier en wijn staan er alleen samen op de plank als ze allebei een prijs hebben.
-                    </div>
+        <div className="vd-raster">
+            <Blok kop="Prijzen" breed={12}>
+                <div className="vd-sub">
+                    Een bubbel of proeverij met een prijs staat binnen een minuut op het bestelformulier van de site; leeg = niet te bestellen. De klant kiest zelf hoeveel. Bier en wijn staan er alleen samen op de plank als ze allebei een prijs hebben.
                 </div>
-                <div className="ws-tabel-rij" style={{ gridTemplateColumns: 'minmax(160px,1fr) minmax(200px,1.4fr)', cursor: 'default' }}>
+                <div className="vd-tabel">
+                <div className="ws-tabel-rij kr-prijs-grid" style={{ cursor: 'default' }}>
                     <div><div style={{ fontWeight: 500 }}>Kerst-Box</div><div className="kr-zacht" style={{ fontSize: 12 }}>per persoon · vanaf {box?.minimum ?? 2} personen</div></div>
                     <div className="ws-onderschrift">
                         {box?.prijs_cents != null ? euroKerst(box.prijs_cents) : 'geen prijs'}{vega ? ` · vegetarisch ${vega.prijs_cents != null ? euroKerst(vega.prijs_cents) : 'geen prijs'}${vega.actief ? '' : ' (uit: vega staat dan in de opmerking)'}` : ''}
@@ -74,16 +74,12 @@ export default function Inhoud({ onderdelen, artikelen, herlaad, melding }: Prop
                 <ProeverijRij soort="champagne" titel="Champagne" per={`per fles · ${KERST_DRANK.champagne[0]}`} artikel={artikelen.find((a) => a.slug === KERST_SLUG.champagne)} bezig={bezig} doe={doe} />
                 <ProeverijRij soort="bier" titel="Bierproeverij" per={`per persoon · ${KERST_DRANK.bier.join(', ')}`} artikel={artikelen.find((a) => a.slug === KERST_SLUG.bier)} bezig={bezig} doe={doe} />
                 <ProeverijRij soort="wijn" titel="Wijnproeverij" per={`voor ${WIJN_VOOR_PERSONEN} personen · ${KERST_DRANK.wijn.join(', ')}`} artikel={artikelen.find((a) => a.slug === KERST_SLUG.wijn)} bezig={bezig} doe={doe} />
-            </div>
-
-            <div className="panel">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '14px 20px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
-                    <div>
-                        <div className="ws-sectie-kop">Wat er per persoon in de doos zit</div>
-                        <div className="ws-onderschrift" style={{ marginTop: 2 }}>Leeg of 0 bij vega = zit niet in de vegetarische doos. Het Overzicht rekent hiermee de kilo&apos;s uit.</div>
-                    </div>
-                    {!nieuw && <button type="button" className="btn btn-ghost" onClick={() => setNieuw(true)}><Plus size={14} /> Onderdeel</button>}
                 </div>
+            </Blok>
+
+            <Blok kop="Wat er per persoon in de doos zit" breed={12} rechts={!nieuw ? <Button variant="ghost" size="sm" icon={<Plus size={14} />} onClick={() => setNieuw(true)}>Onderdeel</Button> : undefined}>
+                <div className="vd-sub">Leeg of 0 bij vega = zit niet in de vegetarische doos. Het Overzicht rekent hiermee de kilo&apos;s uit.</div>
+                <div className="vd-tabel">
                 <div className="ws-tabel-kop kr-ond-grid">
                     <span>Onderdeel</span><span>Soort</span><span>Eenheid</span><span className="kr-getal">Per persoon</span><span className="kr-getal">Per pers. vega</span><span className="kr-getal">Volgorde</span><span />
                 </div>
@@ -92,8 +88,9 @@ export default function Inhoud({ onderdelen, artikelen, herlaad, melding }: Prop
                 {nieuw && (
                     <OnderdeelRij o={{ id: '', naam: '', soort: 'vlees', eenheid: 'gram', per_persoon: null, per_persoon_vega: null, volgorde: volgende }} bezig={bezig} doe={doe} klaar={() => setNieuw(false)} />
                 )}
-            </div>
-        </>
+                </div>
+            </Blok>
+        </div>
     );
 }
 
@@ -110,7 +107,7 @@ function ProeverijRij({ soort, titel, per, artikel, bezig, doe }: {
         void doe(`prijs:${soort}`, () => zetProeverijPrijs({ soort, prijs_cents: c }), c == null ? `${titel} staat uit` : `${titel}: ${euroKerst(c as number)}`);
     }
     return (
-        <div className="ws-tabel-rij" style={{ gridTemplateColumns: 'minmax(160px,1fr) minmax(200px,1.4fr)', cursor: 'default' }}>
+        <div className="ws-tabel-rij kr-prijs-grid" style={{ cursor: 'default' }}>
             <div>
                 <div style={{ fontWeight: 500 }}>{titel}</div>
                 <div className="kr-zacht" style={{ fontSize: 12 }}>{per}</div>
@@ -118,7 +115,7 @@ function ProeverijRij({ soort, titel, per, artikel, bezig, doe }: {
             <div className="kr-acties">
                 <span style={{ color: 'var(--muted)' }}>€</span>
                 <input inputMode="decimal" value={prijs} placeholder="prijs volgt" onChange={(e) => setPrijs(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') bewaar(); }}
-                    style={{ width: 110, height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text)' }} aria-label={`Prijs ${titel}`} />
+                    style={{ width: 110, height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card-solid)', color: 'var(--text)' }} aria-label={`Prijs ${titel}`} />
                 <button type="button" className="btn btn-ghost" disabled={!gewijzigd || bezig !== null} onClick={bewaar}>Opslaan</button>
                 <span className={`pill ${opDeSite ? 'pill-green' : 'pill-amber'}`}>{opDeSite ? 'Op de site' : 'Niet te bestellen'}</span>
             </div>
@@ -141,7 +138,7 @@ function OnderdeelRij({ o, bezig, doe, klaar }: {
     const [volgorde, setVolgorde] = useState(String(o.volgorde));
     const isNieuw = !o.id;
     const gewijzigd = isNieuw || naam !== o.naam || soort !== o.soort || eenheid !== o.eenheid || pp !== tekst(o.per_persoon) || ppVega !== tekst(o.per_persoon_vega) || volgorde !== String(o.volgorde);
-    const veld = { height: 34, padding: '0 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text)', width: '100%' } as const;
+    const veld = { height: 34, padding: '0 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card-solid)', color: 'var(--text)', width: '100%' } as const;
 
     async function bewaar() {
         const a = getalUit(pp);

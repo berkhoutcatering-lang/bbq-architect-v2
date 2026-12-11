@@ -2018,9 +2018,9 @@ aside[style*="background: var(--card)"]:not(.no-glow) {
 }
 
 .pill-amber {
-  background: rgba(255, 255, 255, .05);
-  color: rgba(255, 255, 255, .85);
-  border: 1px solid rgba(255, 255, 255, .15);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+  border: 1px solid var(--status-neutral-border);
 }
 
 .pill-red {
@@ -2030,21 +2030,21 @@ aside[style*="background: var(--card)"]:not(.no-glow) {
 }
 
 .pill-blue {
-  background: rgba(255, 255, 255, .05);
-  color: rgba(255, 255, 255, .85);
-  border: 1px solid rgba(255, 255, 255, .15);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+  border: 1px solid var(--status-neutral-border);
 }
 
 .pill-purple {
-  background: rgba(255, 255, 255, .05);
-  color: rgba(255, 255, 255, .85);
-  border: 1px solid rgba(255, 255, 255, .15);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+  border: 1px solid var(--status-neutral-border);
 }
 
 .pill-cyan {
-  background: rgba(255, 255, 255, .05);
-  color: rgba(255, 255, 255, .85);
-  border: 1px solid rgba(255, 255, 255, .15);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+  border: 1px solid var(--status-neutral-border);
 }
 
 .pill-optie {
