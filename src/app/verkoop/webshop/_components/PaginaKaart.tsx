@@ -495,7 +495,7 @@ function AiPaneel({ ai, form, soort, neemOver, neemAllesOver }: { ai: AiAntwoord
     if (v.proefkaart) rijen.push({ veld: 'proefkaart', label: 'Proefkaart', nu: form.kenmerken.proefkaart ? 'er is er een' : null, voorstel: v.proefkaart.smaak });
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 12, background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 12, background: 'color-mix(in srgb, var(--text) 3%, transparent)', border: '1px solid var(--border)' }}>
             {ai.tekstcontrole.status === 'fout' && <div className="field-hint" style={{ color: 'var(--ws-vuur)' }}>Deze woorden mogen niet op de site: {ai.tekstcontrole.fouten.map((x) => `"${x.woord}" (${x.veld})`).join(', ')}. Pas ze aan na het overnemen.</div>}
             {rijen.length === 0 ? <div className="ws-leeg">Niets nieuws gevonden ten opzichte van wat er al staat.</div> : (
                 <>

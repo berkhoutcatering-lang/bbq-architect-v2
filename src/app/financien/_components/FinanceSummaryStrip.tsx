@@ -94,11 +94,9 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
 
     return (
         <div
+            className="blok"
             style={{
                 position: 'sticky', top: 0, zIndex: 30, marginBottom: 16,
-                background: 'linear-gradient(150deg, rgba(255,191,0,.07), rgba(196,163,90,.03) 60%, transparent)',
-                border: '1px solid rgba(255,191,0,.18)',
-                borderRadius: 'var(--radius-xl, 14px)',
                 padding: '14px 18px 12px',
                 animation: 'fadeIn 0.4s ease-out',
             }}

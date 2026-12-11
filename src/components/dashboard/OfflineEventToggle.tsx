@@ -130,7 +130,7 @@ export default function OfflineEventToggle({ eventId, klantId, variant = 'wide' 
           padding: '6px 10px',
           fontSize: 11,
           color: 'var(--muted)',
-          background: 'rgba(255,255,255,.03)',
+          background: 'color-mix(in srgb, var(--text) 3%, transparent)',
           border: '1px solid var(--border)',
           borderRadius: 8,
           letterSpacing: '.04em',

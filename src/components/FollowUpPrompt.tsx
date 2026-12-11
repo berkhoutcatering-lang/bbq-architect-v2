@@ -117,7 +117,7 @@ export default function FollowUpPrompt({ title, actions, onDismiss, autoHideMs }
                                 style={{
                                     display: 'flex', alignItems: 'center', gap: 10,
                                     padding: '10px 14px', borderRadius: 10,
-                                    background: 'rgba(255,255,255,0.03)',
+                                    background: 'color-mix(in srgb, var(--text) 3%, transparent)',
                                     border: '1px solid var(--border)',
                                     cursor: 'pointer', transition: 'all 0.15s',
                                     fontSize: 13, color: 'var(--text)', fontWeight: 500,

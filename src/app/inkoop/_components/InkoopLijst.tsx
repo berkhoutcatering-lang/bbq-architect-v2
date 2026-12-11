@@ -690,7 +690,7 @@ function SupplierCard({ bucket, leveranciers, applyPatch, onPDF, onAfterSend, le
                 style={{
                     padding: '12px 18px',
                     borderTop: '1px solid var(--border)',
-                    background: 'rgba(255,255,255,.02)',
+                    background: 'color-mix(in srgb, var(--text) 2%, transparent)',
                     display: 'flex',
                     gap: 8,
                     flexWrap: 'wrap',
@@ -1011,7 +1011,7 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                             style={{
                                 padding: '1px 7px',
                                 borderRadius: 999,
-                                background: 'rgba(255,255,255,.05)',
+                                background: 'color-mix(in srgb, var(--text) 5%, transparent)',
                                 border: '1px solid var(--border)',
                                 fontWeight: 600,
                                 color: 'var(--text)',
@@ -1057,7 +1057,7 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                         style={{
                             marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 7,
                             fontSize: 12.5, fontWeight: 600, padding: '7px 13px', borderRadius: 9,
-                            background: 'rgba(255,255,255,.04)', border: '1px solid var(--border)',
+                            background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)',
                             color: 'var(--text)', cursor: 'pointer', width: 'fit-content',
                         }}
                     >
@@ -1066,7 +1066,7 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                     </button>
                 ) : null}
                 {showLink && bucket.leverancier_id != null && (
-                    <div style={{ marginTop: 8, padding: 12, background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)', borderRadius: 10 }}>
+                    <div style={{ marginTop: 8, padding: 12, background: 'color-mix(in srgb, var(--text) 3%, transparent)', border: '1px solid var(--border)', borderRadius: 10 }}>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
                             Kies het {bucket.leverancier_naam}-product voor <strong style={{ color: 'var(--text)' }}>{item.naam}</strong>:
                         </div>
@@ -1120,7 +1120,7 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                     {showWhy ? <ChevronDown size={12} /> : <ChevronRight size={12} />} waarom dit aantal?
                 </button>
                 {showWhy && (
-                    <div style={{ marginTop: 6, padding: '10px 12px', background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 11.5, color: 'var(--muted)' }}>
+                    <div style={{ marginTop: 6, padding: '10px 12px', background: 'color-mix(in srgb, var(--text) 3%, transparent)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 11.5, color: 'var(--muted)' }}>
                         {item.events.map(function (e) {
                             return (
                                 <div key={e.event_id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0' }}>
@@ -1184,7 +1184,7 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                     </div>
                 )}
                 {showAlt && otherSuppliers.length > 0 && (
-                    <div style={{ marginTop: 8, padding: 10, background: 'rgba(255,255,255,.03)', borderRadius: 8 }}>
+                    <div style={{ marginTop: 8, padding: 10, background: 'color-mix(in srgb, var(--text) 3%, transparent)', borderRadius: 8 }}>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>Verplaats naar:</div>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                             {otherSuppliers.slice(0, 5).map(function (s) {
@@ -1435,7 +1435,7 @@ function PdfPreviewModal({
                         display: 'flex',
                         alignItems: 'flex-end',
                         gap: 14,
-                        background: 'rgba(255,255,255,.02)',
+                        background: 'color-mix(in srgb, var(--text) 2%, transparent)',
                     }}
                 >
                     <div style={{ flex: 1 }}>

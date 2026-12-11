@@ -483,7 +483,7 @@ const textboxStyle: React.CSSProperties = {
   width: '100%',
   padding: '9px 12px',
   borderRadius: 8,
-  background: 'rgba(255,255,255,0.03)',
+  background: 'color-mix(in srgb, var(--text) 3%, transparent)',
   border: '1px solid var(--border)',
   color: 'var(--text)',
   fontSize: 13,

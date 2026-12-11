@@ -271,7 +271,7 @@ function DrawerPanel({
             style={{
               padding: '12px 14px',
               marginBottom: 16,
-              background: 'rgba(255,255,255,.02)',
+              background: 'color-mix(in srgb, var(--text) 2%, transparent)',
               border: '1px solid var(--border)',
               borderRadius: 10,
               fontSize: 12,

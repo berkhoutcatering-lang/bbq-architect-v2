@@ -67,7 +67,7 @@ export default function TotalenStrip({ ritten, periode, onPeriode }: Props) {
             display: 'flex',
             gap: 4,
             padding: 3,
-            background: 'rgba(255,255,255,0.03)',
+            background: 'color-mix(in srgb, var(--text) 3%, transparent)',
             borderRadius: 8,
             border: '1px solid var(--border)',
           }}

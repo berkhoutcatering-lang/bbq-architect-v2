@@ -330,7 +330,7 @@ export default function EventHero({ event, onOpen, onNewEvent }: Props): React.R
           <div
             style={{
               height: 4,
-              background: 'rgba(255,255,255,.04)',
+              background: 'color-mix(in srgb, var(--text) 4%, transparent)',
               borderRadius: 2,
               overflow: 'hidden',
               marginBottom: 14,

@@ -530,7 +530,7 @@ export default function MenuComposer({ initial, gerechten, gangen }: Props) {
                                         background: 'var(--surface)',
                                         border: '1px solid var(--border)',
                                         borderRadius: 12,
-                                        boxShadow: '0 1px 0 rgba(255,255,255,.04) inset, 0 8px 20px rgba(0,0,0,.18)',
+                                        boxShadow: '0 1px 0 color-mix(in srgb, var(--text) 4%, transparent) inset, 0 8px 20px rgba(0,0,0,.18)',
                                     }}
                                 >
                                     <GangPanel
@@ -990,7 +990,7 @@ function ComposerHero({
                                 display: 'inline-flex', alignItems: 'center', gap: 6,
                                 padding: '8px 12px', borderRadius: 8, cursor: 'pointer',
                                 background: 'rgba(20,18,16,.6)', backdropFilter: 'blur(8px)',
-                                color: 'rgba(255,255,255,.9)', border: '1px solid rgba(255,255,255,.15)',
+                                color: 'rgba(255,255,255,.9)', border: '1px solid color-mix(in srgb, var(--text) 15%, transparent)',
                                 fontSize: 13, fontWeight: 600,
                             }}
                         >

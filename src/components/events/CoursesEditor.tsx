@@ -332,7 +332,7 @@ export default function CoursesEditor({ eventId, eventGuests, onSaved }: Props) 
             {courses.map((c, idx) => {
                 const isOpen = openIdx === idx;
                 return (
-                    <div key={idx} style={{ border: '1px solid var(--border)', borderRadius: 10, background: 'rgba(28,28,32,.5)', overflow: 'hidden' }}>
+                    <div key={idx} style={{ border: '1px solid var(--border)', borderRadius: 10, background: 'color-mix(in oklch, var(--bg), var(--card-solid) 55%)', overflow: 'hidden' }}>
                         {/* Header — altijd zichtbaar */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12, cursor: 'pointer' }}
                             onClick={() => setOpenIdx(isOpen ? null : idx)}>
@@ -410,7 +410,7 @@ export default function CoursesEditor({ eventId, eventGuests, onSaved }: Props) 
                                     <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Per-tafel portions ({c.items.reduce((s, i) => s + i.count, 0)} totaal)</label>
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                                         {c.items.map((it, k) => (
-                                            <div key={k} style={{ padding: '6px 12px', borderRadius: 6, background: 'rgba(255,255,255,.04)', border: '1px solid var(--border)', fontSize: 11, color: 'var(--text)' }}>
+                                            <div key={k} style={{ padding: '6px 12px', borderRadius: 6, background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)', fontSize: 11, color: 'var(--text)' }}>
                                                 T{it.table}: <strong>{it.count}p</strong>
                                             </div>
                                         ))}

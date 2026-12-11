@@ -16,10 +16,11 @@
 .kr-prod-grid { grid-template-columns: minmax(160px,1.6fr) repeat(var(--kr-dagen, 4), minmax(70px,.8fr)) minmax(80px,.9fr); }
 .kr-best-grid { grid-template-columns: minmax(170px,1.6fr) minmax(110px,1fr) minmax(90px,.8fr) minmax(90px,.8fr) minmax(150px,1.3fr); }
 .kr-ond-grid { grid-template-columns: minmax(150px,1.6fr) minmax(90px,.9fr) 90px 110px 110px 70px 40px; }
+.kr-prijs-grid { grid-template-columns: minmax(160px,1fr) minmax(200px,1.4fr); }
 .kr-getal { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.kr-totaalrij { font-weight: 600; background: rgba(255,255,255,.025); }
+.kr-totaalrij { font-weight: 600; background: color-mix(in oklch, var(--bg), var(--card-solid) 55%); }
 .kr-zacht { color: var(--muted); }
-.kr-uitklap { padding: 14px 20px 18px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,.015); display: flex; flex-direction: column; gap: 14px; }
+.kr-uitklap { padding: 14px 20px 18px; border-bottom: 1px solid var(--border); background: color-mix(in oklch, var(--bg), var(--card-solid) 55%); display: flex; flex-direction: column; gap: 14px; }
 .kr-acties { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kr-aantal { display: grid; grid-template-columns: repeat(6, minmax(90px, 130px)) auto; gap: 10px; align-items: end; }
 .kr-aantal .field { margin: 0; }
@@ -30,8 +31,17 @@
   .kr-root { padding: 16px var(--space-mobile-edge, 16px) 48px; }
   .kr-tegels { grid-template-columns: 1fr 1fr; }
   .kr-dag-grid, .kr-prod-grid, .kr-best-grid, .kr-ond-grid { grid-template-columns: 1fr 1fr; }
-  .kr-aantal { grid-template-columns: 1fr 1fr; }
+  .kr-aantal { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .kr-aantal .field input { width: 100%; min-width: 0; box-sizing: border-box; }
+  .kr-prijs-grid { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .kr-getal { text-align: left; }
+}
+
+/* De onderdelenlijst heeft zeven kolommen met invoervelden: op de telefoon opzij schuiven. */
+@media (max-width: 900px) {
+  .vd-tabel:has(.kr-ond-grid) { overflow-x: auto; }
+  .vd-tabel .kr-ond-grid { grid-template-columns: minmax(130px,1.6fr) minmax(80px,.9fr) 80px 90px 90px 60px 80px; min-width: 680px; }
+  .vd-tabel .ws-tabel-kop.kr-ond-grid, .vd-tabel .ws-tabel-kop.kr-prod-grid { display: grid; }
 }
 
 /* Op de telefoon houden de productietabellen hun dagkolommen; je schuift ze opzij. */

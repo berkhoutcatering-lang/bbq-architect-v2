@@ -351,7 +351,7 @@ function Row({ label, value, wide }: { label: string; value?: string | null; wid
         <div style={{
             gridColumn: wide ? '1 / -1' : undefined,
             padding: '6px 8px', borderRadius: 6,
-            background: 'rgba(255,255,255,.02)',
+            background: 'color-mix(in srgb, var(--text) 2%, transparent)',
             display: 'flex', flexDirection: wide ? 'column' : 'row',
             gap: wide ? 2 : 8, alignItems: wide ? 'flex-start' : 'center',
         }}>

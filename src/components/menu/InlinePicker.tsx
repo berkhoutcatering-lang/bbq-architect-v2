@@ -72,7 +72,7 @@ export default function InlinePicker({
                     maxHeight: 380, display: 'flex', flexDirection: 'column',
                     background: 'var(--card, var(--surface, #1e1e22))',
                     border: '1px solid var(--border)', borderRadius: 14,
-                    boxShadow: '0 12px 40px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04)',
+                    boxShadow: '0 12px 40px rgba(0,0,0,.5), inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent)',
                     overflow: 'hidden',
                 }}
             >
@@ -160,7 +160,7 @@ export default function InlinePicker({
                                     ) : (
                                         <span style={{
                                             width: 32, height: 32, borderRadius: 8, flexShrink: 0,
-                                            background: 'rgba(255,255,255,.04)', border: '1px solid var(--border)',
+                                            background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)',
                                             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                                             color: 'var(--muted)', fontSize: 13, fontWeight: 600,
                                         }}>{g.naam.charAt(0).toUpperCase()}</span>

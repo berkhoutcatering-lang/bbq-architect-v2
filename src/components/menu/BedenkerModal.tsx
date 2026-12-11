@@ -723,7 +723,7 @@ export function BedenkerModal({ open, onClose, onGenerate, onAccept }: Props) {
                                     Inspired-by zijn de aangewezen stijl-bron-gerechten;
                                     citations zijn de daadwerkelijke text-spans uit Anthropic API. */}
                                 {result.citationsEnabled && (result.inspiredBy?.length || result.citations?.length) ? (
-                                    <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,.06)' }}>
+                                    <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid color-mix(in srgb, var(--text) 6%, transparent)' }}>
                                         <MREyebrow style={{ marginBottom: 6 }}>
                                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                                 <Sparkles size={10} /> Geïnspireerd door

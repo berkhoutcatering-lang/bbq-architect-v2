@@ -184,7 +184,7 @@ export default function CompactDagbriefing({
                   width: 6,
                   height: 6,
                   borderRadius: 3,
-                  background: 'rgba(255,255,255,.08)',
+                  background: 'color-mix(in srgb, var(--text) 8%, transparent)',
                   marginTop: 7,
                   flexShrink: 0,
                 }}
@@ -195,7 +195,7 @@ export default function CompactDagbriefing({
                     width: 50,
                     height: 9,
                     borderRadius: 3,
-                    background: 'rgba(255,255,255,.05)',
+                    background: 'color-mix(in srgb, var(--text) 5%, transparent)',
                     marginBottom: 6,
                   }}
                 />
@@ -204,7 +204,7 @@ export default function CompactDagbriefing({
                     width: `${85 - i * 8}%`,
                     height: 11,
                     borderRadius: 3,
-                    background: 'rgba(255,255,255,.07)',
+                    background: 'color-mix(in srgb, var(--text) 7%, transparent)',
                   }}
                 />
               </div>

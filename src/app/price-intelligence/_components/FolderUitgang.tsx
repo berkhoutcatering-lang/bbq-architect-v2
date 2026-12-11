@@ -216,7 +216,7 @@ function QueueStatusBar({ status, loading }: { status: QueueStatus; loading: boo
                 gridTemplateColumns: 'repeat(3, 1fr)',
                 gap: 12,
                 padding: 14,
-                background: 'rgba(255,255,255,0.02)',
+                background: 'color-mix(in srgb, var(--text) 2%, transparent)',
                 border: '1px solid var(--border)',
                 borderRadius: 10,
             }}

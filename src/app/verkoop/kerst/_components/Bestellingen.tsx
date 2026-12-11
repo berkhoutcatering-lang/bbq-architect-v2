@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useConfirm } from '@/components/ConfirmDialog';
+import { Blok } from '@/components/dashboard/today/Blokken';
 import { afhaaldagVan, afhaaldagVoluit, euroKerst, veldenUitOrder } from '@/lib/winkel/kerstTellen';
 import { heeftAlcohol, type Leeftijd } from '@/lib/winkel/ophalen';
 import { boekRestBetaling, zetOpgehaald } from '../../webshop/actions';
@@ -61,9 +62,10 @@ export default function Bestellingen({ orders, dagen, herlaad, melding }: Props)
     }
 
     return (
-        <>
-            <div className="kr-acties kr-niet-printen">
-                <input className="ws-zoek" style={{ minWidth: 240, height: 36, padding: '0 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text)' }}
+        <div className="vd-raster">
+            <Blok kop="Bestellingen" breed={12} rechts={<span className="kr-kop-rechts">{zichtbaar.length} {zichtbaar.length === 1 ? 'bestelling' : 'bestellingen'}</span>}>
+            <div className="kr-acties kr-niet-printen" style={{ marginTop: 10 }}>
+                <input className="ws-zoek" style={{ minWidth: 240, height: 36, padding: '0 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--card-solid)', color: 'var(--text)' }}
                     placeholder="Zoek op naam, nummer of telefoon" value={zoek} onChange={(e) => setZoek(e.target.value)} aria-label="Zoeken" />
                 <button type="button" className="ws-pil" aria-pressed={dag === null} onClick={() => setDag(null)}>Alle dagen</button>
                 {dagen.map((d) => (
@@ -74,7 +76,7 @@ export default function Bestellingen({ orders, dagen, herlaad, melding }: Props)
                 </label>
             </div>
 
-            <div className="panel">
+            <div className="vd-tabel">
                 <div className="ws-tabel-kop kr-best-grid">
                     <span>Klant</span><span>Afhalen</span><span className="kr-getal">Personen</span><span className="kr-getal">Totaal</span><span>Status</span>
                 </div>
@@ -117,7 +119,8 @@ export default function Bestellingen({ orders, dagen, herlaad, melding }: Props)
                     );
                 })}
             </div>
-        </>
+            </Blok>
+        </div>
     );
 }
 

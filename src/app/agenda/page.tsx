@@ -195,7 +195,7 @@ function MonthNav({ view, setView, monthLabel, onPrev, onNext, onToday, onAddPer
 }
 
 const navBtnStyle = (): React.CSSProperties => ({
-    width: 32, height: 32, borderRadius: 8, background: 'rgba(255,255,255,.04)', border: '1px solid var(--border)',
+    width: 32, height: 32, borderRadius: 8, background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)',
     color: 'var(--text)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
 });
 
@@ -823,7 +823,7 @@ function UpcomingList({ items, onSelect }: { items: UpcomingItem[]; onSelect: (i
                                                         style={{
                                                             display: 'inline-flex', alignItems: 'center', gap: 4,
                                                             padding: '1px 7px', borderRadius: 999,
-                                                            background: 'rgba(255,255,255,.04)',
+                                                            background: 'color-mix(in srgb, var(--text) 4%, transparent)',
                                                             border: '1px solid var(--border)',
                                                             fontSize: 10, color: 'var(--muted)',
                                                             maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -934,7 +934,7 @@ function EventDetailDrawer({ event, onClose, onEditPersonal }: { event: AgendaEv
                     )}
 
                     {isPersonal && event.notes && (
-                        <div style={{ padding: 12, borderRadius: 10, background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)' }}>
+                        <div style={{ padding: 12, borderRadius: 10, background: 'color-mix(in srgb, var(--text) 3%, transparent)', border: '1px solid var(--border)' }}>
                             <Eyebrow style={{ marginBottom: 6 }}>Notitie</Eyebrow>
                             <div style={{ fontSize: 13, color: 'var(--text)', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{event.notes}</div>
                         </div>
@@ -1580,7 +1580,7 @@ export default function Agenda() {
                         fontFamily: 'IBM Plex Mono, ui-monospace, monospace',
                         fontSize: 11, padding: '2px 7px',
                         border: '1px solid var(--border)', borderRadius: 4,
-                        color: 'var(--text)', background: 'rgba(255,255,255,.06)',
+                        color: 'var(--text)', background: 'color-mix(in srgb, var(--text) 6%, transparent)',
                     }}>{kbdToast}</kbd>
                 </div>
             )}

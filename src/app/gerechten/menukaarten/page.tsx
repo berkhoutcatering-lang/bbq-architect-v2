@@ -81,7 +81,7 @@ export default async function MenukaartenListPage() {
                             display: 'grid',
                             gridTemplateColumns: 'minmax(0,2fr) 90px 110px 110px 90px 60px',
                             gap: 12, padding: '10px 14px',
-                            background: 'rgba(255,255,255,.02)',
+                            background: 'color-mix(in srgb, var(--text) 2%, transparent)',
                             fontSize: 11, color: 'var(--muted)',
                             textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600,
                             borderBottom: '1px solid var(--border)',

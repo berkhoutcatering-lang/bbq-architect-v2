@@ -173,7 +173,7 @@ export function FoodcostImpactModal({ open, payload, onClose, onConfirm, committ
                                             </span>
                                         </div>
                                         {/* Mini-sparkline: relative bar */}
-                                        <div style={{ marginTop: 6, height: 3, background: 'rgba(255,255,255,.04)', borderRadius: 2, overflow: 'hidden' }}>
+                                        <div style={{ marginTop: 6, height: 3, background: 'color-mix(in srgb, var(--text) 4%, transparent)', borderRadius: 2, overflow: 'hidden' }}>
                                             <div
                                                 style={{
                                                     height: '100%',

@@ -811,7 +811,7 @@ export default function AIStudio({
                 <div className="ai-studio-topbar">
                     <button
                         onClick={function () { setSidebarOpen(function (v) { return !v; }); }}
-                        style={{ background: 'rgba(255,255,255,.06)', border: 'none', color: 'var(--text)', width: 32, height: 32, borderRadius: 8, cursor: 'pointer', fontSize: 14 }}
+                        style={{ background: 'color-mix(in srgb, var(--text) 6%, transparent)', border: 'none', color: 'var(--text)', width: 32, height: 32, borderRadius: 8, cursor: 'pointer', fontSize: 14 }}
                         title="Sidebar toggling"
                     >
                         {sidebarOpen ? <PanelLeft size={14} /> : <Menu size={14} />}
@@ -847,7 +847,7 @@ export default function AIStudio({
                         aria-label="Denkmodus"
                         style={{
                             display: 'inline-flex',
-                            background: 'rgba(255,255,255,.06)',
+                            background: 'color-mix(in srgb, var(--text) 6%, transparent)',
                             borderRadius: 8,
                             padding: 3,
                             gap: 2,
@@ -907,7 +907,7 @@ export default function AIStudio({
                                 onClick={onClose}
                                 title="Sluiten (Esc)"
                                 style={{
-                                    background: 'rgba(255,255,255,.06)',
+                                    background: 'color-mix(in srgb, var(--text) 6%, transparent)',
                                     border: '1px solid var(--border)',
                                     color: 'var(--text)',
                                     width: 32,
@@ -1135,7 +1135,7 @@ function SaveButton({ folders, onSave, onRefresh }: { folders: FolderRow[]; onSa
                         onChange={function (e: React.ChangeEvent<HTMLInputElement>) { setTitel(e.target.value); }}
                         placeholder="Geef een titel…"
                         aria-label="Gesprekstitel"
-                        style={{ width: '100%', background: 'rgba(255,255,255,.05)', border: '1px solid var(--border)', color: 'var(--text)', padding: '5px 8px', borderRadius: 6, fontSize: 12, marginBottom: 8 }}
+                        style={{ width: '100%', background: 'color-mix(in srgb, var(--text) 5%, transparent)', border: '1px solid var(--border)', color: 'var(--text)', padding: '5px 8px', borderRadius: 6, fontSize: 12, marginBottom: 8 }}
                         onKeyDown={function (e: React.KeyboardEvent<HTMLInputElement>) { if (e.key === 'Enter') doSave(); }}
                         autoFocus
                     />
@@ -1143,7 +1143,7 @@ function SaveButton({ folders, onSave, onRefresh }: { folders: FolderRow[]; onSa
                         value={folderId || ''}
                         onChange={function (e: React.ChangeEvent<HTMLSelectElement>) { setFolderId(e.target.value ? parseInt(e.target.value) : null); }}
                         aria-label="Map selecteren"
-                        style={{ width: '100%', background: 'rgba(255,255,255,.05)', border: '1px solid var(--border)', color: 'var(--text)', padding: '5px 8px', borderRadius: 6, fontSize: 12, marginBottom: 8 }}
+                        style={{ width: '100%', background: 'color-mix(in srgb, var(--text) 5%, transparent)', border: '1px solid var(--border)', color: 'var(--text)', padding: '5px 8px', borderRadius: 6, fontSize: 12, marginBottom: 8 }}
                     >
                         <option value="">Geen map (los)</option>
                         {folders.map(function (f) {

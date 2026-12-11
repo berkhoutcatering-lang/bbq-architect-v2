@@ -14,7 +14,7 @@ const Wrap = ({ title, children }: { title: string; children: React.ReactNode })
     style={{
       padding: '14px 16px',
       marginBottom: 16,
-      background: 'rgba(255,255,255,.02)',
+      background: 'color-mix(in srgb, var(--text) 2%, transparent)',
       border: '1px solid var(--border)',
       borderRadius: 10,
     }}
@@ -43,7 +43,7 @@ const StatRow = ({ stats }: { stats: { label: string; value: string; sub?: strin
         style={{
           padding: 10,
           borderRadius: 8,
-          background: 'rgba(255,255,255,.02)',
+          background: 'color-mix(in srgb, var(--text) 2%, transparent)',
           border: '1px solid var(--border)',
         }}
       >

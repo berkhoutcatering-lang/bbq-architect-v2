@@ -158,7 +158,7 @@ export default function MarginDriftBanner() {
                                 }
                                 style={{
                                     fontSize: 11,
-                                    background: 'rgba(255,255,255,0.15)',
+                                    background: 'color-mix(in srgb, var(--text) 15%, transparent)',
                                     border: 'none',
                                     color: '#fff',
                                     padding: '5px 8px',
@@ -185,7 +185,7 @@ export default function MarginDriftBanner() {
                                 }
                                 style={{
                                     fontSize: 11,
-                                    background: 'rgba(255,255,255,0.15)',
+                                    background: 'color-mix(in srgb, var(--text) 15%, transparent)',
                                     border: 'none',
                                     color: '#fff',
                                     padding: '5px 8px',

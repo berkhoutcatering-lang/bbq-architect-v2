@@ -919,7 +919,7 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
             {view === 'gerechten' && (<>
                 {/* Filter-pills bar — gang + status, beide met MRFilterPill */}
                 <div className="mr-filter-bar">
-                    <div style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card-solid)', border: '1px solid var(--vd-rand-zacht)', borderRadius: 12, flexWrap: 'wrap' }}>
                         <MRFilterPill label="Alle" count={gerechten.length} active={gangFilter === 'all'} onClick={() => setGangFilter('all')} />
                         {gangen.map(g => (
                             <MRFilterPill

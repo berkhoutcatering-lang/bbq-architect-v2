@@ -430,17 +430,17 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                         </div>
                         <MarktPulseWidget />
                         <div className="stat-grid" style={{ marginBottom: 30 }}>
-                            <div className="stat-card uren-glass" style={{ background: 'rgba(255,255,255,0.02)' }}>
+                            <div className="stat-card uren-glass" style={{ background: 'color-mix(in srgb, var(--text) 2%, transparent)' }}>
                                 <div className="stat-icon" style={{ background: 'rgba(255,140,0,.15)', color: 'var(--brand)' }}><Coins size={14} /></div>
                                 <div className="stat-val">{fmt(forecast.totalOmzet)}</div>
                                 <div className="stat-label">Totale Omzet (Geaccepteerd)</div>
                             </div>
-                            <div className="stat-card uren-glass" style={{ background: 'rgba(255,255,255,0.02)' }}>
+                            <div className="stat-card uren-glass" style={{ background: 'color-mix(in srgb, var(--text) 2%, transparent)' }}>
                                 <div className="stat-icon" style={{ background: 'rgba(239,68,68,.15)', color: 'var(--red)' }}><Flame size={14} /></div>
                                 <div className="stat-val">{fmt(forecast.totalFoodcost)}</div>
                                 <div className="stat-label">Foodcost Theoretisch</div>
                             </div>
-                            <div className="stat-card uren-glass" style={{ background: 'rgba(255,255,255,0.02)' }}>
+                            <div className="stat-card uren-glass" style={{ background: 'color-mix(in srgb, var(--text) 2%, transparent)' }}>
                                 <div className="stat-icon" style={{ background: 'rgba(167,139,250,.15)', color: 'var(--purple)' }}><UserCog size={14} /></div>
                                 <div className="stat-val">{fmt(forecast.totalLabor)}</div>
                                 <div className="stat-label">Personeelskosten</div>
@@ -480,7 +480,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                         return (
                                             <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                                                 <div style={{ width: '100%', height: 200, display: 'flex', alignItems: 'flex-end', position: 'relative' }}>
-                                                    <div style={{ position: 'absolute', bottom: 0, left: '10%', right: '10%', height: heightPct + '%', background: 'rgba(255,255,255,0.05)', borderRadius: '6px 6px 0 0', transition: 'height 1s cubic-bezier(0.16, 1, 0.3, 1)', zIndex: 1 }} />
+                                                    <div style={{ position: 'absolute', bottom: 0, left: '10%', right: '10%', height: heightPct + '%', background: 'color-mix(in srgb, var(--text) 5%, transparent)', borderRadius: '6px 6px 0 0', transition: 'height 1s cubic-bezier(0.16, 1, 0.3, 1)', zIndex: 1 }} />
                                                     <div style={{ position: 'absolute', bottom: 0, left: '10%', right: '10%', height: (heightPct * (profitHeightPct / 100)) + '%', background: profitHeightPct > 60 ? 'linear-gradient(0deg, var(--green), #4ade80)' : profitHeightPct > 30 ? 'linear-gradient(0deg, var(--brand), #fbbf24)' : 'linear-gradient(0deg, var(--red), #ff7070)', borderRadius: '6px 6px 0 0', transition: 'height 1s cubic-bezier(0.16, 1, 0.3, 1) 0.2s', zIndex: 2, boxShadow: '0 0 10px rgba(0,0,0,0.5)' }} />
                                                 </div>
                                                 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase' }}>{m.monthName}</span>
@@ -489,7 +489,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                     })}
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'center', gap: 24, marginTop: 16, fontSize: 12, fontWeight: 700, color: 'var(--muted)' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><div style={{ width: 12, height: 12, background: 'rgba(255,255,255,0.05)', borderRadius: 2 }} /> Bruto Omzet</div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><div style={{ width: 12, height: 12, background: 'color-mix(in srgb, var(--text) 5%, transparent)', borderRadius: 2 }} /> Bruto Omzet</div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><div style={{ width: 12, height: 12, background: 'var(--green)', borderRadius: 2 }} /> Netto Winst</div>
                                 </div>
                             </div>
@@ -504,7 +504,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                             <span style={{ color: 'var(--muted)' }}>Omzet ({currentMonthData.offerteCount} events)</span>
                                             <span style={{ fontWeight: 800 }}>{fmt(currentMonthData.omzet)}</span>
                                         </div>
-                                        <div style={{ height: 6, background: 'rgba(255,255,255,0.05)', borderRadius: 4, overflow: 'hidden' }}>
+                                        <div style={{ height: 6, background: 'color-mix(in srgb, var(--text) 5%, transparent)', borderRadius: 4, overflow: 'hidden' }}>
                                             <div style={{ height: '100%', width: '100%', background: 'var(--text)' }} />
                                         </div>
                                     </div>
@@ -513,7 +513,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                             <span style={{ color: 'var(--muted)' }}>Foodcost (Theoretisch)</span>
                                             <span style={{ fontWeight: 800, color: 'var(--red)' }}>- {fmt(currentMonthData.foodcost)}</span>
                                         </div>
-                                        <div style={{ height: 6, background: 'rgba(255,255,255,0.05)', borderRadius: 4, overflow: 'hidden' }}>
+                                        <div style={{ height: 6, background: 'color-mix(in srgb, var(--text) 5%, transparent)', borderRadius: 4, overflow: 'hidden' }}>
                                             <div style={{ height: '100%', width: (currentMonthData.omzet ? (currentMonthData.foodcost / currentMonthData.omzet) * 100 : 0) + '%', background: 'var(--red)' }} />
                                         </div>
                                     </div>
@@ -522,7 +522,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                             <span style={{ color: 'var(--muted)' }}>Arbeid ({currentMonthData.laborHours.toFixed(0)} uur)</span>
                                             <span style={{ fontWeight: 800, color: 'var(--purple)' }}>- {fmt(currentMonthData.laborCost)}</span>
                                         </div>
-                                        <div style={{ height: 6, background: 'rgba(255,255,255,0.05)', borderRadius: 4, overflow: 'hidden' }}>
+                                        <div style={{ height: 6, background: 'color-mix(in srgb, var(--text) 5%, transparent)', borderRadius: 4, overflow: 'hidden' }}>
                                             <div style={{ height: '100%', width: (currentMonthData.omzet ? (currentMonthData.laborCost / currentMonthData.omzet) * 100 : 0) + '%', background: 'var(--purple)' }} />
                                         </div>
                                     </div>
@@ -681,7 +681,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                         <XAxis dataKey="naam" tick={{ fill: 'var(--zinc)', fontSize: 10 }} axisLine={false} tickLine={false} />
                                         <YAxis yAxisId="left" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
                                         <YAxis yAxisId="right" orientation="right" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
-                                        <Tooltip formatter={(v: number, name: string) => ['€' + v.toLocaleString('nl-NL'), name === 'omzet' ? 'Maandomzet' : 'Cumulatief']} contentStyle={{ background: '#18181b', border: '1px solid rgba(255,191,0,.15)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(255,191,0,.06)' }} />
+                                        <Tooltip formatter={(v: number, name: string) => ['€' + v.toLocaleString('nl-NL'), name === 'omzet' ? 'Maandomzet' : 'Cumulatief']} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(255,191,0,.06)' }} />
                                         <Bar yAxisId="left" dataKey="omzet" radius={[4, 4, 0, 0]}>
                                             {realisatie.omzetChartData.map((d, i) => <Cell key={i} fill={d.omzet > 0 ? 'var(--brand)' : '#27272a'} />)}
                                         </Bar>
@@ -705,7 +705,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                             <Pie data={realisatie.statusPieData} dataKey="value" cx="45%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={3}>
                                                 {realisatie.statusPieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                                             </Pie>
-                                            <Tooltip formatter={(v: number, n: string) => [v + ' facturen', n]} contentStyle={{ background: '#18181b', border: '1px solid rgba(255,191,0,.15)', borderRadius: 8, fontSize: 11 }} />
+                                            <Tooltip formatter={(v: number, n: string) => [v + ' facturen', n]} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} />
                                             <Legend iconSize={8} wrapperStyle={{ fontSize: 10, color: 'var(--zinc)' }} />
                                         </PieChart>
                                     </ResponsiveContainer>
@@ -761,7 +761,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                 <BarChart data={realisatie.uitgavenChartData} margin={{ top: 4, right: 16, left: 0, bottom: 4 }}>
                                     <XAxis dataKey="naam" tick={{ fill: 'var(--zinc)', fontSize: 10 }} axisLine={false} tickLine={false} />
                                     <YAxis tick={{ fill: 'var(--zinc)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
-                                    <Tooltip formatter={(v: number) => '€' + v.toLocaleString('nl-NL')} contentStyle={{ background: '#18181b', border: '1px solid rgba(255,191,0,.15)', borderRadius: 8, fontSize: 11 }} />
+                                    <Tooltip formatter={(v: number) => '€' + v.toLocaleString('nl-NL')} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} />
                                     <Legend iconSize={8} wrapperStyle={{ fontSize: 10, color: 'var(--zinc)' }} />
                                     <Bar dataKey="omzet" name="Omzet" fill="var(--brand)" radius={[4, 4, 0, 0]} />
                                     <Bar dataKey="uitgaven" name="Uitgaven" fill="var(--red)" radius={[4, 4, 0, 0]} />
@@ -901,7 +901,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                         <BarChart data={realisatie.topClients} layout="vertical" margin={{ top: 4, right: 32, left: 80, bottom: 4 }} barCategoryGap="25%">
                                             <XAxis type="number" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
                                             <YAxis type="category" dataKey="naam" tick={{ fill: '#f4f4f5', fontSize: 11, fontWeight: 600 }} axisLine={false} tickLine={false} width={76} />
-                                            <Tooltip formatter={(v: number) => ['€' + v.toLocaleString('nl-NL'), 'Omzet']} contentStyle={{ background: '#18181b', border: '1px solid rgba(255,191,0,.15)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(255,191,0,.06)' }} />
+                                            <Tooltip formatter={(v: number) => ['€' + v.toLocaleString('nl-NL'), 'Omzet']} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(255,191,0,.06)' }} />
                                             <Bar dataKey="omzet" radius={[0, 4, 4, 0]} fill="var(--brand)" />
                                         </BarChart>
                                     </ResponsiveContainer>

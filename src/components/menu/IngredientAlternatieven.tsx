@@ -294,7 +294,7 @@ export function IngredientAlternatieven({ naam, qtyPp, unit, huidige, onKies, on
                 de standaard. */}
             <>
                     {/* Zelf zoeken — alle leveranciers, ook de slager */}
-                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,.06)' }}>
+                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid color-mix(in srgb, var(--text) 6%, transparent)' }}>
                         <MREyebrow style={{ marginBottom: 6 }}>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Search size={10} /> Of zoek zelf — alle leveranciers</span>
                         </MREyebrow>

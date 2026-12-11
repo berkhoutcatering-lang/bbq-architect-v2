@@ -100,7 +100,7 @@ export default function CashflowTab({ offertes, facturen, events, bonnen, initia
                             <YAxis yAxisId="right" orientation="right" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
                             <Tooltip
                                 formatter={(v: number, name: string) => ['€' + Math.abs(v).toLocaleString('nl-NL'), name]}
-                                contentStyle={{ background: '#18181b', border: '1px solid rgba(255,191,0,.15)', borderRadius: 8, fontSize: 11 }}
+                                contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }}
                                 cursor={{ fill: 'rgba(255,191,0,.06)' }}
                             />
                             <ReferenceLine yAxisId="right" y={cashflow.buffer_grens} stroke="var(--red)" strokeDasharray="3 3" />

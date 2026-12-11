@@ -187,7 +187,7 @@ export default async function IngredientCostBreakdown({ gerechtId, organizationI
                         key={r.key}
                         style={{
                             padding: '12px 16px',
-                            borderBottom: '1px solid var(--color-border-soft, rgba(255,255,255,0.04))',
+                            borderBottom: '1px solid var(--color-border-soft, color-mix(in srgb, var(--text) 4%, transparent))',
                             display: 'grid',
                             gridTemplateColumns: '1fr 80px 100px 80px 100px',
                             gap: 12,
@@ -294,7 +294,7 @@ function ReceptRegels({ regels }: { regels: ReceptRegel[] }) {
                             key={`${i}-${r.naam ?? ''}`}
                             style={{
                                 padding: '12px 16px',
-                                borderBottom: '1px solid var(--color-border-soft, rgba(255,255,255,0.04))',
+                                borderBottom: '1px solid var(--color-border-soft, color-mix(in srgb, var(--text) 4%, transparent))',
                                 display: 'grid',
                                 gridTemplateColumns: '1fr 80px 110px 80px',
                                 gap: 12,

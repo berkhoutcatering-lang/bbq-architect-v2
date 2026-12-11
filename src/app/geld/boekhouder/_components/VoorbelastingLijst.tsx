@@ -97,7 +97,7 @@ export default function VoorbelastingLijst({ year, quarter, onSluit, onGewijzigd
     }
 
     const kop: React.CSSProperties = { fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.03em', color: 'var(--muted)' };
-    const rijStijl: React.CSSProperties = { display: 'grid', gridTemplateColumns: '28px 64px minmax(120px,1fr) 90px 90px 92px 100px', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid var(--border, rgba(255,255,255,.08))', fontSize: 13 };
+    const rijStijl: React.CSSProperties = { display: 'grid', gridTemplateColumns: '28px 64px minmax(120px,1fr) 90px 90px 92px 100px', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))', fontSize: 13 };
     const num: React.CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
 
     const VerlegdKeuze = ({ b }: { b: BonRij }) => (
@@ -106,7 +106,7 @@ export default function VoorbelastingLijst({ year, quarter, onSluit, onGewijzigd
             disabled={pending || b.vergrendeld || !verlegdBeschikbaar}
             onChange={e => zetVerlegd(b.id, e.target.value)}
             aria-label="BTW verlegd"
-            style={{ fontSize: 12, background: 'transparent', color: 'inherit', border: '1px solid var(--border, rgba(255,255,255,.15))', borderRadius: 6, padding: '3px 4px', maxWidth: '100%' }}
+            style={{ fontSize: 12, background: 'transparent', color: 'inherit', border: '1px solid var(--border, color-mix(in srgb, var(--text) 15%, transparent))', borderRadius: 6, padding: '3px 4px', maxWidth: '100%' }}
         >
             <option value="">Gewone bon</option>
             <option value="buiten_eu">Verlegd — buiten EU (4a)</option>
@@ -115,7 +115,7 @@ export default function VoorbelastingLijst({ year, quarter, onSluit, onGewijzigd
     );
 
     return (
-        <div style={{ marginTop: 20, borderRadius: 14, border: '1px solid var(--border, rgba(255,255,255,.1))', background: 'var(--card-solid, rgba(255,255,255,.02))', padding: '14px 16px' }}>
+        <div style={{ marginTop: 20, borderRadius: 14, border: '1px solid var(--border, color-mix(in srgb, var(--text) 10%, transparent))', background: 'var(--card-solid, color-mix(in srgb, var(--text) 2%, transparent))', padding: '14px 16px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 6 }}>
                 <div>
                     <div style={{ fontWeight: 700 }}>Q{quarter} {year} — BTW op bonnen die nog niet meetelt</div>
@@ -171,7 +171,7 @@ export default function VoorbelastingLijst({ year, quarter, onSluit, onGewijzigd
                                                 disabled={b.vergrendeld}
                                                 onChange={e => setPct(p => ({ ...p, [b.id]: Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0))) }))}
                                                 aria-label="Zakelijk percentage"
-                                                style={{ width: 52, textAlign: 'right', background: 'transparent', color: 'inherit', border: '1px solid var(--border, rgba(255,255,255,.15))', borderRadius: 6, padding: '3px 4px', fontSize: 12 }}
+                                                style={{ width: 52, textAlign: 'right', background: 'transparent', color: 'inherit', border: '1px solid var(--border, color-mix(in srgb, var(--text) 15%, transparent))', borderRadius: 6, padding: '3px 4px', fontSize: 12 }}
                                             /> %
                                         </span>
                                         <VerlegdKeuze b={b} />
@@ -201,7 +201,7 @@ export default function VoorbelastingLijst({ year, quarter, onSluit, onGewijzigd
 
                     {/* Bonnen zonder BTW — mogelijk een buitenlandse dienst met verlegde BTW. */}
                     {zonderBtw.length > 0 && (
-                        <div style={{ marginTop: 18, borderTop: '1px solid var(--border, rgba(255,255,255,.08))', paddingTop: 12 }}>
+                        <div style={{ marginTop: 18, borderTop: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))', paddingTop: 12 }}>
                             <button onClick={() => setToonZonderBtw(v => !v)} className="bh-btn" style={{ minHeight: 30, fontSize: 12 }}>
                                 {toonZonderBtw ? 'Verberg' : 'Toon'} bonnen zonder BTW ({zonderBtw.length})
                             </button>
@@ -217,7 +217,7 @@ export default function VoorbelastingLijst({ year, quarter, onSluit, onGewijzigd
                             {toonZonderBtw && (
                                 <div style={{ marginTop: 8 }}>
                                     {zonderBtw.map(b => (
-                                        <div key={b.id} style={{ display: 'grid', gridTemplateColumns: '64px minmax(120px,1fr) 90px 200px', gap: 10, alignItems: 'center', padding: '6px 0', fontSize: 13, borderBottom: '1px solid var(--border, rgba(255,255,255,.06))', opacity: b.vergrendeld ? 0.55 : 1 }}>
+                                        <div key={b.id} style={{ display: 'grid', gridTemplateColumns: '64px minmax(120px,1fr) 90px 200px', gap: 10, alignItems: 'center', padding: '6px 0', fontSize: 13, borderBottom: '1px solid var(--border, color-mix(in srgb, var(--text) 6%, transparent))', opacity: b.vergrendeld ? 0.55 : 1 }}>
                                             <span style={{ color: 'var(--muted)' }}>{datumNL(b.datum)}</span>
                                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.naam || `Bon #${b.id}`}</span>
                                             <span style={num}>{fmt(b.totaal)}</span>

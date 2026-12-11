@@ -119,7 +119,7 @@ export default function BriefingTimeline({ items }: Props): React.ReactElement |
             <div
               key={col}
               style={{
-                background: 'rgba(255,255,255,.015)',
+                background: 'color-mix(in srgb, var(--text) 1.5%, transparent)',
                 border: '1px solid var(--border)',
                 borderRadius: 12,
                 padding: 14,

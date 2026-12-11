@@ -273,7 +273,7 @@ export default function OfferteMenuPicker({
                                     onChange={(e) => setSelectedId(Number(e.target.value))}
                                     style={{
                                         width: '100%', padding: '10px 12px',
-                                        background: 'var(--bg-subtle, rgba(255,255,255,.02))',
+                                        background: 'var(--bg-subtle, color-mix(in srgb, var(--text) 2%, transparent))',
                                         border: '1px solid var(--border)', borderRadius: 8,
                                         color: 'var(--text)', fontSize: 14, fontWeight: 500,
                                         cursor: 'pointer',

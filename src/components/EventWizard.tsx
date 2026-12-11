@@ -362,7 +362,7 @@ export default function EventWizard({ isOpen, onClose, onComplete }: EventWizard
                   </span>
                 </div>
                 {/* Progress bar */}
-                <div style={{ width: '100%', height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.06)', marginBottom: 8 }}>
+                <div style={{ width: '100%', height: 6, borderRadius: 3, background: 'color-mix(in srgb, var(--text) 6%, transparent)', marginBottom: 8 }}>
                   <div style={{
                     width: Math.min(100, Math.max(0, menuMargePct)) + '%',
                     height: '100%', borderRadius: 3,

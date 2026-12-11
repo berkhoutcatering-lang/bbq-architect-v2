@@ -39,7 +39,7 @@ export function MapStation({ gang, gerechten, onRemove, onPublish, onDrop }: {
         <span style={{ fontSize: 18 }}>{gang.icon}</span>
         <div>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>{gang.label}</div>
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,.4)' }}>{gerechten.length} gerecht{gerechten.length !== 1 ? 'en' : ''}</div>
+          <div style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 65%, transparent)' }}>{gerechten.length} gerecht{gerechten.length !== 1 ? 'en' : ''}</div>
         </div>
         {gerechten.length > 0 && (
           <button
@@ -56,8 +56,8 @@ export function MapStation({ gang, gerechten, onRemove, onPublish, onDrop }: {
 
       {isEmpty ? (
         <div style={{
-          border: '1px dashed rgba(255,255,255,.1)', borderRadius: 8, padding: '16px 10px',
-          textAlign: 'center', fontSize: 12, color: 'rgba(255,255,255,.2)'
+          border: '1px dashed color-mix(in srgb, var(--text) 10%, transparent)', borderRadius: 8, padding: '16px 10px',
+          textAlign: 'center', fontSize: 12, color: 'color-mix(in srgb, var(--text) 45%, transparent)'
         }}>
           Sleep of klik &quot;→ Zet in map&quot;
         </div>
@@ -67,16 +67,16 @@ export function MapStation({ gang, gerechten, onRemove, onPublish, onDrop }: {
             return (
               <div key={g.id} style={{
                 display: 'flex', alignItems: 'center', gap: 8,
-                padding: '6px 10px', background: 'rgba(255,255,255,.04)',
+                padding: '6px 10px', background: 'color-mix(in srgb, var(--text) 4%, transparent)',
                 borderRadius: 7, fontSize: 12
               }}>
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.naam}</span>
                 {g.kostprijs_pp && g.kostprijs_pp > 0 && (
-                  <span style={{ fontSize: 12, color: 'rgba(255,255,255,.35)', flexShrink: 0 }}>{formatEur(Number(g.kostprijs_pp))}</span>
+                  <span style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 60%, transparent)', flexShrink: 0 }}>{formatEur(Number(g.kostprijs_pp))}</span>
                 )}
                 <button
                   onClick={function () { onRemove(g.id); }}
-                  style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.25)', cursor: 'pointer', fontSize: 13, padding: '8px 14px', minWidth: 36, minHeight: 36, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                  style={{ background: 'none', border: 'none', color: 'color-mix(in srgb, var(--text) 50%, transparent)', cursor: 'pointer', fontSize: 13, padding: '8px 14px', minWidth: 36, minHeight: 36, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                   title="Uit map verwijderen"
                 >
                   ×
@@ -115,7 +115,7 @@ export function GangPickerModal({ gerecht, onPick, onClose }: {
                 key={g.slug}
                 onClick={function () { onPick(gerecht, g.slug); }}
                 style={{
-                  background: 'rgba(255,255,255,.04)', border: '1px solid var(--border)',
+                  background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)',
                   borderRadius: 10, padding: '10px', cursor: 'pointer',
                   textAlign: 'left', transition: 'border-color .15s',
                   display: 'flex', alignItems: 'center', gap: 8
@@ -131,7 +131,7 @@ export function GangPickerModal({ gerecht, onPick, onClose }: {
             );
           })}
         </div>
-        <button onClick={onClose} style={{ marginTop: 14, width: '100%', background: 'none', border: 'none', color: 'rgba(255,255,255,.4)', cursor: 'pointer', fontSize: 12 }}>
+        <button onClick={onClose} style={{ marginTop: 14, width: '100%', background: 'none', border: 'none', color: 'color-mix(in srgb, var(--text) 65%, transparent)', cursor: 'pointer', fontSize: 12 }}>
           Annuleren
         </button>
       </div>

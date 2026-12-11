@@ -65,9 +65,9 @@ export default function KpiTegel({ label, staat }: Props) {
   if (staat.soort === 'laden') {
     return (
       <div style={{ ...BASIS, border: '1px solid var(--border)', gap: 8 }} aria-busy="true" aria-label={label + ' laden'}>
-        <div style={{ height: 10, width: '60%', borderRadius: 4, background: 'rgba(255,255,255,.06)' }} />
-        <div style={{ height: 26, width: '45%', borderRadius: 6, background: 'rgba(255,255,255,.08)', marginTop: 2 }} />
-        <div style={{ height: 10, width: '75%', borderRadius: 4, background: 'rgba(255,255,255,.05)', marginTop: 'auto' }} />
+        <div style={{ height: 10, width: '60%', borderRadius: 4, background: 'color-mix(in srgb, var(--text) 6%, transparent)' }} />
+        <div style={{ height: 26, width: '45%', borderRadius: 6, background: 'color-mix(in srgb, var(--text) 8%, transparent)', marginTop: 2 }} />
+        <div style={{ height: 10, width: '75%', borderRadius: 4, background: 'color-mix(in srgb, var(--text) 5%, transparent)', marginTop: 'auto' }} />
       </div>
     );
   }

@@ -141,7 +141,7 @@ export default function LibrarySidebar({
                                             ) : (
                                                 <span style={{
                                                     width: 26, height: 26, borderRadius: 6, flexShrink: 0,
-                                                    background: 'rgba(255,255,255,.04)', border: '1px solid var(--border)',
+                                                    background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)',
                                                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                                                     color: 'var(--muted)', fontSize: 11, fontWeight: 600,
                                                 }}>{dish.naam.charAt(0).toUpperCase()}</span>

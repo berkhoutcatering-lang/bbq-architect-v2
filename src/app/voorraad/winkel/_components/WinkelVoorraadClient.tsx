@@ -296,7 +296,7 @@ function MeerMenu() {
 function Balk({ deel, kleur, stil }: { deel: number; kleur: string; stil: boolean }) {
     const w = `${Math.max(0, Math.min(1, deel)) * 100}%`;
     return (
-        <div style={{ position: 'relative', height: 6, borderRadius: 3, background: 'rgba(255,255,255,.07)', marginTop: 10, overflow: 'hidden' }}>
+        <div style={{ position: 'relative', height: 6, borderRadius: 3, background: 'color-mix(in srgb, var(--text) 7%, transparent)', marginTop: 10, overflow: 'hidden' }}>
             <motion.div initial={stil ? false : { width: 0 }} animate={{ width: w }} transition={{ duration: 0.7, ease: [0.2, 0.8, 0.2, 1] }}
                 style={{ position: 'absolute', inset: '0 auto 0 0', width: w, background: kleur, borderRadius: 3 }} />
         </div>
