@@ -932,7 +932,7 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
                         ))}
                     </div>
                     {(statusCounts.concept > 0 || statusCounts.review_nodig > 0 || statusFilter !== 'all') && (
-                        <div style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12 }}>
+                        <div style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card-solid)', border: '1px solid var(--vd-rand-zacht)', borderRadius: 12 }}>
                             <MRFilterPill label="Alle" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
                             <MRFilterPill label="Actief" count={statusCounts.actief} active={statusFilter === 'actief'} onClick={() => setStatusFilter('actief')} />
                             {statusCounts.concept > 0 && <MRFilterPill label="✦ Concept" count={statusCounts.concept} active={statusFilter === 'concept'} onClick={() => setStatusFilter('concept')} />}
