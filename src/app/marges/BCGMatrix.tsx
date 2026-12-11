@@ -30,15 +30,15 @@ function CustomTooltip({ active, payload }: any) {
       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 8 }}>{d.naam}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: 'rgba(255,255,255,.5)' }}>Populariteit</span>
+          <span style={{ color: 'color-mix(in srgb, var(--text) 75%, transparent)' }}>Populariteit</span>
           <span style={{ color: 'var(--text)', fontWeight: 600 }}>{d.popularity}x ingezet</span>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: 'rgba(255,255,255,.5)' }}>Marge</span>
+          <span style={{ color: 'color-mix(in srgb, var(--text) 75%, transparent)' }}>Marge</span>
           <span style={{ color: QUADRANT_CONFIG[d.quadrant].color, fontWeight: 600 }}>{formatPercent(d.margePct)}</span>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: 'rgba(255,255,255,.5)' }}>Foodcost p.p.</span>
+          <span style={{ color: 'color-mix(in srgb, var(--text) 75%, transparent)' }}>Foodcost p.p.</span>
           <span style={{ color: 'var(--text)', fontWeight: 600 }}>{'\u20ac'}{d.foodcostPP.toFixed(2)}</span>
         </div>
       </div>
@@ -57,7 +57,7 @@ export function BCGMatrix({ dishes, medianPop, medianMargin }: { dishes: DishAna
   if (dishes.length === 0) {
     return (
       <MetallicCard className="p-6" hover={false}>
-        <div style={{ textAlign: 'center', padding: '40px 20px', color: 'rgba(255,255,255,.35)' }}>
+        <div style={{ textAlign: 'center', padding: '40px 20px', color: 'color-mix(in srgb, var(--text) 60%, transparent)' }}>
           <div style={{ fontSize: 32, marginBottom: 12 }}>📊</div>
           <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Onvoldoende data voor matrix</div>
           <div style={{ fontSize: 12 }}>Voeg ingredient_costs toe aan gerechten en koppel ze aan events of offertes</div>
@@ -73,7 +73,7 @@ export function BCGMatrix({ dishes, medianPop, medianMargin }: { dishes: DishAna
     <MetallicCard className="p-4 md:p-6" hover={false}>
       <div style={{ marginBottom: 16 }}>
         <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text)', marginBottom: 4 }}>Menu Engineering Matrix</h3>
-        <p style={{ fontSize: 12, color: 'rgba(255,255,255,.4)' }}>
+        <p style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 65%, transparent)' }}>
           BCG-analyse: {dishes.length} gerechten op populariteit vs. winstgevendheid
         </p>
       </div>
@@ -137,7 +137,7 @@ export function BCGMatrix({ dishes, medianPop, medianMargin }: { dishes: DishAna
           return (
             <div key={q} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
               <div style={{ width: 10, height: 10, borderRadius: '50%', background: cfg.color }} />
-              <span style={{ color: 'rgba(255,255,255,.5)' }}>{cfg.icon} {cfg.label}</span>
+              <span style={{ color: 'color-mix(in srgb, var(--text) 75%, transparent)' }}>{cfg.icon} {cfg.label}</span>
               <span style={{ color: cfg.color, fontWeight: 700 }}>({count})</span>
             </div>
           );
@@ -170,7 +170,7 @@ export function QuadrantCards({ dishes }: { dishes: DishAnalysis[] }) {
                 <span style={{ fontSize: 20 }}>{cfg.icon}</span>
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 800, color: cfg.color }}>{cfg.label}</div>
-                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,.4)' }}>{items.length} gerechten</div>
+                  <div style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 65%, transparent)' }}>{items.length} gerechten</div>
                 </div>
               </div>
               <div style={{
@@ -182,7 +182,7 @@ export function QuadrantCards({ dishes }: { dishes: DishAnalysis[] }) {
               </div>
 
               {items.length === 0 ? (
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,.2)', textAlign: 'center', padding: '12px 0' }}>
+                <div style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 45%, transparent)', textAlign: 'center', padding: '12px 0' }}>
                   Geen gerechten in dit kwadrant
                 </div>
               ) : (
@@ -200,7 +200,7 @@ export function QuadrantCards({ dishes }: { dishes: DishAnalysis[] }) {
                           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {d.naam}
                           </div>
-                          <div style={{ fontSize: 12, color: 'rgba(255,255,255,.35)' }}>
+                          <div style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 60%, transparent)' }}>
                             {gang.label}
                           </div>
                         </div>
@@ -208,7 +208,7 @@ export function QuadrantCards({ dishes }: { dishes: DishAnalysis[] }) {
                           <div style={{ fontSize: 12, fontWeight: 700, color: cfg.color }}>
                             {formatPercent(d.margePct, 0)} marge
                           </div>
-                          <div style={{ fontSize: 12, color: 'rgba(255,255,255,.35)' }}>
+                          <div style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 60%, transparent)' }}>
                             {d.popularity}x {'\u00b7'} {'\u20ac'}{d.foodcostPP.toFixed(2)}/pp
                           </div>
                         </div>

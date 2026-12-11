@@ -120,14 +120,14 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
 
       <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: 4, lineHeight: 1.3 }}>{gerecht.naam}</div>
       {gerecht.beschrijving && (
-        <div style={{ fontSize: 12, color: 'rgba(255,255,255,.45)', lineHeight: 1.45, marginBottom: 10 }}>
+        <div style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 70%, transparent)', lineHeight: 1.45, marginBottom: 10 }}>
           {gerecht.beschrijving.slice(0, 80)}{gerecht.beschrijving.length > 80 ? '…' : ''}
         </div>
       )}
 
       {gerecht.kostprijs_pp && gerecht.kostprijs_pp > 0 && (
         <div style={{ marginBottom: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'rgba(255,255,255,.4)', marginBottom: 4 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'color-mix(in srgb, var(--text) 65%, transparent)', marginBottom: 4 }}>
             <span>kostprijs p.p.</span>
             <span style={{ color: marge ? scoreColor(marge) : 'rgba(255,255,255,.5)', fontWeight: 700 }}>
               {marge ? marge + '% marge' : '—'}
@@ -136,7 +136,7 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
           <div style={{ height: 3, background: 'color-mix(in srgb, var(--text) 8%, transparent)', borderRadius: 2, overflow: 'hidden' }}>
             <div style={{ height: '100%', width: (marge || 0) + '%', background: scoreColor(marge || 0), borderRadius: 2, transition: 'width .4s' }} />
           </div>
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,.5)', marginTop: 4 }}>{formatEur(Number(gerecht.kostprijs_pp))} / persoon</div>
+          <div style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 75%, transparent)', marginTop: 4 }}>{formatEur(Number(gerecht.kostprijs_pp))} / persoon</div>
         </div>
       )}
 
@@ -144,7 +144,7 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 10 }}>
           {gerecht.tags.slice(0, 3).map(function (tag: string) {
             return (
-              <span key={tag} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 10, background: 'color-mix(in srgb, var(--text) 6%, transparent)', color: 'rgba(255,255,255,.5)', border: '1px solid color-mix(in srgb, var(--text) 8%, transparent)' }}>
+              <span key={tag} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 10, background: 'color-mix(in srgb, var(--text) 6%, transparent)', color: 'color-mix(in srgb, var(--text) 75%, transparent)', border: '1px solid color-mix(in srgb, var(--text) 8%, transparent)' }}>
                 {tag}
               </span>
             );

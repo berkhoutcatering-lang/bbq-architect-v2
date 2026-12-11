@@ -75,15 +75,15 @@ export default function GerechtDetailsModal({ gerecht, onSave, onDelete, onClose
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.5)', textTransform: 'uppercase', marginBottom: 4 }}>Naam</label>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'color-mix(in srgb, var(--text) 75%, transparent)', textTransform: 'uppercase', marginBottom: 4 }}>Naam</label>
             <input value={form.naam} onChange={function (e: React.ChangeEvent<HTMLInputElement>) { setForm(Object.assign({}, form, { naam: e.target.value })); }} style={{ width: '100%', padding: '10px 12px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13 }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.5)', textTransform: 'uppercase', marginBottom: 4 }}>Beschrijving (Smaakprofiel)</label>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'color-mix(in srgb, var(--text) 75%, transparent)', textTransform: 'uppercase', marginBottom: 4 }}>Beschrijving (Smaakprofiel)</label>
             <textarea rows={2} value={form.beschrijving} onChange={function (e: React.ChangeEvent<HTMLTextAreaElement>) { setForm(Object.assign({}, form, { beschrijving: e.target.value })); }} style={{ width: '100%', padding: '10px 12px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13, resize: 'vertical' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.5)', textTransform: 'uppercase', marginBottom: 4 }}>Ingrediënten (komma-gescheiden)</label>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'color-mix(in srgb, var(--text) 75%, transparent)', textTransform: 'uppercase', marginBottom: 4 }}>Ingrediënten (komma-gescheiden)</label>
             <textarea rows={2} value={form.ingredienten} onChange={function (e: React.ChangeEvent<HTMLTextAreaElement>) { setForm(Object.assign({}, form, { ingredienten: e.target.value })); }} style={{ width: '100%', padding: '10px 12px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13, resize: 'vertical' }} />
           </div>
           <div>
@@ -91,11 +91,11 @@ export default function GerechtDetailsModal({ gerecht, onSave, onDelete, onClose
             <input value={form.allergenen} onChange={function (e: React.ChangeEvent<HTMLInputElement>) { setForm(Object.assign({}, form, { allergenen: e.target.value })); }} style={{ width: '100%', padding: '10px 12px', background: 'rgba(180,140,20,.1)', border: '1px solid rgba(180,140,20,.3)', borderRadius: 8, color: 'var(--text)', fontSize: 13 }} placeholder="bijv. Gluten, Melk, Noten" />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.5)', textTransform: 'uppercase', marginBottom: 4 }}>Bereidingswijze (Stappenplan)</label>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'color-mix(in srgb, var(--text) 75%, transparent)', textTransform: 'uppercase', marginBottom: 4 }}>Bereidingswijze (Stappenplan)</label>
             <textarea rows={5} value={form.bereidingswijze} onChange={function (e: React.ChangeEvent<HTMLTextAreaElement>) { setForm(Object.assign({}, form, { bereidingswijze: e.target.value })); }} style={{ width: '100%', padding: '10px 12px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13, resize: 'vertical' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.5)', textTransform: 'uppercase', marginBottom: 4 }}>Foodcost p.p. (€)</label>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'color-mix(in srgb, var(--text) 75%, transparent)', textTransform: 'uppercase', marginBottom: 4 }}>Foodcost p.p. (€)</label>
             <input type="number" step="0.01" value={form.kostprijs_pp} onChange={function (e: React.ChangeEvent<HTMLInputElement>) { setForm(Object.assign({}, form, { kostprijs_pp: e.target.value })); }} style={{ width: '100%', padding: '10px 12px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13 }} />
           </div>
 
@@ -109,7 +109,7 @@ export default function GerechtDetailsModal({ gerecht, onSave, onDelete, onClose
 
               {gerecht.marge_pct != null && (
                 <div style={{ marginBottom: 10, fontSize: 12 }}>
-                  <span style={{ color: 'rgba(255,255,255,.5)' }}>Marge: </span>
+                  <span style={{ color: 'color-mix(in srgb, var(--text) 75%, transparent)' }}>Marge: </span>
                   <strong style={{ color: gerecht.marge_pct >= 70 ? '#4ade80' : gerecht.marge_pct >= 60 ? '#fbbf24' : '#f87171' }}>
                     {gerecht.marge_pct >= 70 ? '🟢' : gerecht.marge_pct >= 60 ? '🟠' : '🔴'} {gerecht.marge_pct}%
                   </strong>
@@ -144,7 +144,7 @@ export default function GerechtDetailsModal({ gerecht, onSave, onDelete, onClose
             <Trash2 size={16} style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: 4 }} /> Verwijderen
           </button>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={onClose} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'transparent', color: 'rgba(255,255,255,.5)', fontWeight: 600, cursor: 'pointer' }}>Annuleren</button>
+            <button onClick={onClose} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'transparent', color: 'color-mix(in srgb, var(--text) 75%, transparent)', fontWeight: 600, cursor: 'pointer' }}>Annuleren</button>
             <button onClick={handleSave} disabled={saving} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: 'var(--brand-background, #000)', fontWeight: 800, cursor: 'pointer' }}>
               {saving ? 'Laden...' : 'Wijzigingen Opslaan'}
             </button>
@@ -222,7 +222,7 @@ function FotoPromptKnop({ initialText, gerechtId }: { initialText: string; gerec
           )}
         </div>
       </div>
-      <div style={{ fontSize: 10, color: 'rgba(255,255,255,.5)', marginTop: 6 }}>
+      <div style={{ fontSize: 10, color: 'color-mix(in srgb, var(--text) 75%, transparent)', marginTop: 6 }}>
         {hasText
           ? 'Plak deze prompt in Poe (GPT Image 2) of een andere image-AI. Niet tevreden? Klik 🔄 Regenereer voor een verse versie.'
           : 'Nog geen prompt voor dit gerecht. Klik ✨ Genereer prompt — de AI maakt een craft-style realistische beschrijving op basis van de ingrediënten.'}
@@ -231,7 +231,7 @@ function FotoPromptKnop({ initialText, gerechtId }: { initialText: string; gerec
         <div style={{ fontSize: 11, color: '#f87171', marginTop: 6 }}>❌ {error}</div>
       )}
       {show && hasText && (
-        <div style={{ fontSize: 11, color: 'rgba(255,255,255,.7)', lineHeight: 1.6, fontFamily: 'var(--font-mono, monospace)', marginTop: 8, padding: '8px 10px', background: 'rgba(0,0,0,.3)', borderRadius: 5, maxHeight: 240, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{text}</div>
+        <div style={{ fontSize: 11, color: 'color-mix(in srgb, var(--text) 70%, transparent)', lineHeight: 1.6, fontFamily: 'var(--font-mono, monospace)', marginTop: 8, padding: '8px 10px', background: 'rgba(0,0,0,.3)', borderRadius: 5, maxHeight: 240, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{text}</div>
       )}
     </div>
   );

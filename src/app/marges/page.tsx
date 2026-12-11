@@ -376,7 +376,7 @@ export default function MenuEngineering() {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200, color: 'rgba(255,255,255,.4)', fontSize: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200, color: 'color-mix(in srgb, var(--text) 65%, transparent)', fontSize: 14 }}>
         <Loader2 size={16} className="animate-spin" style={{ marginRight: 8 }} /> Menu laden...
       </div>
     );
