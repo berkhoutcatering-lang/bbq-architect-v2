@@ -16,10 +16,10 @@
 .ws-tab { font-variant-numeric: tabular-nums; }
 
 /* Segment-knop: Vakjes · Artikelen · Momenten · Instellingen */
-.ws-segment { display: inline-flex; gap: 2px; padding: 3px; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 12px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.ws-segment { display: inline-flex; gap: 2px; padding: 3px; background: var(--card-solid); border: 1px solid var(--vd-rand-zacht); border-radius: 12px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .ws-segment::-webkit-scrollbar { display: none; }
-.ws-segment button { height: 34px; padding: 0 16px; border-radius: 9px; border: none; background: transparent; color: var(--muted); font: 600 13px var(--font-sans); cursor: pointer; white-space: nowrap; }
-.ws-segment button[aria-selected="true"] { background: var(--card-solid); color: var(--text); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent); }
+.ws-segment button { flex-shrink: 0; height: 34px; padding: 0 16px; border-radius: 9px; border: none; background: transparent; color: var(--muted); font: 600 13px var(--font-sans); cursor: pointer; white-space: nowrap; }
+.ws-segment button[aria-selected="true"] { background: var(--brand-tint); color: var(--text); }
 
 /* Tellers bovenaan: geen sier-stat maar een filter; alleen zichtbaar boven nul. */
 .ws-teller { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font: 600 13px var(--font-sans); cursor: pointer; }

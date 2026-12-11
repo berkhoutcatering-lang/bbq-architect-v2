@@ -152,10 +152,10 @@ export default function EventsListV2({ events, onOpen, onNew }: Props) {
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder="Zoek op klant, locatie of nummer…"
-                  style={{ width: '100%', background: 'var(--bg-deep, var(--card))', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 10, padding: '10px 12px 10px 36px', fontSize: 13.5, outline: 'none', minHeight: 42 }}
+                  style={{ width: '100%', background: 'var(--card-solid)', border: '1px solid var(--vd-rand-zacht)', color: 'var(--text)', borderRadius: 10, padding: '10px 12px 10px 36px', fontSize: 13.5, outline: 'none', minHeight: 42 }}
                 />
               </div>
-              <div style={{ display: 'inline-flex', padding: 3, gap: 2, borderRadius: 10, background: 'var(--bg-deep, var(--card))', border: '1px solid var(--border)' }}>
+              <div style={{ display: 'inline-flex', padding: 3, gap: 2, borderRadius: 10, background: 'var(--card-solid)', border: '1px solid var(--vd-rand-zacht)' }}>
                 {([['tabel', Table2], ['grid', LayoutGrid]] as const).map(([m, IconC]) => (
                   <button key={m} onClick={() => setViewMode(m)} aria-label={m === 'tabel' ? 'Tabelweergave' : 'Kaartweergave'}
                     style={{ minHeight: 36, minWidth: 36, border: 'none', borderRadius: 8, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: viewMode === m ? 'var(--brand-tint)' : 'transparent', color: viewMode === m ? 'var(--brand)' : 'var(--muted)' }}>
@@ -165,7 +165,7 @@ export default function EventsListV2({ events, onOpen, onNew }: Props) {
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: 3, borderRadius: 999, background: 'var(--bg-deep, var(--card))', border: '1px solid var(--border)', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: 3, borderRadius: 999, background: 'var(--card-solid)', border: '1px solid var(--vd-rand-zacht)', flexWrap: 'wrap' }}>
                 {STATUSES.map((s) => {
                   const on = statusFilter.includes(s);
                   const c = STATUS_META[s];
@@ -213,7 +213,9 @@ function TableView({ rows, selected, toggle, toggleAll, onOpen }: {
   const cols = '40px 76px 1fr 130px 70px 110px 132px';
   const allSel = rows.length > 0 && selected.length === rows.length;
   return (
-    <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
+    <div className="panel" style={{ padding: 0, overflowX: 'auto', overflowY: 'hidden' }}>
+      {/* Op de telefoon houdt de tabel zijn kolommen; je schuift hem opzij. */}
+      <div style={{ minWidth: 860 }}>
       <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--border)', alignItems: 'center', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: 'var(--muted)' }}>
         <span><Checkbox checked={allSel} onClick={(e) => { e.stopPropagation(); toggleAll(); }} /></span>
         <span>Datum</span><span>Event</span><span>Locatie</span>
@@ -249,6 +251,7 @@ function TableView({ rows, selected, toggle, toggleAll, onOpen }: {
           </a>
         );
       })}
+      </div>
     </div>
   );
 }

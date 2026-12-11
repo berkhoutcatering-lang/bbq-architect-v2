@@ -299,7 +299,7 @@ function LeverancierCard({ lev, onArchive, onRefresh, onReview }: { lev: Leveran
             background: 'var(--card)',
             border: `1px solid ${isFailed ? '#e5737355' : hasPending ? `${GOLD}66` : isRunning ? `${GOLD}55` : 'var(--border)'}`,
             borderRadius: 12, padding: 14,
-            display: 'flex', alignItems: 'center', gap: 14,
+            display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap',
         }}>
             {/* Hele linker gebied is klikbaar → opent prijslijsten + PDF-upload */}
             <Link
@@ -307,7 +307,7 @@ function LeverancierCard({ lev, onArchive, onRefresh, onReview }: { lev: Leveran
                 title="Open prijslijsten — drop PDF om te uploaden"
                 style={{
                     display: 'flex', alignItems: 'center', gap: 14,
-                    flex: 1, minWidth: 0,
+                    flex: '1 1 240px', minWidth: 0,
                     textDecoration: 'none', color: 'inherit',
                     padding: '4px 6px', margin: '-4px -6px', borderRadius: 10,
                     transition: 'background .12s',
@@ -376,7 +376,7 @@ function LeverancierCard({ lev, onArchive, onRefresh, onReview }: { lev: Leveran
                 </div>
             </Link>
 
-            <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>
                 {/* Voorkeur-rang: 1 = rekent de kostprijs, 2+ = winkelkeuze in de bestellijst */}
                 <select
                     value={lev.voorkeur_rang ?? ''}
