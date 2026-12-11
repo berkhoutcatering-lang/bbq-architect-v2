@@ -112,12 +112,7 @@ function Hint({ tip, children }: { tip: string; children: React.ReactNode }) {
 
 function MetalCard({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
     return (
-        <div style={{
-            background: 'var(--color-bg-elevated)',
-            border: '1px solid var(--border)',
-            borderRadius: 14,
-            ...style,
-        }}>{children}</div>
+        <div className="blok" style={style}>{children}</div>
     );
 }
 
