@@ -490,7 +490,7 @@ export default function MultiFormatDropZone(props: DropZoneProps) {
                 style={{
                     width: '100%',
                     minHeight: compact ? 200 : 360,
-                    border: '2px dashed rgba(255,191,0,.3)',
+                    border: '2px dashed var(--vd-rand-zacht)',
                     borderRadius: 20,
                     padding: compact ? '24px 20px' : '48px 32px',
                     display: 'flex',
@@ -498,18 +498,17 @@ export default function MultiFormatDropZone(props: DropZoneProps) {
                     alignItems: 'center',
                     justifyContent: 'center',
                     textAlign: 'center',
-                    background:
-                        'radial-gradient(ellipse at center, rgba(255,191,0,.03) 0%, transparent 70%)',
+                    background: 'var(--card-solid)',
                     transition: 'border-color .2s, background .2s, transform .15s',
                     cursor: 'pointer',
                 }}
                 onMouseEnter={e => {
                     (e.currentTarget as HTMLDivElement).style.borderColor =
-                        'rgba(255,191,0,.6)';
+                        'var(--vd-rand)';
                 }}
                 onMouseLeave={e => {
                     (e.currentTarget as HTMLDivElement).style.borderColor =
-                        'rgba(255,191,0,.3)';
+                        'var(--vd-rand-zacht)';
                 }}
             >
                 <div
@@ -655,7 +654,7 @@ export default function MultiFormatDropZone(props: DropZoneProps) {
                             width: 560,
                             maxWidth: '88vw',
                             padding: '56px 40px',
-                            border: '2px dashed rgba(255,191,0,.6)',
+                            border: '2px dashed var(--vd-rand)',
                             borderRadius: 20,
                             textAlign: 'center',
                             background: 'var(--card-solid)',

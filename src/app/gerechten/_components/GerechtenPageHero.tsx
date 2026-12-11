@@ -161,8 +161,8 @@ export default function GerechtenPageHero({
             display: 'inline-flex',
             gap: 4,
             padding: 3,
-            background: 'color-mix(in srgb, var(--text) 3%, transparent)',
-            border: '1px solid var(--border)',
+            background: 'var(--card-solid)',
+            border: '1px solid var(--vd-rand-zacht)',
             borderRadius: 10,
             marginBottom: 18,
           }}
