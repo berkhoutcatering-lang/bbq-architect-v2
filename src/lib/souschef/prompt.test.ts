@@ -20,3 +20,11 @@ describe('nuTekst', () => {
         expect(nuTekst(new Date('2026-12-03T23:30:00Z'))).toBe('Nu: vrijdag 4 december 2026, 00:30 (Amsterdam).');
     });
 });
+
+describe('SYSTEEMPROMPT: breder', () => {
+    it('beantwoordt ook gewone vragen en stuurt bonnen zelf door', () => {
+        expect(SYSTEEMPROMPT).toMatch(/web_search/);
+        expect(SYSTEEMPROMPT).toMatch(/bon_naar_kistje/);
+        expect(SYSTEEMPROMPT).not.toMatch(/knop Bonnetje gebruikt/);
+    });
+});

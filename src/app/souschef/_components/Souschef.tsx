@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 import type { Weergave } from '@/lib/souschef/weergave';
-import { useSouschef, verkleinFoto } from '../_lib/useSouschef';
+import { maakBijlage, useSouschef } from '../_lib/useSouschef';
 import Berichten from './Berichten';
 import Invoer from './Invoer';
 import Strook, { type StrookGetallen } from './Strook';
@@ -48,7 +48,7 @@ export default function Souschef({ dag, datum, groet, strook, begin, melding }: 
         e.target.value = '';
         if (!f) return;
         setFotoFout(null);
-        try { await stuur('', await verkleinFoto(f)); } catch { setFotoFout('Deze foto kan ik niet openen.'); }
+        try { await stuur('', await maakBijlage(f)); } catch (x) { setFotoFout(x instanceof Error ? x.message : 'Deze foto kan ik niet openen.'); }
     }
 
     async function bonnetje(e: React.ChangeEvent<HTMLInputElement>) {
@@ -63,7 +63,7 @@ export default function Souschef({ dag, datum, groet, strook, begin, melding }: 
         <div className={s.leeg}>
             <div className={s.groet}>{groet}.</div>
             <div className={s.groetSub}>
-                {zin(strook)} Vraag alles: omzet, recepten, bestellingen, de agenda. Tik op Bonnetje voor een kassabon of factuur: die gaat het bonnenkistje in. Of zeg: zet de factuur uit de mail van Veerbeek in het bonnenkistje. Briefje is voor een bestelling op papier.
+                {zin(strook)} Vraag alles, ook wat niets met de zaak te maken heeft. Stuur foto&apos;s uit je galerij of een pdf met het fototoestel onderaan: een bon gaat vanzelf het bonnenkistje in, een briefje wordt een bestelling.
             </div>
             <div className={s.voorbeelden}>
                 {VOORBEELDEN.map((v) => <Button variant="ghost" key={v} type="button" className={s.voorbeeld} onClick={() => vraag(v)}>{v}</Button>)}

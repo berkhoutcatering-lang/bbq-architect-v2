@@ -41,6 +41,7 @@ function nepKist(): Kist & { log: string[] } {
         recept: async () => ({ soort: 'recept', id: '6', bron: 'recept', naam: 'Classic Pulled Pork', ondertitel: null, ingredienten: [], stappen: [{ nr: 1, tekst: 'Roken' }] }),
         kostprijs: async () => [], voorraad: async () => [], agenda: async () => [], notities: async () => [], artikelen: async () => [], schermStand: async () => [],
         nu: () => new Date('2026-12-03T09:42:00Z'),
+        heeftBijlage: () => false,
         bewaarVoorstel: async () => 'v-1',
         zetOpScherm: async () => ({ ok: true as const, scherm: 'Keuken' }),
         zoekMail: async () => ({ gekoppeld: false as const, reden: 'niet_gekoppeld' as const }),
@@ -140,6 +141,33 @@ describe('draaiBeurt', () => {
         expect(p).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 16000, output_config: { effort: 'low' }, thinking: { type: 'adaptive' }, cache_control: { type: 'ephemeral' } });
         expect(p.tool_choice).toBeUndefined();
         expect((p.system as Anthropic.TextBlockParam[])[0].cache_control).toEqual({ type: 'ephemeral' });
-        expect(p.tools?.length).toBe(19);
+        expect(p.tools?.length).toBe(21); // 20 eigen gereedschappen + zoeken op internet
+    });
+});
+
+describe('draaiBeurt: breder', () => {
+    it('geeft het bon-seintje door aan de telefoon', async () => {
+        const { client } = nepClient([
+            { content: [gebruik('t1', 'bon_naar_kistje', {})], stop_reason: 'tool_use' },
+            { content: [tekst('Dat is een bon.')], stop_reason: 'end_turn' },
+        ]);
+        const uit: SouschefGebeurtenis[] = [];
+        await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist: { ...nepKist(), heeftBijlage: () => true } as Kist, stuur: (g) => uit.push(g) });
+        expect(uit).toEqual([{ type: 'bon' }, { type: 'tekst', tekst: 'Dat is een bon.' }]);
+    });
+    it('gaat door na een pauze van het zoeken op internet, zonder een bericht van Mathijs te verzinnen', async () => {
+        const { client, params } = nepClient([
+            { content: [tekst('Ik zoek het op.')], stop_reason: 'pause_turn' },
+            { content: [tekst('Om 16:16.')], stop_reason: 'end_turn' },
+        ]);
+        const b = await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist: nepKist(), stuur: () => {} });
+        expect(params).toHaveLength(2);
+        expect(b.toegevoegd.map((m) => m.role)).toEqual(['user', 'assistant', 'assistant']);
+        expect(b.rondes).toBe(2);
+    });
+    it('geeft Claude ook het zoeken op internet mee', async () => {
+        const { client, params } = nepClient([{ content: [tekst('Hoi')], stop_reason: 'end_turn' }]);
+        await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist: nepKist(), stuur: () => {} });
+        expect((params[0].tools ?? []).some((t) => 'type' in t && t.type === 'web_search_20250305')).toBe(true);
     });
 });

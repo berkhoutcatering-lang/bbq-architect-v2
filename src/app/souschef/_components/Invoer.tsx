@@ -1,14 +1,17 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useVoiceSearch } from '@/app/m/gerechten/_components/useVoiceSearch';
-import { verkleinFoto, type Foto } from '../_lib/useSouschef';
+import { maakBijlage, type Bijlage } from '../_lib/useSouschef';
 import s from './souschef.module.css';
 import Button from '@/components/Button';
 
-/** Onderaan: foto, typen of inspreken, en de ronde olijfgroene knop. */
-export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (tekst: string, foto?: Foto) => void }) {
+/** Zoveel foto's of pdf's tegelijk; ze gaan één voor één naar de souschef. */
+const MAX_BIJLAGEN = 8;
+
+/** Onderaan: foto's of een pdf (galerij, camera of bestanden), typen of inspreken, en de ronde olijfgroene knop. */
+export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (tekst: string, bijlagen?: Bijlage[]) => void }) {
     const [tekst, setTekst] = useState('');
-    const [foto, setFoto] = useState<Foto | null>(null);
+    const [bijlagen, setBijlagen] = useState<Bijlage[]>([]);
     const [fotoFout, setFotoFout] = useState<string | null>(null);
     const kiezer = useRef<HTMLInputElement>(null);
     const vak = useRef<HTMLTextAreaElement>(null);
@@ -28,39 +31,51 @@ export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (t
     }, [tekst]);
 
     async function kies(e: React.ChangeEvent<HTMLInputElement>) {
-        const f = e.target.files?.[0];
+        const gekozen = Array.from(e.target.files ?? []);
         e.target.value = '';
-        if (!f) return;
+        if (gekozen.length === 0) return;
         setFotoFout(null);
-        try { setFoto(await verkleinFoto(f)); } catch { setFotoFout('Deze foto kan ik niet openen.'); }
+        const ruimte = MAX_BIJLAGEN - bijlagen.length;
+        if (gekozen.length > ruimte) setFotoFout(`Hooguit ${MAX_BIJLAGEN} tegelijk; de rest kun je daarna sturen.`);
+        const nieuw: Bijlage[] = [];
+        for (const f of gekozen.slice(0, Math.max(0, ruimte))) {
+            try { nieuw.push(await maakBijlage(f)); } catch (x) { setFotoFout(x instanceof Error ? x.message : 'Dit bestand kan ik niet openen.'); }
+        }
+        if (nieuw.length) setBijlagen((oud) => [...oud, ...nieuw].slice(0, MAX_BIJLAGEN));
     }
 
     function verstuur() {
-        if (bezig || (!tekst.trim() && !foto)) return;
+        if (bezig || (!tekst.trim() && bijlagen.length === 0)) return;
         if (spraak.listening) spraak.stop();
-        onStuur(tekst, foto ?? undefined);
+        onStuur(tekst, bijlagen.length ? bijlagen : undefined);
         setTekst('');
-        setFoto(null);
+        setBijlagen([]);
+        setFotoFout(null);
         spraak.reset();
     }
 
     return (
         <div className={s.invoer}>
-            {foto && (
-                <div className={s.voorbeeldFoto}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={foto.url} alt="" />
-                    <span>Foto klaar</span>
-                    <Button variant="ghost" type="button" className={s.voorlees} onClick={() => setFoto(null)}>Weghalen</Button>
+            {bijlagen.length > 0 && (
+                <div className={s.bijlagen}>
+                    {bijlagen.map((b, i) => (
+                        <div key={i} className={s.bijlage}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            {b.soort === 'foto' ? <img src={b.url} alt="" /> : <span className={s.bijlagePdf} title={b.naam}>PDF</span>}
+                            <Button variant="ghost" type="button" className={s.bijlageWeg} aria-label={`${b.soort === 'foto' ? 'Foto' : b.naam} weghalen`} onClick={() => setBijlagen((oud) => oud.filter((_, j) => j !== i))}>×</Button>
+                        </div>
+                    ))}
+                    <span>{bijlagen.length === 1 ? 'Klaar om te sturen' : `${bijlagen.length} klaar om te sturen`}</span>
                 </div>
             )}
             {fotoFout && <div className={`${s.voorbeeldFoto} ${s.fout}`}>{fotoFout}</div>}
             {spraak.error && <div className={s.voorbeeldFoto}>{spraak.error}</div>}
             <div className={s.balk}>
-                <Button variant="ghost" type="button" className={s.ikoon} aria-label="Foto" onClick={() => kiezer.current?.click()}>
+                <Button variant="ghost" type="button" className={s.ikoon} aria-label="Foto of bestand toevoegen" onClick={() => kiezer.current?.click()}>
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
                 </Button>
-                <input ref={kiezer} className={s.verborgen} type="file" accept="image/*" capture="environment" onChange={kies} />
+                {/* Geen capture: dan kiest de telefoon zelf tussen fotobibliotheek, camera en bestanden. */}
+                <input ref={kiezer} className={s.verborgen} type="file" accept="image/*,application/pdf" multiple onChange={kies} />
                 <textarea
                     ref={vak} className={s.tekstvak} rows={1} value={tekst} placeholder="Vraag de souschef…"
                     enterKeyHint="send"
@@ -73,7 +88,7 @@ export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (t
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
                     </Button>
                 )}
-                <Button variant="ghost" type="button" className={s.stuur} aria-label="Versturen" disabled={bezig || (!tekst.trim() && !foto)} onClick={verstuur}>
+                <Button variant="ghost" type="button" className={s.stuur} aria-label="Versturen" disabled={bezig || (!tekst.trim() && bijlagen.length === 0)} onClick={verstuur}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
                 </Button>
             </div>

@@ -86,9 +86,12 @@ export interface Kist {
     zoekMail(zoek: string, aantal: number): Promise<{ gekoppeld: true; account: string | null; mails: Mail[] } | GmailNiet>;
     /** Eén bijlage uit een mail opzoeken, om op het kaartje te zetten. */
     mailBijlage(mailId: string, bijlageId: string): Promise<{ gekoppeld: true; gevonden: false } | { gekoppeld: true; gevonden: true; velden: MailBonVelden } | GmailNiet>;
+    /** Zit er in het bericht van deze beurt een foto of pdf? */
+    heeftBijlage(): boolean;
 }
 
-export type Uitkomst = { resultaat: unknown; isFout: boolean; kaart: Kaart | null };
+/** seintje 'bon': de telefoon stuurt de foto of pdf van dit bericht zelf naar de bonnenlezer (het origineel, scherper dan wat Claude ziet). */
+export type Uitkomst = { resultaat: unknown; isFout: boolean; kaart: Kaart | null; seintje?: 'bon' };
 
 /* ── Kaartjes voor klus, notitie en scherm ─────────────────────────────── */
 
@@ -282,6 +285,11 @@ const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.I
         description: 'Zet een bijlage uit een mail klaar als kaartje "Factuur naar het bonnenkistje". Na Ja leest de bonnenlezer hem en komt hij in het bonnenkistje. mail_id en bijlage_id uit zoek_mail. Eén kaartje per factuur.',
         input_schema: { type: 'object', properties: { mail_id: tekst('id van de mail uit zoek_mail'), bijlage_id: tekst('id van de bijlage uit zoek_mail') }, required: ['mail_id', 'bijlage_id'], additionalProperties: false },
     },
+    {
+        name: 'bon_naar_kistje',
+        description: 'Stuurt de foto of pdf uit het bericht van nu naar de bonnenlezer en het bonnenkistje. Gebruik dit meteen, zonder te vragen, als die foto of pdf een kassabon of inkoopfactuur is (van een winkel of leverancier, niet van een klant). Het kaartje met winkel, datum en bedrag verschijnt daarna vanzelf. Werkt alleen voor de bijlage van dit bericht, niet voor een eerdere foto.',
+        input_schema: leeg,
+    },
 ];
 
 export const GEREEDSCHAP: Anthropic.Tool[] = LIJST.map((g) => ({ ...g, eager_input_streaming: true }));
@@ -317,6 +325,12 @@ export async function voerGereedschapUit(naam: string, invoer: unknown, kist: Ki
         case 'klanten': return met(z.object({ tekst: z.string().trim().min(1).max(120) }), (p) => lees('de klanten', () => kist.klanten(p.tekst)));
         case 'notities': return lees('de notities', () => kist.notities());
         case 'scherm_stand': return lees('de schermen', () => kist.schermStand());
+        case 'bon_naar_kistje':
+            if (!kist.heeftBijlage()) return fout('In dit bericht zit geen foto of pdf. Vraag Mathijs de bon opnieuw te sturen.');
+            return {
+                resultaat: { doorgestuurd: true, uitleg: 'De telefoon stuurt de bon nu naar de bonnenlezer; het kaartje uit het bonnenkistje met winkel, datum en bedrag komt eronder. Zeg hooguit één korte zin en noem zelf geen bedrag.' },
+                isFout: false, kaart: null, seintje: 'bon',
+            };
         case 'recept':
             return met(z.object({ id: z.string().trim().min(1).max(60), bron: z.enum(['recept', 'gerecht', 'component']) }), async (p) => {
                 try {

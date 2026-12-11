@@ -48,10 +48,15 @@ export interface GmailKaart {
     reden: 'niet_gekoppeld' | 'verlopen' | 'niet_ingesteld';
 }
 
+/** Zo begint de vraag die meegaat als Mathijs alleen een foto of pdf stuurt; de weergave laat hem weg. */
+export const ZONDER_TEKST = 'Kijk wat dit is.';
+
 export type Kaart = ReceptKaart | VoorstelKaart | GmailKaart;
 
 export type SouschefGebeurtenis =
     | { type: 'tekst'; tekst: string }
     | { type: 'kaart'; kaart: Kaart }
+    /** De foto of pdf van dit bericht is een bon: de telefoon stuurt het origineel naar de bonnenlezer. */
+    | { type: 'bon' }
     | { type: 'klaar'; gesprekId: string }
     | { type: 'fout'; bericht: string };

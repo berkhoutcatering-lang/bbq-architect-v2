@@ -1,11 +1,14 @@
 // Het opgeslagen gesprek → bubbels op de telefoon. Thinking, tijdregels en
 // tool-resultaten zie je niet; recepten en kaartjes worden herbouwd.
 import type Anthropic from '@anthropic-ai/sdk';
-import { BON_HERKEN, type BonKaart, type GmailKaart, type ReceptBron, type ReceptKaart, type VoorstelKaart } from './kaarten';
+import { BON_HERKEN, ZONDER_TEKST, type BonKaart, type GmailKaart, type ReceptBron, type ReceptKaart, type VoorstelKaart } from './kaarten';
 
 export type VoorstelStatus = 'open' | 'bezig' | 'uitgevoerd' | 'mislukt';
 export type KaartWeergave = ReceptKaart | BonKaart | GmailKaart | (VoorstelKaart & { status: VoorstelStatus; uitslag?: string });
 export interface Weergave { rol: 'jij' | 'souschef'; tekst: string; foto: boolean; kaarten: KaartWeergave[] }
+
+/** De vraag die tot december 2026 meeging met een losse foto. */
+const OUDE_FOTOVRAAG = 'Lees deze foto. Is het een bestelling';
 
 const blokken = (m: Anthropic.MessageParam): Anthropic.ContentBlockParam[] =>
     typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content;
@@ -28,10 +31,10 @@ export function naarWeergave(berichten: Anthropic.MessageParam[], statussen: Rec
     for (const m of berichten) {
         const b = blokken(m);
         if (m.role === 'assistant') {
-            for (const x of b) {
-                if (x.type === 'text' && x.text.trim()) { const s = souschef(); s.tekst = s.tekst ? `${s.tekst}\n\n${x.text}` : x.text; }
-                if (x.type === 'tool_use') gebruik.set(x.id, x);
-            }
+            /* Tekstblokken van één antwoord horen aan elkaar: zoeken op internet knipt een zin in stukken. */
+            const tekst = b.filter((x): x is Anthropic.TextBlockParam => x.type === 'text').map((x) => x.text).join('');
+            if (tekst.trim()) { const s = souschef(); s.tekst = s.tekst ? `${s.tekst}\n\n${tekst}` : tekst; }
+            for (const x of b) if (x.type === 'tool_use') gebruik.set(x.id, x);
             continue;
         }
         const resultaten = b.filter((x): x is Anthropic.ToolResultBlockParam => x.type === 'tool_result');
@@ -56,8 +59,13 @@ export function naarWeergave(berichten: Anthropic.MessageParam[], statussen: Rec
         }
         const alle = b.filter((x): x is Anthropic.TextBlockParam => x.type === 'text').map((x) => x.text);
         const bon = alle.find((t) => t.startsWith(BON_HERKEN));
-        const teksten = alle.filter((t) => !t.startsWith('Nu: ') && !t.startsWith(BON_HERKEN));
-        uit.push({ rol: 'jij', tekst: teksten.join('\n'), foto: !!bon || b.some((x) => x.type === 'image'), kaarten: [] });
+        const teksten = alle.filter((t) => !t.startsWith('Nu: ') && !t.startsWith(BON_HERKEN) && !t.startsWith(ZONDER_TEKST) && !t.startsWith(OUDE_FOTOVRAAG));
+        const beeld = b.some((x) => x.type === 'image');
+        const pdf = b.find((x): x is Anthropic.DocumentBlockParam => x.type === 'document');
+        if (pdf) teksten.push(`(${pdf.title || 'pdf'})`);
+        /* Een bon die de souschef zelf doorstuurde: de foto staat al in het gesprek, dus geen tweede bubbel van jou. */
+        const stilleBon = !!bon && !beeld && teksten.length === 0;
+        if (!stilleBon) uit.push({ rol: 'jij', tekst: teksten.join('\n'), foto: !!bon || beeld, kaarten: [] });
         /* Een bonnetje: het kaartje hoort bij het antwoord dat erna komt. */
         if (bon) { const k = json(bon.slice(bon.indexOf('{'))); if (k?.soort === 'bon') souschef().kaarten.push(k as unknown as BonKaart); }
     }

@@ -20,6 +20,7 @@ function nep(gmail: Gmail = 'gekoppeld'): Kist & { geschreven: string[]; gelezen
         kostprijs: lees('kostprijs'), voorraad: lees('voorraad'), agenda: lees('agenda'), notities: lees('notities'), schermStand: lees('schermStand'), klanten: lees('klanten'),
         artikelen: async () => { gelezen.push('artikelen'); return [plank]; },
         nu: () => NU,
+        heeftBijlage: () => true,
         bewaarVoorstel: async (soort: string) => { kist.geschreven.push(soort); return 'v-1'; },
         zetOpScherm: async (stand: unknown, scherm?: string) => { kist.geschreven.push(`scherm:${JSON.stringify(stand)}:${scherm ?? ''}`); return { ok: true as const, scherm: 'Keuken' }; },
         zoekMail: async (zoek: string, aantal: number) => {
@@ -99,7 +100,7 @@ describe('voerGereedschapUit', () => {
         expect((await voerGereedschapUit('stel_scherm_koppelen_voor', { code: '482913', naam: 'Keuken links' }, nep())).kaart).toMatchObject({ type: 'scherm', titel: 'Scherm koppelen' });
     });
     it('gereedschapslijst is stabiel voor de cache', () => {
-        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'klanten', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor']);
+        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'klanten', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor', 'bon_naar_kistje']);
     });
     it('zet_op_scherm zet meteen, zonder kaartje', async () => {
         const kist = nep();
@@ -164,5 +165,25 @@ describe('mail', () => {
         const u = await voerGereedschapUit('stel_bon_uit_mail_voor', { mail_id: 'm1', bijlage_id: '7' }, kist);
         expect(u.isFout).toBe(true);
         expect(kist.geschreven).toEqual([]);
+    });
+});
+
+describe('bon_naar_kistje', () => {
+    it('met een foto of pdf in dit bericht: de telefoon stuurt hem door', async () => {
+        const kist = { ...nep(), heeftBijlage: () => true } as Kist;
+        const u = await voerGereedschapUit('bon_naar_kistje', {}, kist);
+        expect(u.isFout).toBe(false);
+        expect(u.seintje).toBe('bon');
+        expect(u.kaart).toBeNull();
+        expect(JSON.stringify(u.resultaat)).toContain('bonnenkistje');
+    });
+    it('zonder bijlage in dit bericht: eerlijk zeggen dat de foto opnieuw moet', async () => {
+        const kist = { ...nep(), heeftBijlage: () => false } as Kist;
+        const u = await voerGereedschapUit('bon_naar_kistje', {}, kist);
+        expect(u.isFout).toBe(true);
+        expect(u.seintje).toBeUndefined();
+    });
+    it('staat in de lijst voor Claude', () => {
+        expect(GEREEDSCHAP.map((g) => g.name)).toContain('bon_naar_kistje');
     });
 });

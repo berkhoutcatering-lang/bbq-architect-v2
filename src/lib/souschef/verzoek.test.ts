@@ -18,10 +18,36 @@ describe('leesVerzoek', () => {
             { type: 'text', text: 'Nu: donderdag 3 december 2026, 10:42 (Amsterdam).' },
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
             { type: 'text', text: 'Zet dit erin' },
-        ] } });
+        ] }, bijlage: true });
     });
     it('alleen een foto: vraagt om voor te lezen', () => {
         const u = leesVerzoek({ foto: { mediaType: 'image/png', data: 'AAAA' } }, NU);
         expect(u.ok && u.bericht.content).toHaveLength(3);
+    });
+});
+
+describe('leesVerzoek: bijlagen', () => {
+    it('een pdf gaat mee als document, met een vraag erbij als er geen tekst is', () => {
+        const u = leesVerzoek({ pdf: { data: 'AAAA', naam: 'factuur.pdf' } }, NU);
+        expect(u.ok && u.bericht.content).toEqual([
+            { type: 'text', text: 'Nu: donderdag 3 december 2026, 10:42 (Amsterdam).' },
+            { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AAAA' }, title: 'factuur.pdf' },
+            { type: 'text', text: expect.stringContaining('bon_naar_kistje') },
+        ]);
+        expect(u.ok && u.bijlage).toBe(true);
+    });
+    it('een te grote pdf is een fout', () => {
+        expect(leesVerzoek({ pdf: { data: 'A'.repeat(5_000_001) } }, NU)).toEqual({ ok: false, fout: 'Deze pdf is te groot.' });
+    });
+    it('alleen een foto: de souschef kijkt zelf wat het is', () => {
+        const u = leesVerzoek({ foto: { mediaType: 'image/jpeg', data: 'AAAA' } }, NU);
+        const laatste = u.ok ? (u.bericht.content as { text?: string }[]).at(-1)?.text : '';
+        expect(laatste).toContain('bon_naar_kistje');
+        expect(laatste).toContain('bestelling');
+        expect(u.ok && u.bijlage).toBe(true);
+    });
+    it('alleen tekst: geen bijlage', () => {
+        const u = leesVerzoek({ tekst: 'Hoi' }, NU);
+        expect(u.ok && u.bijlage).toBe(false);
     });
 });

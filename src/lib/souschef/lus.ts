@@ -7,6 +7,9 @@ import { SYSTEEMPROMPT } from './prompt';
 
 export const MODEL = 'claude-opus-5-5';
 
+/** Zoeken op internet, voor vragen van buiten de zaak (weer, openingstijden, regels). Draait bij Anthropic zelf. */
+const WEB_ZOEKEN: Anthropic.WebSearchTool20250305 = { type: 'web_search_20250305', name: 'web_search', max_uses: 3 };
+
 export interface Gebruik { input: number; output: number; cacheLezen: number; cacheSchrijven: number }
 export interface Beurt { toegevoegd: Anthropic.MessageParam[]; gebruik: Gebruik; model: string; rondes: number }
 
@@ -32,7 +35,7 @@ export async function draaiBeurt(o: {
             output_config: { effort: 'low' },
             cache_control: { type: 'ephemeral' },
             system: [{ type: 'text', text: SYSTEEMPROMPT, cache_control: { type: 'ephemeral' } }],
-            tools: GEREEDSCHAP,
+            tools: [...GEREEDSCHAP, WEB_ZOEKEN],
             messages: [...o.geschiedenis, ...toegevoegd],
         });
         let eerste = true;
@@ -64,12 +67,19 @@ export async function draaiBeurt(o: {
             }
             return { toegevoegd, gebruik, model, rondes: ronde };
         }
-        if (gebruikt.length === 0) return { toegevoegd, gebruik, model, rondes: ronde };
+        if (gebruikt.length === 0) {
+            /* Zoeken op internet duurde lang: Claude gaat verder waar hij was, zonder nieuw bericht. */
+            if (bericht.stop_reason === 'pause_turn') continue;
+            return { toegevoegd, gebruik, model, rondes: ronde };
+        }
 
         const uitkomsten = await Promise.all(gebruikt.map(async (b): Promise<Uitkomst> => {
             try { return await voerGereedschapUit(b.name, b.input, o.kist); } catch { return { resultaat: 'Er ging iets mis bij dit gereedschap.', isFout: true, kaart: null }; }
         }));
-        uitkomsten.forEach((u) => { if (u.kaart) o.stuur({ type: 'kaart', kaart: u.kaart }); });
+        uitkomsten.forEach((u) => {
+            if (u.kaart) o.stuur({ type: 'kaart', kaart: u.kaart });
+            if (u.seintje === 'bon') o.stuur({ type: 'bon' });
+        });
         toegevoegd.push({
             role: 'user',
             content: gebruikt.map((b, i) => ({
