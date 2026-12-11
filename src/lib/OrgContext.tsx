@@ -55,6 +55,11 @@ export function OrgProvider({ children }: { children: ReactNode }) {
          Het echte antwoord komt hieronder en overschrijft het. */
       let bewaard: OrgCache<Organization> | null = null;
       try { bewaard = leesOrgCache<Organization>(localStorage.getItem(ORG_CACHE_KEY), user.id); } catch { /* geen opslag */ }
+      /* Wie net van organisatie wisselde, begint niet met de vorige. */
+      try {
+        const gekozen = localStorage.getItem(ORG_STORAGE_KEY);
+        if (bewaard && gekozen && gekozen !== bewaard.orgId) bewaard = null;
+      } catch { /* geen opslag */ }
       if (bewaard) {
         setOrgId(bewaard.orgId);
         setUserRole(bewaard.role);
