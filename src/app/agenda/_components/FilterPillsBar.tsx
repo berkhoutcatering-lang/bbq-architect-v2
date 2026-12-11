@@ -113,7 +113,7 @@ export default function FilterPillsBar({ calendars, value, onChange }: FilterPil
             style={{
                 display: 'flex', alignItems: 'center', gap: 8,
                 padding: '10px 14px',
-                background: 'rgba(28,28,32,.5)',
+                background: 'var(--card-solid)',
                 border: '1px solid var(--border)',
                 borderRadius: 12,
                 overflowX: 'auto',

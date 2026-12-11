@@ -78,7 +78,7 @@ function Eyebrow({ children, style }: { children: React.ReactNode; style?: React
 }
 
 function MetalCard({ children, style, className }: { children: React.ReactNode; style?: React.CSSProperties; className?: string }) {
-    return <div className={className} style={{ background: 'var(--color-bg-elevated)', border: '1px solid var(--border)', borderRadius: 14, padding: 18, ...style }}>{children}</div>;
+    return <div className={`blok ${className ?? ''}`} style={{ padding: 18, ...style }}>{children}</div>;
 }
 
 const calById = (id: string) => CALENDARS.find(c => c.id === id) || CALENDARS[0];
@@ -93,11 +93,7 @@ interface AgendaKpis {
 }
 function AgendaHero({ kpis, onAiClick }: { kpis: AgendaKpis; onAiClick: () => void }) {
     return (
-        <div style={{
-            position: 'relative', borderRadius: 20, padding: 24,
-            background: `linear-gradient(135deg, ${BRAND}0a 0%, ${GOLD}05 50%, rgba(28,28,32,.7) 100%)`,
-            border: `1px solid ${GOLD}30`, overflow: 'hidden',
-        }}>
+        <div className="blok" style={{ position: 'relative', padding: 24, overflow: 'hidden' }}>
             <HubHeader
                 titel="Agenda"
                 onderschrift={kpis.isEmpty
@@ -122,7 +118,7 @@ function AgendaHero({ kpis, onAiClick }: { kpis: AgendaKpis; onAiClick: () => vo
 
 function KpiTile({ Icon, color, label, value, sub }: { Icon: IconComponent; color: string; label: string; value: string; sub: string }) {
     return (
-        <div style={{ padding: 14, borderRadius: 12, background: 'rgba(28,28,32,.6)', border: '1px solid var(--border)' }}>
+        <div style={{ padding: 14, borderRadius: 12, background: 'color-mix(in oklch, var(--bg), var(--card-solid) 55%)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 500 }}>{label}</span>
                 <Icon size={14} style={{ color }} />
@@ -166,9 +162,9 @@ interface MonthNavProps {
 }
 function MonthNav({ view, setView, monthLabel, onPrev, onNext, onToday, onAddPersonal, filterCalendars, filterState, onFilterChange }: MonthNavProps) {
     return (
-        <div style={{
+        <div className="blok" style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '14px 16px', background: 'rgba(28,28,32,.6)', border: '1px solid var(--border)', borderRadius: 12,
+            padding: '14px 16px',
             flexWrap: 'wrap', gap: 12,
         }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

@@ -32,7 +32,7 @@ export const GANG_VISUALS: Record<string, GangVisual> = {
     hapje:     { gradient: 'linear-gradient(135deg, #C49A4E 0%, #8E6D2D 100%)', icon: 'Sandwich' },
     anders:    { gradient: 'linear-gradient(135deg, #5B6470 0%, #3A4148 100%)', icon: 'Soup' },
     /* Fallback */
-    default:   { gradient: 'linear-gradient(135deg, #2a2024 0%, #1a1a1e 100%)', icon: 'UtensilsCrossed' },
+    default:   { gradient: 'linear-gradient(135deg, #8C8A80 0%, #66645C 100%)', icon: 'UtensilsCrossed' },
 };
 
 /* Bepaal gang-key uit Gerecht (probeert gang_slug, gang.slug, of categorie).

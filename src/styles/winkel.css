@@ -5,7 +5,7 @@
 .wk-knoppen { display: flex; align-items: center; gap: 8px; }
 .wk-sectie { font-size: 13px; font-weight: 600; color: var(--muted); margin: 26px 0 10px; }
 
-.wk-lijst { background: var(--color-bg-elevated); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.wk-lijst { background: var(--card-solid); border: 1px solid var(--vd-rand); border-radius: 18px; box-shadow: var(--vd-gloed); overflow: hidden; }
 .wk-rij { display: grid; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; background: none; border: 0; border-top: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background .12s; }
 .wk-rij:first-child { border-top: 0; }
 .wk-rij:hover { background: rgba(255, 255, 255, .035); }

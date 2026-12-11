@@ -79,8 +79,9 @@ export default function GerechtenKpiTiles({
            een smal scherm vier kolommen bleven ondanks de regel voor 900px. */
         gap: 1,
         background: 'var(--border)',
-        border: '1px solid var(--border)',
-        borderRadius: 14,
+        border: '1px solid var(--vd-rand)',
+        borderRadius: 18,
+        boxShadow: 'var(--vd-gloed)',
         overflow: 'hidden',
         marginBottom: 22,
       }}

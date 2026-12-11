@@ -15,7 +15,7 @@ import { formatEur, formatNumber } from '@/lib/format';
 import type { DatumGroep, Urgentie } from '@/lib/winkel/afdelingen';
 import { boekStukAf } from '../actions';
 
-const kaart: React.CSSProperties = { background: 'var(--color-bg-elevated)', border: '1px solid var(--border)', borderRadius: 14, color: 'var(--text)' };
+const kaart: React.CSSProperties = { background: 'var(--card-solid)', border: '1px solid var(--vd-rand-zacht)', boxShadow: 'var(--vd-gloed-zacht)', borderRadius: 14, color: 'var(--text)' };
 const euro = (cents: number) => formatEur(cents / 100);
 const datumKort = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
 const LABEL: Record<Urgentie, string> = { over: 'Over de datum', vandaag: 'Vandaag de laatste dag', morgen: 'Morgen de laatste dag', bijna: 'Over twee dagen', later: 'Later' };
