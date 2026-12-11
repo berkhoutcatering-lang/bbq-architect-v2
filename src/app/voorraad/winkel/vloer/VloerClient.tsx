@@ -214,7 +214,7 @@ function Tegel({ p, onClick }: { p: VloerProduct; onClick: () => void }) {
     const Icoon = TYPE_ICOON[p.type] ?? Package;
     return (
         <button type="button" onClick={onClick} style={{ ...kaart, padding: 0, overflow: 'hidden', textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', opacity: p.actief ? 1 : 0.55 }}>
-            <div style={{ height: 96, position: 'relative', display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,.03)', borderBottom: '1px solid var(--border)' }}>
+            <div style={{ height: 96, position: 'relative', display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, var(--text) 3%, transparent)', borderBottom: '1px solid var(--border)' }}>
                 {p.foto
                     // eslint-disable-next-line @next/next/no-img-element
                     ? <img src={p.foto} alt="" loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', padding: 6 }} />

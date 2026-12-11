@@ -453,7 +453,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                 const aangepast = prijsPp !== null && Math.round(prijsPp) !== Math.round(aiSuggest);
                                 const adjust = (delta: number) => setPrijsPp(Math.max(0, Math.round((huidig + delta) * 100) / 100));
                                 return (
-                                    <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(196,163,90,.12), rgba(255,255,255,.02))', border: '1px solid rgba(196,163,90,.25)' }}>
+                                    <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(196,163,90,.12), color-mix(in srgb, var(--text) 2%, transparent))', border: '1px solid rgba(196,163,90,.25)' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                                             <div style={{ fontSize: 10, fontWeight: 700, color: GOLD, textTransform: 'uppercase', letterSpacing: '.15em' }}>Prijs per persoon</div>
                                             {kost > 0 && (
@@ -553,7 +553,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                             <div key={i} style={{ padding: 10, borderRadius: 8, background: 'var(--card, #15151a)', border: '1px solid var(--card-solid, #1a1a1e)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                                                 <div style={{ flex: 1 }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                                                        <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', padding: '1px 5px', borderRadius: 3, background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.1)', color: 'var(--muted, #999)' }}>{g.gang || g.categorie || '—'}</span>
+                                                        <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', padding: '1px 5px', borderRadius: 3, background: 'color-mix(in srgb, var(--text) 5%, transparent)', border: '1px solid color-mix(in srgb, var(--text) 10%, transparent)', color: 'var(--muted, #999)' }}>{g.gang || g.categorie || '—'}</span>
                                                     </div>
                                                     <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>{g.naam}</div>
                                                     {g.beschrijving && <div style={{ fontSize: 11, color: 'var(--muted, #999)', marginTop: 2 }}>{g.beschrijving}</div>}

@@ -226,7 +226,7 @@ export default function BoekhouderPage() {
           </button>
           {/* Range toggle: 'last3' (default — vangt vorige-maand bonnen op)
               of 'month' (precieze maand voor BTW-aangifte) */}
-          <div style={{ display: 'inline-flex', borderRadius: 8, border: '1px solid var(--border, rgba(255,255,255,.12))', overflow: 'hidden' }} role="group" aria-label="Periode-selectie">
+          <div style={{ display: 'inline-flex', borderRadius: 8, border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', overflow: 'hidden' }} role="group" aria-label="Periode-selectie">
             <button
               type="button"
               onClick={() => setRangeMode('last3')}
@@ -252,7 +252,7 @@ export default function BoekhouderPage() {
                 background: rangeMode === 'month' ? 'var(--brand)' : 'transparent',
                 color: rangeMode === 'month' ? '#000' : 'var(--muted)',
                 border: 'none',
-                borderLeft: '1px solid var(--border, rgba(255,255,255,.12))',
+                borderLeft: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))',
                 padding: '6px 10px',
                 fontSize: 12,
                 fontWeight: rangeMode === 'month' ? 600 : 400,
@@ -269,7 +269,7 @@ export default function BoekhouderPage() {
               value={month}
               onChange={e => setMonth(e.target.value)}
               aria-label="Specifieke maand"
-              style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 8, padding: '6px 10px', fontSize: 13 }}
+              style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 8, padding: '6px 10px', fontSize: 13 }}
             />
           )}
         </div>
@@ -511,7 +511,7 @@ function BonRow({ row, expanded, onToggle, onPatch, onReclassify, onOpenFile }: 
                 await onPatch(row.id, 'set_category', { rgs_code: e.target.value });
               }}
               disabled={!!row.locked_at}
-              style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 6, padding: '4px 8px', fontSize: 12, minWidth: 280 }}
+              style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 6, padding: '4px 8px', fontSize: 12, minWidth: 280 }}
             >
               <option value="">-- kies categorie --</option>
               {RGS_CATERING_CATEGORIES.filter(c => c.kind === 'kosten' || c.kind === 'investering' || c.kind === 'overig').map(c => (
@@ -853,14 +853,14 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
                 placeholder={settings?.boekhouder_email || 'boekhouder@kantoor.nl'}
                 value={emailOverride}
                 onChange={e => setEmailOverride(e.target.value)}
-                style={{ width: '100%', background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 8 }}
+                style={{ width: '100%', background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 8 }}
               />
               <textarea
                 placeholder="Optionele begeleidende boodschap (bv. 'Eerste maand zelf gedaan, kun je dit checken?')"
                 value={customMessage}
                 onChange={e => setCustomMessage(e.target.value)}
                 rows={2}
-                style={{ width: '100%', background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 8, resize: 'vertical' }}
+                style={{ width: '100%', background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 8, resize: 'vertical' }}
               />
               <button
                 className="bh-btn-primary bh-btn-primary--large"
@@ -939,7 +939,7 @@ function BoekhouderSettingsForm({ settings, onSaved }: { settings: any; onSaved:
         placeholder="bv. Jan Visser"
         value={naam}
         onChange={e => setNaam(e.target.value)}
-        style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 8, padding: '7px 10px', fontSize: 13 }}
+        style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 8, padding: '7px 10px', fontSize: 13 }}
       />
       <label style={{ fontSize: 12, color: 'var(--muted)' }}>Email-adres</label>
       <input
@@ -947,7 +947,7 @@ function BoekhouderSettingsForm({ settings, onSaved }: { settings: any; onSaved:
         placeholder="jan@kantoor.nl"
         value={email}
         onChange={e => setEmail(e.target.value)}
-        style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 8, padding: '7px 10px', fontSize: 13 }}
+        style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 8, padding: '7px 10px', fontSize: 13 }}
       />
       <label style={{ fontSize: 12, color: 'var(--muted)' }}>
         AI auto-accept drempel: {Math.round(threshold * 100)}%
@@ -1154,7 +1154,7 @@ function VerkoopTab({ month, rangeMode }: { month: string; rangeMode: 'last3' | 
                   value={r.rgs_code}
                   onChange={e => changeCode(r.id, e.target.value)}
                   disabled={!!r.locked_at}
-                  style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
+                  style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
                 >
                   {salesCodes.map(c => (
                     <option key={c.code} value={c.code}>{c.label}</option>

@@ -295,7 +295,7 @@ export default function ProductieAfrondenSheet({ open, onClose, product, bestaan
                                         const kleur = b === 'afwijking' ? D.rood : b ? D.groen : p.verplicht_voor_vrijgave ? D.goud : D.stof;
                                         return (
                                             <div key={p.type} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                                <span style={{ width: 28, height: 28, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,.05)', color: kleur }}>
+                                                <span style={{ width: 28, height: 28, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'color-mix(in srgb, var(--text) 5%, transparent)', color: kleur }}>
                                                     {b && b !== 'afwijking' ? <Check size={16} /> : <AlertTriangle size={14} />}
                                                 </span>
                                                 <span style={{ flex: 1, fontSize: 16 }}>
@@ -398,7 +398,7 @@ function round3(n: number): number { return Math.round(n * 1000) / 1000; }
 
 function Blok({ kop, children }: { kop: string; children: React.ReactNode }) {
     return (
-        <section style={{ background: 'rgba(255,255,255,.03)', border: `1px solid ${D.lijn}`, borderRadius: 16, padding: 16 }}>
+        <section style={{ background: 'color-mix(in srgb, var(--text) 3%, transparent)', border: `1px solid ${D.lijn}`, borderRadius: 16, padding: 16 }}>
             <div style={{ fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: D.stof, marginBottom: 10 }}>{kop}</div>
             {children}
         </section>

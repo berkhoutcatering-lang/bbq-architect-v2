@@ -152,7 +152,7 @@ export default function LeverancierHistoriePage() {
               {trends.map(function (t) {
                 const up = t.pct_change > 0;
                 return (
-                  <li key={t.inventory_id} style={{ padding: '10px 12px', background: 'var(--card-solid)', border: '1px solid var(--border, rgba(255,255,255,.06))', borderRadius: 6 }}>
+                  <li key={t.inventory_id} style={{ padding: '10px 12px', background: 'var(--card-solid)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 6%, transparent))', borderRadius: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 12 }}>
                       <Link href={`/voorraad/historie/${t.inventory_id}`} style={{ color: 'inherit', textDecoration: 'none' }}>
                         <strong>{t.naam}</strong>
@@ -188,7 +188,7 @@ export default function LeverancierHistoriePage() {
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 480, overflowY: 'auto' }}>
               {bonnen.map(function (b) {
                 return (
-                  <li key={b.id} style={{ padding: '8px 12px', background: 'var(--card-solid)', border: '1px solid var(--border, rgba(255,255,255,.06))', borderRadius: 6 }}>
+                  <li key={b.id} style={{ padding: '8px 12px', background: 'var(--card-solid)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 6%, transparent))', borderRadius: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, fontSize: 12 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         <Calendar size={11} style={{ color: 'var(--muted)' }} />
@@ -218,7 +218,7 @@ export default function LeverancierHistoriePage() {
               {alerts.map(function (a) {
                 const up = a.pct_change > 0;
                 return (
-                  <li key={a.id} style={{ padding: '8px 12px', background: 'var(--card-solid)', border: '1px solid var(--border, rgba(255,255,255,.06))', borderRadius: 6 }}>
+                  <li key={a.id} style={{ padding: '8px 12px', background: 'var(--card-solid)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 6%, transparent))', borderRadius: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 12 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         {up ? <TrendingUp size={12} style={{ color: 'var(--red)' }} /> : <TrendingDown size={12} style={{ color: 'var(--green)' }} />}

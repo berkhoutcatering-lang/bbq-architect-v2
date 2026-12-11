@@ -548,7 +548,7 @@ function SkeletonList() {
             {[0, 1, 2].map(i => (
                 <div key={i} style={{
                     height: 76, borderRadius: 12,
-                    background: 'linear-gradient(90deg, var(--card), rgba(255,255,255,0.04), var(--card))',
+                    background: 'linear-gradient(90deg, var(--card), color-mix(in srgb, var(--text) 4%, transparent), var(--card))',
                     backgroundSize: '200% 100%', animation: 'shimmer 1.4s infinite',
                     border: '1px solid var(--border)',
                 }} />

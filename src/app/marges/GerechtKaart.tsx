@@ -133,7 +133,7 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
               {marge ? marge + '% marge' : '—'}
             </span>
           </div>
-          <div style={{ height: 3, background: 'rgba(255,255,255,.08)', borderRadius: 2, overflow: 'hidden' }}>
+          <div style={{ height: 3, background: 'color-mix(in srgb, var(--text) 8%, transparent)', borderRadius: 2, overflow: 'hidden' }}>
             <div style={{ height: '100%', width: (marge || 0) + '%', background: scoreColor(marge || 0), borderRadius: 2, transition: 'width .4s' }} />
           </div>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,.5)', marginTop: 4 }}>{formatEur(Number(gerecht.kostprijs_pp))} / persoon</div>
@@ -144,7 +144,7 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 10 }}>
           {gerecht.tags.slice(0, 3).map(function (tag: string) {
             return (
-              <span key={tag} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 10, background: 'rgba(255,255,255,.06)', color: 'rgba(255,255,255,.5)', border: '1px solid rgba(255,255,255,.08)' }}>
+              <span key={tag} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 10, background: 'color-mix(in srgb, var(--text) 6%, transparent)', color: 'rgba(255,255,255,.5)', border: '1px solid color-mix(in srgb, var(--text) 8%, transparent)' }}>
                 {tag}
               </span>
             );

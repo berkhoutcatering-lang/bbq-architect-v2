@@ -161,7 +161,7 @@ export default function RitDetailClient({ id }: Props) {
               width: 36,
               height: 36,
               borderRadius: 8,
-              background: 'rgba(255,255,255,0.03)',
+              background: 'color-mix(in srgb, var(--text) 3%, transparent)',
               border: '1px solid var(--border)',
               color: prev ? 'var(--text)' : 'var(--muted-light)',
               cursor: prev ? 'pointer' : 'not-allowed',
@@ -193,7 +193,7 @@ export default function RitDetailClient({ id }: Props) {
               width: 36,
               height: 36,
               borderRadius: 8,
-              background: 'rgba(255,255,255,0.03)',
+              background: 'color-mix(in srgb, var(--text) 3%, transparent)',
               border: '1px solid var(--border)',
               color: next ? 'var(--text)' : 'var(--muted-light)',
               cursor: next ? 'pointer' : 'not-allowed',
@@ -441,7 +441,7 @@ export default function RitDetailClient({ id }: Props) {
                             width: 32,
                             height: 32,
                             borderRadius: '50%',
-                            background: 'rgba(255,255,255,0.03)',
+                            background: 'color-mix(in srgb, var(--text) 3%, transparent)',
                             border: `2px solid ${s.color}`,
                             display: 'flex',
                             alignItems: 'center',
@@ -603,7 +603,7 @@ export default function RitDetailClient({ id }: Props) {
                     style={{
                       padding: '14px 16px',
                       borderRadius: 10,
-                      background: 'rgba(255,255,255,0.02)',
+                      background: 'color-mix(in srgb, var(--text) 2%, transparent)',
                       border: '1px solid var(--border)',
                     }}
                   >
@@ -897,7 +897,7 @@ export default function RitDetailClient({ id }: Props) {
                   style={{
                     marginTop: 12,
                     padding: '10px 12px',
-                    background: 'rgba(255,255,255,0.03)',
+                    background: 'color-mix(in srgb, var(--text) 3%, transparent)',
                     borderRadius: 8,
                     fontSize: 11,
                   }}

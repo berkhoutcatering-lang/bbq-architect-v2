@@ -79,7 +79,7 @@ export default function MarktPulseWidget() {
     return (
         <section
             style={{
-                background: 'rgba(255,255,255,0.02)',
+                background: 'color-mix(in srgb, var(--text) 2%, transparent)',
                 border: '1px solid var(--border)',
                 borderRadius: 12,
                 padding: 20,
@@ -235,7 +235,7 @@ function PulseRow({ row }: { row: MarktPulseRow }) {
             <div
                 style={{
                     height: 8,
-                    background: 'rgba(255,255,255,0.05)',
+                    background: 'color-mix(in srgb, var(--text) 5%, transparent)',
                     borderRadius: 4,
                     overflow: 'hidden',
                     position: 'relative',

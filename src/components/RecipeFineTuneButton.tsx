@@ -580,7 +580,7 @@ export default function RecipeFineTuneButton({ recept, onApply, disabled }: Prop
 function TuneDetails({ tune }: { tune: FineTune }) {
   const baseStyle: React.CSSProperties = {
     fontSize: 11, padding: '4px 8px',
-    background: 'rgba(255,255,255,.03)',
+    background: 'color-mix(in srgb, var(--text) 3%, transparent)',
     border: '1px solid var(--border)',
     borderRadius: 6, color: 'var(--text)',
     display: 'inline-block', marginRight: 4,

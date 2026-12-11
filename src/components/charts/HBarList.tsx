@@ -75,7 +75,7 @@ export default function HBarList({
             <div
               style={{
                 height: 6,
-                background: 'rgba(255,255,255,.04)',
+                background: 'color-mix(in srgb, var(--text) 4%, transparent)',
                 borderRadius: 3,
                 overflow: 'hidden',
               }}

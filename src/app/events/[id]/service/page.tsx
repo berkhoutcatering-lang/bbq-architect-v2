@@ -170,7 +170,7 @@ function ServiceModeBoard({ event, eventDbId, tableZones, onOpenCourse, onAdvanc
                         <span>Voortgang</span>
                         <span style={{ color: 'var(--text)', fontWeight: 600 }}>{totalDone}/{event.courses.length} gangen</span>
                     </div>
-                    <div style={{ height: 7, background: 'rgba(255,255,255,.05)', borderRadius: 4, overflow: 'hidden' }}>
+                    <div style={{ height: 7, background: 'color-mix(in srgb, var(--text) 5%, transparent)', borderRadius: 4, overflow: 'hidden' }}>
                         <div style={{ width: `${progressPct}%`, height: '100%', background: `linear-gradient(90deg, ${BRAND}, ${GOLD})`, transition: 'width .4s' }} />
                     </div>
                 </div>
@@ -425,7 +425,7 @@ function ServiceModeDetail({ event, courseId, tableZones, onBack, onAdvance, onT
             <div style={{ position: 'relative', minHeight: 260, background: course.fotoUrl ? `linear-gradient(180deg, rgba(8,6,4,.30), rgba(8,6,4,.78)), url(${course.fotoUrl}) center/cover no-repeat` : course.imgGradient, padding: '24px 30px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', overflow: 'hidden' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <button onClick={onBack} style={{
-                        background: 'rgba(0,0,0,.45)', backdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.15)', color: '#fff',
+                        background: 'rgba(0,0,0,.45)', backdropFilter: 'blur(10px)', border: '1px solid color-mix(in srgb, var(--text) 15%, transparent)', color: '#fff',
                         padding: '10px 16px', borderRadius: 10, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600,
                     }}>
                         <ArrowLeft size={15} /> Terug naar bord
@@ -522,7 +522,7 @@ function ServiceModeDetail({ event, courseId, tableZones, onBack, onAdvance, onT
 
 function HeroStat({ Icon, val, label }: { Icon: any; val: React.ReactNode; label: string }) {
     return (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, background: 'rgba(0,0,0,.45)', backdropFilter: 'blur(10px)', padding: '9px 14px', borderRadius: 10, border: '1px solid rgba(255,255,255,.1)' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, background: 'rgba(0,0,0,.45)', backdropFilter: 'blur(10px)', padding: '9px 14px', borderRadius: 10, border: '1px solid color-mix(in srgb, var(--text) 10%, transparent)' }}>
             <Icon size={17} style={{ color: '#fcd34d' }} />
             <div>
                 <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 17, fontWeight: 400, color: '#fff', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{val}</div>
@@ -1124,7 +1124,7 @@ function ServiceModeWrapup({ event, onBackToBoard, rookOffset }: { event: Servic
                             <div key={item.id} onClick={() => toggleCleanup(item.id)} style={{
                                 display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, cursor: 'pointer',
                                 background: item.done ? 'rgba(34,197,94,.05)' : 'rgba(255,255,255,.02)',
-                                border: `1px solid ${item.critical && !item.done ? 'rgba(239,68,68,.2)' : 'rgba(255,255,255,.04)'}`,
+                                border: `1px solid ${item.critical && !item.done ? 'rgba(239,68,68,.2)' : 'color-mix(in srgb, var(--text) 4%, transparent)'}`,
                             }}>
                                 <div style={{
                                     width: 22, height: 22, borderRadius: 6, flexShrink: 0,
@@ -1627,7 +1627,7 @@ export default function ServiceMode() {
                 <button onClick={handleExitToHub} title="Sluit Service Mode" style={{
                     position: 'fixed', top: 14, right: 14, zIndex: 1000,
                     width: 40, height: 40, borderRadius: 10,
-                    background: 'rgba(0,0,0,.7)', border: '1px solid rgba(255,255,255,.15)',
+                    background: 'rgba(0,0,0,.7)', border: '1px solid color-mix(in srgb, var(--text) 15%, transparent)',
                     color: '#fff', cursor: 'pointer',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     backdropFilter: 'blur(8px)',

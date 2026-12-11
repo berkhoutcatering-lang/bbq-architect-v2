@@ -237,7 +237,7 @@ export default function PrepCounter() {
                 {/* Timeline-dots: 4 stages connected door progress-lijn */}
                 <div style={{ position: 'relative', marginBottom: SP.md, paddingTop: SP.xs }}>
                     {/* connector-line achter de dots */}
-                    <div style={{ position: 'absolute', top: 'calc(50% - 2px)', left: '12.5%', right: '12.5%', height: 2, background: 'rgba(255,255,255,.08)', zIndex: 0 }} />
+                    <div style={{ position: 'absolute', top: 'calc(50% - 2px)', left: '12.5%', right: '12.5%', height: 2, background: 'color-mix(in srgb, var(--text) 8%, transparent)', zIndex: 0 }} />
                     {/* progress-line voor — vol op basis van currentStage */}
                     <div style={{
                         position: 'absolute', top: 'calc(50% - 2px)',
@@ -636,7 +636,7 @@ function RecipeBlock({ gerecht, guests }: { gerecht: MatchedGerecht; guests: num
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                         {ingredients.map((ing, i) => (
-                            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: SP.sm, padding: `${SP.xs}px ${SP.sm}px`, borderRadius: RADIUS.md, background: 'rgba(255,255,255,.025)', border: '1px solid var(--border)' }}>
+                            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: SP.sm, padding: `${SP.xs}px ${SP.sm}px`, borderRadius: RADIUS.md, background: 'color-mix(in srgb, var(--text) 2.5%, transparent)', border: '1px solid var(--border)' }}>
                                 <span style={{ fontSize: 13, color: 'var(--text)', fontWeight: 500, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ing.naam}</span>
                                 <span style={{ fontSize: 13, color: 'var(--brand)', fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                                     {ing.total.toFixed(ing.total >= 10 ? 0 : 2)} {ing.unit}

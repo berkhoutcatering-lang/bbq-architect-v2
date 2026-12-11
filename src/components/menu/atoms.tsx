@@ -191,7 +191,7 @@ export function MRCostBar({ cost, price }: { cost: number; price: number }) {
     return (
         <div style={{
             display: 'flex', height: 4, borderRadius: 2, overflow: 'hidden',
-            background: 'rgba(255,255,255,.04)', width: '100%',
+            background: 'color-mix(in srgb, var(--text) 4%, transparent)', width: '100%',
         }}>
             {segs.map((s, i) => (
                 <div
@@ -328,7 +328,7 @@ export function MRSearchBar({ onCmdK, placeholder = 'Zoek gerechten…' }: { onC
                 fontSize: 10, padding: '2px 7px',
                 border: '1px solid var(--border)', borderRadius: 5,
                 fontFamily: 'var(--font-mono, ui-monospace)',
-                color: 'var(--muted)', background: 'rgba(255,255,255,.03)',
+                color: 'var(--muted)', background: 'color-mix(in srgb, var(--text) 3%, transparent)',
             }}>⌘K</kbd>
         </div>
     );

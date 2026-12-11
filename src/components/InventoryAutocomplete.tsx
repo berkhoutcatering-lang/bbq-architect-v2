@@ -236,7 +236,7 @@ export default function InventoryAutocomplete({
             <div style={{ padding: '12px 14px', color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
               <AlertTriangle size={14} style={{ color: '#f59e0b' }} />
               <div>
-                Niet in voorraad. Tik <kbd style={{ padding: '0 4px', borderRadius: 3, background: 'rgba(255,255,255,.08)' }}>Enter</kbd> om als nieuw ingrediënt toe te voegen.
+                Niet in voorraad. Tik <kbd style={{ padding: '0 4px', borderRadius: 3, background: 'color-mix(in srgb, var(--text) 8%, transparent)' }}>Enter</kbd> om als nieuw ingrediënt toe te voegen.
               </div>
             </div>
           ) : (

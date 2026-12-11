@@ -431,7 +431,7 @@ export default function KlantGesprek() {
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--emerald)' }}>{totalMenuDishes} gekozen</span>
           </div>
           {/* AI-menu suggestie banner */}
-          <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(196,163,90,.12), rgba(255,255,255,.02))', border: '1px solid rgba(196,163,90,.25)', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+          <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(196,163,90,.12), color-mix(in srgb, var(--text) 2%, transparent))', border: '1px solid rgba(196,163,90,.25)', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
             <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(196,163,90,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Sparkles size={16} style={{ color: '#c4a35a' }} />
             </div>
@@ -543,14 +543,14 @@ export default function KlantGesprek() {
               </div>
 
               {gastenDieet.length === 0 && (
-                <div style={{ padding: '16px', borderRadius: 10, background: 'rgba(255,255,255,.02)', border: '1px dashed var(--border)', textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
+                <div style={{ padding: '16px', borderRadius: 10, background: 'color-mix(in srgb, var(--text) 2%, transparent)', border: '1px dashed var(--border)', textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
                   Geen gasten met speciale wensen. Klik + om toe te voegen.
                 </div>
               )}
 
               {gastenDieet.map(function (gast, idx) {
                 return (
-                  <div key={gast.id} style={{ padding: 14, marginBottom: 10, borderRadius: 10, background: 'rgba(255,255,255,.02)', border: '1px solid var(--border)' }}>
+                  <div key={gast.id} style={{ padding: 14, marginBottom: 10, borderRadius: 10, background: 'color-mix(in srgb, var(--text) 2%, transparent)', border: '1px solid var(--border)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                       <input value={gast.label} onChange={function (e) {
                         setGastenDieet(function (prev) { return prev.map(function (g) { return g.id === gast.id ? Object.assign({}, g, { label: e.target.value }) : g; }); });

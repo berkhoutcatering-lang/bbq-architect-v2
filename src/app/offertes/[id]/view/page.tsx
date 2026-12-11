@@ -264,7 +264,7 @@ function MarginScenarioSimulator({ total, totalCost, target }: { total: number; 
         <div style={{
           fontSize: 11, color: 'var(--muted)', lineHeight: 1.5,
           padding: '8px 12px', borderRadius: 6,
-          background: 'rgba(255,255,255,.02)', border: '1px solid var(--border)',
+          background: 'color-mix(in srgb, var(--text) 2%, transparent)', border: '1px solid var(--border)',
         }}>
           {newMargin >= target
             ? <>✓ Scenario haalt target {target}%. Marge stijgt met <strong style={{ color: 'var(--green)' }}>{fmtEur0(newMarginEur - (total - totalCost))}</strong>.</>

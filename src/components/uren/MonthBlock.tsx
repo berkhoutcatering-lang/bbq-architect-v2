@@ -169,7 +169,7 @@ function Stat({ label, value, unit, accent }: { label: string; value: string; un
     <div style={{
       padding: '12px 14px',
       borderRadius: 12,
-      background: 'rgba(255,255,255,.02)',
+      background: 'color-mix(in srgb, var(--text) 2%, transparent)',
       border: '1px solid var(--border)',
     }}>
       <div style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.18em', marginBottom: 4, fontWeight: 700 }}>

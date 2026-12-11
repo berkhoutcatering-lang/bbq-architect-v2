@@ -91,7 +91,7 @@ function MRBarChart({ items, maxVal }: { items: BarItem[]; maxVal: number }) {
                         width: 140, fontSize: 12, color: 'var(--muted)',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right',
                     }}>{it.label}</span>
-                    <div style={{ flex: 1, height: 20, background: 'rgba(255,255,255,.04)', borderRadius: 4, overflow: 'hidden' }}>
+                    <div style={{ flex: 1, height: 20, background: 'color-mix(in srgb, var(--text) 4%, transparent)', borderRadius: 4, overflow: 'hidden' }}>
                         <div style={{
                             height: '100%',
                             width: `${maxVal > 0 ? (it.value / maxVal) * 100 : 0}%`,
@@ -306,7 +306,7 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
                         return (
                             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                                 <span style={{ width: 180, fontSize: 12, color: 'var(--muted)' }}>{c.label}</span>
-                                <div style={{ flex: 1, height: 8, background: 'rgba(255,255,255,.04)', borderRadius: 4, overflow: 'hidden' }}>
+                                <div style={{ flex: 1, height: 8, background: 'color-mix(in srgb, var(--text) 4%, transparent)', borderRadius: 4, overflow: 'hidden' }}>
                                     <div style={{ height: '100%', width: `${c.pct}%`, background: color, borderRadius: 4, transition: 'width .4s' }} />
                                 </div>
                                 <span style={{ fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', width: 40, textAlign: 'right', color }}>{c.pct}%</span>

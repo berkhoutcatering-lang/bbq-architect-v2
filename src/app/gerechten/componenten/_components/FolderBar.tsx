@@ -38,7 +38,7 @@ export default function FolderBar({ folders, counts, rootCount, currentFolderId,
         <div style={{
             display: 'flex', flexDirection: 'column', gap: 10,
             padding: '14px 16px',
-            background: 'rgba(255,255,255,.02)',
+            background: 'color-mix(in srgb, var(--text) 2%, transparent)',
             border: '1px solid var(--border)',
             borderRadius: 12,
             marginBottom: 14,

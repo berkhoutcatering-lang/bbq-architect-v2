@@ -387,7 +387,7 @@ export default function AIChefAssistant({
                     {QUICK_PROMPTS.map(q => (
                         <button key={q} onClick={() => fetchDirective(q)} disabled={loading} style={{
                             padding: '5px 10px', borderRadius: 999, fontSize: 10.5, color: 'var(--text)',
-                            background: 'rgba(255,255,255,.04)', border: '1px solid var(--border)', cursor: 'pointer',
+                            background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)', cursor: 'pointer',
                             transition: '.12s',
                         }}
                             onMouseEnter={e => e.currentTarget.style.background = `${c.accent}1f`}

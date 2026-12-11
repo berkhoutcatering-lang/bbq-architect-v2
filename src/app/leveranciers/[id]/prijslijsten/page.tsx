@@ -285,7 +285,7 @@ export default function PrijslijstenPage() {
                         {[0, 1, 2].map(i => (
                             <div key={i} style={{
                                 height: 58, borderRadius: 10,
-                                background: 'linear-gradient(90deg, var(--card), rgba(255,255,255,0.04), var(--card))',
+                                background: 'linear-gradient(90deg, var(--card), color-mix(in srgb, var(--text) 4%, transparent), var(--card))',
                                 backgroundSize: '200% 100%', animation: 'shimmer 1.4s infinite',
                                 border: '1px solid var(--border)',
                             }} />
@@ -632,7 +632,7 @@ function UploadProgressBar({
     return (
         <div style={{ marginTop: 8, paddingLeft: 28 }}>
             <div style={{
-                height: 4, background: 'rgba(255,255,255,.06)', borderRadius: 2,
+                height: 4, background: 'color-mix(in srgb, var(--text) 6%, transparent)', borderRadius: 2,
                 overflow: 'hidden', position: 'relative',
             }}>
                 {isChunked ? (

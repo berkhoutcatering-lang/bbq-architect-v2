@@ -4001,7 +4001,7 @@ function CSVImport({ onClose }: { onClose: () => void }) {
                 <MetalCard>
                     <div style={{ padding: 40, textAlign: 'center' }}>
                         <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 48, fontWeight: 300, color: GOLD }}>{imp.progress}%</div>
-                        <div style={{ maxWidth: 400, margin: '0 auto', height: 6, background: 'rgba(255,255,255,.05)', borderRadius: 3, overflow: 'hidden', marginTop: 12 }}>
+                        <div style={{ maxWidth: 400, margin: '0 auto', height: 6, background: 'color-mix(in srgb, var(--text) 5%, transparent)', borderRadius: 3, overflow: 'hidden', marginTop: 12 }}>
                             <div style={{ background: GOLD, height: '100%', width: imp.progress + '%', transition: 'width .2s' }} />
                         </div>
                         <div style={{ marginTop: 20, display: 'flex', gap: 14, justifyContent: 'center', fontSize: 13 }}>

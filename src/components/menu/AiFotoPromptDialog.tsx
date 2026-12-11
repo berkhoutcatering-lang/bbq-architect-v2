@@ -224,7 +224,7 @@ export default function AiFotoPromptDialog({
                                     fontSize: 12,
                                     fontFamily: 'var(--font-mono, ui-monospace, monospace)',
                                     border: '1px solid var(--border)', borderRadius: 8,
-                                    background: 'var(--bg-subtle, rgba(255,255,255,.02))',
+                                    background: 'var(--bg-subtle, color-mix(in srgb, var(--text) 2%, transparent))',
                                     color: 'var(--text)', lineHeight: 1.5, resize: 'vertical',
                                 }}
                             />

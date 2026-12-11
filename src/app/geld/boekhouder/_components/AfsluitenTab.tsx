@@ -112,7 +112,7 @@ export default function AfsluitenTab() {
                 onClick={() => kopieer(id, value)}
                 title={sub || 'Kopieer bedrag'}
                 aria-label="Kopieer bedrag"
-                style={{ display: 'inline-flex', alignItems: 'center', background: 'transparent', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 6, padding: '3px 6px', cursor: 'pointer', color: copied === id ? 'var(--green, #22c55e)' : 'var(--muted)' }}
+                style={{ display: 'inline-flex', alignItems: 'center', background: 'transparent', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 6, padding: '3px 6px', cursor: 'pointer', color: copied === id ? 'var(--green, #22c55e)' : 'var(--muted)' }}
             >
                 {copied === id ? <Check size={12} /> : <Copy size={12} />}
             </button>
@@ -120,7 +120,7 @@ export default function AfsluitenTab() {
     );
 
     const RubriekRij = ({ code, label, omzet, btw, keyPrefix }: { code: string; label: string; omzet?: number; btw: number; keyPrefix: string }) => (
-        <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto auto', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--border, rgba(255,255,255,.08))' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto auto', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))' }}>
             <span style={{ fontWeight: 700, fontFamily: 'ui-monospace, monospace', fontSize: 13 }}>{code}</span>
             <span style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</span>
             <span style={{ minWidth: 150, textAlign: 'right' }}>{omzet !== undefined ? <Bedrag id={`${keyPrefix}-omzet`} value={omzet} sub="omzet" /> : <span style={{ color: 'var(--muted)', fontSize: 11 }}>—</span>}</span>
@@ -160,7 +160,7 @@ export default function AfsluitenTab() {
                         {maanden.map(m => {
                             const disabled = busy || !m.heeft_data;
                             return (
-                                <div key={m.maand} style={{ padding: '12px 14px', borderRadius: 12, border: '1px solid var(--border, rgba(255,255,255,.1))', background: m.afgesloten ? 'rgba(34,197,94,.05)' : 'var(--card-solid, rgba(255,255,255,.02))', opacity: m.heeft_data ? 1 : 0.45 }}>
+                                <div key={m.maand} style={{ padding: '12px 14px', borderRadius: 12, border: '1px solid var(--border, color-mix(in srgb, var(--text) 10%, transparent))', background: m.afgesloten ? 'rgba(34,197,94,.05)' : 'var(--card-solid, rgba(255,255,255,.02))', opacity: m.heeft_data ? 1 : 0.45 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                                         <span style={{ fontWeight: 700 }}>{MAAND_NAMEN[m.maand - 1]}</span>
                                         {m.afgesloten
@@ -184,8 +184,8 @@ export default function AfsluitenTab() {
                             const r = q.rubrieken;
                             const teBetalen = r.saldo >= 0;
                             return (
-                                <div key={q.kwartaal} style={{ borderRadius: 14, border: '1px solid var(--border, rgba(255,255,255,.1))', overflow: 'hidden', background: 'var(--card-solid, rgba(255,255,255,.02))' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--border, rgba(255,255,255,.08))' }}>
+                                <div key={q.kwartaal} style={{ borderRadius: 14, border: '1px solid var(--border, color-mix(in srgb, var(--text) 10%, transparent))', overflow: 'hidden', background: 'var(--card-solid, color-mix(in srgb, var(--text) 2%, transparent))' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))' }}>
                                         <span style={{ fontWeight: 700 }}>Q{q.kwartaal} {year}</span>
                                         {q.vastgezet
                                             ? <span style={{ fontSize: 11, color: 'var(--green, #22c55e)', display: 'inline-flex', alignItems: 'center', gap: 4 }}><ShieldCheck size={12} /> vastgezet</span>
@@ -195,13 +195,13 @@ export default function AfsluitenTab() {
                                         <RubriekRij code="1a" label="Hoog tarief (21%)" omzet={r.rubriek_1a.omzet} btw={r.rubriek_1a.btw} keyPrefix={`q${q.kwartaal}-1a`} />
                                         <RubriekRij code="1b" label="Laag tarief (9%)" omzet={r.rubriek_1b.omzet} btw={r.rubriek_1b.btw} keyPrefix={`q${q.kwartaal}-1b`} />
                                         {kassaFout && (
-                                            <div style={{ fontSize: 12, color: 'var(--red, #ef4444)', padding: '6px 0 6px 56px', borderBottom: '1px solid var(--border, rgba(255,255,255,.08))', lineHeight: 1.45, fontWeight: 600 }}>
+                                            <div style={{ fontSize: 12, color: 'var(--red, #ef4444)', padding: '6px 0 6px 56px', borderBottom: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))', lineHeight: 1.45, fontWeight: 600 }}>
                                                 <AlertTriangle size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
                                                 Kassaverkoop NIET meegeteld — 1a/1b zijn alleen facturen.
                                             </div>
                                         )}
                                         {q.kassa_dagen.length > 0 && (
-                                            <div style={{ fontSize: 11, color: 'var(--muted)', padding: '6px 0 6px 56px', borderBottom: '1px solid var(--border, rgba(255,255,255,.08))', lineHeight: 1.5 }}>
+                                            <div style={{ fontSize: 11, color: 'var(--muted)', padding: '6px 0 6px 56px', borderBottom: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))', lineHeight: 1.5 }}>
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
                                                     <span>
                                                         Waarvan kassa ({r.kassa.regels} {r.kassa.regels === 1 ? 'regel' : 'regels'}):
@@ -245,12 +245,12 @@ export default function AfsluitenTab() {
                                         {(r.rubriek_4b.btw !== 0 || r.rubriek_4b.omzet !== 0) && (
                                             <RubriekRij code="4b" label="Verlegd, binnen EU" omzet={r.rubriek_4b.omzet} btw={r.rubriek_4b.btw} keyPrefix={`q${q.kwartaal}-4b`} />
                                         )}
-                                        <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--border, rgba(255,255,255,.08))' }}>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))' }}>
                                             <span style={{ fontWeight: 700, fontFamily: 'ui-monospace, monospace', fontSize: 13 }}>5a</span>
                                             <span style={{ fontSize: 13, color: 'var(--muted)' }}>Verschuldigde BTW</span>
                                             <span style={{ minWidth: 150, textAlign: 'right' }}><Bedrag id={`q${q.kwartaal}-5a`} value={r.rubriek_5a} /></span>
                                         </div>
-                                        <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--border, rgba(255,255,255,.08))' }}>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))' }}>
                                             <span style={{ fontWeight: 700, fontFamily: 'ui-monospace, monospace', fontSize: 13 }}>5b</span>
                                             <span style={{ fontSize: 13, color: 'var(--muted)' }}>Voorbelasting</span>
                                             <span style={{ minWidth: 150, textAlign: 'right' }}><Bedrag id={`q${q.kwartaal}-5b`} value={r.rubriek_5b} /></span>
@@ -276,11 +276,11 @@ export default function AfsluitenTab() {
                                             <span style={{ fontWeight: 800 }}>{teBetalen ? 'Te betalen' : 'Terug te vragen'}</span>
                                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                                                 <span style={{ fontSize: 18, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: teBetalen ? 'var(--brand)' : 'var(--green, #22c55e)' }}>{fmt(Math.abs(r.saldo))}</span>
-                                                <button onClick={() => kopieer(`q${q.kwartaal}-saldo`, Math.abs(r.saldo))} title="Kopieer" style={{ background: 'transparent', border: '1px solid var(--border, rgba(255,255,255,.12))', borderRadius: 6, padding: '3px 6px', cursor: 'pointer', color: copied === `q${q.kwartaal}-saldo` ? 'var(--green, #22c55e)' : 'var(--muted)' }}>{copied === `q${q.kwartaal}-saldo` ? <Check size={12} /> : <Copy size={12} />}</button>
+                                                <button onClick={() => kopieer(`q${q.kwartaal}-saldo`, Math.abs(r.saldo))} title="Kopieer" style={{ background: 'transparent', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 6, padding: '3px 6px', cursor: 'pointer', color: copied === `q${q.kwartaal}-saldo` ? 'var(--green, #22c55e)' : 'var(--muted)' }}>{copied === `q${q.kwartaal}-saldo` ? <Check size={12} /> : <Copy size={12} />}</button>
                                             </span>
                                         </div>
                                     </div>
-                                    <div style={{ padding: '10px 16px', borderTop: '1px solid var(--border, rgba(255,255,255,.08))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                    <div style={{ padding: '10px 16px', borderTop: '1px solid var(--border, color-mix(in srgb, var(--text) 8%, transparent))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                         <span style={{ fontSize: 11, color: 'var(--muted)' }}>
                                             {q.vastgezet
                                                 ? 'Aangifte vastgezet ✓'

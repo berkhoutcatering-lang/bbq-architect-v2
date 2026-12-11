@@ -56,7 +56,7 @@ export function MapStation({ gang, gerechten, onRemove, onPublish, onDrop }: {
 
       {isEmpty ? (
         <div style={{
-          border: '1px dashed rgba(255,255,255,.1)', borderRadius: 8, padding: '16px 10px',
+          border: '1px dashed color-mix(in srgb, var(--text) 10%, transparent)', borderRadius: 8, padding: '16px 10px',
           textAlign: 'center', fontSize: 12, color: 'rgba(255,255,255,.2)'
         }}>
           Sleep of klik &quot;→ Zet in map&quot;
@@ -67,7 +67,7 @@ export function MapStation({ gang, gerechten, onRemove, onPublish, onDrop }: {
             return (
               <div key={g.id} style={{
                 display: 'flex', alignItems: 'center', gap: 8,
-                padding: '6px 10px', background: 'rgba(255,255,255,.04)',
+                padding: '6px 10px', background: 'color-mix(in srgb, var(--text) 4%, transparent)',
                 borderRadius: 7, fontSize: 12
               }}>
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.naam}</span>
@@ -115,7 +115,7 @@ export function GangPickerModal({ gerecht, onPick, onClose }: {
                 key={g.slug}
                 onClick={function () { onPick(gerecht, g.slug); }}
                 style={{
-                  background: 'rgba(255,255,255,.04)', border: '1px solid var(--border)',
+                  background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)',
                   borderRadius: 10, padding: '10px', cursor: 'pointer',
                   textAlign: 'left', transition: 'border-color .15s',
                   display: 'flex', alignItems: 'center', gap: 8

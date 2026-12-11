@@ -43,7 +43,7 @@ function CustomTooltip({ active, payload }: any) {
         </div>
       </div>
       <div style={{
-        marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,.08)',
+        marginTop: 8, paddingTop: 8, borderTop: '1px solid color-mix(in srgb, var(--text) 8%, transparent)',
         fontSize: 12, color: QUADRANT_CONFIG[d.quadrant].color, fontWeight: 700,
         display: 'flex', alignItems: 'center', gap: 4
       }}>
@@ -192,8 +192,8 @@ export function QuadrantCards({ dishes }: { dishes: DishAnalysis[] }) {
                     return (
                       <div key={d.id} style={{
                         display: 'flex', alignItems: 'center', gap: 10,
-                        padding: '8px 10px', background: 'rgba(255,255,255,.03)',
-                        borderRadius: 8, border: '1px solid rgba(255,255,255,.05)'
+                        padding: '8px 10px', background: 'color-mix(in srgb, var(--text) 3%, transparent)',
+                        borderRadius: 8, border: '1px solid color-mix(in srgb, var(--text) 5%, transparent)'
                       }}>
                         <span style={{ fontSize: 12 }}>{gang.icon}</span>
                         <div style={{ flex: 1, minWidth: 0 }}>

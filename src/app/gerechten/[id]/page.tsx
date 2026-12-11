@@ -162,15 +162,15 @@ export default async function GerechtDetailPage({ params }: PageProps) {
                 <p>
                     Kostprijs wordt automatisch bijgewerkt zodra een leverancier-mutation in
                     /price-intelligence is goedgekeurd. De cascade verloopt via{' '}
-                    <code style={{ background: 'rgba(255,255,255,0.05)', padding: '1px 4px', borderRadius: 3 }}>
+                    <code style={{ background: 'color-mix(in srgb, var(--text) 5%, transparent)', padding: '1px 4px', borderRadius: 3 }}>
                         components.base_cost_cents
                     </code>
                     {' → '}
-                    <code style={{ background: 'rgba(255,255,255,0.05)', padding: '1px 4px', borderRadius: 3 }}>
+                    <code style={{ background: 'color-mix(in srgb, var(--text) 5%, transparent)', padding: '1px 4px', borderRadius: 3 }}>
                         gerecht_components.cost_at_use_cents
                     </code>
                     {' → '}
-                    <code style={{ background: 'rgba(255,255,255,0.05)', padding: '1px 4px', borderRadius: 3 }}>
+                    <code style={{ background: 'color-mix(in srgb, var(--text) 5%, transparent)', padding: '1px 4px', borderRadius: 3 }}>
                         gerechten.total_cost_cents
                     </code>
                     .

@@ -88,7 +88,7 @@ export default function ReceptuurLijst({ delen }: { delen: DeelRegel[] }) {
                             borderTop: '1px solid rgba(196,163,90,.22)',
                             borderRadius: 14,
                             overflow: 'hidden',
-                            boxShadow: 'inset 0 1px 0 0 rgba(255,255,255,.04)',
+                            boxShadow: 'inset 0 1px 0 0 color-mix(in srgb, var(--text) 4%, transparent)',
                         }}
                     >
                         <button

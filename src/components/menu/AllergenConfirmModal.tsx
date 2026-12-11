@@ -122,7 +122,7 @@ export function AllergenConfirmModal({ open, onClose, rows, onSubmit }: Props) {
                                 {total > 0 ? Math.round((done / total) * 100) : 0}%
                             </span>
                         </div>
-                        <div style={{ height: 6, background: 'rgba(255,255,255,.06)', borderRadius: 3, overflow: 'hidden' }}>
+                        <div style={{ height: 6, background: 'color-mix(in srgb, var(--text) 6%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
                             <div
                                 style={{
                                     height: '100%',

@@ -424,7 +424,7 @@ function safeParse(s: string): unknown {
 
 /* ── Inline style atoms ───────────────────────────────────────────────── */
 const closeBtn: CSSProperties = { width: 32, height: 32, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 };
-const selectStyle: CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-subtle, rgba(255,255,255,.02))', color: 'var(--text)', fontSize: 13, outline: 'none' };
+const selectStyle: CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-subtle, color-mix(in srgb, var(--text) 2%, transparent))', color: 'var(--text)', fontSize: 13, outline: 'none' };
 const chip: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px', borderRadius: 8, background: 'rgba(196,163,90,.1)', border: '1px solid rgba(196,163,90,.25)', fontSize: 12, color: 'var(--text)' };
 const chipX: CSSProperties = { border: 'none', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', padding: 0, display: 'flex' };
 const addBtn: CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '7px 10px', borderRadius: 8, border: '1.5px dashed var(--border)', background: 'transparent', color: 'var(--brand, #c4a35a)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' };
