@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { dedupe } from '@/lib/requestDedupe';
+import { leesOrgCache, orgCacheTekst, ORG_CACHE_KEY, type OrgCache } from '@/lib/opstartCache';
 import type { Organization, OrganizationMember } from '@/types';
 
 interface OrgContextValue {
@@ -49,6 +50,18 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     async function loadOrg() {
       if (!supabase || !user) return;
 
+      /* Begin met wat dit toestel de vorige keer zag: dan kan de pagina direct
+         zijn gegevens ophalen in plaats van eerst op deze vraag te wachten.
+         Het echte antwoord komt hieronder en overschrijft het. */
+      let bewaard: OrgCache<Organization> | null = null;
+      try { bewaard = leesOrgCache<Organization>(localStorage.getItem(ORG_CACHE_KEY), user.id); } catch { /* geen opslag */ }
+      if (bewaard) {
+        setOrgId(bewaard.orgId);
+        setUserRole(bewaard.role);
+        if (bewaard.organization) setOrganization(bewaard.organization);
+        setLoading(false);
+      }
+
       /* Lidmaatschappen én de bijbehorende organisatie in één keer. Dit waren
          twee losse queries ná elkaar: eerst organization_members, dan met dat
          antwoord organizations. Omdat de hele app achter dit laadscherm wacht,
@@ -67,6 +80,14 @@ export function OrgProvider({ children }: { children: ReactNode }) {
 
       if (!memberships || memberships.length === 0) {
         // User has no org — will be handled by signup/onboarding
+        /* Geen antwoord (geen verbinding) laat staan wat er stond; een leeg
+           antwoord betekent dat het lidmaatschap weg is. */
+        if (memberships && bewaard) {
+          try { localStorage.removeItem(ORG_CACHE_KEY); } catch { /* geen opslag */ }
+          setOrgId(null);
+          setUserRole(null);
+          setOrganization(null);
+        }
         setLoading(false);
         return;
       }
@@ -87,6 +108,12 @@ export function OrgProvider({ children }: { children: ReactNode }) {
 
       if (org) setOrganization(org as Organization);
       setLoading(false);
+      try {
+        localStorage.setItem(ORG_CACHE_KEY, orgCacheTekst({
+          userId: user.id, orgId: active.organization_id,
+          role: active.role as 'Admin' | 'Pitmaster' | 'Medewerker', organization: org ?? null,
+        }));
+      } catch { /* geen opslag: volgende keer gewoon wachten */ }
     }
 
     loadOrg();

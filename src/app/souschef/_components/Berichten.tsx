@@ -48,10 +48,15 @@ function AllesKlopt({ ids, bevestig, bezig, uitslag }: { ids: string[]; bevestig
 }
 
 /** Het gesprek van vandaag. Scrolt mee naar beneden terwijl het antwoord binnenkomt. */
-export default function Berichten({ berichten, bezig, leeg }: { berichten: Bubbel[]; bezig: boolean; leeg: React.ReactNode }) {
+/** `ingebed`: de chat staat als blok op een pagina (Vandaag). Dan schuift alleen de lijst zelf mee, niet de hele pagina. */
+export default function Berichten({ berichten, bezig, leeg, ingebed = false }: { berichten: Bubbel[]; bezig: boolean; leeg: React.ReactNode; ingebed?: boolean }) {
     const einde = useRef<HTMLDivElement>(null);
     const laatste = berichten.at(-1);
-    useEffect(() => { einde.current?.scrollIntoView({ block: 'end' }); }, [berichten.length, laatste?.tekst, laatste?.kaarten.length]);
+    useEffect(() => {
+        if (!ingebed) { einde.current?.scrollIntoView({ block: 'end' }); return; }
+        const lijst = einde.current?.parentElement;
+        if (lijst && berichten.length > 0) lijst.scrollTop = lijst.scrollHeight;
+    }, [ingebed, berichten.length, laatste?.tekst, laatste?.kaarten.length]);
 
     /* Per kaartje: open, aan het aanpassen of klaar (de kaartjes melden het zelf). */
     const [staat, setStaat] = useState<Record<string, KaartStaat>>({});

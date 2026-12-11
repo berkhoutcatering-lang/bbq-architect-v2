@@ -1,15 +1,34 @@
 'use client';
 
-import { Plus } from 'lucide-react';
+import { Plus, Sparkles } from 'lucide-react';
 import Button from '@/components/Button';
-import TakenLijst from '@/components/dashboard/today/TakenLijst';
-import { KlusBlok, MailBlok, SouschefBlok, StatBlok } from '@/components/dashboard/today/Blokken';
+import { OmzetBlok, PlanningBlok, PrioBlok, Tellers } from '@/components/dashboard/today/VandaagBlokken';
+import SouschefChat from '@/components/dashboard/today/SouschefChat';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
+import { omzetOverzicht, planDagen, type AfhaalRij, type KassaBon } from '@/lib/today/vandaagBlokken';
+import '@/styles/blokken.css';
+
+/* Verzonnen gegevens: geen echte klanten of bedragen. */
+const VANDAAG = '2026-12-11';
+const BONNEN: KassaBon[] = [
+    ['2026-12-11', 41_250], ['2026-12-11', 9_900], ['2026-12-10', 38_000], ['2026-12-09', 22_500], ['2026-12-08', 31_000],
+    ['2026-12-07', 12_000], ['2026-12-05', 64_000], ['2026-12-04', 47_500], ['2026-12-02', 18_000],
+].map(([dag, cents]) => ({ bedrijfsdag: String(dag), status: 'afgerond', soort: 'verkoop', omzet_incl_cents: Number(cents) }));
+
+const regel = (dag: string, order: number, naam: string, wat: string, aantal = 1, opgehaald: string | null = null): AfhaalRij => ({
+    naam: wat, aantal, klaar_op: dag, opgehaald_at: opgehaald, winkel_orders: { id: order, nummer: `HB-${order}`, contact_naam: naam },
+});
+const AFHAAL: AfhaalRij[] = [
+    regel(VANDAAG, 1, 'Proefklant Jansen', 'Rollade', 2), regel(VANDAAG, 1, 'Proefklant Jansen', 'Paté'),
+    regel(VANDAAG, 2, 'Proefklant De Boer', 'Spekblokjes', 1, '2026-12-11T09:00:00Z'),
+    regel('2026-12-12', 3, 'Proefklant Smit', 'Kerstbox', 1),
+    regel('2026-12-16', 4, 'Proefklant Visser', 'Gourmetschotel', 9),
+];
 
 const TAKEN: Taak[] = [
-    { id: '1', urgentie: 'nu', tijd: '09:00', titel: 'Kerstpakket Jansen klaarzetten', detail: 'Ophalen vandaag 14:00', actie: 'Naar bestelling', href: '#', bron: 'winkel' },
-    { id: '2', urgentie: 'vandaag', tijd: '', titel: '3 producten onder minimum', detail: 'Rundergehakt, Brie, Walnoten — tellen of bijwerken.', actie: 'Bekijk', href: '#', bron: 'aandacht' },
-    { id: '3', urgentie: 'deze-week', tijd: '', titel: 'Offerte De Vries opvolgen', detail: '', actie: 'Bekijk', href: '#', bron: 'dagbriefing' },
+    { id: '1', urgentie: 'nu', tijd: '', titel: 'Zet 2× Rollade apart voor Proefklant Jansen', detail: 'Webshop · ophalen vandaag 14:00', actie: 'Zet apart', href: '#', bron: 'winkel' },
+    { id: '2', urgentie: 'vandaag', tijd: '', titel: '2 aanvragen en 1 offerte in de mail', detail: '', actie: 'Open mail', href: '#', bron: 'aandacht' },
+    { id: '3', urgentie: 'vandaag', tijd: '17:00', titel: 'Groothandel bestellen', detail: '', actie: 'Afvinken', href: '', bron: 'notitie', opKlik: () => {} },
 ];
 
 export default function Proef() {
@@ -18,26 +37,30 @@ export default function Proef() {
             <main className="vd max-w-[1500px] mx-auto px-4 md:px-8 py-6 md:py-10">
                 <div className="vd-kop">
                     <div>
-                        <div className="vd-datum">dinsdag 8 december</div>
-                        <h1 className="vd-titel">Goedenavond, Mathijs</h1>
-                        <p className="vd-zin">3 dingen vragen vandaag om jou.</p>
+                        <div className="vd-datum">Vandaag</div>
+                        <h1 className="vd-titel">Vrijdag 11 december</h1>
+                        <Tellers items={[
+                            { naam: 'Mail', waarde: '43', href: '#' },
+                            { naam: 'Bonnen te boeken', waarde: '7', href: '#' },
+                            { naam: 'Open facturen', waarde: '€ 1.250', href: '#', let: true },
+                        ]} />
                     </div>
                     <div className="vd-acties">
-                        <Button variant="ghost"><Plus size={14} /> Nieuw event</Button>
+                        <Button icon={<Sparkles size={14} />}>Briefing</Button>
+                        <Button variant="ghost" icon={<Plus size={14} />}>Nieuw event</Button>
                     </div>
                 </div>
                 <div className="vd-raster">
-                    <div className="vd-8 vd-zuil"><TakenLijst taken={TAKEN} /></div>
-                    <MailBlok geladen mail={{ totaal: 43, mappen: [
-                        { map: 'aanvragen', naam: 'Aanvragen', aantal: 2 }, { map: 'offertes', naam: 'Offertes', aantal: 1 },
-                        { map: 'facturen', naam: 'Facturen betalen', aantal: 26 }, { map: 'vragen', naam: 'Vragen', aantal: 14 },
-                    ] }} />
-                    <StatBlok kop="Webshop · 30 dagen" waarde="€ 870" sub="9 bestellingen betaald" href="#" />
-                    <StatBlok kop="Toonbank · 7 dagen" waarde="€ 3.215" sub="212 bonnen" href="#" />
-                    <StatBlok kop="Bonnen te boeken" waarde="7" sub="Wacht op verwerking" href="#" let />
-                    <StatBlok kop="Open facturen" waarde={null} sub="Nog niet geladen" href="#" />
-                    <KlusBlok klus={{ id: 1, naam: 'Kerstborrel Bouwbedrijf', datum: '2026-12-17', dagenWeg: 9, gasten: 60, plek: 'Schoonoord', klant: 'Bouwbedrijf Smit' }} onNieuw={() => {}} />
-                    <SouschefBlok />
+                    <div className="vd-links">
+                        <OmzetBlok geladen omzet={omzetOverzicht(BONNEN, [], VANDAAG)} />
+                        <div className="vd-twee">
+                            <PrioBlok geladen taken={TAKEN} meer={2} />
+                            <PlanningBlok geladen vandaag={VANDAAG} dagen={planDagen(AFHAAL, [
+                                { id: 1, name: 'Kerstborrel proefbedrijf', date: '2026-12-17', guests: 60, location: 'Schoonoord', start_time: '18:00:00', client_naam: 'Proefbedrijf' },
+                            ], VANDAAG)} />
+                        </div>
+                    </div>
+                    <div className="vd-rechts"><SouschefChat /></div>
                 </div>
             </main>
         </div>

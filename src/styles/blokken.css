@@ -54,6 +54,67 @@ a.vd-stat:focus-visible, .vd-chip:focus-visible, .vd-klus:focus-visible { outlin
 /* De takenlijst (gedeeld onderdeel) krijgt hier dezelfde blokvorm. */
 .vd .panel { background: var(--card-solid); border: 1px solid var(--vd-rand); border-radius: 18px; box-shadow: var(--vd-gloed); }
 
+/* ── Vandaag: omzet, prio, planning en de souschef ─────────────────────── */
+.vd-links { grid-column: span 8; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.vd-rechts { grid-column: span 4; position: sticky; top: 16px; min-width: 0; }
+.vd-twee { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.vd-tellers { margin-top: 14px; }
+.vd-tellers .vd-chip { background: var(--card-solid); border: 1px solid var(--vd-rand-zacht); }
+.vd-chip b.vd-let { color: color-mix(in oklch, var(--red, #dc2626), var(--text) 25%); }
+.vd-teller { font-size: 11px; letter-spacing: 0; padding: 2px 8px; border-radius: 999px; background: var(--brand-tint); color: var(--text); font-variant-numeric: tabular-nums; }
+/* Onder 1024px krijgt elke link een tikhoogte van 44px; in een blokkop mag de regel daar niet hoger van worden. */
+.vd .vd-koplink { display: inline-flex; align-items: center; font-size: 11px; color: var(--muted); padding-left: 12px; margin: -14px 0; line-height: 1; }
+.vd-koplink:hover, .vd-meer:hover { color: var(--brand); }
+.vd-meer { display: inline-block; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+
+.vd-omzet { position: relative; display: grid; grid-template-columns: minmax(170px, auto) minmax(0, 1fr) minmax(150px, 210px); gap: 24px; align-items: end; padding-right: 44px; }
+.vd-getal.vd-getal-groot { font-size: clamp(40px, 4.6vw, 56px); margin-top: 6px; }
+.vd-omzet-rij { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.vd-omzet-klein { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 14px; background: color-mix(in oklch, var(--bg), var(--card-solid) 55%); min-width: 0; }
+.vd-omzet-klein .vd-blokkop { font-size: 10px; letter-spacing: .06em; white-space: nowrap; }
+.vd-omzet-klein b { font-family: var(--font-display); font-size: clamp(16px, 1.6vw, 20px); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vd-staven { display: flex; align-items: stretch; gap: 6px; height: 88px; }
+.vd-staaf { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.vd-staaf-spoor { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.vd-staaf-balk { width: 100%; min-height: 3px; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--brand) 28%, transparent); }
+.vd-staaf-balk.vd-staaf-nu { background: var(--brand); }
+.vd-staaf small { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.vd-omzet-link { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.vd-omzet-link:hover { background: var(--brand-tint); color: var(--text); }
+
+.vd-prio, .vd-plan { list-style: none; margin: 8px 0 0; padding: 0; }
+.vd-prio li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.vd-prio li:last-child, .vd-plan li:last-child { border-bottom: 0; }
+.vd-stip { width: 8px; height: 8px; border-radius: 50%; }
+.vd-prio-tekst { min-width: 0; }
+.vd-prio-tekst b { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.vd-prio-tekst .vd-sub { margin-top: 2px; }
+.vd-prio .btn { white-space: nowrap; flex-shrink: 0; }
+
+.vd-plan li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.vd-plan-leeg { opacity: .65; }
+.vd-datumtegel.vd-datumtegel-klein { width: 44px; padding: 5px 0; border-radius: 12px; }
+.vd-datumtegel.vd-datumtegel-klein b { font-size: 17px; }
+.vd-plan-dag { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+@media (max-width: 1023px) { .vd-plan-dag { gap: 0; } .vd-plan-dag > .vd-blokkop { margin-top: 4px; } }
+.vd .vd-plan-rij { display: flex; gap: 8px; align-items: center; min-width: 0; padding: 2px 0; font-size: 13.5px; color: var(--text); }
+.vd-plan-rij b { flex: none; max-width: 55%; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vd-plan-rij span { min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vd-plan-rij:hover b { color: var(--brand); }
+.vd .vd-plan-klaar b { font-weight: 500; color: var(--muted); text-decoration: line-through; }
+
+.vd-chat .vd-blokkop span { display: inline-flex; align-items: center; gap: 6px; }
+.vd-snel { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+@media (max-width: 1100px) {
+    .vd-links, .vd-rechts { grid-column: span 12; position: static; }
+    .vd-omzet { grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: stretch; }
+}
+@media (max-width: 700px) {
+    .vd-twee { grid-template-columns: minmax(0, 1fr); }
+    .vd-prio .btn { min-height: 40px; }
+}
+
 @media (max-width: 1100px) {
     .vd-8, .vd-4, .vd-6 { grid-column: span 12; }
     .vd-3 { grid-column: span 6; }
