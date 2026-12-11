@@ -39,7 +39,10 @@ export function MRStatusPill({ status }: { status: GerechtStatus }) {
         <span style={{
             display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px',
             borderRadius: 999, fontSize: 11, fontWeight: 600,
-            background: s.bg, border: `1px solid ${s.border}`, color: s.color,
+            /* Dekkend, met een zweem van de statuskleur: leesbaar op wit én op een foto, licht én donker. */
+            background: `color-mix(in srgb, ${s.dot} 12%, var(--card-solid))`,
+            border: `1px solid color-mix(in srgb, ${s.dot} 40%, transparent)`,
+            color: `color-mix(in oklch, ${s.dot}, var(--text) 50%)`,
         }}>
             <span style={{
                 width: 5, height: 5, borderRadius: '50%',
