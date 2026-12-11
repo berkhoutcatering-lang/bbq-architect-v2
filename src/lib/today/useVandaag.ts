@@ -1,0 +1,98 @@
+'use client';
+
+/**
+ * De gegevens van Vandaag, in één ronde van kleine, gerichte vragen.
+ *
+ * Vandaag vroeg eerst 21 hele tabellen op (alle offertes, gerechten, voorraad,
+ * klanten…) om er een handvol regels uit te halen. Nu vraagt het scherm alleen
+ * wat het toont: de kassabonnen van deze maand, wat er de komende weken wordt
+ * afgehaald, de klussen, de open mail en de facturen die nog openstaan.
+ *
+ * Elke bron los: lukt er één niet, dan blijft dat blok leeg in plaats van dat
+ * er een verzonnen nul staat.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { useOrg } from '@/lib/OrgContext';
+import { isOpenstaand, isVervallen } from '@/lib/factuurStatus';
+import { mailTelling, type MailTelling } from './vandaagCijfers';
+import {
+    amsterdamDag, omzetOverzicht, omzetStart, planDagen, plusDagen,
+    type AfhaalRij, type KassaBon, type KlusRij, type OmzetOverzicht, type OnlineBetaling, type PlanDag,
+} from './vandaagBlokken';
+
+/** Zo ver vooruit kijkt de planning. */
+export const PLANNING_DAGEN = 21;
+
+export interface Vandaag {
+    geladen: boolean;
+    vandaag: string;
+    omzet: OmzetOverzicht | null;
+    planning: PlanDag[] | null;
+    mail: MailTelling | null;
+    /** Aantal bonnen in het bonnenkistje dat nog verwerkt moet worden. */
+    bonnenOpen: number | null;
+    facturen: { open: number; openCents: number; teLaat: number; teLaatCents: number } | null;
+}
+
+interface FactuurRij { status: string | null; vervaldatum: string | null; items: { qty?: number | null; prijs?: number | null }[] | null }
+
+const factuurCents = (f: FactuurRij) => Math.round((f.items ?? []).reduce((s, it) => s + Number(it.qty ?? 0) * Number(it.prijs ?? 0), 0) * 100);
+
+export function useVandaag(): Vandaag & { verversen: () => void } {
+    const { orgId } = useOrg();
+    const [v, setV] = useState<Vandaag>(() => ({ geladen: false, vandaag: amsterdamDag(new Date()), omzet: null, planning: null, mail: null, bonnenOpen: null, facturen: null }));
+
+    const laad = useCallback(() => {
+        if (!orgId || !supabase) return;
+        const sb = supabase;
+        const vandaag = amsterdamDag(new Date());
+        const start = omzetStart(vandaag);
+        const tot = plusDagen(vandaag, PLANNING_DAGEN);
+        void Promise.all([
+            sb.from('toonbank_bonnen').select('bedrijfsdag, status, soort, omzet_incl_cents')
+                .eq('organization_id', orgId).gte('bedrijfsdag', start).lte('bedrijfsdag', vandaag).limit(10_000),
+            sb.from('winkel_orders').select('betaald_cents, betaald_at')
+                .eq('organization_id', orgId).gt('betaald_cents', 0).gte('betaald_at', `${plusDagen(start, -1)}T00:00:00Z`).limit(5_000),
+            sb.from('winkel_order_regels').select('naam, aantal, klaar_op, opgehaald_at, winkel_orders!inner(id, nummer, contact_naam, status)')
+                .eq('organization_id', orgId).gte('klaar_op', vandaag).lte('klaar_op', tot)
+                .not('winkel_orders.status', 'in', '(geannuleerd,verlopen)').order('klaar_op').limit(2_000),
+            /* Afhaalmomenten uit de webshop staan ook als event in de agenda; die komen hierboven al binnen. */
+            sb.from('events').select('id, name, date, guests, location, start_time, client_naam, status')
+                .eq('organization_id', orgId).is('winkel_moment_id', null).gte('date', vandaag).lte('date', tot)
+                .or('status.is.null,status.not.in.(geannuleerd,cancelled)').order('date').limit(200),
+            sb.from('mail_berichten').select('map').eq('organization_id', orgId).in('status', ['open', 'bezig']).limit(5_000),
+            sb.from('bonnen').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).is('processed_at', null),
+            sb.from('facturen').select('status, vervaldatum, items').eq('organization_id', orgId).not('status', 'in', '(betaald,geannuleerd,concept)').limit(1_000),
+        ]).then(([bon, online, afhaal, klus, mail, bonnen, fac]) => {
+            const open = fac.error ? null : ((fac.data ?? []) as FactuurRij[]).filter(isOpenstaand);
+            const teLaat = open?.filter((f) => isVervallen(f, vandaag)) ?? [];
+            setV({
+                geladen: true,
+                vandaag,
+                omzet: bon.error ? null : omzetOverzicht((bon.data ?? []) as KassaBon[], online.error ? [] : ((online.data ?? []) as OnlineBetaling[]), vandaag),
+                planning: afhaal.error && klus.error ? null : planDagen(
+                    afhaal.error ? [] : ((afhaal.data ?? []) as unknown as AfhaalRij[]),
+                    klus.error ? [] : ((klus.data ?? []) as KlusRij[]),
+                    vandaag,
+                ),
+                mail: mail.error ? null : mailTelling(mail.data),
+                bonnenOpen: bonnen.error ? null : (bonnen.count ?? 0),
+                facturen: open ? {
+                    open: open.length, openCents: open.reduce((s, f) => s + factuurCents(f), 0),
+                    teLaat: teLaat.length, teLaatCents: teLaat.reduce((s, f) => s + factuurCents(f), 0),
+                } : null,
+            });
+        }, () => setV((oud) => ({ ...oud, geladen: true })));
+    }, [orgId]);
+
+    /* Bij openen, elke vijf minuten en bij terugkomen in het venster: de kassa loopt de hele dag door. */
+    useEffect(() => {
+        laad();
+        const t = window.setInterval(laad, 5 * 60_000);
+        window.addEventListener('focus', laad);
+        return () => { window.clearInterval(t); window.removeEventListener('focus', laad); };
+    }, [laad]);
+
+    return { ...v, verversen: laad };
+}

@@ -1,0 +1,174 @@
+/**
+ * De rekenregels achter Vandaag: omzet, planning en prio.
+ *
+ * Vandaag toont alleen wat er nu toe doet, in getallen en korte regels. Alles
+ * hier is puur: de klok en de rijen komen van buiten, dagen zijn JJJJ-MM-DD in
+ * Europe/Amsterdam.
+ */
+import { formatEurInt } from '@/lib/format';
+import { voegTakenSamen, type Taak } from './taken-samenvoegen';
+import type { MailTelling } from './vandaagCijfers';
+
+const DAG_MS = 86_400_000;
+const amsterdam = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** De kalenderdag in Nederland (JJJJ-MM-DD). */
+export function amsterdamDag(d: Date): string {
+    return amsterdam.format(d);
+}
+
+export function plusDagen(dag: string, n: number): string {
+    return new Date(Date.parse(`${dag}T12:00:00Z`) + n * DAG_MS).toISOString().slice(0, 10);
+}
+
+/** De maandag van de week waarin deze dag valt. */
+export function maandagVan(dag: string): string {
+    const weekdag = new Date(`${dag}T12:00:00Z`).getUTCDay();
+    return plusDagen(dag, -((weekdag + 6) % 7));
+}
+
+/* ── Omzet ─────────────────────────────────────────────────────────────── */
+
+/** Een kassabon van de Toonbank. */
+export interface KassaBon { bedrijfsdag: string; status: string; soort: string | null; omzet_incl_cents: number | null }
+/** Een webshop-bestelling: alleen wat er online vooraf echt betaald is telt. */
+export interface OnlineBetaling { betaald_cents: number | null; betaald_at: string | null }
+
+export interface OmzetDeel { cents: number; bonnen: number; onlineCents: number }
+export interface OmzetOverzicht {
+    vandaag: OmzetDeel; gisteren: OmzetDeel; week: OmzetDeel; maand: OmzetDeel;
+    /** De laatste zeven dagen, de oudste eerst, vandaag als laatste. */
+    dagen: { dag: string; cents: number }[];
+}
+
+/** De vroegste dag die het overzicht nodig heeft: begin van de maand, van de week of zes dagen terug. */
+export function omzetStart(vandaag: string): string {
+    return [`${vandaag.slice(0, 7)}-01`, maandagVan(vandaag), plusDagen(vandaag, -6)].sort()[0];
+}
+
+/**
+ * Omzet incl. btw: de kassabonnen van de Toonbank, zoals Verkoop → Toonbank ze
+ * telt (geannuleerd telt niet, een tegenbon gaat eraf), plus wat er in de
+ * webshop vooraf online betaald is. Een bestelling die bij afhalen betaald
+ * wordt telt pas mee als hij door de kassa gaat.
+ */
+export function omzetOverzicht(bonnen: readonly KassaBon[], online: readonly OnlineBetaling[], vandaag: string): OmzetOverzicht {
+    const perDag = new Map<string, OmzetDeel>();
+    const dagVan = (dag: string) => {
+        let d = perDag.get(dag);
+        if (!d) { d = { cents: 0, bonnen: 0, onlineCents: 0 }; perDag.set(dag, d); }
+        return d;
+    };
+    for (const b of bonnen) {
+        if (b.status === 'geannuleerd') continue;
+        const d = dagVan(b.bedrijfsdag);
+        d.cents += Number(b.omzet_incl_cents ?? 0);
+        if (b.soort !== 'tegenbon') d.bonnen += 1;
+    }
+    for (const o of online) {
+        const cents = Number(o.betaald_cents ?? 0);
+        if (cents <= 0 || !o.betaald_at) continue;
+        const t = Date.parse(o.betaald_at);
+        if (!Number.isFinite(t)) continue;
+        const d = dagVan(amsterdamDag(new Date(t)));
+        d.cents += cents;
+        d.onlineCents += cents;
+    }
+    const som = (van: string, tot: string): OmzetDeel => {
+        const uit: OmzetDeel = { cents: 0, bonnen: 0, onlineCents: 0 };
+        for (const [dag, d] of perDag) {
+            if (dag < van || dag > tot) continue;
+            uit.cents += d.cents; uit.bonnen += d.bonnen; uit.onlineCents += d.onlineCents;
+        }
+        return uit;
+    };
+    const gisteren = plusDagen(vandaag, -1);
+    return {
+        vandaag: som(vandaag, vandaag),
+        gisteren: som(gisteren, gisteren),
+        week: som(maandagVan(vandaag), vandaag),
+        maand: som(`${vandaag.slice(0, 7)}-01`, vandaag),
+        dagen: [-6, -5, -4, -3, -2, -1, 0].map((n) => {
+            const dag = plusDagen(vandaag, n);
+            return { dag, cents: perDag.get(dag)?.cents ?? 0 };
+        }),
+    };
+}
+
+/* ── Planning ──────────────────────────────────────────────────────────── */
+
+/** Een regel van een bestelling die op een dag klaar moet staan. */
+export interface AfhaalRij {
+    naam: string; aantal: number; klaar_op: string; opgehaald_at: string | null;
+    winkel_orders: { id: number; nummer: string; contact_naam: string | null };
+}
+/** Een klus buiten de winkel (catering). Afhaalmomenten uit de webshop horen hier niet bij. */
+export interface KlusRij { id: number; name: string | null; date: string; guests: number | null; location: string | null; start_time: string | null; client_naam: string | null }
+
+export interface PlanAfhaal { orderId: number; naam: string; wat: string; opgehaald: boolean }
+export interface PlanDag { dag: string; afhalen: PlanAfhaal[]; klussen: KlusRij[] }
+
+/** Wat er per dag afgehaald wordt en welke klussen er staan; vandaag altijd bovenaan, daarna alleen dagen waarop iets staat. */
+export function planDagen(afhaal: readonly AfhaalRij[], klussen: readonly KlusRij[], vandaag: string): PlanDag[] {
+    const dagen = new Map<string, PlanDag>([[vandaag, { dag: vandaag, afhalen: [], klussen: [] }]]);
+    const dagVan = (dag: string) => {
+        let d = dagen.get(dag);
+        if (!d) { d = { dag, afhalen: [], klussen: [] }; dagen.set(dag, d); }
+        return d;
+    };
+    const perOrder = new Map<string, { afhaal: PlanAfhaal; delen: string[] }>();
+    for (const r of afhaal) {
+        const dag = r.klaar_op.slice(0, 10);
+        if (dag < vandaag) continue;
+        const sleutel = `${dag}:${r.winkel_orders.id}`;
+        let o = perOrder.get(sleutel);
+        if (!o) {
+            o = { afhaal: { orderId: r.winkel_orders.id, naam: r.winkel_orders.contact_naam?.trim() || r.winkel_orders.nummer, wat: '', opgehaald: true }, delen: [] };
+            perOrder.set(sleutel, o);
+            dagVan(dag).afhalen.push(o.afhaal);
+        }
+        if (!r.opgehaald_at) o.afhaal.opgehaald = false;
+        o.delen.push(`${r.aantal}× ${r.naam}`);
+    }
+    for (const o of perOrder.values()) o.afhaal.wat = o.delen.join(', ');
+    for (const k of klussen) {
+        const dag = k.date.slice(0, 10);
+        if (dag >= vandaag) dagVan(dag).klussen.push(k);
+    }
+    const uit = [...dagen.values()].sort((a, b) => a.dag.localeCompare(b.dag));
+    for (const d of uit) d.afhalen.sort((a, b) => Number(a.opgehaald) - Number(b.opgehaald));
+    return uit;
+}
+
+/* ── Prio ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Wat nu of vandaag moet, het dringendste eerst. Alles wat later kan staat
+ * niet op Vandaag: dat komt in de briefing of op zijn eigen scherm.
+ */
+export function prioTaken(stromen: { winkel: Taak[]; notitie: Taak[]; overig: Taak[] }, max = 5): { taken: Taak[]; meer: number } {
+    const alles = voegTakenSamen({ dagbriefing: [], shift: [], aandacht: stromen.overig, winkel: stromen.winkel, notitie: stromen.notitie })
+        .filter((t) => t.urgentie === 'nu' || t.urgentie === 'vandaag');
+    return { taken: alles.slice(0, max), meer: Math.max(0, alles.length - max) };
+}
+
+const telwoord = (n: number, een: string, veel: string) => `${n} ${n === 1 ? een : veel}`;
+
+/** Aanvragen en offertes in de mail: daar zit werk in dat geld oplevert. */
+export function mailTaak(mail: MailTelling | null): Taak | null {
+    if (!mail) return null;
+    const aantal = (map: string) => mail.mappen.find((m) => m.map === map)?.aantal ?? 0;
+    const delen = [
+        aantal('aanvragen') > 0 ? telwoord(aantal('aanvragen'), 'aanvraag', 'aanvragen') : '',
+        aantal('offertes') > 0 ? telwoord(aantal('offertes'), 'offerte', 'offertes') : '',
+    ].filter(Boolean);
+    if (delen.length === 0) return null;
+    return { id: 'mail-aanvragen', urgentie: 'vandaag', tijd: '', titel: `${delen.join(' en ')} in de mail`, detail: '', actie: 'Open mail', href: '/mailbox', bron: 'aandacht', onderwerp: 'mail:aanvragen' };
+}
+
+/** Verstuurde facturen waarvan de vervaldatum voorbij is. */
+export function factuurTaak(teLaat: { aantal: number; cents: number }): Taak | null {
+    if (teLaat.aantal <= 0) return null;
+    const bedrag = formatEurInt(teLaat.cents / 100).replace(/\s/g, ' ');
+    return { id: 'facturen-te-laat', urgentie: 'nu', tijd: '', titel: `${telwoord(teLaat.aantal, 'factuur', 'facturen')} te laat · ${bedrag}`, detail: '', actie: 'Herinner', href: '/facturen', bron: 'aandacht', onderwerp: 'factuur:te-laat' };
+}

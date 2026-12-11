@@ -19,8 +19,8 @@
 .kopDatum::first-letter { text-transform: uppercase; }
 
 .strook { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 4px 16px 10px; border-bottom: 1px solid var(--rand); }
-.app .vak { display: block; background: var(--vlak); border: 0; border-radius: 12px; padding: 8px 10px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
-.app .vak:active { opacity: .7; }
+:is(.app, .ingebed) .vak { display: block; background: var(--vlak); border: 0; border-radius: 12px; padding: 8px 10px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+:is(.app, .ingebed) .vak:active { opacity: .7; }
 .vakGetal { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .vakLabel { color: var(--grijs); font-size: 12px; }
 
@@ -30,7 +30,7 @@
 .fotoKlein { display: block; max-width: 160px; max-height: 160px; border-radius: 10px; margin-bottom: 6px; }
 .souschef { max-width: 100%; }
 .antwoord { white-space: pre-wrap; }
-.app .voorlees { margin-top: 4px; background: none; border: 0; color: var(--grijs); font: inherit; font-size: 13px; padding: 4px 0; cursor: pointer; }
+:is(.app, .ingebed) .voorlees { margin-top: 4px; background: none; border: 0; color: var(--grijs); font: inherit; font-size: 13px; padding: 4px 0; cursor: pointer; }
 .fout { color: var(--rood); }
 .stipjes { display: inline-flex; gap: 4px; padding: 6px 0; }
 .stipjes span { width: 7px; height: 7px; border-radius: 50%; background: var(--grijs); animation: stip 1s infinite ease-in-out; }
@@ -41,8 +41,8 @@
 .groet { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
 .groetSub { color: var(--grijs); margin-bottom: 14px; }
 .voorbeelden { display: flex; flex-direction: column; gap: 8px; }
-.app .voorbeeld { text-align: left; background: none; border: 1px solid var(--rand); border-radius: 12px; padding: 11px 13px; color: inherit; font: inherit; cursor: pointer; }
-.app .voorbeeld:active { background: var(--vlak); }
+:is(.app, .ingebed) .voorbeeld { text-align: left; background: none; border: 1px solid var(--rand); border-radius: 12px; padding: 11px 13px; color: inherit; font: inherit; cursor: pointer; }
+:is(.app, .ingebed) .voorbeeld:active { background: var(--vlak); }
 
 .kaart { border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px; margin-top: 10px; background: var(--bg); }
 .kaartTitel { font-weight: 650; font-size: 17px; }
@@ -57,12 +57,12 @@
 .waarde { white-space: pre-wrap; }
 .waarschuwing { background: var(--geel); border: 1px solid var(--geelrand); border-radius: 10px; padding: 8px 10px; margin: 6px 0; font-size: 14px; }
 .knoppen { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-.app .knop { border: 1px solid var(--rand); background: var(--bg); color: inherit; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 550; cursor: pointer; min-height: 44px; }
-.app a.knop { display: inline-flex; align-items: center; text-decoration: none; }
+:is(.app, .ingebed) .knop { border: 1px solid var(--rand); background: var(--bg); color: inherit; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 550; cursor: pointer; min-height: 44px; }
+:is(.app, .ingebed) a.knop { display: inline-flex; align-items: center; text-decoration: none; }
 /* Geen overgang: anders tekent Safari 'Ja, zet in kistje' en 'Bezig…' even over elkaar. */
-.app .knop { transition: none; }
-.app .knop:disabled { opacity: .45; cursor: default; }
-.app .knopHoofd { background: var(--olijf); border-color: var(--olijf); color: #fff; }
+:is(.app, .ingebed) .knop { transition: none; }
+:is(.app, .ingebed) .knop:disabled { opacity: .45; cursor: default; }
+:is(.app, .ingebed) .knopHoofd { background: var(--olijf); border-color: var(--olijf); color: #fff; }
 .uitslag { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
 .vinkje { color: var(--groen); font-weight: 700; }
 .melding { color: var(--grijs); font-size: 14px; margin-top: 8px; }
@@ -78,28 +78,41 @@
 .voorbeeldFoto { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; color: var(--grijs); font-size: 14px; }
 .voorbeeldFoto img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
 .balk { display: flex; align-items: flex-end; gap: 6px; background: var(--vlak); border: 1px solid var(--rand); border-radius: 24px; padding: 5px 5px 5px 6px; }
-.app .ikoon { padding: 0; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: none; color: var(--grijs); display: grid; place-items: center; cursor: pointer; }
-.app .ikoonAan { color: var(--rood); }
+:is(.app, .ingebed) .ikoon { padding: 0; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: none; color: var(--grijs); display: grid; place-items: center; cursor: pointer; }
+:is(.app, .ingebed) .ikoonAan { color: var(--rood); }
 .tekstvak:focus, .tekstvak:focus-visible { outline: none; box-shadow: none; }
 .tekstvak { flex: 1; border: 0; background: none; resize: none; font: inherit; font-size: 16px; color: var(--tekst); padding: 8px 2px; max-height: 120px; outline: none; }
-.app .stuur { padding: 0; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--olijf); color: #fff; display: grid; place-items: center; cursor: pointer; }
-.app .stuur:disabled { opacity: .35; cursor: default; }
+:is(.app, .ingebed) .stuur { padding: 0; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--olijf); color: #fff; display: grid; place-items: center; cursor: pointer; }
+:is(.app, .ingebed) .stuur:disabled { opacity: .35; cursor: default; }
 .verborgen { display: none; }
 
 .snel { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; border-bottom: 1px solid var(--rand); scrollbar-width: none; }
 .snel::-webkit-scrollbar { display: none; }
-.app .snelKnop { flex: none; border: 1px solid var(--rand); background: var(--bg); color: inherit; border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
-.app .snelKnop:active { background: var(--vlak); }
-.app .snelKnop:disabled { opacity: .45; }
+:is(.app, .ingebed) .snelKnop { flex: none; border: 1px solid var(--rand); background: var(--bg); color: inherit; border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+:is(.app, .ingebed) .snelKnop:active { background: var(--vlak); }
+:is(.app, .ingebed) .snelKnop:disabled { opacity: .45; }
 
 /* De gedeelde Button (globals .btn/.btn-ghost) krijgt hier het souschef-uiterlijk. */
-.app .vak:hover, .app .voorlees:hover { color: inherit; }
-.app .voorlees:hover { color: var(--grijs); }
-.app .knop:hover, .app .voorbeeld:hover, .app .snelKnop:hover { color: var(--tekst); border-color: var(--rand); }
-.app .knopHoofd:hover { color: #fff; border-color: var(--olijf); }
-.app .ikoon:hover { color: var(--grijs); border: 0; }
-.app .ikoonAan:hover { color: var(--rood); }
-.app .stuur:hover { color: #fff; border: 0; }
+:is(.app, .ingebed) .vak:hover, :is(.app, .ingebed) .voorlees:hover { color: inherit; }
+:is(.app, .ingebed) .voorlees:hover { color: var(--grijs); }
+:is(.app, .ingebed) .knop:hover, :is(.app, .ingebed) .voorbeeld:hover, :is(.app, .ingebed) .snelKnop:hover { color: var(--tekst); border-color: var(--rand); }
+:is(.app, .ingebed) .knopHoofd:hover { color: #fff; border-color: var(--olijf); }
+:is(.app, .ingebed) .ikoon:hover { color: var(--grijs); border: 0; }
+:is(.app, .ingebed) .ikoonAan:hover { color: var(--rood); }
+:is(.app, .ingebed) .stuur:hover { color: #fff; border: 0; }
 /* globals.css geeft .btn onder 380 px breed padding 10px !important; ronde knoppen en Voorlees houden hun maat. */
-.app .ikoon, .app .stuur { padding-left: 0 !important; padding-right: 0 !important; }
-.app .voorlees { padding-left: 0 !important; padding-right: 0 !important; }
+:is(.app, .ingebed) .ikoon, :is(.app, .ingebed) .stuur { padding-left: 0 !important; padding-right: 0 !important; }
+:is(.app, .ingebed) .voorlees { padding-left: 0 !important; padding-right: 0 !important; }
+
+/* ── Dezelfde chat als blok op Vandaag ─────────────────────────────────────
+   Geen eigen scherm: hij staat in een blok en volgt de kleuren van het thema. */
+.ingebed {
+    --bg: var(--card-solid); --tekst: var(--text); --grijs: var(--muted); --vlak: var(--bg-subtle); --rand: var(--border);
+    --olijf: var(--brand); --geel: var(--status-warning-bg); --geelrand: var(--status-warning-border); --groen: var(--status-success-text); --rood: var(--status-danger-text);
+    display: flex; flex-direction: column; min-height: 0; color: var(--tekst); font-size: 14.5px; line-height: 1.45;
+}
+.ingebed .berichten { padding: 12px 2px; min-height: 96px; max-height: min(56vh, 540px); }
+.ingebed .leeg { margin: 0; }
+@media (min-width: 1101px) { .ingebed .berichten { min-height: 280px; } }
+.ingebed .invoer { padding: 8px 0 0; border-top: 0; background: none; }
+.ingebed .tekstvak { font-size: 15px; }

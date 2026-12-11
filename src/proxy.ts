@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { ONBOARDING_COOKIE, onboardingAlKlaar } from './lib/opstartCache';
 
 const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/q/', '/aanvraag/', '/arrangement/', '/bestellen/', '/invite', '/contact', '/api/contact', '/api/accept-offerte', '/api/public-offerte', '/api/public-lead-form', '/api/public-arrangement', '/api/public-bestelling', '/api/public-winkel', '/api/kassa/', '/api/public-bijsturing', '/api/public-wachtlijst', '/api/email/klant-inbound', '/api/billing/webhook', '/api/email/inbound', '/api/extension/', '/api/toonbank/', '/api/cron/', '/api/telegram/', '/api/scherm/', '/scherm', '/toonbank', '/welkom', '/pricing', '/legal'];
 
@@ -131,9 +132,12 @@ export async function proxy(request: NextRequest) {
      - /api/* (server-to-server)
      - /auth/* (callback-flow)
      Uitvoeren als best-effort: bij DB-fout gewoon doorlaten. */
+  /* Eenmaal af blijft af: het vinkje staat dan in een cookie en deze vraag aan
+     de database hoeft niet bij elke pagina opnieuw. */
   if (!pathname.startsWith('/onboarding')
       && !pathname.startsWith('/api/')
-      && !pathname.startsWith('/auth/')) {
+      && !pathname.startsWith('/auth/')
+      && !onboardingAlKlaar(request.cookies.get(ONBOARDING_COOKIE)?.value, user.id)) {
     try {
       const { data: member } = await supabase
         .from('organization_members')
@@ -146,6 +150,12 @@ export async function proxy(request: NextRequest) {
         ?.onboarding_completed;
       if (member && completed === false) {
         return NextResponse.redirect(new URL('/onboarding', request.url));
+      }
+      if (member && completed === true) {
+        response.cookies.set(ONBOARDING_COOKIE, user.id, {
+          path: '/', maxAge: 60 * 60 * 24 * 30, sameSite: 'lax', httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+        });
       }
     } catch {
       /* DB-fout mag de pagina niet blokkeren */
