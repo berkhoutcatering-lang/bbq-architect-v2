@@ -1,6 +1,6 @@
 // Wat de souschef naar de telefoon stuurt: tekst en kaartjes. Gedeeld door server en browser.
 
-export type VoorstelSoort = 'bestelling' | 'klus' | 'notitie' | 'scherm' | 'mailbon';
+export type VoorstelSoort = 'bestelling' | 'klus' | 'notitie' | 'scherm' | 'mailbon' | 'productfoto';
 
 /** gerecht = gerechten, component = components, recept = de receptenlijst (tabel recepten). */
 export type ReceptBron = 'gerecht' | 'component' | 'recept';

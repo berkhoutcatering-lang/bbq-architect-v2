@@ -49,6 +49,18 @@ export const MailBonSchema = z.object({
 });
 export type MailBonVelden = z.infer<typeof MailBonSchema>;
 
+/** Een foto uit het gesprek bij een product. Product en foto worden bij Ja opnieuw opgezocht. */
+export const ProductfotoSchema = z.object({
+    product_id: z.string().uuid(),
+    naam: z.string().max(300),
+    gesprek_id: z.string().uuid(),
+    foto_nr: z.number().int().min(1).max(500),
+});
+export type ProductfotoVelden = z.infer<typeof ProductfotoSchema>;
+
+/** Een product uit de winkel, voor het fotokaartje. */
+export interface ProductInfo { id: string; naam: string; type: string; slug: string | null; heeftFoto: boolean; opSite: boolean }
+
 export type GmailNiet = { gekoppeld: false; reden: GmailKaart['reden'] };
 
 const OpSchermSchema = z.object({
@@ -88,6 +100,11 @@ export interface Kist {
     mailBijlage(mailId: string, bijlageId: string): Promise<{ gekoppeld: true; gevonden: false } | { gekoppeld: true; gevonden: true; velden: MailBonVelden } | GmailNiet>;
     /** Zit er in het bericht van deze beurt een foto of pdf? */
     heeftBijlage(): boolean;
+    /** Producten uit de winkel zoeken op naam (met id, soort, of er al een foto is). */
+    producten(tekst: string): Promise<unknown>;
+    product(id: string): Promise<ProductInfo | null>;
+    /** De laatste foto die Mathijs in dit gesprek stuurde (ook in een eerder bericht van vandaag). */
+    laatsteFoto(): { gesprekId: string; nr: number } | null;
 }
 
 /** seintje 'bon': de telefoon stuurt de foto of pdf van dit bericht zelf naar de bonnenlezer (het origineel, scherper dan wat Claude ziet). */
@@ -134,6 +151,18 @@ export function kaartVanScherm(s: SchermKoppelVelden, id: string): VoorstelKaart
         soort: 'voorstel', voorstelId: id, type: 'scherm', titel: 'Scherm koppelen', velden: s,
         regels: [{ label: 'Code', waarde: s.code }, { label: 'Naam', waarde: s.naam }],
         waarschuwingen: [], kanBevestigen: true,
+    };
+}
+
+export function kaartVanProductfoto(v: ProductfotoVelden, p: ProductInfo, id: string): VoorstelKaart {
+    return {
+        soort: 'voorstel', voorstelId: id, type: 'productfoto', titel: `Foto bij ${p.naam} zetten`, velden: v,
+        regels: [{ label: 'Product', waarde: p.naam }, { label: 'Soort', waarde: p.type }],
+        waarschuwingen: [
+            ...(p.heeftFoto ? ['Dit product heeft al een foto. Die wordt vervangen.'] : []),
+            ...(p.opSite ? ['Dit product staat op de website. De nieuwe foto is daar meteen te zien.'] : []),
+        ],
+        kanBevestigen: true,
     };
 }
 
@@ -290,6 +319,16 @@ const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.I
         description: 'Stuurt de foto of pdf uit het bericht van nu naar de bonnenlezer en het bonnenkistje. Gebruik dit meteen, zonder te vragen, als die foto of pdf een kassabon of inkoopfactuur is (van een winkel of leverancier, niet van een klant). Het kaartje met winkel, datum en bedrag verschijnt daarna vanzelf. Werkt alleen voor de bijlage van dit bericht, niet voor een eerdere foto.',
         input_schema: leeg,
     },
+    {
+        name: 'zoek_product',
+        description: 'Zoekt producten uit de winkel op naam: id, naam, soort, of er al een foto bij staat en of het product op de website staat. Nodig vóór stel_productfoto_voor.',
+        input_schema: { type: 'object', properties: { tekst: tekst('Deel van de naam, bijvoorbeeld "naober" of "grillworst"') }, required: ['tekst'], additionalProperties: false },
+    },
+    {
+        name: 'stel_productfoto_voor',
+        description: 'Zet een kaartje "Klopt dit?" klaar om de laatste foto die Mathijs stuurde bij één product uit de winkel te zetten (kassa, winkelvoorraad en, als het product daar staat, de website). Schrijft niets: de foto komt er pas bij als Mathijs Ja tikt. Alleen met een product_id uit zoek_product, en alleen als je zeker weet welk product op de foto staat.',
+        input_schema: { type: 'object', properties: { product_id: tekst('id van het product uit zoek_product') }, required: ['product_id'], additionalProperties: false },
+    },
 ];
 
 export const GEREEDSCHAP: Anthropic.Tool[] = LIJST.map((g) => ({ ...g, eager_input_streaming: true }));
@@ -325,6 +364,18 @@ export async function voerGereedschapUit(naam: string, invoer: unknown, kist: Ki
         case 'klanten': return met(z.object({ tekst: z.string().trim().min(1).max(120) }), (p) => lees('de klanten', () => kist.klanten(p.tekst)));
         case 'notities': return lees('de notities', () => kist.notities());
         case 'scherm_stand': return lees('de schermen', () => kist.schermStand());
+        case 'zoek_product': return met(z.object({ tekst: z.string().trim().min(1).max(100) }), (p) => lees('de producten', () => kist.producten(p.tekst)));
+        case 'stel_productfoto_voor':
+            return met(z.object({ product_id: z.string().uuid() }), async (p) => {
+                const foto = kist.laatsteFoto();
+                if (!foto) return fout('Er staat geen foto in dit gesprek. Vraag Mathijs de foto te sturen.');
+                try {
+                    const product = await kist.product(p.product_id);
+                    if (!product) return fout('Dat product bestaat niet. Zoek het op met zoek_product.');
+                    const v: ProductfotoVelden = { product_id: product.id, naam: product.naam, gesprek_id: foto.gesprekId, foto_nr: foto.nr };
+                    return voorstel(kaartVanProductfoto(v, product, await kist.bewaarVoorstel('productfoto', v)));
+                } catch { return fout('Kon het product niet lezen.'); }
+            });
         case 'bon_naar_kistje':
             if (!kist.heeftBijlage()) return fout('In dit bericht zit geen foto of pdf. Vraag Mathijs de bon opnieuw te sturen.');
             return {

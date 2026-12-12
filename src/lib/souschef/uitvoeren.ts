@@ -3,7 +3,7 @@
 import type { z } from 'zod';
 import type { EventInput } from '@/app/events/actions';
 import { BestelVoorstelSchema, type BestelVoorstel } from './bestelling';
-import { KlusSchema, MailBonSchema, NotitieSchema, SchermKoppelSchema, type KlusVelden, type MailBonVelden, type NotitieVelden, type SchermKoppelVelden } from './gereedschap';
+import { KlusSchema, MailBonSchema, NotitieSchema, ProductfotoSchema, SchermKoppelSchema, type KlusVelden, type MailBonVelden, type NotitieVelden, type ProductfotoVelden, type SchermKoppelVelden } from './gereedschap';
 import type { VoorstelSoort } from './kaarten';
 import { amsterdamDatum, herinnerMoment, type Moment } from './tijd';
 
@@ -23,9 +23,11 @@ export interface Uitvoerders {
     scherm(v: SchermKoppelVelden): Promise<Uitslag>;
     /** Opnieuw uitvoeren is veilig: het bonnenkistje herkent een bon die er al in staat. */
     mailbon(v: MailBonVelden): Promise<Uitslag>;
+    /** Opnieuw uitvoeren is veilig: de foto wordt dan nog een keer neergezet. */
+    productfoto(v: ProductfotoVelden): Promise<Uitslag>;
 }
 
-const SCHEMA: Record<VoorstelSoort, z.ZodType> = { bestelling: BestelVoorstelSchema, klus: KlusSchema, notitie: NotitieSchema, scherm: SchermKoppelSchema, mailbon: MailBonSchema };
+const SCHEMA: Record<VoorstelSoort, z.ZodType> = { bestelling: BestelVoorstelSchema, klus: KlusSchema, notitie: NotitieSchema, scherm: SchermKoppelSchema, mailbon: MailBonSchema, productfoto: ProductfotoSchema };
 
 export function naarEvent(k: KlusVelden, orgId: string): EventInput & { notitie: string | null; start_time: string | null; end_time: string | null } {
     return {
@@ -79,6 +81,7 @@ export async function bevestig(id: string, nieuweVelden: unknown, ctx: { orgId: 
             case 'notitie': uit = await ctx.doe.notitie(p.data as NotitieVelden, id); break;
             case 'scherm': uit = await ctx.doe.scherm(p.data as SchermKoppelVelden); break;
             case 'mailbon': uit = await ctx.doe.mailbon(p.data as MailBonVelden); break;
+            case 'productfoto': uit = await ctx.doe.productfoto(p.data as ProductfotoVelden); break;
         }
     } catch {
         uit = { ok: false, fout: 'Er ging iets mis. Probeer het opnieuw.' };

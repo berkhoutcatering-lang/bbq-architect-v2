@@ -21,7 +21,7 @@ const MAX_PDF = 5_000_000;
 /** Alleen een foto of pdf, geen tekst: de souschef kijkt zelf wat het is. */
 const KIJK = `${ZONDER_TEKST} Een kassabon of inkoopfactuur: bon_naar_kistje. Een bestelling van een klant: zet hem klaar als kaartje. Iets anders: zeg kort wat je ziet en vraag wat ik ermee wil.`;
 
-export function leesVerzoek(body: unknown, nu: Date): { ok: true; bericht: Anthropic.MessageParam; bijlage: boolean } | { ok: false; fout: string } {
+export function leesVerzoek(body: unknown, nu: Date): { ok: true; bericht: Anthropic.MessageParam; bijlage: boolean; foto: boolean } | { ok: false; fout: string } {
     const p = VerzoekSchema.safeParse(body ?? {});
     if (!p.success) return { ok: false, fout: 'Dit bericht kan ik niet lezen.' };
     const tekst = p.data.tekst.trim();
@@ -33,5 +33,5 @@ export function leesVerzoek(body: unknown, nu: Date): { ok: true; bericht: Anthr
     if (foto) content.push({ type: 'image', source: { type: 'base64', media_type: foto.mediaType, data: foto.data } });
     if (pdf) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf.data }, ...(pdf.naam ? { title: pdf.naam } : {}) });
     content.push({ type: 'text', text: tekst || KIJK });
-    return { ok: true, bericht: { role: 'user', content }, bijlage: !!foto || !!pdf };
+    return { ok: true, bericht: { role: 'user', content }, bijlage: !!foto || !!pdf, foto: !!foto };
 }

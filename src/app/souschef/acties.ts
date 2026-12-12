@@ -3,6 +3,7 @@
 // Elke actie controleert opnieuw wie er ingelogd is; schrijven gaat via de bestaande deuren.
 import { z } from 'zod';
 import { upsertEvent } from '@/app/events/actions';
+import { zetPaginaFoto } from '@/app/verkoop/webshop/catalogus-actions';
 import { voerBestellingIn } from '@/app/verkoop/webshop/invoeren';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { naarInvoer, waarschuwingen } from '@/lib/souschef/bestelling';
@@ -10,7 +11,9 @@ import { bonZin } from '@/lib/souschef/bon';
 import { zetBonInKistje } from '@/lib/souschef/bonServer';
 import { GmailToegangFout, haalBijlage } from '@/lib/souschef/gmail';
 import { gmailToegang } from '@/lib/souschef/gmailServer';
-import { zoekArtikelen } from '@/lib/souschef/lezen';
+import { laadProductInfo, zoekArtikelen } from '@/lib/souschef/lezen';
+import { fotoUitGesprek, plaatsProductfoto } from '@/lib/souschef/productfoto';
+import { maakWebpVersies } from '@/lib/souschef/productfotoServer';
 import { StandSchema } from '@/lib/souschef/scherm';
 import { koppelScherm, zetOpSchermVanOrg } from '@/lib/souschef/schermServer';
 import { amsterdamDatum, dagNaam, herinnerMoment, wanneerTekst, type Moment } from '@/lib/souschef/tijd';
@@ -109,6 +112,27 @@ export async function bevestigVoorstel(input: unknown): Promise<Uitslag> {
                 if (u.soort === 'fout') return { ok: false, fout: u.fout };
                 return { ok: true, tekst: bonZin(u.kaart) };
             },
+            productfoto: (v) => plaatsProductfoto(v, {
+                orgId: s.orgId,
+                nu: () => Date.now(),
+                product: (id) => laadProductInfo(s.sb, s.orgId, id),
+                /* De foto zoals hij in het gesprek staat; alleen een gesprek van jezelf. */
+                async foto(gesprekId, nr) {
+                    const { data } = await s.sb.from('souschef_gesprekken').select('berichten')
+                        .eq('id', gesprekId).eq('organization_id', s.orgId).eq('user_id', s.user.id).maybeSingle();
+                    return fotoUitGesprek((data?.berichten ?? []) as Parameters<typeof fotoUitGesprek>[0], nr);
+                },
+                versies: maakWebpVersies,
+                async upload(pad, data) {
+                    const { error } = await s.sb.storage.from('winkel-fotos').upload(pad, data, { contentType: 'image/webp', upsert: true });
+                    if (error) console.error('[souschef] productfoto upload', error.message);
+                    return !error;
+                },
+                async zetFoto(id, foto) {
+                    const uit = await zetPaginaFoto({ id, foto });
+                    return 'error' in uit ? { ok: false, fout: uit.error === 'unauthorized' ? 'Log opnieuw in.' : String(uit.error) } : { ok: true, sein: uit.data.sein };
+                },
+            }),
         },
     });
 }

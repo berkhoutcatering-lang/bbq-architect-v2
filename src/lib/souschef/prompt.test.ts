@@ -28,3 +28,11 @@ describe('SYSTEEMPROMPT: breder', () => {
         expect(SYSTEEMPROMPT).not.toMatch(/knop Bonnetje gebruikt/);
     });
 });
+
+describe('SYSTEEMPROMPT: productfotos', () => {
+    it('legt uit hoe een foto bij een product komt', () => {
+        expect(SYSTEEMPROMPT).toMatch(/zoek_product/);
+        expect(SYSTEEMPROMPT).toMatch(/stel_productfoto_voor/);
+        expect(SYSTEEMPROMPT).not.toMatch(/bij een artikel in de webshop zetten kun je nog niet/);
+    });
+});

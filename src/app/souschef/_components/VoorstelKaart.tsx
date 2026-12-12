@@ -26,6 +26,7 @@ const BEWERK: Record<Voorstel['type'], [sleutel: string, label: string, soort: '
     notitie: [['tekst', 'Tekst', 'lang'], ['moment', 'Herinnering', 'moment']],
     scherm: [['code', 'Code', 'tekst'], ['naam', 'Naam van het scherm', 'tekst']],
     mailbon: [],
+    productfoto: [],
 };
 
 type Regel = { soort?: 'stuk' | 'gewicht' | 'op-maat'; slug?: string | null; omschrijving?: string; naam?: string; toelichting?: string; aantal?: number; gram?: number; stukCenten?: number | null };
@@ -40,7 +41,7 @@ function leesCenten(t: string): number | null | undefined {
     return Math.round(Number(s) * 100);
 }
 
-const JA: Record<Voorstel['type'], string> = { bestelling: 'Ja, zet erin', klus: 'Ja, zet erin', notitie: 'Ja, noteer', scherm: 'Ja, koppel', mailbon: 'Ja, zet in kistje' };
+const JA: Record<Voorstel['type'], string> = { bestelling: 'Ja, zet erin', klus: 'Ja, zet erin', notitie: 'Ja, noteer', scherm: 'Ja, koppel', mailbon: 'Ja, zet in kistje', productfoto: 'Ja, zet erbij' };
 const MOMENTEN: [string, string][] = [['geen', 'Geen'], ['vanavond', 'Vanavond'], ['morgenochtend', 'Morgenochtend']];
 
 /** "Klopt dit?" — er gebeurt pas iets na Ja. */
@@ -100,6 +101,7 @@ export default function VoorstelKaart({ kaart, extern, onStaat }: Props) {
                 <div className={s.kaartTitel}>{kaart.titel}</div>
                 <div className={s.uitslag}><span className={s.vinkje}>✓</span><span>{uitslag ?? 'Gedaan.'}</span></div>
                 {kaart.type === 'mailbon' && <div className={s.knoppen}><Link className={s.knop} href="/archief">Bekijk in het bonnenkistje</Link></div>}
+                {kaart.type === 'productfoto' && <div className={s.knoppen}><Link className={s.knop} href="/voorraad/winkel">Bekijk in de winkelvoorraad</Link></div>}
             </div>
         );
     }

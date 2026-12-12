@@ -3,12 +3,12 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Kist } from './gereedschap';
-import { laadAgenda, laadBestellingen, laadKostprijs, laadNotities, laadOmzet, laadRecept, laadSchermStand, laadVoorraad, laadWerklijst, zoekArtikelen, zoekKlanten, zoekRecept } from './lezen';
+import { laadAgenda, laadBestellingen, laadKostprijs, laadNotities, laadOmzet, laadRecept, laadSchermStand, laadVoorraad, laadWerklijst, laadProductInfo, zoekArtikelen, zoekProducten, zoekKlanten, zoekRecept } from './lezen';
 import { zetOpSchermVanOrg } from './schermServer';
 import { GmailToegangFout, haalBericht, leesBericht, vindBijlage, zoekMails } from './gmail';
 import { gmailToegang } from './gmailServer';
 
-export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: string; userId: string; gesprekId: string | null; nu: Date; bijlage?: boolean }): Kist {
+export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: string; userId: string; gesprekId: string | null; nu: Date; bijlage?: boolean; fotos?: number }): Kist {
     const { sb, svc, orgId } = o;
     return {
         omzet: (van, tot) => laadOmzet(sb, orgId, van, tot),
@@ -25,6 +25,9 @@ export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: st
         schermStand: () => laadSchermStand(sb, orgId),
         nu: () => o.nu,
         heeftBijlage: () => !!o.bijlage,
+        producten: (tekst) => zoekProducten(sb, orgId, tekst),
+        product: (id) => laadProductInfo(sb, orgId, id),
+        laatsteFoto: () => (o.gesprekId && o.fotos ? { gesprekId: o.gesprekId, nr: o.fotos } : null),
         zetOpScherm: (stand, scherm) => zetOpSchermVanOrg(svc, orgId, stand, { naam: scherm }),
         async zoekMail(zoek, aantal) {
             const t = await gmailToegang(svc, o.userId, orgId);
