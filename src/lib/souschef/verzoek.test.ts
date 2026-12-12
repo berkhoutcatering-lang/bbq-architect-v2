@@ -18,7 +18,7 @@ describe('leesVerzoek', () => {
             { type: 'text', text: 'Nu: donderdag 3 december 2026, 10:42 (Amsterdam).' },
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
             { type: 'text', text: 'Zet dit erin' },
-        ] }, bijlage: true });
+        ] }, bijlage: true, foto: true });
     });
     it('alleen een foto: vraagt om voor te lezen', () => {
         const u = leesVerzoek({ foto: { mediaType: 'image/png', data: 'AAAA' } }, NU);

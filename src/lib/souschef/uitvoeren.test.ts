@@ -4,7 +4,7 @@ import { bevestig, naarEvent, type Uitvoerders, type VoorstelOpslag } from './ui
 const orgId = '3f6f7bfd-4f0d-407e-b505-7c6ab0c2c879';
 const geldigeNotitie = { tekst: 'Rollade snijden', moment: 'geen' };
 
-function nepOpslag(rij: { id: string; soort: 'bestelling' | 'klus' | 'notitie' | 'scherm' | 'mailbon'; velden: unknown; status?: string; org?: string }): VoorstelOpslag & { rij: { status: string; resultaat?: unknown; fout?: string } } {
+function nepOpslag(rij: { id: string; soort: 'bestelling' | 'klus' | 'notitie' | 'scherm' | 'mailbon' | 'productfoto'; velden: unknown; status?: string; org?: string }): VoorstelOpslag & { rij: { status: string; resultaat?: unknown; fout?: string } } {
     const r = { status: rij.status ?? 'open', resultaat: undefined as unknown, fout: undefined as string | undefined, velden: rij.velden };
     return {
         rij: r,
@@ -27,6 +27,7 @@ function nepUitvoerders(): Uitvoerders & { [k in keyof Uitvoerders]: ReturnType<
         notitie: vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); return { ok: true as const, tekst: 'Genoteerd.' }; }),
         scherm: vi.fn(async () => ({ ok: true as const, tekst: 'Keuken links is gekoppeld.' })),
         mailbon: vi.fn(async () => ({ ok: true as const, tekst: 'Bon van Veerbeek staat in het bonnenkistje.' })),
+        productfoto: vi.fn(async () => ({ ok: true as const, tekst: 'De foto staat bij Naober Blond.' })),
     } as never;
 }
 
@@ -123,5 +124,22 @@ describe('naarEvent', () => {
     it('zet notitie en client_naam, nooit notities', () => {
         expect(naarEvent({ naam: 'Buffet', datum: '2026-12-17', start_tijd: '18:00', eind_tijd: null, adres: 'Brammershoop 42A', klant: '', gasten: 0, notitie: 'warm brengen' }, orgId))
             .toEqual({ name: 'Buffet', date: '2026-12-17', guests: 0, location: 'Brammershoop 42A', client_naam: null, start_time: '18:00', end_time: null, notitie: 'warm brengen', status: 'concept', organization_id: orgId });
+    });
+});
+
+describe('bevestig: productfoto', () => {
+    const velden = { product_id: '11111111-2222-4333-8444-555555555555', naam: 'Naober Blond', gesprek_id: '99999999-2222-4333-8444-555555555555', foto_nr: 1 };
+    it('na Ja gaat de foto naar het product', async () => {
+        const doe = nepUitvoerders();
+        const opslag = nepOpslag({ id: 'v9', soort: 'productfoto', velden });
+        expect(await bevestig('v9', undefined, { orgId, opslag, doe })).toEqual({ ok: true, tekst: 'De foto staat bij Naober Blond.' });
+        expect(doe.productfoto).toHaveBeenCalledWith(velden);
+        expect(opslag.rij.status).toBe('uitgevoerd');
+    });
+    it('kapotte velden gaan niet door', async () => {
+        const doe = nepUitvoerders();
+        const opslag = nepOpslag({ id: 'v9', soort: 'productfoto', velden: { ...velden, foto_nr: 0 } });
+        expect((await bevestig('v9', undefined, { orgId, opslag, doe })).ok).toBe(false);
+        expect(doe.productfoto).not.toHaveBeenCalled();
     });
 });

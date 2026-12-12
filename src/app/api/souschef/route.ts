@@ -11,6 +11,7 @@ import type { SouschefGebeurtenis } from '@/lib/souschef/kaarten';
 import { maakKist } from '@/lib/souschef/kist';
 import { draaiBeurt } from '@/lib/souschef/lus';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
+import { telFotos } from '@/lib/souschef/productfoto';
 import { leesVerzoek } from '@/lib/souschef/verzoek';
 
 export const runtime = 'nodejs';
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
     if (verzoek.ok === false) return NextResponse.json({ error: verzoek.fout }, { status: 400 });
 
     const gesprek = await zorgVoorGesprek(sb, orgId, user.id, amsterdamDatum(nu));
-    const kist = maakKist({ sb, svc: createServiceSupabase(), orgId, userId: user.id, gesprekId: gesprek.id, nu, bijlage: verzoek.bijlage });
+    const kist = maakKist({ sb, svc: createServiceSupabase(), orgId, userId: user.id, gesprekId: gesprek.id, nu, bijlage: verzoek.bijlage, fotos: telFotos(gesprek.berichten) + (verzoek.foto ? 1 : 0) });
     const client = new Anthropic({ apiKey });
 
     const encoder = new TextEncoder();

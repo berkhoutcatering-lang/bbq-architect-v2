@@ -7,6 +7,8 @@ const plank = { slug: 'charcuterie', naam: 'Borrelplank Charcuterie', actief: tr
 const receptKaart: ReceptKaart = { soort: 'recept', id: '6', bron: 'recept', naam: 'Classic Pulled Pork', ondertitel: null, ingredienten: [], stappen: [{ nr: 1, tekst: 'Roken' }] };
 
 const MAIL = { id: 'm1', van: 'Veerbeek Uw Slager <info@veerbeek.nl>', onderwerp: 'Factuur 2026-112', datum: '2026-12-01', stukje: 'Hierbij de factuur', bijlagen: [{ id: '1', naam: 'factuur-2026-112.pdf', soort: 'application/pdf', kb: 117 }] };
+const PRODUCT = { id: '11111111-2222-4333-8444-555555555555', naam: 'Naober Blond', type: 'bier', slug: 'naober-blond', heeftFoto: true, opSite: true };
+const GESPREK = '99999999-2222-4333-8444-555555555555';
 type Gmail = 'gekoppeld' | 'niet_gekoppeld' | 'verlopen' | 'niet_ingesteld';
 
 function nep(gmail: Gmail = 'gekoppeld'): Kist & { geschreven: string[]; gelezen: string[] } {
@@ -21,6 +23,9 @@ function nep(gmail: Gmail = 'gekoppeld'): Kist & { geschreven: string[]; gelezen
         artikelen: async () => { gelezen.push('artikelen'); return [plank]; },
         nu: () => NU,
         heeftBijlage: () => true,
+        producten: lees('producten'),
+        product: async (id: string) => { gelezen.push(`product:${id}`); return id === PRODUCT.id ? PRODUCT : null; },
+        laatsteFoto: () => ({ gesprekId: GESPREK, nr: 2 }),
         bewaarVoorstel: async (soort: string) => { kist.geschreven.push(soort); return 'v-1'; },
         zetOpScherm: async (stand: unknown, scherm?: string) => { kist.geschreven.push(`scherm:${JSON.stringify(stand)}:${scherm ?? ''}`); return { ok: true as const, scherm: 'Keuken' }; },
         zoekMail: async (zoek: string, aantal: number) => {
@@ -41,7 +46,7 @@ const GELDIG: Record<string, unknown> = {
     omzet: { van: '2026-12-01', tot: '2026-12-03' }, bestellingen: { van: '2026-12-03', tot: '2026-12-05' }, werklijst: { dag: '2026-12-03' },
     zoek_recept: { tekst: 'pulled pork' }, recept: { id: '6', bron: 'recept' }, kostprijs: { gerecht: 'pulled' }, voorraad: { tekst: 'rollade' },
     agenda: { van: '2026-12-01', tot: '2026-12-31' }, notities: {}, artikelen: { tekst: 'plank' }, klanten: { tekst: 'Bericht' }, scherm_stand: {},
-    zoek_mail: { zoek: 'from:veerbeek has:attachment' },
+    zoek_mail: { zoek: 'from:veerbeek has:attachment' }, zoek_product: { tekst: 'blond' },
 };
 
 describe('voerGereedschapUit', () => {
@@ -100,7 +105,7 @@ describe('voerGereedschapUit', () => {
         expect((await voerGereedschapUit('stel_scherm_koppelen_voor', { code: '482913', naam: 'Keuken links' }, nep())).kaart).toMatchObject({ type: 'scherm', titel: 'Scherm koppelen' });
     });
     it('gereedschapslijst is stabiel voor de cache', () => {
-        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'klanten', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor', 'bon_naar_kistje']);
+        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'klanten', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor', 'bon_naar_kistje', 'zoek_product', 'stel_productfoto_voor']);
     });
     it('zet_op_scherm zet meteen, zonder kaartje', async () => {
         const kist = nep();
@@ -185,5 +190,39 @@ describe('bon_naar_kistje', () => {
     });
     it('staat in de lijst voor Claude', () => {
         expect(GEREEDSCHAP.map((g) => g.name)).toContain('bon_naar_kistje');
+    });
+});
+
+describe('stel_productfoto_voor', () => {
+    it('zet een kaartje klaar met het product en de foto uit het gesprek; schrijft alleen het voorstel', async () => {
+        const kist = nep();
+        const u = await voerGereedschapUit('stel_productfoto_voor', { product_id: PRODUCT.id }, kist);
+        expect(u.isFout).toBe(false);
+        expect(kist.geschreven).toEqual(['productfoto']);
+        expect(u.kaart).toMatchObject({
+            soort: 'voorstel', type: 'productfoto', voorstelId: 'v-1', titel: 'Foto bij Naober Blond zetten', kanBevestigen: true,
+            velden: { product_id: PRODUCT.id, naam: 'Naober Blond', gesprek_id: GESPREK, foto_nr: 2 },
+        });
+        const k = u.kaart as { waarschuwingen: string[] };
+        expect(k.waarschuwingen.join(' ')).toMatch(/al een foto/);
+        expect(k.waarschuwingen.join(' ')).toMatch(/website/);
+    });
+    it('een product zonder foto en zonder pagina: geen waarschuwingen', async () => {
+        const kist = { ...nep(), product: async () => ({ ...PRODUCT, heeftFoto: false, opSite: false }) } as unknown as Kist;
+        const u = await voerGereedschapUit('stel_productfoto_voor', { product_id: PRODUCT.id }, kist);
+        expect((u.kaart as { waarschuwingen: string[] }).waarschuwingen).toEqual([]);
+    });
+    it('zonder foto in het gesprek: fout, niets geschreven', async () => {
+        const basis = nep();
+        const kist = Object.assign(basis, { laatsteFoto: () => null });
+        const u = await voerGereedschapUit('stel_productfoto_voor', { product_id: PRODUCT.id }, kist);
+        expect(u.isFout).toBe(true);
+        expect(kist.geschreven).toEqual([]);
+    });
+    it('een product dat niet bestaat: fout, niets geschreven', async () => {
+        const kist = nep();
+        const u = await voerGereedschapUit('stel_productfoto_voor', { product_id: '00000000-2222-4333-8444-555555555555' }, kist);
+        expect(u.isFout).toBe(true);
+        expect(kist.geschreven).toEqual([]);
     });
 });

@@ -6,6 +6,7 @@ import { formatEur } from '@/lib/format';
 import { effectieveKostprijsPP, kostprijsBron } from '@/lib/gerecht-kosten';
 import { cadeaubonVanRegels, dagTotalen, type BonRij } from '@/lib/toonbank/overzicht';
 import type { ArtikelInfo } from './bestelling';
+import type { ProductInfo } from './gereedschap';
 import type { ReceptBron, ReceptKaart } from './kaarten';
 import { amsterdamDatum, amsterdamIso, dagenTussen, plusDag, vandaagNog } from './tijd';
 import { besteNamen, zoekBegins, type BekendeNaam } from './namen';
@@ -332,6 +333,27 @@ export async function zoekArtikelen(sb: Sb, orgId: string, tekst: string): Promi
         verkoop_per: a.verkoop_per === 'kg' ? 'kg' : 'stuk', kiloprijs_cents: (a.kiloprijs_cents as number | null) ?? null,
         btw_pct: Number(a.btw_pct ?? 9), minimum: Number(a.minimum ?? 1),
     }));
+}
+
+/* ── Producten uit de winkel, voor een productfoto ─────────────────────── */
+
+const PRODUCT_VELDEN = 'id, naam, type, slug, foto, pagina_status';
+type ProductRij = { id: string; naam: string; type: string; slug: string | null; foto: unknown; pagina_status: string | null };
+const naarProduct = (p: ProductRij): ProductInfo => ({ id: p.id, naam: p.naam, type: p.type, slug: p.slug, heeftFoto: p.foto != null, opSite: p.pagina_status === 'live' });
+
+/** Hooguit 20 actieve producten waarvan de naam de tekst bevat, op naam gesorteerd. */
+export async function zoekProducten(sb: Sb, orgId: string, tekst: string) {
+    const { data, error } = await sb.from('winkel_producten').select(PRODUCT_VELDEN)
+        .eq('organization_id', orgId).eq('actief', true).ilike('naam', zoekPatroon(tekst)).order('naam').limit(20);
+    if (error) throw new Error(error.message);
+    const producten = ((data ?? []) as ProductRij[]).map(naarProduct).map((p) => ({ id: p.id, naam: p.naam, soort: p.type, heeft_foto: p.heeftFoto, op_website: p.opSite }));
+    return { producten, ...(producten.length ? {} : { uitleg: 'Niets gevonden. Probeer een korter deel van de naam.' }), bron: { tabel: 'winkel_producten', regels: producten.length } satisfies Bron };
+}
+
+export async function laadProductInfo(sb: Sb, orgId: string, id: string): Promise<ProductInfo | null> {
+    const { data, error } = await sb.from('winkel_producten').select(PRODUCT_VELDEN).eq('organization_id', orgId).eq('id', id).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? naarProduct(data as ProductRij) : null;
 }
 
 /* ── Schermen ──────────────────────────────────────────────────────────── */
