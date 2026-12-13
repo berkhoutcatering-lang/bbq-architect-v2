@@ -6,7 +6,7 @@ import {
     HelpCircle, ScanLine, Car, Store, Layers,
     Receipt, TrendingUp, Boxes, BookOpen, Flame,
     Hammer, Truck, Archive, MonitorPlay, LayoutDashboard,
-    FileText, ShoppingBag, Gift, Tag, PackagePlus, Plug, Calculator, LayoutGrid, CalendarClock, MapPinned, Mail, Zap,
+    FileText, ShoppingBag, Gift, Tag, PackagePlus, Plug, Calculator, LayoutGrid, CalendarClock, MapPinned, Mail, MessageCircle, Zap,
 } from "lucide-react";
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -83,6 +83,30 @@ export function isMailZichtbaar(opties: ZichtbaarheidOpties): boolean {
 /** Ben je op het mailscherm (of een pagina eronder)? */
 export function isMailPad(pathname: string | null | undefined): boolean {
     return !!pathname && (pathname === MAIL.href || pathname.startsWith(MAIL.href + "/"));
+}
+
+/* De Souschef is ook een eigen tegel zonder tabbladen: één scherm waar je
+   vraagt, een foto stuurt of een bon afgeeft. Het is dezelfde pagina die als
+   eigen app op het beginscherm van de telefoon kan (/souschef), zonder de
+   balken van BBQ Architect eromheen. Uitzetten gaat met het adres als sleutel. */
+export const SOUSCHEF = {
+    slug: "souschef",
+    title: "Souschef",
+    href: "/souschef",
+    /* Een tekstballon, geen koksmuts: die is al van Keuken. */
+    icon: <MessageCircle size={18} />,
+    description: "Vraag het, stuur een foto of een bon: de souschef zoekt het op of zet het klaar.",
+    /* Olijf uit de souschef zelf (souschef.module.css). */
+    kleur: "#6B7A3F",
+};
+
+export function isSouschefZichtbaar(opties: ZichtbaarheidOpties): boolean {
+    return !opties.verborgen.includes(SOUSCHEF.href);
+}
+
+/** Ben je in de souschef? */
+export function isSouschefPad(pathname: string | null | undefined): boolean {
+    return !!pathname && (pathname === SOUSCHEF.href || pathname.startsWith(SOUSCHEF.href + "/"));
 }
 
 /* ── De Toonbank: de kassa-app voor de winkel ──────────────────────────
@@ -388,10 +412,10 @@ export function werkruimteStart(section: NavSection): string {
 
 /** Alle sleutels die een bedrijf mag uitzetten: werkruimte-slugs (behalve
  *  vaste), tab-hrefs (behalve vaste en platform-only) en de tegels van de
- *  Toonbank en Mail. De server-actie
+ *  Toonbank, Mail en de Souschef. De server-actie
  *  laat alleen deze door. */
 export function uitzetbareSleutels(): Set<string> {
-    const sleutels = new Set<string>([TOONBANK.slug, MAIL.href]);
+    const sleutels = new Set<string>([TOONBANK.slug, MAIL.href, SOUSCHEF.href]);
     for (const s of navSections) {
         if (!s.vast) sleutels.add(s.slug);
         for (const c of s.children) {

@@ -27,12 +27,17 @@ let bewaard: Toestel | null = null;
 const toestelNu = () => (bewaard ??= leesToestel());
 const geenAbonnement = () => () => {};
 
+/** Het toestel waarop de souschef draait; null zolang dat nog niet bekend is (op de server). */
+export function useToestel(): Toestel | null {
+    return useSyncExternalStore(geenAbonnement, toestelNu, () => null);
+}
+
 /**
  * De knop "Op beginscherm" in de kop van de souschef, met de uitleg die bij dit toestel past.
  * Staat de souschef er al (geopend vanaf zijn eigen icoon), dan is er geen knop.
  */
 export default function Beginscherm({ meteenOpen = false }: { meteenOpen?: boolean }) {
-    const toestel = useSyncExternalStore(geenAbonnement, toestelNu, () => null);
+    const toestel = useToestel();
     const [vraag, setVraag] = useState<InstalleerVraag | null>(null);
     const [open, setOpen] = useState(meteenOpen);
     const [gelukt, setGelukt] = useState(false);
