@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kostprijs, prijsVoorMarge, rekenPlan, toets, type Bouwsteen, type Grondstof, type Product } from './rekenen';
+import { kostprijs, prijsVoorMarge, rekenPlan, telVerkocht, toets, type Bouwsteen, type Grondstof, type Product } from './rekenen';
 
 const gehakt: Grondstof = { id: 'g1', naam: 'Gehakt 70/30', leverancier: 'Kroon', prijs_per_kg_cents: 445, prijs_datum: null, notitie: null, actief: true };
 const spek: Bouwsteen = { id: 'b1', naam: 'Spek', soort: 'wikkel', kosten_per_stuk_cents: 10, herkomst: 'zelf', notitie: null, actief: true };
@@ -7,7 +7,7 @@ const bbq: Bouwsteen = { id: 'b2', naam: 'BBQ', soort: 'smaak', kosten_per_stuk_
 
 const slavink: Product = {
     id: 'p1', naam: 'Slavink BBQ', tak: 'basis', status: 'actief', grondstof_id: 'g1', gram_rauw: 80,
-    verpakking_cents: 5, prijs_incl_cents: 150, btw_pct: 9, seconden_per_stuk: 20, thuis_bereiden: null, notitie: null, bron: 'zelf',
+    verpakking_cents: 5, prijs_incl_cents: 150, btw_pct: 9, seconden_per_stuk: 20, thuis_bereiden: null, notitie: null, bron: 'zelf', artikel_id: null,
     bouwstenen: [{ bouwsteen_id: 'b1', aantal: 1 }, { bouwsteen_id: 'b2', aantal: 1 }],
 };
 
@@ -79,5 +79,24 @@ describe('rekenPlan', () => {
         const u = rekenPlan([{ product_id: 'x', stuks: 10 }, { product_id: 'p1', stuks: 0 }], new Map([[slavink.id, slavink]]), G, B);
         expect(u.stuks).toBe(0);
         expect(u.uitVriezer).toEqual([]);
+    });
+});
+
+describe('telVerkocht', () => {
+    it('telt per artikel en trekt een tegenbon eraf', () => {
+        const v = telVerkocht([
+            { artikel_id: 'a1', aantal: 3 },
+            { artikel_id: 'a1', aantal: '2' },
+            { artikel_id: 'a1', aantal: -1 },
+            { artikel_id: 'a2', aantal: 4 },
+        ]);
+        expect(v.get('a1')).toBe(4);
+        expect(v.get('a2')).toBe(4);
+    });
+
+    it('slaat regels zonder artikel of zonder aantal over', () => {
+        const v = telVerkocht([{ artikel_id: null, aantal: 5 }, { artikel_id: 'a1', aantal: null }, { artikel_id: 'a1', aantal: 'x' }]);
+        expect(v.size).toBe(1);
+        expect(v.get('a1')).toBe(0);
     });
 });

@@ -15,6 +15,7 @@ import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { START_BOUWSTENEN, START_GRONDSTOFFEN, START_PRODUCTEN } from '@/lib/speedy/startset';
 import { laadSpeedy } from '@/lib/speedy/laden';
+import { werkToonbankPrijsBij, zetOpToonbank } from '@/lib/speedy/toonbank';
 import { souschefDenktMee, type SouschefAntwoord } from '@/lib/ai/speedySouschef';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -43,6 +44,13 @@ const tekstOfNull = (max: number) => z.string().trim().max(max).nullable().optio
 
 function ververs() {
     revalidatePath('/winkel/speedy');
+}
+
+/** Er is iets aan het assortiment van de winkel veranderd (artikel erbij of prijs anders). */
+function verversWinkel() {
+    ververs();
+    revalidatePath('/winkel');
+    revalidatePath('/voorraad/winkel');
 }
 
 function dubbeleNaam(code: string | undefined): boolean {
@@ -192,11 +200,12 @@ export async function bewaarProduct(input: unknown): Promise<ActionResult<{ id: 
     const uniek = [...new Map(bouwstenen.map((b) => [b.bouwsteen_id, b])).values()];
 
     const res = id
-        ? await s.supabase.from('speedy_producten').update(velden).eq('id', id).eq('organization_id', s.orgId).select('id').maybeSingle()
-        : await s.supabase.from('speedy_producten').insert({ ...velden, organization_id: s.orgId }).select('id').maybeSingle();
+        ? await s.supabase.from('speedy_producten').update(velden).eq('id', id).eq('organization_id', s.orgId).select('id, artikel_id').maybeSingle()
+        : await s.supabase.from('speedy_producten').insert({ ...velden, organization_id: s.orgId }).select('id, artikel_id').maybeSingle();
     if (res.error) return { error: dubbeleNaam(res.error.code) ? 'Er is al een product met deze naam.' : 'Het product kon niet worden bewaard.' };
     if (!res.data) return { error: 'Dit product bestaat niet (meer).' };
     const productId = res.data.id as string;
+    const artikelId = (res.data.artikel_id as string | null) ?? null;
 
     const weg = await s.supabase.from('speedy_product_bouwstenen').delete().eq('product_id', productId).eq('organization_id', s.orgId);
     if (weg.error) return { error: 'De bouwstenen van het product konden niet worden bijgewerkt.' };
@@ -204,6 +213,13 @@ export async function bewaarProduct(input: unknown): Promise<ActionResult<{ id: 
         const erbij = await s.supabase.from('speedy_product_bouwstenen')
             .insert(uniek.map((b) => ({ ...b, product_id: productId, organization_id: s.orgId })));
         if (erbij.error) return { error: 'De bouwstenen van het product konden niet worden bewaard.' };
+    }
+    /* Hangt het product aan de Toonbank, dan gaat de prijs mee naar de kassa. */
+    if (artikelId) {
+        const fout = await werkToonbankPrijsBij(s.supabase, s.orgId, artikelId, velden.prijs_incl_cents, velden.btw_pct);
+        verversWinkel();
+        if (fout) return { error: `Het product is bewaard, maar: ${fout}` };
+        return { data: { id: productId } };
     }
     ververs();
     return { data: { id: productId } };
@@ -216,6 +232,55 @@ export async function verwijderProduct(input: unknown): Promise<ActionResult<{ o
     if (!s) return NIET_INGELOGD;
     const { error } = await s.supabase.from('speedy_producten').delete().eq('id', parsed.data.id).eq('organization_id', s.orgId);
     if (error) return { error: 'Het product kon niet worden verwijderd.' };
+    ververs();
+    return { data: { ok: true } };
+}
+
+/* ── Toonbank ─────────────────────────────────────────────────────────────── */
+
+/**
+ * Zet een product op de Toonbank: een nieuw artikel in de groep Vers vlees,
+ * of (met artikelId) een bestaand artikel dat de prijs van Speedy overneemt.
+ */
+export async function zetProductOpToonbank(input: unknown): Promise<ActionResult<{ artikelId: string; nieuw: boolean }>> {
+    const parsed = z.object({ productId: uuid, artikelId: uuid.nullable().default(null) }).safeParse(input);
+    if (!parsed.success) return { error: eersteFout(parsed.error) };
+    const s = await ingelogdMetOrg();
+    if (!s) return NIET_INGELOGD;
+    const { data: p } = await s.supabase.from('speedy_producten').select('id, naam, prijs_incl_cents, btw_pct, artikel_id')
+        .eq('id', parsed.data.productId).eq('organization_id', s.orgId).maybeSingle();
+    if (!p) return { error: 'Dit product bestaat niet (meer).' };
+    if (p.artikel_id) return { error: 'Dit product staat al op de Toonbank.' };
+
+    const uit = await zetOpToonbank(s.supabase, s.orgId,
+        { id: p.id as string, naam: p.naam as string, prijs_incl_cents: Number(p.prijs_incl_cents), btw_pct: Number(p.btw_pct) }, parsed.data.artikelId);
+    if (uit.ok === false) return { error: uit.fout };
+
+    const { error } = await s.supabase.from('speedy_producten').update({ artikel_id: uit.artikelId, status: 'actief' }).eq('id', p.id).eq('organization_id', s.orgId);
+    if (error) {
+        /* Een nieuw artikel zonder koppeling zou los op de kassa blijven staan: weer weghalen. */
+        if (uit.nieuw) {
+            const { data: slots } = await s.supabase.from('winkel_artikel_slots').select('standaard_product_id').eq('artikel_id', uit.artikelId).eq('organization_id', s.orgId);
+            await s.supabase.from('winkel_artikelen').delete().eq('id', uit.artikelId).eq('organization_id', s.orgId);
+            const producten = ((slots ?? []) as { standaard_product_id: string | null }[]).map((r) => r.standaard_product_id).filter((id): id is string => !!id);
+            if (producten.length > 0) await s.supabase.from('winkel_producten').delete().in('id', producten).eq('organization_id', s.orgId);
+        }
+        return { error: error.code === '23505' ? 'Dit artikel hangt al aan een ander product.' : 'Het product kon niet aan de Toonbank gekoppeld worden.' };
+    }
+    verversWinkel();
+    return { data: { artikelId: uit.artikelId, nieuw: uit.nieuw } };
+}
+
+/** Haalt alleen de koppeling weg. Het artikel blijft op de Toonbank staan; uitzetten doe je in het assortiment. */
+export async function ontkoppelVanToonbank(input: unknown): Promise<ActionResult<{ ok: true }>> {
+    const parsed = z.object({ productId: uuid }).safeParse(input);
+    if (!parsed.success) return { error: eersteFout(parsed.error) };
+    const s = await ingelogdMetOrg();
+    if (!s) return NIET_INGELOGD;
+    const { data, error } = await s.supabase.from('speedy_producten').update({ artikel_id: null })
+        .eq('id', parsed.data.productId).eq('organization_id', s.orgId).select('id').maybeSingle();
+    if (error) return { error: 'De koppeling kon niet worden weggehaald.' };
+    if (!data) return { error: 'Dit product bestaat niet (meer).' };
     ververs();
     return { data: { ok: true } };
 }

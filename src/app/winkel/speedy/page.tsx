@@ -23,6 +23,6 @@ function dag(plus: number): string {
 export default async function SpeedyPage() {
     const supabase = await createServerSupabase();
     const vandaag = dag(0);
-    const data = await laadSpeedy(supabase, vandaag, dag(13));
+    const data = await laadSpeedy(supabase, vandaag, dag(13), dag(-6));
     return <SpeedyClient data={data} vandaag={vandaag} morgen={dag(1)} />;
 }

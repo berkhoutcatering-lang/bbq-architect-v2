@@ -31,11 +31,22 @@ function nepData(): SpeedyData {
         id: nepId('3', i), naam: p.naam, tak: p.tak, status: (i % 5 === 4 ? 'test' : 'actief') as 'test' | 'actief',
         grondstof_id: gId.get(p.grondstof) ?? null, gram_rauw: p.gram_rauw, verpakking_cents: 5, prijs_incl_cents: p.prijs_incl_cents,
         btw_pct: 9, seconden_per_stuk: p.seconden, thuis_bereiden: p.thuis, notitie: null, bron: 'zelf' as const,
+        artikel_id: i % 5 === 4 || i % 3 === 0 ? null : nepId('5', i),
         bouwstenen: p.bouwstenen.map((n) => ({ bouwsteen_id: bId.get(n)!, aantal: 1 })),
     }));
     const morgen = datumPlus(1);
     const plan = producten.slice(0, 12).map((p, i) => ({ id: nepId('4', i), datum: morgen, product_id: p.id, stuks: 10 + (i % 3) * 5, gemaakt: 0 }));
-    return { grondstoffen, bouwstenen, producten, plan, ontbreekt: false };
+    /* De Toonbank: gekoppelde artikelen (één met een andere prijs), twee vrije, en wat er verkocht is. */
+    const gekoppeld = producten.filter((p) => p.artikel_id).map((p, i) => ({
+        id: p.artikel_id!, naam: p.naam, prijs_cents: i === 1 ? p.prijs_incl_cents + 20 : p.prijs_incl_cents, actief: true, opToonbank: true,
+    }));
+    const artikelen = [
+        ...gekoppeld,
+        { id: nepId('6', 1), naam: 'Katenvlinders, 4 stuks', prijs_cents: 900, actief: true, opToonbank: true },
+        { id: nepId('6', 2), naam: 'Rundersaucijs', prijs_cents: 250, actief: true, opToonbank: false },
+    ];
+    const verkocht = Object.fromEntries(gekoppeld.map((a, i) => [a.id, (i * 7) % 23]));
+    return { grondstoffen, bouwstenen, producten, plan, artikelen, verkocht, verkochtVanaf: datumPlus(-6), ontbreekt: false };
 }
 
 export default async function SpeedyProefPagina({ searchParams }: { searchParams: Promise<{ stand?: string }> }) {
@@ -43,7 +54,7 @@ export default async function SpeedyProefPagina({ searchParams }: { searchParams
     const leeg = (await searchParams).stand === 'leeg';
     const vandaag = datumPlus(0);
     const morgen = datumPlus(1);
-    const data = leeg ? { grondstoffen: [], bouwstenen: [], producten: [], plan: [], ontbreekt: false } : nepData();
+    const data = leeg ? { grondstoffen: [], bouwstenen: [], producten: [], plan: [], artikelen: [], verkocht: {}, verkochtVanaf: null, ontbreekt: false } : nepData();
     return (
         <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh' }}>
             <SpeedyClient data={data} vandaag={vandaag} morgen={morgen} />
