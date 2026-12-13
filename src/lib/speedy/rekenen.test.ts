@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kostprijs, prijsVoorMarge, rekenPlan, toets, type Bouwsteen, type Grondstof, type Product } from './rekenen';
+import { kostprijs, margeKleur, opKleur, prijsVoorMarge, rekenPlan, toets, type Bouwsteen, type Grondstof, type Product } from './rekenen';
 
 const gehakt: Grondstof = { id: 'g1', naam: 'Gehakt 70/30', leverancier: 'Kroon', prijs_per_kg_cents: 445, prijs_datum: null, notitie: null, actief: true };
 const spek: Bouwsteen = { id: 'b1', naam: 'Spek', soort: 'wikkel', kosten_per_stuk_cents: 10, herkomst: 'zelf', notitie: null, actief: true };
@@ -50,12 +50,22 @@ describe('toets', () => {
         expect(t.every((r) => r.ok)).toBe(true);
     });
 
-    it('meldt te lage marge met de prijs die wel klopt', () => {
+    it('rood onder 42% met de prijs die wel klopt', () => {
         const duur = { ...slavink, prijs_incl_cents: 90 };
         const t = toets(duur, kostprijs(duur, G, B), new Set(['g1']), new Set(['b1', 'b2']));
-        const marge = t.find((r) => r.melding.startsWith('Marge'));
+        const marge = t.find((r) => r.kleur);
         expect(marge?.ok).toBe(false);
+        expect(marge?.kleur).toBe('rood');
         expect(marge?.melding).toContain('Vanaf');
+    });
+
+    it('48% is geel en gewoon goed, geen rode streep', () => {
+        const p = { ...slavink, prijs_incl_cents: 119 };
+        const k = kostprijs(p, G, B);
+        expect(Math.round((k.marge ?? 0) * 100)).toBe(48);
+        const marge = toets(p, k, new Set(['g1']), new Set(['b1', 'b2'])).find((r) => r.kleur);
+        expect(marge?.kleur).toBe('geel');
+        expect(marge?.ok).toBe(true);
     });
 
     it('te traag en onbekende bouwsteen', () => {
@@ -79,5 +89,20 @@ describe('rekenPlan', () => {
         const u = rekenPlan([{ product_id: 'x', stuks: 10 }, { product_id: 'p1', stuks: 0 }], new Map([[slavink.id, slavink]]), G, B);
         expect(u.stuks).toBe(0);
         expect(u.uitVriezer).toEqual([]);
+    });
+});
+
+describe('margeKleur', () => {
+    it('kent vier kleuren met de grenzen 50, 45 en 42', () => {
+        expect(margeKleur(0.55)).toBe('groen');
+        expect(margeKleur(0.496)).toBe('groen');
+        expect(margeKleur(0.48)).toBe('geel');
+        expect(margeKleur(0.43)).toBe('oranje');
+        expect(margeKleur(0.41)).toBe('rood');
+        expect(margeKleur(null)).toBe('rood');
+    });
+
+    it('sorteert groen eerst en binnen een kleur de hoogste marge', () => {
+        expect([0.43, 0.6, 0.3, 0.52, 0.47].sort((a, b) => opKleur(a, b))).toEqual([0.6, 0.52, 0.47, 0.43, 0.3]);
     });
 });

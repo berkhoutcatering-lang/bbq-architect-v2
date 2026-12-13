@@ -18,7 +18,7 @@ import Button from '@/components/Button';
 import SlideOverPanel from '@/components/SlideOverPanel';
 import { useToast } from '@/components/Toast';
 import {
-    SOORTEN, STATUSSEN, TAKKEN, euro, gemiddeldPerTak, kostprijs, pct, prijsVoorMarge, rekenPlan, toets,
+    SOORTEN, STATUSSEN, TAKKEN, MARGE_KLEUREN, euro, gemiddeldPerTak, kostprijs, margeKleur, opKleur, pct, prijsVoorMarge, rekenPlan, toets,
     STANDAARD_REGELS, type Bouwsteen, type BouwsteenSoort, type Grondstof, type Product, type Status, type Tak,
 } from '@/lib/speedy/rekenen';
 import type { SpeedyData } from '@/lib/speedy/laden';
@@ -152,7 +152,8 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
     const [open, setOpen] = useState<Product | null>(null);
     const lijst = data.producten
         .filter((p) => (takFilter === 'alle' || p.tak === takFilter) && (toonGestopt || p.status !== 'gestopt'))
-        .map((p) => ({ p, k: kostprijs(p, G, B) }));
+        .map((p) => ({ p, k: kostprijs(p, G, B) }))
+        .sort((a, b) => opKleur(a.k.marge, b.k.marge) || a.p.naam.localeCompare(b.p.naam));
     const gSet = new Set(G.keys());
     const bSet = new Set(B.keys());
 
@@ -191,14 +192,15 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                             </span>
                             <span className="wk-getal">{euro(p.prijs_incl_cents)}</span>
                             <span className="wk-getal wk-stil sp-alleen-breed">{euro(k.totaal_cents)}</span>
-                            <span className={`wk-getal ${k.marge != null && k.marge < STANDAARD_REGELS.minMarge[p.tak] ? 'sp-slecht' : ''}`}>{pct(k.marge)}</span>
+                            <span className="wk-getal"><span className={`sp-stip sp-m-${margeKleur(k.marge)}`} aria-hidden="true" />{pct(k.marge)}</span>
                             <span className="wk-getal sp-alleen-breed">{euro(k.winst_na_arbeid_cents)}</span>
                         </Rij>
                     );
                 })}
             </div>
             </Blok></div>
-            <p className="wk-onder">* Winst per stuk na inkoop, verpakking en arbeid (€ 15 per uur). Prijzen incl. btw, kosten ex btw.</p>
+            <p className="wk-onder sp-legenda">{MARGE_KLEUREN.map((m) => <span key={m.id}><span className={`sp-stip sp-m-${m.id}`} aria-hidden="true" /><b>{m.label}</b> {m.uitleg}</span>)}</p>
+            <p className="wk-onder">Gesorteerd op kleur. * Winst per stuk na inkoop, verpakking en arbeid (€ 15 per uur). Prijzen incl. btw, kosten ex btw.</p>
             {open && <ProductEditor product={open} data={data} G={G} B={B} onClose={() => setOpen(null)} />}
         </>
     );
@@ -214,7 +216,8 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
     const huidig = { ...p, prijs_incl_cents: centen(prijs) || 0 };
     const k = kostprijs(huidig, G, B);
     const regels = toets(huidig, k, new Set(G.keys()), new Set(B.keys()));
-    const doel = prijsVoorMarge(k.totaal_cents, STANDAARD_REGELS.minMarge[p.tak], p.btw_pct);
+    const doel = prijsVoorMarge(k.totaal_cents, STANDAARD_REGELS.marge.groen, p.btw_pct);
+    const mag = prijsVoorMarge(k.totaal_cents, STANDAARD_REGELS.marge.oranje, p.btw_pct);
 
     function wissel(id: string) {
         const heeft = p.bouwstenen.some((b) => b.bouwsteen_id === id);
@@ -271,13 +274,13 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
             <div className="sp-som">
                 <div><span>Kostprijs</span><b>{euro(k.totaal_cents)}</b></div>
                 <div><span>Prijs ex btw</span><b>{euro(k.prijs_ex_cents)}</b></div>
-                <div><span>Marge</span><b className={k.marge != null && k.marge < STANDAARD_REGELS.minMarge[p.tak] ? 'sp-slecht' : 'sp-goed'}>{pct(k.marge)}</b></div>
+                <div><span>Marge</span><b className={`sp-t-${margeKleur(k.marge)}`}>{pct(k.marge)}</b></div>
                 <div><span>Winst na arbeid</span><b>{euro(k.winst_na_arbeid_cents)}</b></div>
             </div>
-            <p className="wk-onder">Grondstof {euro(k.grondstof_cents)} + bouwstenen {euro(k.bouwstenen_cents)} + verpakking {euro(k.verpakking_cents)}. Voor {pct(STANDAARD_REGELS.minMarge[p.tak])} marge: vanaf {euro(doel)}.</p>
+            <p className="wk-onder">Grondstof {euro(k.grondstof_cents)} + bouwstenen {euro(k.bouwstenen_cents)} + verpakking {euro(k.verpakking_cents)}. Groen vanaf {euro(doel)}, mag vanaf {euro(mag)}.</p>
             <ul className="sp-toets">
                 {regels.map((r) => (
-                    <li key={r.melding} className={r.ok ? 'sp-goed' : 'sp-slecht'}>{r.ok ? <Check size={15} /> : <X size={15} />}<span>{r.melding}</span></li>
+                    <li key={r.melding} className={r.kleur ? `sp-t-${r.kleur}` : r.ok ? 'sp-goed' : 'sp-slecht'}>{r.ok ? <Check size={15} /> : <X size={15} />}<span>{r.melding}</span></li>
                 ))}
             </ul>
 
@@ -440,7 +443,6 @@ function SouschefTab({ G, B }: { G: Map<string, Grondstof>; B: Map<string, Bouws
                     {antwoord.advies && <p className="sp-advies">{antwoord.advies}</p>}
                     {antwoord.ideeen.map((i) => {
                         const k = kostprijs({ ...i, verpakking_cents: 5, btw_pct: 9 }, G, B);
-                        const genoeg = k.marge != null && k.marge >= STANDAARD_REGELS.minMarge[i.tak];
                         return (
                             <div key={i.naam} className="sp-idee">
                                 <h3><TakPil tak={i.tak} />{i.naam}</h3>
@@ -450,7 +452,7 @@ function SouschefTab({ G, B }: { G: Map<string, Grondstof>; B: Map<string, Bouws
                                 <div className="sp-som">
                                     <div><span>Prijs</span><b>{euro(i.prijs_incl_cents)}</b></div>
                                     <div><span>Kostprijs</span><b>{euro(k.totaal_cents)}</b></div>
-                                    <div><span>Marge</span><b className={genoeg ? 'sp-goed' : 'sp-slecht'}>{pct(k.marge)}</b></div>
+                                    <div><span>Marge</span><b className={`sp-t-${margeKleur(k.marge)}`}>{pct(k.marge)}</b></div>
                                     <div><span>Winst na arbeid</span><b>{euro(k.winst_na_arbeid_cents)}</b></div>
                                 </div>
                                 <p className="wk-onder">{i.waarom}{i.nieuwe_bouwsteen ? ` Mist nog: ${i.nieuwe_bouwsteen}.` : ''}</p>

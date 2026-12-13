@@ -1,8 +1,8 @@
 .sp-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 16px; }
 .sp-tab { padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-solid); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
 .sp-tab[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--brand-contrast, #111); font-weight: 500; }
-.sp-rij { grid-template-columns: minmax(0, 1fr) 78px 70px 64px 74px; }
-.sp-rij.wk-rij-kop { grid-template-columns: minmax(0, 1fr) 78px 70px 64px 74px; }
+.sp-rij { grid-template-columns: minmax(0, 1fr) 78px 70px 72px 74px; }
+.sp-rij.wk-rij-kop { grid-template-columns: minmax(0, 1fr) 78px 70px 72px 74px; }
 .sp-plan { grid-template-columns: minmax(0, 1fr) 84px 96px; cursor: default; }
 .sp-plan.wk-rij-kop { grid-template-columns: minmax(0, 1fr) 84px 96px; }
 .sp-basis { grid-template-columns: minmax(0, 1fr) 110px 70px; }
@@ -32,9 +32,20 @@
 .sp-idee h3 { font-size: 14.5px; font-weight: 500; margin: 0 0 4px; }
 .sp-advies { white-space: pre-wrap; font-size: 14px; line-height: 1.6; margin: 0; }
 @media (max-width: 640px) {
-    .sp-rij, .sp-rij.wk-rij-kop { grid-template-columns: minmax(0, 1fr) 62px 50px; }
+    .sp-rij, .sp-rij.wk-rij-kop { grid-template-columns: minmax(0, 1fr) 62px 62px; }
     .sp-rij .sp-alleen-breed { display: none; }
     .sp-form { grid-template-columns: 1fr; }
     .sp-form .sp-breed { grid-column: span 1; }
     .sp-som { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.sp-stip { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.sp-m-groen { background: #2E9E6B; }
+.sp-m-geel { background: #E0B93A; }
+.sp-m-oranje { background: #E0703A; }
+.sp-m-rood { background: #dc2626; }
+.sp-t-groen { color: var(--green, #2E9E6B); }
+.sp-t-geel { color: color-mix(in srgb, #E0B93A 75%, var(--text)); }
+.sp-t-oranje { color: color-mix(in srgb, #E0703A 80%, var(--text)); }
+.sp-t-rood { color: var(--red, #dc2626); }
+.sp-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; }
+.sp-legenda b { font-weight: 500; color: var(--text); }

@@ -125,27 +125,61 @@ export function prijsVoorMarge(kostCents: number, doelMarge: number, btwPct = 9)
     return Math.ceil(incl / 5) * 5;
 }
 
+export type MargeKleur = 'groen' | 'geel' | 'oranje' | 'rood';
+
 export interface Regels {
-    /** Minimale marge (0..1) per tak. */
-    minMarge: Record<Tak, number>;
+    /** Grenzen van de kleuren (0..1): vanaf groen is het doel, vanaf oranje mag het nog. */
+    marge: { groen: number; geel: number; oranje: number };
     /** Hoogste aantal seconden per stuk. */
     maxSeconden: number;
+    /** Tot en met zoveel seconden telt een product als weinig werk (laag risico). */
+    snelSeconden: number;
     /** Grammen per stuk voor basis (rauw, incl. verlies). */
     gramBasis: { min: number; max: number };
 }
 
 export const STANDAARD_REGELS: Regels = {
-    minMarge: { basis: 0.5, plus: 0.55, smoker: 0.5, inkoop: 0.5 },
+    marge: { groen: 0.5, geel: 0.45, oranje: 0.42 },
     maxSeconden: 60,
+    snelSeconden: 20,
     gramBasis: { min: 80, max: 140 },
 };
 
-export interface Toets { ok: boolean; melding: string }
+export const MARGE_KLEUREN: { id: MargeKleur; label: string; uitleg: string }[] = [
+    { id: 'groen', label: 'Groen', uitleg: '50% of meer: het doel.' },
+    { id: 'geel', label: 'Geel', uitleg: '45 tot 50%: prima.' },
+    { id: 'oranje', label: 'Oranje', uitleg: '42 tot 45%: mag, als het snel verkoopt en weinig werk is.' },
+    { id: 'rood', label: 'Rood', uitleg: 'Onder 42%: prijs omhoog of kosten omlaag.' },
+];
+
+/**
+ * De kleur van een marge. Geen harde streep bij 50%: geel is prima en oranje
+ * mag voor een product dat snel loopt en weinig handelingen vraagt.
+ */
+export function margeKleur(marge: number | null, regels: Regels = STANDAARD_REGELS): MargeKleur {
+    if (marge == null) return 'rood';
+    /* Afronden op hele procenten, zoals het scherm de marge toont: 49,6% staat er als 50% en is dan ook groen. */
+    const m = Math.round(marge * 100) / 100;
+    if (m >= regels.marge.groen) return 'groen';
+    if (m >= regels.marge.geel) return 'geel';
+    if (m >= regels.marge.oranje) return 'oranje';
+    return 'rood';
+}
+
+const KLEUR_RANG: Record<MargeKleur, number> = { groen: 0, geel: 1, oranje: 2, rood: 3 };
+
+/** Sorteren op kleur (groen eerst), binnen een kleur de hoogste marge bovenaan. */
+export function opKleur(a: number | null, b: number | null, regels: Regels = STANDAARD_REGELS): number {
+    const verschil = KLEUR_RANG[margeKleur(a, regels)] - KLEUR_RANG[margeKleur(b, regels)];
+    return verschil !== 0 ? verschil : (b ?? -1) - (a ?? -1);
+}
+
+export interface Toets { ok: boolean; melding: string; kleur?: MargeKleur }
 
 /**
  * De regels van het systeem: één grondstof, alleen bestaande bouwstenen,
- * hooguit een minuut per stuk en genoeg marge. Een nieuw product moet hier
- * doorheen voordat het in de toonbank mag.
+ * hooguit een minuut per stuk en een marge die niet rood is. Een nieuw
+ * product moet hier doorheen voordat het in de toonbank mag.
  */
 export function toets(p: Product, k: Kostprijs, bekendeGrondstoffen: Set<string>, bekendeBouwstenen: Set<string>, regels: Regels = STANDAARD_REGELS): Toets[] {
     const uit: Toets[] = [];
@@ -157,14 +191,17 @@ export function toets(p: Product, k: Kostprijs, bekendeGrondstoffen: Set<string>
     uit.push({ ok: onbekend === 0, melding: onbekend === 0 ? 'Alleen bestaande bouwstenen' : `${onbekend} bouwsteen bestaat niet (meer)` });
     const snel = p.seconden_per_stuk <= regels.maxSeconden;
     uit.push({ ok: snel, melding: snel ? `Snel: ${p.seconden_per_stuk} sec per stuk` : `Te traag: ${p.seconden_per_stuk} sec (max ${regels.maxSeconden})` });
-    const min = regels.minMarge[p.tak];
-    const genoeg = k.marge != null && k.marge >= min;
-    uit.push({
-        ok: genoeg,
-        melding: genoeg
-            ? `Marge ${pct(k.marge)} (minimaal ${pct(min)})`
-            : `Marge ${pct(k.marge)} is te laag (minimaal ${pct(min)}). Vanaf ${euro(prijsVoorMarge(k.totaal_cents, min, p.btw_pct))} klopt het.`,
-    });
+    const kleur = margeKleur(k.marge, regels);
+    const weinigWerk = p.seconden_per_stuk <= regels.snelSeconden;
+    const melding = {
+        groen: `Marge ${pct(k.marge)}: goed`,
+        geel: `Marge ${pct(k.marge)}: prima`,
+        oranje: weinigWerk
+            ? `Marge ${pct(k.marge)}: mag, het is weinig werk. Let op dat het snel verkoopt.`
+            : `Marge ${pct(k.marge)}: krap voor ${p.seconden_per_stuk} sec werk. Alleen doen als het snel verkoopt.`,
+        rood: `Marge ${pct(k.marge)} is te laag. Vanaf ${euro(prijsVoorMarge(k.totaal_cents, regels.marge.oranje, p.btw_pct))} mag het, vanaf ${euro(prijsVoorMarge(k.totaal_cents, regels.marge.groen, p.btw_pct))} is het groen.`,
+    }[kleur];
+    uit.push({ ok: kleur !== 'rood', melding, kleur });
     if (p.tak === 'basis') {
         const goed = p.gram_rauw >= regels.gramBasis.min && p.gram_rauw <= regels.gramBasis.max;
         uit.push({ ok: goed, melding: goed ? `${p.gram_rauw} g rauw` : `${p.gram_rauw} g rauw: basis hoort rond 100 g` });
