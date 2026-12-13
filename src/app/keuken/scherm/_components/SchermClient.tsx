@@ -56,6 +56,7 @@ export function Wandscherm({
 
     const vrij = data.nu.aandacht !== 'actief';
     const leeg = data.stand === 'leeg';
+    const dagplan = [data.dagplanVlees?.maken, data.dagplanVlees?.uitVriezer].filter((r): r is { kop: string; detail: string | null } => !!r);
 
     return (
         <Doek>
@@ -188,9 +189,21 @@ export function Wandscherm({
                                 </div>
                             </div>
                         )}
-                        {data.meldingen.length === 0 && (data.afTeMaken ?? []).length === 0
+                        {data.meldingen.length === 0 && (data.afTeMaken ?? []).length === 0 && dagplan.length === 0
                             ? <div style={{ fontSize: 28, color: K.stof }}>Geen. Alles loopt op tijd.</div>
                             : data.meldingen.map((m) => <MeldingRegel key={m.id} melding={m} />)}
+                        {/* Dagplan vlees: wat er vandaag per stuk gemaakt wordt en wat
+                            er uit de vriezer moet. De tekst komt kant-en-klaar binnen. Onder de
+                            meldingen: wat misloopt gaat voor op wat gepland staat. */}
+                        {dagplan.map((r) => (
+                            <div key={r.kop} style={{ display: 'flex', gap: 18 }}>
+                                <div style={{ width: 6, alignSelf: 'stretch', background: K.olijf, flex: 'none' }} />
+                                <div>
+                                    <div style={{ fontSize: 28, lineHeight: 1.35, color: K.wit }}>{r.kop}</div>
+                                    {r.detail && <div style={{ fontSize: 24, color: K.stof, marginTop: 6 }}>{r.detail}</div>}
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </div>
 

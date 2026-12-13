@@ -69,11 +69,12 @@ function plusDagen(iso: string, n: number): string {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function SpeedyClient({ data, vandaag, morgen }: { data: SpeedyData; vandaag: string; morgen: string }) {
+/** `startTab` komt uit de link (?tab=plan vanaf Vandaag); een onbekende waarde opent gewoon de producten. */
+export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data: SpeedyData; vandaag: string; morgen: string; startTab?: string }) {
     const router = useRouter();
     const toast = useToast();
     const [bezig, start] = useTransition();
-    const [tab, setTab] = useState<Tab>('producten');
+    const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === startTab)?.id ?? 'producten');
 
     const G = useMemo(() => new Map(data.grondstoffen.map((g) => [g.id, g])), [data.grondstoffen]);
     const B = useMemo(() => new Map(data.bouwstenen.map((b) => [b.id, b])), [data.bouwstenen]);

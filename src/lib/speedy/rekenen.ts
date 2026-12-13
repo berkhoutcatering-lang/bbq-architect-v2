@@ -289,19 +289,22 @@ export function kiloTekst(kg: number): string {
     return kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(1).replace('.', ',')} kg`;
 }
 
+/** Eén regel op het wandscherm: een kop en wat eronder staat. */
+export interface SchermRegel { kop: string; detail: string | null }
+
 /**
  * Het dagplan als twee regels tekst voor het wandscherm (dat zelf niets
  * rekent of opmaakt). Null = die regel is er vandaag niet.
  */
-export function schermRegels(o: DagOverzicht, maxNamen = 4): { maken: string | null; uitVriezer: string | null } {
+export function schermRegels(o: DagOverzicht, maxNamen = 4): { maken: SchermRegel | null; uitVriezer: SchermRegel | null } {
     const open = o.maken.filter((r) => !r.klaar);
     const namen = open.slice(0, maxNamen).map((r) => `${r.naam} ${r.stuks - r.gemaakt}`).join(' · ');
     const rest = open.length > maxNamen ? ` · en nog ${open.length - maxNamen}` : '';
-    const maken = o.maken.length === 0 ? null
-        : open.length === 0 ? `Vandaag maken: alle ${o.makenStuks} stuks zijn klaar`
-        : `Vandaag maken: nog ${o.makenStuks - o.makenGemaakt} van ${o.makenStuks} stuks · ${namen}${rest}`;
-    const uitVriezer = o.uitVriezer.length === 0 ? null
-        : `Uit de vriezer voor morgen: ${o.uitVriezer.map((v) => `${kiloTekst(v.kg)} ${v.naam.toLowerCase()}`).join(' · ')}`;
+    const maken: SchermRegel | null = o.maken.length === 0 ? null
+        : open.length === 0 ? { kop: `Vandaag maken: alle ${o.makenStuks} stuks zijn klaar`, detail: null }
+        : { kop: `Vandaag maken: nog ${o.makenStuks - o.makenGemaakt} van ${o.makenStuks} stuks`, detail: `${namen}${rest}` };
+    const uitVriezer: SchermRegel | null = o.uitVriezer.length === 0 ? null
+        : { kop: `Uit de vriezer voor morgen (${o.morgenStuks} stuks)`, detail: o.uitVriezer.map((v) => `${kiloTekst(v.kg)} ${v.naam.toLowerCase()}`).join(' · ') };
     return { maken, uitVriezer };
 }
 

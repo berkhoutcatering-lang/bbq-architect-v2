@@ -6,6 +6,7 @@ import Button from '@/components/Button';
 import { formatEurInt } from '@/lib/format';
 import { URGENTIE_KLEUR, type Taak } from '@/lib/today/taken-samenvoegen';
 import type { OmzetDeel, OmzetOverzicht, PlanDag } from '@/lib/today/vandaagBlokken';
+import { kiloTekst, type DagOverzicht } from '@/lib/speedy/rekenen';
 
 /**
  * De blokken van Vandaag: omzet, prio en planning. Getallen en korte regels,
@@ -140,6 +141,48 @@ export function PlanningBlok({ dagen, vandaag, geladen }: { dagen: PlanDag[] | n
                     })}
                 </ol>
             )}
+        </section>
+    );
+}
+
+/** Zoveel producten passen in het blok; de rest staat in het dagplan zelf. */
+const MAX_MAKEN = 6;
+
+/**
+ * Het dagplan van het Speedy System: wat er vandaag gemaakt wordt (wat nog
+ * moet bovenaan) en wat er uit de vriezer moet voor morgen. Staat er alleen
+ * als er iets gepland is. Aftikken doe je in het dagplan zelf.
+ */
+export function SpeedyBlok({ dag }: { dag: DagOverzicht }) {
+    const nog = dag.makenStuks - dag.makenGemaakt;
+    return (
+        <section className="vd-blok" aria-label="Dagplan vlees">
+            <div className="vd-blokkop"><span>Dagplan vlees</span><Link href="/winkel/speedy?tab=plan" className="vd-koplink">{dag.maken.length > 0 ? 'Aftikken' : 'Dagplan'}</Link></div>
+            <div className="vd-speedy">
+                <div>
+                    <span className="vd-blokkop">
+                        Vandaag maken{dag.maken.length > 0 && (nog > 0 ? ` · nog ${nog} van ${dag.makenStuks}` : ` · alle ${dag.makenStuks} klaar`)}
+                    </span>
+                    {dag.maken.length === 0 && <span className="vd-sub">Niets gepland.</span>}
+                    {dag.maken.slice(0, MAX_MAKEN).map((r) => (
+                        <Link key={r.plan_id} href="/winkel/speedy?tab=plan" className={`vd-plan-rij${r.klaar ? ' vd-plan-klaar' : ''}`}>
+                            <b>{r.naam}</b>
+                            <span>{r.klaar ? `${r.stuks} klaar` : r.gemaakt > 0 ? `${r.gemaakt} van ${r.stuks}` : `${r.stuks} stuks`}</span>
+                        </Link>
+                    ))}
+                    {dag.maken.length > MAX_MAKEN && <span className="vd-sub">en nog {dag.maken.length - MAX_MAKEN}</span>}
+                </div>
+                <div>
+                    <span className="vd-blokkop">Uit de vriezer voor morgen{dag.morgenStuks > 0 && ` · ${dag.morgenStuks} stuks`}</span>
+                    {dag.uitVriezer.length === 0 && <span className="vd-sub">Voor morgen staat niets gepland.</span>}
+                    {dag.uitVriezer.map((g) => (
+                        <div key={g.grondstof_id} className="vd-plan-rij">
+                            <b>{g.naam}</b>
+                            <span>{kiloTekst(g.kg)}</span>
+                        </div>
+                    ))}
+                </div>
+            </div>
         </section>
     );
 }

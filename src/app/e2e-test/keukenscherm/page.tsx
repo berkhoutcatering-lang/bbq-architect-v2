@@ -44,6 +44,10 @@ function scherm(stand: Stand): Keukenscherm {
         },
         straks: STRAKS,
         meldingen: [{ id: 'm1', ernst: 'info', kop: 'Combisteamer staat uit — moet om 12:40 op 180 °C zijn.' }],
+        dagplanVlees: {
+            maken: { kop: 'Vandaag maken: nog 39 van 74 stuks', detail: 'Kipdij gevuld met kaas, in spek 24 · Kipdij ketjap 15' },
+            uitVriezer: { kop: 'Uit de vriezer voor morgen (90 stuks)', detail: '5,0 kg metvlees 70/30 · 4,2 kg kipdij' },
+        },
         status: STATUS,
     };
 

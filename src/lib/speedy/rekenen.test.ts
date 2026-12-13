@@ -138,11 +138,17 @@ describe('dagplan voor Vandaag en het keukenscherm', () => {
 
     it('schermRegels geeft twee regels tekst, of niets als er niets staat', () => {
         const r = schermRegels(dagOverzicht(plan, P, GG, '2026-12-14', '2026-12-15'));
-        expect(r.maken).toBe('Vandaag maken: nog 15 van 50 stuks · Kipdij ketjap 15');
-        expect(r.uitVriezer).toBe('Uit de vriezer voor morgen: 4,2 kg kipdij · 4,0 kg gehakt 70/30');
+        expect(r.maken).toEqual({ kop: 'Vandaag maken: nog 15 van 50 stuks', detail: 'Kipdij ketjap 15' });
+        expect(r.uitVriezer).toEqual({ kop: 'Uit de vriezer voor morgen (90 stuks)', detail: '4,2 kg kipdij · 4,0 kg gehakt 70/30' });
         expect(schermRegels(dagOverzicht([], P, GG, '2026-12-14', '2026-12-15'))).toEqual({ maken: null, uitVriezer: null });
         const klaar = schermRegels(dagOverzicht([plan[0]], P, GG, '2026-12-14', '2026-12-15'));
-        expect(klaar.maken).toBe('Vandaag maken: alle 30 stuks zijn klaar');
+        expect(klaar.maken).toEqual({ kop: 'Vandaag maken: alle 30 stuks zijn klaar', detail: null });
+    });
+
+    it('schermRegels noemt hooguit een paar producten en telt de rest', () => {
+        const veel = ['p1', 'p2'].map((id, n) => ({ id: `v${n}`, datum: '2026-12-14', product_id: id, stuks: 10, gemaakt: 0 }));
+        const r = schermRegels(dagOverzicht(veel, P, GG, '2026-12-14', '2026-12-15'), 1);
+        expect(r.maken?.detail).toMatch(/ 10 · en nog 1$/);
     });
 
     it('kiloTekst schrijft onder de kilo in grammen', () => {

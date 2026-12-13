@@ -16,6 +16,8 @@ import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import { isOpenstaand, isVervallen } from '@/lib/factuurStatus';
 import { mailTelling, type MailTelling } from './vandaagCijfers';
+import { laadSpeedyDag } from '@/lib/speedy/dag';
+import type { DagOverzicht } from '@/lib/speedy/rekenen';
 import {
     amsterdamDag, omzetOverzicht, omzetStart, planDagen, plusDagen,
     type AfhaalRij, type KassaBon, type KlusRij, type OmzetOverzicht, type OnlineBetaling, type PlanDag,
@@ -33,6 +35,8 @@ export interface Vandaag {
     /** Aantal bonnen in het bonnenkistje dat nog verwerkt moet worden. */
     bonnenOpen: number | null;
     facturen: { open: number; openCents: number; teLaat: number; teLaatCents: number } | null;
+    /** Dagplan van het Speedy System (vandaag maken, uit de vriezer voor morgen); null = niets gepland. */
+    speedy: DagOverzicht | null;
 }
 
 interface FactuurRij { status: string | null; vervaldatum: string | null; items: { qty?: number | null; prijs?: number | null }[] | null }
@@ -41,7 +45,7 @@ const factuurCents = (f: FactuurRij) => Math.round((f.items ?? []).reduce((s, it
 
 export function useVandaag(): Vandaag & { verversen: () => void } {
     const { orgId } = useOrg();
-    const [v, setV] = useState<Vandaag>(() => ({ geladen: false, vandaag: amsterdamDag(new Date()), omzet: null, planning: null, mail: null, bonnenOpen: null, facturen: null }));
+    const [v, setV] = useState<Vandaag>(() => ({ geladen: false, vandaag: amsterdamDag(new Date()), omzet: null, planning: null, mail: null, bonnenOpen: null, facturen: null, speedy: null }));
 
     const laad = useCallback(() => {
         if (!orgId || !supabase) return;
@@ -64,7 +68,8 @@ export function useVandaag(): Vandaag & { verversen: () => void } {
             sb.from('mail_berichten').select('map').eq('organization_id', orgId).in('status', ['open', 'bezig']).limit(5_000),
             sb.from('bonnen').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).is('processed_at', null),
             sb.from('facturen').select('status, vervaldatum, items').eq('organization_id', orgId).not('status', 'in', '(betaald,geannuleerd,concept)').limit(1_000),
-        ]).then(([bon, online, afhaal, klus, mail, bonnen, fac]) => {
+            laadSpeedyDag(sb, orgId, vandaag, plusDagen(vandaag, 1)).catch(() => null),
+        ]).then(([bon, online, afhaal, klus, mail, bonnen, fac, speedy]) => {
             const open = fac.error ? null : ((fac.data ?? []) as FactuurRij[]).filter(isOpenstaand);
             const teLaat = open?.filter((f) => isVervallen(f, vandaag)) ?? [];
             setV({
@@ -82,6 +87,7 @@ export function useVandaag(): Vandaag & { verversen: () => void } {
                     open: open.length, openCents: open.reduce((s, f) => s + factuurCents(f), 0),
                     teLaat: teLaat.length, teLaatCents: teLaat.reduce((s, f) => s + factuurCents(f), 0),
                 } : null,
+                speedy,
             });
         }, () => setV((oud) => ({ ...oud, geladen: true })));
     }, [orgId]);
