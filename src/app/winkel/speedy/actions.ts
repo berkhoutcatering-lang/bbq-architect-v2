@@ -16,6 +16,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { START_BOUWSTENEN, START_GRONDSTOFFEN, START_PRODUCTEN } from '@/lib/speedy/startset';
 import { laadSpeedy } from '@/lib/speedy/laden';
 import { werkToonbankPrijsBij, zetOpToonbank } from '@/lib/speedy/toonbank';
+import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { souschefDenktMee, type SouschefAntwoord } from '@/lib/ai/speedySouschef';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -311,6 +312,24 @@ export async function bewaarPlan(input: unknown): Promise<ActionResult<{ ok: tru
     }
     ververs();
     return { data: { ok: true } };
+}
+
+/**
+ * Aftikken: hoeveel er van een planregel gemaakt is. Alleen op de dag zelf;
+ * het plan van morgen tik je morgen af.
+ */
+export async function tikAf(input: unknown): Promise<ActionResult<{ gemaakt: number }>> {
+    const parsed = z.object({ planId: uuid, gemaakt: z.coerce.number().int('Heel aantal stuks').min(0).max(5000) }).safeParse(input);
+    if (!parsed.success) return { error: eersteFout(parsed.error) };
+    const s = await ingelogdMetOrg();
+    if (!s) return NIET_INGELOGD;
+    const { data: rij } = await s.supabase.from('speedy_plan').select('id, datum').eq('id', parsed.data.planId).eq('organization_id', s.orgId).maybeSingle();
+    if (!rij) return { error: 'Deze regel staat niet (meer) in het plan.' };
+    if (rij.datum !== amsterdamDag(new Date())) return { error: 'Aftikken kan alleen op de dag zelf.' };
+    const { error } = await s.supabase.from('speedy_plan').update({ gemaakt: parsed.data.gemaakt }).eq('id', rij.id).eq('organization_id', s.orgId);
+    if (error) return { error: 'Het aftikken is niet gelukt.' };
+    ververs();
+    return { data: { gemaakt: parsed.data.gemaakt } };
 }
 
 /* ── Souschef denkt mee ───────────────────────────────────────────────────── */

@@ -190,6 +190,22 @@ export interface PlanUitkomst {
     arbeid_cents: number;
 }
 
+/** Kilo's per grondstof voor een aantal stuks per product, grootste bovenaan. Op 10 g afgerond. */
+export function uitDeVriezer(
+    plan: PlanRegel[],
+    producten: Map<string, Pick<Product, 'grondstof_id' | 'gram_rauw'>>,
+    grondstoffen: Map<string, Pick<Grondstof, 'naam'>>,
+): { grondstof_id: string; naam: string; kg: number }[] {
+    const kg = new Map<string, number>();
+    for (const r of plan) {
+        const p = producten.get(r.product_id);
+        if (!p || !p.grondstof_id || r.stuks <= 0) continue;
+        kg.set(p.grondstof_id, (kg.get(p.grondstof_id) ?? 0) + (p.gram_rauw * r.stuks) / 1000);
+    }
+    return [...kg].map(([id, v]) => ({ grondstof_id: id, naam: grondstoffen.get(id)?.naam ?? 'Onbekend', kg: Math.round(v * 100) / 100 }))
+        .sort((a, b) => b.kg - a.kg);
+}
+
 /** Wat een dagplan vraagt: kilo's uit de vriezer, bouwstenen, tijd en wat het oplevert. */
 export function rekenPlan(
     plan: PlanRegel[],
@@ -198,7 +214,6 @@ export function rekenPlan(
     bouwstenen: Map<string, Bouwsteen>,
     uurloonCents = 1500,
 ): PlanUitkomst {
-    const kg = new Map<string, number>();
     const porties = new Map<string, number>();
     let stuks = 0, seconden = 0, incl = 0, ex = 0, kosten = 0;
     for (const r of plan) {
@@ -210,14 +225,12 @@ export function rekenPlan(
         incl += p.prijs_incl_cents * r.stuks;
         ex += k.prijs_ex_cents * r.stuks;
         kosten += k.totaal_cents * r.stuks;
-        if (p.grondstof_id) kg.set(p.grondstof_id, (kg.get(p.grondstof_id) ?? 0) + (p.gram_rauw * r.stuks) / 1000);
         for (const b of p.bouwstenen) porties.set(b.bouwsteen_id, (porties.get(b.bouwsteen_id) ?? 0) + b.aantal * r.stuks);
     }
     const arbeid = (seconden / 3600) * uurloonCents;
     return {
         stuks,
-        uitVriezer: [...kg].map(([id, v]) => ({ grondstof_id: id, naam: grondstoffen.get(id)?.naam ?? 'Onbekend', kg: Math.round(v * 100) / 100 }))
-            .sort((a, b) => b.kg - a.kg),
+        uitVriezer: uitDeVriezer(plan, producten, grondstoffen),
         bouwstenen: [...porties].map(([id, v]) => ({ bouwsteen_id: id, naam: bouwstenen.get(id)?.naam ?? 'Onbekend', porties: Math.round(v * 10) / 10 }))
             .sort((a, b) => b.porties - a.porties),
         minuten: Math.round(seconden / 60),
@@ -227,6 +240,82 @@ export function rekenPlan(
         winst_cents: Math.round(ex - kosten),
         arbeid_cents: Math.round(arbeid),
     };
+}
+
+export interface DagRegel { plan_id: string; product_id: string; naam: string; tak: Tak; stuks: number; gemaakt: number; klaar: boolean }
+
+export interface DagOverzicht {
+    /** Wat er vandaag gemaakt wordt; wat nog niet klaar is staat bovenaan. */
+    maken: DagRegel[];
+    makenStuks: number;
+    /** Hoeveel daarvan al gemaakt is (per product hooguit het geplande aantal). */
+    makenGemaakt: number;
+    /** Wat er vandaag uit de vriezer moet voor het plan van morgen. */
+    uitVriezer: { grondstof_id: string; naam: string; kg: number }[];
+    morgenStuks: number;
+}
+
+/**
+ * Het dagplan zoals Vandaag en het keukenscherm het tonen: vandaag maken
+ * (met wat al is afgetikt) en uit de vriezer voor morgen.
+ */
+export function dagOverzicht(
+    plan: { id: string; datum: string; product_id: string; stuks: number; gemaakt: number }[],
+    producten: Map<string, Pick<Product, 'naam' | 'tak' | 'grondstof_id' | 'gram_rauw'>>,
+    grondstoffen: Map<string, Pick<Grondstof, 'naam'>>,
+    vandaag: string,
+    morgen: string,
+): DagOverzicht {
+    const maken: DagRegel[] = [];
+    for (const r of plan) {
+        const p = producten.get(r.product_id);
+        if (r.datum !== vandaag || !p || r.stuks <= 0) continue;
+        const gemaakt = Math.max(0, r.gemaakt);
+        maken.push({ plan_id: r.id, product_id: r.product_id, naam: p.naam, tak: p.tak, stuks: r.stuks, gemaakt, klaar: gemaakt >= r.stuks });
+    }
+    maken.sort((a, b) => Number(a.klaar) - Number(b.klaar) || a.naam.localeCompare(b.naam, 'nl'));
+    const voorMorgen = plan.filter((r) => r.datum === morgen && r.stuks > 0 && producten.has(r.product_id));
+    return {
+        maken,
+        makenStuks: maken.reduce((s, r) => s + r.stuks, 0),
+        makenGemaakt: maken.reduce((s, r) => s + Math.min(r.gemaakt, r.stuks), 0),
+        uitVriezer: uitDeVriezer(voorMorgen, producten, grondstoffen),
+        morgenStuks: voorMorgen.reduce((s, r) => s + r.stuks, 0),
+    };
+}
+
+/** Kilo's zoals je ze zegt: "2,4 kg", onder de kilo "800 g". */
+export function kiloTekst(kg: number): string {
+    return kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(1).replace('.', ',')} kg`;
+}
+
+/**
+ * Het dagplan als twee regels tekst voor het wandscherm (dat zelf niets
+ * rekent of opmaakt). Null = die regel is er vandaag niet.
+ */
+export function schermRegels(o: DagOverzicht, maxNamen = 4): { maken: string | null; uitVriezer: string | null } {
+    const open = o.maken.filter((r) => !r.klaar);
+    const namen = open.slice(0, maxNamen).map((r) => `${r.naam} ${r.stuks - r.gemaakt}`).join(' · ');
+    const rest = open.length > maxNamen ? ` · en nog ${open.length - maxNamen}` : '';
+    const maken = o.maken.length === 0 ? null
+        : open.length === 0 ? `Vandaag maken: alle ${o.makenStuks} stuks zijn klaar`
+        : `Vandaag maken: nog ${o.makenStuks - o.makenGemaakt} van ${o.makenStuks} stuks · ${namen}${rest}`;
+    const uitVriezer = o.uitVriezer.length === 0 ? null
+        : `Uit de vriezer voor morgen: ${o.uitVriezer.map((v) => `${kiloTekst(v.kg)} ${v.naam.toLowerCase()}`).join(' · ')}`;
+    return { maken, uitVriezer };
+}
+
+/** De stuks van dezelfde weekdag een week eerder, alleen voor producten die nog meedoen. */
+export function vorigeWeek(
+    plan: { datum: string; product_id: string; stuks: number }[],
+    datumVorigeWeek: string,
+    doetMee: Set<string>,
+): Record<string, number> {
+    const uit: Record<string, number> = {};
+    for (const r of plan) {
+        if (r.datum === datumVorigeWeek && r.stuks > 0 && doetMee.has(r.product_id)) uit[r.product_id] = r.stuks;
+    }
+    return uit;
 }
 
 /** Tak-gemiddelden over actieve (of anders alle) producten: gemiddelde prijs ex btw en kostprijs per stuk. */
