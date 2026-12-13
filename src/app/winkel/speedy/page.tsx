@@ -3,6 +3,8 @@ import { laadSpeedy } from '@/lib/speedy/laden';
 import SpeedyClient from './_components/SpeedyClient';
 
 export const dynamic = 'force-dynamic';
+/** De souschef denkt soms een halve minuut na; de standaardtijd is daarvoor te krap. */
+export const maxDuration = 60;
 
 export const metadata = {
     title: 'Winkel · Speedy System',

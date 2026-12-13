@@ -7,30 +7,26 @@
  * kostprijs en marge rekent de code (src/lib/speedy/rekenen.ts), niet hij.
  * Er wordt hier niets opgeslagen: Mathijs klikt "Toevoegen als idee".
  *
- * Patroon: winkelKoppelVoorsteller.ts. Zod op de uitvoer, kosten in ai_usage.
+ * Het antwoord komt als JSON in een opgelegde vorm (SOUSCHEF_SCHEMA) en wordt
+ * daarna nagekeken in src/lib/speedy/souschefAntwoord.ts. Kosten in ai_usage.
  */
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
-import { z } from 'zod';
 import { checkAiCostCapServer, logAiUsageServer } from '@/lib/aiUsageServer';
 import { estimateAiCostCents } from '@/lib/aiCost';
-import type { Bouwsteen, Grondstof, Product, Tak } from '@/lib/speedy/rekenen';
+import type { Bouwsteen, Grondstof, Product } from '@/lib/speedy/rekenen';
+import { leesSouschefAntwoord, souschefInvoer, SOUSCHEF_SCHEMA, type SouschefIdee } from '@/lib/speedy/souschefAntwoord';
+
+export type { SouschefIdee } from '@/lib/speedy/souschefAntwoord';
 
 const MODEL = 'claude-sonnet-5-5';
-
-export interface SouschefIdee {
-    naam: string;
-    tak: Tak;
-    grondstof_id: string;
-    gram_rauw: number;
-    bouwstenen: { bouwsteen_id: string; aantal: number }[];
-    seconden_per_stuk: number;
-    prijs_incl_cents: number;
-    thuis_bereiden: string;
-    waarom: string;
-    /** Bouwstenen die de souschef mist; die bestaan nog niet en tellen niet mee. */
-    nieuwe_bouwsteen: string | null;
-}
+/**
+ * Ruim: het model denkt eerst na en dat telt mee in dit plafond. Met 3000
+ * was het antwoord halverwege afgekapt en dus onleesbaar.
+ */
+const MAX_TOKENS = 16000;
+/** Net onder de 60 seconden die de pagina krijgt (maxDuration). */
+const WACHTTIJD_MS = 50_000;
 
 export interface SouschefAntwoord {
     advies: string;
@@ -49,6 +45,11 @@ DE REGELS VAN HET SYSTEEM
 - Thuis universeel te bereiden: pan, oven, BBQ, gourmet of airfryer.
 - Een nieuw product moet onder een bestaande tak passen en niet hetzelfde zijn als een bestaand product.
 
+DE GETALLEN
+- Bij elk product in PRODUCTEN staan kostprijs_ex_btw, marge_pct, minimale_marge_pct en haalt_marge. Die heeft de code uitgerekend: neem ze over zoals ze er staan en reken ze niet zelf na.
+- Staat haalt_marge op false, dan staat in prijs_incl_nodig vanaf welke prijs het wel klopt.
+- Noem in je advies alleen getallen die in DATA staan.
+
 WAT JE TERUGGEEFT
 Eén JSON-object, geen markdown, geen tekst eromheen:
 {"advies": "2 tot 4 korte zinnen in eenvoudig Nederlands, direct, met je oordeel",
@@ -57,24 +58,6 @@ Eén JSON-object, geen markdown, geen tekst eromheen:
 - prijs_incl_cents is je voorstel voor de verkoopprijs per stuk incl. 9% btw, in centen. De code rekent zelf de marge na.
 - "waarom" is één korte zin. "thuis_bereiden" bijvoorbeeld "Pan, oven".
 - Verzin nooit id's, inkoopprijzen of percentages.`;
-
-const ideeSchema = z.object({
-    naam: z.string().min(1).max(80).transform((s) => s.trim()),
-    tak: z.enum(['basis', 'plus', 'smoker', 'inkoop']),
-    grondstof_id: z.string().min(1),
-    gram_rauw: z.coerce.number().int().min(10).max(1000),
-    bouwstenen: z.array(z.object({ bouwsteen_id: z.string().min(1), aantal: z.coerce.number().min(0.25).max(10).default(1) })).max(8).default([]),
-    seconden_per_stuk: z.coerce.number().int().min(0).max(600),
-    prijs_incl_cents: z.coerce.number().int().min(10).max(5000),
-    thuis_bereiden: z.string().max(120).default(''),
-    waarom: z.string().max(300).default(''),
-    nieuwe_bouwsteen: z.string().max(80).nullable().optional().default(null),
-});
-
-const antwoordSchema = z.object({
-    advies: z.string().max(1200).default(''),
-    ideeen: z.array(z.unknown()).max(10).default([]),
-});
 
 export async function souschefDenktMee(
     organizationId: string,
@@ -91,22 +74,16 @@ export async function souschefDenktMee(
 
     const grondstoffen = data.grondstoffen.filter((g) => g.actief);
     const bouwstenen = data.bouwstenen.filter((b) => b.actief);
-    const invoer = {
-        GRONDSTOFFEN: grondstoffen.map((g) => ({ id: g.id, naam: g.naam, leverancier: g.leverancier, prijs_per_kg_ex_btw: g.prijs_per_kg_cents / 100 })),
-        BOUWSTENEN: bouwstenen.map((b) => ({ id: b.id, naam: b.naam, soort: b.soort, kosten_per_stuk_ex_btw: b.kosten_per_stuk_cents / 100 })),
-        PRODUCTEN: data.producten.filter((p) => p.status !== 'gestopt').map((p) => ({
-            naam: p.naam, tak: p.tak, status: p.status, prijs_incl: p.prijs_incl_cents / 100,
-            grondstof: grondstoffen.find((g) => g.id === p.grondstof_id)?.naam ?? null,
-        })),
-    };
+    const invoer = souschefInvoer(data);
 
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 2 });
+    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 1, timeout: WACHTTIJD_MS });
     let antwoord: Anthropic.Messages.Message;
     try {
         antwoord = await client.messages.create({
             model: MODEL,
-            max_tokens: 3000,
+            max_tokens: MAX_TOKENS,
             system: [{ type: 'text', text: SYSTEEM, cache_control: { type: 'ephemeral' } }],
+            output_config: { effort: 'low', format: { type: 'json_schema', schema: SOUSCHEF_SCHEMA } },
             messages: [{ role: 'user', content: `VRAAG VAN MATHIJS:\n${vraag}\n\nDATA:\n${JSON.stringify(invoer)}` }],
         });
     } catch (e) {
@@ -114,54 +91,37 @@ export async function souschefDenktMee(
         return { ...leeg, fout: 'De souschef was even niet bereikbaar. Probeer het zo nog eens.' };
     }
 
+    /* Eerst de kosten vastleggen en daarop wachten: op de server stopt het werk
+       zodra het antwoord terug is, en een losgelaten schrijfactie haalt het dan niet. */
     const u = antwoord.usage;
-    void logAiUsageServer({
-        organization_id: organizationId, user_id: userId, action_type: 'other', model: MODEL,
+    const tokens = {
         tokens_input: u.input_tokens ?? 0, tokens_output: u.output_tokens ?? 0,
         tokens_cache_read: u.cache_read_input_tokens ?? 0, tokens_cache_creation: u.cache_creation_input_tokens ?? 0,
-        cost_eur_cents: estimateAiCostCents({
-            model: MODEL, tokens_input: u.input_tokens ?? 0, tokens_output: u.output_tokens ?? 0,
-            tokens_cache_read: u.cache_read_input_tokens ?? 0, tokens_cache_creation: u.cache_creation_input_tokens ?? 0,
-        }),
-        metadata: { feature: 'speedy_souschef' },
+    };
+    await logAiUsageServer({
+        organization_id: organizationId, user_id: userId, action_type: 'other', model: MODEL, ...tokens,
+        cost_eur_cents: estimateAiCostCents({ model: MODEL, ...tokens }),
+        metadata: { feature: 'speedy_souschef', stop_reason: antwoord.stop_reason },
     });
 
-    const tekst = antwoord.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
-    let ruw: unknown;
-    try {
-        const begin = tekst.indexOf('{');
-        const einde = tekst.lastIndexOf('}');
-        ruw = JSON.parse(begin >= 0 && einde > begin ? tekst.slice(begin, einde + 1) : tekst);
-    } catch {
-        console.warn('[speedySouschef] onleesbaar antwoord:', tekst.slice(0, 300));
-        return { ...leeg, fout: 'Het antwoord van de souschef was niet leesbaar. Probeer het nog eens.' };
+    if (antwoord.stop_reason === 'refusal') {
+        return { ...leeg, fout: 'De souschef wilde deze vraag niet beantwoorden. Stel hem anders.' };
     }
-    const top = antwoordSchema.safeParse(ruw);
-    if (!top.success) return { ...leeg, fout: 'Het antwoord van de souschef had niet de verwachte vorm.' };
+    if (antwoord.stop_reason === 'max_tokens') {
+        console.warn('[speedySouschef] antwoord afgekapt op', MAX_TOKENS, 'tokens');
+        return { ...leeg, fout: 'Het antwoord van de souschef werd te lang en is afgebroken. Stel een kortere vraag.' };
+    }
 
-    const grondstofIds = new Set(grondstoffen.map((g) => g.id));
-    const bouwsteenIds = new Set(bouwstenen.map((b) => b.id));
-    const bestaand = new Set(data.producten.map((p) => p.naam.toLowerCase()));
-    const ideeen: SouschefIdee[] = [];
-    for (const r of top.data.ideeen) {
-        const k = ideeSchema.safeParse(r);
-        if (!k.success) continue;
-        const i = k.data;
-        const naam = (i.naam ?? '').trim();
-        if (!naam || !grondstofIds.has(i.grondstof_id)) continue;
-        if (bestaand.has(naam.toLowerCase())) continue;
-        ideeen.push({
-            naam,
-            tak: i.tak,
-            grondstof_id: i.grondstof_id,
-            gram_rauw: i.gram_rauw,
-            bouwstenen: i.bouwstenen.filter((b) => bouwsteenIds.has(b.bouwsteen_id)),
-            seconden_per_stuk: i.seconden_per_stuk,
-            prijs_incl_cents: i.prijs_incl_cents,
-            thuis_bereiden: i.thuis_bereiden,
-            waarom: i.waarom,
-            nieuwe_bouwsteen: i.nieuwe_bouwsteen?.trim() || null,
-        });
+    const tekst = antwoord.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
+    const gelezen = leesSouschefAntwoord(tekst, {
+        grondstofIds: new Set(grondstoffen.map((g) => g.id)),
+        bouwsteenIds: new Set(bouwstenen.map((b) => b.id)),
+        bestaandeNamen: data.producten.map((p) => p.naam),
+    });
+    if (gelezen.ok === false) {
+        console.warn('[speedySouschef] antwoord niet bruikbaar:', antwoord.stop_reason, tekst.length, 'tekens, blokken:', antwoord.content.map((b) => b.type).join(','));
+        return { ...leeg, fout: gelezen.fout };
     }
-    return { advies: top.data.advies.trim(), ideeen: ideeen.slice(0, 6) };
+    if (gelezen.weggelaten > 0) console.warn('[speedySouschef]', gelezen.weggelaten, 'idee(ën) weggelaten: klopten niet met de lijsten');
+    return { advies: gelezen.advies, ideeen: gelezen.ideeen };
 }

@@ -47,7 +47,7 @@ export async function logAiUsageServer(entry: ServerUsageEntry): Promise<void> {
   if (!sb) return;
 
   try {
-    await sb.from('ai_usage').insert({
+    const { error } = await sb.from('ai_usage').insert({
       organization_id: entry.organization_id,
       user_id: entry.user_id ?? null,
       action_type: entry.action_type,
@@ -59,6 +59,8 @@ export async function logAiUsageServer(entry: ServerUsageEntry): Promise<void> {
       cost_eur_cents: entry.cost_eur_cents ?? 0,
       metadata: entry.metadata ?? {},
     });
+    // De client gooit niet bij een geweigerde rij; zonder deze regel verdween de fout stil.
+    if (error) console.warn('[AI Usage Server] Log failed (non-blocking):', error.message);
   } catch (e) {
     console.warn('[AI Usage Server] Log failed (non-blocking):', (e as Error).message);
   }
