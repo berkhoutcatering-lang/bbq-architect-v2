@@ -6,7 +6,7 @@ import {
     HelpCircle, ScanLine, Car, Store, Layers,
     Receipt, TrendingUp, Boxes, BookOpen, Flame,
     Hammer, Truck, Archive, MonitorPlay, LayoutDashboard,
-    FileText, ShoppingBag, Gift, Tag, PackagePlus, Plug, Calculator, LayoutGrid, CalendarClock, MapPinned, Mail, MessageCircle,
+    FileText, ShoppingBag, Gift, Tag, PackagePlus, Plug, Calculator, LayoutGrid, CalendarClock, MapPinned, Mail, MessageCircle, Zap,
 } from "lucide-react";
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -226,6 +226,7 @@ export const navSections: NavSection[] = [
             { label: "Assortiment", icon: <ShoppingBag size={16} />, href: "/voorraad/winkel", description: "Alle producten: zoeken, tellen, bijbestellen en indelen" },
             { label: "Bestellijst", icon: <ShoppingCart size={16} />, href: "/winkel/bestellijst", description: "Wat de winkel moet bestellen, per leverancier" },
             { label: "Leveringen", icon: <PackagePlus size={16} />, href: "/winkel/leveringen", description: "Levering binnenmelden en wat bijna over de datum gaat" },
+            { label: "Speedy System", icon: <Zap size={16} />, href: "/winkel/speedy", description: "Vlees uit de vriezer per stuk: kostprijs, marge, dagplan en de souschef" },
         ],
     },
     {

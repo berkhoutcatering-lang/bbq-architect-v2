@@ -1,0 +1,603 @@
+'use client';
+
+/**
+ * Het Speedy System in één scherm: producten met hun kostprijs en marge,
+ * het dagplan (wat er de dag ervoor uit de vriezer moet), de souschef die
+ * meedenkt, en de grondstoffen en bouwstenen waar alles op draait.
+ * Alle getallen komen uit src/lib/speedy/rekenen.ts.
+ */
+import { useMemo, useState, useTransition, type ButtonHTMLAttributes } from 'react';
+import { useRouter } from 'next/navigation';
+import { Check, ChefHat, Plus, Sparkles, X, Zap } from 'lucide-react';
+import '@/styles/menu-hub.css';
+import '@/styles/winkel.css';
+import '@/styles/blokken.css';
+import '@/styles/speedy.css';
+import { Blok, StatBlok } from '@/components/dashboard/today/Blokken';
+import Button from '@/components/Button';
+import SlideOverPanel from '@/components/SlideOverPanel';
+import { useToast } from '@/components/Toast';
+import {
+    SOORTEN, STATUSSEN, TAKKEN, euro, gemiddeldPerTak, kostprijs, pct, prijsVoorMarge, rekenPlan, toets,
+    STANDAARD_REGELS, type Bouwsteen, type BouwsteenSoort, type Grondstof, type Product, type Status, type Tak,
+} from '@/lib/speedy/rekenen';
+import type { SpeedyData } from '@/lib/speedy/laden';
+import type { SouschefAntwoord, SouschefIdee } from '@/lib/ai/speedySouschef';
+import {
+    bewaarBouwsteen, bewaarGrondstof, bewaarPlan, bewaarProduct, laadStartset, vraagSouschef,
+    verwijderBouwsteen, verwijderGrondstof, verwijderProduct,
+} from '../actions';
+
+type Tab = 'producten' | 'plan' | 'souschef' | 'grondstoffen' | 'bouwstenen';
+const TABS: { id: Tab; label: string }[] = [
+    { id: 'producten', label: 'Producten' },
+    { id: 'plan', label: 'Dagplan' },
+    { id: 'souschef', label: 'Souschef denkt mee' },
+    { id: 'grondstoffen', label: 'Grondstoffen' },
+    { id: 'bouwstenen', label: 'Bouwstenen' },
+];
+
+const takLabel = (t: Tak) => TAKKEN.find((x) => x.id === t)?.label ?? t;
+const statusLabel = (s: Status) => STATUSSEN.find((x) => x.id === s)?.label ?? s;
+const centen = (v: string) => Math.round(Number(v.replace(',', '.')) * 100);
+const naarEuroVeld = (c: number) => (c / 100).toFixed(2).replace('.', ',');
+
+/** Keuzeknopje (filter, dag, tabblad, bouwsteen): één plek voor het hele scherm. */
+function Chip({ className = 'sp-chip', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+    return <button type="button" className={className} {...rest} />;
+}
+
+/** Een rij in een lijst die je kunt openen. */
+function Rij({ className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+    return <button type="button" className={`wk-rij ${className}`} {...rest} />;
+}
+
+function TakPil({ tak }: { tak: Tak }) {
+    return <span className={`sp-pil sp-tak-${tak}`}>{takLabel(tak)}</span>;
+}
+
+const DAG_NAMEN = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+function dagLabel(iso: string, vandaag: string): string {
+    const d = new Date(`${iso}T12:00:00`);
+    const kort = `${DAG_NAMEN[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
+    return iso === vandaag ? `vandaag · ${kort}` : kort;
+}
+function plusDagen(iso: string, n: number): string {
+    const d = new Date(`${iso}T12:00:00`);
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export default function SpeedyClient({ data, vandaag, morgen }: { data: SpeedyData; vandaag: string; morgen: string }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const [tab, setTab] = useState<Tab>('producten');
+
+    const G = useMemo(() => new Map(data.grondstoffen.map((g) => [g.id, g])), [data.grondstoffen]);
+    const B = useMemo(() => new Map(data.bouwstenen.map((b) => [b.id, b])), [data.bouwstenen]);
+    const P = useMemo(() => new Map(data.producten.map((p) => [p.id, p])), [data.producten]);
+    const perTak = useMemo(() => gemiddeldPerTak(data.producten, G, B), [data.producten, G, B]);
+    const morgenStuks = data.plan.filter((r) => r.datum === morgen).reduce((s, r) => s + r.stuks, 0);
+
+    if (data.ontbreekt) {
+        return (
+            <div className="wk-pagina vd">
+                <h1 className="vd-titel">Speedy System</h1>
+                <div className="kf-empty" style={{ marginTop: 16 }}><p>Het Speedy System staat nog niet in de database. Eerst moet migratie 20261213120000_speedy_system draaien.</p></div>
+            </div>
+        );
+    }
+
+    const leeg = data.grondstoffen.length === 0 && data.producten.length === 0;
+    const actief = data.producten.filter((p) => p.status === 'actief').length;
+
+    return (
+        <div className="wk-pagina vd mobile-safe-bottom">
+            <div className="vd-kop">
+                <div>
+                    <div className="vd-datum">Winkel · vlees</div>
+                    <h1 className="vd-titel">Speedy System</h1>
+                    <p className="vd-zin">Grondstof uit de vriezer, 100 g per stuk, snel opgewaardeerd. De code rekent, de souschef denkt mee.</p>
+                </div>
+            </div>
+
+            {leeg ? (
+                <div className="kf-empty" style={{ marginTop: 8 }}>
+                    <div className="kf-empty-icon"><Zap size={18} /></div>
+                    <p>Nog leeg. Laad de startset van 13 december: 9 grondstoffen (Kroon en Hummel), 13 bouwstenen en 26 producten. Daarna kun je alles aanpassen.</p>
+                    <Button disabled={bezig} onClick={() => start(async () => {
+                        const r = await laadStartset();
+                        if ('error' in r) { toast(r.error, 'error'); return; }
+                        toast(`Startset geladen: ${r.data.producten} producten.`, 'success');
+                        router.refresh();
+                    })}>{bezig ? 'Laden…' : 'Startset laden'}</Button>
+                </div>
+            ) : (
+                <>
+                    <div className="vd-raster" style={{ marginBottom: 16 }}>
+                        <StatBlok kop="In de toonbank" waarde={String(actief)} sub={`van ${data.producten.filter((p) => p.status !== 'gestopt').length} producten`} />
+                        <StatBlok kop="Marge basis" waarde={pct(perTak.basis.marge)} sub={perTak.basis.aantal ? `gem. ${euro(perTak.basis.kost_cents)} kostprijs` : 'nog geen basis'} />
+                        <StatBlok kop="Marge plus" waarde={pct(perTak.plus.marge)} sub={perTak.plus.aantal ? `gem. ${euro(perTak.plus.kost_cents)} kostprijs` : 'nog geen plus'} />
+                        <StatBlok kop="Morgen gepland" waarde={String(morgenStuks)} sub={morgenStuks ? 'stuks, zie dagplan' : 'nog niets gepland'} />
+                    </div>
+
+                    <div className="sp-tabs" role="toolbar" aria-label="Onderdelen">
+                        {TABS.map((t) => (
+                            <Chip key={t.id} className="sp-tab" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</Chip>
+                        ))}
+                    </div>
+
+                    {tab === 'producten' && <ProductenTab data={data} G={G} B={B} />}
+                    {tab === 'plan' && <PlanTab data={data} G={G} B={B} P={P} vandaag={vandaag} morgen={morgen} />}
+                    {tab === 'souschef' && <SouschefTab G={G} B={B} />}
+                    {tab === 'grondstoffen' && <GrondstoffenTab data={data} />}
+                    {tab === 'bouwstenen' && <BouwstenenTab data={data} />}
+                </>
+            )}
+        </div>
+    );
+}
+
+/* ── Producten ────────────────────────────────────────────────────────────── */
+
+const LEEG_PRODUCT: Product = {
+    id: '', naam: '', tak: 'basis', status: 'idee', grondstof_id: null, gram_rauw: 100, verpakking_cents: 5,
+    prijs_incl_cents: 150, btw_pct: 9, seconden_per_stuk: 15, thuis_bereiden: 'Pan, oven, BBQ', notitie: null, bron: 'zelf', bouwstenen: [],
+};
+
+function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondstof>; B: Map<string, Bouwsteen> }) {
+    const [takFilter, setTakFilter] = useState<Tak | 'alle'>('alle');
+    const [toonGestopt, setToonGestopt] = useState(false);
+    const [open, setOpen] = useState<Product | null>(null);
+    const lijst = data.producten
+        .filter((p) => (takFilter === 'alle' || p.tak === takFilter) && (toonGestopt || p.status !== 'gestopt'))
+        .map((p) => ({ p, k: kostprijs(p, G, B) }));
+    const gSet = new Set(G.keys());
+    const bSet = new Set(B.keys());
+
+    return (
+        <>
+            <div className="wk-kop" style={{ marginBottom: 10 }}>
+                <div className="sp-bouwstenen">
+                    {(['alle', ...TAKKEN.map((t) => t.id)] as const).map((t) => (
+                        <Chip key={t} aria-pressed={takFilter === t} onClick={() => setTakFilter(t)}>{t === 'alle' ? 'Alle' : takLabel(t)}</Chip>
+                    ))}
+                    <Chip aria-pressed={toonGestopt} onClick={() => setToonGestopt(!toonGestopt)}>Ook gestopt</Chip>
+                </div>
+                <Button icon={<Plus size={15} />} onClick={() => setOpen({ ...LEEG_PRODUCT })}>Nieuw product</Button>
+            </div>
+            <div className="vd-raster"><Blok kop={`${lijst.length} ${lijst.length === 1 ? 'product' : 'producten'}`} breed={12}>
+            <div className="wk-lijst">
+                <div className="wk-rij wk-rij-kop sp-rij">
+                    <span>Product</span>
+                    <span className="wk-getal">Prijs</span>
+                    <span className="wk-getal sp-alleen-breed">Kost</span>
+                    <span className="wk-getal">Marge</span>
+                    <span className="wk-getal sp-alleen-breed">Winst*</span>
+                </div>
+                {lijst.length === 0 && <div className="wk-rij wk-stil" style={{ cursor: 'default' }}>Geen producten in deze selectie.</div>}
+                {lijst.map(({ p, k }) => {
+                    const fouten = toets(p, k, gSet, bSet).filter((t) => !t.ok).length;
+                    return (
+                        <Rij key={p.id} className="sp-rij" onClick={() => setOpen(p)}>
+                            <span style={{ minWidth: 0 }}>
+                                <div className="wk-naam"><TakPil tak={p.tak} />{p.naam}</div>
+                                <div className="wk-klein">
+                                    {statusLabel(p.status)}
+                                    {p.bron === 'souschef' ? ' · van de souschef' : ''}
+                                    {fouten > 0 ? <span className="sp-slecht"> · {fouten} {fouten === 1 ? 'regel' : 'regels'} niet gehaald</span> : null}
+                                </div>
+                            </span>
+                            <span className="wk-getal">{euro(p.prijs_incl_cents)}</span>
+                            <span className="wk-getal wk-stil sp-alleen-breed">{euro(k.totaal_cents)}</span>
+                            <span className={`wk-getal ${k.marge != null && k.marge < STANDAARD_REGELS.minMarge[p.tak] ? 'sp-slecht' : ''}`}>{pct(k.marge)}</span>
+                            <span className="wk-getal sp-alleen-breed">{euro(k.winst_na_arbeid_cents)}</span>
+                        </Rij>
+                    );
+                })}
+            </div>
+            </Blok></div>
+            <p className="wk-onder">* Winst per stuk na inkoop, verpakking en arbeid (€ 15 per uur). Prijzen incl. btw, kosten ex btw.</p>
+            {open && <ProductEditor product={open} data={data} G={G} B={B} onClose={() => setOpen(null)} />}
+        </>
+    );
+}
+
+function ProductEditor({ product, data, G, B, onClose }: { product: Product; data: SpeedyData; G: Map<string, Grondstof>; B: Map<string, Bouwsteen>; onClose: () => void }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const [p, setP] = useState<Product>(product);
+    const [prijs, setPrijs] = useState(naarEuroVeld(product.prijs_incl_cents));
+    const zet = <K extends keyof Product>(k: K, v: Product[K]) => setP((o) => ({ ...o, [k]: v }));
+    const huidig = { ...p, prijs_incl_cents: centen(prijs) || 0 };
+    const k = kostprijs(huidig, G, B);
+    const regels = toets(huidig, k, new Set(G.keys()), new Set(B.keys()));
+    const doel = prijsVoorMarge(k.totaal_cents, STANDAARD_REGELS.minMarge[p.tak], p.btw_pct);
+
+    function wissel(id: string) {
+        const heeft = p.bouwstenen.some((b) => b.bouwsteen_id === id);
+        zet('bouwstenen', heeft ? p.bouwstenen.filter((b) => b.bouwsteen_id !== id) : [...p.bouwstenen, { bouwsteen_id: id, aantal: 1 }]);
+    }
+
+    return (
+        <SlideOverPanel isOpen onClose={onClose} title={p.id ? p.naam || 'Product' : 'Nieuw product'} subtitle="Kostprijs en marge rekenen mee terwijl je typt." width="lg">
+            <div className="sp-form">
+                <label className="sp-breed">Naam<input className="kf-input" value={p.naam} onChange={(e) => zet('naam', e.target.value)} placeholder="Bijv. Slavink BBQ" /></label>
+                <label>Tak
+                    <select className="kf-input" value={p.tak} onChange={(e) => zet('tak', e.target.value as Tak)}>
+                        {TAKKEN.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                    </select>
+                </label>
+                <label>Status
+                    <select className="kf-input" value={p.status} onChange={(e) => zet('status', e.target.value as Status)}>
+                        {STATUSSEN.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                    </select>
+                </label>
+                <label>Grondstof
+                    <select className="kf-input" value={p.grondstof_id ?? ''} onChange={(e) => zet('grondstof_id', e.target.value || null)}>
+                        <option value="">Geen</option>
+                        {data.grondstoffen.filter((g) => g.actief || g.id === p.grondstof_id).map((g) => <option key={g.id} value={g.id}>{g.naam} ({euro(g.prijs_per_kg_cents)}/kg)</option>)}
+                    </select>
+                </label>
+                <label>Gram rauw per stuk<input className="kf-input" inputMode="numeric" value={p.gram_rauw} onChange={(e) => zet('gram_rauw', Number(e.target.value) || 0)} /></label>
+                <label>Verkoopprijs incl. btw (€)<input className="kf-input" inputMode="decimal" value={prijs} onChange={(e) => setPrijs(e.target.value)} /></label>
+                <label>Seconden werk per stuk<input className="kf-input" inputMode="numeric" value={p.seconden_per_stuk} onChange={(e) => zet('seconden_per_stuk', Number(e.target.value) || 0)} /></label>
+                <label>Verpakking per stuk (cent)<input className="kf-input" inputMode="numeric" value={p.verpakking_cents} onChange={(e) => zet('verpakking_cents', Number(e.target.value) || 0)} /></label>
+                <label>Thuis bereiden<input className="kf-input" value={p.thuis_bereiden ?? ''} onChange={(e) => zet('thuis_bereiden', e.target.value)} placeholder="Pan, oven, BBQ" /></label>
+                <div className="sp-breed">
+                    <div style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 6 }}>Bouwstenen</div>
+                    {SOORTEN.map((s) => {
+                        const van = data.bouwstenen.filter((b) => b.soort === s.id && (b.actief || p.bouwstenen.some((x) => x.bouwsteen_id === b.id)));
+                        if (van.length === 0) return null;
+                        return (
+                            <div key={s.id} style={{ marginBottom: 8 }}>
+                                <div className="wk-klein" style={{ marginBottom: 4 }}>{s.label}</div>
+                                <div className="sp-bouwstenen">
+                                    {van.map((b) => (
+                                        <Chip key={b.id} aria-pressed={p.bouwstenen.some((x) => x.bouwsteen_id === b.id)} onClick={() => wissel(b.id)}>
+                                            {b.naam} · {euro(b.kosten_per_stuk_cents)}
+                                        </Chip>
+                                    ))}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+                <label className="sp-breed">Notitie<textarea className="kf-input" rows={3} value={p.notitie ?? ''} onChange={(e) => zet('notitie', e.target.value)} placeholder="Receptuur, bereiding, wat Jan ervan vond…" /></label>
+            </div>
+
+            <div className="sp-som">
+                <div><span>Kostprijs</span><b>{euro(k.totaal_cents)}</b></div>
+                <div><span>Prijs ex btw</span><b>{euro(k.prijs_ex_cents)}</b></div>
+                <div><span>Marge</span><b className={k.marge != null && k.marge < STANDAARD_REGELS.minMarge[p.tak] ? 'sp-slecht' : 'sp-goed'}>{pct(k.marge)}</b></div>
+                <div><span>Winst na arbeid</span><b>{euro(k.winst_na_arbeid_cents)}</b></div>
+            </div>
+            <p className="wk-onder">Grondstof {euro(k.grondstof_cents)} + bouwstenen {euro(k.bouwstenen_cents)} + verpakking {euro(k.verpakking_cents)}. Voor {pct(STANDAARD_REGELS.minMarge[p.tak])} marge: vanaf {euro(doel)}.</p>
+            <ul className="sp-toets">
+                {regels.map((r) => (
+                    <li key={r.melding} className={r.ok ? 'sp-goed' : 'sp-slecht'}>{r.ok ? <Check size={15} /> : <X size={15} />}<span>{r.melding}</span></li>
+                ))}
+            </ul>
+
+            <div className="sp-knoppen">
+                <Button disabled={bezig} onClick={() => start(async () => {
+                    const r = await bewaarProduct({ ...huidig, id: p.id || undefined });
+                    if ('error' in r) { toast(r.error, 'error'); return; }
+                    toast('Product bewaard.', 'success');
+                    router.refresh();
+                    onClose();
+                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</Button>
+                {p.id && (
+                    <Button variant="ghost" disabled={bezig} onClick={() => start(async () => {
+                        if (!window.confirm(`${p.naam} verwijderen? Zet hem anders op Gestopt.`)) return;
+                        const r = await verwijderProduct({ id: p.id });
+                        if ('error' in r) { toast(r.error, 'error'); return; }
+                        toast('Product verwijderd.', 'success');
+                        router.refresh();
+                        onClose();
+                    })}>Verwijderen</Button>
+                )}
+            </div>
+        </SlideOverPanel>
+    );
+}
+
+/* ── Dagplan ──────────────────────────────────────────────────────────────── */
+
+function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<string, Grondstof>; B: Map<string, Bouwsteen>; P: Map<string, Product>; vandaag: string; morgen: string }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const [datum, setDatum] = useState(morgen);
+    const dagen = Array.from({ length: 7 }, (_, i) => plusDagen(vandaag, i));
+    const vanDag = (d: string) => Object.fromEntries(data.plan.filter((r) => r.datum === d).map((r) => [r.product_id, r.stuks]));
+    const [stuks, setStuks] = useState<Record<string, number>>(() => vanDag(morgen));
+    const kiesDag = (d: string) => { setDatum(d); setStuks(vanDag(d)); };
+
+    const producten = data.producten.filter((p) => p.status === 'actief' || p.status === 'test' || (stuks[p.id] ?? 0) > 0);
+    const regels = Object.entries(stuks).map(([product_id, n]) => ({ product_id, stuks: n }));
+    const u = rekenPlan(regels, P, G, B);
+    const vriesDag = plusDagen(datum, -1);
+
+    return (
+        <div className="vd-raster">
+            <Blok kop="Wat er gemaakt wordt" breed={8}>
+                <div className="sp-bouwstenen" style={{ margin: '8px 0 12px' }}>
+                    {dagen.map((d) => <Chip key={d} aria-pressed={datum === d} onClick={() => kiesDag(d)}>{dagLabel(d, vandaag)}</Chip>)}
+                </div>
+                {producten.length === 0 ? (
+                    <div className="kf-empty"><p>Zet eerst producten op Test of In de toonbank.</p></div>
+                ) : (
+                    <div className="wk-lijst">
+                        <div className="wk-rij wk-rij-kop sp-plan"><span>Product</span><span className="wk-getal">Stuks</span><span className="wk-getal">Omzet</span></div>
+                        {producten.map((p) => (
+                            <div key={p.id} className="wk-rij sp-plan">
+                                <span className="wk-naam"><TakPil tak={p.tak} />{p.naam}</span>
+                                <input className="kf-input sp-getal-in" inputMode="numeric" aria-label={`Stuks ${p.naam}`} value={stuks[p.id] ?? ''} placeholder="0"
+                                    onChange={(e) => setStuks((o) => ({ ...o, [p.id]: Math.max(0, Math.min(5000, Number(e.target.value.replace(/\D/g, '')) || 0)) }))} />
+                                <span className="wk-getal wk-stil">{(stuks[p.id] ?? 0) > 0 ? euro(p.prijs_incl_cents * (stuks[p.id] ?? 0)) : '—'}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                <div className="sp-knoppen">
+                    <Button disabled={bezig} onClick={() => start(async () => {
+                        const alle = producten.map((p) => ({ product_id: p.id, stuks: stuks[p.id] ?? 0 }));
+                        const r = await bewaarPlan({ datum, regels: alle });
+                        if ('error' in r) { toast(r.error, 'error'); return; }
+                        toast('Dagplan bewaard.', 'success');
+                        router.refresh();
+                    })}>{bezig ? 'Bewaren…' : 'Plan bewaren'}</Button>
+                </div>
+            </Blok>
+
+            <Blok kop={`Samen · ${dagLabel(datum, vandaag)}`} breed={4}>
+                <div className="sp-som" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+                    <div><span>Stuks</span><b>{u.stuks}</b></div>
+                    <div><span>Werk</span><b>{u.minuten >= 60 ? `${Math.floor(u.minuten / 60)} u ${u.minuten % 60} min` : `${u.minuten} min`}</b></div>
+                    <div><span>Omzet incl. btw</span><b>{euro(u.omzet_incl_cents)}</b></div>
+                    <div><span>Winst na arbeid</span><b>{euro(u.winst_cents - u.arbeid_cents)}</b></div>
+                </div>
+                <div className="wk-sectie">Uit de vriezer op {dagLabel(vriesDag, vandaag)}</div>
+                {u.uitVriezer.length === 0 ? <p className="wk-onder">Nog niets gepland.</p> : (
+                    <ul className="sp-toets">
+                        {u.uitVriezer.map((v) => <li key={v.grondstof_id}><b style={{ minWidth: 64, display: 'inline-block' }}>{v.kg.toFixed(1).replace('.', ',')} kg</b> {v.naam}</li>)}
+                    </ul>
+                )}
+                <p className="wk-onder">Ontdooien in de koelcel. Wat over is gaat naar de oven, broodjes of het buffet, nooit terug de vriezer in.</p>
+                {u.bouwstenen.length > 0 && (
+                    <>
+                        <div className="wk-sectie">Bouwstenen klaarzetten</div>
+                        <ul className="sp-toets">
+                            {u.bouwstenen.map((b) => <li key={b.bouwsteen_id}><b style={{ minWidth: 64, display: 'inline-block' }}>{String(b.porties).replace('.', ',')}×</b> {b.naam}</li>)}
+                        </ul>
+                    </>
+                )}
+            </Blok>
+        </div>
+    );
+}
+
+/* ── Souschef ─────────────────────────────────────────────────────────────── */
+
+const SNELLE_VRAGEN = [
+    'Bedenk 5 nieuwe basisproducten die kinderen lekker vinden.',
+    'Welke producten halen de marge niet en wat moet ik doen?',
+    'Wat leg ik zaterdag in de toonbank, met 150 stuks?',
+    'Bedenk 3 plusproducten voor een buffet.',
+    'Wat kan ik met beenham van de smoker binnen dit systeem?',
+];
+
+function SouschefTab({ G, B }: { G: Map<string, Grondstof>; B: Map<string, Bouwsteen> }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const [vraag, setVraag] = useState('');
+    const [antwoord, setAntwoord] = useState<SouschefAntwoord | null>(null);
+    const [toegevoegd, setToegevoegd] = useState<Set<string>>(new Set());
+
+    function stel(v: string) {
+        setVraag(v);
+        start(async () => {
+            const r = await vraagSouschef({ vraag: v });
+            if ('error' in r) { toast(r.error, 'error'); return; }
+            setAntwoord(r.data);
+        });
+    }
+
+    function neemOver(i: SouschefIdee) {
+        start(async () => {
+            const r = await bewaarProduct({
+                naam: i.naam, tak: i.tak, status: 'idee', grondstof_id: i.grondstof_id, gram_rauw: i.gram_rauw, verpakking_cents: 5,
+                prijs_incl_cents: i.prijs_incl_cents, btw_pct: 9, seconden_per_stuk: i.seconden_per_stuk, thuis_bereiden: i.thuis_bereiden,
+                notitie: [i.waarom, i.nieuwe_bouwsteen ? `Mist nog bouwsteen: ${i.nieuwe_bouwsteen}` : ''].filter(Boolean).join('\n'),
+                bron: 'souschef', bouwstenen: i.bouwstenen,
+            });
+            if ('error' in r) { toast(r.error, 'error'); return; }
+            setToegevoegd((o) => new Set(o).add(i.naam));
+            toast(`${i.naam} staat bij Producten als idee.`, 'success');
+            router.refresh();
+        });
+    }
+
+    return (
+        <div className="vd-raster">
+            <Blok kop="Vraag de souschef" breed={12} rechts={<ChefHat size={15} aria-hidden="true" />}>
+                <p className="wk-onder" style={{ marginTop: 0 }}>De souschef kent je grondstoffen, bouwstenen en producten. Hij bedenkt en beoordeelt; de marge rekent het systeem zelf na. Er wordt niets bewaard tot jij op Toevoegen klikt.</p>
+                <div className="sp-bouwstenen" style={{ margin: '10px 0' }}>
+                    {SNELLE_VRAGEN.map((v) => <Chip key={v} disabled={bezig} onClick={() => stel(v)}>{v}</Chip>)}
+                </div>
+                <textarea className="kf-input" rows={3} value={vraag} onChange={(e) => setVraag(e.target.value)} placeholder="Bijv. ik wil iets met kipdij en kaas voor de gourmet, onder de € 2,50" style={{ width: '100%' }} />
+                <div className="sp-knoppen">
+                    <Button disabled={bezig || vraag.trim().length < 3} onClick={() => stel(vraag)} icon={<Sparkles size={15} />}>{bezig ? 'De souschef denkt…' : 'Vraag'}</Button>
+                </div>
+            </Blok>
+
+            {antwoord && (
+                <Blok kop="Antwoord" breed={12}>
+                    {antwoord.advies && <p className="sp-advies">{antwoord.advies}</p>}
+                    {antwoord.ideeen.map((i) => {
+                        const k = kostprijs({ ...i, verpakking_cents: 5, btw_pct: 9 }, G, B);
+                        const genoeg = k.marge != null && k.marge >= STANDAARD_REGELS.minMarge[i.tak];
+                        return (
+                            <div key={i.naam} className="sp-idee">
+                                <h3><TakPil tak={i.tak} />{i.naam}</h3>
+                                <div className="wk-klein" style={{ whiteSpace: 'normal' }}>
+                                    {G.get(i.grondstof_id)?.naam} · {i.gram_rauw} g · {i.bouwstenen.map((b) => B.get(b.bouwsteen_id)?.naam).filter(Boolean).join(', ') || 'geen bouwstenen'} · {i.seconden_per_stuk} sec · {i.thuis_bereiden}
+                                </div>
+                                <div className="sp-som">
+                                    <div><span>Prijs</span><b>{euro(i.prijs_incl_cents)}</b></div>
+                                    <div><span>Kostprijs</span><b>{euro(k.totaal_cents)}</b></div>
+                                    <div><span>Marge</span><b className={genoeg ? 'sp-goed' : 'sp-slecht'}>{pct(k.marge)}</b></div>
+                                    <div><span>Winst na arbeid</span><b>{euro(k.winst_na_arbeid_cents)}</b></div>
+                                </div>
+                                <p className="wk-onder">{i.waarom}{i.nieuwe_bouwsteen ? ` Mist nog: ${i.nieuwe_bouwsteen}.` : ''}</p>
+                                <Button variant="ghost" disabled={bezig || toegevoegd.has(i.naam)} onClick={() => neemOver(i)}>
+                                    {toegevoegd.has(i.naam) ? <><Check size={15} /> Toegevoegd</> : <><Plus size={15} /> Toevoegen als idee</>}
+                                </Button>
+                            </div>
+                        );
+                    })}
+                </Blok>
+            )}
+        </div>
+    );
+}
+
+/* ── Grondstoffen ─────────────────────────────────────────────────────────── */
+
+function GrondstoffenTab({ data }: { data: SpeedyData }) {
+    const [open, setOpen] = useState<Grondstof | null>(null);
+    const gebruik = (id: string) => data.producten.filter((p) => p.grondstof_id === id && p.status !== 'gestopt').length;
+    return (
+        <>
+            <div className="wk-kop" style={{ marginBottom: 10 }}>
+                <p className="wk-onder" style={{ margin: 0 }}>Wat er in de vriezer ligt. Pas de prijs aan als er een nieuwe prijslijst komt: alle marges rekenen mee.</p>
+                <Button icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', leverancier: null, prijs_per_kg_cents: 0, prijs_datum: null, notitie: null, actief: true })}>Grondstof</Button>
+            </div>
+            <div className="vd-raster"><Blok kop={`${data.grondstoffen.length} grondstoffen`} breed={12}>
+            <div className="wk-lijst">
+                <div className="wk-rij wk-rij-kop sp-basis"><span>Grondstof</span><span className="wk-getal">Prijs per kg</span><span className="wk-getal">In</span></div>
+                {data.grondstoffen.map((g) => (
+                    <Rij key={g.id} className="sp-basis" onClick={() => setOpen(g)}>
+                        <span style={{ minWidth: 0 }}>
+                            <div className="wk-naam">{g.naam}{!g.actief ? ' (niet actief)' : ''}</div>
+                            <div className="wk-klein">{[g.leverancier, g.prijs_datum ? `prijs van ${g.prijs_datum.split('-').reverse().join('-')}` : null].filter(Boolean).join(' · ')}</div>
+                        </span>
+                        <span className="wk-getal">{euro(g.prijs_per_kg_cents)}</span>
+                        <span className="wk-getal wk-stil">{gebruik(g.id)}</span>
+                    </Rij>
+                ))}
+            </div>
+            </Blok></div>
+            {open && <GrondstofEditor g={open} onClose={() => setOpen(null)} />}
+        </>
+    );
+}
+
+function GrondstofEditor({ g, onClose }: { g: Grondstof; onClose: () => void }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const [v, setV] = useState({ ...g, prijs: naarEuroVeld(g.prijs_per_kg_cents) });
+    return (
+        <SlideOverPanel isOpen onClose={onClose} title={g.id ? g.naam : 'Nieuwe grondstof'} width="md">
+            <div className="sp-form">
+                <label className="sp-breed">Naam<input className="kf-input" value={v.naam} onChange={(e) => setV({ ...v, naam: e.target.value })} /></label>
+                <label>Leverancier<input className="kf-input" value={v.leverancier ?? ''} onChange={(e) => setV({ ...v, leverancier: e.target.value })} /></label>
+                <label>Prijs per kg ex btw (€)<input className="kf-input" inputMode="decimal" value={v.prijs} onChange={(e) => setV({ ...v, prijs: e.target.value })} /></label>
+                <label>Datum prijslijst<input type="date" className="kf-input" value={v.prijs_datum ?? ''} onChange={(e) => setV({ ...v, prijs_datum: e.target.value || null })} /></label>
+                <label>Actief
+                    <select className="kf-input" value={v.actief ? 'ja' : 'nee'} onChange={(e) => setV({ ...v, actief: e.target.value === 'ja' })}><option value="ja">Ja</option><option value="nee">Nee</option></select>
+                </label>
+                <label className="sp-breed">Notitie<textarea className="kf-input" rows={2} value={v.notitie ?? ''} onChange={(e) => setV({ ...v, notitie: e.target.value })} /></label>
+            </div>
+            <div className="sp-knoppen">
+                <Button disabled={bezig} onClick={() => start(async () => {
+                    const r = await bewaarGrondstof({ id: g.id || undefined, naam: v.naam, leverancier: v.leverancier, prijs_per_kg_cents: centen(v.prijs), prijs_datum: v.prijs_datum, notitie: v.notitie, actief: v.actief });
+                    if ('error' in r) { toast(r.error, 'error'); return; }
+                    toast('Grondstof bewaard.', 'success'); router.refresh(); onClose();
+                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</Button>
+                {g.id && <Button variant="ghost" disabled={bezig} onClick={() => start(async () => {
+                    if (!window.confirm(`${g.naam} verwijderen?`)) return;
+                    const r = await verwijderGrondstof({ id: g.id });
+                    if ('error' in r) { toast(r.error, 'error'); return; }
+                    toast('Grondstof verwijderd.', 'success'); router.refresh(); onClose();
+                })}>Verwijderen</Button>}
+            </div>
+        </SlideOverPanel>
+    );
+}
+
+/* ── Bouwstenen ───────────────────────────────────────────────────────────── */
+
+function BouwstenenTab({ data }: { data: SpeedyData }) {
+    const [open, setOpen] = useState<Bouwsteen | null>(null);
+    const gebruik = (id: string) => data.producten.filter((p) => p.status !== 'gestopt' && p.bouwstenen.some((b) => b.bouwsteen_id === id)).length;
+    return (
+        <>
+            <div className="wk-kop" style={{ marginBottom: 10 }}>
+                <p className="wk-onder" style={{ margin: 0 }}>Hoe vaker een bouwsteen terugkomt, hoe sneller je werkt. Maak ze in batch.</p>
+                <Button icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', soort: 'smaak', kosten_per_stuk_cents: 5, herkomst: 'zelf', notitie: null, actief: true })}>Bouwsteen</Button>
+            </div>
+            <div className="vd-raster"><Blok kop={`${data.bouwstenen.length} bouwstenen`} breed={12}>
+            <div className="wk-lijst">
+                <div className="wk-rij wk-rij-kop sp-basis"><span>Bouwsteen</span><span className="wk-getal">Per stuk</span><span className="wk-getal">In</span></div>
+                {data.bouwstenen.map((b) => (
+                    <Rij key={b.id} className="sp-basis" onClick={() => setOpen(b)}>
+                        <span style={{ minWidth: 0 }}>
+                            <div className="wk-naam">{b.naam}{!b.actief ? ' (niet actief)' : ''}</div>
+                            <div className="wk-klein">{SOORTEN.find((s) => s.id === b.soort)?.label} · {b.herkomst === 'zelf' ? 'zelf maken' : 'inkoop'}{b.notitie ? ` · ${b.notitie}` : ''}</div>
+                        </span>
+                        <span className="wk-getal">{euro(b.kosten_per_stuk_cents)}</span>
+                        <span className="wk-getal wk-stil">{gebruik(b.id)}</span>
+                    </Rij>
+                ))}
+            </div>
+            </Blok></div>
+            {open && <BouwsteenEditor b={open} onClose={() => setOpen(null)} />}
+        </>
+    );
+}
+
+function BouwsteenEditor({ b, onClose }: { b: Bouwsteen; onClose: () => void }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const [v, setV] = useState({ ...b, kosten: naarEuroVeld(b.kosten_per_stuk_cents) });
+    return (
+        <SlideOverPanel isOpen onClose={onClose} title={b.id ? b.naam : 'Nieuwe bouwsteen'} width="md">
+            <div className="sp-form">
+                <label className="sp-breed">Naam<input className="kf-input" value={v.naam} onChange={(e) => setV({ ...v, naam: e.target.value })} /></label>
+                <label>Soort
+                    <select className="kf-input" value={v.soort} onChange={(e) => setV({ ...v, soort: e.target.value as BouwsteenSoort })}>
+                        {SOORTEN.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                    </select>
+                </label>
+                <label>Kosten per stuk ex btw (€)<input className="kf-input" inputMode="decimal" value={v.kosten} onChange={(e) => setV({ ...v, kosten: e.target.value })} /></label>
+                <label>Herkomst
+                    <select className="kf-input" value={v.herkomst} onChange={(e) => setV({ ...v, herkomst: e.target.value as 'zelf' | 'inkoop' })}><option value="zelf">Zelf maken</option><option value="inkoop">Inkoop</option></select>
+                </label>
+                <label>Actief
+                    <select className="kf-input" value={v.actief ? 'ja' : 'nee'} onChange={(e) => setV({ ...v, actief: e.target.value === 'ja' })}><option value="ja">Ja</option><option value="nee">Nee</option></select>
+                </label>
+                <label className="sp-breed">Notitie<textarea className="kf-input" rows={2} value={v.notitie ?? ''} onChange={(e) => setV({ ...v, notitie: e.target.value })} placeholder="Recept, batchgrootte, houdbaarheid…" /></label>
+            </div>
+            <div className="sp-knoppen">
+                <Button disabled={bezig} onClick={() => start(async () => {
+                    const r = await bewaarBouwsteen({ id: b.id || undefined, naam: v.naam, soort: v.soort, kosten_per_stuk_cents: centen(v.kosten), herkomst: v.herkomst, notitie: v.notitie, actief: v.actief });
+                    if ('error' in r) { toast(r.error, 'error'); return; }
+                    toast('Bouwsteen bewaard.', 'success'); router.refresh(); onClose();
+                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</Button>
+                {b.id && <Button variant="ghost" disabled={bezig} onClick={() => start(async () => {
+                    if (!window.confirm(`${b.naam} verwijderen?`)) return;
+                    const r = await verwijderBouwsteen({ id: b.id });
+                    if ('error' in r) { toast(r.error, 'error'); return; }
+                    toast('Bouwsteen verwijderd.', 'success'); router.refresh(); onClose();
+                })}>Verwijderen</Button>}
+            </div>
+        </SlideOverPanel>
+    );
+}
