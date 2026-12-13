@@ -14,7 +14,8 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { START_BOUWSTENEN, START_GRONDSTOFFEN, START_PRODUCTEN } from '@/lib/speedy/startset';
-import { laadSpeedy } from '@/lib/speedy/laden';
+import { laadSpeedy, laadKoppelingen, leveranciersNamen, naarKoppeling, LEVERANCIER_KOLOMMEN, type LeverancierKoppeling, type LeverancierRij } from '@/lib/speedy/laden';
+import { INSTELLING_GRENZEN, kiloprijsLeverancier } from '@/lib/speedy/rekenen';
 import { werkToonbankPrijsBij, zetOpToonbank } from '@/lib/speedy/toonbank';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { souschefDenktMee, type SouschefAntwoord } from '@/lib/ai/speedySouschef';
@@ -131,6 +132,96 @@ export async function verwijderGrondstof(input: unknown): Promise<ActionResult<{
     if (!s) return NIET_INGELOGD;
     const { error } = await s.supabase.from('speedy_grondstoffen').delete().eq('id', parsed.data.id).eq('organization_id', s.orgId);
     if (error) return { error: error.code === '23503' ? 'Deze grondstof zit nog in een product. Zet hem op niet actief, of pas eerst de producten aan.' : 'De grondstof kon niet worden verwijderd.' };
+    ververs();
+    return { data: { ok: true } };
+}
+
+/* ── Leverancier: koppelen en de prijs overnemen ──────────────────────────── */
+
+/** Zoekt in de leverancierscatalogus (supplier_products). Producten waar een kiloprijs uit te halen is staan bovenaan. */
+export async function zoekLeveranciersproduct(input: unknown): Promise<ActionResult<LeverancierKoppeling[]>> {
+    const parsed = z.object({ zoek: z.string().trim().min(2, 'Typ minstens twee letters').max(60, 'Houd de zoekterm korter') }).safeParse(input);
+    if (!parsed.success) return { error: eersteFout(parsed.error) };
+    const s = await ingelogdMetOrg();
+    if (!s) return NIET_INGELOGD;
+    const woorden = parsed.data.zoek.replace(/[%_,()*[\]\\]/g, ' ').split(/\s+/).filter(Boolean);
+    if (woorden.length === 0) return { error: 'Typ minstens twee letters' };
+    const { data, error } = await s.supabase.from('supplier_products').select(LEVERANCIER_KOLOMMEN)
+        .eq('organization_id', s.orgId).eq('active', true).ilike('name', `%${woorden.join('%')}%`).order('name').limit(60);
+    if (error) return { error: 'De leverancierscatalogus kon niet worden doorzocht.' };
+    const rijen = (data ?? []) as unknown as LeverancierRij[];
+    const namen = await leveranciersNamen(s.supabase, rijen.map((r) => r.supplier_id), s.orgId);
+    const treffers = rijen.map((r) => naarKoppeling(r, r.supplier_id == null ? null : namen.get(Number(r.supplier_id)) ?? null));
+    /* Sorteren is stabiel: binnen elke groep blijft de volgorde op naam. */
+    treffers.sort((a, b) => Number(b.kiloprijs_cents != null) - Number(a.kiloprijs_cents != null));
+    return { data: treffers.slice(0, 25) };
+}
+
+/** Hangt een grondstof aan een leveranciersproduct (of haalt de koppeling weg met null). De prijs verandert hier niet. */
+export async function koppelGrondstof(input: unknown): Promise<ActionResult<{ koppeling: LeverancierKoppeling | null }>> {
+    const parsed = z.object({ grondstofId: uuid, supplierProductId: z.coerce.number().int().positive().nullable() }).safeParse(input);
+    if (!parsed.success) return { error: eersteFout(parsed.error) };
+    const s = await ingelogdMetOrg();
+    if (!s) return NIET_INGELOGD;
+    const { grondstofId, supplierProductId } = parsed.data;
+    let koppeling: LeverancierKoppeling | null = null;
+    if (supplierProductId != null) {
+        koppeling = (await laadKoppelingen(s.supabase, [supplierProductId], s.orgId))[String(supplierProductId)] ?? null;
+        if (!koppeling) return { error: 'Dit leveranciersproduct bestaat niet (meer).' };
+    }
+    const { data, error } = await s.supabase.from('speedy_grondstoffen')
+        .update({ supplier_product_id: supplierProductId, gemelde_prijs_cents: null })
+        .eq('id', grondstofId).eq('organization_id', s.orgId).select('id').maybeSingle();
+    if (error) return { error: 'De koppeling kon niet worden bewaard.' };
+    if (!data) return { error: 'Deze grondstof bestaat niet (meer).' };
+    ververs();
+    return { data: { koppeling } };
+}
+
+/** Zet de kiloprijs van de leverancier in de grondstof. Alleen op verzoek: er wordt nooit vanzelf een prijs overschreven. */
+export async function neemLeveranciersprijsOver(input: unknown): Promise<ActionResult<{ prijs_per_kg_cents: number }>> {
+    const parsed = z.object({ grondstofId: uuid }).safeParse(input);
+    if (!parsed.success) return { error: eersteFout(parsed.error) };
+    const s = await ingelogdMetOrg();
+    if (!s) return NIET_INGELOGD;
+    const { data: g } = await s.supabase.from('speedy_grondstoffen').select('id, supplier_product_id')
+        .eq('id', parsed.data.grondstofId).eq('organization_id', s.orgId).maybeSingle();
+    if (!g) return { error: 'Deze grondstof bestaat niet (meer).' };
+    if (g.supplier_product_id == null) return { error: 'Deze grondstof hangt niet aan een leveranciersproduct.' };
+    const { data: sp } = await s.supabase.from('supplier_products').select(LEVERANCIER_KOLOMMEN)
+        .eq('id', g.supplier_product_id).eq('organization_id', s.orgId).maybeSingle();
+    if (!sp) return { error: 'Het leveranciersproduct bestaat niet meer.' };
+    const kilo = kiloprijsLeverancier(sp as unknown as LeverancierRij);
+    if (kilo == null) return { error: 'Uit dit leveranciersproduct is geen kiloprijs te halen. Vul de prijs zelf in.' };
+    const { error } = await s.supabase.from('speedy_grondstoffen')
+        .update({ prijs_per_kg_cents: kilo, prijs_datum: amsterdamDag(new Date()), gemelde_prijs_cents: null })
+        .eq('id', g.id).eq('organization_id', s.orgId);
+    if (error) return { error: 'De prijs kon niet worden overgenomen.' };
+    ververs();
+    return { data: { prijs_per_kg_cents: kilo } };
+}
+
+/* ── Regels: uurloon en minimale marge ────────────────────────────────────── */
+
+const margePct = z.coerce.number().int('Marge in hele procenten')
+    .min(INSTELLING_GRENZEN.margePct.min, 'Marge kan niet onder de 0').max(INSTELLING_GRENZEN.margePct.max, `Marge is hooguit ${INSTELLING_GRENZEN.margePct.max} procent`);
+const InstellingenSchema = z.object({
+    uurloon_cents: z.coerce.number().int('Uurloon in centen')
+        .min(INSTELLING_GRENZEN.uurloonCents.min, 'Uurloon kan niet onder de 0').max(INSTELLING_GRENZEN.uurloonCents.max, 'Uurloon is hooguit € 200'),
+    min_marge_pct: z.object({ basis: margePct, plus: margePct, smoker: margePct, inkoop: margePct }),
+});
+
+export async function bewaarInstellingen(input: unknown): Promise<ActionResult<{ ok: true }>> {
+    const parsed = InstellingenSchema.safeParse(input);
+    if (!parsed.success) return { error: eersteFout(parsed.error) };
+    const s = await ingelogdMetOrg();
+    if (!s) return NIET_INGELOGD;
+    const { uurloon_cents, min_marge_pct: m } = parsed.data;
+    const { error } = await s.supabase.from('speedy_instellingen').upsert({
+        organization_id: s.orgId, uurloon_cents,
+        min_marge_basis_pct: m.basis, min_marge_plus_pct: m.plus, min_marge_smoker_pct: m.smoker, min_marge_inkoop_pct: m.inkoop,
+    }, { onConflict: 'organization_id' });
+    if (error) return { error: 'De regels konden niet worden bewaard.' };
     ververs();
     return { data: { ok: true } };
 }

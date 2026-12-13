@@ -7,6 +7,7 @@
 import { NextRequest } from 'next/server';
 import { authenticate, resolveRun, apiError, apiOk, optionsResponse } from '../../../_lib/guard';
 import { refreshBoughtInPrices } from '@/lib/dal/priceRefreshBoughtIn';
+import { meldSpeedyPrijswijzigingen } from '@/lib/speedy/prijscheck';
 
 export const runtime = 'nodejs';
 
@@ -52,6 +53,14 @@ export async function POST(req: NextRequest, context: { params: Promise<{ runId:
             costRefresh = await refreshBoughtInPrices(sb, auth.organizationId);
         } catch (e) {
             console.warn('[v2 complete] bought-in refresh faalde (niet-blokkerend):', (e as Error).message);
+        }
+        /* Speedy: hangt er een grondstof aan een product uit deze catalogus en
+           is de kiloprijs veranderd, dan komt er een melding in de bel. De
+           prijs zelf blijft staan tot de gebruiker hem overneemt. */
+        try {
+            await meldSpeedyPrijswijzigingen(sb, auth.organizationId);
+        } catch (e) {
+            console.warn('[v2 complete] speedy-prijsmelding faalde (niet-blokkerend):', (e as Error).message);
         }
         return apiOk({ result: data, costRefresh });
     }

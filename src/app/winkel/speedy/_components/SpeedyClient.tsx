@@ -8,7 +8,7 @@
  */
 import { useMemo, useState, useTransition, type ButtonHTMLAttributes } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ChefHat, Plus, Sparkles, Store, X, Zap } from 'lucide-react';
+import { Check, ChefHat, Link2, Plus, Search, SlidersHorizontal, Sparkles, Store, X, Zap } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import '@/styles/winkel.css';
 import '@/styles/blokken.css';
@@ -18,14 +18,15 @@ import Button from '@/components/Button';
 import SlideOverPanel from '@/components/SlideOverPanel';
 import { useToast } from '@/components/Toast';
 import {
-    SOORTEN, STATUSSEN, TAKKEN, euro, gemiddeldPerTak, kiloTekst, kostprijs, pct, prijsVoorMarge, rekenPlan, toets, vorigeWeek,
-    STANDAARD_REGELS, type Bouwsteen, type BouwsteenSoort, type Grondstof, type Product, type Status, type Tak,
+    INSTELLING_GRENZEN, SOORTEN, STATUSSEN, TAKKEN, euro, gemiddeldPerTak, instellingenVan, kiloTekst, kostprijs, pct, prijsMeldingTekst, prijsVoorMarge,
+    prijsWijzigingen, rekenPlan, toets, vorigeWeek,
+    type Bouwsteen, type BouwsteenSoort, type Grondstof, type Product, type Regels, type Status, type Tak,
 } from '@/lib/speedy/rekenen';
-import type { SpeedyData } from '@/lib/speedy/laden';
+import type { LeverancierKoppeling, SpeedyData } from '@/lib/speedy/laden';
 import type { SouschefAntwoord, SouschefIdee } from '@/lib/ai/speedySouschef';
 import {
-    bewaarBouwsteen, bewaarGrondstof, bewaarPlan, bewaarProduct, laadStartset, ontkoppelVanToonbank, tikAf, vraagSouschef,
-    verwijderBouwsteen, verwijderGrondstof, verwijderProduct, zetProductOpToonbank,
+    bewaarBouwsteen, bewaarGrondstof, bewaarInstellingen, bewaarPlan, bewaarProduct, koppelGrondstof, laadStartset, neemLeveranciersprijsOver,
+    ontkoppelVanToonbank, tikAf, vraagSouschef, verwijderBouwsteen, verwijderGrondstof, verwijderProduct, zetProductOpToonbank, zoekLeveranciersproduct,
 } from '../actions';
 
 type Tab = 'producten' | 'plan' | 'souschef' | 'grondstoffen' | 'bouwstenen';
@@ -42,6 +43,8 @@ const statusLabel = (s: Status) => STATUSSEN.find((x) => x.id === s)?.label ?? s
 const centen = (v: string) => Math.round(Number(v.replace(',', '.')) * 100);
 const naarEuroVeld = (c: number) => (c / 100).toFixed(2).replace('.', ',');
 const stuksTekst = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+/** Wat er nu bij de leverancier staat, per gekoppeld product: de invoer voor prijsWijzigingen. */
+const kiloprijzen = (data: SpeedyData) => new Map<number, number | null>(Object.values(data.leverancier).map((k) => [k.id, k.kiloprijs_cents]));
 
 /** Keuzeknopje (filter, dag, tabblad, bouwsteen): één plek voor het hele scherm. */
 function Chip({ className = 'sp-chip', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -81,6 +84,12 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
     const P = useMemo(() => new Map(data.producten.map((p) => [p.id, p])), [data.producten]);
     const perTak = useMemo(() => gemiddeldPerTak(data.producten, G, B), [data.producten, G, B]);
     const morgenStuks = data.plan.filter((r) => r.datum === morgen).reduce((s, r) => s + r.stuks, 0);
+    const [regelsOpen, setRegelsOpen] = useState(false);
+    /* Heeft de leverancier een andere kiloprijs dan wij? Dan staat dat bovenaan, met wat het met de marge doet. */
+    const prijsMelding = useMemo(
+        () => prijsMeldingTekst(prijsWijzigingen(data.grondstoffen.filter((g) => g.actief), kiloprijzen(data), data.producten, B, data.regels)),
+        [data, B],
+    );
 
     if (data.ontbreekt) {
         return (
@@ -102,6 +111,11 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
                     <h1 className="vd-titel">Speedy System</h1>
                     <p className="vd-zin">Grondstof uit de vriezer, 100 g per stuk, snel opgewaardeerd. De code rekent, de souschef denkt mee.</p>
                 </div>
+                {!leeg && (
+                    <div className="vd-acties">
+                        <Button variant="ghost" size="sm" icon={<SlidersHorizontal size={14} />} onClick={() => setRegelsOpen(true)}>Regels</Button>
+                    </div>
+                )}
             </div>
 
             {leeg ? (
@@ -124,6 +138,16 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
                         <StatBlok kop="Morgen gepland" waarde={String(morgenStuks)} sub={morgenStuks ? 'stuks, zie dagplan' : 'nog niets gepland'} />
                     </div>
 
+                    {prijsMelding && (
+                        <div className="sp-melding" role="status">
+                            <div>
+                                <b>{prijsMelding.titel}</b>
+                                <p>{prijsMelding.tekst} In Speedy verandert de prijs pas als je hem overneemt.</p>
+                            </div>
+                            {tab !== 'grondstoffen' && <Button variant="ghost" size="sm" onClick={() => setTab('grondstoffen')}>Bekijk grondstoffen</Button>}
+                        </div>
+                    )}
+
                     <div className="sp-tabs" role="toolbar" aria-label="Onderdelen">
                         {TABS.map((t) => (
                             <Chip key={t.id} className="sp-tab" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</Chip>
@@ -132,9 +156,10 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
 
                     {tab === 'producten' && <ProductenTab data={data} G={G} B={B} />}
                     {tab === 'plan' && <PlanTab data={data} G={G} B={B} P={P} vandaag={vandaag} morgen={morgen} />}
-                    {tab === 'souschef' && <SouschefTab G={G} B={B} />}
+                    {tab === 'souschef' && <SouschefTab G={G} B={B} R={data.regels} />}
                     {tab === 'grondstoffen' && <GrondstoffenTab data={data} />}
                     {tab === 'bouwstenen' && <BouwstenenTab data={data} />}
+                    {regelsOpen && <RegelsEditor regels={data.regels} onClose={() => setRegelsOpen(false)} />}
                 </>
             )}
         </div>
@@ -152,9 +177,10 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
     const [takFilter, setTakFilter] = useState<Tak | 'alle'>('alle');
     const [toonGestopt, setToonGestopt] = useState(false);
     const [open, setOpen] = useState<Product | null>(null);
+    const R = data.regels;
     const lijst = data.producten
         .filter((p) => (takFilter === 'alle' || p.tak === takFilter) && (toonGestopt || p.status !== 'gestopt'))
-        .map((p) => ({ p, k: kostprijs(p, G, B) }));
+        .map((p) => ({ p, k: kostprijs(p, G, B, R.uurloonCents) }));
     const gSet = new Set(G.keys());
     const bSet = new Set(B.keys());
 
@@ -181,7 +207,7 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                 </div>
                 {lijst.length === 0 && <div className="wk-rij wk-stil" style={{ cursor: 'default' }}>Geen producten in deze selectie.</div>}
                 {lijst.map(({ p, k }) => {
-                    const fouten = toets(p, k, gSet, bSet).filter((t) => !t.ok).length;
+                    const fouten = toets(p, k, gSet, bSet, R).filter((t) => !t.ok).length;
                     return (
                         <Rij key={p.id} className="sp-rij" onClick={() => setOpen(p)}>
                             <span style={{ minWidth: 0 }}>
@@ -195,7 +221,7 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                             </span>
                             <span className="wk-getal">{euro(p.prijs_incl_cents)}</span>
                             <span className="wk-getal wk-stil sp-alleen-breed">{euro(k.totaal_cents)}</span>
-                            <span className={`wk-getal ${k.marge != null && k.marge < STANDAARD_REGELS.minMarge[p.tak] ? 'sp-slecht' : ''}`}>{pct(k.marge)}</span>
+                            <span className={`wk-getal ${k.marge != null && k.marge < R.minMarge[p.tak] ? 'sp-slecht' : ''}`}>{pct(k.marge)}</span>
                             <span className="wk-getal wk-stil">{p.artikel_id ? stuksTekst(data.verkocht[p.artikel_id] ?? 0) : '—'}</span>
                             <span className="wk-getal sp-alleen-breed">{euro(k.winst_na_arbeid_cents)}</span>
                         </Rij>
@@ -203,7 +229,7 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                 })}
             </div>
             </Blok></div>
-            <p className="wk-onder">* Winst per stuk na inkoop, verpakking en arbeid (€ 15 per uur). Prijzen incl. btw, kosten ex btw. 7 dgn: verkochte stuks op de Toonbank in de laatste 7 dagen; een streepje betekent dat het product nog niet op de kassa staat.</p>
+            <p className="wk-onder">* Winst per stuk na inkoop, verpakking en arbeid ({euro(R.uurloonCents)} per uur, zie Regels). Prijzen incl. btw, kosten ex btw. 7 dgn: verkochte stuks op de Toonbank in de laatste 7 dagen; een streepje betekent dat het product nog niet op de kassa staat.</p>
             {open && <ProductEditor product={open} data={data} G={G} B={B} onClose={() => setOpen(null)} />}
         </>
     );
@@ -216,10 +242,11 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
     const [p, setP] = useState<Product>(product);
     const [prijs, setPrijs] = useState(naarEuroVeld(product.prijs_incl_cents));
     const zet = <K extends keyof Product>(k: K, v: Product[K]) => setP((o) => ({ ...o, [k]: v }));
+    const R = data.regels;
     const huidig = { ...p, prijs_incl_cents: centen(prijs) || 0 };
-    const k = kostprijs(huidig, G, B);
-    const regels = toets(huidig, k, new Set(G.keys()), new Set(B.keys()));
-    const doel = prijsVoorMarge(k.totaal_cents, STANDAARD_REGELS.minMarge[p.tak], p.btw_pct);
+    const k = kostprijs(huidig, G, B, R.uurloonCents);
+    const regels = toets(huidig, k, new Set(G.keys()), new Set(B.keys()), R);
+    const doel = prijsVoorMarge(k.totaal_cents, R.minMarge[p.tak], p.btw_pct);
 
     function wissel(id: string) {
         const heeft = p.bouwstenen.some((b) => b.bouwsteen_id === id);
@@ -276,10 +303,10 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
             <div className="sp-som">
                 <div><span>Kostprijs</span><b>{euro(k.totaal_cents)}</b></div>
                 <div><span>Prijs ex btw</span><b>{euro(k.prijs_ex_cents)}</b></div>
-                <div><span>Marge</span><b className={k.marge != null && k.marge < STANDAARD_REGELS.minMarge[p.tak] ? 'sp-slecht' : 'sp-goed'}>{pct(k.marge)}</b></div>
+                <div><span>Marge</span><b className={k.marge != null && k.marge < R.minMarge[p.tak] ? 'sp-slecht' : 'sp-goed'}>{pct(k.marge)}</b></div>
                 <div><span>Winst na arbeid</span><b>{euro(k.winst_na_arbeid_cents)}</b></div>
             </div>
-            <p className="wk-onder">Grondstof {euro(k.grondstof_cents)} + bouwstenen {euro(k.bouwstenen_cents)} + verpakking {euro(k.verpakking_cents)}. Voor {pct(STANDAARD_REGELS.minMarge[p.tak])} marge: vanaf {euro(doel)}.</p>
+            <p className="wk-onder">Grondstof {euro(k.grondstof_cents)} + bouwstenen {euro(k.bouwstenen_cents)} + verpakking {euro(k.verpakking_cents)}. Voor {pct(R.minMarge[p.tak])} marge: vanaf {euro(doel)}.</p>
             <ul className="sp-toets">
                 {regels.map((r) => (
                     <li key={r.melding} className={r.ok ? 'sp-goed' : 'sp-slecht'}>{r.ok ? <Check size={15} /> : <X size={15} />}<span>{r.melding}</span></li>
@@ -418,7 +445,7 @@ function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<
     const bewaard = new Map(data.plan.filter((r) => r.datum === datum).map((r) => [r.product_id, r]));
     const producten = data.producten.filter((p) => p.status === 'actief' || p.status === 'test' || (stuks[p.id] ?? 0) > 0);
     const regels = Object.entries(stuks).map(([product_id, n]) => ({ product_id, stuks: n }));
-    const u = rekenPlan(regels, P, G, B);
+    const u = rekenPlan(regels, P, G, B, data.regels.uurloonCents);
     const vriesDag = plusDagen(datum, -1);
     const dagVorigeWeek = plusDagen(datum, -7);
     const gemaaktSamen = [...bewaard.values()].reduce((som, r) => som + Math.min(r.gemaakt, r.stuks), 0);
@@ -533,7 +560,7 @@ const SNELLE_VRAGEN = [
     'Wat kan ik met beenham van de smoker binnen dit systeem?',
 ];
 
-function SouschefTab({ G, B }: { G: Map<string, Grondstof>; B: Map<string, Bouwsteen> }) {
+function SouschefTab({ G, B, R }: { G: Map<string, Grondstof>; B: Map<string, Bouwsteen>; R: Regels }) {
     const router = useRouter();
     const toast = useToast();
     const [bezig, start] = useTransition();
@@ -582,8 +609,8 @@ function SouschefTab({ G, B }: { G: Map<string, Grondstof>; B: Map<string, Bouws
                 <Blok kop="Antwoord" breed={12}>
                     {antwoord.advies && <p className="sp-advies">{antwoord.advies}</p>}
                     {antwoord.ideeen.map((i) => {
-                        const k = kostprijs({ ...i, verpakking_cents: 5, btw_pct: 9 }, G, B);
-                        const genoeg = k.marge != null && k.marge >= STANDAARD_REGELS.minMarge[i.tak];
+                        const k = kostprijs({ ...i, verpakking_cents: 5, btw_pct: 9 }, G, B, R.uurloonCents);
+                        const genoeg = k.marge != null && k.marge >= R.minMarge[i.tak];
                         return (
                             <div key={i.naam} className="sp-idee">
                                 <h3><TakPil tak={i.tak} />{i.naam}</h3>
@@ -617,30 +644,38 @@ function GrondstoffenTab({ data }: { data: SpeedyData }) {
     return (
         <>
             <div className="wk-kop" style={{ marginBottom: 10 }}>
-                <p className="wk-onder" style={{ margin: 0 }}>Wat er in de vriezer ligt. Pas de prijs aan als er een nieuwe prijslijst komt: alle marges rekenen mee.</p>
-                <Button icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', leverancier: null, prijs_per_kg_cents: 0, prijs_datum: null, notitie: null, actief: true })}>Grondstof</Button>
+                <p className="wk-onder" style={{ margin: 0 }}>Wat er in de vriezer ligt. Pas de prijs aan als er een nieuwe prijslijst komt: alle marges rekenen mee. Hangt een grondstof aan de leverancierscatalogus, dan zie je hier wanneer de prijs daar verandert.</p>
+                <Button icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', leverancier: null, prijs_per_kg_cents: 0, prijs_datum: null, notitie: null, actief: true, supplier_product_id: null })}>Grondstof</Button>
             </div>
             <div className="vd-raster"><Blok kop={`${data.grondstoffen.length} grondstoffen`} breed={12}>
             <div className="wk-lijst">
                 <div className="wk-rij wk-rij-kop sp-basis"><span>Grondstof</span><span className="wk-getal">Prijs per kg</span><span className="wk-getal">In</span></div>
-                {data.grondstoffen.map((g) => (
+                {data.grondstoffen.map((g) => {
+                    const k = g.supplier_product_id != null ? data.leverancier[String(g.supplier_product_id)] ?? null : null;
+                    const anders = k?.kiloprijs_cents != null && k.kiloprijs_cents !== g.prijs_per_kg_cents;
+                    return (
                     <Rij key={g.id} className="sp-basis" onClick={() => setOpen(g)}>
                         <span style={{ minWidth: 0 }}>
                             <div className="wk-naam">{g.naam}{!g.actief ? ' (niet actief)' : ''}</div>
-                            <div className="wk-klein">{[g.leverancier, g.prijs_datum ? `prijs van ${g.prijs_datum.split('-').reverse().join('-')}` : null].filter(Boolean).join(' · ')}</div>
+                            <div className="wk-klein">
+                                {[g.leverancier, g.prijs_datum ? `prijs van ${g.prijs_datum.split('-').reverse().join('-')}` : null].filter(Boolean).join(' · ')}
+                                {anders && k?.kiloprijs_cents != null ? <span className="sp-slecht"> · bij de leverancier nu {euro(k.kiloprijs_cents)}</span>
+                                    : g.supplier_product_id != null ? ' · gekoppeld aan de catalogus' : null}
+                            </div>
                         </span>
                         <span className="wk-getal">{euro(g.prijs_per_kg_cents)}</span>
                         <span className="wk-getal wk-stil">{gebruik(g.id)}</span>
                     </Rij>
-                ))}
+                    );
+                })}
             </div>
             </Blok></div>
-            {open && <GrondstofEditor g={open} onClose={() => setOpen(null)} />}
+            {open && <GrondstofEditor g={open} data={data} onClose={() => setOpen(null)} />}
         </>
     );
 }
 
-function GrondstofEditor({ g, onClose }: { g: Grondstof; onClose: () => void }) {
+function GrondstofEditor({ g, data, onClose }: { g: Grondstof; data: SpeedyData; onClose: () => void }) {
     const router = useRouter();
     const toast = useToast();
     const [bezig, start] = useTransition();
@@ -657,6 +692,7 @@ function GrondstofEditor({ g, onClose }: { g: Grondstof; onClose: () => void }) 
                 </label>
                 <label className="sp-breed">Notitie<textarea className="kf-input" rows={2} value={v.notitie ?? ''} onChange={(e) => setV({ ...v, notitie: e.target.value })} /></label>
             </div>
+            {g.id && <LeverancierBlok g={g} data={data} onKlaar={onClose} />}
             <div className="sp-knoppen">
                 <Button disabled={bezig} onClick={() => start(async () => {
                     const r = await bewaarGrondstof({ id: g.id || undefined, naam: v.naam, leverancier: v.leverancier, prijs_per_kg_cents: centen(v.prijs), prijs_datum: v.prijs_datum, notitie: v.notitie, actief: v.actief });
@@ -669,6 +705,138 @@ function GrondstofEditor({ g, onClose }: { g: Grondstof; onClose: () => void }) 
                     if ('error' in r) { toast(r.error, 'error'); return; }
                     toast('Grondstof verwijderd.', 'success'); router.refresh(); onClose();
                 })}>Verwijderen</Button>}
+            </div>
+        </SlideOverPanel>
+    );
+}
+
+/**
+ * De leverancier bij een grondstof: koppelen aan een product uit de
+ * leverancierscatalogus, zien wat de kilo daar nu kost en die prijs overnemen.
+ * Overnemen gebeurt alleen met de knop; er verandert nooit vanzelf een prijs.
+ */
+function LeverancierBlok({ g, data, onKlaar }: { g: Grondstof; data: SpeedyData; onKlaar: () => void }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const [zoek, setZoek] = useState(g.naam.split(/[\s(]/)[0] ?? '');
+    const [treffers, setTreffers] = useState<LeverancierKoppeling[] | null>(null);
+    const k = g.supplier_product_id != null ? data.leverancier[String(g.supplier_product_id)] ?? null : null;
+    const nieuw = k?.kiloprijs_cents ?? null;
+    const anders = nieuw != null && nieuw !== g.prijs_per_kg_cents;
+    const onder = anders && k
+        ? prijsWijzigingen([g], new Map([[k.id, nieuw]]), data.producten, new Map(data.bouwstenen.map((b) => [b.id, b])), data.regels).onderMarge
+        : [];
+
+    function zoekNu() {
+        start(async () => {
+            const r = await zoekLeveranciersproduct({ zoek });
+            if ('error' in r) { toast(r.error, 'error'); return; }
+            setTreffers(r.data);
+        });
+    }
+    function koppel(id: number | null) {
+        start(async () => {
+            const r = await koppelGrondstof({ grondstofId: g.id, supplierProductId: id });
+            if ('error' in r) { toast(r.error, 'error'); return; }
+            toast(id == null ? 'Koppeling weggehaald.' : `${g.naam} hangt nu aan ${r.data.koppeling?.naam ?? 'de catalogus'}.`, 'success');
+            router.refresh();
+            onKlaar();
+        });
+    }
+
+    return (
+        <div className="sp-toonbank">
+            <div className="wk-sectie" style={{ marginTop: 0 }}><Link2 size={14} aria-hidden="true" /> Leverancier</div>
+            {g.supplier_product_id != null ? (
+                <>
+                    <p className="wk-onder" style={{ marginTop: 0 }}>
+                        {k ? <>Gekoppeld aan <b>{k.naam}</b>{k.leverancier ? ` (${k.leverancier})` : ''}. </> : 'Gekoppeld, maar het product staat niet meer in de leverancierscatalogus. '}
+                        {k && (nieuw != null ? <>Daar kost de kilo nu <b>{euro(nieuw)}</b> ex btw.</> : 'Uit dit product is geen kiloprijs te halen; vul de prijs hierboven zelf in.')}
+                    </p>
+                    {anders && nieuw != null && (
+                        <p className="wk-onder sp-slecht">
+                            In Speedy staat {euro(g.prijs_per_kg_cents)}. Met de prijs van de leverancier {onder.length === 0
+                                ? 'halen alle producten hun marge nog.'
+                                : `${onder.length === 1 ? 'komt 1 product' : `komen ${onder.length} producten`} onder de marge: ${onder.slice(0, 4).map((p) => p.naam).join(', ')}${onder.length > 4 ? ` en nog ${onder.length - 4}` : ''}.`}
+                        </p>
+                    )}
+                    <div className="sp-knoppen">
+                        {anders && nieuw != null && (
+                            <Button size="sm" disabled={bezig} onClick={() => start(async () => {
+                                const r = await neemLeveranciersprijsOver({ grondstofId: g.id });
+                                if ('error' in r) { toast(r.error, 'error'); return; }
+                                toast(`${g.naam} staat nu op ${euro(r.data.prijs_per_kg_cents)} per kg.`, 'success');
+                                router.refresh();
+                                onKlaar();
+                            })}>{bezig ? 'Bezig…' : `Neem ${euro(nieuw)} over`}</Button>
+                        )}
+                        <Button variant="ghost" size="sm" disabled={bezig} onClick={() => koppel(null)}>Ontkoppelen</Button>
+                    </div>
+                </>
+            ) : (
+                <>
+                    <p className="wk-onder" style={{ marginTop: 0 }}>Koppel deze grondstof aan een product uit de leverancierscatalogus. Komt er een nieuwe prijslijst binnen, dan zie je hier wat de kilo daar kost en wat dat met je marges doet. De prijs in Speedy verandert pas als je hem overneemt.</p>
+                    <form className="sp-zoek" onSubmit={(e) => { e.preventDefault(); if (zoek.trim().length >= 2) zoekNu(); }}>
+                        <input className="kf-input" aria-label="Zoek in de leverancierscatalogus" value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder="Bijv. kipdij" />
+                        <Button type="submit" variant="ghost" size="sm" icon={<Search size={14} />} disabled={bezig || zoek.trim().length < 2}>{bezig ? 'Zoeken…' : 'Zoek'}</Button>
+                    </form>
+                    {treffers && treffers.length === 0 && <p className="wk-onder">Niets gevonden in de leverancierscatalogus.</p>}
+                    {treffers && treffers.length > 0 && (
+                        <div className="wk-lijst" style={{ marginTop: 10 }}>
+                            {treffers.map((t) => (
+                                <Rij key={t.id} className="sp-treffer" disabled={bezig} onClick={() => koppel(t.id)}>
+                                    <span style={{ minWidth: 0 }}>
+                                        <div className="wk-naam">{t.naam}</div>
+                                        <div className="wk-klein">{t.leverancier ?? 'Leverancier onbekend'}</div>
+                                    </span>
+                                    <span className={`wk-getal ${t.kiloprijs_cents == null ? 'wk-stil' : ''}`}>{t.kiloprijs_cents == null ? 'geen kiloprijs' : `${euro(t.kiloprijs_cents)}/kg`}</span>
+                                </Rij>
+                            ))}
+                        </div>
+                    )}
+                </>
+            )}
+        </div>
+    );
+}
+
+/* ── Regels ───────────────────────────────────────────────────────────────── */
+
+function RegelsEditor({ regels, onClose }: { regels: Regels; onClose: () => void }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const begin = instellingenVan(regels);
+    const [uurloon, setUurloon] = useState(naarEuroVeld(begin.uurloon_cents));
+    const [marge, setMarge] = useState<Record<Tak, string>>({
+        basis: String(begin.min_marge_pct.basis), plus: String(begin.min_marge_pct.plus), smoker: String(begin.min_marge_pct.smoker), inkoop: String(begin.min_marge_pct.inkoop),
+    });
+    return (
+        <SlideOverPanel isOpen onClose={onClose} title="Regels" subtitle="Waar Speedy mee rekent. Geldt voor alle producten." width="md">
+            <div className="sp-form">
+                <label className="sp-breed">Uurloon (€ per uur)
+                    <input className="kf-input" inputMode="decimal" value={uurloon} onChange={(e) => setUurloon(e.target.value)} />
+                </label>
+                {TAKKEN.map((t) => (
+                    <label key={t.id}>Minimale marge {t.label.toLowerCase()} (%)
+                        <input className="kf-input" inputMode="numeric" value={marge[t.id]}
+                            onChange={(e) => setMarge((o) => ({ ...o, [t.id]: e.target.value.replace(/\D/g, '').slice(0, 2) }))} />
+                    </label>
+                ))}
+            </div>
+            <p className="wk-onder">Het uurloon bepaalt de winst na arbeid. De minimale marge is de grens per tak: een product dat eronder zit krijgt een rode regel, en bij een nieuwe prijs van de leverancier tellen we hoeveel producten eronder komen. Marge tussen {INSTELLING_GRENZEN.margePct.min} en {INSTELLING_GRENZEN.margePct.max} procent.</p>
+            <div className="sp-knoppen">
+                <Button disabled={bezig} onClick={() => start(async () => {
+                    const r = await bewaarInstellingen({
+                        uurloon_cents: centen(uurloon),
+                        min_marge_pct: { basis: marge.basis, plus: marge.plus, smoker: marge.smoker, inkoop: marge.inkoop },
+                    });
+                    if ('error' in r) { toast(r.error, 'error'); return; }
+                    toast('Regels bewaard.', 'success');
+                    router.refresh();
+                    onClose();
+                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</Button>
             </div>
         </SlideOverPanel>
     );

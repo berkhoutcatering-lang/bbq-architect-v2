@@ -316,7 +316,7 @@ export interface BelMelding {
     read_at: string | null;
 }
 
-const BEL_TYPES = ['voorraad_laag', 'voorraad_op', 'artikel_dicht', 'voorraad_tekort_vooruit', 'voorraad_tellen', 'kassa_onbekend', 'tht_bijna', 'tht_verlopen'];
+const BEL_TYPES = ['voorraad_laag', 'voorraad_op', 'artikel_dicht', 'voorraad_tekort_vooruit', 'voorraad_tellen', 'kassa_onbekend', 'tht_bijna', 'tht_verlopen', 'speedy_prijs'];
 
 /** De voorraadmeldingen: de ongelezen eerst, dan de laatste gelezen. */
 export async function laadBelMeldingen(): Promise<ActionResult<{ ongelezen: number; meldingen: BelMelding[] }>> {

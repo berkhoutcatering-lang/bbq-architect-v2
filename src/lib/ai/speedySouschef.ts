@@ -14,7 +14,7 @@ import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
 import { checkAiCostCapServer, logAiUsageServer } from '@/lib/aiUsageServer';
 import { estimateAiCostCents } from '@/lib/aiCost';
-import type { Bouwsteen, Grondstof, Product } from '@/lib/speedy/rekenen';
+import type { Bouwsteen, Grondstof, Product, Regels } from '@/lib/speedy/rekenen';
 import { leesSouschefAntwoord, souschefInvoer, SOUSCHEF_SCHEMA, type SouschefIdee } from '@/lib/speedy/souschefAntwoord';
 
 export type { SouschefIdee } from '@/lib/speedy/souschefAntwoord';
@@ -63,7 +63,7 @@ export async function souschefDenktMee(
     organizationId: string,
     userId: string,
     vraag: string,
-    data: { grondstoffen: Grondstof[]; bouwstenen: Bouwsteen[]; producten: Product[] },
+    data: { grondstoffen: Grondstof[]; bouwstenen: Bouwsteen[]; producten: Product[]; regels?: Regels },
 ): Promise<SouschefAntwoord> {
     const leeg: SouschefAntwoord = { advies: '', ideeen: [] };
     const cap = await checkAiCostCapServer(organizationId);
@@ -74,7 +74,7 @@ export async function souschefDenktMee(
 
     const grondstoffen = data.grondstoffen.filter((g) => g.actief);
     const bouwstenen = data.bouwstenen.filter((b) => b.actief);
-    const invoer = souschefInvoer(data);
+    const invoer = souschefInvoer(data, data.regels);
 
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 1, timeout: WACHTTIJD_MS });
     let antwoord: Anthropic.Messages.Message;

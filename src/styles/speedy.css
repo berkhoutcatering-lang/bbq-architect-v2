@@ -35,6 +35,14 @@
 .sp-toonbank { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-top: 16px; }
 .sp-toonbank .wk-sectie { display: flex; align-items: center; gap: 6px; }
 .sp-advies { white-space: pre-wrap; font-size: 14px; line-height: 1.6; margin: 0; }
+.sp-melding { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--border); border-left: 4px solid var(--red, #dc2626); border-radius: 12px; background: var(--card-solid); }
+.sp-melding > div { min-width: 0; flex: 1 1 320px; }
+.sp-melding b { font-size: 14px; font-weight: 600; }
+.sp-melding p { margin: 3px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.sp-zoek { display: flex; gap: 8px; align-items: center; }
+.sp-zoek .kf-input { flex: 1; min-width: 0; }
+.sp-treffer { grid-template-columns: minmax(0, 1fr) auto; }
+.sp-treffer .wk-naam { white-space: normal; }
 @media (max-width: 640px) {
     .sp-rij, .sp-rij.wk-rij-kop { grid-template-columns: minmax(0, 1fr) 62px 46px 40px; }
     .sp-rij .sp-alleen-breed { display: none; }

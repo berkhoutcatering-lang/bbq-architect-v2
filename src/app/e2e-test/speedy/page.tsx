@@ -14,6 +14,7 @@ import { notFound } from 'next/navigation';
 import SpeedyClient from '@/app/winkel/speedy/_components/SpeedyClient';
 import { START_BOUWSTENEN, START_GRONDSTOFFEN, START_PRODUCTEN } from '@/lib/speedy/startset';
 import type { SpeedyData } from '@/lib/speedy/laden';
+import { STANDAARD_REGELS } from '@/lib/speedy/rekenen';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,14 @@ function datumPlus(dagen: number): string {
 const nepId = (soort: string, i: number) => `00000000-0000-4000-8000-${soort}${String(i).padStart(12 - soort.length, '0')}`;
 
 function nepData(): SpeedyData {
-    const grondstoffen = START_GRONDSTOFFEN.map((g, i) => ({ id: nepId('1', i), ...g, notitie: null, actief: true }));
+    /* Twee grondstoffen hangen aan de leverancierscatalogus: bij de kipdij is de prijs daar gestegen, de varkensnek staat gelijk. */
+    const KOPPEL: Record<string, number> = { Kipdij: 101, 'Varkensnek zonder been': 102 };
+    const grondstoffen = START_GRONDSTOFFEN.map((g, i) => ({ id: nepId('1', i), ...g, notitie: null, actief: true, supplier_product_id: KOPPEL[g.naam] ?? null }));
+    const prijsVan = (naam: string) => grondstoffen.find((g) => g.naam === naam)?.prijs_per_kg_cents ?? 0;
+    const leverancier: SpeedyData['leverancier'] = {
+        101: { id: 101, naam: 'Kipdijfilet zonder vel, zak 2 kg', leverancier: 'Voorbeeld Groothandel', kiloprijs_cents: prijsVan('Kipdij') + 185, bijgewerkt: `${datumPlus(-1)}T08:00:00Z` },
+        102: { id: 102, naam: 'Varkensnek zonder been, vacuüm', leverancier: 'Voorbeeld Groothandel', kiloprijs_cents: prijsVan('Varkensnek zonder been'), bijgewerkt: `${datumPlus(-1)}T08:00:00Z` },
+    };
     const bouwstenen = START_BOUWSTENEN.map((b, i) => ({ id: nepId('2', i), ...b, notitie: b.notitie ?? null, actief: true }));
     const gId = new Map(grondstoffen.map((g) => [g.naam, g.id]));
     const bId = new Map(bouwstenen.map((b) => [b.naam, b.id]));
@@ -55,7 +63,7 @@ function nepData(): SpeedyData {
         { id: nepId('6', 2), naam: 'Rundersaucijs', prijs_cents: 250, actief: true, opToonbank: false },
     ];
     const verkocht = Object.fromEntries(gekoppeld.map((a, i) => [a.id, (i * 7) % 23]));
-    return { grondstoffen, bouwstenen, producten, plan, artikelen, verkocht, verkochtVanaf: datumPlus(-6), ontbreekt: false };
+    return { grondstoffen, bouwstenen, producten, plan, artikelen, verkocht, verkochtVanaf: datumPlus(-6), regels: STANDAARD_REGELS, leverancier, ontbreekt: false };
 }
 
 export default async function SpeedyProefPagina({ searchParams }: { searchParams: Promise<{ stand?: string; tab?: string }> }) {
@@ -64,7 +72,7 @@ export default async function SpeedyProefPagina({ searchParams }: { searchParams
     const leeg = stand === 'leeg';
     const vandaag = datumPlus(0);
     const morgen = datumPlus(1);
-    const data = leeg ? { grondstoffen: [], bouwstenen: [], producten: [], plan: [], artikelen: [], verkocht: {}, verkochtVanaf: null, ontbreekt: false } : nepData();
+    const data: SpeedyData = leeg ? { grondstoffen: [], bouwstenen: [], producten: [], plan: [], artikelen: [], verkocht: {}, verkochtVanaf: null, regels: STANDAARD_REGELS, leverancier: {}, ontbreekt: false } : nepData();
     return (
         <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh' }}>
             <SpeedyClient data={data} vandaag={vandaag} morgen={morgen} startTab={tab} />
