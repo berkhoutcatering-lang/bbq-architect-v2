@@ -19,7 +19,7 @@ const GMAIL_MELDING: Record<string, string> = {
 };
 
 /** De telefoon-souschef: de strook van vandaag en het gesprek van vandaag. */
-export default async function SouschefPagina({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
+export default async function SouschefPagina({ searchParams }: { searchParams: Promise<{ gmail?: string; beginscherm?: string }> }) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) redirect('/login?redirect=/souschef');
@@ -29,7 +29,7 @@ export default async function SouschefPagina({ searchParams }: { searchParams: P
     if (!orgId) redirect('/');
 
     const nu = new Date();
-    const { gmail } = await searchParams;
+    const { gmail, beginscherm } = await searchParams;
     const dag = amsterdamDatum(nu);
     const [strook, gesprek] = await Promise.all([
         laadVandaagStrook(sb, orgId, nu).catch(() => ({ ophalen: 0, teDoen: 0, omzetCents: null })),
@@ -48,5 +48,5 @@ export default async function SouschefPagina({ searchParams }: { searchParams: P
 
     const uur = Number(amsterdamTijd(nu).slice(0, 2));
     const groet = uur < 12 ? 'Goedemorgen' : uur < 18 ? 'Goedemiddag' : 'Goedenavond';
-    return <Souschef dag={dag} datum={dagNaam(dag)} groet={groet} strook={strook} begin={naarWeergave(gesprek?.berichten ?? [], statussen)} melding={gmail ? GMAIL_MELDING[gmail] : undefined} />;
+    return <Souschef dag={dag} datum={dagNaam(dag)} groet={groet} strook={strook} begin={naarWeergave(gesprek?.berichten ?? [], statussen)} melding={gmail ? GMAIL_MELDING[gmail] : undefined} beginscherm={beginscherm !== undefined} />;
 }

@@ -17,6 +17,20 @@
 .kopSub { color: var(--grijs); font-size: 13px; }
 .kopDatum { margin-left: auto; color: var(--grijs); font-size: 13px; }
 .kopDatum::first-letter { text-transform: uppercase; }
+/* De knop "Op beginscherm": alleen zolang de souschef nog geen eigen icoon heeft. Op een smal scherm maakt de datum er plaats voor. */
+:is(.app, .ingebed) .kopKnop { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rand); background: var(--bg); color: inherit; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+:is(.app, .ingebed) .kopKnop:hover { color: var(--tekst); border-color: var(--rand); }
+:is(.app, .ingebed) .kopKnop:active { background: var(--vlak); }
+.kopKnop + .kopDatum { margin-left: 0; }
+@media (max-width: 560px) { .kopKnop + .kopDatum { display: none; } }
+.bladAchter { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .45); }
+.blad { width: min(520px, 100%); max-height: 85dvh; overflow-y: auto; background: var(--bg); color: var(--tekst); border-radius: 18px 18px 0 0; padding: 16px 18px calc(18px + env(safe-area-inset-bottom)); }
+.blad p { margin: 8px 0; }
+.bladKop { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+:is(.app, .ingebed) .bladSluit { flex: none; border: 0; background: none; color: var(--grijs); padding: 6px; cursor: pointer; display: grid; place-items: center; }
+:is(.app, .ingebed) .bladSluit:hover { color: var(--grijs); border: 0; }
+.bladAdres { background: var(--vlak); border-radius: 10px; padding: 9px 12px; font-size: 14px; overflow-wrap: anywhere; user-select: all; }
+a.knop { display: inline-flex; align-items: center; text-decoration: none; }
 
 .strook { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 4px 16px 10px; border-bottom: 1px solid var(--rand); }
 :is(.app, .ingebed) .vak { display: block; background: var(--vlak); border: 0; border-radius: 12px; padding: 8px 10px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
