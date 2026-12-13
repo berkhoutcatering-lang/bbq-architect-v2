@@ -54,3 +54,7 @@ jobs:
 
       - name: Production build (next build)
         run: npm run build
+        env:
+          # Zelfde grens als de TypeScript-check: de build liep op main en op takken
+          # geregeld vast op 'heap out of memory' (11 en 13 dec 2026).
+          NODE_OPTIONS: --max-old-space-size=4096
