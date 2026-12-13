@@ -39,13 +39,17 @@
     .sp-som { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .sp-stip { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.sp-m-goud { background: #D4AF37; box-shadow: 0 0 0 2px color-mix(in srgb, #D4AF37 35%, transparent); }
+.sp-m-zilver { background: #B4B9C2; box-shadow: 0 0 0 2px color-mix(in srgb, #B4B9C2 35%, transparent); }
 .sp-m-groen { background: #2E9E6B; }
-.sp-m-geel { background: #E0B93A; }
-.sp-m-oranje { background: #E0703A; }
+.sp-m-oranje { background: #F0A030; }
+.sp-m-bijnarood { background: #E8603A; }
 .sp-m-rood { background: #dc2626; }
+.sp-t-goud { color: color-mix(in srgb, #D4AF37 80%, var(--text)); }
+.sp-t-zilver { color: color-mix(in srgb, #B4B9C2 70%, var(--text)); }
 .sp-t-groen { color: var(--green, #2E9E6B); }
-.sp-t-geel { color: color-mix(in srgb, #E0B93A 75%, var(--text)); }
-.sp-t-oranje { color: color-mix(in srgb, #E0703A 80%, var(--text)); }
+.sp-t-oranje { color: color-mix(in srgb, #F0A030 80%, var(--text)); }
+.sp-t-bijnarood { color: color-mix(in srgb, #E8603A 85%, var(--text)); }
 .sp-t-rood { color: var(--red, #dc2626); }
 .sp-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; }
 .sp-legenda b { font-weight: 500; color: var(--text); }

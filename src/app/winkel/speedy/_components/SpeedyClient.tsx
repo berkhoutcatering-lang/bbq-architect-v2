@@ -8,7 +8,7 @@
  */
 import { useMemo, useState, useTransition, type ButtonHTMLAttributes } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ChefHat, Plus, Sparkles, X, Zap } from 'lucide-react';
+import { AlertTriangle, Check, ChefHat, Plus, Sparkles, X, Zap } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import '@/styles/winkel.css';
 import '@/styles/blokken.css';
@@ -217,7 +217,7 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
     const k = kostprijs(huidig, G, B);
     const regels = toets(huidig, k, new Set(G.keys()), new Set(B.keys()));
     const doel = prijsVoorMarge(k.totaal_cents, STANDAARD_REGELS.marge.groen, p.btw_pct);
-    const mag = prijsVoorMarge(k.totaal_cents, STANDAARD_REGELS.marge.oranje, p.btw_pct);
+    const goud = prijsVoorMarge(k.totaal_cents, STANDAARD_REGELS.marge.goud, p.btw_pct);
 
     function wissel(id: string) {
         const heeft = p.bouwstenen.some((b) => b.bouwsteen_id === id);
@@ -277,10 +277,10 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
                 <div><span>Marge</span><b className={`sp-t-${margeKleur(k.marge)}`}>{pct(k.marge)}</b></div>
                 <div><span>Winst na arbeid</span><b>{euro(k.winst_na_arbeid_cents)}</b></div>
             </div>
-            <p className="wk-onder">Grondstof {euro(k.grondstof_cents)} + bouwstenen {euro(k.bouwstenen_cents)} + verpakking {euro(k.verpakking_cents)}. Groen vanaf {euro(doel)}, mag vanaf {euro(mag)}.</p>
+            <p className="wk-onder">Grondstof {euro(k.grondstof_cents)} + bouwstenen {euro(k.bouwstenen_cents)} + verpakking {euro(k.verpakking_cents)}. Groen vanaf {euro(doel)}, goud vanaf {euro(goud)}.</p>
             <ul className="sp-toets">
                 {regels.map((r) => (
-                    <li key={r.melding} className={r.kleur ? `sp-t-${r.kleur}` : r.ok ? 'sp-goed' : 'sp-slecht'}>{r.ok ? <Check size={15} /> : <X size={15} />}<span>{r.melding}</span></li>
+                    <li key={r.melding} className={r.kleur ? `sp-t-${r.kleur}` : r.ok ? 'sp-goed' : 'sp-slecht'}>{!r.ok ? <X size={15} /> : r.kleur === 'rood' || r.kleur === 'bijnarood' ? <AlertTriangle size={15} /> : <Check size={15} />}<span>{r.melding}</span></li>
                 ))}
             </ul>
 

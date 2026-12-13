@@ -50,22 +50,21 @@ describe('toets', () => {
         expect(t.every((r) => r.ok)).toBe(true);
     });
 
-    it('rood onder 42% met de prijs die wel klopt', () => {
+    it('rood is een waarschuwing en keurt niet af', () => {
         const duur = { ...slavink, prijs_incl_cents: 90 };
         const t = toets(duur, kostprijs(duur, G, B), new Set(['g1']), new Set(['b1', 'b2']));
         const marge = t.find((r) => r.kleur);
-        expect(marge?.ok).toBe(false);
         expect(marge?.kleur).toBe('rood');
-        expect(marge?.melding).toContain('Vanaf');
+        expect(marge?.ok).toBe(true);
+        expect(marge?.melding).toContain('waarschuwing');
+        expect(t.every((r) => r.ok)).toBe(true);
     });
 
-    it('48% is geel en gewoon goed, geen rode streep', () => {
+    it('48% is oranje en gewoon toegestaan', () => {
         const p = { ...slavink, prijs_incl_cents: 119 };
         const k = kostprijs(p, G, B);
         expect(Math.round((k.marge ?? 0) * 100)).toBe(48);
-        const marge = toets(p, k, new Set(['g1']), new Set(['b1', 'b2'])).find((r) => r.kleur);
-        expect(marge?.kleur).toBe('geel');
-        expect(marge?.ok).toBe(true);
+        expect(toets(p, k, new Set(['g1']), new Set(['b1', 'b2'])).find((r) => r.kleur)?.kleur).toBe('oranje');
     });
 
     it('te traag en onbekende bouwsteen', () => {
@@ -93,16 +92,17 @@ describe('rekenPlan', () => {
 });
 
 describe('margeKleur', () => {
-    it('kent vier kleuren met de grenzen 50, 45 en 42', () => {
-        expect(margeKleur(0.55)).toBe('groen');
+    it('kent zes kleuren: goud 62, zilver 55, groen 50, oranje 45, bijna rood 40, daaronder rood', () => {
+        expect(margeKleur(0.62)).toBe('goud');
+        expect(margeKleur(0.55)).toBe('zilver');
         expect(margeKleur(0.496)).toBe('groen');
-        expect(margeKleur(0.48)).toBe('geel');
-        expect(margeKleur(0.43)).toBe('oranje');
-        expect(margeKleur(0.41)).toBe('rood');
+        expect(margeKleur(0.48)).toBe('oranje');
+        expect(margeKleur(0.4)).toBe('bijnarood');
+        expect(margeKleur(0.35)).toBe('rood');
         expect(margeKleur(null)).toBe('rood');
     });
 
-    it('sorteert groen eerst en binnen een kleur de hoogste marge', () => {
-        expect([0.43, 0.6, 0.3, 0.52, 0.47].sort((a, b) => opKleur(a, b))).toEqual([0.6, 0.52, 0.47, 0.43, 0.3]);
+    it('sorteert goud eerst en binnen een kleur de hoogste marge', () => {
+        expect([0.43, 0.6, 0.3, 0.52, 0.47, 0.7].sort((a, b) => opKleur(a, b))).toEqual([0.7, 0.6, 0.52, 0.47, 0.43, 0.3]);
     });
 });
