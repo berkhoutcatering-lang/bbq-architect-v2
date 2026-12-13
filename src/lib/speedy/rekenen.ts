@@ -72,6 +72,8 @@ export interface Product {
     thuis_bereiden: string | null;
     notitie: string | null;
     bron: 'zelf' | 'souschef';
+    /** Het artikel op de Toonbank waar dit product aan hangt; null = nog niet op de Toonbank. */
+    artikel_id: string | null;
     bouwstenen: ProductBouwsteen[];
 }
 
@@ -251,6 +253,21 @@ export function gemiddeldPerTak(
             t.marge = t.prijs_ex_cents > 0 ? (t.prijs_ex_cents - t.kost_cents) / t.prijs_ex_cents : null;
         }
     }
+    return uit;
+}
+
+/**
+ * Verkochte stuks per Toonbank-artikel uit bonregels. Een tegenbon heeft een
+ * negatief aantal en gaat er dus vanzelf af. Regels zonder artikel tellen niet.
+ */
+export function telVerkocht(regels: { artikel_id: string | null; aantal: number | string | null }[]): Map<string, number> {
+    const uit = new Map<string, number>();
+    for (const r of regels) {
+        const n = Number(r.aantal);
+        if (!r.artikel_id || !Number.isFinite(n)) continue;
+        uit.set(r.artikel_id, (uit.get(r.artikel_id) ?? 0) + n);
+    }
+    for (const [id, n] of uit) uit.set(id, Math.round(n * 100) / 100);
     return uit;
 }
 

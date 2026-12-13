@@ -8,7 +8,7 @@
  */
 import { useMemo, useState, useTransition, type ButtonHTMLAttributes } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ChefHat, Plus, Sparkles, X, Zap } from 'lucide-react';
+import { Check, ChefHat, Plus, Sparkles, Store, X, Zap } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import '@/styles/winkel.css';
 import '@/styles/blokken.css';
@@ -24,8 +24,8 @@ import {
 import type { SpeedyData } from '@/lib/speedy/laden';
 import type { SouschefAntwoord, SouschefIdee } from '@/lib/ai/speedySouschef';
 import {
-    bewaarBouwsteen, bewaarGrondstof, bewaarPlan, bewaarProduct, laadStartset, vraagSouschef,
-    verwijderBouwsteen, verwijderGrondstof, verwijderProduct,
+    bewaarBouwsteen, bewaarGrondstof, bewaarPlan, bewaarProduct, laadStartset, ontkoppelVanToonbank, vraagSouschef,
+    verwijderBouwsteen, verwijderGrondstof, verwijderProduct, zetProductOpToonbank,
 } from '../actions';
 
 type Tab = 'producten' | 'plan' | 'souschef' | 'grondstoffen' | 'bouwstenen';
@@ -41,6 +41,7 @@ const takLabel = (t: Tak) => TAKKEN.find((x) => x.id === t)?.label ?? t;
 const statusLabel = (s: Status) => STATUSSEN.find((x) => x.id === s)?.label ?? s;
 const centen = (v: string) => Math.round(Number(v.replace(',', '.')) * 100);
 const naarEuroVeld = (c: number) => (c / 100).toFixed(2).replace('.', ',');
+const stuksTekst = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 
 /** Keuzeknopje (filter, dag, tabblad, bouwsteen): één plek voor het hele scherm. */
 function Chip({ className = 'sp-chip', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -143,7 +144,7 @@ export default function SpeedyClient({ data, vandaag, morgen }: { data: SpeedyDa
 
 const LEEG_PRODUCT: Product = {
     id: '', naam: '', tak: 'basis', status: 'idee', grondstof_id: null, gram_rauw: 100, verpakking_cents: 5,
-    prijs_incl_cents: 150, btw_pct: 9, seconden_per_stuk: 15, thuis_bereiden: 'Pan, oven, BBQ', notitie: null, bron: 'zelf', bouwstenen: [],
+    prijs_incl_cents: 150, btw_pct: 9, seconden_per_stuk: 15, thuis_bereiden: 'Pan, oven, BBQ', notitie: null, bron: 'zelf', artikel_id: null, bouwstenen: [],
 };
 
 function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondstof>; B: Map<string, Bouwsteen> }) {
@@ -174,6 +175,7 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                     <span className="wk-getal">Prijs</span>
                     <span className="wk-getal sp-alleen-breed">Kost</span>
                     <span className="wk-getal">Marge</span>
+                    <span className="wk-getal" title="Verkochte stuks op de Toonbank, laatste 7 dagen">7 dgn</span>
                     <span className="wk-getal sp-alleen-breed">Winst*</span>
                 </div>
                 {lijst.length === 0 && <div className="wk-rij wk-stil" style={{ cursor: 'default' }}>Geen producten in deze selectie.</div>}
@@ -185,6 +187,7 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                                 <div className="wk-naam"><TakPil tak={p.tak} />{p.naam}</div>
                                 <div className="wk-klein">
                                     {statusLabel(p.status)}
+                                    {p.status === 'actief' && !p.artikel_id ? ' · nog niet op de kassa' : ''}
                                     {p.bron === 'souschef' ? ' · van de souschef' : ''}
                                     {fouten > 0 ? <span className="sp-slecht"> · {fouten} {fouten === 1 ? 'regel' : 'regels'} niet gehaald</span> : null}
                                 </div>
@@ -192,13 +195,14 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                             <span className="wk-getal">{euro(p.prijs_incl_cents)}</span>
                             <span className="wk-getal wk-stil sp-alleen-breed">{euro(k.totaal_cents)}</span>
                             <span className={`wk-getal ${k.marge != null && k.marge < STANDAARD_REGELS.minMarge[p.tak] ? 'sp-slecht' : ''}`}>{pct(k.marge)}</span>
+                            <span className="wk-getal wk-stil">{p.artikel_id ? stuksTekst(data.verkocht[p.artikel_id] ?? 0) : '—'}</span>
                             <span className="wk-getal sp-alleen-breed">{euro(k.winst_na_arbeid_cents)}</span>
                         </Rij>
                     );
                 })}
             </div>
             </Blok></div>
-            <p className="wk-onder">* Winst per stuk na inkoop, verpakking en arbeid (€ 15 per uur). Prijzen incl. btw, kosten ex btw.</p>
+            <p className="wk-onder">* Winst per stuk na inkoop, verpakking en arbeid (€ 15 per uur). Prijzen incl. btw, kosten ex btw. 7 dgn: verkochte stuks op de Toonbank in de laatste 7 dagen; een streepje betekent dat het product nog niet op de kassa staat.</p>
             {open && <ProductEditor product={open} data={data} G={G} B={B} onClose={() => setOpen(null)} />}
         </>
     );
@@ -281,6 +285,16 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
                 ))}
             </ul>
 
+            {p.id && (
+                <ToonbankBlok
+                    product={product}
+                    data={data}
+                    gewijzigd={huidig.naam !== product.naam || huidig.prijs_incl_cents !== product.prijs_incl_cents || huidig.btw_pct !== product.btw_pct}
+                    nietGehaald={regels.filter((r) => !r.ok).length}
+                    onKlaar={onClose}
+                />
+            )}
+
             <div className="sp-knoppen">
                 <Button disabled={bezig} onClick={() => start(async () => {
                     const r = await bewaarProduct({ ...huidig, id: p.id || undefined });
@@ -301,6 +315,87 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
                 )}
             </div>
         </SlideOverPanel>
+    );
+}
+
+/**
+ * De Toonbank bij een product: op de kassa zetten (nieuw artikel of een
+ * bestaand artikel koppelen), of zien wat er staat en wat er verkocht is.
+ * Werkt op het bewaarde product, niet op wat er nog in het formulier staat.
+ */
+function ToonbankBlok({ product, data, gewijzigd, nietGehaald, onKlaar }: { product: Product; data: SpeedyData; gewijzigd: boolean; nietGehaald: number; onKlaar: () => void }) {
+    const router = useRouter();
+    const toast = useToast();
+    const [bezig, start] = useTransition();
+    const [kies, setKies] = useState('');
+    const artikel = product.artikel_id ? data.artikelen.find((a) => a.id === product.artikel_id) ?? null : null;
+    const bezet = new Set(data.producten.map((x) => x.artikel_id).filter(Boolean));
+    const vrij = data.artikelen.filter((a) => !bezet.has(a.id));
+
+    function zet(artikelId: string | null) {
+        if (nietGehaald > 0 && !window.confirm(`${product.naam} haalt ${nietGehaald} ${nietGehaald === 1 ? 'regel' : 'regels'} van het systeem niet. Toch op de Toonbank zetten?`)) return;
+        const bestaand = artikelId ? data.artikelen.find((a) => a.id === artikelId) : null;
+        if (bestaand && bestaand.prijs_cents != null && bestaand.prijs_cents !== product.prijs_incl_cents
+            && !window.confirm(`${bestaand.naam} kost op de Toonbank nu ${euro(bestaand.prijs_cents)}. Dat wordt ${euro(product.prijs_incl_cents)}, de prijs per stuk uit Speedy. Doorgaan?`)) return;
+        start(async () => {
+            const r = await zetProductOpToonbank({ productId: product.id, artikelId });
+            if ('error' in r) { toast(r.error, 'error'); return; }
+            toast(r.data.nieuw ? `${product.naam} staat op de Toonbank, bij Vers vlees.` : `${product.naam} is gekoppeld aan de Toonbank.`, 'success');
+            router.refresh();
+            onKlaar();
+        });
+    }
+
+    return (
+        <div className="sp-toonbank">
+            <div className="wk-sectie" style={{ marginTop: 0 }}><Store size={14} aria-hidden="true" /> Toonbank</div>
+            {product.artikel_id ? (
+                <>
+                    <p className="wk-onder" style={{ marginTop: 0 }}>
+                        {artikel ? <>Staat op de kassa als <b>{artikel.naam}</b>{artikel.prijs_cents != null ? ` voor ${euro(artikel.prijs_cents)}` : ''}{artikel.actief && artikel.opToonbank ? '' : ' (staat daar nu uit)'}. </> : 'Gekoppeld aan een artikel op de kassa. '}
+                        Verkocht in de laatste 7 dagen: <b>{stuksTekst(data.verkocht[product.artikel_id] ?? 0)}</b> stuks. Een andere prijs hier gaat bij het bewaren mee naar de kassa.
+                    </p>
+                    {artikel && artikel.prijs_cents != null && artikel.prijs_cents !== product.prijs_incl_cents && (
+                        <p className="wk-onder sp-slecht">De kassa staat op {euro(artikel.prijs_cents)}, Speedy op {euro(product.prijs_incl_cents)}. Bewaar het product om de kassa gelijk te trekken.</p>
+                    )}
+                    <div className="sp-knoppen">
+                        <Button variant="ghost" size="sm" disabled={bezig} onClick={() => start(async () => {
+                            if (!window.confirm('De koppeling weghalen? Het artikel blijft op de Toonbank staan; uitzetten doe je in het assortiment.')) return;
+                            const r = await ontkoppelVanToonbank({ productId: product.id });
+                            if ('error' in r) { toast(r.error, 'error'); return; }
+                            toast('Koppeling weggehaald.', 'success');
+                            router.refresh();
+                            onKlaar();
+                        })}>Ontkoppelen</Button>
+                    </div>
+                </>
+            ) : (
+                <>
+                    <p className="wk-onder" style={{ marginTop: 0 }}>
+                        Nog niet op de kassa. Op de Toonbank zetten maakt een artikel in de groep Vers vlees voor {euro(product.prijs_incl_cents)} per stuk, {product.btw_pct}% btw.
+                        {gewijzigd ? ' Bewaar eerst je wijzigingen.' : ''}
+                    </p>
+                    <div className="sp-knoppen">
+                        <Button icon={<Store size={15} />} disabled={bezig || gewijzigd} onClick={() => zet(null)}>{bezig ? 'Bezig…' : 'Zet op de Toonbank'}</Button>
+                    </div>
+                    {vrij.length > 0 && (
+                        <div className="sp-form" style={{ marginTop: 12 }}>
+                            <label className="sp-breed">Of koppel aan een artikel dat er al staat
+                                <select className="kf-input" value={kies} onChange={(e) => setKies(e.target.value)}>
+                                    <option value="">Kies een artikel…</option>
+                                    {vrij.map((a) => <option key={a.id} value={a.id}>{a.naam}{a.prijs_cents != null ? ` · ${euro(a.prijs_cents)}` : ''}{a.opToonbank ? '' : ' · nog niet op de kassa'}</option>)}
+                                </select>
+                            </label>
+                        </div>
+                    )}
+                    {kies && (
+                        <div className="sp-knoppen">
+                            <Button variant="ghost" disabled={bezig || gewijzigd} onClick={() => zet(kies)}>Koppelen</Button>
+                        </div>
+                    )}
+                </>
+            )}
+        </div>
     );
 }
 
