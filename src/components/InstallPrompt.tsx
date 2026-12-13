@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Download, Share, Plus, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { startPad } from '@/lib/souschef/beginscherm';
 
 type BeforeInstallPromptEvent = Event & {
     prompt: () => Promise<void>;
@@ -61,6 +63,13 @@ export default function InstallPrompt() {
     const [mode, setMode] = useState<'hidden' | 'ios' | 'android'>('hidden');
     const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
 
+    const pathname = usePathname();
+
+    /* De eerste pagina van dit bezoek: daaraan ziet de souschef of hij vanaf zijn eigen icoon is geopend. */
+    useEffect(function () {
+        try { startPad(window.sessionStorage, window.location.pathname); } catch { /* geen opslag */ }
+    }, []);
+
     useEffect(function () {
         if (isStandalone() || wasRecentlyDismissed()) return;
 
@@ -96,7 +105,8 @@ export default function InstallPrompt() {
         };
     }, []);
 
-    if (mode === 'hidden') return null;
+    /* De souschef heeft zijn eigen knop "Op beginscherm": wie daar toevoegt krijgt de Souschef, niet BBQ Architect. */
+    if (mode === 'hidden' || pathname?.startsWith('/souschef')) return null;
 
     function handleClose() {
         markDismissed();

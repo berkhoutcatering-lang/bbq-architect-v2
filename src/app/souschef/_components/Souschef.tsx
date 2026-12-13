@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 import type { Weergave } from '@/lib/souschef/weergave';
 import { maakBijlage, useSouschef } from '../_lib/useSouschef';
+import Beginscherm from './Beginscherm';
 import Berichten from './Berichten';
 import Invoer from './Invoer';
 import Strook, { type StrookGetallen } from './Strook';
@@ -27,7 +28,7 @@ function zin(strook: StrookGetallen): string {
     return `${ophalen} en ${doen}.`;
 }
 
-export default function Souschef({ dag, datum, groet, strook, begin, melding }: { dag: string; datum: string; groet: string; strook: StrookGetallen; begin: Weergave[]; melding?: string }) {
+export default function Souschef({ dag, datum, groet, strook, begin, melding, beginscherm = false }: { dag: string; datum: string; groet: string; strook: StrookGetallen; begin: Weergave[]; melding?: string; beginscherm?: boolean }) {
     const { berichten, bezig, stuur, stuurBon } = useSouschef({ berichten: begin });
     const router = useRouter();
     const camera = useRef<HTMLInputElement>(null);
@@ -79,6 +80,7 @@ export default function Souschef({ dag, datum, groet, strook, begin, melding }: 
                     <div className={s.kopNaam}>Souschef</div>
                     <div className={s.kopSub}>Hop &amp; Bites</div>
                 </div>
+                <Beginscherm meteenOpen={beginscherm} />
                 <div className={s.kopDatum}>{datum}</div>
             </div>
             <Strook getallen={strook} onVraag={vraag} />

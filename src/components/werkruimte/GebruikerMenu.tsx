@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { HelpCircle, LayoutGrid, LogOut, Settings, ToggleRight } from 'lucide-react';
+import { HelpCircle, LayoutGrid, LogOut, Settings, Smartphone, ToggleRight } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useOrg } from '@/lib/OrgContext';
 import { openTegelscherm } from './events';
+import { BEGINSCHERM_PAD } from '@/lib/souschef/beginscherm';
 
 /* De AI-verbruiksmeter stond altijd in de zijbalk en vroeg op elke pagina (en
    elke 2 minuten) het verbruik op. Nu pas als je dit menu opent. */
@@ -88,6 +89,9 @@ export default function GebruikerMenu() {
                             <ToggleRight /> Onderdelen aan/uit
                         </Link>
                     )}
+                    <Link href={BEGINSCHERM_PAD} role="menuitem" className="wr-menu-item">
+                        <Smartphone /> Souschef op beginscherm
+                    </Link>
                     <Link href="/hulp" role="menuitem" className="wr-menu-item">
                         <HelpCircle /> Hulp
                     </Link>
