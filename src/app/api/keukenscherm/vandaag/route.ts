@@ -14,6 +14,9 @@ import { laadDag } from '@/lib/keukenplanner/laden';
 import { bouwScherm } from '@/lib/keukenplanner/plan';
 import { batch } from '@/lib/keukenplanner/batchen';
 import { laadPartijStand } from '@/lib/productie/keukenscherm';
+import { laadSpeedyDag } from '@/lib/speedy/dag';
+import { schermRegels } from '@/lib/speedy/rekenen';
+import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -56,6 +59,17 @@ export const GET = withTenantAuth(async (_req: NextRequest, { supabase, orgId }:
         console.error('[keukenscherm] partijstand mislukt:', e);
         scherm.nu.partij = null;
         scherm.afTeMaken = [];
+    }
+
+    /* Dagplan vlees: vandaag maken en uit de vriezer voor morgen. Ook los en
+       best-effort. Hooguit drie namen: de wand is geen lijst. */
+    try {
+        const vandaag = amsterdamDag(nu);
+        const dagplan = await laadSpeedyDag(supabase, orgId, vandaag, plusDagen(vandaag, 1));
+        scherm.dagplanVlees = dagplan ? schermRegels(dagplan, 3) : null;
+    } catch (e) {
+        console.error('[keukenscherm] dagplan vlees mislukt:', e);
+        scherm.dagplanVlees = null;
     }
 
     return NextResponse.json(scherm, {

@@ -22,9 +22,11 @@ function dag(plus: number): string {
  * en daaruit producten per stuk in vier takken. De pagina rekent alles door
  * (kostprijs, marge, wat er uit de vriezer moet) en laat de souschef meedenken.
  */
-export default async function SpeedyPage() {
+export default async function SpeedyPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+    const { tab } = await searchParams;
     const supabase = await createServerSupabase();
     const vandaag = dag(0);
-    const data = await laadSpeedy(supabase, vandaag, dag(13), dag(-6));
-    return <SpeedyClient data={data} vandaag={vandaag} morgen={dag(1)} />;
+    /* Het plan vanaf een week terug: daarmee kan het dagplan "vorige week" overnemen. */
+    const data = await laadSpeedy(supabase, dag(-7), dag(13), dag(-6));
+    return <SpeedyClient data={data} vandaag={vandaag} morgen={dag(1)} startTab={tab} />;
 }

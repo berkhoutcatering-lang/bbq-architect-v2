@@ -103,6 +103,12 @@ a.vd-stat:focus-visible, .vd-chip:focus-visible, .vd-klus:focus-visible { outlin
 .vd-plan-rij:hover b { color: var(--brand); }
 .vd .vd-plan-klaar b { font-weight: 500; color: var(--muted); text-decoration: line-through; }
 
+.vd-speedy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; margin-top: 12px; }
+.vd-speedy > div { display: flex; flex-direction: column; min-width: 0; }
+.vd-speedy > div > .vd-blokkop { margin-bottom: 4px; }
+div.vd-plan-rij:hover b { color: inherit; }
+.vd-speedy .vd-plan-rij b { max-width: 75%; }
+
 .vd-chat .vd-blokkop span { display: inline-flex; align-items: center; gap: 6px; }
 .vd-snel { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 
@@ -111,7 +117,8 @@ a.vd-stat:focus-visible, .vd-chip:focus-visible, .vd-klus:focus-visible { outlin
     .vd-omzet { grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: stretch; }
 }
 @media (max-width: 700px) {
-    .vd-twee { grid-template-columns: minmax(0, 1fr); }
+    .vd-twee, .vd-speedy { grid-template-columns: minmax(0, 1fr); }
+    .vd-speedy { gap: 14px; }
     .vd-prio .btn { min-height: 40px; }
 }
 

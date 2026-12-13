@@ -2,10 +2,11 @@
 
 import { Plus, Sparkles } from 'lucide-react';
 import Button from '@/components/Button';
-import { OmzetBlok, PlanningBlok, PrioBlok, Tellers } from '@/components/dashboard/today/VandaagBlokken';
+import { OmzetBlok, PlanningBlok, PrioBlok, SpeedyBlok, Tellers } from '@/components/dashboard/today/VandaagBlokken';
 import SouschefChat from '@/components/dashboard/today/SouschefChat';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { omzetOverzicht, planDagen, type AfhaalRij, type KassaBon } from '@/lib/today/vandaagBlokken';
+import { dagOverzicht } from '@/lib/speedy/rekenen';
 import '@/styles/blokken.css';
 
 /* Verzonnen gegevens: geen echte klanten of bedragen. */
@@ -30,6 +31,24 @@ const TAKEN: Taak[] = [
     { id: '2', urgentie: 'vandaag', tijd: '', titel: '2 aanvragen en 1 offerte in de mail', detail: '', actie: 'Open mail', href: '#', bron: 'aandacht' },
     { id: '3', urgentie: 'vandaag', tijd: '17:00', titel: 'Groothandel bestellen', detail: '', actie: 'Afvinken', href: '', bron: 'notitie', opKlik: () => {} },
 ];
+
+/* Dagplan vlees: zelfde rekenfunctie als het echte scherm, met verzonnen stuks. */
+const SPEEDY = dagOverzicht(
+    [
+        { id: 'a', datum: VANDAAG, product_id: 'p1', stuks: 30, gemaakt: 30 },
+        { id: 'b', datum: VANDAAG, product_id: 'p2', stuks: 20, gemaakt: 5 },
+        { id: 'c', datum: VANDAAG, product_id: 'p3', stuks: 24, gemaakt: 0 },
+        { id: 'd', datum: '2026-12-12', product_id: 'p1', stuks: 50, gemaakt: 0 },
+        { id: 'e', datum: '2026-12-12', product_id: 'p2', stuks: 40, gemaakt: 0 },
+    ],
+    new Map([
+        ['p1', { naam: 'Gehaktbal klassiek', tak: 'basis' as const, grondstof_id: 'g1', gram_rauw: 100 }],
+        ['p2', { naam: 'Kipdij ketjap', tak: 'basis' as const, grondstof_id: 'g2', gram_rauw: 105 }],
+        ['p3', { naam: 'Kipdij gevuld met kaas, in spek', tak: 'plus' as const, grondstof_id: 'g2', gram_rauw: 105 }],
+    ]),
+    new Map([['g1', { naam: 'Metvlees 70/30' }], ['g2', { naam: 'Kipdij' }]]),
+    VANDAAG, '2026-12-12',
+);
 
 export default function Proef() {
     return (
@@ -59,6 +78,7 @@ export default function Proef() {
                                 { id: 1, name: 'Kerstborrel proefbedrijf', date: '2026-12-17', guests: 60, location: 'Schoonoord', start_time: '18:00:00', client_naam: 'Proefbedrijf' },
                             ], VANDAAG)} />
                         </div>
+                        <SpeedyBlok dag={SPEEDY} />
                     </div>
                     <div className="vd-rechts"><SouschefChat /></div>
                 </div>

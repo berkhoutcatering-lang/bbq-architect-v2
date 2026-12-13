@@ -2,11 +2,13 @@
  * Test-only render-page voor het Speedy System.
  *
  * Het echte scherm leest uit de database achter een login. Hier staat de
- * startset met nep-id's en een dagplan voor morgen, om uiterlijk en
+ * startset met nep-id's en een dagplan voor vandaag (deels afgetikt), morgen
+ * en dezelfde dag vorige week, om uiterlijk en
  * telefoonbreedte na te lopen. Geen auth, geen database (de knoppen doen
  * hier niets nuttigs). Gated achter NEXT_PUBLIC_E2E=1: zonder die env een 404.
  *
  * ?stand=vol (standaard) | leeg (nog geen startset)
+ * ?tab=plan opent direct het dagplan
  */
 import { notFound } from 'next/navigation';
 import SpeedyClient from '@/app/winkel/speedy/_components/SpeedyClient';
@@ -35,7 +37,14 @@ function nepData(): SpeedyData {
         bouwstenen: p.bouwstenen.map((n) => ({ bouwsteen_id: bId.get(n)!, aantal: 1 })),
     }));
     const morgen = datumPlus(1);
-    const plan = producten.slice(0, 12).map((p, i) => ({ id: nepId('4', i), datum: morgen, product_id: p.id, stuks: 10 + (i % 3) * 5, gemaakt: 0 }));
+    const vandaag = datumPlus(0);
+    const plan = [
+        ...producten.slice(0, 12).map((p, i) => ({ id: nepId('4', i), datum: morgen, product_id: p.id, stuks: 10 + (i % 3) * 5, gemaakt: 0 })),
+        /* Vandaag: één klaar, één half, de rest nog niet begonnen. */
+        ...producten.slice(0, 5).map((p, i) => ({ id: nepId('7', i), datum: vandaag, product_id: p.id, stuks: 20 + i * 4, gemaakt: i === 0 ? 20 : i === 1 ? 10 : 0 })),
+        /* Vorige week dezelfde dag als morgen: voor "Kopieer vorige week". */
+        ...producten.slice(2, 8).map((p, i) => ({ id: nepId('8', i), datum: datumPlus(-6), product_id: p.id, stuks: 12 + i * 3, gemaakt: 12 + i * 3 })),
+    ];
     /* De Toonbank: gekoppelde artikelen (één met een andere prijs), twee vrije, en wat er verkocht is. */
     const gekoppeld = producten.filter((p) => p.artikel_id).map((p, i) => ({
         id: p.artikel_id!, naam: p.naam, prijs_cents: i === 1 ? p.prijs_incl_cents + 20 : p.prijs_incl_cents, actief: true, opToonbank: true,
@@ -49,15 +58,16 @@ function nepData(): SpeedyData {
     return { grondstoffen, bouwstenen, producten, plan, artikelen, verkocht, verkochtVanaf: datumPlus(-6), ontbreekt: false };
 }
 
-export default async function SpeedyProefPagina({ searchParams }: { searchParams: Promise<{ stand?: string }> }) {
+export default async function SpeedyProefPagina({ searchParams }: { searchParams: Promise<{ stand?: string; tab?: string }> }) {
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
-    const leeg = (await searchParams).stand === 'leeg';
+    const { stand, tab } = await searchParams;
+    const leeg = stand === 'leeg';
     const vandaag = datumPlus(0);
     const morgen = datumPlus(1);
     const data = leeg ? { grondstoffen: [], bouwstenen: [], producten: [], plan: [], artikelen: [], verkocht: {}, verkochtVanaf: null, ontbreekt: false } : nepData();
     return (
         <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh' }}>
-            <SpeedyClient data={data} vandaag={vandaag} morgen={morgen} />
+            <SpeedyClient data={data} vandaag={vandaag} morgen={morgen} startTab={tab} />
         </div>
     );
 }

@@ -18,13 +18,13 @@ import Button from '@/components/Button';
 import SlideOverPanel from '@/components/SlideOverPanel';
 import { useToast } from '@/components/Toast';
 import {
-    SOORTEN, STATUSSEN, TAKKEN, euro, gemiddeldPerTak, kostprijs, pct, prijsVoorMarge, rekenPlan, toets,
+    SOORTEN, STATUSSEN, TAKKEN, euro, gemiddeldPerTak, kiloTekst, kostprijs, pct, prijsVoorMarge, rekenPlan, toets, vorigeWeek,
     STANDAARD_REGELS, type Bouwsteen, type BouwsteenSoort, type Grondstof, type Product, type Status, type Tak,
 } from '@/lib/speedy/rekenen';
 import type { SpeedyData } from '@/lib/speedy/laden';
 import type { SouschefAntwoord, SouschefIdee } from '@/lib/ai/speedySouschef';
 import {
-    bewaarBouwsteen, bewaarGrondstof, bewaarPlan, bewaarProduct, laadStartset, ontkoppelVanToonbank, vraagSouschef,
+    bewaarBouwsteen, bewaarGrondstof, bewaarPlan, bewaarProduct, laadStartset, ontkoppelVanToonbank, tikAf, vraagSouschef,
     verwijderBouwsteen, verwijderGrondstof, verwijderProduct, zetProductOpToonbank,
 } from '../actions';
 
@@ -69,11 +69,12 @@ function plusDagen(iso: string, n: number): string {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function SpeedyClient({ data, vandaag, morgen }: { data: SpeedyData; vandaag: string; morgen: string }) {
+/** `startTab` komt uit de link (?tab=plan vanaf Vandaag); een onbekende waarde opent gewoon de producten. */
+export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data: SpeedyData; vandaag: string; morgen: string; startTab?: string }) {
     const router = useRouter();
     const toast = useToast();
     const [bezig, start] = useTransition();
-    const [tab, setTab] = useState<Tab>('producten');
+    const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === startTab)?.id ?? 'producten');
 
     const G = useMemo(() => new Map(data.grondstoffen.map((g) => [g.id, g])), [data.grondstoffen]);
     const B = useMemo(() => new Map(data.bouwstenen.map((b) => [b.id, b])), [data.bouwstenen]);
@@ -409,12 +410,35 @@ function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<
     const dagen = Array.from({ length: 7 }, (_, i) => plusDagen(vandaag, i));
     const vanDag = (d: string) => Object.fromEntries(data.plan.filter((r) => r.datum === d).map((r) => [r.product_id, r.stuks]));
     const [stuks, setStuks] = useState<Record<string, number>>(() => vanDag(morgen));
-    const kiesDag = (d: string) => { setDatum(d); setStuks(vanDag(d)); };
+    /* Wat er in een aftikvak getypt staat en nog niet bewaard is, per planregel. */
+    const [tik, setTik] = useState<Record<string, string>>({});
+    const kiesDag = (d: string) => { setDatum(d); setStuks(vanDag(d)); setTik({}); };
 
+    const isVandaag = datum === vandaag;
+    const bewaard = new Map(data.plan.filter((r) => r.datum === datum).map((r) => [r.product_id, r]));
     const producten = data.producten.filter((p) => p.status === 'actief' || p.status === 'test' || (stuks[p.id] ?? 0) > 0);
     const regels = Object.entries(stuks).map(([product_id, n]) => ({ product_id, stuks: n }));
     const u = rekenPlan(regels, P, G, B);
     const vriesDag = plusDagen(datum, -1);
+    const dagVorigeWeek = plusDagen(datum, -7);
+    const gemaaktSamen = [...bewaard.values()].reduce((som, r) => som + Math.min(r.gemaakt, r.stuks), 0);
+
+    function kopieer() {
+        const over = vorigeWeek(data.plan, dagVorigeWeek, new Set(data.producten.filter((p) => p.status !== 'gestopt').map((p) => p.id)));
+        const aantal = Object.values(over).reduce((som, n) => som + n, 0);
+        if (aantal === 0) { toast(`Op ${dagLabel(dagVorigeWeek, vandaag)} stond er niets in het plan.`, 'info'); return; }
+        setStuks(over);
+        toast(`Overgenomen van ${dagLabel(dagVorigeWeek, vandaag)}: ${aantal} stuks. Bewaar het plan om het vast te leggen.`, 'success');
+    }
+
+    function aftikken(planId: string, gemaakt: number) {
+        start(async () => {
+            const r = await tikAf({ planId, gemaakt });
+            if ('error' in r) { toast(r.error, 'error'); return; }
+            setTik((o) => { const n = { ...o }; delete n[planId]; return n; });
+            router.refresh();
+        });
+    }
 
     return (
         <div className="vd-raster">
@@ -426,39 +450,63 @@ function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<
                     <div className="kf-empty"><p>Zet eerst producten op Test of In de toonbank.</p></div>
                 ) : (
                     <div className="wk-lijst">
-                        <div className="wk-rij wk-rij-kop sp-plan"><span>Product</span><span className="wk-getal">Stuks</span><span className="wk-getal">Omzet</span></div>
-                        {producten.map((p) => (
-                            <div key={p.id} className="wk-rij sp-plan">
-                                <span className="wk-naam"><TakPil tak={p.tak} />{p.naam}</span>
-                                <input className="kf-input sp-getal-in" inputMode="numeric" aria-label={`Stuks ${p.naam}`} value={stuks[p.id] ?? ''} placeholder="0"
-                                    onChange={(e) => setStuks((o) => ({ ...o, [p.id]: Math.max(0, Math.min(5000, Number(e.target.value.replace(/\D/g, '')) || 0)) }))} />
-                                <span className="wk-getal wk-stil">{(stuks[p.id] ?? 0) > 0 ? euro(p.prijs_incl_cents * (stuks[p.id] ?? 0)) : '—'}</span>
-                            </div>
-                        ))}
+                        <div className={`wk-rij wk-rij-kop sp-plan${isVandaag ? ' sp-plan-vandaag' : ''}`}>
+                            <span>Product</span><span className="wk-getal">Stuks</span>
+                            {isVandaag ? <><span className="wk-getal">Gemaakt</span><span /></> : <span className="wk-getal">Omzet</span>}
+                        </div>
+                        {producten.map((p) => {
+                            const rij = bewaard.get(p.id);
+                            return (
+                                <div key={p.id} className={`wk-rij sp-plan${isVandaag ? ' sp-plan-vandaag' : ''}`}>
+                                    <span className="wk-naam"><TakPil tak={p.tak} />{p.naam}</span>
+                                    <input className="kf-input sp-getal-in" inputMode="numeric" aria-label={`Stuks ${p.naam}`} value={stuks[p.id] ?? ''} placeholder="0"
+                                        onChange={(e) => setStuks((o) => ({ ...o, [p.id]: Math.max(0, Math.min(5000, Number(e.target.value.replace(/\D/g, '')) || 0)) }))} />
+                                    {isVandaag ? (rij && rij.stuks > 0 ? (
+                                        <>
+                                            <input className="kf-input sp-getal-in" inputMode="numeric" aria-label={`Gemaakt ${p.naam}`} disabled={bezig}
+                                                value={tik[rij.id] ?? String(rij.gemaakt)}
+                                                onChange={(e) => setTik((o) => ({ ...o, [rij.id]: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
+                                                onBlur={() => { const n = tik[rij.id]; if (n != null && Number(n || 0) !== rij.gemaakt) aftikken(rij.id, Number(n || 0)); }} />
+                                            <Chip aria-pressed={rij.gemaakt >= rij.stuks} disabled={bezig} aria-label={`${p.naam} ${rij.gemaakt >= rij.stuks ? 'is klaar' : 'klaar melden'}`}
+                                                onClick={() => aftikken(rij.id, rij.gemaakt >= rij.stuks ? 0 : rij.stuks)}>
+                                                {rij.gemaakt >= rij.stuks ? <><Check size={13} aria-hidden="true" /> Klaar</> : 'Klaar'}
+                                            </Chip>
+                                        </>
+                                    ) : <><span className="wk-getal wk-stil">—</span><span /></>) : (
+                                        <span className="wk-getal wk-stil">{(stuks[p.id] ?? 0) > 0 ? euro(p.prijs_incl_cents * (stuks[p.id] ?? 0)) : '—'}</span>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
                 <div className="sp-knoppen">
                     <Button disabled={bezig} onClick={() => start(async () => {
-                        const alle = producten.map((p) => ({ product_id: p.id, stuks: stuks[p.id] ?? 0 }));
-                        const r = await bewaarPlan({ datum, regels: alle });
+                        /* Ook wat bewaard staat maar niet meer in de lijst: anders blijft een regel van een gestopt product hangen. */
+                        const ids = new Set([...producten.map((p) => p.id), ...bewaard.keys()]);
+                        const r = await bewaarPlan({ datum, regels: [...ids].map((id) => ({ product_id: id, stuks: stuks[id] ?? 0 })) });
                         if ('error' in r) { toast(r.error, 'error'); return; }
                         toast('Dagplan bewaard.', 'success');
                         router.refresh();
                     })}>{bezig ? 'Bewaren…' : 'Plan bewaren'}</Button>
+                    <Button variant="ghost" disabled={bezig} onClick={kopieer}>Kopieer vorige week ({dagLabel(dagVorigeWeek, vandaag)})</Button>
                 </div>
+                {isVandaag && <p className="wk-onder">Aftikken: vul in hoeveel er gemaakt is, of tik op Klaar. Een regel aftikken kan zodra het plan bewaard is.</p>}
             </Blok>
 
             <Blok kop={`Samen · ${dagLabel(datum, vandaag)}`} breed={4}>
                 <div className="sp-som" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                     <div><span>Stuks</span><b>{u.stuks}</b></div>
-                    <div><span>Werk</span><b>{u.minuten >= 60 ? `${Math.floor(u.minuten / 60)} u ${u.minuten % 60} min` : `${u.minuten} min`}</b></div>
+                    {isVandaag
+                        ? <div><span>Gemaakt</span><b>{gemaaktSamen}</b></div>
+                        : <div><span>Werk</span><b>{u.minuten >= 60 ? `${Math.floor(u.minuten / 60)} u ${u.minuten % 60} min` : `${u.minuten} min`}</b></div>}
                     <div><span>Omzet incl. btw</span><b>{euro(u.omzet_incl_cents)}</b></div>
                     <div><span>Winst na arbeid</span><b>{euro(u.winst_cents - u.arbeid_cents)}</b></div>
                 </div>
                 <div className="wk-sectie">Uit de vriezer op {dagLabel(vriesDag, vandaag)}</div>
                 {u.uitVriezer.length === 0 ? <p className="wk-onder">Nog niets gepland.</p> : (
                     <ul className="sp-toets">
-                        {u.uitVriezer.map((v) => <li key={v.grondstof_id}><b style={{ minWidth: 64, display: 'inline-block' }}>{v.kg.toFixed(1).replace('.', ',')} kg</b> {v.naam}</li>)}
+                        {u.uitVriezer.map((v) => <li key={v.grondstof_id}><b style={{ minWidth: 64, display: 'inline-block' }}>{kiloTekst(v.kg)}</b> {v.naam}</li>)}
                     </ul>
                 )}
                 <p className="wk-onder">Ontdooien in de koelcel. Wat over is gaat naar de oven, broodjes of het buffet, nooit terug de vriezer in.</p>

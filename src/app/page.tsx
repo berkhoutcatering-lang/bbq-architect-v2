@@ -23,7 +23,7 @@ import { wegzetTakenNaarTaken } from '@/lib/today/wegzet-taken';
 import { notitiesNaarTaken } from '@/lib/today/notitie-taken';
 import { factuurTaak, mailTaak, prioTaken } from '@/lib/today/vandaagBlokken';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
-import { OmzetBlok, PlanningBlok, PrioBlok, Tellers } from '@/components/dashboard/today/VandaagBlokken';
+import { OmzetBlok, PlanningBlok, PrioBlok, SpeedyBlok, Tellers } from '@/components/dashboard/today/VandaagBlokken';
 import SouschefChat, { BRIEFING_VRAAG, type SouschefChatHandvat } from '@/components/dashboard/today/SouschefChat';
 import '@/styles/blokken.css';
 
@@ -102,6 +102,7 @@ export default function VandaagPagina() {
                             <PrioBlok taken={prio.taken} meer={prio.meer} geladen={v.geladen} />
                             <PlanningBlok dagen={v.planning} vandaag={v.vandaag} geladen={v.geladen} />
                         </div>
+                        {v.speedy && <SpeedyBlok dag={v.speedy} />}
                     </div>
                     <div className="vd-rechts">
                         <SouschefChat ref={chat} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kostprijs, prijsVoorMarge, rekenPlan, telVerkocht, toets, type Bouwsteen, type Grondstof, type Product } from './rekenen';
+import { dagOverzicht, kiloTekst, kostprijs, prijsVoorMarge, rekenPlan, schermRegels, telVerkocht, toets, uitDeVriezer, vorigeWeek, type Bouwsteen, type Grondstof, type Product } from './rekenen';
 
 const gehakt: Grondstof = { id: 'g1', naam: 'Gehakt 70/30', leverancier: 'Kroon', prijs_per_kg_cents: 445, prijs_datum: null, notitie: null, actief: true };
 const spek: Bouwsteen = { id: 'b1', naam: 'Spek', soort: 'wikkel', kosten_per_stuk_cents: 10, herkomst: 'zelf', notitie: null, actief: true };
@@ -98,5 +98,67 @@ describe('telVerkocht', () => {
         const v = telVerkocht([{ artikel_id: null, aantal: 5 }, { artikel_id: 'a1', aantal: null }, { artikel_id: 'a1', aantal: 'x' }]);
         expect(v.size).toBe(1);
         expect(v.get('a1')).toBe(0);
+    });
+});
+
+describe('dagplan voor Vandaag en het keukenscherm', () => {
+    const kip: Grondstof = { id: 'g2', naam: 'Kipdij', leverancier: 'Hummel', prijs_per_kg_cents: 593, prijs_datum: null, notitie: null, actief: true };
+    const kipdij: Product = { ...slavink, id: 'p2', naam: 'Kipdij ketjap', grondstof_id: 'g2', gram_rauw: 105, bouwstenen: [] };
+    const P = new Map([[slavink.id, slavink], [kipdij.id, kipdij]]);
+    const GG = new Map([[gehakt.id, gehakt], [kip.id, kip]]);
+    const plan = [
+        { id: 'a', datum: '2026-12-14', product_id: 'p1', stuks: 30, gemaakt: 30 },
+        { id: 'b', datum: '2026-12-14', product_id: 'p2', stuks: 20, gemaakt: 5 },
+        { id: 'c', datum: '2026-12-15', product_id: 'p1', stuks: 50, gemaakt: 0 },
+        { id: 'd', datum: '2026-12-15', product_id: 'p2', stuks: 40, gemaakt: 0 },
+        { id: 'e', datum: '2026-12-15', product_id: 'weg', stuks: 10, gemaakt: 0 },
+    ];
+
+    it('uitDeVriezer telt kilo per grondstof, grootste eerst', () => {
+        expect(uitDeVriezer([{ product_id: 'p1', stuks: 50 }, { product_id: 'p2', stuks: 40 }], P, GG)).toEqual([
+            { grondstof_id: 'g2', naam: 'Kipdij', kg: 4.2 },
+            { grondstof_id: 'g1', naam: 'Gehakt 70/30', kg: 4 },
+        ]);
+    });
+
+    it('dagOverzicht: vandaag maken met wat klaar is onderaan, en de vriezer voor morgen', () => {
+        const o = dagOverzicht(plan, P, GG, '2026-12-14', '2026-12-15');
+        expect(o.maken.map((r) => [r.naam, r.klaar])).toEqual([['Kipdij ketjap', false], ['Slavink BBQ', true]]);
+        expect(o.makenStuks).toBe(50);
+        expect(o.makenGemaakt).toBe(35);
+        expect(o.morgenStuks).toBe(90);
+        expect(o.uitVriezer[0]).toEqual({ grondstof_id: 'g2', naam: 'Kipdij', kg: 4.2 });
+    });
+
+    it('meer gemaakt dan gepland telt niet dubbel mee', () => {
+        const o = dagOverzicht([{ id: 'a', datum: '2026-12-14', product_id: 'p1', stuks: 30, gemaakt: 45 }], P, GG, '2026-12-14', '2026-12-15');
+        expect(o.makenGemaakt).toBe(30);
+        expect(o.maken[0].klaar).toBe(true);
+    });
+
+    it('schermRegels geeft twee regels tekst, of niets als er niets staat', () => {
+        const r = schermRegels(dagOverzicht(plan, P, GG, '2026-12-14', '2026-12-15'));
+        expect(r.maken).toEqual({ kop: 'Vandaag maken: nog 15 van 50 stuks', detail: 'Kipdij ketjap 15' });
+        expect(r.uitVriezer).toEqual({ kop: 'Uit de vriezer voor morgen (90 stuks)', detail: '4,2 kg kipdij · 4,0 kg gehakt 70/30' });
+        expect(schermRegels(dagOverzicht([], P, GG, '2026-12-14', '2026-12-15'))).toEqual({ maken: null, uitVriezer: null });
+        const klaar = schermRegels(dagOverzicht([plan[0]], P, GG, '2026-12-14', '2026-12-15'));
+        expect(klaar.maken).toEqual({ kop: 'Vandaag maken: alle 30 stuks zijn klaar', detail: null });
+    });
+
+    it('schermRegels noemt hooguit een paar producten en telt de rest', () => {
+        const veel = ['p1', 'p2'].map((id, n) => ({ id: `v${n}`, datum: '2026-12-14', product_id: id, stuks: 10, gemaakt: 0 }));
+        const r = schermRegels(dagOverzicht(veel, P, GG, '2026-12-14', '2026-12-15'), 1);
+        expect(r.maken?.detail).toMatch(/ 10 · en nog 1$/);
+    });
+
+    it('kiloTekst schrijft onder de kilo in grammen', () => {
+        expect(kiloTekst(0.8)).toBe('800 g');
+        expect(kiloTekst(2.44)).toBe('2,4 kg');
+    });
+
+    it('vorigeWeek neemt alleen producten over die nog meedoen', () => {
+        expect(vorigeWeek(plan, '2026-12-15', new Set(['p1', 'p2']))).toEqual({ p1: 50, p2: 40 });
+        expect(vorigeWeek(plan, '2026-12-15', new Set(['p2']))).toEqual({ p2: 40 });
+        expect(vorigeWeek(plan, '2026-12-01', new Set(['p1']))).toEqual({});
     });
 });

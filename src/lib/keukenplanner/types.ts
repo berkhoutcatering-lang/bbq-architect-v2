@@ -207,6 +207,9 @@ export interface Keukenscherm {
     };
     /** Klaar gemeld, nog geen partij: "Bereid — afmaken met sticker". */
     afTeMaken?: AfTeMakenRegel[];
+    /** Dagplan vlees (Speedy System), kant-en-klaar als tekst. Gevuld door de
+        route uit src/lib/speedy; ontbreekt of null = niets gepland. */
+    dagplanVlees?: { maken: { kop: string; detail: string | null } | null; uitVriezer: { kop: string; detail: string | null } | null } | null;
     straks: TijdlijnRegel[];
     meldingen: Melding[];
     status: {
