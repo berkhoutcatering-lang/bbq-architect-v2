@@ -2,13 +2,42 @@
  * Speedy System — alles in één keer laden (RLS houdt het binnen de organisatie).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { telVerkocht, type Bouwsteen, type Grondstof, type Product } from './rekenen';
+import { kiloprijsLeverancier, regelsVan, telVerkocht, type Bouwsteen, type Grondstof, type LeverancierProduct, type Product, type Regels, type Tak } from './rekenen';
 import { TOONBANK_GROEP } from './toonbank';
 
 export interface PlanRij { id: string; datum: string; product_id: string; stuks: number; gemaakt: number }
 
 /** Een artikel op de Toonbank, zoals Speedy het nodig heeft: om te koppelen en om de prijs naast te leggen. */
 export interface ToonbankArtikel { id: string; naam: string; prijs_cents: number | null; actief: boolean; opToonbank: boolean }
+
+/** Het leveranciersproduct achter een grondstof, met de kiloprijs die er nu bij de leverancier staat. */
+export interface LeverancierKoppeling {
+    id: number;
+    naam: string;
+    leverancier: string | null;
+    /** Centen per kilo, ex btw; null = er is geen kiloprijs uit te halen. */
+    kiloprijs_cents: number | null;
+    /** Wanneer de leverancierscatalogus deze prijs voor het laatst bijwerkte. */
+    bijgewerkt: string | null;
+}
+
+export const LEVERANCIER_KOLOMMEN = 'id, name, supplier_id, price_cents, unit, package_size, package_unit, total_base_quantity, base_unit, last_updated_at';
+export type LeverancierRij = LeverancierProduct & { id: number; name: string; supplier_id: number | null; last_updated_at: string | null };
+
+export function naarKoppeling(r: LeverancierRij, leverancier: string | null): LeverancierKoppeling {
+    return { id: Number(r.id), naam: r.name, leverancier, kiloprijs_cents: kiloprijsLeverancier(r), bijgewerkt: r.last_updated_at ?? null };
+}
+
+/** De rij uit speedy_instellingen → het uurloon en de marges waarmee gerekend wordt. Geen rij = de standaard. */
+export function regelsUitRij(rij: Record<string, unknown> | null | undefined): Regels {
+    if (!rij) return regelsVan(null);
+    const marge: Partial<Record<Tak, unknown>> = {
+        basis: rij.min_marge_basis_pct, plus: rij.min_marge_plus_pct, smoker: rij.min_marge_smoker_pct, inkoop: rij.min_marge_inkoop_pct,
+    };
+    return regelsVan({ uurloon_cents: rij.uurloon_cents, min_marge_pct: marge });
+}
+
+export const INSTELLING_KOLOMMEN = 'uurloon_cents, min_marge_basis_pct, min_marge_plus_pct, min_marge_smoker_pct, min_marge_inkoop_pct';
 
 export interface SpeedyData {
     grondstoffen: Grondstof[];
@@ -21,6 +50,10 @@ export interface SpeedyData {
     verkocht: Record<string, number>;
     /** Eerste bedrijfsdag van de verkooptelling; null = niet geladen. */
     verkochtVanaf: string | null;
+    /** Uurloon en minimale marge per tak van deze organisatie (of de standaard). */
+    regels: Regels;
+    /** Per gekoppeld leveranciersproduct (sleutel = id) wat er nu bij de leverancier staat. */
+    leverancier: Record<string, LeverancierKoppeling>;
     /** De tabellen bestaan nog niet (migratie 20261213120000 niet gedraaid). */
     ontbreekt: boolean;
 }
@@ -32,13 +65,16 @@ interface ArtikelRij { id: string; naam: string; prijs_cents: number | null; act
  *                       Weggelaten = geen Toonbank-gegevens laden (de souschef heeft ze niet nodig).
  */
 export async function laadSpeedy(supabase: SupabaseClient, planVan: string, planTot: string, verkochtVanaf?: string): Promise<SpeedyData> {
-    const [g, b, p, pb, pl] = await Promise.all([
-        supabase.from('speedy_grondstoffen').select('id, naam, leverancier, prijs_per_kg_cents, prijs_datum, notitie, actief').order('naam'),
+    const [g, b, p, pb, pl, inst] = await Promise.all([
+        supabase.from('speedy_grondstoffen').select('id, naam, leverancier, prijs_per_kg_cents, prijs_datum, notitie, actief, supplier_product_id').order('naam'),
         supabase.from('speedy_bouwstenen').select('id, naam, soort, kosten_per_stuk_cents, herkomst, notitie, actief').order('soort').order('naam'),
         supabase.from('speedy_producten').select('id, naam, tak, status, grondstof_id, gram_rauw, verpakking_cents, prijs_incl_cents, btw_pct, seconden_per_stuk, thuis_bereiden, notitie, bron, artikel_id').order('naam'),
         supabase.from('speedy_product_bouwstenen').select('product_id, bouwsteen_id, aantal'),
         supabase.from('speedy_plan').select('id, datum, product_id, stuks, gemaakt').gte('datum', planVan).lte('datum', planTot),
+        supabase.from('speedy_instellingen').select(INSTELLING_KOLOMMEN).limit(1).maybeSingle(),
     ]);
+    /* Zonder instellingen (of zonder die tabel) geldt de standaard; dat is geen fout. */
+    if (inst.error && inst.error.code !== '42P01' && inst.error.code !== 'PGRST205') console.error('[speedy] instellingen laden mislukt:', inst.error.message);
     const ontbreekt = [g, b, p, pb, pl].some((r) => r.error?.code === '42P01' || r.error?.code === 'PGRST205');
     for (const [naam, r] of Object.entries({ grondstoffen: g, bouwstenen: b, producten: p, koppelingen: pb, plan: pl })) {
         if (r.error && !ontbreekt) console.error(`[speedy] ${naam} laden mislukt:`, r.error.message);
@@ -52,6 +88,10 @@ export async function laadSpeedy(supabase: SupabaseClient, planVan: string, plan
     const producten = ((p.data ?? []) as (Omit<Product, 'bouwstenen' | 'btw_pct'> & { btw_pct: number | string })[]).map((r) => ({
         ...r, btw_pct: Number(r.btw_pct), artikel_id: r.artikel_id ?? null, bouwstenen: links.get(r.id) ?? [],
     }));
+
+    const grondstoffen = ((g.data ?? []) as (Omit<Grondstof, 'supplier_product_id'> & { supplier_product_id: number | string | null })[])
+        .map((r) => ({ ...r, supplier_product_id: r.supplier_product_id == null ? null : Number(r.supplier_product_id) }));
+    const leverancier = await laadKoppelingen(supabase, grondstoffen.map((r) => r.supplier_product_id).filter((id): id is number => id != null));
 
     let artikelen: ToonbankArtikel[] = [];
     let verkocht: Record<string, number> = {};
@@ -84,13 +124,37 @@ export async function laadSpeedy(supabase: SupabaseClient, planVan: string, plan
     }
 
     return {
-        grondstoffen: (g.data ?? []) as Grondstof[],
+        grondstoffen,
         bouwstenen: (b.data ?? []) as Bouwsteen[],
         producten,
         plan: (pl.data ?? []) as PlanRij[],
         artikelen,
         verkocht,
         verkochtVanaf: verkochtVanaf ?? null,
+        regels: regelsUitRij(inst.error ? null : (inst.data as Record<string, unknown> | null)),
+        leverancier,
         ontbreekt,
     };
+}
+
+/** De leveranciersproducten bij een rij id's, met de naam van de leverancier erbij. */
+export async function laadKoppelingen(supabase: SupabaseClient, ids: number[], orgId?: string): Promise<Record<string, LeverancierKoppeling>> {
+    const uniek = [...new Set(ids)];
+    if (uniek.length === 0) return {};
+    let q = supabase.from('supplier_products').select(LEVERANCIER_KOLOMMEN).in('id', uniek);
+    if (orgId) q = q.eq('organization_id', orgId);
+    const { data, error } = await q;
+    if (error) { console.error('[speedy] leveranciersproducten laden mislukt:', error.message); return {}; }
+    const rijen = (data ?? []) as unknown as LeverancierRij[];
+    const namen = await leveranciersNamen(supabase, rijen.map((r) => r.supplier_id), orgId);
+    return Object.fromEntries(rijen.map((r) => [String(r.id), naarKoppeling(r, r.supplier_id == null ? null : namen.get(Number(r.supplier_id)) ?? null)]));
+}
+
+export async function leveranciersNamen(supabase: SupabaseClient, ids: (number | null)[], orgId?: string): Promise<Map<number, string>> {
+    const uniek = [...new Set(ids.filter((id): id is number => id != null).map(Number))];
+    if (uniek.length === 0) return new Map();
+    let q = supabase.from('leveranciers').select('id, naam').in('id', uniek);
+    if (orgId) q = q.eq('organization_id', orgId);
+    const { data } = await q;
+    return new Map(((data ?? []) as { id: number; naam: string | null }[]).map((l) => [Number(l.id), l.naam ?? '']));
 }

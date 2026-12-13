@@ -108,7 +108,7 @@ describe('leesSouschefAntwoord', () => {
 });
 
 describe('souschefInvoer', () => {
-    const grondstof = (over: Partial<Grondstof>): Grondstof => ({ id: 'g1', naam: 'Kipdij', leverancier: 'Bidfood', prijs_per_kg_cents: 600, prijs_datum: null, notitie: null, actief: true, ...over });
+    const grondstof = (over: Partial<Grondstof>): Grondstof => ({ id: 'g1', naam: 'Kipdij', leverancier: 'Bidfood', prijs_per_kg_cents: 600, prijs_datum: null, notitie: null, actief: true, supplier_product_id: null, ...over });
     const bouwsteen = (over: Partial<Bouwsteen>): Bouwsteen => ({ id: 'b1', naam: 'Ketjapmarinade', soort: 'smaak', kosten_per_stuk_cents: 8, herkomst: 'zelf', notitie: null, actief: true, ...over });
     const product = (over: Partial<Product>): Product => ({
         id: 'p1', naam: 'Kipdij ketjap', tak: 'basis', status: 'actief', grondstof_id: 'g1', gram_rauw: 100, verpakking_cents: 2,

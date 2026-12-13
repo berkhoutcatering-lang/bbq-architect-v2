@@ -44,6 +44,8 @@ export interface Grondstof {
     prijs_datum: string | null;
     notitie: string | null;
     actief: boolean;
+    /** Het product in de leverancierscatalogus (supplier_products) waar deze grondstof aan hangt; null = niet gekoppeld. */
+    supplier_product_id: number | null;
 }
 
 export interface Bouwsteen {
@@ -97,7 +99,7 @@ export function kostprijs(
     p: Pick<Product, 'grondstof_id' | 'gram_rauw' | 'verpakking_cents' | 'prijs_incl_cents' | 'btw_pct' | 'seconden_per_stuk' | 'bouwstenen'>,
     grondstoffen: Map<string, Pick<Grondstof, 'prijs_per_kg_cents'>>,
     bouwstenen: Map<string, Pick<Bouwsteen, 'kosten_per_stuk_cents'>>,
-    uurloonCents = 1500,
+    uurloonCents = STANDAARD_REGELS.uurloonCents,
 ): Kostprijs {
     const g = p.grondstof_id ? grondstoffen.get(p.grondstof_id) : undefined;
     const grondstof_cents = g ? (g.prijs_per_kg_cents * p.gram_rauw) / 1000 : 0;
@@ -128,6 +130,8 @@ export function prijsVoorMarge(kostCents: number, doelMarge: number, btwPct = 9)
 }
 
 export interface Regels {
+    /** Wat een uur werk kost, in centen. */
+    uurloonCents: number;
     /** Minimale marge (0..1) per tak. */
     minMarge: Record<Tak, number>;
     /** Hoogste aantal seconden per stuk. */
@@ -137,10 +141,55 @@ export interface Regels {
 }
 
 export const STANDAARD_REGELS: Regels = {
+    uurloonCents: 1500,
     minMarge: { basis: 0.5, plus: 0.55, smoker: 0.5, inkoop: 0.5 },
     maxSeconden: 60,
     gramBasis: { min: 80, max: 140 },
 };
+
+/** Wat een organisatie zelf instelt: het uurloon en de minimale marge per tak (in hele procenten). */
+export interface Instellingen {
+    uurloon_cents: number;
+    min_marge_pct: Record<Tak, number>;
+}
+
+/** Wat er ingevuld mag worden: uurloon € 0 tot € 200, marge 0 tot 95 procent. */
+export const INSTELLING_GRENZEN = { uurloonCents: { min: 0, max: 20000 }, margePct: { min: 0, max: 95 } } as const;
+
+export const STANDAARD_INSTELLINGEN: Instellingen = {
+    uurloon_cents: STANDAARD_REGELS.uurloonCents,
+    min_marge_pct: { basis: 50, plus: 55, smoker: 50, inkoop: 50 },
+};
+
+const binnen = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+/**
+ * De regels waarmee gerekend wordt: de standaard, met het uurloon en de marges
+ * van de organisatie eroverheen. Een waarde die ontbreekt of buiten de grenzen
+ * valt, doet niet mee; dan geldt de standaard.
+ */
+export function regelsVan(inst: { uurloon_cents?: unknown; min_marge_pct?: Partial<Record<Tak, unknown>> | null } | null | undefined): Regels {
+    const g = INSTELLING_GRENZEN;
+    const minMarge = { ...STANDAARD_REGELS.minMarge };
+    for (const tak of Object.keys(minMarge) as Tak[]) {
+        const v = inst?.min_marge_pct?.[tak];
+        if (binnen(v, g.margePct.min, g.margePct.max)) minMarge[tak] = v / 100;
+    }
+    return {
+        ...STANDAARD_REGELS,
+        uurloonCents: binnen(inst?.uurloon_cents, g.uurloonCents.min, g.uurloonCents.max) ? inst!.uurloon_cents as number : STANDAARD_REGELS.uurloonCents,
+        minMarge,
+    };
+}
+
+/** De instellingen die bij een set regels horen (voor het formulier). */
+export function instellingenVan(regels: Regels): Instellingen {
+    const p = (v: number) => Math.round(v * 100);
+    return {
+        uurloon_cents: regels.uurloonCents,
+        min_marge_pct: { basis: p(regels.minMarge.basis), plus: p(regels.minMarge.plus), smoker: p(regels.minMarge.smoker), inkoop: p(regels.minMarge.inkoop) },
+    };
+}
 
 export interface Toets { ok: boolean; melding: string }
 
@@ -165,7 +214,7 @@ export function toets(p: Product, k: Kostprijs, bekendeGrondstoffen: Set<string>
         ok: genoeg,
         melding: genoeg
             ? `Marge ${pct(k.marge)} (minimaal ${pct(min)})`
-            : `Marge ${pct(k.marge)} is te laag (minimaal ${pct(min)}). Vanaf ${euro(prijsVoorMarge(k.totaal_cents, min, p.btw_pct))} klopt het.`,
+            : `Marge ${pctNetOnder(k.marge, min)} is te laag (minimaal ${pct(min)}). Vanaf ${euro(prijsVoorMarge(k.totaal_cents, min, p.btw_pct))} klopt het.`,
     });
     if (p.tak === 'basis') {
         const goed = p.gram_rauw >= regels.gramBasis.min && p.gram_rauw <= regels.gramBasis.max;
@@ -212,7 +261,7 @@ export function rekenPlan(
     producten: Map<string, Product>,
     grondstoffen: Map<string, Grondstof>,
     bouwstenen: Map<string, Bouwsteen>,
-    uurloonCents = 1500,
+    uurloonCents = STANDAARD_REGELS.uurloonCents,
 ): PlanUitkomst {
     const porties = new Map<string, number>();
     let stuks = 0, seconden = 0, incl = 0, ex = 0, kosten = 0;
@@ -369,4 +418,103 @@ export function euro(cents: number): string {
 
 export function pct(v: number | null): string {
     return v == null ? '—' : `${Math.round(v * 100)}%`;
+}
+
+/**
+ * Een marge die net onder de grens zit: 49,9% zou afgerond "50% is te laag
+ * (minimaal 50%)" worden. Dan tonen we één cijfer achter de komma, naar
+ * beneden afgerond, zodat te zien is dat het er echt onder zit.
+ */
+export function pctNetOnder(v: number | null, grens: number): string {
+    if (v == null || v >= grens || pct(v) !== pct(grens)) return pct(v);
+    return `${(Math.floor(v * 1000) / 10).toFixed(1).replace('.', ',')}%`;
+}
+
+/* ── Prijzen van de leverancier ───────────────────────────────────────────── */
+
+/** De velden van een leveranciersproduct (supplier_products) waar de kiloprijs uit volgt. */
+export interface LeverancierProduct {
+    price_cents: number | string | null;
+    unit: string | null;
+    package_size: number | string | null;
+    package_unit: string | null;
+    total_base_quantity: number | string | null;
+    base_unit: string | null;
+}
+
+const GEWICHT: Record<string, number> = { g: 1, gr: 1, gram: 1, kg: 1000, kilo: 1000 };
+
+/**
+ * De prijs per kilo (centen, ex btw) van een leveranciersproduct, of null als
+ * die er niet uit te halen is. Dezelfde volgorde als de rest van de app
+ * (supplierProductBaseCost): staat de inhoud van de verpakking erbij, dan is
+ * de prijs een pakprijs en delen we door die inhoud; anders is de prijs per
+ * kilo als de eenheid kg is. Een verpakking in stuks of liters heeft geen
+ * kiloprijs: dan gokken we niet.
+ */
+export function kiloprijsLeverancier(sp: LeverancierProduct): number | null {
+    const prijs = Number(sp.price_cents);
+    if (sp.price_cents == null || !Number.isFinite(prijs) || prijs <= 0) return null;
+    const inhoud = Number(sp.total_base_quantity ?? sp.package_size);
+    const eenheid = (sp.base_unit ?? sp.package_unit ?? '').trim().toLowerCase();
+    if (Number.isFinite(inhoud) && inhoud > 0 && eenheid) {
+        const gram = GEWICHT[eenheid];
+        if (!gram) return null;
+        return Math.round(prijs / ((inhoud * gram) / 1000));
+    }
+    return (sp.unit ?? '').trim().toLowerCase() === 'kg' ? Math.round(prijs) : null;
+}
+
+export interface PrijsWijziging { grondstof_id: string; naam: string; oud_cents: number; nieuw_cents: number }
+
+export interface PrijsMelding {
+    /** Gekoppelde grondstoffen waarvan de leverancier nu een andere kiloprijs heeft. */
+    wijzigingen: PrijsWijziging[];
+    /** Producten met zo'n grondstof die met de nieuwe prijs onder hun minimale marge komen. */
+    onderMarge: { product_id: string; naam: string; marge: number | null }[];
+}
+
+/**
+ * Legt de bewaarde kiloprijs van elke gekoppelde grondstof naast de prijs van
+ * de leverancier. Geeft terug wat er veranderd is en welke producten (niet
+ * gestopt) met de nieuwe prijs onder de marge van hun tak komen. Er wordt
+ * niets overgenomen: dat doet de gebruiker zelf.
+ */
+export function prijsWijzigingen(
+    grondstoffen: Pick<Grondstof, 'id' | 'naam' | 'prijs_per_kg_cents' | 'supplier_product_id'>[],
+    kiloprijs: Map<number, number | null>,
+    producten: Product[],
+    bouwstenen: Map<string, Pick<Bouwsteen, 'kosten_per_stuk_cents'>>,
+    regels: Regels = STANDAARD_REGELS,
+): PrijsMelding {
+    const wijzigingen: PrijsWijziging[] = [];
+    const nieuw = new Map<string, { prijs_per_kg_cents: number }>(grondstoffen.map((g) => [g.id, { prijs_per_kg_cents: g.prijs_per_kg_cents }]));
+    for (const g of grondstoffen) {
+        const nu = g.supplier_product_id == null ? null : kiloprijs.get(g.supplier_product_id) ?? null;
+        if (nu == null || nu === g.prijs_per_kg_cents) continue;
+        wijzigingen.push({ grondstof_id: g.id, naam: g.naam, oud_cents: g.prijs_per_kg_cents, nieuw_cents: nu });
+        nieuw.set(g.id, { prijs_per_kg_cents: nu });
+    }
+    const geraakt = new Set(wijzigingen.map((w) => w.grondstof_id));
+    const onderMarge = producten
+        .filter((p) => p.status !== 'gestopt' && !!p.grondstof_id && geraakt.has(p.grondstof_id))
+        .map((p) => ({ p, k: kostprijs(p, nieuw, bouwstenen, regels.uurloonCents) }))
+        .filter(({ p, k }) => k.marge == null || k.marge < regels.minMarge[p.tak])
+        .map(({ p, k }) => ({ product_id: p.id, naam: p.naam, marge: k.marge }))
+        .sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+    wijzigingen.sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+    return { wijzigingen, onderMarge };
+}
+
+/** De melding in woorden, of null als er niets veranderd is. */
+export function prijsMeldingTekst(m: PrijsMelding, maxNamen = 3): { titel: string; tekst: string } | null {
+    if (m.wijzigingen.length === 0) return null;
+    const n = m.onderMarge.length;
+    const titel = `Prijs gewijzigd, ${n} ${n === 1 ? 'product' : 'producten'} onder de marge`;
+    const prijzen = m.wijzigingen.slice(0, maxNamen).map((w) => `${w.naam} ${euro(w.oud_cents)} → ${euro(w.nieuw_cents)}`).join(', ');
+    const meer = m.wijzigingen.length > maxNamen ? ` en nog ${m.wijzigingen.length - maxNamen}` : '';
+    const namen = m.onderMarge.slice(0, maxNamen).map((p) => p.naam).join(', ');
+    const meerNamen = n > maxNamen ? ` en nog ${n - maxNamen}` : '';
+    const gevolg = n === 0 ? 'Alle producten halen hun marge nog.' : `Onder de marge: ${namen}${meerNamen}.`;
+    return { titel, tekst: `Per kilo bij de leverancier: ${prijzen}${meer}. ${gevolg}` };
 }
