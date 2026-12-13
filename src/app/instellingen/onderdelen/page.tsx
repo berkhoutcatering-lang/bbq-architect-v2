@@ -8,7 +8,7 @@ import { useToast } from '@/components/Toast';
 import { useOrg } from '@/lib/OrgContext';
 import { refreshSettings } from '@/lib/useSupabase';
 import { useOnderdelen } from '@/lib/useOnderdelen';
-import { MAIL, TOONBANK, VASTE_TABS, navSections, toonbankTegel } from '@/lib/navigation';
+import { MAIL, SOUSCHEF, TOONBANK, VASTE_TABS, navSections, toonbankTegel } from '@/lib/navigation';
 import { zetVerborgenOnderdelen } from './actions';
 import './onderdelen.css';
 
@@ -62,6 +62,7 @@ export default function OnderdelenPagina() {
     const onderdelenUit = werkruimtes.filter(function (s) { return !s.vast && verborgen.includes(s.slug); });
     const toonbankAan = !verborgen.includes(TOONBANK.slug);
     const mailAan = !verborgen.includes(MAIL.href);
+    const souschefAan = !verborgen.includes(SOUSCHEF.href);
     /* Zonder adres verschijnt de tegel nergens, ook als hij aan staat. */
     const toonbankAdres = toonbankTegel({ verborgen: [], isPlatformAdmin: false })?.href ?? null;
     const tabsUit = werkruimtes
@@ -143,6 +144,21 @@ export default function OnderdelenPagina() {
                             </section>
                         );
                     })}
+                    <section className={'od-kaart' + (souschefAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: SOUSCHEF.kleur }}>
+                        <div className="od-kop">
+                            <span className="od-icoon" aria-hidden="true">{SOUSCHEF.icon}</span>
+                            <div className="od-tekst">
+                                <h2 className="od-naam">{SOUSCHEF.title}</h2>
+                                <p className="od-uitleg">{SOUSCHEF.description}</p>
+                            </div>
+                            <Schakelaar
+                                aan={souschefAan}
+                                label={SOUSCHEF.title}
+                                uitgeschakeld={!isAdmin}
+                                onWissel={function () { wissel(SOUSCHEF.href); }}
+                            />
+                        </div>
+                    </section>
                     <section className={'od-kaart' + (mailAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: MAIL.kleur }}>
                         <div className="od-kop">
                             <span className="od-icoon" aria-hidden="true">{MAIL.icon}</span>

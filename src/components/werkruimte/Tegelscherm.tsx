@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
-import { MAIL, VANDAAG, isMailPad, isMailZichtbaar, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
+import { MAIL, SOUSCHEF, VANDAAG, isMailPad, isMailZichtbaar, isSouschefZichtbaar, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
 import { useOnderdelen } from '@/lib/useOnderdelen';
 import { useOrg } from '@/lib/OrgContext';
 import { useApp } from '@/lib/AppContext';
@@ -75,6 +75,15 @@ export default function Tegelscherm({ onClose }: { onClose: () => void }) {
             kleur: VANDAAG.kleur,
             telling: 0,
         },
+        ...(isSouschefZichtbaar(opties) ? [{
+            slug: SOUSCHEF.slug,
+            titel: SOUSCHEF.title,
+            href: SOUSCHEF.href,
+            icoon: SOUSCHEF.icon,
+            uitleg: SOUSCHEF.description,
+            kleur: SOUSCHEF.kleur,
+            telling: 0,
+        }] : []),
         ...(isMailZichtbaar(opties) ? [{
             slug: MAIL.slug,
             titel: MAIL.title,
