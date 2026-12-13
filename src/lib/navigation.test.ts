@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { navSections, vindWerkruimte, zichtbareWerkruimtes, isTabZichtbaar, uitzetbareSleutels, werkruimteStart, toonbankTegel, TOONBANK, VASTE_TABS, MAIL, isMailZichtbaar } from './navigation';
+import { navSections, vindWerkruimte, zichtbareWerkruimtes, isTabZichtbaar, uitzetbareSleutels, werkruimteStart, toonbankTegel, TOONBANK, VASTE_TABS, MAIL, isMailZichtbaar, SOUSCHEF, isSouschefZichtbaar, isSouschefPad } from './navigation';
 
 const iedereen = { verborgen: [] as string[], isPlatformAdmin: false };
 
@@ -200,5 +200,31 @@ describe('Mail als eigen tegel', () => {
         expect(uitzetbareSleutels().has('/mailbox')).toBe(true);
         expect(isMailZichtbaar({ verborgen: ['/mailbox'], isPlatformAdmin: false })).toBe(false);
         expect(isMailZichtbaar({ verborgen: [], isPlatformAdmin: false })).toBe(true);
+    });
+});
+
+describe('Souschef als eigen tegel', () => {
+    it('staat op /souschef, de pagina die ook op het beginscherm van de telefoon kan', () => {
+        expect(SOUSCHEF.href).toBe('/souschef');
+        expect(SOUSCHEF.title).toBe('Souschef');
+    });
+
+    it('is geen tabblad van een werkruimte (één deur)', () => {
+        const tabs = navSections.flatMap((s) => s.children.map((c) => c.href));
+        expect(tabs).not.toContain('/souschef');
+        expect(vindWerkruimte('/souschef')).toBeNull();
+    });
+
+    it('is uit te zetten voor een bedrijf dat hem niet gebruikt', () => {
+        expect(uitzetbareSleutels().has('/souschef')).toBe(true);
+        expect(isSouschefZichtbaar({ verborgen: ['/souschef'], isPlatformAdmin: false })).toBe(false);
+        expect(isSouschefZichtbaar({ verborgen: [], isPlatformAdmin: false })).toBe(true);
+    });
+
+    it('herkent de pagina, en niets dat er alleen op lijkt', () => {
+        expect(isSouschefPad('/souschef')).toBe(true);
+        expect(isSouschefPad('/souschef-oud')).toBe(false);
+        expect(isSouschefPad('/')).toBe(false);
+        expect(isSouschefPad(null)).toBe(false);
     });
 });

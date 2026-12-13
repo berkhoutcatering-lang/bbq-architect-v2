@@ -4,7 +4,10 @@ import { useRouter } from 'next/navigation';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 import type { Weergave } from '@/lib/souschef/weergave';
 import { maakBijlage, useSouschef } from '../_lib/useSouschef';
-import Beginscherm from './Beginscherm';
+import Link from 'next/link';
+import { ChevronLeft } from 'lucide-react';
+import { beginschermWijze } from '@/lib/souschef/beginscherm';
+import Beginscherm, { useToestel } from './Beginscherm';
 import Berichten from './Berichten';
 import Invoer from './Invoer';
 import Strook, { type StrookGetallen } from './Strook';
@@ -35,6 +38,9 @@ export default function Souschef({ dag, datum, groet, strook, begin, melding, be
     const bonKiezer = useRef<HTMLInputElement>(null);
     const [fotoFout, setFotoFout] = useState<string | null>(null);
     const vraag = (t: string) => { void stuur(t); };
+    /* Geopend vanaf zijn eigen icoon is de souschef een losse app: dan is er geen BBQ Architect om naar terug te gaan. */
+    const toestel = useToestel();
+    const terug = toestel !== null && beginschermWijze({ ...toestel, prompt: false }) !== 'staat-er-al';
 
     /* Na middernacht (app bleef open): nieuwe dag, nieuwe strook, nieuw gesprek. */
     useEffect(() => {
@@ -75,6 +81,7 @@ export default function Souschef({ dag, datum, groet, strook, begin, melding, be
     return (
         <div className={s.app}>
             <div className={s.kop}>
+                {terug && <Link href="/" className={s.kopTerug} aria-label="Terug naar BBQ Architect"><ChevronLeft size={22} aria-hidden="true" /></Link>}
                 <div className={s.logo}>H</div>
                 <div>
                     <div className={s.kopNaam}>Souschef</div>
