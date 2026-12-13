@@ -6,7 +6,7 @@
  * meedenkt, en de grondstoffen en bouwstenen waar alles op draait.
  * Alle getallen komen uit src/lib/speedy/rekenen.ts.
  */
-import { useMemo, useState, useTransition } from 'react';
+import { useMemo, useState, useTransition, type ButtonHTMLAttributes } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ChefHat, Plus, Sparkles, X, Zap } from 'lucide-react';
 import '@/styles/menu-hub.css';
@@ -14,6 +14,7 @@ import '@/styles/winkel.css';
 import '@/styles/blokken.css';
 import '@/styles/speedy.css';
 import { Blok, StatBlok } from '@/components/dashboard/today/Blokken';
+import Button from '@/components/Button';
 import SlideOverPanel from '@/components/SlideOverPanel';
 import { useToast } from '@/components/Toast';
 import {
@@ -40,6 +41,16 @@ const takLabel = (t: Tak) => TAKKEN.find((x) => x.id === t)?.label ?? t;
 const statusLabel = (s: Status) => STATUSSEN.find((x) => x.id === s)?.label ?? s;
 const centen = (v: string) => Math.round(Number(v.replace(',', '.')) * 100);
 const naarEuroVeld = (c: number) => (c / 100).toFixed(2).replace('.', ',');
+
+/** Keuzeknopje (filter, dag, tabblad, bouwsteen): één plek voor het hele scherm. */
+function Chip({ className = 'sp-chip', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+    return <button type="button" className={className} {...rest} />;
+}
+
+/** Een rij in een lijst die je kunt openen. */
+function Rij({ className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+    return <button type="button" className={`wk-rij ${className}`} {...rest} />;
+}
 
 function TakPil({ tak }: { tak: Tak }) {
     return <span className={`sp-pil sp-tak-${tak}`}>{takLabel(tak)}</span>;
@@ -95,12 +106,12 @@ export default function SpeedyClient({ data, vandaag, morgen }: { data: SpeedyDa
                 <div className="kf-empty" style={{ marginTop: 8 }}>
                     <div className="kf-empty-icon"><Zap size={18} /></div>
                     <p>Nog leeg. Laad de startset van 13 december: 9 grondstoffen (Kroon en Hummel), 13 bouwstenen en 26 producten. Daarna kun je alles aanpassen.</p>
-                    <button className="btn btn-brand" disabled={bezig} onClick={() => start(async () => {
+                    <Button disabled={bezig} onClick={() => start(async () => {
                         const r = await laadStartset();
                         if ('error' in r) { toast(r.error, 'error'); return; }
                         toast(`Startset geladen: ${r.data.producten} producten.`, 'success');
                         router.refresh();
-                    })}>{bezig ? 'Laden…' : 'Startset laden'}</button>
+                    })}>{bezig ? 'Laden…' : 'Startset laden'}</Button>
                 </div>
             ) : (
                 <>
@@ -113,7 +124,7 @@ export default function SpeedyClient({ data, vandaag, morgen }: { data: SpeedyDa
 
                     <div className="sp-tabs" role="toolbar" aria-label="Onderdelen">
                         {TABS.map((t) => (
-                            <button key={t.id} className="sp-tab" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
+                            <Chip key={t.id} className="sp-tab" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</Chip>
                         ))}
                     </div>
 
@@ -150,11 +161,11 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
             <div className="wk-kop" style={{ marginBottom: 10 }}>
                 <div className="sp-bouwstenen">
                     {(['alle', ...TAKKEN.map((t) => t.id)] as const).map((t) => (
-                        <button key={t} className="sp-chip" aria-pressed={takFilter === t} onClick={() => setTakFilter(t)}>{t === 'alle' ? 'Alle' : takLabel(t)}</button>
+                        <Chip key={t} aria-pressed={takFilter === t} onClick={() => setTakFilter(t)}>{t === 'alle' ? 'Alle' : takLabel(t)}</Chip>
                     ))}
-                    <button className="sp-chip" aria-pressed={toonGestopt} onClick={() => setToonGestopt(!toonGestopt)}>Ook gestopt</button>
+                    <Chip aria-pressed={toonGestopt} onClick={() => setToonGestopt(!toonGestopt)}>Ook gestopt</Chip>
                 </div>
-                <button className="btn btn-brand" onClick={() => setOpen({ ...LEEG_PRODUCT })}><Plus size={15} /> Nieuw product</button>
+                <Button icon={<Plus size={15} />} onClick={() => setOpen({ ...LEEG_PRODUCT })}>Nieuw product</Button>
             </div>
             <div className="vd-raster"><Blok kop={`${lijst.length} ${lijst.length === 1 ? 'product' : 'producten'}`} breed={12}>
             <div className="wk-lijst">
@@ -169,7 +180,7 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                 {lijst.map(({ p, k }) => {
                     const fouten = toets(p, k, gSet, bSet).filter((t) => !t.ok).length;
                     return (
-                        <button key={p.id} className="wk-rij sp-rij" onClick={() => setOpen(p)}>
+                        <Rij key={p.id} className="sp-rij" onClick={() => setOpen(p)}>
                             <span style={{ minWidth: 0 }}>
                                 <div className="wk-naam"><TakPil tak={p.tak} />{p.naam}</div>
                                 <div className="wk-klein">
@@ -182,7 +193,7 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
                             <span className="wk-getal wk-stil sp-alleen-breed">{euro(k.totaal_cents)}</span>
                             <span className={`wk-getal ${k.marge != null && k.marge < STANDAARD_REGELS.minMarge[p.tak] ? 'sp-slecht' : ''}`}>{pct(k.marge)}</span>
                             <span className="wk-getal sp-alleen-breed">{euro(k.winst_na_arbeid_cents)}</span>
-                        </button>
+                        </Rij>
                     );
                 })}
             </div>
@@ -245,9 +256,9 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
                                 <div className="wk-klein" style={{ marginBottom: 4 }}>{s.label}</div>
                                 <div className="sp-bouwstenen">
                                     {van.map((b) => (
-                                        <button key={b.id} type="button" className="sp-chip" aria-pressed={p.bouwstenen.some((x) => x.bouwsteen_id === b.id)} onClick={() => wissel(b.id)}>
+                                        <Chip key={b.id} aria-pressed={p.bouwstenen.some((x) => x.bouwsteen_id === b.id)} onClick={() => wissel(b.id)}>
                                             {b.naam} · {euro(b.kosten_per_stuk_cents)}
-                                        </button>
+                                        </Chip>
                                     ))}
                                 </div>
                             </div>
@@ -271,22 +282,22 @@ function ProductEditor({ product, data, G, B, onClose }: { product: Product; dat
             </ul>
 
             <div className="sp-knoppen">
-                <button className="btn btn-brand" disabled={bezig} onClick={() => start(async () => {
+                <Button disabled={bezig} onClick={() => start(async () => {
                     const r = await bewaarProduct({ ...huidig, id: p.id || undefined });
                     if ('error' in r) { toast(r.error, 'error'); return; }
                     toast('Product bewaard.', 'success');
                     router.refresh();
                     onClose();
-                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</button>
+                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</Button>
                 {p.id && (
-                    <button className="btn btn-ghost" disabled={bezig} onClick={() => start(async () => {
+                    <Button variant="ghost" disabled={bezig} onClick={() => start(async () => {
                         if (!window.confirm(`${p.naam} verwijderen? Zet hem anders op Gestopt.`)) return;
                         const r = await verwijderProduct({ id: p.id });
                         if ('error' in r) { toast(r.error, 'error'); return; }
                         toast('Product verwijderd.', 'success');
                         router.refresh();
                         onClose();
-                    })}>Verwijderen</button>
+                    })}>Verwijderen</Button>
                 )}
             </div>
         </SlideOverPanel>
@@ -314,7 +325,7 @@ function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<
         <div className="vd-raster">
             <Blok kop="Wat er gemaakt wordt" breed={8}>
                 <div className="sp-bouwstenen" style={{ margin: '8px 0 12px' }}>
-                    {dagen.map((d) => <button key={d} className="sp-chip" aria-pressed={datum === d} onClick={() => kiesDag(d)}>{dagLabel(d, vandaag)}</button>)}
+                    {dagen.map((d) => <Chip key={d} aria-pressed={datum === d} onClick={() => kiesDag(d)}>{dagLabel(d, vandaag)}</Chip>)}
                 </div>
                 {producten.length === 0 ? (
                     <div className="kf-empty"><p>Zet eerst producten op Test of In de toonbank.</p></div>
@@ -332,13 +343,13 @@ function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<
                     </div>
                 )}
                 <div className="sp-knoppen">
-                    <button className="btn btn-brand" disabled={bezig} onClick={() => start(async () => {
+                    <Button disabled={bezig} onClick={() => start(async () => {
                         const alle = producten.map((p) => ({ product_id: p.id, stuks: stuks[p.id] ?? 0 }));
                         const r = await bewaarPlan({ datum, regels: alle });
                         if ('error' in r) { toast(r.error, 'error'); return; }
                         toast('Dagplan bewaard.', 'success');
                         router.refresh();
-                    })}>{bezig ? 'Bewaren…' : 'Plan bewaren'}</button>
+                    })}>{bezig ? 'Bewaren…' : 'Plan bewaren'}</Button>
                 </div>
             </Blok>
 
@@ -416,11 +427,11 @@ function SouschefTab({ G, B }: { G: Map<string, Grondstof>; B: Map<string, Bouws
             <Blok kop="Vraag de souschef" breed={12} rechts={<ChefHat size={15} aria-hidden="true" />}>
                 <p className="wk-onder" style={{ marginTop: 0 }}>De souschef kent je grondstoffen, bouwstenen en producten. Hij bedenkt en beoordeelt; de marge rekent het systeem zelf na. Er wordt niets bewaard tot jij op Toevoegen klikt.</p>
                 <div className="sp-bouwstenen" style={{ margin: '10px 0' }}>
-                    {SNELLE_VRAGEN.map((v) => <button key={v} className="sp-chip" disabled={bezig} onClick={() => stel(v)}>{v}</button>)}
+                    {SNELLE_VRAGEN.map((v) => <Chip key={v} disabled={bezig} onClick={() => stel(v)}>{v}</Chip>)}
                 </div>
                 <textarea className="kf-input" rows={3} value={vraag} onChange={(e) => setVraag(e.target.value)} placeholder="Bijv. ik wil iets met kipdij en kaas voor de gourmet, onder de € 2,50" style={{ width: '100%' }} />
                 <div className="sp-knoppen">
-                    <button className="btn btn-brand" disabled={bezig || vraag.trim().length < 3} onClick={() => stel(vraag)}><Sparkles size={15} /> {bezig ? 'De souschef denkt…' : 'Vraag'}</button>
+                    <Button disabled={bezig || vraag.trim().length < 3} onClick={() => stel(vraag)} icon={<Sparkles size={15} />}>{bezig ? 'De souschef denkt…' : 'Vraag'}</Button>
                 </div>
             </Blok>
 
@@ -443,9 +454,9 @@ function SouschefTab({ G, B }: { G: Map<string, Grondstof>; B: Map<string, Bouws
                                     <div><span>Winst na arbeid</span><b>{euro(k.winst_na_arbeid_cents)}</b></div>
                                 </div>
                                 <p className="wk-onder">{i.waarom}{i.nieuwe_bouwsteen ? ` Mist nog: ${i.nieuwe_bouwsteen}.` : ''}</p>
-                                <button className="btn btn-ghost" disabled={bezig || toegevoegd.has(i.naam)} onClick={() => neemOver(i)}>
+                                <Button variant="ghost" disabled={bezig || toegevoegd.has(i.naam)} onClick={() => neemOver(i)}>
                                     {toegevoegd.has(i.naam) ? <><Check size={15} /> Toegevoegd</> : <><Plus size={15} /> Toevoegen als idee</>}
-                                </button>
+                                </Button>
                             </div>
                         );
                     })}
@@ -464,20 +475,20 @@ function GrondstoffenTab({ data }: { data: SpeedyData }) {
         <>
             <div className="wk-kop" style={{ marginBottom: 10 }}>
                 <p className="wk-onder" style={{ margin: 0 }}>Wat er in de vriezer ligt. Pas de prijs aan als er een nieuwe prijslijst komt: alle marges rekenen mee.</p>
-                <button className="btn btn-brand" onClick={() => setOpen({ id: '', naam: '', leverancier: null, prijs_per_kg_cents: 0, prijs_datum: null, notitie: null, actief: true })}><Plus size={15} /> Grondstof</button>
+                <Button icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', leverancier: null, prijs_per_kg_cents: 0, prijs_datum: null, notitie: null, actief: true })}>Grondstof</Button>
             </div>
             <div className="vd-raster"><Blok kop={`${data.grondstoffen.length} grondstoffen`} breed={12}>
             <div className="wk-lijst">
                 <div className="wk-rij wk-rij-kop sp-basis"><span>Grondstof</span><span className="wk-getal">Prijs per kg</span><span className="wk-getal">In</span></div>
                 {data.grondstoffen.map((g) => (
-                    <button key={g.id} className="wk-rij sp-basis" onClick={() => setOpen(g)}>
+                    <Rij key={g.id} className="sp-basis" onClick={() => setOpen(g)}>
                         <span style={{ minWidth: 0 }}>
                             <div className="wk-naam">{g.naam}{!g.actief ? ' (niet actief)' : ''}</div>
                             <div className="wk-klein">{[g.leverancier, g.prijs_datum ? `prijs van ${g.prijs_datum.split('-').reverse().join('-')}` : null].filter(Boolean).join(' · ')}</div>
                         </span>
                         <span className="wk-getal">{euro(g.prijs_per_kg_cents)}</span>
                         <span className="wk-getal wk-stil">{gebruik(g.id)}</span>
-                    </button>
+                    </Rij>
                 ))}
             </div>
             </Blok></div>
@@ -504,17 +515,17 @@ function GrondstofEditor({ g, onClose }: { g: Grondstof; onClose: () => void }) 
                 <label className="sp-breed">Notitie<textarea className="kf-input" rows={2} value={v.notitie ?? ''} onChange={(e) => setV({ ...v, notitie: e.target.value })} /></label>
             </div>
             <div className="sp-knoppen">
-                <button className="btn btn-brand" disabled={bezig} onClick={() => start(async () => {
+                <Button disabled={bezig} onClick={() => start(async () => {
                     const r = await bewaarGrondstof({ id: g.id || undefined, naam: v.naam, leverancier: v.leverancier, prijs_per_kg_cents: centen(v.prijs), prijs_datum: v.prijs_datum, notitie: v.notitie, actief: v.actief });
                     if ('error' in r) { toast(r.error, 'error'); return; }
                     toast('Grondstof bewaard.', 'success'); router.refresh(); onClose();
-                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</button>
-                {g.id && <button className="btn btn-ghost" disabled={bezig} onClick={() => start(async () => {
+                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</Button>
+                {g.id && <Button variant="ghost" disabled={bezig} onClick={() => start(async () => {
                     if (!window.confirm(`${g.naam} verwijderen?`)) return;
                     const r = await verwijderGrondstof({ id: g.id });
                     if ('error' in r) { toast(r.error, 'error'); return; }
                     toast('Grondstof verwijderd.', 'success'); router.refresh(); onClose();
-                })}>Verwijderen</button>}
+                })}>Verwijderen</Button>}
             </div>
         </SlideOverPanel>
     );
@@ -529,20 +540,20 @@ function BouwstenenTab({ data }: { data: SpeedyData }) {
         <>
             <div className="wk-kop" style={{ marginBottom: 10 }}>
                 <p className="wk-onder" style={{ margin: 0 }}>Hoe vaker een bouwsteen terugkomt, hoe sneller je werkt. Maak ze in batch.</p>
-                <button className="btn btn-brand" onClick={() => setOpen({ id: '', naam: '', soort: 'smaak', kosten_per_stuk_cents: 5, herkomst: 'zelf', notitie: null, actief: true })}><Plus size={15} /> Bouwsteen</button>
+                <Button icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', soort: 'smaak', kosten_per_stuk_cents: 5, herkomst: 'zelf', notitie: null, actief: true })}>Bouwsteen</Button>
             </div>
             <div className="vd-raster"><Blok kop={`${data.bouwstenen.length} bouwstenen`} breed={12}>
             <div className="wk-lijst">
                 <div className="wk-rij wk-rij-kop sp-basis"><span>Bouwsteen</span><span className="wk-getal">Per stuk</span><span className="wk-getal">In</span></div>
                 {data.bouwstenen.map((b) => (
-                    <button key={b.id} className="wk-rij sp-basis" onClick={() => setOpen(b)}>
+                    <Rij key={b.id} className="sp-basis" onClick={() => setOpen(b)}>
                         <span style={{ minWidth: 0 }}>
                             <div className="wk-naam">{b.naam}{!b.actief ? ' (niet actief)' : ''}</div>
                             <div className="wk-klein">{SOORTEN.find((s) => s.id === b.soort)?.label} · {b.herkomst === 'zelf' ? 'zelf maken' : 'inkoop'}{b.notitie ? ` · ${b.notitie}` : ''}</div>
                         </span>
                         <span className="wk-getal">{euro(b.kosten_per_stuk_cents)}</span>
                         <span className="wk-getal wk-stil">{gebruik(b.id)}</span>
-                    </button>
+                    </Rij>
                 ))}
             </div>
             </Blok></div>
@@ -575,17 +586,17 @@ function BouwsteenEditor({ b, onClose }: { b: Bouwsteen; onClose: () => void }) 
                 <label className="sp-breed">Notitie<textarea className="kf-input" rows={2} value={v.notitie ?? ''} onChange={(e) => setV({ ...v, notitie: e.target.value })} placeholder="Recept, batchgrootte, houdbaarheid…" /></label>
             </div>
             <div className="sp-knoppen">
-                <button className="btn btn-brand" disabled={bezig} onClick={() => start(async () => {
+                <Button disabled={bezig} onClick={() => start(async () => {
                     const r = await bewaarBouwsteen({ id: b.id || undefined, naam: v.naam, soort: v.soort, kosten_per_stuk_cents: centen(v.kosten), herkomst: v.herkomst, notitie: v.notitie, actief: v.actief });
                     if ('error' in r) { toast(r.error, 'error'); return; }
                     toast('Bouwsteen bewaard.', 'success'); router.refresh(); onClose();
-                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</button>
-                {b.id && <button className="btn btn-ghost" disabled={bezig} onClick={() => start(async () => {
+                })}>{bezig ? 'Bewaren…' : 'Bewaren'}</Button>
+                {b.id && <Button variant="ghost" disabled={bezig} onClick={() => start(async () => {
                     if (!window.confirm(`${b.naam} verwijderen?`)) return;
                     const r = await verwijderBouwsteen({ id: b.id });
                     if ('error' in r) { toast(r.error, 'error'); return; }
                     toast('Bouwsteen verwijderd.', 'success'); router.refresh(); onClose();
-                })}>Verwijderen</button>}
+                })}>Verwijderen</Button>}
             </div>
         </SlideOverPanel>
     );
