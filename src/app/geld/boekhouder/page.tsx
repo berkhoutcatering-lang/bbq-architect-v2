@@ -257,6 +257,9 @@ export default function BoekhouderPage() {
     /* De twijfel-stapel is een deel van de geladen bonnen: stond er nog een
        ander filter aan, dan bleef hij leeg terwijl er wel twijfels waren. */
     if (t === 'twijfel' && statusFilter !== 'alle' && statusFilter !== 'twijfel') setStatusFilter('alle');
+    /* Het pakket telt en vergrendelt over alle bonnen van de maand. Met een
+       filter aan leek "Vergrendel" vrij terwijl er nog bonnen wachtten. */
+    if (t === 'pakket' && statusFilter !== 'alle') setStatusFilter('alle');
     setTab(t);
   }
 
