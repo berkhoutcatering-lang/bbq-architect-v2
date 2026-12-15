@@ -137,3 +137,31 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
 /* Een deel van de onderdelen kreeg via de layout een eigen rand (.pagina-rand).
    Het werkblad regelt zijn rand zelf; anders staat hij er dubbel. */
 .pagina-rand:has(> .wb) { padding: 0; }
+
+/* Cijfers staan altijd naast elkaar, ook met drie stuks of op een smal
+   scherm: gestapeld over de volle breedte duwen ze het werk van het scherm. */
+.wb-cijfers { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.wb-cijfers > .vd-blok { grid-column: auto; }
+@media (max-width: 767px) {
+    .wb-cijfers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .wb-cijfers > :last-child:nth-child(odd) { grid-column: span 2; }
+    .wb-cijfers .vd-blok { padding: 12px 14px; }
+    .wb-cijfers .vd-getal { font-size: 22px; }
+}
+
+/* Terug als knop: zelfde uiterlijk als de terug-link in de kop. */
+.wb .wb-plek .wb-terug { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; border: 0; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+.wb .wb-plek .wb-terug:hover { color: var(--brand); }
+
+/* Een lijst met een menu per rij: het menu mag over de rand van de kaart
+   vallen. De hoeken van de eerste en laatste rij ronden we dan zelf af. */
+.wb-lijst:has(.wb-zweef) { overflow: visible; }
+.wb-lijst:has(.wb-zweef) > .wb-rij:first-child { border-radius: 17px 17px 0 0; }
+.wb-lijst:has(.wb-zweef) > .wb-rij:last-child { border-radius: 0 0 17px 17px; }
+.wb-lijst:has(.wb-zweef) > .wb-rij:only-child { border-radius: 17px; }
+
+/* Menu dat omhoog klapt (alleen op breed scherm; op de telefoon ligt het
+   paneel al vast onderaan). */
+@media (min-width: 768px) {
+    .wb-paneel.wb-omhoog { top: auto; bottom: calc(100% + 8px); }
+}

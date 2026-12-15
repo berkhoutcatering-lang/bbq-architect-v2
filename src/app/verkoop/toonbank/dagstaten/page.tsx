@@ -1,7 +1,9 @@
 import Link from 'next/link';
-import MetallicCard from '@/components/MetallicCard';
+import { AlertTriangle, CalendarCheck } from 'lucide-react';
+import { Werkblad, WerkbladKop, Blok, Label, Leeg, Melding, type LabelToon } from '@/components/werkblad/Werkblad';
 import { euro, isAantal, verschilLabel } from '@/lib/toonbank/overzicht';
 import DagstaatActies from '../_components/DagstaatActies';
+import ToonbankTabs from '../_components/ToonbankTabs';
 import { toonbankLid } from '../_lib/lid';
 
 export const dynamic = 'force-dynamic';
@@ -45,11 +47,11 @@ interface DagstaatRij {
     goedgekeurd_at: string | null;
 }
 
-const STATUS: Record<DagstaatRij['status'], { tekst: string; kleur: string }> = {
-    voorlopig: { tekst: 'Voorlopig (verzendbak was nog niet leeg)', kleur: 'var(--ws-warn, #d97706)' },
-    definitief: { tekst: 'Definitief', kleur: 'var(--green, #16a34a)' },
-    aangevuld: { tekst: 'Aangevuld (later nog bonnen)', kleur: 'var(--ws-warn, #d97706)' },
-    goedgekeurd: { tekst: 'Goedgekeurd', kleur: 'var(--green, #16a34a)' },
+const STATUS: Record<DagstaatRij['status'], { tekst: string; toon: LabelToon }> = {
+    voorlopig: { tekst: 'Voorlopig (verzendbak was nog niet leeg)', toon: 'let' },
+    definitief: { tekst: 'Definitief', toon: 'goed' },
+    aangevuld: { tekst: 'Aangevuld (later nog bonnen)', toon: 'let' },
+    goedgekeurd: { tekst: 'Goedgekeurd', toon: 'goed' },
 };
 
 function dag(d: string): string {
@@ -69,7 +71,15 @@ function tijd(iso: string): string {
  */
 export default async function DagstatenPagina() {
     const { supabase, orgId, isAdmin } = await toonbankLid();
-    if (!orgId) return <p className="text-[13px] text-[var(--muted)]">Je bent geen lid van een organisatie.</p>;
+    if (!orgId) {
+        return (
+            <Werkblad>
+                <WerkbladKop titel="Toonbank" />
+                <ToonbankTabs actief="dagstaten" />
+                <div className="wb-lijst"><Leeg titel="Je bent geen lid van een organisatie" /></div>
+            </Werkblad>
+        );
+    }
 
     const [{ data, error }, { data: apparaten }] = await Promise.all([
         supabase.from('toonbank_dagstaten')
@@ -83,35 +93,50 @@ export default async function DagstatenPagina() {
     const code = new Map((apparaten ?? []).map((a) => [a.id as string, a.code as string]));
     const lijst = (data ?? []) as unknown as DagstaatRij[];
 
+    const heeftVerschil = (d: DagstaatRij) => (d.verschillen ?? []).length > 0 && d.status !== 'goedgekeurd';
+    const metVerschil = lijst.filter(heeftVerschil).length;
+
     return (
-        <>
-            <div className="mb-5">
-                <h2 className="text-lg font-semibold text-[var(--text)]">Dagstaten</h2>
-                <p className="text-[12px] text-[var(--muted)]">Elke afgesloten dag van een tablet, nagerekend uit de bonnen. Een verschil keur je achteraf goed; het afsluiten wordt nooit tegengehouden.</p>
-            </div>
-            {error && <p className="text-[13px] mb-4" style={{ color: 'var(--ws-vuur, #dc2626)' }}>De dagstaten konden niet geladen worden: {error.message}</p>}
+        <Werkblad>
+            <WerkbladKop
+                titel="Toonbank"
+                zin={lijst.length === 0 ? undefined : `${lijst.length} afgesloten ${lijst.length === 1 ? 'dag' : 'dagen'}${metVerschil > 0 ? ` · ${metVerschil} met een verschil dat nog goedgekeurd moet worden` : ' · geen open verschillen'}`}
+                uitleg={{
+                    intro: 'Elke afgesloten dag van een tablet, nagerekend uit de bonnen.',
+                    punten: [
+                        { lead: 'Een verschil', text: 'keur je achteraf goed, met een reden. Het afsluiten wordt nooit tegengehouden.' },
+                        { lead: 'Opnieuw narekenen', text: 'telt de bonnen van die dag nog een keer op.' },
+                    ],
+                }}
+            />
+            <ToonbankTabs actief="dagstaten" />
+
+            {error && <Melding icoon={<AlertTriangle size={15} />}>De dagstaten konden niet geladen worden: {error.message}</Melding>}
 
             {lijst.length === 0 ? (
-                <MetallicCard className="p-5" hover={false}>
-                    <p className="text-[13px] text-[var(--muted)]">Nog geen dagstaten. Die komen binnen als een tablet de dag afsluit.</p>
-                </MetallicCard>
+                <div className="wb-lijst">
+                    <Leeg icoon={<CalendarCheck size={20} />} titel="Nog geen dagstaten" tekst="Die komen binnen als een tablet de dag afsluit." />
+                </div>
             ) : (
-                <div className="flex flex-col gap-3">
+                <div className="vd-raster">
                     {lijst.map((d) => {
-                        const st = STATUS[d.status] ?? { tekst: d.status, kleur: 'var(--muted)' };
+                        const st: { tekst: string; toon: LabelToon } = STATUS[d.status] ?? { tekst: d.status, toon: 'stil' };
                         const ba = d.nagerekend?.omzet ?? [];
                         const tarieven = [...new Set([...d.omzet.map((o) => o.pct), ...ba.map((o) => o.pct)])].sort((a, b) => b - a);
-                        const verschil = (d.verschillen ?? []).length > 0 && d.status !== 'goedgekeurd';
+                        const verschil = heeftVerschil(d);
                         return (
-                            <MetallicCard key={d.id} className="p-4" hover={false} accent={verschil ? 'var(--ws-warn, #d97706)' : undefined}>
+                            <Blok key={d.id} breed={12}>
                                 <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-                                    <div>
-                                        <p className="text-[14px] font-medium text-[var(--text)]">
-                                            {dag(d.bedrijfsdag)} · tablet {code.get(d.apparaat_id) ?? '?'} · dagstaat {d.dagstaatnummer}
-                                        </p>
-                                        <p className="text-[12px] text-[var(--muted)]">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <p className="text-[14.5px] font-semibold text-[var(--text)]">
+                                                {dag(d.bedrijfsdag)} · tablet {code.get(d.apparaat_id) ?? '?'} · dagstaat {d.dagstaatnummer}
+                                            </p>
+                                            <Label toon={st.toon}>{st.tekst}</Label>
+                                            {verschil && <Label toon="let">Verschil</Label>}
+                                        </div>
+                                        <p className="text-[12.5px] text-[var(--muted)] mt-1">
                                             {tijd(d.geopend_at)}–{tijd(d.gesloten_at)} · {d.aantal_bonnen} bonnen, {d.aantal_tegenbonnen} tegenbonnen, {d.aantal_geannuleerd} geannuleerd
-                                            {' · '}<span style={{ color: st.kleur }}>{st.tekst}</span>
                                         </p>
                                     </div>
                                     {isAdmin && <DagstaatActies dagstaatId={d.id} kanGoedkeuren={d.status !== 'goedgekeurd'} />}
@@ -151,7 +176,7 @@ export default async function DagstatenPagina() {
 
                                 {(d.verschillen ?? []).length > 0 && (
                                     <div className="mt-3">
-                                        <p className="text-[11px] uppercase tracking-[0.08em] mb-1" style={{ color: verschil ? 'var(--ws-warn, #d97706)' : 'var(--muted)' }}>
+                                        <p className="text-[11px] uppercase tracking-[0.08em] mb-1" style={{ color: verschil ? 'var(--status-warning-text)' : 'var(--muted)' }}>
                                             Tablet en bonnen verschillen{d.status === 'goedgekeurd' ? ' (goedgekeurd)' : ''}
                                         </p>
                                         <ul className="text-[12px] text-[var(--text)] tabular-nums">
@@ -163,15 +188,15 @@ export default async function DagstatenPagina() {
                                 )}
                                 {d.status === 'goedgekeurd' && d.goedkeur_reden && <p className="text-[12px] text-[var(--muted)] mt-2">Goedgekeurd: {d.goedkeur_reden}</p>}
                                 <p className="text-[11px] text-[var(--muted)] mt-2">
-                                    <Link href={`/verkoop/toonbank?datum=${d.bedrijfsdag}`} className="underline">Bonnen van deze dag</Link>
+                                    <Link href={`/verkoop/toonbank?datum=${d.bedrijfsdag}`} style={{ color: 'var(--brand)', fontWeight: 600 }}>Bonnen van deze dag</Link>
                                     {d.nagerekend_at ? ` · nagerekend ${new Date(d.nagerekend_at).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' })}` : ''}
                                     {d.nagerekend?.contant_begin_bron === 'dag_openen' ? ' · wisselgeld uit "dag openen"' : ''}
                                 </p>
-                            </MetallicCard>
+                            </Blok>
                         );
                     })}
                 </div>
             )}
-        </>
+        </Werkblad>
     );
 }

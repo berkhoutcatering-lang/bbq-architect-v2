@@ -1,33 +1,5 @@
 /* /instellingen/onderdelen — schakelaars per werkruimte en tabblad. */
 
-.od-pagina { max-width: 880px; }
-
-.od-terug {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 13px;
-}
-.od-terug:hover { color: var(--text); }
-
-.od-status { font-size: 13px; color: var(--muted); }
-
-.od-melding {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
-  margin-bottom: 16px;
-  border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--border);
-  background: var(--card-solid);
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .od-laden { padding: 32px 0; color: var(--muted); font-size: 13px; }
 
 .od-lijst { display: flex; flex-direction: column; gap: 12px; }

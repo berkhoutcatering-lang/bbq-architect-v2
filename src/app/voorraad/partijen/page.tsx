@@ -12,9 +12,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Printer, RefreshCw, Tag } from 'lucide-react';
 import Button from '@/components/Button';
-import MetallicCard from '@/components/MetallicCard';
 import SlideOverPanel from '@/components/SlideOverPanel';
 import { useToast } from '@/components/Toast';
+import { Werkblad, WerkbladKop, Lijst, Rij, Label, Leeg } from '@/components/werkblad/Werkblad';
 import { printLabels, usePrinters, werkstationPrinter } from '@/lib/labelprinter/client';
 import { formatInhoud, normaliseerEenheid } from '@/lib/productie/eenheden';
 import { datumKort } from '@/lib/labelprinter/templates/index';
@@ -90,39 +90,39 @@ export default function PartijenPagina() {
     const ontbrekend = detail?.eenheden.filter((e) => !e.label_geprint_at) ?? [];
 
     return (
-        <div style={{ padding: '16px 32px 40px' }}>
-            <div className="flex items-center justify-between mb-5">
-                <div>
-                    <h1 className="text-lg font-semibold text-[var(--text)]">Partijen</h1>
-                    <p className="text-[12px] text-[var(--muted)]">Elke productie: eenheden, voorraad en labels. Herprinten verandert nooit voorraad.</p>
-                </div>
-                <button onClick={() => void laad()} className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-[var(--muted)] hover:text-[var(--text)] bg-[var(--card)] border border-[var(--border)] rounded-lg">
-                    <RefreshCw size={13} className={laden ? 'animate-spin' : ''} /> Vernieuwen
-                </button>
-            </div>
+        <Werkblad>
+            <WerkbladKop
+                titel="Partijen"
+                aantal={laden && partijen.length === 0 ? null : partijen.length}
+                acties={<Button variant="ghost" icon={<RefreshCw size={14} className={laden ? 'animate-spin' : ''} />} onClick={() => void laad()}>Vernieuwen</Button>}
+                uitleg={{
+                    intro: 'Elke productie als partij: hoeveel eenheden er zijn, wat er nog ligt en hoeveel labels er zijn geprint.',
+                    punten: [
+                        { lead: 'Klik op een partij', text: 'voor de eenheden en de printgeschiedenis.' },
+                        { lead: 'Herprinten', text: 'verandert nooit je voorraad.' },
+                    ],
+                }}
+            />
 
-            {!laden && partijen.length === 0 && (
-                <MetallicCard className="p-6 text-center" hover={false}>
-                    <Tag size={28} className="mx-auto mb-2 text-[var(--muted)]" />
-                    <p className="text-[14px] text-[var(--text)]">Nog geen partijen</p>
-                    <p className="text-[12px] text-[var(--muted)]">Zodra je op het kookbord of de tablet een productie afmaakt met sticker, staat hij hier.</p>
-                </MetallicCard>
-            )}
-
-            <div className="space-y-2">
+            <Lijst>
+                {laden && partijen.length === 0 && <Leeg titel="Partijen laden" />}
+                {!laden && partijen.length === 0 && (
+                    <Leeg icoon={<Tag size={20} />} titel="Nog geen partijen" tekst="Zodra je op het kookbord of de tablet een productie afmaakt met sticker, staat hij hier." />
+                )}
                 {partijen.map((p) => (
-                    <MetallicCard key={p.id} className="p-4" hover onClick={() => setOpen(p.id)}>
-                        <div className="flex flex-wrap items-center gap-3">
-                            <span className="font-mono text-[13px] text-[var(--brand)]">{p.partijnummer}</span>
-                            <span className="text-[14px] font-medium text-[var(--text)]">{p.component_naam ?? '—'}</span>
-                            <span className="text-[12px] text-[var(--muted)]">{p.aantal_eenheden} × {formatInhoud(Number(p.verpakking_grootte), normaliseerEenheid(p.verpakking_eenheid) ?? 'kg')} · gemaakt {datumKort(p.productiedatum)}{p.tht ? ` · THT ${datumKort(p.tht)}` : ''}</span>
-                            <span className="ml-auto text-[12px] text-[var(--muted)]">{p.op_voorraad}/{p.aantal_eenheden} op voorraad</span>
-                            <span className={`text-[12px] ${p.labels_geprint >= p.aantal_eenheden ? 'text-emerald-400' : 'text-[var(--amber)]'}`}>{p.labels_geprint}/{p.aantal_eenheden} labels</span>
-                            {p.status !== 'vrijgegeven' && <span className="text-[12px] text-[var(--red)]">{p.status}</span>}
-                        </div>
-                    </MetallicCard>
+                    <Rij
+                        key={p.id}
+                        onClick={() => setOpen(p.id)}
+                        titel={<>{p.component_naam ?? 'Naam onbekend'} <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--brand)', marginLeft: 6 }}>{p.partijnummer}</span></>}
+                        sub={`${p.aantal_eenheden} × ${formatInhoud(Number(p.verpakking_grootte), normaliseerEenheid(p.verpakking_eenheid) ?? 'kg')} · gemaakt ${datumKort(p.productiedatum)}${p.tht ? ` · THT ${datumKort(p.tht)}` : ''}`}
+                        rechts={<>
+                            {p.status !== 'vrijgegeven' && <Label toon="fout">{p.status}</Label>}
+                            <Label>{p.op_voorraad}/{p.aantal_eenheden} op voorraad</Label>
+                            <Label toon={p.labels_geprint >= p.aantal_eenheden ? 'goed' : 'let'}>{p.labels_geprint}/{p.aantal_eenheden} labels</Label>
+                        </>}
+                    />
                 ))}
-            </div>
+            </Lijst>
 
             <SlideOverPanel isOpen={!!open} onClose={() => setOpen(null)} title={detail?.partij.partijnummer ?? 'Partij'} subtitle={detail?.component?.name ?? ''} width="lg">
                 {!detail ? <p className="text-[13px] text-[var(--muted)] p-4">Laden…</p> : (
@@ -176,6 +176,6 @@ export default function PartijenPagina() {
                     </div>
                 )}
             </SlideOverPanel>
-        </div>
+        </Werkblad>
     );
 }

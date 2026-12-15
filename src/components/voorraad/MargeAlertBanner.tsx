@@ -3,15 +3,21 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, TrendingUp, TrendingDown, X, ChevronRight, Check, EyeOff } from 'lucide-react';
+import { AlertTriangle, TrendingUp, TrendingDown, ChevronRight, Check, EyeOff } from 'lucide-react';
 import { formatPercent } from '@/lib/format';
+import Button from '@/components/Button';
+import { Melding } from '@/components/werkblad/Werkblad';
 
 /**
  * MargeAlertBanner
  * ────────────────
- * Sticky banner bovenaan /leveranciers (en optioneel /vandaag). Toont open
- * marge-alerts uit /api/voorraad/marge-alerts. Klik = expand met affected
- * offertes. Acknowledge / dismiss inline.
+ * Eén regel bovenaan /leveranciers, alleen als er open marge-alerts zijn
+ * (uit /api/voorraad/marge-alerts). Zonder alerts toont hij niets: de groene
+ * balk "Geen open marge-alerts" kostte een regel en zei niets. "Bekijken"
+ * klapt de lijst open; per alert de geraakte offertes en Gezien / Negeren.
+ *
+ * Opnieuw scannen zit op het scherm zelf onder de drie puntjes; na een scan
+ * hoogt het scherm `versie` op en haalt deze regel de alerts opnieuw op.
  *
  * Pillar #4 — De killer-feature. Stopt margelek op stale prijzen.
  */
@@ -51,11 +57,11 @@ function fmtDate(iso: string): string {
   return d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 }
 
-export default function MargeAlertBanner() {
+export default function MargeAlertBanner({ versie = 0 }: { versie?: number } = {}) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<number | null>(null);
-  const [scanning, setScanning] = useState(false);
+  const [open, setOpen] = useState(false);
 
   const fetchAlerts = useCallback(async function () {
     try {
@@ -67,17 +73,7 @@ export default function MargeAlertBanner() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(function () { fetchAlerts(); }, [fetchAlerts]);
-
-  async function triggerScan() {
-    setScanning(true);
-    try {
-      await fetch('/api/voorraad/marge-alerts', { method: 'POST', credentials: 'include' });
-      await fetchAlerts();
-    } finally {
-      setScanning(false);
-    }
-  }
+  useEffect(function () { fetchAlerts(); }, [fetchAlerts, versie]);
 
   async function patchAlert(id: number, status: 'acknowledged' | 'dismissed') {
     await fetch('/api/voorraad/marge-alerts', {
@@ -89,47 +85,24 @@ export default function MargeAlertBanner() {
     setAlerts(function (cur) { return cur.filter(function (a) { return a.id !== id; }); });
   }
 
-  if (loading || alerts.length === 0) {
-    // Render in alerts-empty state alleen een subtiele scan-knop voor admins
-    if (!loading && alerts.length === 0) {
-      return (
-        <div className="marge-banner marge-banner--empty">
-          <Check size={14} aria-hidden />
-          <span>Geen open marge-alerts.</span>
-          <button
-            type="button"
-            className="marge-banner__scan"
-            onClick={triggerScan}
-            disabled={scanning}
-            aria-label="Scan nu voor prijs-shifts"
-          >
-            {scanning ? 'scannen…' : 'scan nu'}
-          </button>
-        </div>
-      );
-    }
-    return null;
-  }
+  /* Niets aan de hand: geen regel. */
+  if (loading || alerts.length === 0) return null;
 
   return (
-    <section className="marge-banner marge-banner--danger" aria-live="polite">
-      <header className="marge-banner__header">
-        <div className="marge-banner__title">
-          <AlertTriangle size={16} aria-hidden />
-          <strong>{alerts.length} marge-alert{alerts.length === 1 ? '' : 's'}</strong>
-          <span style={{ color: 'var(--muted-light)' }}>prijs-shift {'>'}5% bij een leverancier</span>
-        </div>
-        <button
-          type="button"
-          className="marge-banner__scan"
-          onClick={triggerScan}
-          disabled={scanning}
-        >
-          {scanning ? 'scannen…' : 'opnieuw scannen'}
-        </button>
-      </header>
+    <section aria-live="polite">
+      <Melding
+        icoon={<AlertTriangle size={16} aria-hidden />}
+        actie={
+          <Button variant="ghost" size="sm" style={{ minHeight: 36 }} aria-expanded={open} onClick={function () { setOpen(function (v) { return !v; }); }}>
+            {open ? 'Verbergen' : 'Bekijken'}
+          </Button>
+        }
+      >
+        <strong>{alerts.length} {alerts.length === 1 ? 'prijswijziging' : 'prijswijzigingen'}</strong> van meer dan 5% bij een leverancier
+      </Melding>
 
-      <ul className="marge-banner__list">
+      {open && (
+      <ul className="marge-banner__list" style={{ marginBottom: 14 }}>
         {alerts.map(function (a) {
           const up = a.pct_change > 0;
           const isOpen = expanded === a.id;
@@ -214,6 +187,7 @@ export default function MargeAlertBanner() {
           );
         })}
       </ul>
+      )}
     </section>
   );
 }

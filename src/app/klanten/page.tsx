@@ -216,11 +216,10 @@ function Klanten() {
         return (
             <Werkblad maat="smal">
             <WerkbladKop
-                terug={{ label: 'Klanten', href: '/klanten' }}
+                terug={{ label: 'Klanten', onClick: function () { setEditing(null); setForm(null); } }}
                 titel={editing === 'new' ? 'Nieuwe klant' : (form.naam || 'Klant')}
                 zin={editing === 'new' ? undefined : [form.bedrijf, form.type, form.plaats].filter(Boolean).join(' · ')}
                 actie={<Button icon={<Save size={14} />} onClick={saveKlant}>Opslaan</Button>}
-                acties={<Button variant="ghost" onClick={function () { setEditing(null); setForm(null); }}>Sluiten</Button>}
                 meer={editing !== 'new' ? [{ label: 'Klant verwijderen', icon: <Trash2 size={15} />, onClick: deleteKlant, gevaarlijk: true }] : undefined}
             />
             <MetallicCard hover={false}>

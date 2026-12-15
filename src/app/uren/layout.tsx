@@ -1,14 +1,9 @@
 import type { ReactNode } from 'react';
-import UrenTabs from '@/components/UrenTabs';
 
 /* De werkruimtebalk toont Team & Operatie (Uren · Materieel · Ritten ·
-   Logistiek); binnen Uren blijft deze tweede rij voor Klok / Personeel.
-   Paginarand om alles: de pagina's hebben zelf geen zijmarge. */
+   Logistiek). De rij Klok / Personeel staat sinds het werkblad op de pagina
+   zelf, onder de kop (zie UrenTabs). Paginarand om alles: het werkblad zet
+   die zelf op nul zodat de rand niet dubbel staat. */
 export default function UrenLayout({ children }: { children: ReactNode }) {
-  return (
-    <div className="pagina-rand">
-      <UrenTabs />
-      {children}
-    </div>
-  );
+  return <div className="pagina-rand">{children}</div>;
 }

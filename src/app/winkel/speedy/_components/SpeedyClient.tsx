@@ -11,9 +11,8 @@ import { useRouter } from 'next/navigation';
 import { Check, ChefHat, Link2, Plus, Search, SlidersHorizontal, Sparkles, Store, X, Zap } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import '@/styles/winkel.css';
-import '@/styles/blokken.css';
 import '@/styles/speedy.css';
-import { Blok, StatBlok } from '@/components/dashboard/today/Blokken';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer, Tabs, Werkbalk, FilterChips, Blok, Leeg } from '@/components/werkblad/Werkblad';
 import Button from '@/components/Button';
 import SlideOverPanel from '@/components/SlideOverPanel';
 import { useToast } from '@/components/Toast';
@@ -46,7 +45,7 @@ const stuksTekst = (n: number) => String(Math.round(n * 10) / 10).replace('.', '
 /** Wat er nu bij de leverancier staat, per gekoppeld product: de invoer voor prijsWijzigingen. */
 const kiloprijzen = (data: SpeedyData) => new Map<number, number | null>(Object.values(data.leverancier).map((k) => [k.id, k.kiloprijs_cents]));
 
-/** Keuzeknopje (filter, dag, tabblad, bouwsteen): één plek voor het hele scherm. */
+/** Keuzeknopje (dag, bouwsteen, snelle vraag): één plek voor het hele scherm. */
 function Chip({ className = 'sp-chip', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
     return <button type="button" className={className} {...rest} />;
 }
@@ -85,6 +84,9 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
     const perTak = useMemo(() => gemiddeldPerTak(data.producten, G, B), [data.producten, G, B]);
     const morgenStuks = data.plan.filter((r) => r.datum === morgen).reduce((s, r) => s + r.stuks, 0);
     const [regelsOpen, setRegelsOpen] = useState(false);
+    /* Het product dat open staat in de lade. Hier, zodat de knop in de kop een nieuw product kan beginnen. */
+    const [openProduct, setOpenProduct] = useState<Product | null>(null);
+    const kiesTab = (t: Tab) => { setTab(t); setOpenProduct(null); };
     /* Heeft de leverancier een andere kiloprijs dan wij? Dan staat dat bovenaan, met wat het met de marge doet. */
     const prijsMelding = useMemo(
         () => prijsMeldingTekst(prijsWijzigingen(data.grondstoffen.filter((g) => g.actief), kiloprijzen(data), data.producten, B, data.regels)),
@@ -93,10 +95,12 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
 
     if (data.ontbreekt) {
         return (
-            <div className="wk-pagina vd">
-                <h1 className="vd-titel">Speedy System</h1>
-                <div className="kf-empty" style={{ marginTop: 16 }}><p>Het Speedy System staat nog niet in de database. Eerst moet migratie 20261213120000_speedy_system draaien.</p></div>
-            </div>
+            <Werkblad>
+                <WerkbladKop titel="Speedy System" />
+                <div className="wb-lijst">
+                    <Leeg icoon={<Zap size={20} />} titel="Het Speedy System staat nog niet in de database" tekst="Eerst moet migratie 20261213120000_speedy_system draaien." />
+                </div>
+            </Werkblad>
         );
     }
 
@@ -104,39 +108,38 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
     const actief = data.producten.filter((p) => p.status === 'actief').length;
 
     return (
-        <div className="wk-pagina vd mobile-safe-bottom">
-            <div className="vd-kop">
-                <div>
-                    <div className="vd-datum">Winkel · vlees</div>
-                    <h1 className="vd-titel">Speedy System</h1>
-                    <p className="vd-zin">Grondstof uit de vriezer, 100 g per stuk, snel opgewaardeerd. De code rekent, de souschef denkt mee.</p>
-                </div>
-                {!leeg && (
-                    <div className="vd-acties">
-                        <Button variant="ghost" size="sm" icon={<SlidersHorizontal size={14} />} onClick={() => setRegelsOpen(true)}>Regels</Button>
-                    </div>
-                )}
-            </div>
+        <Werkblad>
+            <WerkbladKop
+                titel="Speedy System"
+                zin="Vlees uit de vriezer per stuk: kostprijs, marge en dagplan."
+                actie={leeg ? undefined : <Button icon={<Plus size={14} />} onClick={() => { setTab('producten'); setOpenProduct({ ...LEEG_PRODUCT }); }}>Nieuw product</Button>}
+                acties={leeg ? undefined : <Button variant="ghost" icon={<SlidersHorizontal size={14} />} onClick={() => setRegelsOpen(true)}>Regels</Button>}
+            />
 
             {leeg ? (
-                <div className="kf-empty" style={{ marginTop: 8 }}>
-                    <div className="kf-empty-icon"><Zap size={18} /></div>
-                    <p>Nog leeg. Laad de startset van 13 december: 9 grondstoffen (Kroon en Hummel), 13 bouwstenen en 26 producten. Daarna kun je alles aanpassen.</p>
-                    <Button disabled={bezig} onClick={() => start(async () => {
-                        const r = await laadStartset();
-                        if ('error' in r) { toast(r.error, 'error'); return; }
-                        toast(`Startset geladen: ${r.data.producten} producten.`, 'success');
-                        router.refresh();
-                    })}>{bezig ? 'Laden…' : 'Startset laden'}</Button>
+                <div className="wb-lijst">
+                    <Leeg
+                        icoon={<Zap size={20} />}
+                        titel="Nog leeg"
+                        tekst="Laad de startset van 13 december: 9 grondstoffen (Kroon en Hummel), 13 bouwstenen en 26 producten. Daarna kun je alles aanpassen."
+                        actie={
+                            <Button disabled={bezig} onClick={() => start(async () => {
+                                const r = await laadStartset();
+                                if ('error' in r) { toast(r.error, 'error'); return; }
+                                toast(`Startset geladen: ${r.data.producten} producten.`, 'success');
+                                router.refresh();
+                            })}>{bezig ? 'Laden…' : 'Startset laden'}</Button>
+                        }
+                    />
                 </div>
             ) : (
                 <>
-                    <div className="vd-raster" style={{ marginBottom: 16 }}>
-                        <StatBlok kop="In de toonbank" waarde={String(actief)} sub={`van ${data.producten.filter((p) => p.status !== 'gestopt').length} producten`} />
-                        <StatBlok kop="Marge basis" waarde={pct(perTak.basis.marge)} sub={perTak.basis.aantal ? `gem. ${euro(perTak.basis.kost_cents)} kostprijs` : 'nog geen basis'} />
-                        <StatBlok kop="Marge plus" waarde={pct(perTak.plus.marge)} sub={perTak.plus.aantal ? `gem. ${euro(perTak.plus.kost_cents)} kostprijs` : 'nog geen plus'} />
-                        <StatBlok kop="Morgen gepland" waarde={String(morgenStuks)} sub={morgenStuks ? 'stuks, zie dagplan' : 'nog niets gepland'} />
-                    </div>
+                    <Cijfers>
+                        <Cijfer kop="In de toonbank" waarde={String(actief)} sub={`van ${data.producten.filter((p) => p.status !== 'gestopt').length} producten`} />
+                        <Cijfer kop="Marge basis" waarde={pct(perTak.basis.marge)} sub={perTak.basis.aantal ? `gem. ${euro(perTak.basis.kost_cents)} kostprijs` : 'nog geen basis'} />
+                        <Cijfer kop="Marge plus" waarde={pct(perTak.plus.marge)} sub={perTak.plus.aantal ? `gem. ${euro(perTak.plus.kost_cents)} kostprijs` : 'nog geen plus'} />
+                        <Cijfer kop="Morgen gepland" waarde={String(morgenStuks)} sub={morgenStuks ? 'stuks, zie dagplan' : 'nog niets gepland'} onClick={() => kiesTab('plan')} aan={tab === 'plan'} />
+                    </Cijfers>
 
                     {prijsMelding && (
                         <div className="sp-melding" role="status">
@@ -144,17 +147,13 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
                                 <b>{prijsMelding.titel}</b>
                                 <p>{prijsMelding.tekst} In Speedy verandert de prijs pas als je hem overneemt.</p>
                             </div>
-                            {tab !== 'grondstoffen' && <Button variant="ghost" size="sm" onClick={() => setTab('grondstoffen')}>Bekijk grondstoffen</Button>}
+                            {tab !== 'grondstoffen' && <Button variant="ghost" size="sm" onClick={() => kiesTab('grondstoffen')}>Bekijk grondstoffen</Button>}
                         </div>
                     )}
 
-                    <div className="sp-tabs" role="toolbar" aria-label="Onderdelen">
-                        {TABS.map((t) => (
-                            <Chip key={t.id} className="sp-tab" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</Chip>
-                        ))}
-                    </div>
+                    <Tabs opties={TABS} actief={tab} onKies={kiesTab} />
 
-                    {tab === 'producten' && <ProductenTab data={data} G={G} B={B} />}
+                    {tab === 'producten' && <ProductenTab data={data} G={G} B={B} open={openProduct} setOpen={setOpenProduct} />}
                     {tab === 'plan' && <PlanTab data={data} G={G} B={B} P={P} vandaag={vandaag} morgen={morgen} />}
                     {tab === 'souschef' && <SouschefTab G={G} B={B} R={data.regels} />}
                     {tab === 'grondstoffen' && <GrondstoffenTab data={data} />}
@@ -162,7 +161,7 @@ export default function SpeedyClient({ data, vandaag, morgen, startTab }: { data
                     {regelsOpen && <RegelsEditor regels={data.regels} onClose={() => setRegelsOpen(false)} />}
                 </>
             )}
-        </div>
+        </Werkblad>
     );
 }
 
@@ -173,11 +172,12 @@ const LEEG_PRODUCT: Product = {
     prijs_incl_cents: 150, btw_pct: 9, seconden_per_stuk: 15, thuis_bereiden: 'Pan, oven, BBQ', notitie: null, bron: 'zelf', artikel_id: null, bouwstenen: [],
 };
 
-function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondstof>; B: Map<string, Bouwsteen> }) {
+function ProductenTab({ data, G, B, open, setOpen }: { data: SpeedyData; G: Map<string, Grondstof>; B: Map<string, Bouwsteen>; open: Product | null; setOpen: (p: Product | null) => void }) {
     const [takFilter, setTakFilter] = useState<Tak | 'alle'>('alle');
     const [toonGestopt, setToonGestopt] = useState(false);
-    const [open, setOpen] = useState<Product | null>(null);
     const R = data.regels;
+    /* De tellers op de filterknoppen volgen "Ook gestopt". */
+    const telbaar = data.producten.filter((p) => toonGestopt || p.status !== 'gestopt');
     const lijst = data.producten
         .filter((p) => (takFilter === 'alle' || p.tak === takFilter) && (toonGestopt || p.status !== 'gestopt'))
         .map((p) => ({ p, k: kostprijs(p, G, B, R.uurloonCents) }));
@@ -186,15 +186,19 @@ function ProductenTab({ data, G, B }: { data: SpeedyData; G: Map<string, Grondst
 
     return (
         <>
-            <div className="wk-kop" style={{ marginBottom: 10 }}>
-                <div className="sp-bouwstenen">
-                    {(['alle', ...TAKKEN.map((t) => t.id)] as const).map((t) => (
-                        <Chip key={t} aria-pressed={takFilter === t} onClick={() => setTakFilter(t)}>{t === 'alle' ? 'Alle' : takLabel(t)}</Chip>
-                    ))}
-                    <Chip aria-pressed={toonGestopt} onClick={() => setToonGestopt(!toonGestopt)}>Ook gestopt</Chip>
-                </div>
-                <Button icon={<Plus size={15} />} onClick={() => setOpen({ ...LEEG_PRODUCT })}>Nieuw product</Button>
-            </div>
+            <Werkbalk>
+                <FilterChips<Tak | 'alle'>
+                    label="Tak"
+                    actief={takFilter}
+                    onKies={setTakFilter}
+                    opties={[
+                        { id: 'alle', label: 'Alle', aantal: telbaar.length },
+                        ...TAKKEN.map((t) => ({ id: t.id, label: t.label, aantal: telbaar.filter((p) => p.tak === t.id).length })),
+                    ]}
+                />
+                {/* Een losse aan/uit-knop in dezelfde vorm als de filters. */}
+                <FilterChips label="Gestopte producten" actief={toonGestopt ? 'gestopt' : ''} onKies={() => setToonGestopt(!toonGestopt)} opties={[{ id: 'gestopt', label: 'Ook gestopt' }]} />
+            </Werkbalk>
             <div className="vd-raster"><Blok kop={`${lijst.length} ${lijst.length === 1 ? 'product' : 'producten'}`} breed={12}>
             <div className="wk-lijst">
                 <div className="wk-rij wk-rij-kop sp-rij">
@@ -645,7 +649,7 @@ function GrondstoffenTab({ data }: { data: SpeedyData }) {
         <>
             <div className="wk-kop" style={{ marginBottom: 10 }}>
                 <p className="wk-onder" style={{ margin: 0 }}>Wat er in de vriezer ligt. Pas de prijs aan als er een nieuwe prijslijst komt: alle marges rekenen mee. Hangt een grondstof aan de leverancierscatalogus, dan zie je hier wanneer de prijs daar verandert.</p>
-                <Button icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', leverancier: null, prijs_per_kg_cents: 0, prijs_datum: null, notitie: null, actief: true, supplier_product_id: null })}>Grondstof</Button>
+                <Button variant="ghost" icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', leverancier: null, prijs_per_kg_cents: 0, prijs_datum: null, notitie: null, actief: true, supplier_product_id: null })}>Grondstof</Button>
             </div>
             <div className="vd-raster"><Blok kop={`${data.grondstoffen.length} grondstoffen`} breed={12}>
             <div className="wk-lijst">
@@ -851,7 +855,7 @@ function BouwstenenTab({ data }: { data: SpeedyData }) {
         <>
             <div className="wk-kop" style={{ marginBottom: 10 }}>
                 <p className="wk-onder" style={{ margin: 0 }}>Hoe vaker een bouwsteen terugkomt, hoe sneller je werkt. Maak ze in batch.</p>
-                <Button icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', soort: 'smaak', kosten_per_stuk_cents: 5, herkomst: 'zelf', notitie: null, actief: true })}>Bouwsteen</Button>
+                <Button variant="ghost" icon={<Plus size={15} />} onClick={() => setOpen({ id: '', naam: '', soort: 'smaak', kosten_per_stuk_cents: 5, herkomst: 'zelf', notitie: null, actief: true })}>Bouwsteen</Button>
             </div>
             <div className="vd-raster"><Blok kop={`${data.bouwstenen.length} bouwstenen`} breed={12}>
             <div className="wk-lijst">

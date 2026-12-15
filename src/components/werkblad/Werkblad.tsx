@@ -60,14 +60,28 @@ export interface MeerItem {
 /** De knop met drie puntjes: alles wat je niet elke dag doet. */
 export function MeerMenu({ items, label = 'Meer acties' }: { items: MeerItem[]; label?: string }) {
     const { open, setOpen, ref } = useZweef();
+    /* Onderaan het scherm klapt het menu omhoog, anders valt het buiten beeld. */
+    const [omhoog, setOmhoog] = useState(false);
     if (items.length === 0) return null;
     return (
         <div className="wb-zweef" ref={ref}>
-            <button type="button" className="wb-rond" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            <button
+                type="button"
+                className="wb-rond"
+                aria-label={label}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const nodig = items.length * 42 + 28;
+                    setOmhoog(window.innerHeight - r.bottom < nodig && r.top > nodig);
+                    setOpen((v) => !v);
+                }}
+            >
                 <MoreHorizontal size={17} aria-hidden="true" />
             </button>
             {open && (
-                <div className="wb-paneel wb-menu" role="menu">
+                <div className={`wb-paneel wb-menu${omhoog ? ' wb-omhoog' : ''}`} role="menu">
                     {items.map((m) =>
                         m.href ? (
                             <Link key={m.label} href={m.href} role="menuitem" className="wb-menu-item" onClick={() => setOpen(false)}>
@@ -124,8 +138,9 @@ interface KopProps {
     zin?: ReactNode;
     /** Regel boven de titel. Standaard de werkruimte waar je bent. */
     plek?: string;
-    /** Terug naar het scherm erboven (detailpagina's). */
-    terug?: { label: string; href: string };
+    /** Terug naar het scherm erboven. `href` voor een echte pagina, `onClick`
+     *  als het detail een toestand van hetzelfde scherm is. */
+    terug?: { label: string; href?: string; onClick?: () => void };
     /** De ene hoofdknop. */
     actie?: ReactNode;
     /** Hooguit twee stille knoppen ernaast. */
@@ -145,8 +160,10 @@ export function WerkbladKop({ titel, aantal, zin, plek, terug, actie, acties, me
             <div className="wb-kop-links">
                 {(terug || eigenPlek) && (
                     <div className="wb-plek">
-                        {terug ? (
+                        {terug && terug.href ? (
                             <Link href={terug.href}><ChevronLeft size={13} aria-hidden="true" />{terug.label}</Link>
+                        ) : terug ? (
+                            <button type="button" className="wb-terug" onClick={terug.onClick}><ChevronLeft size={13} aria-hidden="true" />{terug.label}</button>
                         ) : (
                             <span>{eigenPlek}</span>
                         )}

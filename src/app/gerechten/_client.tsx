@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { UtensilsCrossed, Pencil, Trash2, Star, Flame, Sparkles, Hammer, Lightbulb, Armchair, Plus, FileText, Layers, ShieldCheck, X, Store, BookOpen, Link2 } from 'lucide-react';
+import { UtensilsCrossed, Pencil, Trash2, Star, Flame, Sparkles, Hammer, Lightbulb, Armchair, Plus, FileText, Layers, ShieldCheck, X, Store, BookOpen, Link2, FolderPlus, Search } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { track, trackOnce } from '@/lib/track';
 import { useOrg } from '@/lib/OrgContext';
@@ -10,7 +10,8 @@ import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import FieldError from '@/components/FieldError';
-import EmptyState from '@/components/EmptyState';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Leeg } from '@/components/werkblad/Werkblad';
 import PageHeader from '@/components/PageHeader';
 import PageSection from '@/components/PageSection';
 import MargeBar from '@/components/chips/MargeBar';
@@ -25,12 +26,11 @@ import { vervangInTekst } from '@/lib/ingredientVervangen';
 import RecipeAiButton, { type AiFillResult, type AiFillMeta } from '@/components/RecipeAiButton';
 import { type BedenkerResult, BEDENKER_HANDOFF_KEY, BEDENKER_HANDOFF_EVENT } from '@/components/menu/BedenkerModal';
 import RecipeFineTuneButton, { type FineTune, type RecipeForTune } from '@/components/RecipeFineTuneButton';
-import GerechtenKpiTiles from './_components/GerechtenKpiTiles';
 /* Bucket C (2026-05-25) — IA opschonen: nieuwe Menu-hub components vervangen
    de oude card-grid en gerecht-detail flow. GangFilterPills blijft niet
    meer in JSX (filtering via MRLibraryPage interne filter-pills) maar de
    import stays voor evt. fallback. */
-import { MRViewToggle, MRSearchBar, MRButton, MRFilterPill } from '@/components/menu/atoms';
+import { MRViewToggle } from '@/components/menu/atoms';
 import { MRLibraryView } from '@/components/menu/library-views';
 import { useCmdKShortcut } from '@/components/menu/MenuCommandPalette';
 import { type AllergenRow } from '@/components/menu/AllergenConfirmModal';
@@ -61,10 +61,7 @@ const AllergenConfirmModal = dynamic(
 const AiFotoPromptDialog = dynamic(() => import('@/components/menu/AiFotoPromptDialog'), { ssr: false });
 import { useMenuView } from '@/hooks/useMenuView';
 import { getGangKey, getGangLabel } from '@/components/menu/helpers';
-import {
-  computeKpiTiles,
-  pickGlyph,
-} from './_components/stats-helpers';
+import { computeKpiTiles } from './_components/stats-helpers';
 import type { Gang, Gerecht } from '@/types';
 
 /* Velden voor Gerecht (gang_slug, foto_url, tags, allergenen, ingredienten,
@@ -76,6 +73,23 @@ import type { Gang, Gerecht } from '@/types';
    prefetcht gangen + gerechten + inventory + menu_templates parallel zodat
    first paint geen waterfall toont. `loadData()` blijft als refetch zodat
    menu-templates en realtime updates blijven werken. */
+type StatusFilter = 'all' | 'concept' | 'review_nodig' | 'actief' | 'inactief';
+const STATUS_OPTIES: { id: StatusFilter; label: string }[] = [
+    { id: 'all', label: 'Alle statussen' },
+    { id: 'actief', label: 'Actief' },
+    { id: 'concept', label: 'Concept' },
+    { id: 'review_nodig', label: 'Nakijken' },
+    { id: 'inactief', label: 'Inactief' },
+];
+
+/* Zelfde maatstaf als de compleetheid-meter in de bewerk-lade. */
+function zonderKostprijs(g: Gerecht): boolean {
+    return !(effectieveKostprijsPP(g as { total_cost_cents?: number | null; kostprijs_pp?: number | string | null }) > 0);
+}
+function zonderAllergenen(g: Gerecht): boolean {
+    return !(Array.isArray(g.allergenen) && g.allergenen.length > 0);
+}
+
 export interface GerechtenInitial {
     gangen?: Gang[];
     gerechten?: Gerecht[];
@@ -125,11 +139,8 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
     const [dataLoading, setDataLoading] = useState(!initial);
     const [followUpActions, setFollowUpActions] = useState<FollowUpAction[] | null>(null);
     const [followUpTitle, setFollowUpTitle] = useState('');
-    /* Was een schakelaar Gerechten/Menu's. De Menu's-kant is verhuisd naar de
-       hub-tab Menukaarten; dit scherm toont alleen nog gerechten. */
-    const view = 'gerechten' as const;
     /* Status-filter: 'all' default, anders een van de 4 workflow-states. */
-    const [statusFilter, setStatusFilter] = useState<'all' | 'concept' | 'review_nodig' | 'actief' | 'inactief'>('all');
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
     /* Kitchen Mode = full-screen stap-voor-stap voor in de keuken (was /recepten).
        Dit object bewaart titel + stappen array voor de stepper. */
     const [kitchenMode, setKitchenMode] = useState<{ titel: string; stappen: string[] } | null>(null);
@@ -152,6 +163,10 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
     /* P0-A: saveData wacht in pending tot user op modal beslist. */
     const [pendingAllergenSave, setPendingAllergenSave] = useState<Record<string, any> | null>(null);
     const [gangFilter, setGangFilter] = useState<string>('all');
+    /* Zoekveld in de werkbalk: filtert de lijst eronder terwijl je typt. */
+    const [zoek, setZoek] = useState('');
+    /* Filter vanuit de cijfers bovenaan: alleen gerechten waar nog werk ligt. */
+    const [mist, setMist] = useState<null | 'kostprijs' | 'allergenen'>(null);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const serviceImageRef = useRef<HTMLInputElement>(null);
@@ -773,12 +788,25 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
     /* Bucket C — vervangt gangGerechten (single-gang activeGang) met multi-filter
        op gangFilter (kan 'all' zijn). MRLibraryView krijgt de gefilterde lijst. */
     const filteredGerechten = useMemo(() => {
+        const q = zoek.trim().toLowerCase();
         return gerechten.filter(function (g) {
             if (gangFilter !== 'all' && g.gang_slug !== gangFilter) return false;
             if (statusFilter !== 'all' && getStatus(g) !== statusFilter) return false;
+            if (mist === 'kostprijs' && !zonderKostprijs(g)) return false;
+            if (mist === 'allergenen' && !zonderAllergenen(g)) return false;
+            if (q) {
+                const tekst = [g.naam, g.beschrijving, ...(Array.isArray(g.tags) ? g.tags : [])].filter(Boolean).join(' ').toLowerCase();
+                if (!tekst.includes(q)) return false;
+            }
             return true;
         });
-    }, [gerechten, gangFilter, statusFilter]);
+    }, [gerechten, gangFilter, statusFilter, zoek, mist]);
+    function alleFiltersUit() {
+        setZoek('');
+        setGangFilter('all');
+        setStatusFilter('all');
+        setMist(null);
+    }
     /* currentGang blijft beschikbaar voor edit-modal (newGerecht zet gang_slug). */
     const currentGang = gangen.find(function (g) { return g.slug === (gangFilter !== 'all' ? gangFilter : activeGang); });
 
@@ -819,159 +847,140 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
     // Compute stats voor de KPI-tegels
     const kpiData = computeKpiTiles(gerechten);
 
-    const gangPills = gangen.map(function (g) {
-        const count = gerechten.filter(function (d) { return d.gang_slug === g.slug; }).length;
-        const icon = pickGlyph('', g.slug);
-        return { slug: g.slug as string, label: g.naam as string, icon, count };
-    });
+    /* Werk dat nog ligt: gerechten zonder kostprijs en zonder allergenen.
+       Geteld op dezelfde manier als de compleetheid-meter in de bewerk-lade. */
+    const aantalZonderKostprijs = gerechten.filter(zonderKostprijs).length;
+    const aantalZonderAllergenen = gerechten.filter(zonderAllergenen).length;
+    /* Een gemiddelde marge over een handvol gerechten is geen cijfer voor de
+       hele kaart: pas tonen als minstens de helft een prijs én kostprijs heeft. */
+    const margeToonbaar = kpiData.gemMargePct > 0 && kpiData.margeBasis * 2 >= kpiData.totaalGerechten;
 
     return (
-        <div className="main-content mobile-safe-bottom">
-            {/* Keuken-tabbladen: in de werkruimtebalk (AppShell). */}
-            {/* Compacte 1-line header: titel + view-toggle (Gerechten / Menu's) + add-CTA.
-                Vervangt PageGuideNote + GerechtenPageHero + SignatureSpotlight + DietAllergensOverview
-                — Sam's "te speels" feedback. Density-doel: gerechten boven de fold. */}
-            {/* Bucket C (2026-05-25) — nieuwe header: titel + tab-toggle + view-toggle
-                + ⌘K search + acties (Bedenk met AI + Nieuw). Bestaande Gerechten ↔
-                Menu's tab-toggle blijft als hoofdroute voor menu-templates view. */}
-            <div className="mr-page-header" style={{ padding: '14px 0 12px', borderBottom: '1px solid var(--border)' }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' }}>
-                    <h1 className="chassis-titel">Gerechten</h1>
-                    <span className="chassis-onderschrift">{gerechten.length} gerechten</span>
-                    {/* Hier stond een tweede tabbalk "Gerechten / Menu's", naast de
-                        hub-tabs waar Menukaarten al in zit. Twee deuren naar dezelfde
-                        lijst; deze is dicht. ?view=menus stuurt door. */}
-                </div>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                    {view === 'gerechten' && (
-                        <>
-                            <MRSearchBar onCmdK={() => setCmdkOpen(true)} />
-                            <MRViewToggle mode={viewMode} onChange={setViewMode} />
-                        </>
-                    )}
-                </div>
-            </div>
+        <>
+        <Werkblad>
+            <WerkbladKop
+                titel="Gerechten"
+                aantal={filteredGerechten.length !== gerechten.length ? `${filteredGerechten.length} van ${gerechten.length}` : gerechten.length}
+                actie={<Button icon={<Plus size={14} />} onClick={newGerecht}>Nieuw gerecht</Button>}
+                acties={<Button variant="ghost" icon={<Sparkles size={14} />} onClick={() => setBedenkerOpen(true)}>Bedenk met AI</Button>}
+                meer={[
+                    /* Uit de groothandel: de AI kiest ingrediënten uit de echte
+                       leverancier-catalogus, zodat de kostprijs klopt. */
+                    { label: 'Uit de groothandel', icon: <Store size={15} />, href: '/gerechten/uit-catalogus' },
+                    /* Uit een boek: een receptpagina, vertaald naar onze eigen
+                       apparatuur. De foto wordt niet bewaard. */
+                    { label: 'Uit een boek', icon: <BookOpen size={15} />, href: '/gerechten/ontleden' },
+                    /* Koppelronde: alle ingrediënten één keer aan een product
+                       hangen; wat je goedkeurt onthoudt de app. */
+                    { label: 'Koppelronde', icon: <Link2 size={15} />, href: '/gerechten/koppelronde' },
+                    { label: 'Gang toevoegen', icon: <FolderPlus size={15} />, onClick: newGang },
+                    { label: 'Snelzoeker openen', icon: <Search size={15} />, onClick: () => setCmdkOpen(true) },
+                ]}
+                uitleg={{
+                    intro: 'Alle gerechten die je verkoopt, per gang, met kostprijs en allergenen.',
+                    punten: [
+                        { lead: 'Klik op een gerecht', text: 'voor receptuur, kostprijs, allergenen en service.' },
+                        { lead: 'Nieuw gerecht', text: 'maak je zelf of laat je bedenken. Uit de groothandel of uit een boek staat onder de drie puntjes.' },
+                        { lead: 'Koppelronde', text: 'hangt al je ingrediënten in één keer aan een product, zodat de kostprijs klopt.' },
+                    ],
+                }}
+            />
 
-            {/* Action-bar: AI-bedenker + Nieuw */}
-            <div className="mr-action-bar">
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {view === 'gerechten' ? (
-                        <>
-                            <MRButton variant="primary" icon={<Plus size={14} />} onClick={newGerecht}>Nieuw gerecht</MRButton>
-                            <MRButton variant="ai" icon={<Sparkles size={14} />} onClick={() => setBedenkerOpen(true)}>
-                                Bedenk met AI
-                            </MRButton>
-                            {/* Aparte deur: hier kiest de AI ingrediënten uit de échte
-                                leverancier-catalogus, zodat de kostprijs klopt in
-                                plaats van een schatting te zijn. */}
-                            <button
-                                type="button"
-                                onClick={() => router.push('/gerechten/uit-catalogus')}
-                                className="btn btn-ghost btn-sm"
-                                style={{ minHeight: 32, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                            >
-                                <Store size={14} /> Uit de groothandel
-                            </button>
-                            {/* Derde deur: een receptpagina uit een boek, vertaald naar
-                                onze eigen apparatuur. De foto wordt niet bewaard. */}
-                            <button
-                                type="button"
-                                onClick={() => router.push('/gerechten/ontleden')}
-                                className="btn btn-ghost btn-sm"
-                                style={{ minHeight: 32, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                            >
-                                <BookOpen size={14} /> Uit een boek
-                            </button>
-                            {/* Golf 4: alle ingrediënten één keer aan een product hangen;
-                                wat je goedkeurt onthoudt de app. */}
-                            <button
-                                type="button"
-                                onClick={() => router.push('/gerechten/koppelronde')}
-                                className="btn btn-ghost btn-sm"
-                                style={{ minHeight: 32, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                title="Koppel al je ingrediënten in één keer aan producten uit je kostprijs-catalogus"
-                            >
-                                <Link2 size={14} /> Koppelronde
-                            </button>
-                            <button type="button" onClick={newGang} className="btn btn-ghost btn-sm" style={{ minHeight: 32 }}>+ Gang</button>
-                        </>
-                    ) : (
-                        <MRButton variant="primary" icon={<Plus size={14} />} onClick={newMenuTemplate}>Nieuw menu</MRButton>
-                    )}
-                </div>
-            </div>
-
-            {view === 'gerechten' && gerechten.length > 0 && (
-                <GerechtenKpiTiles
-                    totaal={kpiData.totaal}
-                    conceptCount={kpiData.conceptCount}
-                    gemVerkoop={kpiData.gemVerkoop}
-                    gemMargePct={kpiData.gemMargePct}
-                    margeBasis={kpiData.margeBasis}
-                    allergenenGedekt={kpiData.allergenenGedekt}
-                    totaalGerechten={kpiData.totaalGerechten}
-                />
+            {gerechten.length > 0 && (
+                <Cijfers>
+                    <Cijfer
+                        kop="Zonder kostprijs"
+                        waarde={aantalZonderKostprijs}
+                        let={aantalZonderKostprijs > 0}
+                        sub={mist === 'kostprijs' ? 'Je ziet alleen deze gerechten' : aantalZonderKostprijs > 0 ? 'Klik om ze te tonen' : 'Elk gerecht heeft een kostprijs'}
+                        onClick={() => setMist(mist === 'kostprijs' ? null : 'kostprijs')}
+                        aan={mist === 'kostprijs'}
+                    />
+                    <Cijfer
+                        kop="Allergenen ontbreken"
+                        waarde={aantalZonderAllergenen}
+                        let={aantalZonderAllergenen > 0}
+                        sub={mist === 'allergenen' ? 'Je ziet alleen deze gerechten' : aantalZonderAllergenen > 0 ? 'Klik om ze te tonen' : 'Overal ingevuld'}
+                        onClick={() => setMist(mist === 'allergenen' ? null : 'allergenen')}
+                        aan={mist === 'allergenen'}
+                    />
+                    <Cijfer
+                        kop="Gem. verkoop"
+                        waarde={kpiData.gemVerkoop > 0 ? formatEur(kpiData.gemVerkoop) : null}
+                        sub={kpiData.gemVerkoop > 0 ? 'per portie, gerechten met eigen prijs' : 'nog geen gerecht met eigen prijs'}
+                    />
+                    <Cijfer
+                        kop="Gem. brutomarge"
+                        waarde={margeToonbaar ? `${Math.round(kpiData.gemMargePct)}%` : null}
+                        /* Noemer altijd tonen: een gemiddelde over 1 van de 13 gerechten mag
+                           nooit als cijfer voor de hele kaart gelezen worden. */
+                        sub={kpiData.margeBasis > 0
+                            ? `${kpiData.margeBasis} van ${kpiData.totaalGerechten} met prijs en kostprijs`
+                            : 'nog geen gerecht met prijs en kostprijs'}
+                    />
+                </Cijfers>
             )}
-            {/* GangFilterPills weg — gang-filter loopt via MRFilterPill in de Bucket-C filter-bar. */}
 
-
-
-            {view === 'gerechten' && (<>
-                {/* Filter-pills bar — gang + status, beide met MRFilterPill */}
-                <div className="mr-filter-bar">
-                    <div style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card-solid)', border: '1px solid var(--vd-rand-zacht)', borderRadius: 12, flexWrap: 'wrap' }}>
-                        <MRFilterPill label="Alle" count={gerechten.length} active={gangFilter === 'all'} onClick={() => setGangFilter('all')} />
-                        {gangen.map(g => (
-                            <MRFilterPill
-                                key={g.slug}
-                                label={g.naam}
-                                count={gerechten.filter(d => d.gang_slug === g.slug).length}
-                                active={gangFilter === g.slug}
-                                onClick={() => setGangFilter(g.slug)}
-                            />
-                        ))}
-                    </div>
-                    {(statusCounts.concept > 0 || statusCounts.review_nodig > 0 || statusFilter !== 'all') && (
-                        <div style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card-solid)', border: '1px solid var(--vd-rand-zacht)', borderRadius: 12 }}>
-                            <MRFilterPill label="Alle" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
-                            <MRFilterPill label="Actief" count={statusCounts.actief} active={statusFilter === 'actief'} onClick={() => setStatusFilter('actief')} />
-                            {statusCounts.concept > 0 && <MRFilterPill label="✦ Concept" count={statusCounts.concept} active={statusFilter === 'concept'} onClick={() => setStatusFilter('concept')} />}
-                            {statusCounts.review_nodig > 0 && <MRFilterPill label="Review" count={statusCounts.review_nodig} active={statusFilter === 'review_nodig'} onClick={() => setStatusFilter('review_nodig')} />}
-                            {statusCounts.inactief > 0 && <MRFilterPill label="Inactief" count={statusCounts.inactief} active={statusFilter === 'inactief'} onClick={() => setStatusFilter('inactief')} />}
-                        </div>
-                    )}
-                </div>
-
-                {/* Gang-overzicht (alleen tonen als specifieke gang geselecteerd) */}
-                {gangFilter !== 'all' && currentGang && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, marginBottom: 16 }}>
-                        <div>
-                            <span style={{ fontWeight: 600 }}>{currentGang.naam}</span>
-                            <span style={{ color: 'var(--muted)', fontSize: 12, marginLeft: 10 }}>
-                                Min. {currentGang.minimum} selecteren
-                                {(currentGang.extra_prijs_pp ?? 0) > 0 && ' • Extra: +' + formatEur(Number(currentGang.extra_prijs_pp)) + ' p.p.'}
-                            </span>
-                        </div>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                            <button className="btn btn-ghost btn-sm" onClick={function () { editGang(currentGang); }}>Gang bewerken</button>
-                        </div>
-                    </div>
-                )}
-
-                {/* MRLibraryView — Grid / List / Gallery dispatcher */}
-                {filteredGerechten.length === 0 ? (
-                    <EmptyState page="/gerechten" onAction={newGerecht} />
-                ) : (
-                    <MRLibraryView
-                        mode={viewMode}
-                        gerechten={filteredGerechten}
-                        gangen={gangen}
-                        onSelect={(g) => setInspectingGerecht(g)}
-                        density="comfortable"
-                        photoMode="mixed"
+            {/* Eén balk: zoeken, gang, status en weergave. */}
+            <Werkbalk zoek={zoek} onZoek={setZoek} zoekTekst="Zoek op naam, omschrijving of label" rechts={<MRViewToggle mode={viewMode} onChange={setViewMode} />}>
+                <FilterChips
+                    label="Gang"
+                    actief={gangFilter}
+                    onKies={setGangFilter}
+                    opties={[
+                        { id: 'all', label: 'Alle', aantal: gerechten.length },
+                        ...gangen
+                            .map(g => ({ id: g.slug as string, label: g.naam as string, aantal: gerechten.filter(d => d.gang_slug === g.slug).length }))
+                            .filter(o => o.aantal > 0 || gangFilter === o.id),
+                    ]}
+                />
+                {(statusCounts.concept > 0 || statusCounts.review_nodig > 0 || statusFilter !== 'all') && (
+                    <FilterChips<StatusFilter>
+                        label="Status"
+                        actief={statusFilter}
+                        onKies={setStatusFilter}
+                        opties={STATUS_OPTIES.filter(o => o.id === 'all' || o.id === 'actief' || statusCounts[o.id] > 0 || statusFilter === o.id)
+                            .map(o => ({ id: o.id, label: o.label, aantal: o.id === 'all' ? null : statusCounts[o.id] }))}
                     />
                 )}
-            </>)}
+            </Werkbalk>
+
+            {/* Gang-overzicht (alleen tonen als specifieke gang geselecteerd) */}
+            {gangFilter !== 'all' && currentGang && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', background: 'var(--card-solid)', border: '1px solid var(--border)', borderRadius: 12, marginBottom: 14 }}>
+                    <div>
+                        <span style={{ fontWeight: 600 }}>{currentGang.naam}</span>
+                        <span style={{ color: 'var(--muted)', fontSize: 12, marginLeft: 10 }}>
+                            Min. {currentGang.minimum} selecteren
+                            {(currentGang.extra_prijs_pp ?? 0) > 0 && ' • Extra: +' + formatEur(Number(currentGang.extra_prijs_pp)) + ' p.p.'}
+                        </span>
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={function () { editGang(currentGang); }}>Gang bewerken</Button>
+                </div>
+            )}
+
+            {/* MRLibraryView — Grid / List / Gallery dispatcher */}
+            {gerechten.length === 0 ? (
+                <Lijst>
+                    <Leeg icoon={<UtensilsCrossed size={20} />} titel="Nog geen gerechten" tekst="Maak je eerste gerecht. Daarna reken je er kostprijs en allergenen bij."
+                        actie={<Button icon={<Plus size={14} />} onClick={newGerecht}>Nieuw gerecht</Button>} />
+                </Lijst>
+            ) : filteredGerechten.length === 0 ? (
+                <Lijst>
+                    <Leeg icoon={<Search size={20} />} titel="Geen gerechten gevonden" tekst="Pas je zoekwoord of het filter aan."
+                        actie={<Button variant="ghost" onClick={alleFiltersUit}>Alles tonen</Button>} />
+                </Lijst>
+            ) : (
+                <MRLibraryView
+                    mode={viewMode}
+                    gerechten={filteredGerechten}
+                    gangen={gangen}
+                    onSelect={(g) => setInspectingGerecht(g)}
+                    density="comfortable"
+                    photoMode="mixed"
+                />
+            )}
+        </Werkblad>
 
             {kitchenMode && (
                 <KitchenModeStepper
@@ -1933,7 +1942,7 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
                     }
                 }}
             />
-        </div>
+        </>
     );
 }
 

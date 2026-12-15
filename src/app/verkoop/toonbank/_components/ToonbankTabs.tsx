@@ -1,14 +1,22 @@
-'use client';
+import { Tabs } from '@/components/werkblad/Werkblad';
 
-import { AlertTriangle, CalendarCheck, Receipt } from 'lucide-react';
-import HubTabs, { type HubTab } from '@/components/HubTabs';
+export type ToonbankTab = 'bonnen' | 'controleren' | 'dagstaten';
 
-const TABS: HubTab[] = [
-    { href: '/verkoop/toonbank', label: 'Bonnen', icon: Receipt },
-    { href: '/verkoop/toonbank/te-controleren', label: 'Te controleren', icon: AlertTriangle },
-    { href: '/verkoop/toonbank/dagstaten', label: 'Dagstaten', icon: CalendarCheck },
-];
-
-export default function ToonbankTabs() {
-    return <HubTabs tabs={TABS} ariaLabel="Toonbank" />;
+/**
+ * De drie schermen van de Toonbank, onder de kop van elk scherm. Elk tabblad
+ * heeft een eigen adres. `teControleren` is het aantal meldingen dat nog
+ * openstaat; weet het scherm dat niet, dan staat er geen teller.
+ */
+export default function ToonbankTabs({ actief, teControleren }: { actief: ToonbankTab; teControleren?: number | null }) {
+    return (
+        <Tabs
+            label="Toonbank"
+            actief={actief}
+            opties={[
+                { id: 'bonnen', label: 'Bonnen', href: '/verkoop/toonbank' },
+                { id: 'controleren', label: 'Te controleren', href: '/verkoop/toonbank/te-controleren', aantal: teControleren, let: true },
+                { id: 'dagstaten', label: 'Dagstaten', href: '/verkoop/toonbank/dagstaten' },
+            ]}
+        />
+    );
 }

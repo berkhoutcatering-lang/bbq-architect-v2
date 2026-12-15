@@ -15,8 +15,9 @@ import {
     Check, RefreshCw, Plus, Pencil,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import PageGuideNote from '@/components/PageGuideNote';
 import ErrorCard from '@/components/ErrorCard';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
 import { useAgendaPersonal } from './_components/useAgendaPersonal';
 import InkooplijstButton from './_components/InkooplijstButton';
 import CalendarView from './_components/CalendarView';
@@ -33,7 +34,6 @@ import { useAgendaFilter, applyFilter } from './_lib/useAgendaFilter';
 import { useAgendaCategories, type AgendaCategoryRow } from './_lib/useAgendaCategories';
 import { useAgendaView, type AgendaViewMode } from './_lib/useAgendaView';
 
-import HubHeader from '@/components/chassis/HubHeader';
 const GOLD = '#c4a35a';
 const BRAND = '#FFBF00';
 
@@ -85,66 +85,12 @@ const calById = (id: string) => CALENDARS.find(c => c.id === id) || CALENDARS[0]
 const fmtEur = (n: number) => '€ ' + n.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /* ═══════════════════════════════════════════════════════════════════
-   HERO + KPIs + SYNC
+   KPIs (de kop en de cijfers zelf staan in het werkblad, onderaan)
    ═══════════════════════════════════════════════════════════════════ */
 interface AgendaKpis {
     upcoming30d: number; revenuePipeline: number; revenuePipelineConfirmed: number; conflicts: number;
     freeWeekendsLeft: number; prepTasksOpen: number; isEmpty: boolean;
 }
-function AgendaHero({ kpis, onAiClick }: { kpis: AgendaKpis; onAiClick: () => void }) {
-    return (
-        <div className="blok" style={{ position: 'relative', padding: 24, overflow: 'hidden' }}>
-            <HubHeader
-                titel="Agenda"
-                onderschrift={kpis.isEmpty
-                    ? 'Nog geen events — maak er een aan via Events om je agenda op te bouwen'
-                    : 'Live agenda · gevoed door je events en prep-taken'}
-                actie={<>
-                    <SyncBadge live={!kpis.isEmpty} />
-                    <button className="btn btn-primary" onClick={onAiClick}><Sparkles size={14} /> AI Insights</button>
-                </>}
-            />
-
-            <div className="agenda-kpi-grid">
-                <KpiTile Icon={PartyPopper} color={BRAND} label="Komende 30d" value={kpis.upcoming30d.toString()} sub="events bevestigd" />
-                <KpiTile Icon={Euro} color={GOLD} label="Omzet pipeline" value={fmtEur(kpis.revenuePipeline)} sub={`${fmtEur(kpis.revenuePipelineConfirmed)} bevestigd`} />
-                <KpiTile Icon={ClipboardList} color="#60a5fa" label="Prep open" value={kpis.prepTasksOpen.toString()} sub={kpis.prepTasksOpen === 0 ? 'alles klaar' : 'nog te doen'} />
-                <KpiTile Icon={Calendar} color="#10b981" label="Vrije weekends" value={kpis.freeWeekendsLeft.toString()} sub="deze maand" />
-                <KpiTile Icon={AlertTriangle} color="var(--red)" label="Conflicten" value={kpis.conflicts.toString()} sub={kpis.conflicts > 0 ? 'vraagt actie' : 'geen issues'} />
-            </div>
-        </div>
-    );
-}
-
-function KpiTile({ Icon, color, label, value, sub }: { Icon: IconComponent; color: string; label: string; value: string; sub: string }) {
-    return (
-        <div style={{ padding: 14, borderRadius: 12, background: 'color-mix(in oklch, var(--bg), var(--card-solid) 55%)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 500 }}>{label}</span>
-                <Icon size={14} style={{ color }} />
-            </div>
-            <div style={{ fontFamily: 'Outfit, sans-serif', fontWeight: 200, fontSize: 'clamp(18px, 5.5vw, 24px)', color: 'var(--text)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
-            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>{sub}</div>
-        </div>
-    );
-}
-
-function SyncBadge({ live }: { live: boolean }) {
-    const color = live ? '#10b981' : 'var(--muted)';
-    const bg = live ? 'rgba(16,185,129,.08)' : 'rgba(255,255,255,.04)';
-    const bd = live ? 'rgba(16,185,129,.3)' : 'var(--border)';
-    return (
-        <div style={{
-            display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 12px',
-            borderRadius: 999, background: bg,
-            border: `1px solid ${bd}`, fontSize: 11, color,
-        }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: color, animation: live ? 'sync-pulse 2s infinite' : 'none' }} />
-            <strong>{live ? 'Live data' : 'Leeg'}</strong>
-        </div>
-    );
-}
-
 /* ═══════════════════════════════════════════════════════════════════
    MONTH NAV
    ═══════════════════════════════════════════════════════════════════ */
@@ -155,12 +101,11 @@ interface MonthNavProps {
     onPrev: () => void;
     onNext: () => void;
     onToday: () => void;
-    onAddPersonal: () => void;
     filterCalendars: { id: string; label: string; color: string }[];
     filterState: AgendaFilterState;
     onFilterChange: (next: AgendaFilterState) => void;
 }
-function MonthNav({ view, setView, monthLabel, onPrev, onNext, onToday, onAddPersonal, filterCalendars, filterState, onFilterChange }: MonthNavProps) {
+function MonthNav({ view, setView, monthLabel, onPrev, onNext, onToday, filterCalendars, filterState, onFilterChange }: MonthNavProps) {
     return (
         <div className="blok" style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -176,9 +121,6 @@ function MonthNav({ view, setView, monthLabel, onPrev, onNext, onToday, onAddPer
                 </button>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <button onClick={onAddPersonal} style={navPillStyle('#a78bfa')}>
-                    <Plus size={11} /> Afspraak
-                </button>
                 <div role="tablist" aria-label="Weergave" style={{ display: 'inline-flex', padding: 3, borderRadius: 10, background: 'rgba(0,0,0,.3)', border: '1px solid var(--border)' }}>
                     <button role="tab" aria-selected={view === 'month'} onClick={() => setView('month')} style={viewTabStyle(view === 'month')}><Grid3x3 size={11} /> Maand</button>
                     <button role="tab" aria-selected={view === 'week'} onClick={() => setView('week')} style={viewTabStyle(view === 'week')}><Columns3 size={11} /> Week</button>
@@ -1407,27 +1349,39 @@ export default function Agenda() {
         return function () { window.removeEventListener('keydown', onKey); };
     }, [setView, viewMonth, viewYear]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    /* Ophalen mislukt en niets op het scherm: dan zijn de cijfers ook niet bekend. */
+    const geenData = Boolean(fetchError) && dbEvents.length === 0 && prepTasks.length === 0;
+
     return (
-        <div className="mobile-safe-bottom" style={{ padding: '24px var(--space-mobile-edge) 32px', maxWidth: 1600, margin: '0 auto' }}>
-            <PageGuideNote
-                id="agenda"
-                accent="#FFBF00"
-                icon={<Calendar size={14} />}
-                intro="Hier zie je in één oogopslag wat er in je maand staat — events en prep-deadlines naast elkaar."
-                actions={[
-                    { lead: 'Klik op een event', text: 'om details te zien en direct door te springen naar de event-hub.' },
-                    { lead: 'Conflicten rechts in beeld', text: 'tonen waar dubbele prep-deadlines of event-overlap zit.' },
-                    { lead: "Filter agenda's links", text: 'om events, prep en persoonlijke afspraken apart te bekijken.' },
-                ]}
+        <Werkblad maat="breed">
+            <WerkbladKop
+                titel="Agenda"
+                actie={<Button icon={<Plus size={14} />} onClick={() => openPersonalModal()}>Afspraak</Button>}
+                meer={[{ label: 'AI Insights', icon: <Sparkles size={15} />, onClick: () => document.getElementById('ai-rail-anchor')?.scrollIntoView({ behavior: 'smooth' }) }]}
+                uitleg={{
+                    intro: 'Wat er deze maand staat: events, prep-deadlines, bestelmomenten en je eigen afspraken.',
+                    punten: [
+                        { lead: 'Klik op een event', text: 'voor de details en een sprong naar de eventpagina.' },
+                        { lead: 'Conflicten', text: 'laten zien waar events of prep-deadlines elkaar overlappen.' },
+                        { lead: "Mijn agenda's", text: 'zet je aan en uit om events, prep en afspraken apart te bekijken.' },
+                    ],
+                }}
             />
-            <AgendaHero kpis={kpis} onAiClick={() => document.getElementById('ai-rail-anchor')?.scrollIntoView({ behavior: 'smooth' })} />
+            {/* Zonder gegevens een streepje in plaats van een nul die niet klopt. */}
+            <Cijfers>
+                <Cijfer kop="Komende 30 dagen" waarde={geenData ? null : kpis.upcoming30d} sub="bevestigde events" href="/events" />
+                <Cijfer kop="Prep open" waarde={geenData ? null : kpis.prepTasksOpen} sub={geenData ? undefined : kpis.prepTasksOpen === 0 ? 'alles klaar' : 'nog te doen'} />
+                <Cijfer kop="Conflicten" waarde={geenData ? null : kpis.conflicts} let={kpis.conflicts > 0} sub={geenData ? undefined : kpis.conflicts > 0 ? 'vraagt actie' : 'geen conflicten'}
+                    onClick={kpis.conflicts > 0 ? () => document.getElementById('agenda-conflicten')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) : undefined} />
+                <Cijfer kop="Omzet pipeline" waarde={geenData ? null : fmtEur(kpis.revenuePipeline)} sub={geenData ? undefined : `${fmtEur(kpis.revenuePipelineConfirmed)} bevestigd · komende 30 dagen`} />
+            </Cijfers>
 
             {/* Fetch-error op events + prep: alleen tonen als data leeg is —
                 bij stale-data (eerdere refetch was succesvol) blijft de
                 kalender zichtbaar zodat user niet plots een lege maand ziet.
                 Bundel 6b — ErrorCard uitrol over high-traffic pages. */}
             {fetchError && dbEvents.length === 0 && prepTasks.length === 0 && (
-                <div style={{ marginTop: 16 }}>
+                <div style={{ marginBottom: 16 }}>
                     <ErrorCard
                         title="Agenda kon niet worden geladen"
                         message="Events of prep-taken konden niet worden opgehaald. Probeer opnieuw — werkt het nog niet, dan ligt het waarschijnlijk aan de internetverbinding."
@@ -1437,7 +1391,6 @@ export default function Agenda() {
                 </div>
             )}
 
-            <div style={{ height: 18 }} />
             <MonthNav
                 view={view}
                 setView={setView}
@@ -1445,7 +1398,6 @@ export default function Agenda() {
                 onPrev={() => shiftMonth(-1)}
                 onNext={() => shiftMonth(1)}
                 onToday={jumpToToday}
-                onAddPersonal={() => openPersonalModal()}
                 filterCalendars={filterCalendarOptions}
                 filterState={filterState}
                 onFilterChange={setFilterState}
@@ -1507,6 +1459,7 @@ export default function Agenda() {
                         }
                     }} />
                     {conflicts.length > 0 && (
+                        <div id="agenda-conflicten">
                         <MetalCard>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                                 <AlertTriangle size={14} style={{ color: 'var(--red)' }} />
@@ -1518,6 +1471,7 @@ export default function Agenda() {
                                 </div>
                             ))}
                         </MetalCard>
+                        </div>
                     )}
                 </div>
             </div>
@@ -1584,6 +1538,6 @@ export default function Agenda() {
                     }}>{kbdToast}</kbd>
                 </div>
             )}
-        </div>
+        </Werkblad>
     );
 }

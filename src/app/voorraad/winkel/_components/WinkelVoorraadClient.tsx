@@ -14,14 +14,15 @@
  * makerij of een afwijking met een reden. Het getal zelf is nergens in te
  * typen. "Niet bijgehouden" blijft zo tot de eerste telling.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowLeftRight, Barcode, Beef, Beer, Carrot, ClipboardList, Cookie, EyeOff, Gift, Ham, LayoutGrid, Minus, MoreHorizontal, Nut, Package, PackageCheck, PackagePlus, Plus, RotateCcw, Salad, Search, Settings2, ShoppingCart, Soup, Tag, TriangleAlert, Wine } from 'lucide-react';
+import { ArrowLeftRight, Barcode, Beef, Beer, Carrot, ClipboardList, Cookie, EyeOff, Gift, Ham, LayoutGrid, Minus, Nut, Package, PackageCheck, PackagePlus, Plus, RotateCcw, Salad, Search, Settings2, ShoppingCart, Soup, Tag, TriangleAlert, Wine } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import '@/styles/winkel.css';
 import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Werkbalk, FilterChips, Leeg } from '@/components/werkblad/Werkblad';
 import { useToast } from '@/components/Toast';
 import Drawer from '@/app/verkoop/webshop/_components/Drawer';
 import { formatEur } from '@/lib/format';
@@ -176,34 +177,44 @@ export default function WinkelVoorraadClient({ data, openProductId, openAfdeling
     const afdelingNaam = (id: string | null) => data.afdelingen.find((a) => a.id === id)?.naam ?? null;
 
     return (
-        <div className="wk-pagina mobile-safe-bottom">
-            <div className="wk-kop">
-                <div>
-                    <h1 className="chassis-titel" style={{ margin: 0 }}>Assortiment</h1>
-                    <div className="wk-onder">
-                        {nietsGeteld
-                            ? 'Nog niets geteld. Loop langs de schappen en tel wat er staat.'
-                            : `${totaal.geteld} van ${totaal.aantal} geteld · ${eur(totaal.waarde)} aan inkoop in de winkel${totaal.zonderPrijs ? ` (${totaal.zonderPrijs} zonder inkoopprijs telt niet mee)` : ''}`}
-                    </div>
-                </div>
-                <div className="wk-knoppen">
-                    <MeerMenu />
-                    {data.opLijst > 0 && <Link href="/winkel/bestellijst" className="btn btn-ghost" style={{ textDecoration: 'none' }}><ShoppingCart size={14} /> Bestellijst ({data.opLijst})</Link>}
-                    <Link href="/voorraad/winkel/tellen" className={nietsGeteld ? 'btn btn-brand' : 'btn btn-ghost'} style={{ textDecoration: 'none' }}><ClipboardList size={14} /> Tellen</Link>
-                    <button type="button" className={nietsGeteld ? 'btn btn-ghost' : 'btn btn-brand'} onClick={() => setToevoegen(true)}><Plus size={14} /> Product toevoegen</button>
-                </div>
-            </div>
+        <Werkblad>
+            <WerkbladKop
+                titel="Assortiment"
+                aantal={totaal.aantal}
+                zin={nietsGeteld
+                    ? 'Nog niets geteld.'
+                    : `${totaal.geteld} van ${totaal.aantal} geteld · ${eur(totaal.waarde)} aan inkoop in de winkel${totaal.zonderPrijs ? ` (${totaal.zonderPrijs} zonder inkoopprijs telt niet mee)` : ''}`}
+                /* Zolang er niets geteld is, is tellen het eerste werk; daarna is toevoegen de hoofdknop. */
+                actie={nietsGeteld
+                    ? <Link href="/voorraad/winkel/tellen" className="btn btn-brand"><ClipboardList size={14} /> Tellen</Link>
+                    : <Button icon={<Plus size={14} />} onClick={() => setToevoegen(true)}>Product toevoegen</Button>}
+                acties={<>
+                    {nietsGeteld
+                        ? <Button variant="ghost" icon={<Plus size={14} />} onClick={() => setToevoegen(true)}>Product toevoegen</Button>
+                        : <Link href="/voorraad/winkel/tellen" className="btn btn-ghost"><ClipboardList size={14} /> Tellen</Link>}
+                    {data.opLijst > 0 && <Link href="/winkel/bestellijst" className="btn btn-ghost"><ShoppingCart size={14} /> Bestellijst ({data.opLijst})</Link>}
+                </>}
+                meer={[
+                    { label: 'Bestelinstellingen', icon: <Settings2 size={15} />, href: '/voorraad/winkel/bestellen' },
+                    { label: 'Afdelingen indelen', icon: <LayoutGrid size={15} />, href: '/voorraad/winkel/vloer' },
+                    { label: 'Streepjescodes koppelen', icon: <Barcode size={15} />, href: '/voorraad/winkel/codes' },
+                    { label: 'Ontvangst', icon: <PackagePlus size={15} />, href: '/voorraad/ontvangst' },
+                    { label: 'Afwijking', icon: <Minus size={15} />, href: '/voorraad/afwijking' },
+                ]}
+            />
 
             {data.producten.length === 0 ? (
-                <div className="kf-empty"><p>Nog geen winkelproducten. Voeg je eerste product toe; daarna tel je het hier.</p></div>
+                <div className="wb-lijst">
+                    <Leeg icoon={<Package size={20} />} titel="Nog geen winkelproducten" tekst="Voeg je eerste product toe. Daarna tel je het hier."
+                        actie={<Button icon={<Plus size={14} />} onClick={() => setToevoegen(true)}>Product toevoegen</Button>} />
+                </div>
             ) : (
                 <>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <label className="wk-zoek">
-                            <Search size={15} />
-                            <input className="kf-input" type="search" aria-label="Zoek een product" value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder="Zoek een product" />
-                        </label>
-                        {(!nietsGeteld || totaal.datum > 0) && (
+                    <Werkbalk
+                        zoek={zoek}
+                        onZoek={setZoek}
+                        zoekTekst="Zoek een product"
+                        rechts={(!nietsGeteld || totaal.datum > 0) && (
                             <select className="kf-input" aria-label="Toon" style={{ width: 'auto', flex: '0 0 auto' }} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
                                 <option value="alles">Alle producten</option>
                                 {totaal.datum > 0 && <option value="datum">Bijna over de datum ({totaal.datum})</option>}
@@ -212,10 +223,14 @@ export default function WinkelVoorraadClient({ data, openProductId, openAfdeling
                                 {pakketten.length > 0 && !nietsGeteld && <option value="pakketten">Pakketten nog te maken</option>}
                             </select>
                         )}
-                    </div>
+                    >
+                        {filter !== 'pakketten' && (
+                            <FilterChips label="Afdeling" actief={keuze} onKies={setKeuze} opties={keuzes.map((k) => ({ id: k.id, label: k.label, aantal: k.aantal }))} />
+                        )}
+                    </Werkbalk>
 
                     {filter === 'pakketten' ? (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10, marginTop: 14 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
                             {pakketten.map(({ a, n, door }) => {
                                 const kleur = n == null ? 'var(--muted)' : n === 0 ? 'var(--red, #dc2626)' : n <= 5 ? 'var(--brand-gold, #c4a35a)' : 'var(--green, #22c55e)';
                                 return (
@@ -235,16 +250,12 @@ export default function WinkelVoorraadClient({ data, openProductId, openAfdeling
                             })}
                         </div>
                     ) : (
-                        <>
-                            <div className="wk-keuzes">
-                                {keuzes.map((k) => (
-                                    <button key={k.id} type="button" className={`kf-chip${keuze === k.id ? ' is-on' : ''}`} aria-pressed={keuze === k.id} onClick={() => setKeuze(k.id)}>{k.label} {k.aantal}</button>
-                                ))}
-                            </div>
+                        /* Dezelfde kaart als elke andere lijst (.wb-lijst); de regels zelf blijven de winkelregels (.wk-rij). */
+                        <div className="wb-lijst">
                             {zichtbaar.length === 0 ? (
-                                <div className="kf-empty"><p>{zoek.trim() ? 'Niets gevonden. Probeer een ander woord of kies Alles.' : 'Niets in deze selectie.'}</p></div>
+                                <Leeg icoon={<Search size={20} />} titel="Niets gevonden" tekst={zoek.trim() ? 'Probeer een ander woord of kies Alles.' : 'Niets in deze selectie.'} />
                             ) : (
-                                <div className="wk-lijst">
+                                <>
                                     <div className="wk-rij wk-rij-kop wk-product">
                                         <span>Product</span>
                                         <span className="wk-getal wk-alleen-breed" style={{ fontSize: 12 }}>Prijs</span>
@@ -252,44 +263,16 @@ export default function WinkelVoorraadClient({ data, openProductId, openAfdeling
                                         <span className="wk-getal wk-alleen-breed" style={{ fontSize: 12 }} title="Verkocht in de laatste 4 weken">Verkocht</span>
                                     </div>
                                     {zichtbaar.map((r) => <ProductRegel key={r.p.id} p={r.p} b={r.b} status={r.status} afdeling={keuze === ALLES ? afdelingNaam(r.p.afdeling_id) : null} vandaag={data.vandaag} onClick={() => setOpenId(r.p.id)} />)}
-                                </div>
+                                </>
                             )}
-                        </>
+                        </div>
                     )}
                 </>
             )}
 
             {open && <ProductDrawer key={open.id} p={open} data={data} actief={actief} onClose={sluit} />}
             {toevoegen && <ToevoegenLade afdelingen={data.afdelingen} begin={afdelingIds.has(keuze) ? keuze : null} producten={data.producten} leveranciers={data.leveranciers} onClose={() => setToevoegen(false)} />}
-        </div>
-    );
-}
-
-/** Wat je zelden nodig hebt, staat achter één knop. */
-function MeerMenu() {
-    const [open, setOpen] = useState(false);
-    const plek = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!open) return;
-        const buiten = (e: MouseEvent) => { if (!plek.current?.contains(e.target as Node)) setOpen(false); };
-        const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-        document.addEventListener('mousedown', buiten);
-        document.addEventListener('keydown', esc);
-        return () => { document.removeEventListener('mousedown', buiten); document.removeEventListener('keydown', esc); };
-    }, [open]);
-    return (
-        <div className="wk-menu" ref={plek}>
-            <Button type="button" variant="ghost" aria-haspopup="menu" aria-expanded={open} aria-label="Meer" icon={<MoreHorizontal size={16} />} onClick={() => setOpen((x) => !x)} />
-            {open && (
-                <div className="wk-menu-paneel" role="menu">
-                    <Link href="/voorraad/winkel/bestellen" role="menuitem"><Settings2 size={14} /> Bestelinstellingen</Link>
-                    <Link href="/voorraad/winkel/vloer" role="menuitem"><LayoutGrid size={14} /> Afdelingen indelen</Link>
-                    <Link href="/voorraad/winkel/codes" role="menuitem"><Barcode size={14} /> Streepjescodes koppelen</Link>
-                    <Link href="/voorraad/ontvangst" role="menuitem"><PackagePlus size={14} /> Ontvangst</Link>
-                    <Link href="/voorraad/afwijking" role="menuitem"><Minus size={14} /> Afwijking</Link>
-                </div>
-            )}
-        </div>
+        </Werkblad>
     );
 }
 

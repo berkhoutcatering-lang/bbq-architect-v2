@@ -18,9 +18,8 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import PageHeader from '@/components/PageHeader';
 import PageSection from '@/components/PageSection';
-import PageGuideNote from '@/components/PageGuideNote';
+import { Werkblad, WerkbladKop, Melding } from '@/components/werkblad/Werkblad';
 import { useToast } from '@/components/Toast';
 import MultiFormatDropZone, {
     type ExtractResult,
@@ -457,82 +456,40 @@ function BonnenPageInner() {
     }
 
     return (
-        <div className="container" style={{ paddingBottom: 80 }}>
-            <PageHeader
-                title={attachToBonId ? 'Opnieuw inscannen' : 'Bonnen scannen'}
-                description={
-                    attachToBonId
-                        ? `De volgende scan wordt gekoppeld aan bon #${attachToBonId} in je archief. Bon-data (datum, leverancier, bedrag) wordt overschreven met de nieuwe AI-extractie.`
-                        : "Drop foto's, PDFs, screenshots of UBL-XML. Wij lezen ze uit en zetten ze klaar voor je archief."
-                }
-                actions={
+        <Werkblad>
+            <WerkbladKop
+                titel={attachToBonId ? 'Opnieuw inscannen' : 'Bonnen scannen'}
+                acties={
                     <Link
                         href={attachToBonId ? `/archief?bon=${attachToBonId}` : '/archief'}
                         className="btn btn-ghost"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
-                        <Archive size={16} /> {attachToBonId ? 'Terug naar bon' : 'Open archief'}
+                        <Archive size={16} /> {attachToBonId ? 'Terug naar bon' : 'Open bonnenkistje'}
                     </Link>
                 }
+                uitleg={{
+                    intro: "Sleep foto's, pdf's, schermafbeeldingen of UBL-XML hierheen, plak met Cmd+V, of gebruik de camera op je telefoon.",
+                    punten: [
+                        { lead: 'Meerdere tegelijk', text: 'kan: elke bon wordt apart uitgelezen.' },
+                        { lead: 'Bewaren gaat vanzelf:', text: 'een uitgelezen bon staat meteen in je bonnenkistje.' },
+                        { lead: 'UBL-XML', text: 'wordt gratis verwerkt, zonder AI.' },
+                    ],
+                }}
             />
 
             {attachToBonId && (
-                <div
-                    role="status"
-                    style={{
-                        marginBottom: 20,
-                        padding: '12px 16px',
-                        borderRadius: 10,
-                        background: 'rgba(196,163,90,.06)',
-                        border: '1px solid rgba(196,163,90,.25)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        flexWrap: 'wrap',
-                    }}
+                <Melding
+                    icoon={<Link2 size={16} />}
+                    actie={<Link href="/bonnen" replace>Annuleren</Link>}
                 >
-                    <Link2 size={16} style={{ color: 'var(--brand-gold)', flexShrink: 0 }} />
-                    <span style={{ fontSize: 13, color: 'var(--text)', flex: 1, minWidth: 0 }}>
-                        <strong style={{ color: 'var(--brand-gold)' }}>Attach-modus actief</strong>
-                        {' — '}
-                        nieuwe scan wordt gekoppeld aan{' '}
-                        <Link
-                            href={`/archief?bon=${attachToBonId}`}
-                            style={{
-                                color: 'var(--brand-gold)',
-                                textDecoration: 'underline',
-                                textDecorationStyle: 'dotted',
-                            }}
-                        >
-                            bon #{attachToBonId}
-                        </Link>
-                        .
-                    </span>
-                    <Link
-                        href="/bonnen"
-                        replace
-                        style={{
-                            fontSize: 12,
-                            padding: '4px 10px',
-                            borderRadius: 6,
-                            color: 'var(--muted)',
-                        }}
-                    >
-                        Annuleren
+                    De volgende scan vervangt de gegevens van{' '}
+                    <Link href={`/archief?bon=${attachToBonId}`} style={{ textDecoration: 'underline' }}>
+                        bon #{attachToBonId}
                     </Link>
-                </div>
+                    : datum, leverancier en bedrag worden opnieuw uitgelezen.
+                </Melding>
             )}
-
-            <PageGuideNote
-                id="bonnen"
-                accent="#FFBF00"
-                intro="Sleep meerdere bestanden tegelijk, plak een screenshot met Cmd+V, of gebruik de camera op je telefoon."
-                actions={[
-                    { lead: 'PDF en foto', text: '— Haiku leest de bon binnen 6 seconden uit.' },
-                    { lead: 'UBL-XML', text: '— gratis verwerkt, geen AI-call nodig.' },
-                    { lead: 'Cmd+V', text: '— plak een screenshot direct vanaf je klembord.' },
-                ]}
-            />
 
             <PageSection>
                 <MultiFormatDropZone
@@ -617,7 +574,7 @@ function BonnenPageInner() {
                     </div>
                 </PageSection>
             )}
-        </div>
+        </Werkblad>
     );
 }
 

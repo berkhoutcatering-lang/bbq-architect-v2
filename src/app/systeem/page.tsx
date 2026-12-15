@@ -2,18 +2,24 @@
  * /systeem — control-room hub.
  *
  * Server Component: haalt system-health data op (AI-spend, gebruikers,
- * gerechten) en rendert SystemHealthStrip + hub-cards. PageGuideNote is een
- * client component binnen deze server shell; de tabbladen staan in de
- * werkruimtebalk.
+ * gerechten) en rendert drie cijfers + hub-cards. De kop komt van het
+ * werkblad (client component binnen deze server shell); de tabbladen staan
+ * in de werkruimtebalk.
  */
 
 import { createServerSupabase } from '@/lib/supabase-server';
-import PageHeader from '@/components/PageHeader';
-import SystemHealthStrip, { type SystemHealthData } from './_components/SystemHealthStrip';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
+import { formatEur } from '@/lib/format';
 import SysteemHubCards from './_components/SysteemHubCards';
-import SysteemGuide from './_components/SysteemGuide';
 
 export const dynamic = 'force-dynamic';
+
+interface SystemHealthData {
+    aiSpendCentsThisMonth: number;
+    aiCallsThisMonth: number;
+    activeUsers: number;
+    activeDishes: number;
+}
 
 async function loadHealth(): Promise<SystemHealthData> {
     const sb = await createServerSupabase();
@@ -53,17 +59,26 @@ export default async function SysteemHub() {
     const health = await loadHealth();
 
     return (
-        <div className="main-content">
-            <PageHeader
-                title="Systeem"
-                description="Instellingen, gebruikers, mailbox, website en hulp — het bouwbord van de app."
+        <Werkblad>
+            <WerkbladKop
+                titel="Systeem"
+                uitleg={{
+                    intro: 'Alles wat je één keer instelt en daarna zelden aanraakt.',
+                    punten: [
+                        { lead: 'Instellingen', text: 'voor bedrijfsgegevens, logo en huisstijl op offertes en facturen.' },
+                        { lead: 'Koppelingen', text: 'om Moneybird, Mollie en Google Calendar aan te sluiten.' },
+                        { lead: 'Hulp', text: 'als je vastloopt: korte artikelen en contact met support.' },
+                    ],
+                }}
             />
 
-            <SysteemGuide />
-
-            <SystemHealthStrip data={health} />
+            <Cijfers>
+                <Cijfer kop="AI-kosten deze maand" waarde={formatEur(health.aiSpendCentsThisMonth / 100)} sub={health.aiCallsThisMonth + ' aanvragen'} />
+                <Cijfer kop="Gebruikers" waarde={health.activeUsers} sub="Actief in je team" href="/gebruikers" />
+                <Cijfer kop="Gerechten in de offerte" waarde={health.activeDishes} sub="Te kiezen in de wizard" href="/gerechten" />
+            </Cijfers>
 
             <SysteemHubCards />
-        </div>
+        </Werkblad>
     );
 }

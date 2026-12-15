@@ -52,6 +52,7 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import InkoopEmpty from './InkoopEmpty';
+import { Leeg } from '@/components/werkblad/Werkblad';
 import MissingSupplierBanner from './MissingSupplierBanner';
 import { formatEur } from '@/lib/format';
 
@@ -180,9 +181,13 @@ export default function InkoopLijst(props: InkoopLijstProps) {
         }
         if (props.plek === 'winkel') {
             return (
-                <div className="kf-empty">
-                    <p>Niets te bestellen voor de winkel. Zet een product op de lijst met Bestellen in de lade, of vul bij Bestelinstellingen een minimum in.</p>
-                    <Link href="/voorraad/winkel" className="btn btn-brand" style={{ textDecoration: 'none' }}>Naar Assortiment</Link>
+                <div className="wb-lijst">
+                    <Leeg
+                        icoon={<ShoppingCart size={20} />}
+                        titel="Niets te bestellen voor de winkel"
+                        tekst="Zet een product op de lijst met Bestellen in de lade, of vul bij Bestelinstellingen een minimum in."
+                        actie={<Link href="/voorraad/winkel" className="btn btn-brand">Naar Assortiment</Link>}
+                    />
                 </div>
             );
         }

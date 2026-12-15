@@ -1,13 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Clock } from 'lucide-react';
 import { useSupabase } from '@/lib/useSupabase';
 import { useToast } from '@/components/Toast';
 import { useAuth } from '@/lib/AuthContext';
 import { usePersoneel } from '@/lib/usePersoneel';
-import PageHeader from '@/components/PageHeader';
-import PageGuideNote from '@/components/PageGuideNote';
+import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
+import UrenTabs from '@/components/UrenTabs';
 import { RequireTier } from '@/components/PaywallPrompt';
 import PunchPanel from '@/components/uren/PunchPanel';
 import LiveRow from '@/components/uren/LiveRow';
@@ -150,20 +149,20 @@ export default function UrenPage() {
 
   return (
     <RequireTier feature="crew_uren">
-      <div className="mobile-safe-bottom" style={{ animation: 'fadeIn .4s ease-out' }}>
-        <PageHeader title="Team & Uren" />
-
-        <PageGuideNote
-          id="uren"
-          accent="#c4a35a"
-          icon={<Clock size={14} />}
-          intro="Klok jezelf en je team in — handmatig of met de stop-klok — en zie direct wie waar wat doet."
-          actions={[
-            { lead: 'Druk de groene knop om te starten', text: '— de timer loopt door tot je stopt, ook als je uitlogt.' },
-            { lead: 'Klok crew vanuit het Crew-blok', text: 'als manager kun je iedereen in/uitklokken vanaf één scherm.' },
-            { lead: 'Maand-overzicht onderaan', text: 'toont loonkost per crew-lid en is printbaar als PDF voor je loonadministratie.' },
-          ]}
+      <Werkblad>
+        <WerkbladKop
+          titel="Uren"
+          zin={liveLogs.length > 0 ? `${liveLogs.length} nu ingeklokt` : undefined}
+          uitleg={{
+            intro: 'Klok jezelf en je team in en zie wie er nu aan het werk is.',
+            punten: [
+              { lead: 'De groene knop', text: 'start je klok. De timer loopt door tot je stopt, ook als je uitlogt.' },
+              { lead: 'Blok Crew', text: 'als manager klok je iedereen in en uit vanaf één scherm.' },
+              { lead: 'Maandoverzicht', text: 'onderaan toont de loonkosten per crew-lid en is te printen voor je loonadministratie.' },
+            ],
+          }}
         />
+        <UrenTabs />
 
         {/* Punch panel: jouw eigen klok */}
         <div style={{ marginBottom: 16 }}>
@@ -211,7 +210,7 @@ export default function UrenPage() {
 
         {/* Activiteit-feed */}
         <AuditBlock />
-      </div>
+      </Werkblad>
     </RequireTier>
   );
 }

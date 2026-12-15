@@ -17,16 +17,27 @@ import { mailFactuur, mailBetaalherinnering } from '@/lib/emailHelper';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { useFormAutosave } from '@/hooks/useFormAutosave';
 import FieldError from '@/components/FieldError';
-import EmptyState from '@/components/EmptyState';
-import PageHeader from '@/components/PageHeader';
-import PageSection from '@/components/PageSection';
+import Button from '@/components/Button';
+import { LoadingState } from '@/components/LoadingState';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, type LabelToon, type MeerItem } from '@/components/werkblad/Werkblad';
 import FollowUpPrompt, { type FollowUpAction } from '@/components/FollowUpPrompt';
-import StatusBadge from '@/components/StatusBadge';
 import StickyActionBar from '@/components/StickyActionBar';
 import RelatedEntityPills from '@/components/RelatedEntityPills';
 import type { Factuur } from '@/types';
 import { upsertFactuur, deleteFactuur as deleteFactuurAction, markFactuurStatus } from './actions';
-import { ArrowLeft, Bell, Code, CreditCard, FileSpreadsheet, FileText, Link2, Loader2, Mail, Plus, Save, Trash2 } from 'lucide-react';
+import { Bell, Code, CreditCard, FileSpreadsheet, FileText, Link2, Mail, Plus, Receipt, Save, Search, Trash2 } from 'lucide-react';
+
+const STATUSSEN = ['concept', 'verzonden', 'betaald', 'vervallen'];
+const STATUS_TOON: Record<string, LabelToon> = { concept: 'info', verzonden: 'let', betaald: 'goed', vervallen: 'fout' };
+
+function hoofdletter(s: string) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+/* Het bedrag zoals de lijst het altijd al toonde: aantal × prijs, zonder btw. */
+function regelTotaal(f: Factuur) {
+    let total = 0;
+    (f.items || []).forEach(function (item: any) { total += (item.qty || 0) * (item.prijs || 0); });
+    return total;
+}
 
 export default function Facturen() {
     /* Mutaties lopen via Server Actions (`./actions.ts`) zodat Zod-validatie,
@@ -178,25 +189,101 @@ export default function Facturen() {
         generatePDF({ type: 'factuur', form: form, settings: settings, totals: totals, branding: branding, orgId: orgId || undefined });
     }
 
-    if (loading) return (
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
-            <div style={{ textAlign: 'center', color: 'var(--muted)' }}>
-                <Loader2 size={32} className="animate-spin" style={{ marginBottom: 12, display: 'block' }} />
-                Laden...
-            </div>
-        </div>
-    );
+    async function maakIdealLink() {
+        if (!form!.id) return;
+        try {
+            const res = await fetch('/api/payments/mollie', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ factuurId: form!.id, method: 'ideal' }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                if (res.status === 501) {
+                    showToast('Mollie niet geconfigureerd — voeg MOLLIE_API_KEY toe in .env', 'error');
+                } else {
+                    showToast(data.error || 'Mollie-fout', 'error');
+                }
+                return;
+            }
+            if (data.checkoutUrl) {
+                try { await navigator.clipboard.writeText(data.checkoutUrl); } catch { /* ignore */ }
+                showToast(`iDEAL-link gekopieerd: ${data.bedrag}`, 'success');
+                window.open(data.checkoutUrl, '_blank');
+            }
+        } catch (e: any) {
+            showToast('Mollie-fout: ' + e.message, 'error');
+        }
+    }
+
+    async function syncMoneybird() {
+        if (!form!.id) return;
+        try {
+            const res = await fetch('/api/accounting/moneybird', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ factuurId: form!.id, action: 'created' }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                if (res.status === 501) {
+                    showToast('Moneybird niet geconfigureerd — voeg MONEYBIRD_TOKEN toe in .env', 'error');
+                } else {
+                    showToast(data.error || 'Moneybird-fout', 'error');
+                }
+                return;
+            }
+            showToast(data.message || 'Gesynct naar Moneybird', 'success');
+        } catch (e: any) {
+            showToast('Moneybird-fout: ' + e.message, 'error');
+        }
+    }
+
+    function downloadUblFactuur() {
+        const options = { leverancier: { naam: settings?.bedrijfsnaam || 'Hop & Bites', kvk: settings?.kvk || '', btw_nummer: settings?.btw || '', adres: settings?.adres || '', iban: settings?.iban || '' } };
+        // Pre-launch P1: Peppol BIS 3.0 compliance-check vóór download.
+        // Hard errors blokkeren download; warnings worden gelogd maar download gaat door.
+        const { validation } = generateAndValidateUBL(form as unknown as Factuur, options);
+        if (!validation.valid) {
+            console.error('[UBL] validatie faalt:', validation.errors);
+            showToast(`UBL niet Peppol-conform: ${validation.errors[0]}${validation.errors.length > 1 ? ` (+${validation.errors.length - 1} meer)` : ''}`, 'error');
+            return;
+        }
+        if (validation.warnings.length > 0) {
+            console.warn('[UBL] BIS 3.0 warnings:', validation.warnings);
+        }
+        downloadUBL(form as unknown as Factuur, options);
+        showToast(`UBL 2.0 XML gedownload${validation.warnings.length > 0 ? ` (${validation.warnings.length} warning${validation.warnings.length === 1 ? '' : 's'} in console)` : ''}`);
+    }
+
+    function sluitFactuur() { setEditing(null); setForm(null); }
+
+    if (loading) return <LoadingState label="Facturen laden" />;
 
     if (editing !== null && form) {
         const totals = calcLineTotals(form.items);
+        const bestaand = editing !== 'new';
+        const teLaat = form.status === 'verzonden' && form.vervaldatum && form.vervaldatum < today();
+        /* Alles wat je niet bij elke factuur doet, onder de drie puntjes. */
+        const meer: MeerItem[] = [
+            { label: 'Mailen naar de klant', icon: <Mail size={15} />, onClick: function () { mailFactuur(form, settings?.bedrijfsnaam || 'Hop & Bites'); } },
+        ];
+        if (teLaat) meer.push({ label: 'Betaalherinnering sturen', icon: <Bell size={15} />, onClick: function () { mailBetaalherinnering(form, settings?.bedrijfsnaam || 'Hop & Bites'); } });
+        if (bestaand && form.status !== 'betaald' && form.status !== 'geannuleerd') meer.push({ label: 'iDEAL-betaallink maken', icon: <CreditCard size={15} />, onClick: maakIdealLink });
+        if (bestaand) meer.push({ label: 'Naar Moneybird sturen', icon: <Link2 size={15} />, onClick: syncMoneybird });
+        meer.push({ label: 'E-factuur downloaden (UBL)', icon: <Code size={15} />, onClick: downloadUblFactuur });
+        if (bestaand) meer.push({ label: 'Factuur verwijderen', icon: <Trash2 size={15} />, onClick: deleteFactuur, gevaarlijk: true });
         return (
+            <Werkblad>
+            <WerkbladKop
+                terug={{ label: 'Facturen', onClick: sluitFactuur }}
+                titel={bestaand ? (form.nummer || 'Factuur') : 'Nieuwe factuur'}
+                zin={bestaand ? [form.client_naam || 'Geen klant', fmt(totals.totaal) + ' incl. btw', teLaat ? 'te laat sinds ' + fmtNl(form.vervaldatum) : ''].filter(Boolean).join(' · ') : undefined}
+                actie={<Button icon={<Save size={14} />} onClick={saveFactuur}>Opslaan</Button>}
+                acties={<Button variant="ghost" icon={<FileText size={14} />} onClick={downloadFactuur}>PDF</Button>}
+                meer={meer}
+            />
             <div className="panel">
-                <div className="panel-head">
-                    <h3>{editing === 'new' ? 'Nieuwe factuur' : 'Factuur bewerken'}</h3>
-                    <button className="btn btn-ghost btn-sm" onClick={function () { setEditing(null); setForm(null); }}>
-                        <ArrowLeft size={14} /> Terug
-                    </button>
-                </div>
                 <div className="panel-body">
                     {/* Ecosysteem-verbindingen: klikbaar naar gekoppelde offerte/event/klant */}
                     {editing !== 'new' && form.id && (
@@ -219,7 +306,7 @@ export default function Facturen() {
                     <div style={{ marginTop: 24 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                             <h4 style={{ fontSize: 14, fontWeight: 600 }}>Regels</h4>
-                            <button className="btn btn-brand btn-sm" onClick={addItem}><Plus size={14} /> Regel</button>
+                            <Button variant="ghost" size="sm" icon={<Plus size={14} />} onClick={addItem}>Regel</Button>
                         </div>
                         <div className="tbl-wrap">
                         <table className="tbl">
@@ -252,10 +339,10 @@ export default function Facturen() {
                         <div style={{ marginTop: 16, padding: 16, background: 'var(--bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                                 <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.1em' }}>Betalingen</span>
-                                <button className="btn btn-ghost btn-sm" onClick={function () {
+                                <Button variant="ghost" size="sm" icon={<Plus size={14} />} onClick={function () {
                                     const betalingen = form!.betalingen || [];
                                     setField('betalingen', betalingen.concat([{ bedrag: 0, datum: today(), notitie: 'Aanbetaling' }]));
-                                }} style={{ fontSize: 12 }}><Plus size={14} /> Betaling</button>
+                                }}>Betaling</Button>
                             </div>
                             {(form!.betalingen || []).map(function (b: any, i: number) {
                                 return (
@@ -287,108 +374,32 @@ export default function Facturen() {
                         </div>
                     )}
 
-                    <div className="editor-actions">
-                        <button className="btn btn-brand" onClick={saveFactuur}><Save size={14} /> Opslaan</button>
-                        <button className="btn btn-cyan" onClick={downloadFactuur}><FileText size={14} /> PDF</button>
-                        <button className="btn btn-ghost" onClick={function () { mailFactuur(form, settings?.bedrijfsnaam || 'Hop & Bites'); }} title="Open email met factuur"><Mail size={14} /> Mail</button>
-                        {form!.status === 'verzonden' && form!.vervaldatum && form!.vervaldatum < today() && (
-                            <button className="btn btn-ghost" onClick={function () { mailBetaalherinnering(form, settings?.bedrijfsnaam || 'Hop & Bites'); }} title="Stuur betalingsherinnering" style={{ color: 'var(--red)' }}><Bell size={14} /> Herinnering</button>
-                        )}
-                        {editing !== 'new' && form!.status !== 'betaald' && form!.status !== 'geannuleerd' && (
-                            <button className="btn btn-ghost" onClick={async function () {
-                                if (!form!.id) return;
-                                try {
-                                    const res = await fetch('/api/payments/mollie', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ factuurId: form!.id, method: 'ideal' }),
-                                    });
-                                    const data = await res.json();
-                                    if (!res.ok) {
-                                        if (res.status === 501) {
-                                            showToast('Mollie niet geconfigureerd — voeg MOLLIE_API_KEY toe in .env', 'error');
-                                        } else {
-                                            showToast(data.error || 'Mollie-fout', 'error');
-                                        }
-                                        return;
-                                    }
-                                    if (data.checkoutUrl) {
-                                        try { await navigator.clipboard.writeText(data.checkoutUrl); } catch { /* ignore */ }
-                                        showToast(`iDEAL-link gekopieerd: ${data.bedrag}`, 'success');
-                                        window.open(data.checkoutUrl, '_blank');
-                                    }
-                                } catch (e: any) {
-                                    showToast('Mollie-fout: ' + e.message, 'error');
-                                }
-                            }} title="Genereer iDEAL-betaallink (Mollie)" style={{ color: 'var(--blue)' }}>
-                                <CreditCard size={14} /> iDEAL-link
-                            </button>
-                        )}
-                        {editing !== 'new' && (
-                            <button className="btn btn-ghost" onClick={async function () {
-                                if (!form!.id) return;
-                                try {
-                                    const res = await fetch('/api/accounting/moneybird', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ factuurId: form!.id, action: 'created' }),
-                                    });
-                                    const data = await res.json();
-                                    if (!res.ok) {
-                                        if (res.status === 501) {
-                                            showToast('Moneybird niet geconfigureerd — voeg MONEYBIRD_TOKEN toe in .env', 'error');
-                                        } else {
-                                            showToast(data.error || 'Moneybird-fout', 'error');
-                                        }
-                                        return;
-                                    }
-                                    showToast(data.message || 'Gesynct naar Moneybird', 'success');
-                                } catch (e: any) {
-                                    showToast('Moneybird-fout: ' + e.message, 'error');
-                                }
-                            }} title="Sync naar Moneybird-boekhouding" style={{ color: 'var(--emerald)' }}>
-                                <Link2 size={14} /> Moneybird
-                            </button>
-                        )}
-                        <button className="btn btn-ghost" onClick={function () {
-                            const options = { leverancier: { naam: settings?.bedrijfsnaam || 'Hop & Bites', kvk: settings?.kvk || '', btw_nummer: settings?.btw || '', adres: settings?.adres || '', iban: settings?.iban || '' } };
-                            // Pre-launch P1: Peppol BIS 3.0 compliance-check vóór download.
-                            // Hard errors blokkeren download; warnings worden gelogd maar download gaat door.
-                            const { validation } = generateAndValidateUBL(form as unknown as Factuur, options);
-                            if (!validation.valid) {
-                                console.error('[UBL] validatie faalt:', validation.errors);
-                                showToast(`UBL niet Peppol-conform: ${validation.errors[0]}${validation.errors.length > 1 ? ` (+${validation.errors.length - 1} meer)` : ''}`, 'error');
-                                return;
-                            }
-                            if (validation.warnings.length > 0) {
-                                console.warn('[UBL] BIS 3.0 warnings:', validation.warnings);
-                            }
-                            downloadUBL(form as unknown as Factuur, options);
-                            showToast(`UBL 2.0 XML gedownload${validation.warnings.length > 0 ? ` (${validation.warnings.length} warning${validation.warnings.length === 1 ? '' : 's'} in console)` : ''}`);
-                        }} title="UBL 2.0 e-factuur (Peppol BIS 3.0)"><Code size={14} /> UBL</button>
-                        {editing !== 'new' && <button className="btn btn-red" onClick={deleteFactuur}><Trash2 size={14} /> Verwijderen</button>}
-                    </div>
                 </div>
 
                 <StickyActionBar
                     hint={form?.nummer ? `${form.nummer} · ${form?.client_naam || 'Geen klant'}` : 'Nieuwe factuur'}
-                    secondary={
-                        <button className="btn btn-ghost" onClick={function () { setEditing(null); setForm(null); }}>
-                            <ArrowLeft size={14} /> Annuleren
-                        </button>
-                    }
-                    primary={
-                        <button className="btn btn-brand" onClick={saveFactuur}>
-                            <Save size={14} /> Opslaan
-                        </button>
-                    }
+                    secondary={<Button variant="ghost" onClick={sluitFactuur}>Annuleren</Button>}
+                    primary={<Button icon={<Save size={14} />} onClick={saveFactuur}>Opslaan</Button>}
                 />
             </div>
+            </Werkblad>
         );
     }
 
+    const vandaag = today();
+    const isTeLaat = function (f: Factuur) {
+        return f.status === 'vervallen' || (f.status === 'verzonden' && !!f.vervaldatum && f.vervaldatum < vandaag);
+    };
+    const telling = function (s: string) { return facturen.filter(function (f) { return f.status === s; }).length; };
+    const verzonden = facturen.filter(function (f) { return f.status === 'verzonden'; });
+    const teLaat = facturen.filter(isTeLaat);
+    const som = function (lijst: Factuur[]) { return lijst.reduce(function (t, f) { return t + regelTotaal(f); }, 0); };
+    /* Klik op een cijfer filtert de lijst; nog een klik zet het filter weer uit. */
+    const wissel = function (s: string) { setFilterStatus(filterStatus === s ? 'alle' : s); };
+
     const filteredFacturen = facturen.filter(function (f) {
-        if (filterStatus !== 'alle' && f.status !== filterStatus) return false;
+        if (filterStatus === 'telaat') { if (!isTeLaat(f)) return false; }
+        else if (filterStatus !== 'alle' && f.status !== filterStatus) return false;
         if (searchQuery) {
             const q = searchQuery.toLowerCase();
             return (f.client_naam || '').toLowerCase().includes(q) || (f.nummer || '').toLowerCase().includes(q);
@@ -397,59 +408,71 @@ export default function Facturen() {
     }).sort(function (a, b) { return (b.datum || '').localeCompare(a.datum || ''); });
 
     return (
-        <div className="mobile-safe-bottom">
-            <PageHeader
-                title={`Facturen (${filteredFacturen.length}${filteredFacturen.length !== facturen.length ? ' / ' + facturen.length : ''})`}
-                actions={<>
-                    <button className="btn btn-ghost btn-sm" onClick={function () { downloadCsv(facturenToCsv(facturen), 'facturen-export.csv'); showToast('CSV gedownload'); }} title="Exporteer als CSV voor boekhouding"><FileSpreadsheet size={14} /> CSV</button>
-                    <button className="btn btn-brand" onClick={newFactuur}><Plus size={14} /> Nieuwe factuur</button>
-                </>}
+        <Werkblad>
+            <WerkbladKop
+                titel="Facturen"
+                aantal={filteredFacturen.length !== facturen.length ? `${filteredFacturen.length} van ${facturen.length}` : facturen.length}
+                actie={<Button icon={<Plus size={14} />} onClick={newFactuur}>Nieuwe factuur</Button>}
+                meer={[{ label: 'Exporteren als CSV', icon: <FileSpreadsheet size={15} />, onClick: function () { downloadCsv(facturenToCsv(facturen), 'facturen-export.csv'); showToast('CSV gedownload'); } }]}
             />
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                <input
-                    value={searchQuery}
-                    onChange={function (e) { setSearchQuery(e.target.value); }}
-                    placeholder="Zoek op klant of nummer..."
-                    style={{ flex: 1, minWidth: 180, padding: '7px 12px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)' }}
+            {facturen.length > 0 && (
+                <Cijfers>
+                    <Cijfer breed={4} kop="Openstaand" waarde={fmt(som(verzonden))} sub={`${verzonden.length} verzonden, nog niet betaald · excl. btw`}
+                        onClick={function () { wissel('verzonden'); }} aan={filterStatus === 'verzonden'} />
+                    <Cijfer breed={4} kop="Te laat" waarde={teLaat.length} let={teLaat.length > 0} sub={teLaat.length > 0 ? `${fmt(som(teLaat))} over de vervaldatum · excl. btw` : 'Niets over de vervaldatum'}
+                        onClick={function () { wissel('telaat'); }} aan={filterStatus === 'telaat'} />
+                    <Cijfer breed={4} kop="Concept" waarde={telling('concept')} sub="Nog te versturen"
+                        onClick={function () { wissel('concept'); }} aan={filterStatus === 'concept'} />
+                </Cijfers>
+            )}
+            <Werkbalk zoek={searchQuery} onZoek={setSearchQuery} zoekTekst="Zoek op klant of nummer">
+                <FilterChips
+                    label="Status"
+                    actief={filterStatus}
+                    onKies={setFilterStatus}
+                    opties={[
+                        { id: 'alle', label: 'Alle', aantal: facturen.length },
+                        ...STATUSSEN.map(function (s) { return { id: s, label: hoofdletter(s), aantal: telling(s) }; }),
+                    ]}
                 />
-                {['alle', 'concept', 'verzonden', 'betaald', 'vervallen'].map(function (s) {
-                    return <button key={s} className={'btn btn-sm ' + (filterStatus === s ? 'btn-brand' : 'btn-ghost')}
-                        onClick={function () { setFilterStatus(s); }}
-                        style={{ fontSize: 12, textTransform: 'capitalize' }}>{s}</button>;
+            </Werkbalk>
+            <Lijst>
+                {facturen.length === 0 && (
+                    <Leeg icoon={<Receipt size={20} />} titel="Nog geen facturen" tekst="Maak een factuur vanuit een offerte of event, of begin hier met een lege."
+                        actie={<Button icon={<Plus size={14} />} onClick={newFactuur}>Nieuwe factuur</Button>} />
+                )}
+                {facturen.length > 0 && filteredFacturen.length === 0 && (
+                    <Leeg icoon={<Search size={20} />} titel="Geen facturen gevonden" tekst="Pas je zoekwoord of het filter aan." />
+                )}
+                {filteredFacturen.map(function (f) {
+                    const overTijd = f.status === 'verzonden' && isTeLaat(f);
+                    return (
+                        <Rij
+                            key={f.id}
+                            onClick={function () { editFactuur(f); }}
+                            titel={f.nummer}
+                            sub={<>
+                                {f.client_naam ? (
+                                    <a
+                                        href={`/klanten?focus=${encodeURIComponent(f.client_naam)}`}
+                                        onClick={(e) => e.stopPropagation()}
+                                        style={{ color: 'inherit', fontWeight: 600 }}
+                                        title="Open klant-detail"
+                                    >
+                                        {f.client_naam}
+                                    </a>
+                                ) : 'Geen klant'} · {fmtNl(f.datum)}
+                            </>}
+                            rechts={<>
+                                <span className="wb-bedrag">{fmt(regelTotaal(f))}</span>
+                                {overTijd
+                                    ? <Label toon="fout">Te laat</Label>
+                                    : <Label toon={STATUS_TOON[f.status] || 'stil'}>{hoofdletter(f.status)}</Label>}
+                            </>}
+                        />
+                    );
                 })}
-            </div>
-            <PageSection>
-                <div className="panel">
-                    {facturen.length === 0 && <EmptyState page="/facturen" onAction={newFactuur} />}
-                    {filteredFacturen.map(function (f) {
-                        let total = 0;
-                        (f.items || []).forEach(function (item: any) { total += (item.qty || 0) * (item.prijs || 0); });
-                        return (
-                            <div key={f.id} className="ev-row" onClick={function () { editFactuur(f); }}>
-                                <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 600, marginBottom: 2 }}>{f.nummer}</div>
-                                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                        {f.client_naam ? (
-                                            <a
-                                                href={`/klanten?focus=${encodeURIComponent(f.client_naam)}`}
-                                                onClick={(e) => e.stopPropagation()}
-                                                style={{ color: 'var(--gold, #c4a35a)', textDecoration: 'none' }}
-                                                title="Open klant-detail"
-                                            >
-                                                {f.client_naam}
-                                            </a>
-                                        ) : '(geen klant)'} — {fmtNl(f.datum)}
-                                    </div>
-                                </div>
-                                <div style={{ textAlign: 'right' }}>
-                                    <div style={{ fontWeight: 600 }}>{fmt(total)}</div>
-                                    <StatusBadge status={f.status} size="sm" />
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-            </PageSection>
+            </Lijst>
 
             {/* Follow-Up Prompt */}
             {followUpActions && (
@@ -460,6 +483,6 @@ export default function Facturen() {
                     autoHideMs={15000}
                 />
             )}
-        </div>
+        </Werkblad>
     );
 }

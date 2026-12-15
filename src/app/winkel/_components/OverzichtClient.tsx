@@ -10,8 +10,7 @@ import Link from 'next/link';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Barcode, Beef, Beer, ChevronRight, ClipboardList, Cookie, MapPinned, Minus, Nut, Package, Salad, Sandwich, Snowflake, Sparkles, Wine } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import '@/styles/winkel.css';
-import '@/styles/blokken.css';
-import { Blok, StatBlok } from '@/components/dashboard/today/Blokken';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer, Blok } from '@/components/werkblad/Werkblad';
 import type { Omzet } from '@/lib/today/vandaagCijfers';
 import VoorraadBel from '@/components/voorraad/VoorraadBel';
 import { formatEur } from '@/lib/format';
@@ -71,22 +70,22 @@ export default function OverzichtClient({ webshop, toonbank, tegels, heeftWinkel
     const totaal7 = tegels.reduce((s, t) => s + t.omzet7_cents, 0) + pakketOmzet7_cents;
     const heeftTaken = urgent.over > 0 || urgent.bijna > 0 || thtProducten.over > 0 || thtProducten.bijna > 0 || nietGeteld > 0 || zonderPlek > 0 || zonderCode > 0;
 
+    /* Zoveel regels staan er in het blok Nu te doen. */
+    const aantalTaken = [urgent.over, urgent.bijna, thtProducten.over, thtProducten.bijna, nietGeteld, zonderPlek, zonderCode].filter((n) => n > 0).length;
+
     const overDatum = urgent.over + thtProducten.over;
     const bijnaDatum = urgent.bijna + thtProducten.bijna;
 
     return (
-        <div className="wk-pagina vd mobile-safe-bottom">
-            <div className="vd-kop">
-                <div>
-                    <div className="vd-datum">Tramstraat · Schoonoord</div>
-                    <h1 className="vd-titel">Winkel</h1>
-                    <p className="vd-zin">{heeftTaken ? 'Hieronder wat er nu moet gebeuren.' : 'Niets wat nu moet. De winkel loopt.'}</p>
-                </div>
-                <div className="vd-acties"><VoorraadBel /></div>
-            </div>
+        <Werkblad>
+            <WerkbladKop
+                titel="Winkel"
+                zin={heeftTaken ? `${aantalTaken} ${aantalTaken === 1 ? 'ding' : 'dingen'} te doen.` : 'Niets wat nu moet. De winkel loopt.'}
+                acties={<VoorraadBel />}
+            />
 
-            <div className="vd-raster">
-                <StatBlok
+            <Cijfers>
+                <Cijfer
                     kop="Toonbank · 7 dagen"
                     waarde={toonbank ? euro(toonbank.cents) : heeftVerkoop ? euro(totaal7) : null}
                     sub={[
@@ -95,26 +94,28 @@ export default function OverzichtClient({ webshop, toonbank, tegels, heeftWinkel
                     ].filter(Boolean).join(' · ')}
                     href="/verkoop/toonbank"
                 />
-                <StatBlok
+                <Cijfer
                     kop="Webshop · 30 dagen"
                     waarde={webshop ? euro(webshop.cents) : null}
                     sub={webshop ? `${webshop.aantal} ${webshop.aantal === 1 ? 'bestelling' : 'bestellingen'} betaald` : 'Niet geladen'}
                     href="/verkoop/webshop"
                 />
-                <StatBlok
+                <Cijfer
                     kop="Over de datum"
                     waarde={String(overDatum)}
                     sub={bijnaDatum > 0 ? `en ${bijnaDatum} binnen twee dagen` : overDatum > 0 ? 'eruit halen of afprijzen' : 'niets over de datum'}
                     href={urgent.over + urgent.bijna > 0 ? '/winkel/leveringen' : '/voorraad/winkel?toon=datum'}
                     let={overDatum > 0}
                 />
-                <StatBlok
+                <Cijfer
                     kop="Nog tellen"
                     waarde={String(nietGeteld)}
                     sub={nietsGeteld && nietGeteld > 0 ? 'de winkel is nog niet geteld' : nietGeteld > 0 ? `${nietGeteld === 1 ? 'product' : 'producten'} zonder telling` : 'alles geteld'}
                     href="/voorraad/winkel/tellen"
                 />
+            </Cijfers>
 
+            <div className="vd-raster">
                 <Blok kop="Afdelingen · laatste 7 dagen" breed={heeftTaken ? 8 : 12} className="vd-telefoon-2">
                     {plekkenOntbreken ? (
                         <div className="kf-empty"><p>De winkel heeft nog geen afdelingen in de database. Eerst moet de update voor plekken in de winkel draaien (migratie 20261102120000).</p></div>
@@ -166,6 +167,6 @@ export default function OverzichtClient({ webshop, toonbank, tegels, heeftWinkel
                     </Blok>
                 )}
             </div>
-        </div>
+        </Werkblad>
     );
 }

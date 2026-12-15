@@ -4,10 +4,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  BookOpen, Sparkles, Check, AlertCircle, FileText, Package2, Calendar,
-  Loader2, ShieldCheck, Download, Mail, Settings, Receipt, Archive, Plus, CalendarCheck, Link2, RefreshCw, Store,
+  Sparkles, Check, AlertCircle, FileText, Calendar,
+  Loader2, ShieldCheck, Download, Mail, Settings, Archive, Plus, Link2, Receipt, RefreshCw,
 } from 'lucide-react';
-import { RGS_CATERING_CATEGORIES, RGS_BY_CODE, SALES_CODES } from '@/lib/rgsCategories';
+import { RGS_CATERING_CATEGORIES, RGS_BY_CODE } from '@/lib/rgsCategories';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer, Tabs, Werkbalk, FilterChips, Lijst, Leeg, Melding } from '@/components/werkblad/Werkblad';
+import './boekhouder.css';
 import BonAddSheet from './_components/BonAddSheet';
 import AfsluitenTab from './_components/AfsluitenTab';
 import MaandstaatTab from './_components/MaandstaatTab';
@@ -62,6 +65,12 @@ interface Row {
 
 type PatchAction = 'accept' | 'mark_twijfel' | 'set_category' | 'link_leverancier';
 
+interface Telling {
+  filter: StatusFilter;
+  sleutel: string;
+  counts: Counts;
+}
+
 interface Counts {
   total: number;
   pending: number;
@@ -105,6 +114,11 @@ export default function BoekhouderPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('alle');
   const [rows, setRows] = useState<Row[]>([]);
   const [counts, setCounts] = useState<Counts | null>(null);
+  /* De server telt binnen het gekozen filter. Voor de cijfers bovenaan
+     onthouden we daarom bij welke periode en welk filter een telling hoort
+     (telling), en de laatste telling over de hele periode (periode). */
+  const [telling, setTelling] = useState<Telling | null>(null);
+  const [periode, setPeriode] = useState<Telling | null>(null);
   const [loading, setLoading] = useState(true);
   const [classifying, setClassifying] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -121,20 +135,33 @@ export default function BoekhouderPage() {
       );
       if (r.status === 503) {
         setMigrationMissing(true);
-        setRows([]); setCounts(null);
+        setRows([]); setCounts(null); setTelling(null); setPeriode(null);
         return;
       }
       setMigrationMissing(false);
-      if (!r.ok) { setRows([]); setCounts(null); return; }
+      if (!r.ok) { setRows([]); setCounts(null); setTelling(null); setPeriode(null); return; }
       const j = await r.json();
       setRows(j.rows || []);
       setCounts(j.counts || null);
+      const t: Telling | null = j.counts
+        ? { filter: statusFilter, sleutel: rangeMode === 'last3' ? 'last3' : month, counts: j.counts }
+        : null;
+      setTelling(t);
+      if (statusFilter === 'alle') setPeriode(t);
     } catch {
-      setRows([]); setCounts(null);
+      setRows([]); setCounts(null); setTelling(null); setPeriode(null);
     } finally { setLoading(false); }
   }, [month, statusFilter, rangeMode]);
 
   useEffect(function () { fetchBonnen(); }, [fetchBonnen]);
+
+  /** Opnieuw laden na een wijziging. Staat er een filter aan, dan klopt de
+      telling over de hele periode niet meer: die tonen we pas weer als hij
+      opnieuw is opgehaald (filter Alle). */
+  async function herlaad() {
+    if (statusFilter !== 'alle') setPeriode(null);
+    await fetchBonnen();
+  }
 
   const pendingIds = useMemo(function () {
     return rows
@@ -157,7 +184,7 @@ export default function BoekhouderPage() {
           body: JSON.stringify({ bon_ids: batch }),
         });
       }
-      await fetchBonnen();
+      await herlaad();
     } finally {
       setClassifying(false);
     }
@@ -177,7 +204,7 @@ export default function BoekhouderPage() {
       const j = await r.json().catch(() => ({}));
       toast(j.created ? 'Leverancierskaart aangemaakt en gekoppeld' : 'Gekoppeld aan bestaande leverancier', 'success');
     }
-    await fetchBonnen();
+    await herlaad();
   }
 
   /** Eén bon opnieuw door de AI halen — bv. nadat de leverancier gekoppeld is. */
@@ -192,7 +219,7 @@ export default function BoekhouderPage() {
       const j = await r.json().catch(() => ({}));
       toast(j.error || 'Classificeren mislukt', 'error');
     }
-    await fetchBonnen();
+    await herlaad();
   }
 
   /** Open de opgeslagen factuur (PDF/foto) in een nieuw tabblad via een tijdelijke link. */
@@ -208,148 +235,148 @@ export default function BoekhouderPage() {
 
   const visibleRows = tab === 'twijfel' ? twijfelRows : rows;
 
+  /* Cijfers over de hele periode. Onder een filter komen ze uit de laatste
+     telling zonder filter; is die er niet (meer), dan een streepje in plaats
+     van een getal dat niet klopt. */
+  const periodeSleutel = rangeMode === 'last3' ? 'last3' : month;
+  const live = telling && telling.sleutel === periodeSleutel && telling.filter === statusFilter ? telling.counts : null;
+  const heel = statusFilter === 'alle' ? live : (periode && periode.sleutel === periodeSleutel ? periode.counts : null);
+  const teDoen = (statusFilter === 'pending' ? live?.pending : undefined) ?? heel?.pending ?? null;
+  const twijfelAantal = (statusFilter === 'twijfel' ? live?.twijfel : undefined) ?? heel?.twijfel ?? null;
+  const autoAantal = (statusFilter === 'auto' ? live?.total : undefined) ?? (heel ? heel.auto_accepted + heel.verified : null);
+  const totaal = heel?.total ?? null;
+  const vergrendeld = heel?.locked ?? null;
+
+  const periodeTekst = rangeMode === 'last3'
+    ? 'de laatste drie maanden'
+    : month
+      ? new Date(month + '-01T00:00:00').toLocaleDateString('nl-NL', { year: 'numeric', month: 'long' })
+      : 'de gekozen maand';
+
+  function kiesTab(t: Tab) {
+    /* De twijfel-stapel is een deel van de geladen bonnen: stond er nog een
+       ander filter aan, dan bleef hij leeg terwijl er wel twijfels waren. */
+    if (t === 'twijfel' && statusFilter !== 'alle' && statusFilter !== 'twijfel') setStatusFilter('alle');
+    setTab(t);
+  }
+
+  function toonTeDoen() {
+    const staatAan = tab === 'stapel' && statusFilter === 'pending';
+    setTab('stapel');
+    setStatusFilter(staatAan ? 'alle' : 'pending');
+  }
+
+  const nTeDoen = pendingIds.length;
+  const bonKnop = (stil: boolean) => (
+    <Button
+      variant={stil ? 'ghost' : 'brand'}
+      icon={<Plus size={14} />}
+      onClick={() => setBonAddOpen(true)}
+      title="Bon of factuur toevoegen met AI-extract + voorraad-suggestie"
+    >
+      Bon toevoegen
+    </Button>
+  );
+
   return (
-    <div className="boekhouder-page" style={{ padding: '24px var(--space-mobile-edge) 32px', maxWidth: 1440, margin: '0 auto' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}>
-        <div>
-          <h1 className="chassis-titel">Boekhouder</h1>
-          <div className="chassis-onderschrift">RGS-categorisering · maandelijks pakket dat je boekhouder zo importeert</div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <button
-            type="button"
-            className="bh-btn-primary"
-            onClick={() => setBonAddOpen(true)}
-            title="Bon of factuur toevoegen met AI-extract + voorraad-suggestie"
-          >
-            <Plus size={14} /> Bon toevoegen
-          </button>
-          {/* Range toggle: 'last3' (default — vangt vorige-maand bonnen op)
-              of 'month' (precieze maand voor BTW-aangifte) */}
-          <div style={{ display: 'inline-flex', borderRadius: 8, border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', overflow: 'hidden' }} role="group" aria-label="Periode-selectie">
-            <button
-              type="button"
-              onClick={() => setRangeMode('last3')}
-              aria-pressed={rangeMode === 'last3'}
-              style={{
-                background: rangeMode === 'last3' ? 'var(--brand)' : 'transparent',
-                color: rangeMode === 'last3' ? '#000' : 'var(--muted)',
-                border: 'none',
-                padding: '6px 10px',
-                fontSize: 12,
-                fontWeight: rangeMode === 'last3' ? 600 : 400,
-                cursor: 'pointer',
-                minHeight: 32,
-              }}
-            >
-              Laatste 3 mnd
-            </button>
-            <button
-              type="button"
-              onClick={() => setRangeMode('month')}
-              aria-pressed={rangeMode === 'month'}
-              style={{
-                background: rangeMode === 'month' ? 'var(--brand)' : 'transparent',
-                color: rangeMode === 'month' ? '#000' : 'var(--muted)',
-                border: 'none',
-                borderLeft: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))',
-                padding: '6px 10px',
-                fontSize: 12,
-                fontWeight: rangeMode === 'month' ? 600 : 400,
-                cursor: 'pointer',
-                minHeight: 32,
-              }}
-            >
-              Maand
-            </button>
-          </div>
-          {rangeMode === 'month' && (
-            <input
-              type="month"
-              value={month}
-              onChange={e => setMonth(e.target.value)}
-              aria-label="Specifieke maand"
-              style={{ background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 8, padding: '6px 10px', fontSize: 13 }}
+    <Werkblad>
+      <WerkbladKop
+        titel="Boekhouder"
+        zin={`Cijfers over ${periodeTekst}`}
+        actie={nTeDoen > 0 ? (
+          <Button icon={<Sparkles size={14} />} loading={classifying} onClick={classifyPending}>
+            {classifying ? `AI classificeert ${nTeDoen}…` : `Classificeer ${nTeDoen} ${nTeDoen === 1 ? 'bon' : 'bonnen'}`}
+          </Button>
+        ) : bonKnop(false)}
+        acties={
+          <>
+            {nTeDoen > 0 && bonKnop(true)}
+            {/* Periode: 'last3' (standaard, vangt bonnen van vorige maand op)
+                of 'month' (precieze maand voor de btw-aangifte) */}
+            <FilterChips
+              label="Periode-selectie"
+              actief={rangeMode}
+              onKies={(id) => setRangeMode(id)}
+              opties={[
+                { id: 'last3', label: 'Laatste 3 mnd' },
+                { id: 'month', label: 'Maand' },
+              ]}
             />
-          )}
-        </div>
-      </header>
+            {rangeMode === 'month' && (
+              <input
+                type="month"
+                className="bk-maand"
+                value={month}
+                onChange={e => setMonth(e.target.value)}
+                aria-label="Specifieke maand"
+              />
+            )}
+          </>
+        }
+        uitleg={{
+          intro: 'Hier krijgt elke bon en factuur een categorie en maak je het pakket voor je boekhouder.',
+          punten: [
+            { lead: 'Classificeer', text: 'laat de AI een categorie voorstellen. Wat hij niet zeker weet, komt bij Twijfel.' },
+            { lead: 'Klik op een bon', text: 'om de categorie te wijzigen, te accepteren of de factuur te openen.' },
+            { lead: 'Boekhouderpakket', text: 'vergrendelt de periode en maakt de PDF, CSV en ZIP.' },
+          ],
+        }}
+      />
 
       {bonAddOpen && (
         <BonAddSheet
           onClose={() => setBonAddOpen(false)}
-          onCommitted={() => { fetchBonnen(); }}
+          onCommitted={() => { herlaad(); }}
         />
       )}
 
       {/* Migration-missing banner */}
       {migrationMissing && (
-        <div style={{
-          background: 'rgba(245,158,11,.1)',
-          border: '1px solid rgba(245,158,11,.35)',
-          borderRadius: 12,
-          padding: '14px 16px',
-          marginBottom: 16,
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: 12,
-        }}>
-          <AlertCircle size={18} style={{ color: 'var(--amber, #f59e0b)', flexShrink: 0, marginTop: 2 }} />
-          <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-            <strong>Migration nog niet gedraaid.</strong> De boekhouder-tabel kolommen bestaan nog niet in de database.
-            <br />
-            <span style={{ color: 'var(--muted)' }}>
-              Run <code style={{ background: 'rgba(0,0,0,.3)', padding: '2px 6px', borderRadius: 4 }}>supabase/migrations/20260511130000_boekhouder_pakket.sql</code> via Supabase Studio → SQL Editor, ververs daarna deze pagina.
-            </span>
-          </div>
-        </div>
+        <Melding icoon={<AlertCircle size={18} />}>
+          <strong>Migration nog niet gedraaid.</strong> De boekhouder-tabel kolommen bestaan nog niet in de database.
+          <br />
+          <span style={{ color: 'var(--muted)' }}>
+            Run <code>supabase/migrations/20260511130000_boekhouder_pakket.sql</code> via Supabase Studio → SQL Editor, ververs daarna deze pagina.
+          </span>
+        </Melding>
       )}
 
-      {/* KPI strip */}
-      {counts && (
-        <>
-        {/* Deze tellingen staan onder het periodefilter hierboven, maar dat
-            stond er niet bij: /geld/boekhouder meldde 1 bon te classificeren
-            terwijl /archief en het dashboard er 21 telden. Beide klopten —
-            over een andere periode. */}
-        <div style={{ fontSize: 11, color: 'var(--muted)', margin: '0 0 8px' }}>
-          Tellingen over {rangeMode === 'last3' ? 'de laatste drie maanden' : `de maand ${month}`}.
-        </div>
-        <div className="bh-kpi-strip">
-          <KpiTile label="Totaal" value={counts.total} tone="neutral" />
-          <KpiTile label="Nog te classificeren" value={counts.pending} tone={counts.pending > 0 ? 'warn' : 'ok'} icon={Sparkles} />
-          <KpiTile label="Auto-geaccepteerd" value={counts.auto_accepted} tone="ok" icon={Check} />
-          <KpiTile label="Handmatig" value={counts.manual} tone="neutral" />
-          <KpiTile label="Twijfel" value={counts.twijfel} tone={counts.twijfel > 0 ? 'warn' : 'ok'} icon={AlertCircle} />
-          <KpiTile label="Vergrendeld" value={counts.locked} tone="neutral" icon={ShieldCheck} />
-        </div>
-        </>
-      )}
+      {/* Vier cijfers, over de periode in de kop. /geld/boekhouder meldde ooit
+          1 bon te classificeren terwijl /archief en het dashboard er 21
+          telden: beide klopten, over een andere periode. */}
+      <Cijfers>
+        <Cijfer
+          kop="Nog te classificeren"
+          waarde={teDoen}
+          let={(teDoen ?? 0) > 0}
+          onClick={toonTeDoen}
+          aan={tab === 'stapel' && statusFilter === 'pending'}
+        />
+        <Cijfer
+          kop="Twijfel"
+          waarde={twijfelAantal}
+          let={(twijfelAantal ?? 0) > 0}
+          onClick={() => kiesTab('twijfel')}
+          aan={tab === 'twijfel'}
+        />
+        <Cijfer kop="Totaal" waarde={totaal} sub="bonnen in deze periode" />
+        <Cijfer kop="Vergrendeld" waarde={vergrendeld} sub="vast in een pakket" />
+      </Cijfers>
 
-      {/* Tabs */}
-      <nav className="bh-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'stapel'} className={'bh-tab' + (tab === 'stapel' ? ' bh-tab--active' : '')} onClick={() => setTab('stapel')}>
-          <Package2 size={14} /> Inkoop-bonnen <span className="bh-tab__count">{counts?.total ?? 0}</span>
-        </button>
-        <button role="tab" aria-selected={tab === 'verkoop'} className={'bh-tab' + (tab === 'verkoop' ? ' bh-tab--active' : '')} onClick={() => setTab('verkoop')}>
-          <Receipt size={14} /> Verkoop-facturen
-        </button>
-        <button role="tab" aria-selected={tab === 'omzet'} className={'bh-tab' + (tab === 'omzet' ? ' bh-tab--active' : '')} onClick={() => setTab('omzet')}>
-          <Store size={14} /> Winkelomzet
-        </button>
-        <button role="tab" aria-selected={tab === 'pakket'} className={'bh-tab' + (tab === 'pakket' ? ' bh-tab--active' : '')} onClick={() => setTab('pakket')}>
-          <FileText size={14} /> Boekhouder-pakket
-        </button>
-        <button role="tab" aria-selected={tab === 'afsluiten'} className={'bh-tab' + (tab === 'afsluiten' ? ' bh-tab--active' : '')} onClick={() => setTab('afsluiten')}>
-          <CalendarCheck size={14} /> Afsluiten & aangifte
-        </button>
-        <button role="tab" aria-selected={tab === 'twijfel'} className={'bh-tab' + (tab === 'twijfel' ? ' bh-tab--active' : '')} onClick={() => setTab('twijfel')}>
-          <AlertCircle size={14} /> Twijfel <span className="bh-tab__count">{twijfelRows.length}</span>
-        </button>
-        <button role="tab" aria-selected={tab === 'archief'} className={'bh-tab' + (tab === 'archief' ? ' bh-tab--active' : '')} onClick={() => setTab('archief')}>
-          <Archive size={14} /> Archief
-        </button>
-      </nav>
+      <Tabs
+        label="Onderdelen van Boekhouder"
+        actief={tab}
+        onKies={kiesTab}
+        opties={[
+          { id: 'stapel', label: 'Inkoopbonnen', aantal: totaal },
+          { id: 'verkoop', label: 'Verkoopfacturen' },
+          { id: 'omzet', label: 'Winkelomzet' },
+          { id: 'pakket', label: 'Boekhouderpakket' },
+          { id: 'afsluiten', label: 'Afsluiten & aangifte' },
+          { id: 'twijfel', label: 'Twijfel', aantal: twijfelAantal, let: true },
+          { id: 'archief', label: 'Archief' },
+        ]}
+      />
 
       {/* TAB CONTENT */}
       {tab === 'archief' ? (
@@ -364,58 +391,48 @@ export default function BoekhouderPage() {
         <PakketTab month={month} counts={counts} rows={rows} />
       ) : (
         <>
-          {/* Filter strip */}
           {tab === 'stapel' && (
-            <div className="bh-filter-strip">
-              {(['alle', 'pending', 'auto', 'twijfel'] as StatusFilter[]).map(f => (
-                <button
-                  key={f}
-                  className={'bh-filter' + (statusFilter === f ? ' bh-filter--active' : '')}
-                  onClick={() => setStatusFilter(f)}
-                >
-                  {f === 'alle' ? 'Alle' : f === 'pending' ? 'Wachtend' : f === 'auto' ? 'Auto/verified' : 'Twijfel'}
-                </button>
-              ))}
-              <div style={{ flex: 1 }} />
-              {pendingIds.length > 0 && (
-                <button onClick={classifyPending} disabled={classifying} className="bh-btn-primary">
-                  {classifying ? <><Loader2 size={14} className="bh-spin" /> AI classificeert {pendingIds.length}…</> : <><Sparkles size={14} /> Classificeer {pendingIds.length} bonnen</>}
-                </button>
-              )}
-            </div>
+            <Werkbalk>
+              <FilterChips
+                label="Status van de bon"
+                actief={statusFilter}
+                onKies={(id) => setStatusFilter(id)}
+                opties={[
+                  { id: 'alle', label: 'Alle', aantal: totaal },
+                  { id: 'pending', label: 'Wachtend', aantal: teDoen },
+                  { id: 'auto', label: 'Auto en gecontroleerd', aantal: autoAantal },
+                  { id: 'twijfel', label: 'Twijfel', aantal: twijfelAantal },
+                ]}
+              />
+            </Werkbalk>
           )}
 
           {loading ? (
-            <div className="bh-empty">Bonnen laden…</div>
+            <Lijst><Leeg titel="Bonnen laden…" /></Lijst>
           ) : visibleRows.length === 0 ? (
-            <div className="bh-empty">
-              {tab === 'twijfel'
-                ? '🎉 Geen twijfels — perfecte maand!'
-                : rangeMode === 'last3'
-                  ? 'Geen bonnen in laatste 3 maanden voor dit filter.'
-                  : 'Geen bonnen voor deze maand/filter.'}
-            </div>
+            <Lijst>
+              {tab === 'twijfel' ? (
+                <Leeg icoon={<Check size={20} />} titel="Geen twijfels" tekst={`Er staat niets bij Twijfel over ${periodeTekst}.`} />
+              ) : (
+                <Leeg
+                  icoon={<Receipt size={20} />}
+                  titel="Geen bonnen"
+                  tekst={rangeMode === 'last3' ? 'Geen bonnen in de laatste drie maanden voor dit filter.' : 'Geen bonnen voor deze maand en dit filter.'}
+                />
+              )}
+            </Lijst>
           ) : (
-            <ul className="bh-rows">
-              {visibleRows.map(r => (
-                <BonRow key={r.id} row={r} expanded={selectedId === r.id} onToggle={() => setSelectedId(selectedId === r.id ? null : r.id)} onPatch={patchBon} onReclassify={reclassifyOne} onOpenFile={openBonFile} />
-              ))}
-            </ul>
+            <div className="wb-lijst bk-tabel">
+              <ul className="bh-rows">
+                {visibleRows.map(r => (
+                  <BonRow key={r.id} row={r} expanded={selectedId === r.id} onToggle={() => setSelectedId(selectedId === r.id ? null : r.id)} onPatch={patchBon} onReclassify={reclassifyOne} onOpenFile={openBonFile} />
+                ))}
+              </ul>
+            </div>
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function KpiTile({ label, value, tone, icon: I }: { label: string; value: number; tone: 'ok' | 'warn' | 'neutral'; icon?: any }) {
-  return (
-    <div className={'bh-kpi bh-kpi--' + tone}>
-      <div className="bh-kpi__label">
-        {I && <I size={12} />} {label}
-      </div>
-      <div className="bh-kpi__value">{value}</div>
-    </div>
+    </Werkblad>
   );
 }
 
@@ -525,24 +542,16 @@ function BonRow({ row, expanded, onToggle, onPatch, onReclassify, onOpenFile }: 
           {!row.locked_at && (
             <div className="bh-row__actions">
               {row.rgs_code && status !== 'verified' && (
-                <button className="bh-btn-primary" onClick={() => onPatch(row.id, 'accept')}>
-                  <Check size={12} /> Accepteer
-                </button>
+                <Button size="sm" icon={<Check size={12} />} onClick={() => onPatch(row.id, 'accept')}>Accepteer</Button>
               )}
               {status !== 'twijfel' && (
-                <button className="bh-btn-secondary" onClick={() => onPatch(row.id, 'mark_twijfel')}>
-                  <AlertCircle size={12} /> Naar twijfel
-                </button>
+                <Button variant="ghost" size="sm" icon={<AlertCircle size={12} />} onClick={() => onPatch(row.id, 'mark_twijfel')}>Naar twijfel</Button>
               )}
               {status !== 'pending' && status !== null && (
-                <button className="bh-btn-secondary" onClick={() => onReclassify(row.id)} title="Laat de AI opnieuw kijken, nu met leverancier en factuurregels">
-                  <RefreshCw size={12} /> Opnieuw classificeren
-                </button>
+                <Button variant="ghost" size="sm" icon={<RefreshCw size={12} />} onClick={() => onReclassify(row.id)} title="Laat de AI opnieuw kijken, nu met leverancier en factuurregels">Opnieuw classificeren</Button>
               )}
               {row.heeft_bestand && (
-                <button className="bh-btn-secondary" onClick={() => onOpenFile(row.id)}>
-                  <FileText size={12} /> Open factuur
-                </button>
+                <Button variant="ghost" size="sm" icon={<FileText size={12} />} onClick={() => onOpenFile(row.id)}>Open factuur</Button>
               )}
             </div>
           )}
@@ -733,17 +742,17 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
         </header>
 
         {/* Period-mode toggle */}
-        <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-          {(['maand', 'kwartaal', 'jaar'] as PeriodMode[]).map(p => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPeriodMode(p)}
-              className={'bh-filter' + (periodMode === p ? ' bh-filter--active' : '')}
-            >
-              {p === 'maand' ? 'Maand' : p === 'kwartaal' ? 'Kwartaal' : 'Heel jaar'}
-            </button>
-          ))}
+        <div style={{ marginBottom: 14 }}>
+          <FilterChips
+            label="Periode van het pakket"
+            actief={periodMode}
+            onKies={(id) => setPeriodMode(id)}
+            opties={[
+              { id: 'maand', label: 'Maand' },
+              { id: 'kwartaal', label: 'Kwartaal' },
+              { id: 'jaar', label: 'Heel jaar' },
+            ]}
+          />
         </div>
 
         <ul className="bh-pakket__contents">
@@ -794,32 +803,26 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
         )}
 
         {!generated ? (
-          <button
-            className="bh-btn-primary bh-btn-primary--large"
+          <Button
+            icon={canLock ? <ShieldCheck size={14} /> : undefined}
+            loading={generating}
             onClick={generatePakket}
-            disabled={!canLock || generating}
+            disabled={!canLock}
           >
             {generating
-              ? <><Loader2 size={14} className="bh-spin" /> Pakket bouwen…</>
+              ? 'Pakket bouwen…'
               : canLock
-                ? <><ShieldCheck size={14} /> Vergrendel {periodMode === 'maand' ? 'maand' : periodMode === 'kwartaal' ? 'kwartaal' : 'jaar'} + genereer pakket</>
+                ? `Vergrendel ${periodMode === 'maand' ? 'maand' : periodMode === 'kwartaal' ? 'kwartaal' : 'jaar'} en maak pakket`
                 : 'Eerst alles classificeren'}
-          </button>
+          </Button>
         ) : (
           <>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-              <button className="bh-btn-primary" onClick={() => download(generated.pdfUrl, generated.pdfName)}>
-                <Download size={14} /> Download PDF
-              </button>
-              <button className="bh-btn-primary" onClick={() => download(generated.csvUrl, generated.csvName)}>
-                <Download size={14} /> Download CSV
-              </button>
-              <button className="bh-btn-primary" onClick={downloadZip} disabled={zipBuilding}>
-                {zipBuilding
-                  ? <><Loader2 size={14} className="bh-spin" /> ZIP bouwen…</>
-                  : <><Download size={14} /> Download ZIP {generated.bonnenWithImage > 0 ? `(${generated.bonnenWithImage} foto's)` : ''}</>
-                }
-              </button>
+              <Button variant="ghost" icon={<Download size={14} />} onClick={() => download(generated.pdfUrl, generated.pdfName)}>Download PDF</Button>
+              <Button variant="ghost" icon={<Download size={14} />} onClick={() => download(generated.csvUrl, generated.csvName)}>Download CSV</Button>
+              <Button variant="ghost" icon={<Download size={14} />} loading={zipBuilding} onClick={downloadZip}>
+                {zipBuilding ? 'ZIP bouwen…' : `Download ZIP${generated.bonnenWithImage > 0 ? ` (${generated.bonnenWithImage} foto's)` : ''}`}
+              </Button>
             </div>
             {settings?.bonnen_retentie_jaar && (
               <div style={{
@@ -862,17 +865,15 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
                 rows={2}
                 style={{ width: '100%', background: 'var(--card-solid)', color: 'var(--text, #f5f5f5)', border: '1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent))', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 8, resize: 'vertical' }}
               />
-              <button
-                className="bh-btn-primary bh-btn-primary--large"
+              <Button
+                icon={<Mail size={14} />}
+                loading={emailing}
                 onClick={emailToBoekhouder}
-                disabled={emailing || !recipientEmail}
-                style={{ width: '100%' }}
+                disabled={!recipientEmail}
+                style={{ width: '100%', justifyContent: 'center' }}
               >
-                {emailing
-                  ? <><Loader2 size={14} className="bh-spin" /> Versturen…</>
-                  : <><Mail size={14} /> {recipientEmail ? `Verstuur naar ${recipientEmail}` : 'Geen email ingesteld'}</>
-                }
-              </button>
+                {emailing ? 'Versturen…' : recipientEmail ? `Verstuur naar ${recipientEmail}` : 'Geen email ingesteld'}
+              </Button>
             </div>
           </>
         )}
@@ -962,9 +963,9 @@ function BoekhouderSettingsForm({ settings, onSaved }: { settings: any; onSaved:
         value={threshold}
         onChange={e => setThreshold(Number(e.target.value))}
       />
-      <button className="bh-btn-primary" onClick={save} disabled={saving} style={{ marginTop: 8 }}>
+      <Button onClick={save} loading={saving} style={{ marginTop: 8, justifyContent: 'center' }}>
         {saving ? 'Opslaan…' : 'Opslaan'}
-      </button>
+      </Button>
       {msg && <div style={{ fontSize: 12, color: msg.startsWith('✓') ? 'var(--green, #22c55e)' : 'var(--red, #ef4444)' }}>{msg}</div>}
     </div>
   );
@@ -1020,10 +1021,11 @@ function ArchiefTab() {
     } finally { setDownloading(null); }
   }
 
-  if (loading) return <div className="bh-empty">Archief laden…</div>;
-  if (pakketten.length === 0) return <div className="bh-empty">Nog geen vergrendelde pakketten in het archief.</div>;
+  if (loading) return <Lijst><Leeg titel="Archief laden…" /></Lijst>;
+  if (pakketten.length === 0) return <Lijst><Leeg icoon={<Archive size={20} />} titel="Nog geen pakketten" tekst="Zodra je een periode vergrendelt, staat het pakket hier." /></Lijst>;
 
   return (
+    <div className="wb-lijst bk-tabel">
     <ul className="bh-rows">
       {pakketten.map(function (p) {
         const periodLabel = p.period_month
@@ -1045,21 +1047,27 @@ function ArchiefTab() {
                 </span>
               </span>
               <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  className="bh-btn-secondary"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<Download size={12} />}
+                  loading={downloading === pdfKey}
                   onClick={() => p.period_month && regenerate(p.period_year, p.period_month, 'pdf')}
-                  disabled={downloading === pdfKey || !p.period_month}
+                  disabled={!p.period_month}
                   title="Regenereer PDF (audit-trail intact)"
                 >
-                  {downloading === pdfKey ? <Loader2 size={12} className="bh-spin" /> : <Download size={12} />} PDF
-                </button>
-                <button
-                  className="bh-btn-secondary"
+                  PDF
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<Download size={12} />}
+                  loading={downloading === csvKey}
                   onClick={() => p.period_month && regenerate(p.period_year, p.period_month, 'csv')}
-                  disabled={downloading === csvKey || !p.period_month}
+                  disabled={!p.period_month}
                 >
-                  {downloading === csvKey ? <Loader2 size={12} className="bh-spin" /> : <Download size={12} />} CSV
-                </button>
+                  CSV
+                </Button>
               </div>
               {p.sent_at
                 ? <span className="bh-status bh-status--ok" title={`Verstuurd naar ${p.sent_to_email}`}>
@@ -1071,6 +1079,7 @@ function ArchiefTab() {
         );
       })}
     </ul>
+    </div>
   );
 }
 
@@ -1131,8 +1140,8 @@ function VerkoopTab({ month, rangeMode }: { month: string; rangeMode: 'last3' | 
     }, { netto: 0, btw9: 0, btw21: 0, totaal: 0 });
   }, [rows]);
 
-  if (loading) return <div className="bh-empty">Verkoop-facturen laden…</div>;
-  if (rows.length === 0) return <div className="bh-empty">{rangeMode === 'month' ? `Geen verkoop-facturen voor ${month}.` : 'Nog geen verkoop-facturen.'}</div>;
+  if (loading) return <Lijst><Leeg titel="Verkoopfacturen laden…" /></Lijst>;
+  if (rows.length === 0) return <Lijst><Leeg icoon={<Receipt size={20} />} titel="Geen verkoopfacturen" tekst={rangeMode === 'month' ? `Geen verkoopfacturen voor ${month}.` : 'Er zijn nog geen verkoopfacturen.'} /></Lijst>;
 
   return (
     <>
@@ -1142,6 +1151,7 @@ function VerkoopTab({ month, rangeMode }: { month: string; rangeMode: 'last3' | 
         <div><span>BTW 9% (food)</span><strong>{fmtEur(totals.btw9)}</strong></div>
         <div><span>BTW 21% (overig)</span><strong>{fmtEur(totals.btw21)}</strong></div>
       </div>
+      <div className="wb-lijst bk-tabel">
       <ul className="bh-rows">
         {rows.map(function (r) {
           return (
@@ -1169,6 +1179,7 @@ function VerkoopTab({ month, rangeMode }: { month: string; rangeMode: 'last3' | 
           );
         })}
       </ul>
+      </div>
     </>
   );
 }

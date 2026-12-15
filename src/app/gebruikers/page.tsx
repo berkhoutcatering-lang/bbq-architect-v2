@@ -2,17 +2,15 @@
 import { useEffect, useState } from 'react';
 import { useOrg } from '@/lib/OrgContext';
 import { useAuth } from '@/lib/AuthContext';
-import MetallicCard from '@/components/MetallicCard';
-import EmptyState from '@/components/EmptyState';
-import PageHint from '@/components/PageHint';
-import PageHeader from '@/components/PageHeader';
-import { Flame, UserPlus, ArrowLeft, Mail, Shield, ShieldCheck, ChefHat, LogOut, Users } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
+import Button from '@/components/Button';
+import { LoadingState } from '@/components/LoadingState';
+import { Werkblad, WerkbladKop, Lijst, Rij, Label, Leeg, Blok, type LabelToon } from '@/components/werkblad/Werkblad';
+import { UserPlus, Mail, Shield, ShieldCheck, ChefHat, Users } from 'lucide-react';
 
 const ROLLEN = ['Admin', 'Pitmaster', 'Medewerker'] as const;
 
 export default function Gebruikers() {
-    const { members, orgId, isAdmin, refetchMembers, organization } = useOrg();
+    const { members, orgId, isAdmin, refetchMembers } = useOrg();
     const { user } = useAuth();
     const [showInvite, setShowInvite] = useState(false);
     const [inviteEmail, setInviteEmail] = useState('');
@@ -55,22 +53,16 @@ export default function Gebruikers() {
         setInviting(false);
     }
 
-    const rolKleur: Record<string, string> = {
-        Admin: 'var(--color-accent-gold)',
-        Pitmaster: 'var(--orange)',
-        Medewerker: 'var(--blue)',
-    };
-
     const rolIcon: Record<string, React.ReactNode> = {
-        Admin: <ShieldCheck size={14} />,
-        Pitmaster: <ChefHat size={14} />,
-        Medewerker: <Shield size={14} />,
+        Admin: <ShieldCheck size={12} />,
+        Pitmaster: <ChefHat size={12} />,
+        Medewerker: <Shield size={12} />,
     };
 
-    const statusKleur: Record<string, string> = {
-        active: 'var(--green)',
-        invited: 'var(--amber)',
-        inactive: 'var(--zinc)',
+    const statusToon: Record<string, LabelToon> = {
+        active: 'goed',
+        invited: 'let',
+        inactive: 'stil',
     };
 
     const statusLabel: Record<string, string> = {
@@ -80,169 +72,104 @@ export default function Gebruikers() {
     };
 
     if (!orgId || !membersLoaded) {
-        return (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
-                <Flame size={24} className="text-[var(--color-accent-gold)] animate-pulse" />
-            </div>
-        );
+        return <LoadingState label="Gebruikers laden" />;
     }
 
-    return (
-        <>
-            <PageGuideNote
-                id="gebruikers"
-                accent="#a78bfa"
-                icon={<Users size={14} />}
-                intro="Wie heeft toegang tot deze BBQ Architect-omgeving? Hier nodig je teamleden uit en geef je ze de juiste rol."
-                actions={[
-                    { lead: 'Klik Uitnodigen', text: 'om een teamlid via e-mail toegang te geven — alleen admins kunnen dit.' },
-                    { lead: 'Roles bepalen wat iemand mag', text: '— een chef ziet niet je financiën, een admin wel.' },
-                    { lead: 'Verwijder iemand zodra hij weggaat', text: '— anders blijft de toegang actief en telt het mee voor je abonnement.' },
-                ]}
-            />
-            <PageHeader
-                title={'Teamleden (' + members.length + ' ' + (members.length === 1 ? 'lid' : 'leden') + ')'}
-                description={organization ? 'Beheer het team van ' + organization.name : 'Beheer wie toegang heeft tot BBQ Architect'}
-                actions={isAdmin ? (
-                    <button
-                        className="btn btn-brand"
-                        onClick={function () { setShowInvite(!showInvite); setInviteMsg(''); }}
-                    >
-                        {showInvite ? <><ArrowLeft size={14} /> Terug</> : <><UserPlus size={14} /> Uitnodigen</>}
-                    </button>
-                ) : undefined}
-            />
+    const fout = inviteMsg.startsWith('Fout');
 
-            <PageHint
-                id="gebruikers"
-                title="Teamleden"
-                description={organization ? 'Beheer het team van ' + organization.name : 'Beheer wie toegang heeft tot BBQ Architect'}
+    return (
+        <Werkblad maat="smal">
+            <WerkbladKop
+                titel="Gebruikers"
+                aantal={members.length}
+                actie={isAdmin ? (
+                    <Button
+                        icon={<UserPlus size={14} />}
+                        onClick={function () { setShowInvite(true); setInviteMsg(''); }}
+                    >
+                        Uitnodigen
+                    </Button>
+                ) : undefined}
+                uitleg={{
+                    intro: 'Wie mag er in deze BBQ Architect-omgeving? Hier nodig je teamleden uit en geef je ze een rol.',
+                    punten: [
+                        { lead: 'Uitnodigen', text: 'geeft een teamlid toegang via e-mail. Alleen een admin kan dit.' },
+                        { lead: 'De rol', text: 'bepaalt wat iemand mag zien en doen.' },
+                        { lead: 'Het label', text: 'laat zien of iemand actief is of nog uitgenodigd.' },
+                    ],
+                }}
             />
 
             {showInvite && isAdmin && (
-                <MetallicCard hover={false} className="p-6 mb-4">
-                    <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)', marginBottom: 16 }}>
-                        Teamlid uitnodigen
-                    </h3>
-                    <div className="form-grid">
-                        <div className="field">
-                            <label>Email</label>
-                            <input
-                                type="email"
-                                value={inviteEmail}
-                                onChange={function (e) { setInviteEmail(e.target.value); }}
-                                placeholder="collega@bedrijf.nl"
-                            />
+                <div className="vd-raster" style={{ marginBottom: 16 }}>
+                    <Blok breed={12} kop="Teamlid uitnodigen">
+                        <div className="form-grid" style={{ marginTop: 12 }}>
+                            <div className="field">
+                                <label>Email</label>
+                                <input
+                                    type="email"
+                                    value={inviteEmail}
+                                    onChange={function (e) { setInviteEmail(e.target.value); }}
+                                    placeholder="collega@bedrijf.nl"
+                                />
+                            </div>
+                            <div className="field">
+                                <label>Rol</label>
+                                <select value={inviteRole} onChange={function (e) { setInviteRole(e.target.value); }}>
+                                    {ROLLEN.map(function (r) { return <option key={r} value={r}>{r}</option>; })}
+                                </select>
+                            </div>
                         </div>
-                        <div className="field">
-                            <label>Rol</label>
-                            <select value={inviteRole} onChange={function (e) { setInviteRole(e.target.value); }}>
-                                {ROLLEN.map(function (r) { return <option key={r} value={r}>{r}</option>; })}
-                            </select>
+                        {inviteMsg && (
+                            <div role="status" style={{
+                                marginTop: 12, padding: '8px 12px', borderRadius: 8, fontSize: 13, overflowWrap: 'anywhere',
+                                background: fout ? 'var(--status-danger-bg)' : 'var(--status-success-bg)',
+                                color: fout ? 'var(--status-danger-text)' : 'var(--status-success-text)',
+                                border: '1px solid ' + (fout ? 'var(--status-danger-border)' : 'var(--status-success-border)'),
+                            }}>
+                                {inviteMsg}
+                            </div>
+                        )}
+                        <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                            <Button variant="ghost" onClick={function () { setShowInvite(false); setInviteMsg(''); }}>Sluiten</Button>
+                            <Button icon={<Mail size={14} />} onClick={handleInvite} disabled={inviting || !inviteEmail}>
+                                {inviting ? 'Versturen...' : 'Uitnodiging versturen'}
+                            </Button>
                         </div>
-                    </div>
-                    {inviteMsg && (
-                        <div style={{
-                            marginTop: 12, padding: '8px 12px', borderRadius: 8, fontSize: 13,
-                            background: inviteMsg.startsWith('Fout') ? 'color-mix(in srgb, var(--red) 10%, transparent)' : 'color-mix(in srgb, var(--green) 10%, transparent)',
-                            color: inviteMsg.startsWith('Fout') ? 'var(--red)' : 'var(--green)',
-                            border: '1px solid ' + (inviteMsg.startsWith('Fout') ? 'color-mix(in srgb, var(--red) 20%, transparent)' : 'color-mix(in srgb, var(--green) 20%, transparent)'),
-                        }}>
-                            {inviteMsg}
-                        </div>
-                    )}
-                    <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
-                        <button className="btn btn-brand" onClick={handleInvite} disabled={inviting || !inviteEmail}>
-                            <Mail size={14} /> {inviting ? 'Versturen...' : 'Uitnodiging versturen'}
-                        </button>
-                    </div>
-                </MetallicCard>
+                    </Blok>
+                </div>
             )}
 
-            {members.length === 0 && !showInvite && (
-                <EmptyState
-                    page="/gebruikers"
-                    onAction={function () { setShowInvite(true); }}
-                    icon="Users"
-                    title="Geen teamleden"
-                    description="Nodig je team uit om samen te werken in BBQ Architect."
-                    actionLabel="Teamlid uitnodigen"
-                />
-            )}
-
-            {members.length > 0 && (
-                <MetallicCard hover={false} className="p-4">
-                    <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                            <thead>
-                                <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                                    {['Naam', 'Email', 'Rol', 'Status', ''].map(function (col) {
-                                        return (
-                                            <th key={col} style={{
-                                                textAlign: 'left', padding: '8px 12px',
-                                                fontSize: 12, fontWeight: 700, color: 'var(--muted)',
-                                                textTransform: 'uppercase', letterSpacing: '0.05em',
-                                            }}>{col}</th>
-                                        );
-                                    })}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {members.map(function (m) {
-                                    const isCurrentUser = m.user_id === user?.id;
-                                    return (
-                                        <tr key={m.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                                            <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text)' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                                    <div style={{
-                                                        width: 32, height: 32, borderRadius: '50%',
-                                                        background: (rolKleur[m.role] || '#71717a') + '20',
-                                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                        color: rolKleur[m.role] || 'var(--zinc)', fontSize: 13, fontWeight: 700,
-                                                    }}>
-                                                        {(m.naam || '?').charAt(0).toUpperCase()}
-                                                    </div>
-                                                    <span>
-                                                        {m.naam || 'Onbekend'}
-                                                        {isCurrentUser && (
-                                                            <span style={{ fontSize: 12, color: 'var(--muted)', marginLeft: 6 }}>(jij)</span>
-                                                        )}
-                                                    </span>
-                                                </div>
-                                            </td>
-                                            <td style={{ padding: '10px 12px', color: 'var(--muted)' }}>{m.email}</td>
-                                            <td style={{ padding: '10px 12px' }}>
-                                                <span style={{
-                                                    display: 'inline-flex', alignItems: 'center', gap: 4,
-                                                    fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 8,
-                                                    background: (rolKleur[m.role] || 'var(--zinc)') + '20',
-                                                    color: rolKleur[m.role] || 'var(--zinc)',
-                                                }}>
-                                                    {rolIcon[m.role]} {m.role}
-                                                </span>
-                                            </td>
-                                            <td style={{ padding: '10px 12px' }}>
-                                                <span style={{
-                                                    fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 8,
-                                                    background: (statusKleur[m.status] || 'var(--zinc)') + '20',
-                                                    color: statusKleur[m.status] || 'var(--zinc)',
-                                                }}>{statusLabel[m.status] || m.status}</span>
-                                            </td>
-                                            <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                                                {isCurrentUser && (
-                                                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                                        <LogOut size={12} style={{ display: 'inline', marginRight: 4 }} />
-                                                    </span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                </MetallicCard>
-            )}
-        </>
+            <Lijst>
+                {members.length === 0 && (
+                    <Leeg
+                        icoon={<Users size={20} />}
+                        titel="Nog geen teamleden"
+                        tekst="Nodig je team uit om samen te werken in BBQ Architect."
+                        actie={isAdmin && !showInvite ? (
+                            <Button icon={<UserPlus size={14} />} onClick={function () { setShowInvite(true); }}>Teamlid uitnodigen</Button>
+                        ) : undefined}
+                    />
+                )}
+                {members.map(function (m) {
+                    const isCurrentUser = m.user_id === user?.id;
+                    return (
+                        <Rij
+                            key={m.id}
+                            voor={(m.naam || '?').charAt(0).toUpperCase()}
+                            titel={<>
+                                {m.naam || 'Onbekend'}
+                                {isCurrentUser && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> (jij)</span>}
+                            </>}
+                            sub={m.email}
+                            rechts={<>
+                                <Label toon={m.role === 'Admin' ? 'merk' : 'stil'}>{rolIcon[m.role]}{m.role}</Label>
+                                <Label toon={statusToon[m.status] || 'stil'}>{statusLabel[m.status] || m.status}</Label>
+                            </>}
+                        />
+                    );
+                })}
+            </Lijst>
+        </Werkblad>
     );
 }

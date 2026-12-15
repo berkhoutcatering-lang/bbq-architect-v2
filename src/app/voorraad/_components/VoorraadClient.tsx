@@ -7,17 +7,18 @@ import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { fmt } from '@/lib/utils';
 import BarcodeScanner from '@/components/BarcodeScanner';
-import EmptyState from '@/components/EmptyState';
+import Button from '@/components/Button';
+import Link from 'next/link';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg } from '@/components/werkblad/Werkblad';
 import {
-    AlertTriangle, Barcode, Plus, Package, Sparkles,
-    X, Search, ShoppingCart, Euro, ArrowUpRight, ArrowLeft, Save, Trash2,
-    Printer, PieChart, Clock, CheckCircle, HelpCircle,
+    Barcode, Plus, Package, Sparkles,
+    X, Search, ArrowUpRight, Save, Trash2,
+    Printer, PieChart, CheckCircle, HelpCircle,
     ChevronRight, Link as LinkIcon, History, Info,
     ClipboardCheck, Leaf, Fish, Beef, Milk, Flame, CupSoda,
-    ChefHat, CalendarClock, Activity, Store, LineChart,
-    Zap, Edit3, ScanLine, Carrot, Croissant, ListChecks,
+    ChefHat, Activity, Store, LineChart,
+    Edit3, ScanLine, Carrot, Croissant, ListChecks,
 } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
 import type { InventoryItem, Recept, StockMovement } from '@/types';
 import { RequireTier } from '@/components/PaywallPrompt';
 import { upsertInventory, deleteInventory, adjustStock } from '../actions';
@@ -122,22 +123,6 @@ function Eyebrow({ children, style }: { children: React.ReactNode; style?: React
     );
 }
 
-function StatTile({ label, value, sub, tone, icon: I }: { label: React.ReactNode; value: React.ReactNode; sub?: string; tone?: 'ok' | 'warn' | 'bad'; icon?: any }) {
-    const color = tone === 'ok' ? 'var(--green)' : tone === 'warn' ? 'var(--amber)' : tone === 'bad' ? 'var(--red)' : 'var(--text)';
-    return (
-        <MetalCard>
-            <div style={{ padding: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 500 }}>{label}</span>
-                    {I && <I size={14} style={{ color: 'var(--muted-light)' }} />}
-                </div>
-                <div style={{ fontFamily: 'Outfit, DM Sans, sans-serif', fontSize: 28, fontWeight: 200, color, fontVariantNumeric: 'tabular-nums', lineHeight: 1.05 }}>{value}</div>
-                {sub && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>{sub}</div>}
-            </div>
-        </MetalCard>
-    );
-}
-
 function Pill({ variant = 'draft', children, onClick, style }: { variant?: 'brand' | 'draft' | 'danger' | 'warn' | 'ok'; children: React.ReactNode; onClick?: () => void; style?: React.CSSProperties }) {
     const variants: Record<string, React.CSSProperties> = {
         brand: { background: `${GOLD}26`, color: GOLD, border: `1px solid ${GOLD}66` },
@@ -181,20 +166,6 @@ function BtnGhost({ children, icon: I, right: R, onClick, style }: { children: R
             {children}
             {R && <R size={14} />}
         </button>
-    );
-}
-
-function SectionExplain({ children }: { children: React.ReactNode }) {
-    return (
-        <div style={{
-            display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 14px', marginBottom: 14,
-            background: 'rgba(59,130,246,.06)', border: '1px solid rgba(59,130,246,.18)',
-            borderLeft: '2px solid rgba(59,130,246,.5)', borderRadius: 10,
-            fontSize: 12, color: 'var(--muted)', lineHeight: 1.5,
-        }}>
-            <Info size={14} style={{ color: 'var(--blue)', flexShrink: 0, marginTop: 1 }} />
-            <div>{children}</div>
-        </div>
     );
 }
 
@@ -492,79 +463,108 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
         />;
     }
 
+    /* Bestellen: wat het kost om alles wat onder par staat weer aan te vullen.
+       Een product zonder inkoopprijs telt als nul mee; dat zeggen we erbij in
+       plaats van het bedrag als compleet te tonen. */
+    const zonderPrijs = lowStock.filter(i => !Number(i.purchase_price)).length;
+    const bestelWaarde = lowStock.length === 0 || zonderPrijs === lowStock.length ? null : fmt(tekortCost);
+    const bestelSub = lowStock.length === 0
+        ? 'Open de bestellijst'
+        : zonderPrijs === lowStock.length
+            ? 'Onder par, maar zonder inkoopprijs'
+            : zonderPrijs > 0
+                ? `Om weer op par te komen, ${zonderPrijs} zonder prijs`
+                : 'Om weer op par te komen';
+
     return (
         <RequireTier feature="voorraad">
-            <div className="mobile-safe-bottom" style={{ padding: '24px var(--space-mobile-edge) 32px', maxWidth: 1440, margin: '0 auto' }}>
-
-                <PageGuideNote
-                    id="voorraad"
-                    accent="#84cc16"
-                    icon={<Package size={14} />}
-                    intro="Real-time voorraadstand: wat heb je liggen, wat staat onder par-level, en wat moet binnen 3 dagen op?"
-                    actions={[
-                        { lead: 'Tellen of Scannen', text: 'om snel te updaten — handmatig of met je telefooncamera.' },
-                        { lead: 'AI Advies rechtsboven', text: 'geeft inzicht in par-signaal, THT en voorraadwaarde. Bestellen loopt via Inkoop.' },
-                        { lead: 'Klik op een item', text: 'voor details, alternatieve leveranciers en prijshistorie per kilo.' },
+            <Werkblad>
+                <WerkbladKop
+                    titel="Voorraad"
+                    aantal={totalItems === 0 ? null : filtered.length !== totalItems ? `${filtered.length} van ${totalItems}` : totalItems}
+                    actie={<Button icon={<Plus size={14} />} onClick={openNewItem}>Item toevoegen</Button>}
+                    acties={<Button variant="ghost" icon={<ScanLine size={14} />} onClick={() => router.push('/voorraad/nulmeting')}>Tellen</Button>}
+                    meer={[
+                        { label: 'Scannen', icon: <Barcode size={15} />, onClick: () => setScannerOpen(true) },
+                        { label: 'Voorraadlijst als pdf', icon: <Printer size={15} />, onClick: exportPDF },
+                        { label: 'AI-advies', icon: <Sparkles size={15} />, onClick: generateAIReport },
                     ]}
-                />
-                <div style={{ height: 18 }} />
-                <HeroHeader
-                    totalItems={totalItems}
-                    lowStockCount={lowStock.length}
-                    expiringCount={expiringSoon.length}
-                    avgCoverage={avgCoverage}
-                    totalValue={totalValue}
-                    onTell={() => router.push('/voorraad/nulmeting')}
-                    onScan={() => setScannerOpen(true)}
-                    onPDF={exportPDF}
-                    onAI={generateAIReport}
-                    onAdd={openNewItem}
+                    uitleg={{
+                        intro: 'Wat je hebt liggen, wat onder je bestelpunt staat en wat binnen 3 dagen op moet.',
+                        punten: [
+                            { lead: 'Tellen of scannen', text: 'werkt de stand snel bij, met de hand of met je telefooncamera.' },
+                            { lead: 'Par-level', text: 'is wat je altijd in huis wilt hebben. Het bestelpunt (het streepje in de balk) is de grens: daaronder komt een product vanzelf op de bestellijst in Inkoop.' },
+                            { lead: 'Klik op een product', text: 'voor details, andere leveranciers en de prijshistorie. Onder de drie puntjes vind je AI-advies: een overzicht, en je kunt er een vraag stellen.' },
+                        ],
+                    }}
                 />
 
                 {totalItems === 0 ? (
-                    <>
-                        <div style={{ height: 20 }} />
-                        <EmptyState page="/voorraad" onAction={openNewItem} />
-                    </>
+                    <Lijst>
+                        <Leeg
+                            icoon={<Package size={20} />}
+                            titel="Voorraad is leeg"
+                            tekst={<>Voeg je eerste product toe. Daarna zie je hier wat je hebt liggen en wat op raakt. <Link href="/hulp#voorraad" style={{ color: 'var(--brand)' }}>Hoe werkt voorraad</Link></>}
+                            actie={<Button icon={<Plus size={14} />} onClick={openNewItem}>Item toevoegen</Button>}
+                        />
+                    </Lijst>
                 ) : (
                     <>
-                        <div style={{ height: 20 }} />
-                        <AIAssistantBar inventory={inventory} />
+                        <Cijfers>
+                            <Cijfer kop="Voorraadwaarde" waarde={fmt(totalValue)} sub={`${totalItems} ${totalItems === 1 ? 'product' : 'producten'}`} />
+                            <Cijfer
+                                kop="Onder par-level"
+                                waarde={lowStock.length}
+                                let={lowStock.length > 0}
+                                sub={lowStock.length > 0 ? 'Op of onder het bestelpunt' : 'Alles op peil'}
+                                onClick={lowStock.length > 0 || filter === 'Kritiek' ? () => setFilter(filter === 'Kritiek' ? 'Alles' : 'Kritiek') : undefined}
+                                aan={filter === 'Kritiek'}
+                            />
+                            <Cijfer
+                                kop="THT binnen 3 dagen"
+                                waarde={expiringSoon.length}
+                                let={expiringSoon.length > 0}
+                                sub={expiringSoon.length > 0 ? 'Eerst gebruiken' : 'Niets bederft'}
+                                onClick={expiringSoon.length > 0 || filter === 'THT' ? () => setFilter(filter === 'THT' ? 'Alles' : 'THT') : undefined}
+                                aan={filter === 'THT'}
+                            />
+                            <Cijfer kop="Bestellen" waarde={bestelWaarde} sub={bestelSub} href="/inkoop" />
+                        </Cijfers>
 
-                        <div style={{ height: 20 }} />
                         <ActionPanel
                             lowStock={lowStock}
                             expiring={expiringSoon}
-                            inventory={inventory}
                             onOpenItem={setSelectedId}
                             onAdjust={quickAdjust}
                         />
 
-                        {byCategory.length > 1 && (
-                            <>
-                                <div style={{ height: 20 }} />
-                                <CategoryChart categories={byCategory} />
-                            </>
-                        )}
+                        <Werkbalk zoek={search} onZoek={setSearch} zoekTekst="Zoek product">
+                            <FilterChips
+                                label="Filter voorraad"
+                                actief={filter}
+                                onKies={setFilter}
+                                opties={[
+                                    { id: 'Alles', label: 'Alles', aantal: totalItems },
+                                    { id: 'Kritiek', label: 'Onder par', aantal: lowStock.length },
+                                    { id: 'THT', label: 'THT binnen 3 dagen', aantal: expiringSoon.length },
+                                    { id: 'Op peil', label: 'Op peil', aantal: totalItems - lowStock.length },
+                                    ...byCategory.map(c => ({ id: c.name as string, label: c.name as string, aantal: c.count, stip: c.color })),
+                                ]}
+                            />
+                        </Werkbalk>
 
-                        <div style={{ height: 20 }} />
-                        <FilterBar
-                            search={search} setSearch={setSearch}
-                            filter={filter} setFilter={setFilter}
-                            counts={{
-                                all: totalItems,
-                                kritiek: lowStock.length,
-                                tht: expiringSoon.length,
-                                peil: totalItems - lowStock.length,
-                            }}
-                        />
-
-                        <div style={{ height: 14 }} />
                         <ProductTable
                             items={filtered}
                             onOpenItem={setSelectedId}
                             onAdjust={quickAdjust}
                         />
+
+                        {/* Inzicht, geen werk: daarom onder de lijst. */}
+                        {byCategory.length > 1 && (
+                            <div style={{ marginTop: 16 }}>
+                                <CategoryChart categories={byCategory} />
+                            </div>
+                        )}
                     </>
                 )}
 
@@ -605,80 +605,20 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
                     <AIReportDrawer
                         loading={aiLoading}
                         report={aiReport}
+                        inventory={inventory}
                         onClose={() => setAiDrawerOpen(false)}
                         onRegenerate={generateAIReport}
                     />
                 )}
 
                 <BarcodeScanner isOpen={scannerOpen} onScan={handleBarcodeScan} onClose={() => setScannerOpen(false)} />
-            </div>
+            </Werkblad>
         </RequireTier>
     );
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   HERO HEADER — 5 KPI tiles (mockup-style)
-   ═══════════════════════════════════════════════════════════════════ */
-function HeroHeader({ totalItems, lowStockCount, expiringCount, avgCoverage, totalValue, onTell, onScan, onPDF, onAI, onAdd }: any) {
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16 }}>
-                <div>
-                    <h1 className="chassis-titel">Voorraad</h1>
-                    <div className="chassis-onderschrift">
-                        {totalItems} producten · live gesynct · altijd zicht op wat je nodig hebt
-                    </div>
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <BtnGhost icon={Barcode} onClick={onScan}>Scan</BtnGhost>
-                    <BtnGhost icon={ScanLine} onClick={onTell} style={{ padding: '6px 12px', fontSize: 11 }}>Tellen</BtnGhost>
-                    <BtnGhost icon={Printer} onClick={onPDF} style={{ padding: '6px 12px', fontSize: 11 }}>Voorraadlijst PDF</BtnGhost>
-                    <BtnGhost icon={Sparkles} right={ArrowUpRight} onClick={onAI} style={{ borderColor: `${GOLD}66`, color: GOLD }}>AI Advies</BtnGhost>
-                    <BtnPrimary icon={Plus} onClick={onAdd}>Item toevoegen</BtnPrimary>
-                </div>
-            </div>
-
-            <div className="voorraad-kpi-grid">
-                <StatTile
-                    label="Voorraadwaarde"
-                    value={fmt(totalValue)}
-                    sub={`${totalItems} SKU's actief`}
-                    icon={Euro}
-                />
-                <StatTile
-                    label={<Hint tip="Producten waar de huidige voorraad onder of op het bestelpunt staat. Die komen vanzelf op de bestellijst in Inkoop, ook als er geen event voor staat.">Onder par-level</Hint>}
-                    value={lowStockCount}
-                    sub={lowStockCount > 0 ? 'onder bestelpunt' : 'alles op peil'}
-                    tone={lowStockCount > 3 ? 'bad' : lowStockCount > 0 ? 'warn' : 'ok'}
-                    icon={AlertTriangle}
-                />
-                <StatTile
-                    label={<Hint tip="Tenminste Houdbaar Tot. Producten waarvan THT binnen 3 dagen verloopt — eerst gebruiken.">THT ≤ 3 dagen</Hint>}
-                    value={expiringCount}
-                    sub={expiringCount > 0 ? 'direct gebruiken' : 'niets bederft'}
-                    tone={expiringCount > 0 ? 'warn' : 'ok'}
-                    icon={Clock}
-                />
-                <StatTile
-                    label={<Hint tip="Hoeveel dagen je gemiddeld nog uithoud bij huidig dagelijks verbruik. Wordt berekend zodra je verbruik logt.">Gem. dekking</Hint>}
-                    value={avgCoverage === null ? '—' : avgCoverage === Infinity ? '∞' : `${avgCoverage.toFixed(1)}d`}
-                    sub={avgCoverage === null ? 'log verbruik' : 'bij huidig tempo'}
-                    icon={CalendarClock}
-                />
-                <StatTile
-                    label="AI-tip"
-                    value={lowStockCount > 0 ? 'Onder peil' : 'Alles ok'}
-                    sub={lowStockCount > 0 ? 'tel of check' : 'geen actie'}
-                    tone={lowStockCount > 0 ? 'warn' : 'ok'}
-                    icon={Sparkles}
-                />
-            </div>
-        </div>
-    );
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   AI ASSISTANT BAR — quick-action pills + Q&A
+   AI-VRAAG — één rustige regel, onder "AI-advies" in het menu
    ═══════════════════════════════════════════════════════════════════ */
 function AIAssistantBar({ inventory }: { inventory: InventoryItem[] }) {
     const [q, setQ] = useState('');
@@ -717,195 +657,109 @@ function AIAssistantBar({ inventory }: { inventory: InventoryItem[] }) {
     }
 
     return (
-        <MetalCard>
-            <div style={{ padding: '16px 20px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: response || answering ? 14 : 0 }}>
-                    <div style={{ width: 32, height: 32, borderRadius: 8, background: `${GOLD}1f`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        <Sparkles size={15} style={{ color: GOLD }} />
-                    </div>
-                    <div style={{ flex: 1, position: 'relative' }}>
-                        <input
-                            value={q}
-                            onChange={e => setQ(e.target.value)}
-                            onKeyDown={e => { if (e.key === 'Enter') ask(q); }}
-                            placeholder="Vraag de AI: wat moet ik nu bestellen, wat bederft, hoeveel marge laat ik liggen…"
-                            style={{ width: '100%', paddingLeft: 14, paddingRight: 100, fontSize: 13, height: 40, borderRadius: 8, background: 'var(--color-bg-deep)', border: '1px solid var(--border)', color: 'var(--text)', outline: 'none' }}
-                        />
-                        <button onClick={() => ask(q)} disabled={!q.trim() || answering} style={{
-                            position: 'absolute', right: 6, top: 6, height: 28, padding: '0 12px',
-                            borderRadius: 6, background: q.trim() && !answering ? `linear-gradient(180deg, ${GOLD}, #9e781c)` : 'var(--muted-light)',
-                            color: '#0a0a0c', fontWeight: 600, fontSize: 11, border: 'none',
-                            cursor: q.trim() && !answering ? 'pointer' : 'not-allowed',
-                        }}>
-                            {answering ? 'AI denkt…' : 'Vraag AI'}
-                        </button>
-                    </div>
-                </div>
-
-                {!response && !answering && (
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {quickActions.map(a => (
-                            <Pill key={a.label} variant="draft" onClick={() => ask(a.q)} style={{ cursor: 'pointer' }}>
-                                <Zap size={10} /> {a.label}
-                            </Pill>
-                        ))}
-                    </div>
-                )}
-
-                {(answering || response) && (
-                    <div style={{ marginTop: 4, padding: 14, borderRadius: 10, background: `${GOLD}10`, border: `1px solid ${GOLD}33`, fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-                        {answering ? (
-                            <div style={{ color: 'var(--muted)', fontStyle: 'italic' }}>De AI analyseert je voorraad…</div>
-                        ) : response}
-                        {response && (
-                            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: 11, color: GOLD, fontWeight: 500 }}>AI antwoord · op basis van live voorraad</span>
-                                <button onClick={() => { setResponse(null); setQ(''); }} style={{ background: 'transparent', border: '1px solid var(--border)', color: 'var(--muted)', padding: '4px 10px', borderRadius: 6, fontSize: 11, cursor: 'pointer' }}>Wissen</button>
-                            </div>
-                        )}
-                    </div>
-                )}
+        <div>
+            <Eyebrow style={{ marginBottom: 6 }}>Stel een vraag over je voorraad</Eyebrow>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                    value={q}
+                    onChange={e => setQ(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') ask(q); }}
+                    placeholder="Bijvoorbeeld: wat is bijna op"
+                    aria-label="Vraag over je voorraad"
+                    style={{ ...inputStyle, flex: 1, minWidth: 0, height: 44 }}
+                />
+                <Button onClick={() => ask(q)} disabled={!q.trim()} loading={answering}>Vraag</Button>
             </div>
-        </MetalCard>
+
+            {!response && !answering && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                    {quickActions.map(a => (
+                        <Pill key={a.label} variant="draft" onClick={() => ask(a.q)} style={{ cursor: 'pointer' }}>{a.label}</Pill>
+                    ))}
+                </div>
+            )}
+
+            {(answering || response) && (
+                <div style={{ marginTop: 10, padding: 14, borderRadius: 10, background: 'color-mix(in srgb, var(--brand) 8%, transparent)', border: '1px solid var(--border)', fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                    {answering ? (
+                        <div style={{ color: 'var(--muted)' }}>Even kijken in je voorraad…</div>
+                    ) : response}
+                    {response && (
+                        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: 11, color: 'var(--muted)' }}>Antwoord op basis van je voorraad van nu</span>
+                            <Button variant="ghost" size="sm" onClick={() => { setResponse(null); setQ(''); }}>Wissen</Button>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
     );
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   ACTION PANEL — 3 cards (under-par, THT, AI bestelvoorstel)
+   AANDACHT — wat onder par staat en wat bijna over de datum is.
+   Alleen zichtbaar als er iets is; de tellers staan al bij de cijfers.
    ═══════════════════════════════════════════════════════════════════ */
-function ActionPanel({ lowStock, expiring, inventory, onOpenItem, onAdjust }: { lowStock: InventoryItem[]; expiring: InventoryItem[]; inventory: InventoryItem[]; onOpenItem: (id: number) => void; onAdjust: (item: InventoryItem, amount: number) => void }) {
-    void inventory;  /* placeholder voor future use */
+function ActionPanel({ lowStock, expiring, onOpenItem, onAdjust }: { lowStock: InventoryItem[]; expiring: InventoryItem[]; onOpenItem: (id: number) => void; onAdjust: (item: InventoryItem, amount: number) => void }) {
+    if (lowStock.length === 0 && expiring.length === 0) return null;
+    const breedte = lowStock.length > 0 && expiring.length > 0 ? 'vd-6' : 'vd-12';
 
     return (
-        <div className="voorraad-action-grid">
-            {/* Card 1 — Onder par-level */}
-            <MetalCard style={{ borderColor: lowStock.length > 0 ? 'rgba(239,68,68,.3)' : undefined }}>
-                <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10, background: lowStock.length > 0 ? 'rgba(239,68,68,.04)' : 'transparent' }}>
-                    <div style={{ width: 32, height: 32, borderRadius: 8, background: lowStock.length > 0 ? 'rgba(239,68,68,.15)' : 'rgba(34,197,94,.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${lowStock.length > 0 ? 'rgba(239,68,68,.3)' : 'rgba(34,197,94,.25)'}` }}>
-                        {lowStock.length > 0 ? <AlertTriangle size={15} style={{ color: 'var(--red)' }} /> : <CheckCircle size={15} style={{ color: 'var(--green)' }} />}
-                    </div>
-                    <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>Onder par-level</div>
-                        <div style={{ fontSize: 10, color: 'var(--muted)' }}>{lowStock.length} item(s) onder je bestelpunt</div>
-                    </div>
-                    <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 22, fontWeight: 300, color: lowStock.length > 0 ? 'var(--red)' : 'var(--green)', fontVariantNumeric: 'tabular-nums' }}>{lowStock.length}</div>
+        <div className="vd-raster" style={{ marginBottom: 16 }}>
+            {lowStock.length > 0 && (
+                <div className={breedte}>
+                    <Lijst
+                        kop="Onder par-level"
+                        rechts={<Label toon="fout">{lowStock.length}</Label>}
+                        voet={lowStock.length > 5 ? <span>En nog {lowStock.length - 5} in de lijst hieronder</span> : undefined}
+                    >
+                        {lowStock.slice(0, 5).map(p => {
+                            const s = stockStatus(p);
+                            const par = p.par_level || p.min_stock || 0;
+                            return (
+                                <Rij
+                                    key={p.id}
+                                    onClick={() => onOpenItem(p.id)}
+                                    pijl={false}
+                                    titel={p.naam}
+                                    sub={`${p.current_stock} van ${par} ${p.unit}`}
+                                    rechts={<>
+                                        <Label toon={s.key === 'out' ? 'fout' : 'let'}>{s.label}</Label>
+                                        {/* Snel bijwerken zonder het product te openen. */}
+                                        <span onClick={e => e.stopPropagation()} style={{ display: 'inline-flex', gap: 4 }}>
+                                            <Button variant="ghost" size="icon" onClick={() => onAdjust(p, -1)} title={'-1 ' + p.unit + ' (verbruik)'} aria-label={p.naam + ' min 1'}>−</Button>
+                                            <Button variant="ghost" size="icon" onClick={() => onAdjust(p, 1)} title={'+1 ' + p.unit + ' (ontvangst)'} aria-label={p.naam + ' plus 1'}>+</Button>
+                                        </span>
+                                    </>}
+                                />
+                            );
+                        })}
+                    </Lijst>
                 </div>
-                <div style={{ padding: 10, maxHeight: 220, overflow: 'auto' }}>
-                    {lowStock.length === 0 ? (
-                        <div style={{ padding: '30px 20px', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-                            <CheckCircle size={24} style={{ color: 'var(--green)', marginBottom: 8 }} />
-                            <div>Alles op peil. Goed bezig.</div>
-                        </div>
-                    ) : lowStock.slice(0, 5).map(p => {
-                        const s = stockStatus(p);
-                        const meta = CAT_META[p.categorie] || CAT_META.Overig;
-                        const par = p.par_level || p.min_stock || 0;
-                        return (
-                            <div key={p.id} style={{
-                                display: 'grid', gridTemplateColumns: '3px 1fr auto auto', gap: 8, alignItems: 'center',
-                                padding: '8px 10px', borderRadius: 8, transition: 'background .12s',
-                            }}
-                                onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,.03)'}
-                                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                                <div style={{ width: 3, height: 24, background: meta.color, borderRadius: 2 }} />
-                                <div onClick={() => onOpenItem(p.id)} style={{ minWidth: 0, cursor: 'pointer' }}>
-                                    <div style={{ fontSize: 12, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.naam}</div>
-                                    <div style={{ fontSize: 10, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>{p.current_stock} / {par} {p.unit}</div>
-                                </div>
-                                {/* Inline quick-adjust: +1 stelt voorraad +1 zonder modal te openen */}
-                                <div style={{ display: 'flex', gap: 2 }}>
-                                    <button
-                                        type="button"
-                                        onClick={(e) => { e.stopPropagation(); onAdjust(p, -1); }}
-                                        title={'-1 ' + p.unit + ' (verbruik)'}
-                                        aria-label={p.naam + ' min 1'}
-                                        style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid var(--border)', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                    >−</button>
-                                    <button
-                                        type="button"
-                                        onClick={(e) => { e.stopPropagation(); onAdjust(p, 1); }}
-                                        title={'+1 ' + p.unit + ' (ontvangst)'}
-                                        aria-label={p.naam + ' plus 1'}
-                                        style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid var(--border)', background: 'rgba(34,197,94,.08)', color: 'var(--green)', cursor: 'pointer', fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                    >+</button>
-                                </div>
-                                <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 9, fontWeight: 700, letterSpacing: '.08em', background: s.bg, color: s.color, border: `1px solid ${s.br}` }}>{s.label}</span>
-                            </div>
-                        );
-                    })}
-                    {lowStock.length > 5 && (
-                        <div style={{ textAlign: 'center', padding: 8, fontSize: 11, color: 'var(--muted)' }}>+ {lowStock.length - 5} meer in tabel hieronder</div>
-                    )}
-                </div>
-            </MetalCard>
+            )}
 
-            {/* Card 2 — THT alert */}
-            <MetalCard style={{ borderColor: expiring.length > 0 ? 'rgba(245,158,11,.3)' : undefined }}>
-                <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10, background: expiring.length > 0 ? 'rgba(245,158,11,.04)' : 'transparent' }}>
-                    <div style={{ width: 32, height: 32, borderRadius: 8, background: expiring.length > 0 ? 'rgba(245,158,11,.15)' : 'rgba(34,197,94,.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${expiring.length > 0 ? 'rgba(245,158,11,.3)' : 'rgba(34,197,94,.25)'}` }}>
-                        <Clock size={15} style={{ color: expiring.length > 0 ? 'var(--amber)' : 'var(--green)' }} />
-                    </div>
-                    <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>
-                            <Hint tip="Tenminste Houdbaar Tot. We tonen producten waarvan de datum binnen 3 dagen verloopt. Gebruik eerst op (FIFO) of verwerk in iets.">THT alert</Hint>
-                        </div>
-                        <div style={{ fontSize: 10, color: 'var(--muted)' }}>{expiring.length} producten ≤ 3 dagen houdbaar</div>
-                    </div>
-                    <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 22, fontWeight: 300, color: expiring.length > 0 ? 'var(--amber)' : 'var(--green)', fontVariantNumeric: 'tabular-nums' }}>{expiring.length}</div>
+            {expiring.length > 0 && (
+                <div className={breedte}>
+                    <Lijst
+                        kop="THT binnen 3 dagen"
+                        rechts={<Label toon="let">{expiring.length}</Label>}
+                        voet={expiring.length > 5 ? <span>En nog {expiring.length - 5} in de lijst hieronder</span> : undefined}
+                    >
+                        {expiring.slice(0, 5).map(p => {
+                            const d = daysUntilTHT(p.tht);
+                            return (
+                                <Rij
+                                    key={p.id}
+                                    onClick={() => onOpenItem(p.id)}
+                                    titel={p.naam}
+                                    sub={`Voorraad ${p.current_stock} ${p.unit}`}
+                                    rechts={<Label toon={d !== null && d <= 1 ? 'fout' : 'let'}>{d === 0 ? 'Vandaag' : d === 1 ? 'Morgen' : `${d} dagen`}</Label>}
+                                />
+                            );
+                        })}
+                    </Lijst>
                 </div>
-                <div style={{ padding: 10, maxHeight: 220, overflow: 'auto' }}>
-                    {expiring.length === 0 ? (
-                        <div style={{ padding: '30px 20px', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-                            <CheckCircle size={24} style={{ color: 'var(--green)', marginBottom: 8 }} />
-                            <div>Geen producten die bijna verlopen.</div>
-                        </div>
-                    ) : expiring.slice(0, 5).map(p => {
-                        const d = daysUntilTHT(p.tht);
-                        const meta = CAT_META[p.categorie] || CAT_META.Overig;
-                        const urgency = d === 0 ? { c: 'var(--red)', l: 'VANDAAG' } : d === 1 ? { c: 'var(--red)', l: 'MORGEN' } : { c: 'var(--amber)', l: `${d} DGN` };
-                        return (
-                            <div key={p.id} onClick={() => onOpenItem(p.id)} style={{
-                                display: 'grid', gridTemplateColumns: '3px 1fr auto', gap: 10, alignItems: 'center',
-                                padding: '8px 10px', borderRadius: 8, cursor: 'pointer', transition: 'background .12s',
-                            }}
-                                onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,.03)'}
-                                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                                <div style={{ width: 3, height: 24, background: meta.color, borderRadius: 2 }} />
-                                <div style={{ minWidth: 0 }}>
-                                    <div style={{ fontSize: 12, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.naam}</div>
-                                    <div style={{ fontSize: 10, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>voorraad: {p.current_stock} {p.unit}</div>
-                                </div>
-                                <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 9, fontWeight: 700, letterSpacing: '.08em', background: `${urgency.c}22`, color: urgency.c, border: `1px solid ${urgency.c}55` }}>{urgency.l}</span>
-                            </div>
-                        );
-                    })}
-                </div>
-            </MetalCard>
-
-            {/* Card 3 — Bestellen leeft op /inkoop (één bron van waarheid: par + events) */}
-            <MetalCard style={{ position: 'relative', overflow: 'hidden', borderColor: `${GOLD}4D` }}>
-                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, background: `linear-gradient(90deg, transparent, ${GOLD}, transparent)` }} />
-                <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10, background: `${GOLD}10` }}>
-                    <div style={{ width: 32, height: 32, borderRadius: 8, background: `${GOLD}26`, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${GOLD}4D` }}>
-                        <ShoppingCart size={15} style={{ color: GOLD }} />
-                    </div>
-                    <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>Bestellen</div>
-                        <div style={{ fontSize: 10, color: 'var(--muted)' }}>Minimale voorraad + events, per leverancier</div>
-                    </div>
-                </div>
-                <div style={{ padding: 14 }}>
-                    <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>
-                        Je bestellijst wordt automatisch berekend uit wat je minimaal in huis wilt houden plus je geplande events (gasten × recept), gebundeld per vaste leverancier — inclusief 10% marge en wat al onderweg is.
-                        {lowStock.length > 0
-                            ? <> <strong style={{ color: 'var(--text)' }}>{lowStock.length} item(s)</strong> staan onder par en komen op de lijst, ook zonder event.</>
-                            : ' Alles op peil.'}
-                    </div>
-                    <a href="/inkoop" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: '11px 14px', borderRadius: 8, background: `${GOLD}26`, color: GOLD, fontWeight: 600, fontSize: 13, textDecoration: 'none', border: `1px solid ${GOLD}4D` }}>
-                        <ShoppingCart size={14} /> Open bestellijst <ArrowUpRight size={14} />
-                    </a>
-                </div>
-            </MetalCard>
+            )}
         </div>
     );
 }
@@ -1001,61 +855,13 @@ function CategoryChart({ categories }: { categories: { name: string; count: numb
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   FILTER BAR
-   ═══════════════════════════════════════════════════════════════════ */
-function FilterBar({ search, setSearch, filter, setFilter, counts }: any) {
-    return (
-        <MetalCard>
-            <div className="responsive-grid" style={{ padding: '14px 18px', display: 'grid', gridTemplateColumns: '300px 1fr', gap: 16, alignItems: 'center' }}>
-                <div style={{ position: 'relative' }}>
-                    <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)', pointerEvents: 'none' }} />
-                    <input
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        placeholder="Zoek product…"
-                        style={{ width: '100%', paddingLeft: 34, paddingRight: 34, height: 34, borderRadius: 8, background: 'var(--color-bg-deep)', border: '1px solid var(--border)', color: 'var(--text)', fontSize: 13, outline: 'none' }}
-                    />
-                    {search && <button onClick={() => setSearch('')} style={{ position: 'absolute', right: 4, top: 3, width: 28, height: 28, background: 'transparent', border: 'none', color: 'var(--muted)', cursor: 'pointer' }}><X size={12} /></button>}
-                </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <Pill variant={filter === 'Alles' ? 'brand' : 'draft'} onClick={() => setFilter('Alles')}>Alles · {counts.all}</Pill>
-                    <Pill variant={filter === 'Kritiek' ? 'brand' : 'draft'} onClick={() => setFilter('Kritiek')}>
-                        <AlertTriangle size={10} /> Onder par · {counts.kritiek}
-                    </Pill>
-                    <Pill variant={filter === 'THT' ? 'brand' : 'draft'} onClick={() => setFilter('THT')}>
-                        <Clock size={10} /> THT ≤ 3d · {counts.tht}
-                    </Pill>
-                    <Pill variant={filter === 'Op peil' ? 'brand' : 'draft'} onClick={() => setFilter('Op peil')}>
-                        <CheckCircle size={10} /> Op peil · {counts.peil}
-                    </Pill>
-                    {CATEGORIEEN.map(c => (
-                        <Pill key={c} variant={filter === c ? 'brand' : 'draft'} onClick={() => setFilter(c)}>
-                            <span style={{ width: 6, height: 6, borderRadius: 1, background: CAT_META[c]?.color || '#949494', display: 'inline-block' }} />
-                            {c}
-                        </Pill>
-                    ))}
-                </div>
-            </div>
-        </MetalCard>
-    );
-}
-
-/* ═══════════════════════════════════════════════════════════════════
    PRODUCT CARD LIST (mobile) — compacte card-stack zodat voorraad-checks
    in de keuken/op de telefoon werken zonder 10-kolommen horizontal-scroll.
    Toont de essentials voor field-use: status-badge, stockbar, ±-buttons (44px).
    ═══════════════════════════════════════════════════════════════════ */
 function ProductCardList({ items, onOpenItem, onAdjust }: { items: InventoryItem[]; onOpenItem: (id: number) => void; onAdjust: (item: InventoryItem, amount: number) => void }) {
-    if (items.length === 0) {
-        return (
-            <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-                <Search size={28} style={{ color: 'var(--muted-light)', marginBottom: 10 }} />
-                <div>Geen producten gevonden met deze filter.</div>
-            </div>
-        );
-    }
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
             {items.map(i => {
                 const s = stockStatus(i);
                 const meta = CAT_META[i.categorie] || CAT_META.Overig;
@@ -1069,10 +875,9 @@ function ProductCardList({ items, onOpenItem, onAdjust }: { items: InventoryItem
                         tabIndex={0}
                         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenItem(i.id); } }}
                         style={{
-                            background: 'var(--card)',
-                            border: '1px solid var(--border)',
+                            /* Rijen in de lijstkaart: een lijn ertussen, de categoriekleur links. */
+                            borderBottom: '1px solid var(--border)',
                             borderLeft: `3px solid ${meta.color}`,
-                            borderRadius: 12,
                             padding: 14,
                             display: 'flex',
                             flexDirection: 'column',
@@ -1116,16 +921,8 @@ function ProductCardList({ items, onOpenItem, onAdjust }: { items: InventoryItem
                                 )}
                             </div>
                             <div style={{ display: 'flex', gap: 6 }} onClick={e => e.stopPropagation()}>
-                                <button
-                                    onClick={() => onAdjust(i, -1)}
-                                    aria-label={`Eén ${i.unit} eraf`}
-                                    style={{ minWidth: 44, minHeight: 44, borderRadius: 10, background: 'transparent', border: '1px solid var(--border)', color: 'var(--text)', fontSize: 18, fontWeight: 500, cursor: 'pointer', touchAction: 'manipulation' }}
-                                >−</button>
-                                <button
-                                    onClick={() => onAdjust(i, +1)}
-                                    aria-label={`Eén ${i.unit} erbij`}
-                                    style={{ minWidth: 44, minHeight: 44, borderRadius: 10, background: 'transparent', border: '1px solid var(--border)', color: 'var(--text)', fontSize: 18, fontWeight: 500, cursor: 'pointer', touchAction: 'manipulation' }}
-                                >+</button>
+                                <Button variant="ghost" size="icon" onClick={() => onAdjust(i, -1)} aria-label={`Eén ${i.unit} eraf`} style={{ fontSize: 18, touchAction: 'manipulation' }}>−</Button>
+                                <Button variant="ghost" size="icon" onClick={() => onAdjust(i, +1)} aria-label={`Eén ${i.unit} erbij`} style={{ fontSize: 18, touchAction: 'manipulation' }}>+</Button>
                             </div>
                         </div>
                     </div>
@@ -1143,18 +940,10 @@ function ProductCardList({ items, onOpenItem, onAdjust }: { items: InventoryItem
 function ProductTable({ items, onOpenItem, onAdjust }: { items: InventoryItem[]; onOpenItem: (id: number) => void; onAdjust: (item: InventoryItem, amount: number) => void }) {
     const isPhone = useIsPhone();
     return (
-        <MetalCard style={{ overflow: 'hidden' }}>
-            <div style={{ padding: '16px 18px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <Package size={14} style={{ color: GOLD }} />
-                    <span style={{ fontSize: 13, fontWeight: 600 }}>Producten</span>
-                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>· {items.length} getoond</span>
-                </div>
-                <div style={{ fontSize: 10, color: 'var(--muted-light)', letterSpacing: '.15em', textTransform: 'uppercase', fontWeight: 700 }}>
-                    <Hint tip="Par-level = wat je altijd op voorraad wilt hebben. Bestelpunt (gele streep in balk) = drempel waaronder we waarschuwen.">Par & bestelpunt</Hint>
-                </div>
-            </div>
-            {isPhone ? (
+        <Lijst kop={`${items.length} ${items.length === 1 ? 'product' : 'producten'}`}>
+            {items.length === 0 ? (
+                <Leeg icoon={<Search size={20} />} titel="Geen producten gevonden" tekst="Pas je zoekwoord of het filter aan." />
+            ) : isPhone ? (
                 <ProductCardList items={items} onOpenItem={onOpenItem} onAdjust={onAdjust} />
             ) : (
             <div className="tbl-wrap">
@@ -1237,13 +1026,7 @@ function ProductTable({ items, onOpenItem, onAdjust }: { items: InventoryItem[];
                 </table>
             </div>
             )}
-            {!isPhone && items.length === 0 && (
-                <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-                    <Search size={28} style={{ color: 'var(--muted-light)', marginBottom: 10 }} />
-                    <div>Geen producten gevonden met deze filter.</div>
-                </div>
-            )}
-        </MetalCard>
+        </Lijst>
     );
 }
 
@@ -1793,24 +1576,20 @@ function EditItemView({ editForm, setEditForm, editing, recepten, leveranciers, 
     ) : [];
 
     return (
-        <div className="mobile-safe-bottom" style={{ padding: '24px var(--space-mobile-edge) 32px', maxWidth: 900, margin: '0 auto' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-                <button onClick={onClose} style={{ background: 'transparent', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', minHeight: 44, color: 'var(--muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, touchAction: 'manipulation' }}>
-                    <ArrowLeft size={14} /> Terug
-                </button>
-                <div>
-                    <h1 className="chassis-titel" style={{ margin: 0 }}>
-                        {editing === 'new' ? 'Nieuw item' : editForm.naam || 'Item bewerken'}
-                    </h1>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                        {editing === 'new' ? 'Vul alles in, klik opslaan' : 'Pas aan en klik opslaan'}
-                    </div>
-                </div>
-            </div>
-
-            <SectionExplain>
-                <strong style={{ color: 'var(--text)' }}>Hoe werkt dit?</strong> Geef je product een naam, kies categorie, vul je <em>par-level</em> en <em>bestelpunt</em>. Par-level = wat je altijd op voorraad wilt; bestelpunt = drempel waaronder we waarschuwen.
-            </SectionExplain>
+        <Werkblad maat="smal">
+            <WerkbladKop
+                terug={{ label: 'Voorraad', onClick: onClose }}
+                titel={editing === 'new' ? 'Nieuw item' : editForm.naam || 'Item bewerken'}
+                actie={<Button icon={<Save size={14} />} onClick={onSave}>Opslaan</Button>}
+                meer={editing !== 'new' ? [{ label: 'Verwijderen', icon: <Trash2 size={15} />, onClick: onDelete, gevaarlijk: true }] : undefined}
+                uitleg={{
+                    intro: 'Geef het product een naam en categorie en vul par-level en bestelpunt in.',
+                    punten: [
+                        { lead: 'Par-level', text: 'is wat je altijd op voorraad wilt hebben.' },
+                        { lead: 'Bestelpunt', text: 'is de grens waaronder je een waarschuwing krijgt.' },
+                    ],
+                }}
+            />
 
             <MetalCard style={{ padding: 20 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -1893,23 +1672,18 @@ function EditItemView({ editForm, setEditForm, editing, recepten, leveranciers, 
                 </div>
             </MetalCard>
 
-            <div style={{ marginTop: 24, display: 'flex', justifyContent: 'space-between' }}>
-                {editing !== 'new' ? (
-                    <BtnGhost icon={Trash2} onClick={onDelete} style={{ borderColor: 'rgba(239,68,68,.3)', color: 'var(--red)' }}>Verwijderen</BtnGhost>
-                ) : <span />}
-                <div style={{ display: 'flex', gap: 8 }}>
-                    <BtnGhost onClick={onClose}>Annuleren</BtnGhost>
-                    <BtnPrimary icon={Save} onClick={onSave}>Opslaan</BtnPrimary>
-                </div>
+            <div style={{ marginTop: 24, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <Button variant="ghost" onClick={onClose}>Annuleren</Button>
+                <Button icon={<Save size={14} />} onClick={onSave}>Opslaan</Button>
             </div>
-        </div>
+        </Werkblad>
     );
 }
 
 /* ═══════════════════════════════════════════════════════════════════
    AI REPORT DRAWER
    ═══════════════════════════════════════════════════════════════════ */
-function AIReportDrawer({ loading, report, onClose, onRegenerate }: { loading: boolean; report: string | null; onClose: () => void; onRegenerate: () => void }) {
+function AIReportDrawer({ loading, report, inventory, onClose, onRegenerate }: { loading: boolean; report: string | null; inventory: InventoryItem[]; onClose: () => void; onRegenerate: () => void }) {
     return (
         <>
             <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', backdropFilter: 'blur(4px)', zIndex: 9998 }} />
@@ -1938,6 +1712,12 @@ function AIReportDrawer({ loading, report, onClose, onRegenerate }: { loading: b
                                 if (line.startsWith('- ')) return <div key={i} style={{ marginLeft: 16 }}>• {line.replace(/\*\*/g, '').substring(2)}</div>;
                                 return <div key={i}>{line.replace(/\*\*(.+?)\*\*/g, '$1')}</div>;
                             })}
+                        </div>
+                    )}
+                    {/* De vraagbalk stond eerst schermbreed boven de lijst; hier is hij er als je hem zoekt. */}
+                    {!loading && (
+                        <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border)' }}>
+                            <AIAssistantBar inventory={inventory} />
                         </div>
                     )}
                 </div>

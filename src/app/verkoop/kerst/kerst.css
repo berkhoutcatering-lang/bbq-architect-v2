@@ -54,6 +54,10 @@
 /* Printen: alleen het overzicht, zonder knoppen en tabs. */
 @media print {
   .kr-niet-printen, nav, header, .hub-tabs { display: none !important; }
-  .kr-root { padding: 0 !important; max-width: none !important; }
-  .kr-root .panel, .kr-root .vd-blok { break-inside: avoid; box-shadow: none; background: #fff; color: #000; border: 1px solid #ccc; }
+  /* .kr-blad is het echte scherm (op het werkblad); .kr-root is de proefpagina. */
+  .kr-root, .kr-blad { padding: 0 !important; max-width: none !important; }
+  .kr-root .panel, .kr-root .vd-blok, .kr-blad .panel, .kr-blad .vd-blok { break-inside: avoid; box-shadow: none; background: #fff; color: #000; border: 1px solid #ccc; }
+  /* De kop van het werkblad is een <header>: de titel en de telling horen wel op papier, de knoppen niet. */
+  .kr-blad .wb-kop { display: flex !important; }
+  .kr-blad .wb-acties { display: none !important; }
 }

@@ -7,8 +7,7 @@ import { today } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import EventsListV2 from '@/components/redesign/EventsListV2';
-import PageGuideNote from '@/components/PageGuideNote';
-import { PartyPopper } from 'lucide-react';
+import { Werkblad } from '@/components/werkblad/Werkblad';
 import type { Event as DbEvent, Offerte } from '@/types';
 
 export default function Events() {
@@ -54,18 +53,7 @@ export default function Events() {
     const sorted = events.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
 
     return (
-        <div className="main-content">
-            <PageGuideNote
-                id="events"
-                accent="#ec4899"
-                icon={<PartyPopper size={14} />}
-                intro="Hier maak je nieuwe events aan en zie je alle lopende — van offerte-aanvraag tot service en reflectie."
-                actions={[
-                    { lead: 'Nieuw event', text: 'rechtsboven start een leeg event en springt meteen naar de event-hub waar je alles invult.' },
-                    { lead: 'Klik op een event', text: 'om naar zijn hub te gaan — daar leven klantgesprek, prep, HACCP, service en reflectie.' },
-                    { lead: 'Status-kleuren in de timeline', text: 'tonen direct welke events bevestigd zijn en welke nog wachten op actie.' },
-                ]}
-            />
+        <Werkblad>
             <EventsListV2
                 events={sorted}
                 offertes={offertes}
@@ -73,6 +61,6 @@ export default function Events() {
                 onOpen={function (ev) { router.push(`/events/${ev.id}/hub`); }}
                 onNew={newEvent}
             />
-        </div>
+        </Werkblad>
     );
 }

@@ -22,20 +22,17 @@ import FieldError from '@/components/FieldError';
 import OfferteMenuPicker, { type OfferteMenuPickerResult } from '@/components/menu/OfferteMenuPicker';
 import MenuMenukaartCanvas, { type CanvasSaveResult } from '@/components/menu/MenuMenukaartCanvas';
 import KlantAutocomplete from '@/components/KlantAutocomplete';
-import EmptyState from '@/components/EmptyState';
-import PageHeader from '@/components/PageHeader';
-import PageSection from '@/components/PageSection';
 import MarginDriftBanner from '@/app/offertes/_components/MarginDriftBanner';
-import PageHint from '@/components/PageHint';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type LabelToon, type MeerItem } from '@/components/werkblad/Werkblad';
 import FollowUpPrompt, { type FollowUpAction } from '@/components/FollowUpPrompt';
 import SyncCascade, { type CascadeStep } from '@/components/SyncCascade';
 import { runAcceptanceWorkflow } from '@/lib/acceptance-workflow';
 import { mapOfferteToEventStatus, isOfferteAccepted } from '@/lib/statuses';
 import { calcOfferteMarge } from '@/lib/costCalculations';
-import { ArrowLeft, Link as LinkIcon, Plus, Trash2, Save, UtensilsCrossed, Mail, FileText, Copy, FileDown, Sparkles, Palette, ChefHat, Gauge, Fuel, List as ListIcon, UserRound, MoreHorizontal, ChevronDown, ChevronRight, Check, Info, CircleDollarSign, Receipt } from 'lucide-react';
+import { Link as LinkIcon, Plus, Trash2, Save, UtensilsCrossed, Mail, FileText, Copy, FileDown, Sparkles, Palette, ChefHat, Gauge, Fuel, List as ListIcon, UserRound, ChevronDown, ChevronRight, Check, Info, CircleDollarSign, Receipt, Search } from 'lucide-react';
 import AiOfferteWizard from '@/components/AiOfferteWizard';
 import { linkLeadToOfferte } from '@/app/verkoop/leads/actions';
-import StatusBadge from '@/components/StatusBadge';
 import StickyActionBar from '@/components/StickyActionBar';
 import type { Offerte, Factuur, Gerecht, InventoryItem, Gang, MenuTemplateRow } from '@/types';
 
@@ -108,6 +105,19 @@ const STATUS_META: Record<string, { label: string; dot: string }> = {
     geannuleerd: { label: 'Geannuleerd', dot: 'var(--muted)' },
 };
 const STATUS_ORDER = ['concept', 'verzonden', 'geaccepteerd', 'afgewezen', 'verlopen', 'geannuleerd'];
+
+/* Lijst: kleur van het statuslabel en de filters boven de lijst. De eerste
+   drie staan er altijd; de rest alleen als er offertes met die status zijn. */
+const STATUS_TOON: Record<string, LabelToon> = {
+    concept: 'info', verzonden: 'let', geaccepteerd: 'goed', akkoord: 'goed', goedgekeurd: 'goed', definitief: 'goed', betaald: 'goed', afgewezen: 'fout', verlopen: 'fout',
+};
+const FILTERS_VAST = ['concept', 'verzonden', 'geaccepteerd'];
+const FILTERS_ALS_AANWEZIG = ['betaald', 'afgewezen', 'verlopen', 'geannuleerd'];
+function statusNaam(s: string) { return (STATUS_META[s] && STATUS_META[s].label) || (s ? s.charAt(0).toUpperCase() + s.slice(1) : ''); }
+/* Het bedrag zoals de lijst het altijd al toonde: aantal × prijs, zonder btw. */
+function regelTotaal(o: Offerte) {
+    return (o.items || []).reduce(function (t: number, i) { return t + (i.qty || 0) * (i.prijs || 0); }, 0);
+}
 
 /* localStorage key matchend met AiOfferteWizard's DRAFT_KEY. Wordt door de
    wizard automatisch ingelezen wanneer `open` true wordt — zo kunnen we
@@ -257,7 +267,6 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
     }, [offertes, gerechtenData, inventoryData]);
     function margeColor(pct: number) { return pct > 70 ? 'green' : pct >= 60 ? 'orange' : 'red'; }
     function margeLabel(pct: number) { return pct > 70 ? 'Sterk' : pct >= 60 ? 'Aandacht' : 'Lage marge'; }
-    function margeEmoji(pct: number) { return pct > 70 ? '🟢' : pct >= 60 ? '🟡' : '🔴'; }
     /* Zonder foodcost is een marge-% betekenisloos: (omzet − 0)/omzet = 100% zou
        ten onrechte "Sterk" tonen. Alleen oordelen als er écht een kostprijs is —
        én als die compleet is. Met 1 van de 5 gerechten geprijsd is foodcost wel
@@ -859,59 +868,49 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
             showToast('Klant-link gekopieerd! Plak deze in een mail of WhatsApp.', 'success');
         }
 
+        const sluit = function () { setEditing(null); setForm(null); };
+        /* Wat je niet bij elke offerte doet, onder de drie puntjes. */
+        const meer: MeerItem[] = [
+            { label: 'Mail versturen', icon: <Mail size={15} />, onClick: handleMail },
+            { label: 'PDF downloaden', icon: <FileText size={15} />, onClick: downloadOfferte },
+        ];
+        if (!isNew) meer.push({ label: 'Klantlink kopiëren', icon: <LinkIcon size={15} />, onClick: copyKlantLink });
+        if (!isNew && form.status === 'geaccepteerd') meer.push({ label: 'Factuur maken', icon: <Receipt size={15} />, onClick: function () { convertToFactuur(); } });
+        if (!isNew) meer.push({ label: 'Dupliceren', icon: <Copy size={15} />, onClick: function () { duplicateOfferte(form); } });
+        if (!isNew) meer.push({ label: 'Offerte verwijderen', icon: <Trash2 size={15} />, onClick: deleteOfferte, gevaarlijk: true });
+
         return (
-            <div className="hopbites-theme off-page">
+            <Werkblad className="off-page off-blad">
+                <WerkbladKop
+                    terug={{ label: 'Offertes', onClick: sluit }}
+                    titel={isNew ? 'Nieuwe offerte' : (form.nummer || 'Offerte')}
+                    zin={[isNew ? form.nummer : (form.client_naam || 'Geen klant'), fmt(totals.totaal) + ' incl. btw', form.created_at ? 'aangemaakt ' + fmtNl(String(form.created_at).slice(0, 10)) : ''].filter(Boolean).join(' · ')}
+                    actie={<Button icon={<Save size={14} />} onClick={saveOfferte}>Opslaan</Button>}
+                    acties={<>
+                        <OffDropdown trigger={function (open, toggle) {
+                            return (
+                                <button type="button" className="off-status-btn" onClick={toggle} aria-haspopup="listbox" aria-expanded={open}>
+                                    <span className="off-status-dot" style={{ background: statusMeta.dot }} />
+                                    {statusMeta.label}
+                                    <ChevronDown size={15} color="var(--muted)" />
+                                </button>
+                            );
+                        }}>
+                            {STATUS_ORDER.map(function (k) {
+                                return (
+                                    <button type="button" key={k} className="off-dd-item" onClick={function () { setField('status', k); }}>
+                                        <span className="off-status-dot" style={{ background: STATUS_META[k].dot, marginLeft: 2, marginRight: 4 }} />
+                                        {STATUS_META[k].label}
+                                        {k === form.status ? <Check size={15} color="var(--accent-gold-text)" style={{ marginLeft: 'auto' }} /> : null}
+                                    </button>
+                                );
+                            })}
+                        </OffDropdown>
+                    </>}
+                    meer={meer}
+                />
+                <div className="hopbites-theme">
                 <div className="off-wrap">
-                    {/* ── Kopbalk: nummer + status-dropdown + "..."-acties + terug ── */}
-                    <header className="off-card off-top">
-                        <div>
-                            <span className="eyebrow">{isNew ? 'Nieuwe offerte' : 'Offerte bewerken'}</span>
-                            <div className="num">{form.nummer || 'Concept'}</div>
-                            <p className="meta">{form.created_at ? 'Aangemaakt ' + fmtNl(String(form.created_at).slice(0, 10)) : 'Nieuwe offerte'} · {settings?.bedrijfsnaam || 'BBQ Architect'}</p>
-                        </div>
-                        <div className="off-top-actions">
-                            <OffDropdown trigger={function (open, toggle) {
-                                return (
-                                    <button type="button" className="off-status-btn" onClick={toggle} aria-haspopup="listbox" aria-expanded={open}>
-                                        <span className="off-status-dot" style={{ background: statusMeta.dot }} />
-                                        {statusMeta.label}
-                                        <ChevronDown size={15} color="var(--muted)" />
-                                    </button>
-                                );
-                            }}>
-                                {STATUS_ORDER.map(function (k) {
-                                    return (
-                                        <button type="button" key={k} className="off-dd-item" onClick={function () { setField('status', k); }}>
-                                            <span className="off-status-dot" style={{ background: STATUS_META[k].dot, marginLeft: 2, marginRight: 4 }} />
-                                            {STATUS_META[k].label}
-                                            {k === form.status ? <Check size={15} color="var(--accent-gold-text)" style={{ marginLeft: 'auto' }} /> : null}
-                                        </button>
-                                    );
-                                })}
-                            </OffDropdown>
-
-                            <OffDropdown trigger={function (open, toggle) {
-                                return (
-                                    <button type="button" className="off-iconbtn" onClick={toggle} title="Meer acties" aria-label="Meer acties" aria-expanded={open}>
-                                        <MoreHorizontal size={19} />
-                                    </button>
-                                );
-                            }}>
-                                <button type="button" className="off-dd-item" onClick={handleMail}><span className="ico"><Mail size={16} /></span> Mail versturen</button>
-                                <button type="button" className="off-dd-item" onClick={downloadOfferte}><span className="ico"><FileText size={16} /></span> PDF downloaden</button>
-                                {!isNew && <button type="button" className="off-dd-item" onClick={copyKlantLink}><span className="ico"><LinkIcon size={16} /></span> Klant-link kopiëren</button>}
-                                {!isNew && form.status === 'geaccepteerd' && <button type="button" className="off-dd-item" onClick={convertToFactuur}><span className="ico"><Receipt size={16} /></span> Maak factuur</button>}
-                                {!isNew && <button type="button" className="off-dd-item" onClick={function () { duplicateOfferte(form); }}><span className="ico"><Copy size={16} /></span> Dupliceer</button>}
-                                {!isNew && <div className="off-dd-sep" />}
-                                {!isNew && <button type="button" className="off-dd-item danger" onClick={deleteOfferte}><span className="ico"><Trash2 size={16} /></span> Verwijderen</button>}
-                            </OffDropdown>
-
-                            <button type="button" className="off-iconbtn" onClick={function () { setEditing(null); setForm(null); }} title="Terug naar overzicht" aria-label="Terug naar overzicht">
-                                <ArrowLeft size={18} />
-                            </button>
-                        </div>
-                    </header>
-
                     {/* ── 1 · Klant (WIE) ── */}
                     <section className="off-card">
                         <div className="off-head">
@@ -1142,33 +1141,150 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
 
                 <StickyActionBar
                     hint={ctxLabel}
-                    secondary={
-                        <button className="btn btn-ghost" onClick={function () { setEditing(null); setForm(null); }}>
-                            <ArrowLeft size={14} /> Annuleren
-                        </button>
-                    }
-                    primary={
-                        <button className="btn-gold" onClick={saveOfferte}>
-                            <Save size={14} /> Opslaan
-                        </button>
-                    }
+                    secondary={<Button variant="ghost" onClick={sluit}>Annuleren</Button>}
+                    primary={<Button icon={<Save size={14} />} onClick={saveOfferte}>Opslaan</Button>}
                 />
-            </div>
+                </div>
+            </Werkblad>
         );
     }
 
+    const telling = function (st: string) { return offertes.filter(function (o) { return o.status === st; }).length; };
+    const som = function (st: string) { return offertes.reduce(function (t, o) { return o.status === st ? t + regelTotaal(o) : t; }, 0); };
+    /* Klik op een cijfer filtert de lijst; nog een klik zet het filter weer uit. */
+    const wissel = function (st: string) { setFilterStatus(filterStatus === st ? 'alle' : st); };
+
+    const zichtbaar = offertes.filter(function (o) {
+        if (filterStatus !== 'alle' && o.status !== filterStatus) return false;
+        if (searchQuery) {
+            const q = searchQuery.toLowerCase();
+            return (o.client_naam || '').toLowerCase().includes(q) || (o.nummer || '').toLowerCase().includes(q);
+        }
+        return true;
+    }).sort(function (a, b) {
+        if (sortField === 'datum') {
+            return sortDir === 'asc' ? (a.datum || '').localeCompare(b.datum || '') : (b.datum || '').localeCompare(a.datum || '');
+        }
+        if (sortField === 'client_naam') {
+            return sortDir === 'asc' ? (a.client_naam || '').localeCompare(b.client_naam || '') : (b.client_naam || '').localeCompare(a.client_naam || '');
+        }
+        if (sortField === 'totaal') {
+            const ta = regelTotaal(a);
+            const tb = regelTotaal(b);
+            return sortDir === 'asc' ? ta - tb : tb - ta;
+        }
+        return 0;
+    });
+
     return (
-        <div className="hopbites-theme mobile-safe-bottom">
-            <PageHeader
-                title={`Offertes (${offertes.length})`}
-                description="BBQ Architect"
-                actions={<>
-                    <button className="btn btn-ghost btn-sm" onClick={function () { downloadCsv(offertesToCsv(offertes), 'offertes-export.csv'); showToast('CSV gedownload'); }} title="Exporteer als CSV voor boekhouding"><FileDown size={14} /> CSV</button>
-                    <button className="btn-gold-outline" onClick={function () { setShowAiWizard(true); }}><Sparkles size={14} /> AI Offerte</button>
-                    <button className="btn-gold" onClick={openTemplatePicker}><Plus size={14} /> Nieuwe offerte</button>
-                </>}
+        <Werkblad>
+            <WerkbladKop
+                titel="Offertes"
+                aantal={zichtbaar.length !== offertes.length ? `${zichtbaar.length} van ${offertes.length}` : offertes.length}
+                actie={<Button icon={<Plus size={14} />} onClick={openTemplatePicker}>Nieuwe offerte</Button>}
+                acties={<Button variant="ghost" icon={<Sparkles size={14} />} onClick={function () { setShowAiWizard(true); }}>AI offerte</Button>}
+                meer={[{ label: 'Exporteren als CSV', icon: <FileDown size={15} />, onClick: function () { downloadCsv(offertesToCsv(offertes), 'offertes-export.csv'); showToast('CSV gedownload'); } }]}
+                uitleg={{
+                    intro: 'Maak offertes met een menu en een marge die meerekent.',
+                    punten: [
+                        { lead: 'Geaccepteerd?', text: 'Dan komen het event en de factuur er vanzelf bij.' },
+                        { lead: 'Drie puntjes', text: 'achter een offerte: de menukaart en de Margin doctor.' },
+                        { lead: 'AI offerte', text: 'maakt een eerste opzet uit een korte omschrijving.' },
+                    ],
+                }}
             />
             <MarginDriftBanner />
+            {offertes.length > 0 && (
+                <Cijfers>
+                    <Cijfer breed={4} kop="Wacht op antwoord" waarde={fmt(som('verzonden'))} sub={`${telling('verzonden')} verzonden · excl. btw`}
+                        onClick={function () { wissel('verzonden'); }} aan={filterStatus === 'verzonden'} />
+                    <Cijfer breed={4} kop="Concept" waarde={telling('concept')} sub="Nog te versturen"
+                        onClick={function () { wissel('concept'); }} aan={filterStatus === 'concept'} />
+                    <Cijfer breed={4} kop="Geaccepteerd" waarde={fmt(som('geaccepteerd'))} sub={`${telling('geaccepteerd')} offertes · excl. btw`}
+                        onClick={function () { wissel('geaccepteerd'); }} aan={filterStatus === 'geaccepteerd'} />
+                </Cijfers>
+            )}
+            <Werkbalk
+                zoek={searchQuery}
+                onZoek={setSearchQuery}
+                zoekTekst="Zoek op klant of nummer"
+                rechts={
+                    <select aria-label="Sorteren" value={sortField + '_' + sortDir} onChange={function (e) {
+                        const [f, d] = e.target.value.split('_');
+                        setSortField(f); setSortDir(d as 'asc' | 'desc');
+                    }} style={{ minHeight: 40, padding: '0 12px', fontSize: 13, background: 'var(--card-solid)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)' }}>
+                        <option value="datum_desc">Nieuwste eerst</option>
+                        <option value="datum_asc">Oudste eerst</option>
+                        <option value="totaal_desc">Bedrag hoog naar laag</option>
+                        <option value="totaal_asc">Bedrag laag naar hoog</option>
+                        <option value="client_naam_asc">Klant A tot Z</option>
+                    </select>
+                }
+            >
+                <FilterChips
+                    label="Status"
+                    actief={filterStatus}
+                    onKies={setFilterStatus}
+                    opties={[
+                        { id: 'alle', label: 'Alle', aantal: offertes.length },
+                        ...FILTERS_VAST.map(function (st) { return { id: st, label: statusNaam(st), aantal: telling(st) }; }),
+                        ...FILTERS_ALS_AANWEZIG
+                            .filter(function (st) { return telling(st) > 0 || filterStatus === st; })
+                            .map(function (st) { return { id: st, label: statusNaam(st), aantal: telling(st) }; }),
+                    ]}
+                />
+            </Werkbalk>
+            <Lijst>
+                {offertes.length === 0 && (
+                    <Leeg icoon={<FileText size={20} />} titel="Nog geen offertes" tekst="Begin met een menu of een lege offerte. Met AI offerte krijg je een eerste opzet uit een korte omschrijving."
+                        actie={<Button icon={<Plus size={14} />} onClick={openTemplatePicker}>Nieuwe offerte</Button>} />
+                )}
+                {offertes.length > 0 && zichtbaar.length === 0 && (
+                    <Leeg icoon={<Search size={20} />} titel="Geen offertes gevonden" tekst="Pas je zoekwoord of het filter aan." />
+                )}
+                {zichtbaar.map(function (o) {
+                    const m = margeMap[String(o.id)] || calcOfferteMargeData(o);
+                    /* menu_selectie heeft 3 mogelijke shapes (array van string,
+                       array van object, of object met arrays) — runtime-check
+                       met type-assertion is veiliger dan de Offerte-type-def. */
+                    const menuSel = o.menu_selectie as unknown;
+                    const hasMenu = Array.isArray(menuSel) && menuSel.length > 0;
+                    let opmerking = '';
+                    if (o.notitie) {
+                        const txt = String(o.notitie);
+                        const gangIdx = txt.search(/GANG\s*\d|Normaal Menu:|Dieet Menu:|Totaalprijs/i);
+                        opmerking = gangIdx > 0 ? txt.substring(0, gangIdx).trim() : (gangIdx === 0 ? '' : txt.trim());
+                    }
+                    const kleur = margeColor(m.margePct);
+                    return (
+                        <Rij
+                            key={o.id}
+                            onClick={function () { editOfferte(o); }}
+                            pijl={false}
+                            titel={o.nummer}
+                            sub={[o.client_naam || 'Geen klant', fmtNl(o.datum), opmerking].filter(Boolean).join(' · ')}
+                            midden={hasMenu && m.gasten > 0 ? (margeCostKnown(m)
+                                ? <Label toon={kleur === 'green' ? 'goed' : kleur === 'orange' ? 'let' : 'fout'}>Marge {formatPercent(m.margePct, 0)}</Label>
+                                : <span title="Nog geen kostprijs bekend. Voeg gerechten met kostprijs toe."><Label>Kostprijs onbekend</Label></span>) : undefined}
+                            rechts={
+                                <span className="flex items-center gap-2.5">
+                                    <span className="flex flex-col items-end gap-1 md:flex-row md:items-center md:gap-2.5">
+                                        <span className="wb-bedrag">{fmt(regelTotaal(o))}</span>
+                                        <Label toon={STATUS_TOON[o.status] || 'stil'}>{statusNaam(o.status)}</Label>
+                                    </span>
+                                    <span onClick={function (e) { e.stopPropagation(); }}>
+                                        <MeerMenu label={`Meer acties voor ${o.nummer}`} items={[
+                                            { label: o.menukaart_template_id ? 'Menukaart aanpassen' : 'Menukaart maken', icon: <Palette size={15} />, href: '/offertes/' + o.id + '/menukaart-editor' },
+                                            { label: 'Margin doctor', icon: <Gauge size={15} />, href: '/offertes/' + o.id + '/view' },
+                                        ]} />
+                                    </span>
+                                </span>
+                            }
+                        />
+                    );
+                })}
+            </Lijst>
+
             <OfferteMenuPicker
                 open={showWizard}
                 onClose={function () { setShowWizard(false); setPrefillFromTemplate(null); }}
@@ -1213,7 +1329,7 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
                                                 <UtensilsCrossed size={14} style={{ marginRight: 8, flexShrink: 0 }} />
                                                 <div style={{ flex: 1 }}>
                                                     <div style={{ fontWeight: 600 }}>
-                                                        {t.is_default && <span style={{ color: '#B48C14', marginRight: 4 }}>★</span>}
+                                                        {t.is_default && <span style={{ color: 'var(--brand)', marginRight: 4 }}>★</span>}
                                                         {t.naam}
                                                     </div>
                                                     <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
@@ -1257,156 +1373,6 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
                     } catch { /* geen lead-conversie of localStorage onbeschikbaar */ }
                 }}
             />
-            <PageHint id="offertes" title="Offertes" description="Maak offertes met menu-selectie en live marge-berekening. Geaccepteerde offertes genereren automatisch een event en factuur." />
-            <div style={{
-                display: 'flex',
-                gap: 10,
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                padding: 'var(--space-3) var(--space-4)',
-                background: 'var(--card)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-lg)',
-                marginBottom: 12,
-            }}>
-                <input
-                    value={searchQuery}
-                    onChange={function (e) { setSearchQuery(e.target.value); }}
-                    placeholder="Zoek op klant of nummer..."
-                    style={{ flex: '1 1 220px', padding: '8px 12px', fontSize: 13, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)' }}
-                />
-                <div style={{ display: 'flex', gap: 6, overflowX: 'auto', WebkitOverflowScrolling: 'touch' as any }}>
-                    {['alle', 'concept', 'verzonden', 'geaccepteerd', 'betaald', 'afgewezen'].map(function (s) {
-                        return <button key={s} className={'btn btn-sm ' + (filterStatus === s ? 'btn-brand' : 'btn-ghost')}
-                            onClick={function () { setFilterStatus(s); }}
-                            style={{ textTransform: 'capitalize', whiteSpace: 'nowrap', flexShrink: 0 }}>{s}</button>;
-                    })}
-                </div>
-                <select value={sortField + '_' + sortDir} onChange={function (e) {
-                    const [f, d] = e.target.value.split('_');
-                    setSortField(f); setSortDir(d as 'asc' | 'desc');
-                }} style={{ flex: '0 0 auto', padding: '8px 12px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)' }}>
-                    <option value="datum_desc">Datum (nieuwste eerst)</option>
-                    <option value="datum_asc">Datum (oudste eerst)</option>
-                    <option value="totaal_desc">Bedrag (hoog-laag)</option>
-                    <option value="totaal_asc">Bedrag (laag-hoog)</option>
-                    <option value="client_naam_asc">Klant (A-Z)</option>
-                </select>
-            </div>
-            <div className="panel">
-                {offertes.length === 0 && (
-                    <div style={{
-                        padding: 'var(--space-8) var(--space-6)',
-                        textAlign: 'center',
-                        background: 'linear-gradient(135deg, var(--brand-tint) 0%, var(--card) 70%)',
-                        border: '1px solid var(--brand-tint-border)',
-                        borderRadius: 'var(--radius-xl)',
-                        margin: 'var(--space-4) 0',
-                    }}>
-                        <div style={{
-                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                            width: 56, height: 56, borderRadius: 'var(--radius-xl)',
-                            background: 'var(--brand)', color: '#000', marginBottom: 'var(--space-4)',
-                        }}>
-                            <Sparkles size={26} />
-                        </div>
-                        <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>Maak je eerste offerte met AI</h3>
-                        <p style={{ fontSize: 14, color: 'var(--muted)', maxWidth: 460, margin: '0 auto var(--space-5)', lineHeight: 1.5 }}>
-                            Beschrijf je klant + event in één zin en de AI bouwt een volledig menu met adviesprijs en marge-berekening. In ~2 minuten klaar om te versturen.
-                        </p>
-                        <div style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'center', flexWrap: 'wrap' }}>
-                            <button onClick={() => setShowAiWizard(true)} className="btn btn-brand" style={{ padding: '12px 24px', fontSize: 14 }}>
-                                <Sparkles size={14} /> Start met AI
-                            </button>
-                            <button onClick={newOfferte} className="btn btn-ghost" style={{ padding: '12px 20px', fontSize: 13 }}>
-                                Lege offerte starten
-                            </button>
-                        </div>
-                    </div>
-                )}
-                {offertes.filter(function (o) {
-                    if (filterStatus !== 'alle' && o.status !== filterStatus) return false;
-                    if (searchQuery) {
-                        const q = searchQuery.toLowerCase();
-                        return (o.client_naam || '').toLowerCase().includes(q) || (o.nummer || '').toLowerCase().includes(q);
-                    }
-                    return true;
-                }).sort(function (a, b) {
-                    if (sortField === 'datum') {
-                        return sortDir === 'asc' ? (a.datum || '').localeCompare(b.datum || '') : (b.datum || '').localeCompare(a.datum || '');
-                    }
-                    if (sortField === 'client_naam') {
-                        return sortDir === 'asc' ? (a.client_naam || '').localeCompare(b.client_naam || '') : (b.client_naam || '').localeCompare(a.client_naam || '');
-                    }
-                    if (sortField === 'totaal') {
-                        const ta = (a.items || []).reduce(function (s: number, i) { return s + (i.qty || 0) * (i.prijs || 0); }, 0);
-                        const tb = (b.items || []).reduce(function (s: number, i) { return s + (i.qty || 0) * (i.prijs || 0); }, 0);
-                        return sortDir === 'asc' ? ta - tb : tb - ta;
-                    }
-                    return 0;
-                }).map(function (o) {
-                    let total = 0;
-                    (o.items || []).forEach(function (item) { total += (item.qty || 0) * (item.prijs || 0); });
-                    const m = margeMap[String(o.id)] || calcOfferteMargeData(o);
-                    /* menu_selectie heeft 3 mogelijke shapes (array van string,
-                       array van object, of object met arrays) — runtime-check
-                       met type-assertion is veiliger dan de Offerte-type-def. */
-                    const menuSel = o.menu_selectie as unknown;
-                    const hasMenu = Array.isArray(menuSel) && menuSel.length > 0;
-                    return (
-                        <div key={o.id} className="ev-row" onClick={function () { editOfferte(o); }}>
-                            <div style={{ flex: 1 }}>
-                                <div style={{ fontWeight: 600, marginBottom: 2, display: 'flex', alignItems: 'center', gap: 8 }}>{o.nummer}
-                                    {hasMenu && m.gasten > 0 && (margeCostKnown(m)
-                                        ? <span className={'marge-badge marge-badge-sm marge-' + margeColor(m.margePct)}>{margeEmoji(m.margePct)} {formatPercent(m.margePct, 0)}</span>
-                                        : <span className="marge-badge marge-badge-sm marge-grey" title="Nog geen kostprijs bekend — voeg gerechten met kostprijs toe">· kostprijs?</span>)}
-                                </div>
-                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{o.client_naam} — {fmtNl(o.datum)}</div>
-                                {o.notitie && (function () {
-                                    const txt = String(o.notitie);
-                                    const gangIdx = txt.search(/GANG\s*\d|Normaal Menu:|Dieet Menu:|Totaalprijs/i);
-                                    const opmerking = gangIdx > 0 ? txt.substring(0, gangIdx).trim() : (gangIdx === 0 ? '' : txt.trim());
-                                    return opmerking ? <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{opmerking.length > 80 ? opmerking.substring(0, 80) + '...' : opmerking}</div> : null;
-                                })()}
-                            </div>
-                            {/* flexWrap: op een telefoon (375 px) was deze rij 14 px te breed
-                                en viel de status-badge rechts weg. */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
-                                <button
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={function (e) { e.stopPropagation(); window.location.href = '/offertes/' + o.id + '/menukaart-editor'; }}
-                                    title={o.menukaart_template_id ? 'Pas menukaart-styling aan' : 'Maak een menukaart voor deze offerte'}
-                                    style={{
-                                        padding: '6px 10px',
-                                        fontSize: 11.5,
-                                        letterSpacing: '.05em',
-                                        textTransform: 'uppercase',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 6,
-                                        ...(o.menukaart_template_id ? {} : { borderColor: 'rgba(158,120,28,.4)', color: 'var(--brand-gold, #c4a35a)' }),
-                                    }}
-                                >
-                                    <Palette size={13} /> Menukaart
-                                </button>
-                                <button
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={function (e) { e.stopPropagation(); window.location.href = '/offertes/' + o.id + '/view'; }}
-                                    title="Bekijk in nieuwe Margin Doctor weergave"
-                                    style={{ padding: '6px 12px', fontSize: 11.5, letterSpacing: '.05em', textTransform: 'uppercase' }}
-                                >
-                                    Margin Doctor
-                                </button>
-                                <div style={{ textAlign: 'right' }}>
-                                    <div style={{ fontWeight: 600 }}>{fmt(total)}</div>
-                                    <StatusBadge status={o.status} size="sm" />
-                                </div>
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-
             {/* SyncCascade - visuele feedback bij offerte acceptatie */}
             {cascadeSteps && (
                 <SyncCascade
@@ -1426,6 +1392,6 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
                     autoHideMs={15000}
                 />
             )}
-        </div>
+        </Werkblad>
     );
 }
