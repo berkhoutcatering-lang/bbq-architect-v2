@@ -813,18 +813,24 @@ button {
   gap: 8px;
   padding: 14px 18px;
   border-radius: 100px;
-  background: linear-gradient(180deg, #c4a35a, #9e781c);
-  color: #0a0a0c;
+  background: var(--brand);
+  color: var(--brand-foreground, white);
   border: 0;
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
-  box-shadow: 0 6px 24px rgba(196,163,90,.4), 0 2px 6px rgba(0,0,0,.3);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--brand) 40%, transparent), 0 2px 6px rgba(0,0,0,.3);
   transition: transform .15s, box-shadow .15s;
 }
 .scan-fab:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(196,163,90,.5), 0 3px 8px rgba(0,0,0,.35);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--brand) 50%, transparent), 0 3px 8px rgba(0,0,0,.35);
+}
+/* Op een breed scherm staat rechtsonder al de plusknop met "Bon scannen":
+   twee zwevende knoppen op dezelfde plek lagen over elkaar heen. De
+   scanknop is er voor de telefoon. */
+@media (min-width: 641px) {
+  .scan-fab { display: none; }
 }
 .scan-fab:disabled { opacity: 0.6; cursor: wait; }
 .scan-fab__spin { animation: bv-spin 1s linear infinite; }
@@ -10932,8 +10938,9 @@ html, body { max-width: 100vw; overflow-x: clip; }
 
 .chassis-titel {
   font-family: var(--font-display);
-  font-weight: 200;
-  font-size: 28px;
+  /* Zelfde kop als het werkblad (.wb-titel): stevig, niet haardun. */
+  font-weight: 600;
+  font-size: clamp(26px, 3.4vw, 32px);
   letter-spacing: -.01em;
   line-height: 1.15;
   text-wrap: balance;

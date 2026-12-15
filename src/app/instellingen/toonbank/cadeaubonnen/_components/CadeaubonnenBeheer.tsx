@@ -14,10 +14,10 @@
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, Ban, Gift, Pencil, RefreshCw, Unlock } from 'lucide-react';
+import { Ban, Gift, Pencil, RefreshCw, Unlock } from 'lucide-react';
 import MetallicCard from '@/components/MetallicCard';
 import Button from '@/components/Button';
+import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { useToast } from '@/components/Toast';
 import { CADEAUBON_STATUS_TEKST, leesEuro, type CadeaubonRij } from '@/lib/toonbank/cadeaubonnen';
 import { euro } from '@/lib/toonbank/overzicht';
@@ -99,21 +99,13 @@ export default function CadeaubonnenBeheer({ rijen, aan, isAdmin, gemigreerd }: 
     }
 
     return (
-        <>
-            <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                    <Link href="/instellingen/toonbank" className="p-2 rounded-lg hover:bg-[var(--card)] transition-colors" aria-label="Terug naar Toonbank">
-                        <ArrowLeft size={18} className="text-[var(--muted)]" />
-                    </Link>
-                    <div>
-                        <h2 className="text-lg font-semibold text-[var(--text)]">Cadeaubonnen</h2>
-                        <p className="text-[12px] text-[var(--muted)]">Uitgeven, blokkeren en het saldo; betalen met een cadeaubon op de Toonbank</p>
-                    </div>
-                </div>
-                <button onClick={() => router.refresh()} className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-[var(--muted)] hover:text-[var(--text)] bg-[var(--card)] border border-[var(--border)] rounded-lg transition-colors">
-                    <RefreshCw size={13} /> Vernieuwen
-                </button>
-            </div>
+        <Werkblad maat="smal">
+            <WerkbladKop
+                terug={{ label: 'Toonbank', href: '/instellingen/toonbank' }}
+                titel="Cadeaubonnen"
+                zin="Uitgeven, blokkeren en het saldo bekijken."
+                meer={[{ label: 'Vernieuwen', icon: <RefreshCw size={15} />, onClick: () => { router.refresh(); } }]}
+            />
 
             {!isAdmin && (
                 <MetallicCard className="p-4 mb-6" hover={false}>
@@ -217,6 +209,6 @@ export default function CadeaubonnenBeheer({ rijen, aan, isAdmin, gemigreerd }: 
                     )}
                 </>
             )}
-        </>
+        </Werkblad>
     );
 }

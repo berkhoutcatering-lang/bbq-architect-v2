@@ -31,8 +31,8 @@ interface Props {
 /**
  * PageGuideNote — collapsible per-page help-strip die uitlegt wat je hier kunt
  * doen. Niet dismissable (anders dan PageHint) want het is permanente
- * orientatie-content, geen interruption. Default expanded; collapsed-state
- * persisteert in localStorage zodat power-users het uit hebben.
+ * orientatie-content, geen interruption. Standaard ingeklapt (één regel);
+ * wie hem openklapt houdt hem open, de keuze staat in localStorage.
  *
  * Gebruikt de hub-accent-color als visuele lijn tussen pagina-thema en de
  * note (goud op /gerechten, paars op /bedenker, groen op /marges).
@@ -46,7 +46,7 @@ export default function PageGuideNote({
   icon = <Compass size={14} />,
   footer,
 }: Props) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -54,10 +54,9 @@ export default function PageGuideNote({
       const v = localStorage.getItem(`bbq_guide_${id}_collapsed`);
       if (v === '1') setCollapsed(true);
       else if (v === '0') setCollapsed(false);
-      else if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) {
-        /* Eerste bezoek op mobile: standaard ingeklapt zodat de pagina-content
-           direct zichtbaar is. Klik op kaart-header klapt 'm uit en bewaart
-           die voorkeur. */
+      else {
+        /* Standaard ingeklapt: het werk hoort bovenaan te staan, niet de
+           uitleg. Wie hem openklapt houdt hem open (voorkeur wordt bewaard). */
         setCollapsed(true);
       }
     } catch {
