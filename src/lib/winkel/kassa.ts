@@ -20,7 +20,7 @@ import { plaatsBestelling } from './plaatsing';
 import type { OrderRegelRij, OrderRij, Tenant, WinkelStore } from './store';
 import type { Mand, Moment, Offerte, Offerteregel, OfferteUitkomst, OrderUitkomst, Orderstatus } from './types';
 import { standVoorSite, type SiteStand } from './vrij';
-import { siteFactor } from './afhaaltas';
+import { NIET_IN_AFHAALTAS, siteFactor } from './afhaaltas';
 import { geldendeDrempel } from './voorraad';
 
 /* ── Context ───────────────────────────────────────────────────────────────── */
@@ -224,7 +224,11 @@ export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Prom
         if (!bron) return onbekend;
         const artikelen = await ctx.store.laadArtikelen(tenant.orgId);
         /* Actief, en publiek of gekoppeld aan een slug van de website; die slug is wat de site terugkrijgt. */
-        const tonen = new Set(artikelen.filter((a) => a.actief && (a.publiek || a.website_slug)).map((a) => a.id));
+        /* Kerst-Box en geschenkpakketten hebben hun eigen weg (opdracht Voorraad aan, V2): geen stand. Een
+           pakket met een nog lege keuzevak telt hier anders als "op", en dan zegt de site "Even op". */
+        const tonen = new Set(artikelen
+            .filter((a) => a.actief && (a.publiek || a.website_slug) && !(a.moment_groep && NIET_IN_AFHAALTAS.includes(a.moment_groep)))
+            .map((a) => a.id));
         const siteSlug = new Map(artikelen.filter((a) => a.website_slug).map((a) => [a.id, a.website_slug as string]));
         /* Eén eenheid op de site is soms meer dan één aan de kassa (per 4, een bakje van ± 500 g). */
         const factor = new Map(artikelen.map((a) => [a.id, siteFactor(a)]));
