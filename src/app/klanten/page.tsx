@@ -16,14 +16,12 @@ import { upsertKlant, deleteKlant as deleteKlantAction } from './actions';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { useFormAutosave } from '@/hooks/useFormAutosave';
 import FieldError from '@/components/FieldError';
-import EmptyState from '@/components/EmptyState';
 import ErrorCard from '@/components/ErrorCard';
-import PageHeader from '@/components/PageHeader';
-import PageSection from '@/components/PageSection';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg } from '@/components/werkblad/Werkblad';
 import PageHint from '@/components/PageHint';
 import Link from 'next/link';
-import { ArrowLeft, BarChart3, Flame, Mail, MapPin, MessageCircle, MessageSquare, Phone, Plus, Save, Search, Trash2, Users } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
+import { BarChart3, Flame, Mail, MapPin, MessageCircle, MessageSquare, Phone, Plus, Save, Search, Trash2, Users } from 'lucide-react';
 import { LoadingState } from '@/components/LoadingState';
 import MetallicCard from '@/components/MetallicCard';
 import FollowUpPrompt, { type FollowUpAction } from '@/components/FollowUpPrompt';
@@ -216,11 +214,15 @@ function Klanten() {
     if (editing !== null && form) {
         const stats = klantStats[form.naam];
         return (
+            <Werkblad maat="smal">
+            <WerkbladKop
+                terug={{ label: 'Klanten', onClick: function () { setEditing(null); setForm(null); } }}
+                titel={editing === 'new' ? 'Nieuwe klant' : (form.naam || 'Klant')}
+                zin={editing === 'new' ? undefined : [form.bedrijf, form.type, form.plaats].filter(Boolean).join(' · ')}
+                actie={<Button icon={<Save size={14} />} onClick={saveKlant}>Opslaan</Button>}
+                meer={editing !== 'new' ? [{ label: 'Klant verwijderen', icon: <Trash2 size={15} />, onClick: deleteKlant, gevaarlijk: true }] : undefined}
+            />
             <MetallicCard hover={false}>
-                <div className="panel-head">
-                    <h3>{editing === 'new' ? 'Nieuwe klant' : 'Klant bewerken'}</h3>
-                    <button className="btn btn-ghost btn-sm" onClick={function () { setEditing(null); setForm(null); }}><ArrowLeft size={14} /> Terug</button>
-                </div>
                 <div className="panel-body">
                     <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--brand)', textTransform: 'uppercase', marginBottom: 12 }}>Contactgegevens</h4>
                     <div className="form-grid">
@@ -382,11 +384,11 @@ function Klanten() {
                     )}
 
                     <div className="editor-actions">
-                        <button className="btn btn-brand" onClick={saveKlant}><Save size={14} /> Opslaan</button>
-                        {editing !== 'new' && <button className="btn btn-red" onClick={deleteKlant}><Trash2 size={14} /> Verwijderen</button>}
+                        <Button icon={<Save size={14} />} onClick={saveKlant}>Opslaan</Button>
                     </div>
                 </div>
             </MetallicCard>
+            </Werkblad>
         );
     }
 
@@ -406,108 +408,79 @@ function Klanten() {
         return true;
     }).sort(function (a, b) { return (a.naam || '').localeCompare(b.naam || ''); });
 
+    const typeTelling = function (t: string) { return klanten.filter(function (k) { return k.type === t; }).length; };
+
     return (
-        <div className="mobile-safe-bottom">
-            <PageHeader
-                title={`Klanten (${filtered.length}${filtered.length !== klanten.length ? ' / ' + klanten.length : ''})`}
-                actions={
-                    <div style={{ display: 'flex', gap: 8 }}>
-                        <Link
-                            href="/klantgesprek"
-                            className="btn btn-ghost"
-                            style={{ textDecoration: 'none' }}
-                        >
-                            <MessageSquare size={14} /> Intakegesprek
-                        </Link>
-                        <button className="btn btn-brand" onClick={newKlant}><Plus size={14} /> Nieuwe klant</button>
-                    </div>
-                }
+        <Werkblad>
+            <WerkbladKop
+                titel="Klanten"
+                aantal={filtered.length !== klanten.length ? `${filtered.length} van ${klanten.length}` : klanten.length}
+                actie={<Button icon={<Plus size={14} />} onClick={newKlant}>Nieuwe klant</Button>}
+                meer={[{ label: 'Intakegesprek starten', icon: <MessageSquare size={15} />, href: '/klantgesprek' }]}
+                uitleg={{
+                    intro: 'Je hele klantenbestand op één plek: particulier, zakelijk, festival en horeca.',
+                    punten: [
+                        { lead: 'Klik op een klant', text: 'voor contactgegevens, mail en de gekoppelde events, offertes en facturen.' },
+                        { lead: 'Zoek', text: 'op naam, bedrijf, e-mail of plaats.' },
+                    ],
+                }}
             />
-            <PageGuideNote
-                id="klanten"
-                accent="#3b82f6"
-                icon={<Users size={14} />}
-                intro="Je hele klantenbestand op één plek — particulier, zakelijk, festival en horeca naast elkaar."
-                actions={[
-                    { lead: 'Klik op een klant', text: 'om historie, contactgegevens en gekoppelde events en offertes te zien.' },
-                    { lead: 'Filter op type', text: '(Particulier, Zakelijk, Festival, Horeca) of zoek op naam, plaats of e-mail.' },
-                    { lead: 'Top-klanten zie je onder Geld', text: '— hier beheer je alleen de gegevens en relatie-historie.' },
-                ]}
-            />
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                <input
-                    value={searchQuery}
-                    onChange={function (e) { setSearchQuery(e.target.value); }}
-                    placeholder="Zoek op naam, bedrijf, email, plaats..."
-                    style={{ flex: 1, minWidth: 180, padding: '7px 12px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)' }}
+            <Werkbalk zoek={searchQuery} onZoek={setSearchQuery} zoekTekst="Zoek op naam, bedrijf, e-mail of plaats">
+                <FilterChips
+                    label="Soort klant"
+                    actief={filterType}
+                    onKies={setFilterType}
+                    opties={[
+                        { id: 'alle', label: 'Alle', aantal: klanten.length },
+                        ...['Particulier', 'Zakelijk', 'Festival', 'Horeca']
+                            .filter(function (t) { return typeTelling(t) > 0 || filterType === t; })
+                            .map(function (t) { return { id: t, label: t, aantal: typeTelling(t) }; }),
+                    ]}
                 />
-                {['alle', 'Particulier', 'Zakelijk', 'Festival', 'Horeca'].map(function (s) {
-                    return <button key={s} className={'btn btn-sm ' + (filterType === s ? 'btn-brand' : 'btn-ghost')}
-                        onClick={function () { setFilterType(s); }}
-                        style={{ fontSize: 12 }}>{s === 'alle' ? 'Alle' : s}</button>;
-                })}
-            </div>
-            <PageSection>
-            <MetallicCard hover={false}>
-                {/* Toon ErrorCard alleen als er een fetch-error is EN er geen
-                    klanten zijn (= eerste-laad faalde). Bij stale-data + error
-                    op refresh tonen we de bestaande lijst gewoon door — fout
-                    zit dan in een transparante refresh-toast i.p.v. dat de
-                    page leeg wordt. */}
-                {klantenError && klanten.length === 0 && (
-                    <ErrorCard
-                        title="Klanten konden niet worden geladen"
-                        message="De verbinding met de database werkte even niet. Klik op Opnieuw, of mail support@bbqarchitect.nl als het blijft hangen."
-                        retry={refetch}
-                        details={klantenError}
-                    />
+            </Werkbalk>
+            {/* Toon ErrorCard alleen als er een fetch-error is EN er geen
+                klanten zijn (= eerste-laad faalde). Bij stale-data + error
+                op refresh tonen we de bestaande lijst gewoon door. */}
+            {klantenError && klanten.length === 0 && (
+                <ErrorCard
+                    title="Klanten konden niet worden geladen"
+                    message="De verbinding met de database werkte even niet. Klik op Opnieuw, of mail support@bbqarchitect.nl als het blijft hangen."
+                    retry={refetch}
+                    details={klantenError}
+                />
+            )}
+            <Lijst>
+                {!klantenError && klanten.length === 0 && (
+                    <Leeg icoon={<Users size={20} />} titel="Nog geen klanten" tekst="Een klant komt er vanzelf bij als je een offerte of bestelling maakt. Je kunt er ook zelf een toevoegen."
+                        actie={<Button icon={<Plus size={14} />} onClick={newKlant}>Nieuwe klant</Button>} />
                 )}
-                {!klantenError && klanten.length === 0 && <EmptyState page="/klanten" onAction={newKlant} />}
                 {klanten.length > 0 && filtered.length === 0 && (
-                    <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--muted)' }}>
-                        <Search size={24} style={{ display: 'block', opacity: 0.4 }} />
-                        <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Geen klanten gevonden</div>
-                        <div style={{ fontSize: 12 }}>Pas je zoekopdracht of filters aan</div>
-                    </div>
+                    <Leeg icoon={<Search size={20} />} titel="Geen klanten gevonden" tekst="Pas je zoekwoord of het filter aan." />
                 )}
                 {filtered.map(function (k) {
-                    const pillColor = k.type === 'Zakelijk' ? 'pill-blue' : k.type === 'Festival' ? 'pill-purple' : k.type === 'Horeca' ? 'pill-cyan' : 'pill-amber';
+                    const tel = (k.telefoon || '').replace(/[^0-9+]/g, '');
+                    const waTel = tel.startsWith('0') ? '31' + tel.slice(1) : tel.replace('+', '');
+                    const sub = [k.email, k.telefoon, k.plaats].filter(Boolean).join(' · ');
                     return (
-                        <div key={k.id} className="ev-row klant-row" onClick={function () { editKlant(k); }}>
-                            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg, var(--brand), #d4b36a)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: '#111', flexShrink: 0 }}>
-                                {(k.naam || '?')[0].toUpperCase()}
-                            </div>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ fontWeight: 600, marginBottom: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                    <span style={{ wordBreak: 'break-word' }}>{k.naam}</span>
-                                    {k.bedrijf && <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 400 }}>({k.bedrijf})</span>}
-                                </div>
-                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                    {k.email && <><Mail size={10} className="mr-1.5" />{k.email}</>}
-                                    {k.telefoon && <span style={{ marginLeft: 12 }}><Phone size={10} className="mr-1.5" />{k.telefoon}</span>}
-                                    {k.plaats && <span style={{ marginLeft: 12 }}><MapPin size={10} className="mr-1.5" />{k.plaats}</span>}
-                                </div>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                                {k.telefoon && (function () {
-                                    const tel = (k.telefoon || '').replace(/[^0-9+]/g, '');
-                                    const waTel = tel.startsWith('0') ? '31' + tel.slice(1) : tel.replace('+', '');
-                                    return (
-                                        <a href={'https://wa.me/' + waTel} target="_blank" rel="noopener noreferrer"
-                                            onClick={function (e: React.MouseEvent) { e.stopPropagation(); }}
-                                            style={{ width: 28, height: 28, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(37,211,102,.1)', color: '#25d366', fontSize: 13, textDecoration: 'none', flexShrink: 0 }}
-                                            title="WhatsApp">
-                                            <MessageCircle size={14} />
-                                        </a>
-                                    );
-                                })()}
-                                <span className={'pill ' + pillColor} style={{ flexShrink: 0 }}>{k.type}</span>
-                            </div>
-                        </div>
+                        <Rij
+                            key={k.id}
+                            onClick={function () { editKlant(k); }}
+                            voor={(k.naam || '?')[0].toUpperCase()}
+                            titel={<>{k.naam}{k.bedrijf && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {k.bedrijf}</span>}</>}
+                            sub={sub || 'Nog geen contactgegevens'}
+                            rechts={<>
+                                {tel && (
+                                    <a href={'https://wa.me/' + waTel} target="_blank" rel="noopener noreferrer" className="wb-rond wb-alleen-breed"
+                                        onClick={function (e: React.MouseEvent) { e.stopPropagation(); }} aria-label={`WhatsApp ${k.naam}`} title="WhatsApp">
+                                        <MessageCircle size={16} />
+                                    </a>
+                                )}
+                                <Label>{k.type}</Label>
+                            </>}
+                        />
                     );
                 })}
-            </MetallicCard>
-            </PageSection>
+            </Lijst>
             {followUpActions && (
                 <FollowUpPrompt
                     title={followUpTitle}
@@ -516,6 +489,6 @@ function Klanten() {
                     autoHideMs={15000}
                 />
             )}
-        </div>
+        </Werkblad>
     );
 }

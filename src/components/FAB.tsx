@@ -30,7 +30,7 @@ export default function FAB() {
       {open && (
         <>
           <Link
-            href="/inkoop"
+            href="/bonnen"
             onClick={() => setOpen(false)}
             style={{
               pointerEvents: 'auto',

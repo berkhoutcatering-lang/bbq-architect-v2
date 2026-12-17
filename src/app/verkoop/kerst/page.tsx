@@ -21,14 +21,15 @@ import Bestellingen from './_components/Bestellingen';
 import Inhoud from './_components/Inhoud';
 import BestellingInvoeren from '../webshop/_components/BestellingInvoeren';
 import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Tabs } from '@/components/werkblad/Werkblad';
 import { Plus } from 'lucide-react';
 import type { ArtikelRij, KerstLead, KerstOrderRij, MomentRij } from './_components/types';
 import '@/styles/menu-hub.css';
 import '../webshop/webshop.css';
-import '@/styles/blokken.css';
 import './kerst.css';
 
 type Paneel = 'overzicht' | 'bestellingen' | 'inhoud';
+/* Het onderschrift is de uitleg van het tabblad: die staat in de kop onder het vraagteken. */
 const PANELEN: { key: Paneel; label: string; onderschrift: string }[] = [
     { key: 'overzicht', label: 'Overzicht', onderschrift: 'Hoeveel personen, hoeveel vegetarisch en hoeveel er gemaakt moet worden, per afhaaldag.' },
     { key: 'bestellingen', label: 'Bestellingen', onderschrift: 'Elke Kerst-Box-bestelling: aantal aanpassen, betaald en opgehaald aanvinken, annuleren.' },
@@ -106,26 +107,17 @@ export default function KerstPagina() {
     const [invoeren, setInvoeren] = useState(false);
 
     return (
-        <div className="ws-root kr-root vd">
-            <div className="vd-kop" style={{ marginBottom: 0 }}>
-                <div>
-                    <div className="vd-datum">Verkoop · Kerst-Box 2026</div>
-                    <h1 className="vd-titel">Kerst</h1>
-                    <p className="vd-zin">{actief.onderschrift}</p>
-                </div>
-                {!laden && !migratieOntbreekt && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                        <span className="ws-merk" title="Geldige bestellingen (niet geannuleerd)">
-                            <b className="ws-mono">{totalen.totaal.orders}</b> bestellingen · <b className="ws-mono">{totalen.totaal.personen}</b> personen
-                        </span>
-                        <Button className="kr-niet-printen" icon={<Plus size={14} />} onClick={() => setInvoeren(true)}>Bestelling invoeren</Button>
-                    </div>
-                )}
-            </div>
+        <Werkblad className="ws-root kr-blad">
+            <WerkbladKop
+                titel="Kerst"
+                zin={laden || migratieOntbreekt ? 'Kerst-Box 2026' : `Kerst-Box 2026 · ${totalen.totaal.orders} ${totalen.totaal.orders === 1 ? 'bestelling' : 'bestellingen'} · ${totalen.totaal.personen} personen`}
+                actie={!laden && !migratieOntbreekt ? <Button className="kr-niet-printen" icon={<Plus size={14} />} onClick={() => setInvoeren(true)}>Bestelling invoeren</Button> : undefined}
+                uitleg={{ intro: actief.onderschrift }}
+            />
             {invoeren && <BestellingInvoeren startSlug={KERST_SLUG.box} onClose={() => setInvoeren(false)} onKlaar={laad} melding={melding} />}
 
-            <div className="ws-segment kr-niet-printen" role="tablist" aria-label="Kerst-onderdelen">
-                {PANELEN.map((p) => <button key={p.key} type="button" role="tab" aria-selected={paneel === p.key} onClick={() => kies(p.key)}>{p.label}</button>)}
+            <div className="kr-niet-printen">
+                <Tabs label="Kerst-onderdelen" actief={paneel} onKies={kies} opties={PANELEN.map((p) => ({ id: p.key, label: p.label }))} />
             </div>
 
             {laden ? (
@@ -146,6 +138,6 @@ export default function KerstPagina() {
             ) : (
                 <Inhoud onderdelen={onderdelen} artikelen={artikelen} herlaad={laad} melding={melding} />
             )}
-        </div>
+        </Werkblad>
     );
 }

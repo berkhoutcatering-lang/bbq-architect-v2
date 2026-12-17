@@ -1,9 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import Link from 'next/link';
-import { ArrowLeft, Lock } from 'lucide-react';
-import PageHeader from '@/components/PageHeader';
+import { Lock } from 'lucide-react';
+import { Werkblad, WerkbladKop, Melding } from '@/components/werkblad/Werkblad';
 import { useToast } from '@/components/Toast';
 import { useOrg } from '@/lib/OrgContext';
 import { refreshSettings } from '@/lib/useSupabase';
@@ -76,20 +75,25 @@ export default function OnderdelenPagina() {
     const stand = delen.length > 0 ? delen.join(' en ') + ' uit' : 'Alles staat aan';
 
     return (
-        <div className="main-content od-pagina">
-            <Link href="/instellingen" className="od-terug">
-                <ArrowLeft size={16} /> Instellingen
-            </Link>
-            <PageHeader
-                title="Onderdelen"
-                description="Zet uit wat je bedrijf niet gebruikt. Het verdwijnt uit het tegelscherm, de balk en het zoekvenster — er gaat niets verloren, en aanzetten zet alles terug."
-                actions={<span className="od-status" aria-live="polite">{bezig ? 'Opslaan…' : stand}</span>}
+        <Werkblad maat="smal">
+            <WerkbladKop
+                terug={{ label: 'Instellingen', href: '/instellingen' }}
+                titel="Onderdelen"
+                zin={<span aria-live="polite">{bezig ? 'Opslaan…' : stand}</span>}
+                uitleg={{
+                    intro: 'Zet uit wat je bedrijf niet gebruikt.',
+                    punten: [
+                        { lead: 'Uit', text: 'betekent weg uit het tegelscherm, de balk en het zoekvenster.' },
+                        { lead: 'Er gaat niets verloren.', text: 'Aanzetten zet alles terug.' },
+                        { lead: 'Elke schakelaar', text: 'slaat meteen op.' },
+                    ],
+                }}
             />
 
             {!isAdmin && (
-                <div className="od-melding" role="note">
-                    <Lock size={16} /> Alleen een beheerder (rol Admin) kan onderdelen aan- of uitzetten. Je ziet hier hoe het nu staat.
-                </div>
+                <Melding icoon={<Lock size={16} />}>
+                    Alleen een beheerder (rol Admin) kan onderdelen aan- of uitzetten. Je ziet hier hoe het nu staat.
+                </Melding>
             )}
 
             {loading ? (
@@ -195,7 +199,7 @@ export default function OnderdelenPagina() {
                     </section>
                 </div>
             )}
-        </div>
+        </Werkblad>
     );
 }
 

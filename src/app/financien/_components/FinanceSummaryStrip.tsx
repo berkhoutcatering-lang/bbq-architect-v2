@@ -98,7 +98,6 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
             style={{
                 position: 'sticky', top: 0, zIndex: 30, marginBottom: 16,
                 padding: '14px 18px 12px',
-                animation: 'fadeIn 0.4s ease-out',
             }}
             data-testid="finance-summary-strip"
         >

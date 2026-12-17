@@ -1,6 +1,8 @@
-import MetallicCard from '@/components/MetallicCard';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Werkblad, WerkbladKop, Blok, Label, Leeg, Lijst, Melding, Rij } from '@/components/werkblad/Werkblad';
 import { controleLabel, meldingSamenvatting, minutenTerug, SOORT_LABEL } from '@/lib/toonbank/overzicht';
 import MeldingActies from '../_components/MeldingActies';
+import ToonbankTabs from '../_components/ToonbankTabs';
 import { toonbankLid } from '../_lib/lid';
 
 export const dynamic = 'force-dynamic';
@@ -52,7 +54,15 @@ function wanneer(iso: string | null): string {
  */
 export default async function TeControlerenPagina() {
     const { supabase, orgId, isAdmin } = await toonbankLid();
-    if (!orgId) return <p className="text-[13px] text-[var(--muted)]">Je bent geen lid van een organisatie.</p>;
+    if (!orgId) {
+        return (
+            <Werkblad>
+                <WerkbladKop titel="Toonbank" />
+                <ToonbankTabs actief="controleren" />
+                <div className="wb-lijst"><Leeg titel="Je bent geen lid van een organisatie" /></div>
+            </Werkblad>
+        );
+    }
 
     const grens = minutenTerug(new Date(), WACHT_MINUTEN);
     const [{ data: open, error }, { data: klaar }, { data: apparaten }] = await Promise.all([
@@ -70,37 +80,50 @@ export default async function TeControlerenPagina() {
     const code = new Map((apparaten ?? []).map((a) => [a.id as string, a.code as string]));
     const rijen = (open ?? []) as unknown as JournaalRij[];
 
+    const afgehandeld = (klaar ?? []) as unknown as JournaalRij[];
+
     return (
-        <>
-            <div className="mb-5">
-                <h2 className="text-lg font-semibold text-[var(--text)]">Te controleren</h2>
-                <p className="text-[12px] text-[var(--muted)]">
-                    Wat de Toonbank meldde en BBQ Architect niet zonder meer kon verwerken. De verkoop is al gebeurd: niets is geweigerd.
-                    {!isAdmin && ' Alleen een beheerder (Admin) kan meldingen afhandelen.'}
-                </p>
-            </div>
-            {error && <p className="text-[13px] mb-4" style={{ color: 'var(--ws-vuur, #dc2626)' }}>Het journaal kon niet geladen worden: {error.message}</p>}
+        <Werkblad>
+            <WerkbladKop
+                titel="Toonbank"
+                zin={[
+                    rijen.length > 0 ? `${rijen.length} ${rijen.length === 1 ? 'melding' : 'meldingen'} te controleren.` : null,
+                    isAdmin ? null : 'Alleen een beheerder (Admin) kan meldingen afhandelen.',
+                ].filter(Boolean).join(' ') || undefined}
+                uitleg={{
+                    intro: 'Wat de Toonbank meldde en BBQ Architect niet zonder meer kon verwerken. De verkoop is al gebeurd: niets is geweigerd.',
+                    punten: [
+                        { lead: 'Opnieuw verwerken', text: 'probeert de melding nog een keer, bijvoorbeeld als de bon er nu wel is.' },
+                        { lead: 'Afgehandeld', text: 'sluit de melding met een reden die jij opgeeft.' },
+                    ],
+                }}
+            />
+            <ToonbankTabs actief="controleren" teControleren={rijen.length} />
+
+            {error && <Melding icoon={<AlertTriangle size={15} />}>Het journaal kon niet geladen worden: {error.message}</Melding>}
 
             {rijen.length === 0 ? (
-                <MetallicCard className="p-5 mb-6" hover={false}>
-                    <p className="text-[13px] text-[var(--text)]">Niets te controleren. Alles van de Toonbank is verwerkt.</p>
-                </MetallicCard>
+                <div className="wb-lijst">
+                    <Leeg icoon={<CheckCircle2 size={20} />} titel="Niets te controleren" tekst="Alles van de Toonbank is verwerkt." />
+                </div>
             ) : (
-                <div className="flex flex-col gap-3 mb-8">
+                <div className="vd-raster">
                     {rijen.map((j) => {
                         const controles = j.resultaat?.controles ?? [];
-                        const kleur = j.verwerk_status === 'fout' ? 'var(--ws-vuur, #dc2626)' : 'var(--ws-warn, #d97706)';
                         return (
-                            <MetallicCard key={j.id} className="p-4" hover={false} accent={kleur}>
+                            <Blok key={j.id} breed={12}>
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div className="min-w-0 flex-1">
-                                        <p className="text-[11px] uppercase tracking-[0.08em]" style={{ color: kleur }}>
-                                            {j.verwerk_status === 'fout' ? 'Niet verwerkt' : j.verwerk_status === 'conflict' ? 'Verwerkt, te controleren' : 'Wacht'} · {controleLabel(j.fout_code)}
-                                        </p>
-                                        <p className="text-[14px] font-medium text-[var(--text)] mt-0.5">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Label toon={j.verwerk_status === 'fout' ? 'fout' : 'let'}>
+                                                {j.verwerk_status === 'fout' ? 'Niet verwerkt' : j.verwerk_status === 'conflict' ? 'Verwerkt, te controleren' : 'Wacht'}
+                                            </Label>
+                                            <span className="text-[12px] text-[var(--muted)]">{controleLabel(j.fout_code)}</span>
+                                        </div>
+                                        <p className="text-[14.5px] font-semibold text-[var(--text)] mt-2">
                                             {SOORT_LABEL[j.soort] ?? j.soort}: {meldingSamenvatting(j.soort, j.payload)}
                                         </p>
-                                        <p className="text-[12px] text-[var(--muted)]">
+                                        <p className="text-[12.5px] text-[var(--muted)]">
                                             Tablet {code.get(j.apparaat_id) ?? '?'} · volgnummer {j.volgnummer ?? '—'}{j.gat_voor ? ' (vorige ontbreekt)' : ''} · op de tablet {wanneer(j.apparaat_tijd)} · ontvangen {wanneer(j.ontvangen_at)} · {j.pogingen} {j.pogingen === 1 ? 'poging' : 'pogingen'}
                                         </p>
                                         {controles.length > 0 ? (
@@ -115,24 +138,25 @@ export default async function TeControlerenPagina() {
                                     </div>
                                     {isAdmin && <MeldingActies journaalId={j.id} opnieuwKan={j.verwerk_status !== 'conflict' && !ALLEEN_MET_DE_HAND.has(j.fout_code ?? '')} />}
                                 </div>
-                            </MetallicCard>
+                            </Blok>
                         );
                     })}
                 </div>
             )}
 
-            {(klaar ?? []).length > 0 && (
-                <>
-                    <h3 className="text-[13px] font-semibold text-[var(--text)] mb-2">Laatst afgehandeld</h3>
-                    <div className="flex flex-col gap-1">
-                        {((klaar ?? []) as unknown as JournaalRij[]).map((j) => (
-                            <p key={j.id} className="text-[12px] text-[var(--muted)]">
-                                {wanneer(j.opgelost_at)} · {SOORT_LABEL[j.soort] ?? j.soort}: {meldingSamenvatting(j.soort, j.payload)} · {controleLabel(j.fout_code)} — {j.opgelost_reden}
-                            </p>
+            {afgehandeld.length > 0 && (
+                <div style={{ marginTop: 16 }}>
+                    <Lijst kop="Laatst afgehandeld">
+                        {afgehandeld.map((j) => (
+                            <Rij
+                                key={j.id}
+                                titel={<span style={{ whiteSpace: 'normal' }}>{SOORT_LABEL[j.soort] ?? j.soort}: {meldingSamenvatting(j.soort, j.payload)}</span>}
+                                sub={<span style={{ whiteSpace: 'normal' }}>{wanneer(j.opgelost_at)} · {controleLabel(j.fout_code)}{j.opgelost_reden ? ` · ${j.opgelost_reden}` : ''}</span>}
+                            />
                         ))}
-                    </div>
-                </>
+                    </Lijst>
+                </div>
             )}
-        </>
+        </Werkblad>
     );
 }

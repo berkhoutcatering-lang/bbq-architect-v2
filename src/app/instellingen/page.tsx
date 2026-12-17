@@ -6,10 +6,10 @@ import { useToast } from '@/components/Toast';
 import { useOrg } from '@/lib/OrgContext';
 import { supabase } from '@/lib/supabase';
 import type { DbEvent, Factuur, Offerte, Recept, Materieel } from '@/types';
-import PageHeader from '@/components/PageHeader';
 import Link from 'next/link';
-import { Building2, Check, ChevronDown, CloudUpload, Database, Eye, FileText, Layout, Loader2, Palette, Pen, RotateCcw, Save, Settings, Sliders } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
+import { Building2, Check, ChevronDown, CloudUpload, Database, Eye, FileText, Layout, Loader2, Palette, Pen, RotateCcw, Save, Sliders } from 'lucide-react';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { updateSettings } from './actions';
 import { THEMES, type ThemePreset, type ThemeMode, findPresetBySignature } from '@/lib/themes';
 import { PORTAL_THEMES } from '@/lib/portalThemes';
@@ -120,30 +120,25 @@ export default function Instellingen() {
     if (loading || !form) return <div className="empty-state"><Loader2 size={14} className="animate-spin" /><p>Laden...</p></div>;
 
     return (
-        /* Paginarand: deze pagina heeft zelf geen zijmarge (stond tegen de zijbalk). */
-        <div className="pagina-rand">
-            <PageHeader
-                title="Instellingen"
-                description="Beheer bedrijfsgegevens, huisstijl en systeeminstellingen"
-                actions={
+        <Werkblad maat="smal">
+            <WerkbladKop
+                titel="Instellingen"
+                actie={<Button icon={<Save size={14} />} onClick={saveSettings}>Opslaan</Button>}
+                acties={
                     /* Onderdelen aan/uit (werkruimtes, 2026-10-20): wat je bedrijf
                        niet gebruikt verdwijnt uit tegelscherm, balk en zoeken. */
-                    <Link href="/instellingen/onderdelen" className="btn btn-ghost" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none', minHeight: 44 }}>
+                    <Link href="/instellingen/onderdelen" className="btn btn-ghost">
                         <Sliders size={15} /> Onderdelen aan/uit
                     </Link>
                 }
-            />
-
-            <PageGuideNote
-                id="instellingen"
-                accent="#64748b"
-                icon={<Settings size={14} />}
-                intro="De basis-instellingen die overal in de app terugkomen — vul één keer goed in en je bent klaar."
-                actions={[
-                    { lead: 'Bedrijfsgegevens', text: 'verschijnen op offertes, facturen en het klantenportaal — KvK en BTW horen hier ook.' },
-                    { lead: 'Huisstijl en logo', text: 'bepalen hoe je offerte er voor de klant uitziet — upload één PNG en je bent door.' },
-                    { lead: 'Vergeet niet op Opslaan te drukken', text: '— wijzigingen worden niet automatisch bewaard.' },
-                ]}
+                uitleg={{
+                    intro: 'De basisinstellingen die overal in de app terugkomen. Vul ze één keer goed in.',
+                    punten: [
+                        { lead: 'Bedrijfsgegevens', text: 'staan op offertes, facturen en het klantenportaal. KvK en btw horen hier ook.' },
+                        { lead: 'Huisstijl en logo', text: 'bepalen hoe je offerte er voor de klant uitziet.' },
+                        { lead: 'Druk op Opslaan.', text: 'Wijzigingen worden niet vanzelf bewaard.' },
+                    ],
+                }}
             />
 
             <div className="panel" style={{ marginBottom: 20 }}>
@@ -334,14 +329,14 @@ export default function Instellingen() {
                     borderTop: '1px solid var(--border)',
                 }}
             >
-                <button
+                <Button
                     type="button"
-                    className="btn btn-brand"
+                    icon={<Save size={14} />}
                     onClick={saveSettings}
                     style={{ width: '100%', justifyContent: 'center', padding: 14 }}
                 >
-                    <Save size={14} /> Instellingen Opslaan
-                </button>
+                    Instellingen opslaan
+                </Button>
             </div>
 
             {pendingCascade && orgId && (
@@ -355,7 +350,7 @@ export default function Instellingen() {
                     }}
                 />
             )}
-        </div>
+        </Werkblad>
     );
 }
 
@@ -973,7 +968,7 @@ function ThemePresetPicker({ form, setForm }: { form: any; setForm: (fn: any) =>
     return (
         <div>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14, lineHeight: 1.5 }}>
-                Kies een thema. Elke combinatie is afgestemd op leesbaarheid en kleurbalans — voorbeeld rechts toont je keuze live. Klik &quot;Instellingen opslaan&quot; onderaan om door te voeren.
+                Kies een thema. Elke combinatie is afgestemd op leesbaarheid en kleurbalans. Het voorbeeld toont je keuze live. Druk daarna op Opslaan.
             </div>
             <div className="theme-picker-layout">
                 <div className="theme-picker-grid">
@@ -1073,6 +1068,9 @@ function ThemePresetPicker({ form, setForm }: { form: any; setForm: (fn: any) =>
                     .theme-picker-layout { grid-template-columns: 1fr; }
                     .theme-picker-preview { position: static; max-width: 480px; margin: 0 auto; }
                 }
+                /* Op het smalle werkblad is er geen plek voor het voorbeeld ernaast. */
+                .wb-smal .theme-picker-layout { grid-template-columns: 1fr; }
+                .wb-smal .theme-picker-preview { position: static; max-width: 480px; margin: 0 auto; }
                 @media (max-width: 768px) {
                     .theme-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
                 }

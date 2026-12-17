@@ -1,14 +1,17 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import MetallicCard from '@/components/MetallicCard';
 import { useOrg } from '@/lib/OrgContext';
 import {
-  Search, BookOpen, ChevronRight, Send, MessageCircle,
-  CheckCircle, Clock, AlertCircle, Loader2, HelpCircle,
+  ArrowLeft, BookOpen, Send, MessageCircle,
+  CheckCircle, Clock, AlertCircle,
   Rocket, FileText, Receipt, Users, ShieldCheck, Settings, Keyboard, Plug
 } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
+import Button from '@/components/Button';
+import {
+  Werkblad, WerkbladKop, Tabs, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, Blok,
+  type LabelToon,
+} from '@/components/werkblad/Werkblad';
 
 interface Article {
   id: number;
@@ -51,11 +54,11 @@ const CATEGORY_LABELS: Record<string, string> = {
   'tips': 'Tips & trucs',
 };
 
-const STATUS_CONFIG: Record<string, { color: string; bg: string; icon: typeof Clock }> = {
-  open: { color: 'var(--blue)', bg: 'color-mix(in srgb, var(--blue) 10%, transparent)', icon: Clock },
-  in_behandeling: { color: 'var(--amber)', bg: 'color-mix(in srgb, var(--amber) 10%, transparent)', icon: AlertCircle },
-  opgelost: { color: 'var(--green)', bg: 'color-mix(in srgb, var(--green) 10%, transparent)', icon: CheckCircle },
-  gesloten: { color: 'var(--zinc)', bg: 'color-mix(in srgb, var(--zinc) 10%, transparent)', icon: CheckCircle },
+const STATUS_CONFIG: Record<string, { label: string; toon: LabelToon; icon: typeof Clock }> = {
+  open: { label: 'Open', toon: 'info', icon: Clock },
+  in_behandeling: { label: 'In behandeling', toon: 'let', icon: AlertCircle },
+  opgelost: { label: 'Opgelost', toon: 'goed', icon: CheckCircle },
+  gesloten: { label: 'Gesloten', toon: 'stil', icon: CheckCircle },
 };
 
 export default function HelpCenter() {
@@ -189,202 +192,159 @@ export default function HelpCenter() {
   // Article detail view
   if (openArticle) {
     return (
-      <div style={{ padding: '24px 16px', maxWidth: 720, margin: '0 auto' }}>
-        <button onClick={function () { setOpenArticle(null); }} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer', marginBottom: 16, fontWeight: 600 }}>
-          &larr; Terug naar Help Center
-        </button>
-        <MetallicCard hover={false} className="p-6">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 8px', borderRadius: 4, background: 'color-mix(in srgb, var(--blue) 10%, transparent)', color: 'var(--blue)', textTransform: 'uppercase' }}>
-              {CATEGORY_LABELS[openArticle.category] || openArticle.category}
-            </span>
-          </div>
-          <h1 className="chassis-titel" style={{ marginBottom: 16 }}>{openArticle.title}</h1>
-          <div
-            style={{ fontSize: 14, lineHeight: 1.8, color: 'var(--text)' }}
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(openArticle.content) }}
-          />
-        </MetallicCard>
-      </div>
+      <Werkblad maat="smal">
+        <WerkbladKop
+          titel={openArticle.title}
+          zin={CATEGORY_LABELS[openArticle.category] || openArticle.category}
+          acties={
+            <Button variant="ghost" icon={<ArrowLeft size={14} />} onClick={function () { setOpenArticle(null); }}>
+              Terug naar Hulp
+            </Button>
+          }
+        />
+        <div className="vd-raster">
+          <Blok breed={12}>
+            <div
+              style={{ fontSize: 14, lineHeight: 1.8, color: 'var(--text)', overflowWrap: 'anywhere' }}
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(openArticle.content) }}
+            />
+          </Blok>
+        </div>
+      </Werkblad>
     );
   }
 
-  return (
-    <div style={{ padding: '24px 16px', maxWidth: 800, margin: '0 auto' }}>
-      {/* Header */}
-      <div style={{ textAlign: 'center', marginBottom: 32 }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 56, height: 56, borderRadius: 16, background: 'linear-gradient(135deg, var(--color-accent-gold) 0%, #8b6914 100%)', marginBottom: 12 }}>
-          <HelpCircle size={28} style={{ color: 'var(--text)' }} />
-        </div>
-        <h1 className="chassis-titel">Hulp</h1>
-        <p className="chassis-onderschrift">Vind antwoorden of neem contact op</p>
-      </div>
+  const openTickets = tickets.filter(function (t) { return t.status === 'open'; }).length;
+  const verstuurd = submitMsg.startsWith('Ticket aangemaakt');
 
-      <PageGuideNote
-        id="hulp"
-        accent="#f59e0b"
-        icon={<HelpCircle size={14} />}
-        intro="Loop je vast? Hier vind je korte uitleg-artikelen per hub, en als dat niet helpt: direct contact."
-        actions={[
-          { lead: 'Zoek in artikelen', text: 'op een woord uit je probleem — werkt sneller dan door categorieën klikken.' },
-          { lead: 'Klik op een artikel', text: 'voor stap-voor-stap uitleg met screenshots — geschreven in mensentaal.' },
-          { lead: 'Geen antwoord gevonden?', text: 'Tab Contact onderin — wij reageren binnen 1 werkdag, vaak sneller.' },
+  return (
+    <Werkblad maat="smal">
+      <WerkbladKop titel="Hulp" />
+
+      <Tabs<'articles' | 'support'>
+        label="Hulp"
+        actief={activeView}
+        onKies={setActiveView}
+        opties={[
+          { id: 'articles', label: 'Artikelen', icon: <BookOpen size={14} /> },
+          { id: 'support', label: 'Support', icon: <MessageCircle size={14} />, aantal: openTickets },
         ]}
       />
-
-      {/* Search */}
-      <div style={{ position: 'relative', marginBottom: 24 }}>
-        <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
-        <input
-          value={searchQuery}
-          onChange={function (e) { setSearchQuery(e.target.value); }}
-          placeholder="Zoek in help artikelen..."
-          style={{ width: '100%', padding: '12px 14px 12px 40px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', fontSize: 14 }}
-        />
-      </div>
-
-      {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 20, background: 'var(--bg)', borderRadius: 10, padding: 3, border: '1px solid var(--border)', width: 'fit-content' }}>
-        <button onClick={function () { setActiveView('articles'); }}
-          style={{ padding: '6px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, background: activeView === 'articles' ? 'var(--card)' : 'transparent', color: activeView === 'articles' ? 'var(--text)' : 'var(--muted)', boxShadow: activeView === 'articles' ? '0 1px 3px rgba(0,0,0,.1)' : 'none' }}>
-          <BookOpen size={12} /> Artikelen
-        </button>
-        <button onClick={function () { setActiveView('support'); }}
-          style={{ padding: '6px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, background: activeView === 'support' ? 'var(--card)' : 'transparent', color: activeView === 'support' ? 'var(--text)' : 'var(--muted)', boxShadow: activeView === 'support' ? '0 1px 3px rgba(0,0,0,.1)' : 'none' }}>
-          <MessageCircle size={12} /> Support {tickets.filter(function (t) { return t.status === 'open'; }).length > 0 && (
-            <span style={{ fontSize: 12, fontWeight: 800, padding: '4px 8px', borderRadius: '50%', background: 'var(--blue)', color: 'var(--text)' }}>
-              {tickets.filter(function (t) { return t.status === 'open'; }).length}
-            </span>
-          )}
-        </button>
-      </div>
 
       {/* Articles view */}
       {activeView === 'articles' && (
         <>
-          {/* Category filters */}
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
-            <button onClick={function () { setSelectedCategory(''); }}
-              style={{ padding: '4px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600, border: '1px solid ' + (!selectedCategory ? 'var(--brand)' : 'var(--border)'), background: !selectedCategory ? 'rgba(158,120,28,.1)' : 'transparent', color: !selectedCategory ? 'var(--brand)' : 'var(--muted)', cursor: 'pointer' }}>
-              Alles
-            </button>
-            {categories.map(function (cat) {
-              const active = selectedCategory === cat;
+          <Werkbalk zoek={searchQuery} onZoek={setSearchQuery} zoekTekst="Zoek in de artikelen">
+            <FilterChips
+              label="Onderwerp"
+              actief={selectedCategory || 'alle'}
+              onKies={function (id) { setSelectedCategory(id === 'alle' || id === selectedCategory ? '' : id); }}
+              opties={[
+                { id: 'alle', label: 'Alles' },
+                ...categories.map(function (cat) { return { id: cat, label: CATEGORY_LABELS[cat] || cat }; }),
+              ]}
+            />
+          </Werkbalk>
+
+          <Lijst>
+            {articles.length === 0 && (
+              <Leeg
+                icoon={<BookOpen size={20} />}
+                titel="Geen artikelen gevonden"
+                tekst="Probeer een ander zoekwoord, of stel je vraag aan support."
+                actie={<Button variant="ghost" icon={<MessageCircle size={14} />} onClick={function () { setActiveView('support'); }}>Vraag stellen</Button>}
+              />
+            )}
+            {articles.map(function (article) {
+              const Icon = CATEGORY_ICONS[article.category] || BookOpen;
               return (
-                <button key={cat} onClick={function () { setSelectedCategory(active ? '' : cat); }}
-                  style={{ padding: '4px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600, border: '1px solid ' + (active ? 'var(--brand)' : 'var(--border)'), background: active ? 'rgba(158,120,28,.1)' : 'transparent', color: active ? 'var(--brand)' : 'var(--muted)', cursor: 'pointer' }}>
-                  {CATEGORY_LABELS[cat] || cat}
-                </button>
+                <Rij
+                  key={article.id}
+                  onClick={function () { setOpenArticle(article); }}
+                  voor={<Icon size={18} />}
+                  titel={article.title}
+                  sub={CATEGORY_LABELS[article.category] || article.category}
+                />
               );
             })}
-          </div>
-
-          {/* Articles list */}
-          {articles.length === 0 && (
-            <div style={{ textAlign: 'center', padding: 40 }}>
-              <BookOpen size={32} style={{ color: 'var(--muted)', margin: '0 auto 12px' }} />
-              <p style={{ color: 'var(--muted)', fontSize: 14 }}>Geen artikelen gevonden</p>
-            </div>
-          )}
-
-          {articles.map(function (article) {
-            const Icon = CATEGORY_ICONS[article.category] || BookOpen;
-            return (
-              <button key={article.id} onClick={function () { setOpenArticle(article); }}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)', marginBottom: 8, cursor: 'pointer', textAlign: 'left', transition: 'border-color 0.15s' }}>
-                <div style={{ width: 36, height: 36, borderRadius: 10, background: 'color-mix(in srgb, var(--blue) 8%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Icon size={16} style={{ color: 'var(--blue)' }} />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>{article.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{CATEGORY_LABELS[article.category] || article.category}</div>
-                </div>
-                <ChevronRight size={16} style={{ color: 'var(--muted)', flexShrink: 0 }} />
-              </button>
-            );
-          })}
+          </Lijst>
         </>
       )}
 
       {/* Support view */}
       {activeView === 'support' && (
-        <>
+        <div className="vd-raster">
           {/* New ticket form */}
-          <MetallicCard hover={false} className="p-5 mb-5">
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)', marginBottom: 16 }}>
-              <Send size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />
-              Nieuw support ticket
-            </h3>
-            <div style={{ display: 'grid', gap: 12 }}>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Categorie</label>
-                <select value={ticketCategory} onChange={function (e) { setTicketCategory(e.target.value); }}
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontSize: 13 }}>
+          <Blok breed={12} kop="Nieuw ticket">
+            <div className="form-grid" style={{ marginTop: 12 }}>
+              <div className="field full">
+                <label htmlFor="hulp-categorie">Categorie</label>
+                <select id="hulp-categorie" value={ticketCategory} onChange={function (e) { setTicketCategory(e.target.value); }}>
                   <option value="vraag">Vraag</option>
                   <option value="bug">Bug melden</option>
                   <option value="feature">Feature verzoek</option>
                   <option value="urgent">Urgent</option>
                 </select>
               </div>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Onderwerp</label>
-                <input value={ticketSubject} onChange={function (e) { setTicketSubject(e.target.value); }} placeholder="Kort onderwerp..."
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontSize: 13 }} />
+              <div className="field full">
+                <label htmlFor="hulp-onderwerp">Onderwerp</label>
+                <input id="hulp-onderwerp" value={ticketSubject} onChange={function (e) { setTicketSubject(e.target.value); }} placeholder="Kort onderwerp..." />
               </div>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Bericht</label>
-                <textarea value={ticketMessage} onChange={function (e) { setTicketMessage(e.target.value); }} placeholder="Beschrijf je vraag of probleem..."
-                  rows={4} style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontSize: 13, resize: 'vertical' }} />
+              <div className="field full">
+                <label htmlFor="hulp-bericht">Bericht</label>
+                <textarea id="hulp-bericht" value={ticketMessage} onChange={function (e) { setTicketMessage(e.target.value); }} placeholder="Beschrijf je vraag of probleem..." rows={4} />
               </div>
             </div>
             {submitMsg && (
-              <div style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8, fontSize: 13, background: submitMsg.startsWith('Fout') ? 'color-mix(in srgb, var(--red) 10%, transparent)' : 'color-mix(in srgb, var(--green) 10%, transparent)', color: submitMsg.startsWith('Fout') ? 'var(--red)' : 'var(--green)' }}>
+              <div role="status" style={{
+                marginTop: 12, padding: '8px 12px', borderRadius: 8, fontSize: 13,
+                background: verstuurd ? 'var(--status-success-bg)' : 'var(--status-danger-bg)',
+                color: verstuurd ? 'var(--status-success-text)' : 'var(--status-danger-text)',
+                border: '1px solid ' + (verstuurd ? 'var(--status-success-border)' : 'var(--status-danger-border)'),
+              }}>
                 {submitMsg}
               </div>
             )}
             <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
-              <button className="btn btn-brand" onClick={handleSubmitTicket} disabled={submitting || !ticketSubject.trim() || !ticketMessage.trim()}>
-                {submitting ? <><Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> Versturen...</> : <><Send size={14} /> Verstuur ticket</>}
-              </button>
+              <Button icon={<Send size={14} />} loading={submitting} onClick={handleSubmitTicket} disabled={submitting || !ticketSubject.trim() || !ticketMessage.trim()}>
+                {submitting ? 'Versturen...' : 'Verstuur ticket'}
+              </Button>
             </div>
-          </MetallicCard>
+          </Blok>
 
           {/* Existing tickets */}
           {tickets.length > 0 && (
-            <MetallicCard hover={false} className="p-0">
-              <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
-                <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>Je tickets ({tickets.length})</h3>
-              </div>
-              {tickets.map(function (ticket) {
-                const cfg = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.open;
-                const StatusIcon = cfg.icon;
-                return (
-                  <div key={ticket.id} style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                      <StatusIcon size={16} style={{ color: cfg.color, marginTop: 2, flexShrink: 0 }} />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
-                          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{ticket.subject}</span>
-                          <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 8px', borderRadius: 4, background: cfg.bg, color: cfg.color }}>{ticket.status.replace('_', ' ')}</span>
+            <div className="vd-12">
+              <Lijst kop="Je tickets" rechts={<span>{tickets.length}</span>}>
+                {tickets.map(function (ticket) {
+                  const cfg = STATUS_CONFIG[ticket.status];
+                  const StatusIcon = cfg?.icon || Clock;
+                  return (
+                    <div key={ticket.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '14px 20px', borderTop: '1px solid var(--border)' }}>
+                      <StatusIcon size={16} style={{ color: 'var(--muted)', marginTop: 3, flexShrink: 0 }} aria-hidden="true" />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{ticket.subject}</span>
+                          <Label toon={cfg?.toon || 'stil'}>{cfg?.label || ticket.status.replace('_', ' ')}</Label>
                         </div>
-                        <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0', lineHeight: 1.5 }}>{ticket.message}</p>
+                        <p style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 0', lineHeight: 1.5, overflowWrap: 'anywhere' }}>{ticket.message}</p>
                         {ticket.admin_reply && (
-                          <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: 'color-mix(in srgb, var(--green) 4%, transparent)', borderLeft: '3px solid var(--green)' }}>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--green)', marginBottom: 2 }}>Antwoord van support</div>
-                            <p style={{ fontSize: 12, color: 'var(--text)', margin: 0 }}>{ticket.admin_reply}</p>
+                          <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: 'var(--status-success-bg)', borderLeft: '3px solid var(--status-success-border)' }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--status-success-text)', marginBottom: 2 }}>Antwoord van support</div>
+                            <p style={{ fontSize: 13, color: 'var(--text)', margin: 0, overflowWrap: 'anywhere' }}>{ticket.admin_reply}</p>
                           </div>
                         )}
                         <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{formatDate(ticket.created_at)}</div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </MetallicCard>
+                  );
+                })}
+              </Lijst>
+            </div>
           )}
-        </>
+        </div>
       )}
-    </div>
+    </Werkblad>
   );
 }
 

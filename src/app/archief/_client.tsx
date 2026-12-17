@@ -11,13 +11,14 @@
  */
 'use client';
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
-import { Archive, Inbox as InboxIcon, LayoutGrid, List, Share2, FileArchive, SlidersHorizontal, MoreHorizontal, Plus } from 'lucide-react';
+import { Archive, Inbox as InboxIcon, LayoutGrid, List, Share2, FileArchive, SlidersHorizontal, Plus } from 'lucide-react';
 import type { BonRow, InboxItem, AuditLogEntry, StockMovementForBon, Werkbank as WerkbankData } from '@/lib/dal/bonnen';
 import { useToast } from '@/components/Toast';
+import { WerkbladKop, Tabs } from '@/components/werkblad/Werkblad';
 import { getSignedUrlAction, setBonLeverancierAction } from './actions';
 import { Werkbank } from './_components/Werkbank';
 import { fmtEur } from './_components/format';
@@ -80,19 +81,17 @@ export function ArchiefClient({
     const [exportOpen, setExportOpen] = useState(false);
     const [deellinkOpen, setDeellinkOpen] = useState(false);
     const [sidebarVisible, setSidebarVisible] = useState(true);
-    const [menuOpen, setMenuOpen] = useState(false);
-    const menuRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        if (!menuOpen) return;
-        const onDown = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-        };
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-    }, [menuOpen]);
+    /* Het menu-item Filters doet op de telefoon iets anders (lade van onderen)
+       dan op een breed scherm (zijbalk aan of uit). */
+    const breedScherm = useSyncExternalStore(
+        (cb) => {
+            const mq = window.matchMedia('(min-width: 768px)');
+            mq.addEventListener('change', cb);
+            return () => mq.removeEventListener('change', cb);
+        },
+        () => window.matchMedia('(min-width: 768px)').matches,
+        () => true,
+    );
 
     const nieuweInbox = inboxItems.filter((i) => !i.bon_id).length;
 
@@ -152,42 +151,24 @@ export function ArchiefClient({
 
             {/* Main content */}
             <div className="min-w-0 flex-1 px-4 py-5 md:px-6">
-                {/* Page header — één primaire knop, de rest onder ⋯ */}
-                <div className="bk-head">
-                    <div>
-                        <h1 className="chassis-titel">Bonnenkistje</h1>
-                        <div className="bk-sub">
+                {/* Kop van het werkblad: één hoofdknop, de rest onder de drie puntjes.
+                    Alleen de kop zit in het werkblad; de zijbalk en de inhoud
+                    eronder houden hun eigen indeling. */}
+                <div className="wb vd wb-breed" style={{ padding: 0 }}>
+                    <WerkbladKop
+                        titel="Bonnenkistje"
+                        zin={<>
                             <b>{bonnen.length}</b> {bonnen.length === 1 ? 'bon' : 'bonnen'}
                             {bedragTotaal > 0 && <> · <b>{fmtEur(bedragTotaal)}</b></>}
                             {' '}· bewaard tot {new Date().getFullYear() + 7}
-                        </div>
-                    </div>
-
-                    <div className="bk-actions">
-                        <div className="bk-seg" role="tablist" aria-label="Archief of inbox">
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={!isInbox}
-                                className={!isInbox ? 'bk-btn--on' : ''}
-                                onClick={() => void setTab('archief')}
-                            >
-                                <Archive size={14} /> Archief
-                            </button>
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={isInbox}
-                                className={isInbox ? 'bk-btn--on' : ''}
-                                onClick={() => void setTab('inbox')}
-                            >
-                                <InboxIcon size={14} /> Inbox
-                                {nieuweInbox > 0 && <span className="bk-count">{nieuweInbox}</span>}
-                            </button>
-                        </div>
-
-                        {!isInbox && !isEmpty && (
-                            <div className="bk-seg" aria-label="Weergave">
+                        </>}
+                        actie={
+                            <Link href="/bonnen" className="btn btn-brand" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                <Plus size={15} /> Bon toevoegen
+                            </Link>
+                        }
+                        acties={!isInbox && !isEmpty ? (
+                            <div className="bk-seg" role="group" aria-label="Weergave">
                                 <button
                                     type="button"
                                     aria-label="Kaarten-weergave"
@@ -207,42 +188,24 @@ export function ArchiefClient({
                                     <List size={15} />
                                 </button>
                             </div>
-                        )}
-
-                        {!isInbox && !isEmpty && (
-                            <div className="bk-menu" ref={menuRef}>
-                                <button
-                                    type="button"
-                                    className="bk-btn bk-btn--ghost"
-                                    aria-label="Meer acties"
-                                    aria-expanded={menuOpen}
-                                    onClick={() => setMenuOpen((v) => !v)}
-                                >
-                                    <MoreHorizontal size={16} />
-                                </button>
-                                {menuOpen && (
-                                    <div className="bk-menu__panel" role="menu">
-                                        <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openExport(); }}>
-                                            <FileArchive size={14} /> Exporteer {selectedIds.length > 0 ? `${selectedIds.length} geselecteerde` : 'bonnen'}
-                                        </button>
-                                        <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDeellinkOpen(true); }}>
-                                            <Share2 size={14} /> Deel-link voor je boekhouder
-                                        </button>
-                                        <button type="button" role="menuitem" className="md:hidden" onClick={() => { setMenuOpen(false); setMobileFilterOpen(true); }}>
-                                            <SlidersHorizontal size={14} /> Filters
-                                        </button>
-                                        <button type="button" role="menuitem" className="hidden md:flex" onClick={() => { setMenuOpen(false); setSidebarVisible((v) => !v); }}>
-                                            <SlidersHorizontal size={14} /> {sidebarVisible ? 'Verberg filters' : 'Toon filters'}
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        <Link href="/bonnen" className="bk-btn bk-btn--primary">
-                            <Plus size={15} /> Bon toevoegen
-                        </Link>
-                    </div>
+                        ) : undefined}
+                        meer={!isInbox && !isEmpty ? [
+                            { label: `Exporteer ${selectedIds.length > 0 ? `${selectedIds.length} geselecteerde` : 'bonnen'}`, icon: <FileArchive size={15} />, onClick: openExport },
+                            { label: 'Deel-link voor je boekhouder', icon: <Share2 size={15} />, onClick: () => setDeellinkOpen(true) },
+                            breedScherm
+                                ? { label: sidebarVisible ? 'Verberg filters' : 'Toon filters', icon: <SlidersHorizontal size={15} />, onClick: () => setSidebarVisible((v) => !v) }
+                                : { label: 'Filters', icon: <SlidersHorizontal size={15} />, onClick: () => setMobileFilterOpen(true) },
+                        ] : undefined}
+                    />
+                    <Tabs
+                        label="Archief of inbox"
+                        actief={tab}
+                        onKies={(id) => void setTab(id)}
+                        opties={[
+                            { id: 'archief', label: 'Archief', icon: <Archive size={14} /> },
+                            { id: 'inbox', label: 'Inbox', icon: <InboxIcon size={14} />, aantal: nieuweInbox, let: true },
+                        ]}
+                    />
                 </div>
 
                 {!isInbox && !isEmpty && <Werkbank data={werkbank} />}

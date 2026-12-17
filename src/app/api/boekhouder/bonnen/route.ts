@@ -70,7 +70,9 @@ export async function GET(req: NextRequest) {
     }
 
     if (statusFilter === 'pending') {
-      query = query.is('ai_classify_status', null).or('ai_classify_status.eq.pending');
+      /* Was .is(null).or(eq.pending): dat is "leeg EN wachtend" en gaf dus
+         nooit een bon terug. Wachtend = nog geen status, of status pending. */
+      query = query.or('ai_classify_status.is.null,ai_classify_status.eq.pending');
     } else if (statusFilter === 'twijfel') {
       query = query.eq('ai_classify_status', 'twijfel');
     } else if (statusFilter === 'auto') {

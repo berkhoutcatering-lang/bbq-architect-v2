@@ -5,10 +5,9 @@ import { useSupabase } from '@/lib/useSupabase';
 import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { supabase } from '@/lib/supabase';
-import PageHint from '@/components/PageHint';
-import EmptyState from '@/components/EmptyState';
-import { AlertTriangle, Camera, CloudUpload, Contact, Eye, EyeOff, Globe, HelpCircle, ImageIcon, Images, Info, Lock, Pencil, Plus, RotateCw, Save, Trash2, UtensilsCrossed } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
+import { Camera, CloudUpload, Contact, ExternalLink, Eye, EyeOff, HelpCircle, ImageIcon, Images, Info, Lock, Pencil, Plus, RotateCw, Save, Trash2, UtensilsCrossed } from 'lucide-react';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Tabs, type TabOptie } from '@/components/werkblad/Werkblad';
 import { LoadingState } from '@/components/LoadingState';
 import type { WebsiteFaq, WebsiteGallery, WebsiteGang, WebsiteGerecht, WebsiteHero } from '@/types';
 import { RequireTier } from '@/components/PaywallPrompt';
@@ -93,69 +92,66 @@ export default function WebsiteBeheer() {
         });
     }
 
-    const tabs: { key: Tab; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
-        { key: 'afbeeldingen', label: 'Afbeeldingen', icon: ImageIcon },
-        { key: 'faq', label: 'FAQ', icon: HelpCircle },
-        { key: 'galerij', label: 'Galerij', icon: Images },
-        { key: 'menu', label: 'Signature Menu', icon: UtensilsCrossed },
-        { key: 'footer', label: 'Footer / Contact', icon: Contact },
+    /* De footer bewaart pas als je op Opslaan drukt; de rest bewaart per onderdeel. */
+    async function saveFooter() {
+        const settings = footerHook.data[0];
+        if (!settings) return;
+        try {
+            const { id, ...rest } = footerForm;
+            await footerHook.update(settings.id, rest);
+            showToast('Footer opgeslagen', 'success');
+            setFooterDirty(false);
+        } catch { showToast('Fout bij opslaan', 'error'); }
+    }
+
+    const tabs: TabOptie<Tab>[] = [
+        { id: 'afbeeldingen', label: 'Afbeeldingen', icon: <ImageIcon size={14} /> },
+        { id: 'faq', label: 'FAQ', icon: <HelpCircle size={14} /> },
+        { id: 'galerij', label: 'Galerij', icon: <Images size={14} /> },
+        { id: 'menu', label: 'Signature Menu', icon: <UtensilsCrossed size={14} /> },
+        { id: 'footer', label: 'Footer en contact', icon: <Contact size={14} /> },
     ];
 
     if (isLoading) {
         return <LoadingState label="Website laden" />;
     }
 
+    /* Het adres van de site komt uit Instellingen; zonder adres geen knop. */
+    const siteRuw = String(footerHook.data[0]?.website || '').trim();
+    const siteAdres = siteRuw ? (/^https?:\/\//i.test(siteRuw) ? siteRuw : 'https://' + siteRuw) : null;
+
     return (
         <RequireTier feature="website_builder">
-        <div className="p-6 max-w-6xl mx-auto">
-            <PageGuideNote
-                id="website"
-                accent="#22c55e"
-                icon={<Globe size={14} />}
-                intro="De content van je publieke website (hopbites.nl) regel je hier — wijzigingen zijn binnen 60 seconden live."
-                actions={[
-                    { lead: 'Wissel tabbladen', text: '— Hero, Menu, Galerij, FAQ — om de juiste sectie van je website te bewerken.' },
-                    { lead: 'Upload foto’s rechtstreeks', text: '— ze worden geoptimaliseerd voordat ze online verschijnen.' },
-                    { lead: 'Vergeet niet op Opslaan', text: '— wijzigingen staan in concept tot je ze publiceert.' },
-                ]}
+        <Werkblad>
+            <WerkbladKop
+                titel="Website"
+                zin="Wat je opslaat staat binnen een minuut op de site."
+                actie={tab === 'footer' ? (
+                    <Button icon={<Save size={14} />} disabled={!footerDirty} onClick={saveFooter}>Opslaan</Button>
+                ) : undefined}
+                acties={siteAdres ? (
+                    <a href={siteAdres} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
+                        <ExternalLink size={14} /> Bekijk site
+                    </a>
+                ) : undefined}
+                uitleg={{
+                    intro: 'Hier regel je wat er op je publieke website staat.',
+                    punten: [
+                        { lead: 'Kies een tabblad', text: 'voor het deel van de site dat je wilt aanpassen.' },
+                        { lead: 'Foto\'s', text: 'upload je hier rechtstreeks.' },
+                        { lead: 'Opslaan is meteen live.', text: 'Er is geen concept: binnen een minuut staat het online.' },
+                    ],
+                }}
             />
 
-            {/* Header */}
-            <div className="mb-8">
-                <div className="flex items-center gap-3 mb-1">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[var(--blue)]/20 to-[var(--blue)]/5 flex items-center justify-center">
-                        <Globe size={14} className="text-[var(--blue)]" />
-                    </div>
-                    <div>
-                        <h1 className="chassis-titel">Website</h1>
-                        <p className="chassis-onderschrift">Content beheren voor hopbites.nl</p>
-                    </div>
-                </div>
-                <div className="mt-3 p-3 rounded-lg bg-yellow-900/20 border border-yellow-700/30">
-                    <p className="text-yellow-400 text-xs">
-                        <AlertTriangle size={14} />
-                        Je wijzigingen worden meteen bewaard en staan binnen een minuut op de site.
-                    </p>
-                </div>
-            </div>
-
-            {/* Tabs */}
-            <div className="flex gap-1 mb-6 bg-[var(--color-bg-primary)] p-1 rounded-xl w-fit">
-                {tabs.map(t => (
-                    <button key={t.key}
-                        className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${tab === t.key ? 'bg-[var(--blue)]/15 text-[var(--text)] shadow-sm' : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-white/5'}`}
-                        onClick={() => { setTab(t.key); cancelEdit(); }}>
-                        <t.icon size={14} className="inline mr-2" />{t.label}
-                    </button>
-                ))}
-            </div>
+            <Tabs opties={tabs} actief={tab} onKies={(id) => { setTab(id); cancelEdit(); }} label="Onderdelen van de website" />
 
             {tab === 'afbeeldingen' && <AfbeeldingenTab hero={hero} gallery={gallery} showToast={showToast} showConfirm={showConfirm} S={S} />}
             {tab === 'faq' && <FaqTab faq={faq} editId={editId} form={form} f={f} startEdit={startEdit} cancelEdit={cancelEdit} saveItem={saveItem} toggleActief={toggleActief} deleteItem={deleteItem} S={S} />}
             {tab === 'galerij' && <GalerijTab gallery={gallery} editId={editId} form={form} f={f} startEdit={startEdit} cancelEdit={cancelEdit} saveItem={saveItem} toggleActief={toggleActief} deleteItem={deleteItem} setEditId={setEditId} setForm={setForm} S={S} />}
             {tab === 'menu' && <MenuTab gangen={wGangen} gerechten={wGerechten} editId={editId} form={form} f={f} startEdit={startEdit} cancelEdit={cancelEdit} toggleActief={toggleActief} deleteItem={deleteItem} setEditId={setEditId} setForm={setForm} showToast={showToast} showConfirm={showConfirm} S={S} />}
-            {tab === 'footer' && <FooterTab settings={footerHook.data[0]} footerForm={footerForm} ff={ff} footerDirty={footerDirty} setFooterDirty={setFooterDirty} footerHook={footerHook} showToast={showToast} S={S} />}
-        </div>
+            {tab === 'footer' && <FooterTab settings={footerHook.data[0]} footerForm={footerForm} ff={ff} footerDirty={footerDirty} saveFooter={saveFooter} S={S} />}
+        </Werkblad>
         </RequireTier>
     );
 }
@@ -852,7 +848,7 @@ function MenuTab({ gangen, gerechten, editId, form, f, cancelEdit, toggleActief,
 /* ══════════════════════════════════════════════════════════════ */
 /*                        FOOTER TAB                             */
 /* ══════════════════════════════════════════════════════════════ */
-function FooterTab({ settings, footerForm, ff, footerDirty, setFooterDirty, footerHook, showToast, S }: any) {
+function FooterTab({ settings, footerForm, ff, footerDirty, saveFooter, S }: any) {
     return (
         <div>
             <p className="text-[var(--muted)] text-sm mb-6">Beheer de contactgegevens in de website footer</p>
@@ -870,16 +866,7 @@ function FooterTab({ settings, footerForm, ff, footerDirty, setFooterDirty, foot
                             <div className="flex-1"><label className={S.lbl}>BTW-nummer</label><input className={S.inp} value={footerForm.btw_nummer || ''} onChange={(e: any) => ff('btw_nummer', e.target.value)} /></div>
                         </div>
                         <div className="pt-3">
-                            <button className={`${S.btn} ${!footerDirty ? 'opacity-50 cursor-not-allowed' : ''}`} disabled={!footerDirty} onClick={async () => {
-                                try {
-                                    const { id, ...rest } = footerForm;
-                                    await footerHook.update(settings.id, rest);
-                                    showToast('Footer opgeslagen', 'success');
-                                    setFooterDirty(false);
-                                } catch { showToast('Fout bij opslaan', 'error'); }
-                            }}>
-                                <Save size={14} />Opslaan
-                            </button>
+                            <Button icon={<Save size={14} />} disabled={!footerDirty} onClick={saveFooter}>Opslaan</Button>
                         </div>
                     </div>
 

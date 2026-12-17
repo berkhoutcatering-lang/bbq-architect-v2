@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { Plus, Search, Users } from 'lucide-react';
-import PageHeader from '@/components/PageHeader';
-import PageGuideNote from '@/components/PageGuideNote';
-import EmptyState from '@/components/EmptyState';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg } from '@/components/werkblad/Werkblad';
+import UrenTabs from '@/components/UrenTabs';
 import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { RequireTier } from '@/components/PaywallPrompt';
@@ -114,130 +114,70 @@ export default function PersoneelPage() {
 
   return (
     <RequireTier feature="crew_uren">
-      <div className="mobile-safe-bottom" style={{ animation: 'fadeIn .4s ease-out' }}>
-        <PageHeader
-          title="Personeel"
-          actions={
-            <button className="btn btn-brand" onClick={openNew} style={{ minHeight: 44 }}>
-              <Plus size={14} /> Nieuw crew-lid
-            </button>
-          }
+      <Werkblad>
+        <WerkbladKop
+          titel="Personeel"
+          aantal={filtered.length !== personeel.length ? `${filtered.length} van ${personeel.length}` : personeel.length}
+          actie={<Button icon={<Plus size={14} />} onClick={openNew}>Nieuw crew-lid</Button>}
+          uitleg={{
+            intro: 'Iedereen die voor je werkt. Wie hier staat, kun je inklokken op het tabblad Klok.',
+            punten: [
+              { lead: 'Gastkoks en freelancers', text: 'kun je ook toevoegen. Ze hebben geen login nodig.' },
+              { lead: 'Het uurtarief', text: 'wordt vastgelegd bij het inklokken. Een latere wijziging verandert oude uren niet.' },
+              { lead: 'Inactief', text: 'zet je iemand die tijdelijk niet werkt. Een lopende klok wordt dan gesloten.' },
+            ],
+          }}
         />
+        <UrenTabs />
 
-        <PageGuideNote
-          id="uren-personeel"
-          accent="#c4a35a"
-          icon={<Users size={14} />}
-          intro="Hier beheer je iedereen die voor jou werkt. Crew-leden verschijnen automatisch op de Klok-tab zodat je ze kunt inklokken."
-          actions={[
-            { lead: 'Voeg ook gast-koks of freelancers toe', text: '— ze hoeven geen login te hebben.' },
-            { lead: 'Het uurtarief wordt bevroren', text: 'op het moment van inklokken, latere wijzigingen veranderen oude uren niet.' },
-            { lead: 'Zet iemand op inactief', text: 'als hij tijdelijk niet werkt — actieve klokken worden automatisch gesloten.' },
-          ]}
-        />
+        <Werkbalk zoek={search} onZoek={setSearch} zoekTekst="Zoek op naam, functie of e-mail">
+          <FilterChips
+            label="Actief of inactief"
+            actief={filter}
+            onKies={(id) => setFilter(id)}
+            opties={[
+              { id: 'alle', label: 'Alle', aantal: counts.alle },
+              { id: 'actief', label: 'Actief', aantal: counts.actief },
+              { id: 'inactief', label: 'Inactief', aantal: counts.inactief },
+            ]}
+          />
+        </Werkbalk>
 
-        {/* Filters + zoek */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {(['alle', 'actief', 'inactief'] as Filter[]).map(function (f) {
-              const isActive = filter === f;
-              return (
-                <button
-                  key={f}
-                  onClick={function () { setFilter(f); }}
-                  className={'btn ' + (isActive ? 'btn-brand' : 'btn-ghost')}
-                  style={{ minHeight: 36, fontSize: 13, padding: '6px 12px' }}
-                >
-                  {f === 'alle' ? 'Alle' : f === 'actief' ? 'Actief' : 'Inactief'}
-                  <span style={{ marginLeft: 6, opacity: .7, fontSize: 11 }}>{counts[f]}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div style={{ position: 'relative', flex: 1, minWidth: 200, maxWidth: 360 }}>
-            <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
-            <input
-              className="input"
-              placeholder="Zoek naam, functie, email…"
-              value={search}
-              onChange={function (e) { setSearch(e.target.value); }}
-              style={{ paddingLeft: 32, width: '100%' }}
-            />
-          </div>
-        </div>
-
-        {/* Tabel */}
-        <div className="panel inv-glass" style={{ padding: 0 }}>
+        <Lijst>
           {loading ? (
-            <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Laden…</div>
+            <Leeg titel="Personeel laden…" />
           ) : filtered.length === 0 ? (
             personeel.length === 0 ? (
-              <div style={{ padding: 32 }}>
-                <EmptyState
-                  page="/uren/personeel"
-                  title="Nog geen crew"
-                  description="Voeg je eerste crew-lid toe — daarna kun je ze inklokken vanaf de Klok-tab."
-                  actionLabel="Nieuw crew-lid"
-                  onAction={openNew}
-                />
-              </div>
+              <Leeg
+                icoon={<Users size={20} />}
+                titel="Nog geen crew"
+                tekst="Voeg je eerste crew-lid toe. Daarna kun je ze inklokken op het tabblad Klok."
+                actie={<Button icon={<Plus size={14} />} onClick={openNew}>Nieuw crew-lid</Button>}
+              />
             ) : (
-              <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Geen resultaten voor &quot;{search}&quot;.</div>
+              <Leeg icoon={<Search size={20} />} titel="Niemand gevonden" tekst="Pas je zoekwoord of het filter aan." />
             )
           ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <th style={{ width: 42 }}></th>
-                    <th>Naam</th>
-                    <th>Functie</th>
-                    <th>Contract</th>
-                    <th style={{ textAlign: 'right' }}>Tarief</th>
-                    <th>Email</th>
-                    <th style={{ textAlign: 'center' }}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map(function (p) {
-                    return (
-                      <tr
-                        key={p.id}
-                        onClick={function () { openEdit(p); }}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <td>
-                          <Avatar naam={p.naam} />
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{p.naam}</div>
-                          {p.telefoon && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{p.telefoon}</div>}
-                        </td>
-                        <td style={{ color: 'var(--muted)' }}>{p.functie}</td>
-                        <td style={{ color: 'var(--muted)', textTransform: 'capitalize' }}>{p.contract_type}</td>
-                        <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{formatEur(p.uurtarief)}</td>
-                        <td style={{ color: 'var(--muted)', fontSize: 12 }}>{p.email || '—'}</td>
-                        <td style={{ textAlign: 'center' }}>
-                          <span style={{
-                            display: 'inline-block',
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            background: p.actief ? 'rgba(34,197,94,.15)' : 'rgba(130,130,130,.15)',
-                            color: p.actief ? 'var(--green)' : 'var(--muted)',
-                          }}>
-                            {p.actief ? 'Actief' : 'Inactief'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            filtered.map(function (p) {
+              return (
+                <Rij
+                  key={p.id}
+                  onClick={function () { openEdit(p); }}
+                  voor={initialen(p.naam)}
+                  titel={p.naam}
+                  sub={[p.functie, p.contract_type, p.telefoon].filter(Boolean).join(' · ')}
+                  midden={p.email || undefined}
+                  rechts={
+                    <>
+                      <span className="wb-bedrag">{formatEur(p.uurtarief)} per uur</span>
+                      <Label toon={p.actief ? 'goed' : 'stil'}>{p.actief ? 'Actief' : 'Inactief'}</Label>
+                    </>
+                  }
+                />
+              );
+            })
           )}
-        </div>
+        </Lijst>
 
         <PersoneelDrawer
           mode={mode}
@@ -246,34 +186,18 @@ export default function PersoneelPage() {
           onSave={handleSave}
           onDelete={mode === 'edit' ? handleDelete : undefined}
         />
-      </div>
+      </Werkblad>
     </RequireTier>
   );
 }
 
-function Avatar({ naam }: { naam: string }) {
-  const initials = naam
+function initialen(naam: string): string {
+  const letters = naam
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
     .map(function (w) { return w[0]; })
     .join('')
     .toUpperCase();
-  return (
-    <div style={{
-      width: 32,
-      height: 32,
-      borderRadius: '50%',
-      background: 'linear-gradient(135deg, #c4a35a, #9e781c)',
-      color: '#0a0a0c',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      fontWeight: 700,
-      fontSize: 12,
-      flexShrink: 0,
-    }}>
-      {initials || '?'}
-    </div>
-  );
+  return letters || '?';
 }

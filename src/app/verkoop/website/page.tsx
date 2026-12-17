@@ -4,7 +4,7 @@
  * /verkoop/website — hopbites.nl bijsturen, vanaf de telefoon.
  * Plan: BOUWBRIEF-BEHEERSCHERM.md (website-repo), blok B1.
  *
- * Vier dingen, vier blokken, één kolom. Dit is het "twee minuten staan"-scherm
+ * Vier dingen, vier blokken, één kolom (het smalle werkblad). Dit is het "twee minuten staan"-scherm
  * uit de bouwbrief: iets dichtzetten, een dag afwijkend, het weekaanbod, iets
  * dat op is. Geen prijzen, geen fasen, geen publiceren — wat je met één duim
  * tussen twee bakken door doet, moet niets kunnen zijn waar je spijt van krijgt.
@@ -18,6 +18,7 @@ import { DoorClosed, DoorOpen, CalendarDays, Sparkles, PackageX, Plus, X, Check,
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import { useToast } from '@/components/Toast';
+import { Werkblad, WerkbladKop, Blok } from '@/components/werkblad/Werkblad';
 import { WEBSITE_PRODUCTEN, SLUG_PATROON, kortTijd, type BijsturingRij } from '@/lib/websiteBijsturing';
 import {
   zetSluiting, hefSluitingOp, zetOpeningstijd, verwijderOpeningstijd,
@@ -101,34 +102,48 @@ export default function WebsitePagina() {
 
   const publiekeUrl = organization?.slug ? `/api/public-bijsturing/${organization.slug}` : null;
 
+  /* De stand van nu, voor onder de titel: dezelfde regels als in de blokken hieronder. */
+  const dicht = rij.sluiting_actief && !(!!rij.sluiting_tot && Date.parse(rij.sluiting_tot) <= nu);
+  const op = (rij.uitverkocht ?? []).length;
+  const stand = [
+    dicht ? 'De site staat op dicht' : 'De site volgt het rooster',
+    dagen.length > 0 ? `${dagen.length} afwijkende ${dagen.length === 1 ? 'dag' : 'dagen'}` : null,
+    op > 0 ? `${op} ${op === 1 ? 'product' : 'producten'} tijdelijk op` : null,
+  ].filter(Boolean).join(' · ');
+
   return (
-    <div className="wsb-root">
-      <div className="wsb-kop">
-        <div>
-          <h1 className="chassis-titel">Website</h1>
-          <p className="chassis-onderschrift" style={{ maxWidth: 560, lineHeight: 1.45 }}>
-            Wat je hier omzet staat binnen een minuut op hopbites.nl. Dit scherm kan alleen dichtdoen — de winkel
-            openen, alcohol vrijgeven of de webshop aanzetten gaat niet vanaf hier.
-          </p>
-        </div>
-        {publiekeUrl && (
-          <a className="btn btn-ghost btn-sm" href={publiekeUrl} target="_blank" rel="noreferrer">
+    <Werkblad maat="smal">
+      <WerkbladKop
+        titel="Site bijsturen"
+        zin={laden ? undefined : stand}
+        acties={publiekeUrl ? (
+          <a className="btn btn-ghost" href={publiekeUrl} target="_blank" rel="noreferrer">
             <ExternalLink size={14} /> Zo leest de site het
           </a>
+        ) : undefined}
+        uitleg={{
+          intro: 'Wat je hier omzet staat binnen een minuut op hopbites.nl.',
+          punten: [
+            { lead: 'Alleen dichtdoen.', text: 'De winkel openen, alcohol vrijgeven of de webshop aanzetten gaat niet vanaf hier.' },
+            { lead: 'Afwijkende dagen:', text: 'alleen dagen die anders zijn dan het gewone rooster.' },
+            { lead: 'Tijdelijk op:', text: 'tik een product aan als het uitverkocht is, en nog eens als het er weer is.' },
+          ],
+        }}
+      />
+
+      <div className="vd-raster">
+        {laden ? (
+          <Blok breed={12}><span className="wsb-stil" style={{ fontSize: 13 }}>Laden…</span></Blok>
+        ) : (
+          <>
+            <Sluiting rij={rij} nu={nu} bezig={bezig} doe={doe} />
+            <Openingstijden dagen={dagen} bezig={bezig} doe={doe} />
+            <Weekaanbod rij={rij} bezig={bezig} doe={doe} />
+            <Uitverkocht rij={rij} bezig={bezig} doe={doe} />
+          </>
         )}
       </div>
-
-      {laden ? (
-        <div className="panel" style={{ padding: 24, color: 'var(--muted)', fontSize: 13 }}>Laden…</div>
-      ) : (
-        <div className="wsb-blokken">
-          <Sluiting rij={rij} nu={nu} bezig={bezig} doe={doe} />
-          <Openingstijden dagen={dagen} bezig={bezig} doe={doe} />
-          <Weekaanbod rij={rij} bezig={bezig} doe={doe} />
-          <Uitverkocht rij={rij} bezig={bezig} doe={doe} />
-        </div>
-      )}
-    </div>
+    </Werkblad>
   );
 }
 
@@ -148,7 +163,7 @@ function Sluiting({ rij, nu, bezig, doe }: { rij: BijsturingRij; nu: number; bez
   const morgen = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); setTot(lokaal(d)); };
 
   return (
-    <section className={`panel wsb-blok ${dicht ? 'wsb-blok-dicht' : ''}`}>
+    <Blok breed={12} className={`wsb-blok ${dicht ? 'wsb-blok-dicht' : ''}`}>
       <header className="wsb-blok-kop">
         <span className="wsb-icoon">{dicht ? <DoorClosed size={18} /> : <DoorOpen size={18} />}</span>
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -202,7 +217,7 @@ function Sluiting({ rij, nu, bezig, doe }: { rij: BijsturingRij; nu: number; bez
           </div>
         </div>
       )}
-    </section>
+    </Blok>
   );
 }
 
@@ -216,7 +231,7 @@ function Openingstijden({ dagen, bezig, doe }: { dagen: DagRij[]; bezig: boolean
   const [tot, setTot] = useState('17:00');
 
   return (
-    <section className="panel wsb-blok">
+    <Blok breed={12} className="wsb-blok">
       <header className="wsb-blok-kop">
         <span className="wsb-icoon"><CalendarDays size={18} /></span>
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -274,7 +289,7 @@ function Openingstijden({ dagen, bezig, doe }: { dagen: DagRij[]; bezig: boolean
           ))}
         </ul>
       )}
-    </section>
+    </Blok>
   );
 }
 
@@ -301,7 +316,7 @@ function Weekaanbod({ rij, bezig, doe }: { rij: BijsturingRij; bezig: boolean; d
   }
 
   return (
-    <section className={`panel wsb-blok ${staat ? 'wsb-blok-aan' : ''}`}>
+    <Blok breed={12} className={`wsb-blok ${staat ? 'wsb-blok-aan' : ''}`}>
       <header className="wsb-blok-kop">
         <span className="wsb-icoon"><Sparkles size={18} /></span>
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -364,7 +379,7 @@ function Weekaanbod({ rij, bezig, doe }: { rij: BijsturingRij; bezig: boolean; d
           </div>
         </div>
       )}
-    </section>
+    </Blok>
   );
 }
 
@@ -374,7 +389,7 @@ function Uitverkocht({ rij, bezig, doe }: { rij: BijsturingRij; bezig: boolean; 
   const op = rij.uitverkocht ?? [];
 
   return (
-    <section className={`panel wsb-blok ${op.length > 0 ? 'wsb-blok-dicht' : ''}`}>
+    <Blok breed={12} className={`wsb-blok ${op.length > 0 ? 'wsb-blok-dicht' : ''}`}>
       <header className="wsb-blok-kop">
         <span className="wsb-icoon"><PackageX size={18} /></span>
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -391,7 +406,7 @@ function Uitverkocht({ rij, bezig, doe }: { rij: BijsturingRij; bezig: boolean; 
         bezig={bezig}
         onChange={(slugs) => doe(() => zetUitverkocht({ slugs }), slugs.length > op.length ? 'Staat op de site als op' : 'Weer te bestellen')}
       />
-    </section>
+    </Blok>
   );
 }
 

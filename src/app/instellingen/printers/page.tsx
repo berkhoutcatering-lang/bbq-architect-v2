@@ -7,13 +7,13 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import {
-    ArrowLeft, Bluetooth, CheckCircle2, ChevronDown, ChevronUp, Loader2, Plus, Printer, RefreshCw,
+    Bluetooth, CheckCircle2, ChevronDown, ChevronUp, Loader2, Plus, Printer, RefreshCw,
     Search, Tag, Trash2, XCircle, FlaskConical, Smartphone,
 } from 'lucide-react';
 import MetallicCard from '@/components/MetallicCard';
 import Button from '@/components/Button';
+import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { useToast } from '@/components/Toast';
 import {
     gekozenPrinterId, kiesPrinterVoorDitApparaat, printLabels, usePrinters, vraagStatus,
@@ -91,21 +91,13 @@ export default function PrintersPagina() {
     }
 
     return (
-        <>
-            <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                    <Link href="/instellingen/integraties" className="p-2 rounded-lg hover:bg-[var(--card)] transition-colors" aria-label="Terug naar integraties">
-                        <ArrowLeft size={18} className="text-[var(--muted)]" />
-                    </Link>
-                    <div>
-                        <h2 className="text-lg font-semibold text-[var(--text)]">Labelprinters</h2>
-                        <p className="text-[12px] text-[var(--muted)]">Zebra ZQ630 Plus via Bluetooth, met de Zebra Browser Print-app op de tablet</p>
-                    </div>
-                </div>
-                <button onClick={() => { void herlaad(); void laadJobs(); }} className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-[var(--muted)] hover:text-[var(--text)] bg-[var(--card)] border border-[var(--border)] rounded-lg transition-colors">
-                    <RefreshCw size={13} className={laden ? 'animate-spin' : ''} /> Vernieuwen
-                </button>
-            </div>
+        <Werkblad maat="smal">
+            <WerkbladKop
+                terug={{ label: 'Koppelingen', href: '/instellingen/integraties' }}
+                titel="Labelprinters"
+                zin="Zebra ZQ630 Plus via Bluetooth, met de Zebra Browser Print-app op de tablet."
+                meer={[{ label: 'Vernieuwen', icon: <RefreshCw size={15} />, onClick: () => { void herlaad(); void laadJobs(); } }]}
+            />
 
             {/* Uitleg */}
             <MetallicCard className="mb-6" hover={false} accent="var(--brand)">
@@ -195,7 +187,7 @@ export default function PrintersPagina() {
                     </ul>
                 </MetallicCard>
             )}
-        </>
+        </Werkblad>
     );
 }
 

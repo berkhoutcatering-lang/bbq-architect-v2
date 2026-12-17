@@ -1,0 +1,7 @@
+/* Boekhouder op het werkblad: de regels staan samen in één kaart en de
+   pakketkaarten krijgen dezelfde blokvorm als de rest. Alleen themakleuren. */
+.bk-tabel .bh-rows { gap: 0; }
+.bk-tabel .bh-row { background: none; border-top: 1px solid var(--border); border-right: 0; border-bottom: 0; border-radius: 0; }
+.bk-tabel .bh-row:first-child { border-top: 0; }
+.wb .bh-pakket__card { border-color: var(--vd-rand); border-radius: 18px; box-shadow: var(--vd-gloed); }
+.bk-maand { min-height: 36px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-solid); color: var(--text); font-size: 13px; }

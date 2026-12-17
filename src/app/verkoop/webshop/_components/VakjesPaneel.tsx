@@ -249,11 +249,11 @@ function BestelMenu({ v, vandaag, vol = false }: { v: Vakje; vandaag: string; vo
             </button>
             {open && (
                 <div className="ws-menu">
-                    <Link className="ws-menu-item" href={`/inkoop?let=${encodeURIComponent(v.sleutel)}`}>
+                    <Link prefetch={false} className="ws-menu-item" href={`/inkoop?let=${encodeURIComponent(v.sleutel)}`}>
                         <span style={{ color: 'var(--brand-gold)', display: 'flex', paddingTop: 2 }}><CalendarDays size={15} /></span>
                         <div><b>Mee met de volgende bestelling</b><span>{inVenster ? 'Staat op de lijst van vandaag, bij de vaste leveranciers — de regels zijn gemarkeerd.' : `Staat vanaf ${vanaf} vanzelf op de lijst.`}</span></div>
                     </Link>
-                    <Link className="ws-menu-item" href={`/inkoop?vakje=${encodeURIComponent(v.sleutel)}`}>
+                    <Link prefetch={false} className="ws-menu-item" href={`/inkoop?vakje=${encodeURIComponent(v.sleutel)}`}>
                         <span style={{ color: 'var(--brand-gold)', display: 'flex', paddingTop: 2 }}><Send size={15} /></span>
                         <div><b>Bestel alleen dit</b><span>Een losse bestelling voor alleen dit vakje, per leverancier. De vaste ronde blijft zoals hij is.</span></div>
                     </Link>
@@ -270,12 +270,12 @@ function Acties({ v, vandaag, bezig, onOpnieuw, primairKlas }: { v: Vakje; vanda
     return (
         <div className="ws-vakje-acties" onClick={(e) => e.stopPropagation()}>
             {v.soort !== 'vaste_bak' && v.eventId != null && (
-                <Link className={`btn btn-brand ${primairKlas ?? 'ws-primair'}`} href={`/keuken/kookbord?event=${v.eventId}`}><Flame size={14} /> Kookbord</Link>
+                <Link prefetch={false} className={`btn btn-brand ${primairKlas ?? 'ws-primair'}`} href={`/keuken/kookbord?event=${v.eventId}`}><Flame size={14} /> Kookbord</Link>
             )}
             {v.soort !== 'vaste_bak' && v.eventId == null && mislukt && (
                 <Button className={primairKlas ?? 'ws-primair'} icon={<RotateCcw size={14} />} loading={bezig === `plaats:${mislukt.id}`} onClick={() => onOpnieuw(mislukt)}>Plaats opnieuw</Button>
             )}
-            <Link className="btn btn-ghost" href={`/inkoop?vakje=${encodeURIComponent(v.sleutel)}`}><ShoppingCart size={14} /> Inkoop</Link>
+            <Link prefetch={false} className="btn btn-ghost" href={`/inkoop?vakje=${encodeURIComponent(v.sleutel)}`}><ShoppingCart size={14} /> Inkoop</Link>
             <BestelMenu v={v} vandaag={vandaag} vol={Boolean(v.capaciteit && v.capaciteit.bezet >= v.capaciteit.totaal)} />
         </div>
     );
@@ -397,7 +397,7 @@ function VandaagDrawer({ v, vandaag, onClose, herlaad, melding }: { v: Vakje; va
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                 <div className="ws-onderschrift" style={{ textWrap: 'pretty' }}>Alles zonder afhaalmoment komt hier: meenemen of verzenden. Vink af wat klaarstaat.</div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <Link className="btn btn-ghost" href={`/inkoop?vakje=${encodeURIComponent(v.sleutel)}`}><ShoppingCart size={14} /> Inkoop</Link>
+                    <Link prefetch={false} className="btn btn-ghost" href={`/inkoop?vakje=${encodeURIComponent(v.sleutel)}`}><ShoppingCart size={14} /> Inkoop</Link>
                     <BestelMenu v={v} vandaag={vandaag} />
                     <div className="ws-mono" style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--muted)' }}>{v.klaargezet.klaar} / {v.klaargezet.totaal} klaargezet</div>
                 </div>

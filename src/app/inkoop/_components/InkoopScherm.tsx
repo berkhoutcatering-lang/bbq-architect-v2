@@ -17,8 +17,7 @@ import Link from 'next/link';
 import { WINKEL_BESTELLING, buildBestelvoorstel, type BestelPlek } from '@/lib/dal/bestelvoorstel';
 import { dagPseudoEventId, resolveVakje } from '@/lib/dal/vakje';
 import '@/styles/menu-hub.css';
-import PageHeader from '@/components/PageHeader';
-import PageGuideNote from '@/components/PageGuideNote';
+import { Werkblad, WerkbladKop, Tabs, Leeg, Melding } from '@/components/werkblad/Werkblad';
 import { RequireTier } from '@/components/PaywallPrompt';
 import InkoopLijst from './InkoopLijst';
 import OntvangstSectie, { type SentOrder } from './OntvangstSectie';
@@ -118,66 +117,51 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
     if (!summary) {
         return (
             <RequireTier feature="inkoop">
-                <div className="artisan-page inkoop-page">
-                    <PageHeader title={opWinkel ? 'Bestellijst' : 'Inkoop'} description={opWinkel ? 'Wat de winkel moet bestellen, per leverancier' : 'Bestellen voor je minimale voorraad en je events'} />
-                    <div
-                        style={{
-                            background: 'var(--card)',
-                            border: '1px solid var(--border)',
-                            borderRadius: 14,
-                            padding: 24,
-                            color: 'var(--muted)',
-                        }}
-                    >
-                        Kon bestelvoorstel niet laden. Probeer de pagina te herladen.
+                <Werkblad>
+                    <WerkbladKop titel={opWinkel ? 'Bestellijst' : 'Inkoop'} />
+                    <div className="wb-lijst">
+                        <Leeg titel="De bestellijst kon niet laden" tekst="Probeer de pagina te herladen." />
                     </div>
-                </div>
+                </Werkblad>
             </RequireTier>
         );
     }
 
     return (
         <RequireTier feature="inkoop">
-            <div className="artisan-page inkoop-page">
-                <PageHeader
-                    title={summary.vakje ? 'Wat je hiervoor bestelt' : opWinkel ? 'Bestellijst' : 'Inkoop'}
-                    description={summary.vakje
-                        ? 'Alleen wat dit vakje nodig heeft, per leverancier, afgerond op wat je kúnt bestellen.'
-                        : opWinkel ? 'Wat de winkel moet bestellen, per leverancier.' : `Minimale voorraad aanvullen + bestellen voor de events komende ${summary.totals.window_days} dagen`}
+            <Werkblad>
+                <WerkbladKop
+                    titel={summary.vakje ? 'Wat je hiervoor bestelt' : opWinkel ? 'Bestellijst' : 'Inkoop'}
+                    zin={summary.vakje
+                        ? 'Alleen wat dit vakje nodig heeft, afgerond op wat je kunt bestellen.'
+                        : opWinkel ? undefined : `Minimale voorraad aanvullen en bestellen voor de events van de komende ${summary.totals.window_days} dagen.`}
+                    actie={!summary.vakje && !opWinkel ? <FactuurNaarVoorraadButton /> : undefined}
+                    uitleg={opWinkel ? undefined : {
+                        intro: 'Per leverancier zie je wat er besteld moet worden voor je events.',
+                        punten: [
+                            { lead: 'Pas een aantal aan:', text: 'klik op de hoeveelheid. Je wijziging blijft bewaard.' },
+                            { lead: 'Verstuur de lijst', text: 'naar je leverancier per e-mail, met de pdf in de bijlage.' },
+                            { lead: 'Geen leverancier?', text: 'Kies er een in de gele balk bovenaan, dan is de bestelling compleet.' },
+                        ],
+                    }}
                 />
 
                 {vakjeOnbekend && (
-                    <div style={{ margin: '4px 0 14px', padding: '12px 16px', borderRadius: 12, border: '1px solid rgba(245,158,11,.3)', background: 'rgba(245,158,11,.06)', fontSize: 13 }}>
-                        Dit vakje heeft nog geen event — de orders zijn nog niet geplaatst. Ga terug naar <Link href="/verkoop/webshop" style={{ color: 'var(--brand-gold)' }}>Webshop</Link> en klik <em>Plaats opnieuw</em>. Hieronder staat de gewone lijst.
-                    </div>
+                    <Melding actie={<Link href="/verkoop/webshop">Naar Webshop</Link>}>
+                        Dit vakje heeft nog geen event: de orders zijn nog niet geplaatst. Klik bij Webshop op Plaats opnieuw. Hieronder staat de gewone lijst.
+                    </Melding>
                 )}
 
                 {!summary.vakje && (
-                    <div className="kf-seg" style={{ margin: '4px 0 14px', width: 'fit-content' }}>
-                        <Link href="/inkoop" className={`kf-seg-btn${opWinkel ? '' : ' is-on'}`} aria-current={opWinkel ? undefined : 'page'} style={{ textDecoration: 'none' }}>Keuken</Link>
-                        <Link href="/winkel/bestellijst" className={`kf-seg-btn${opWinkel ? ' is-on' : ''}`} aria-current={opWinkel ? 'page' : undefined} style={{ textDecoration: 'none' }}>Winkel</Link>
-                    </div>
+                    <Tabs
+                        label="Bestellijst van"
+                        actief={opWinkel ? 'winkel' : 'keuken'}
+                        opties={[
+                            { id: 'keuken', label: 'Keuken', href: '/inkoop' },
+                            { id: 'winkel', label: 'Winkel', href: '/winkel/bestellijst' },
+                        ]}
+                    />
                 )}
-
-                {!summary.vakje && !opWinkel && (
-                    <div style={{ margin: '4px 0 14px' }}>
-                        <FactuurNaarVoorraadButton />
-                    </div>
-                )}
-
-                {/* icon-prop bewust niet gezet — Lucide-components mogen niet
-                    van een Server Component naar een Client Component (React 19);
-                    PageGuideNote valt terug op de default Compass-icon. */}
-                {!opWinkel && <PageGuideNote
-                    id="inkoop"
-                    accent="#6366f1"
-                    intro="Per leverancier zie je precies wat er besteld moet worden voor je events. Pas hoeveelheden aan, kies een andere leverancier, of stuur direct een bestelling met PDF."
-                    actions={[
-                        { lead: 'Pas een aantal aan', text: '— klik op de hoeveelheid om bij te schuiven; we onthouden je wijziging.' },
-                        { lead: 'Verstuur de lijst', text: 'naar je leverancier per e-mail met PDF in de bijlage.' },
-                        { lead: 'Geen leverancier?', text: 'kies er één in de gele banner bovenaan zodat de bestelling compleet is.' },
-                    ]}
-                />}
 
                 <InkoopLijst
                     initialSummary={summary}
@@ -189,7 +173,7 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                 />
 
                 {!summary.vakje && <OntvangstSectie orders={sentOrders} />}
-            </div>
+            </Werkblad>
         </RequireTier>
     );
 }

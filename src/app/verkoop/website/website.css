@@ -3,18 +3,15 @@
    Hier alleen wat dit scherm nodig heeft, geprefixt wsb-* zodat niets botst.
 
    Eén kolom, grote knoppen, hooguit vier blokken. Dit is het telefoonscherm
-   uit de bouwbrief: het moet met één duim tussen twee bakken door kunnen. */
-
-.wsb-root { padding: 18px 32px 48px; max-width: 680px; margin: 0 auto; }
-.wsb-kop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
-.wsb-blokken { display: flex; flex-direction: column; gap: 14px; }
+   uit de bouwbrief: het moet met één duim tussen twee bakken door kunnen.
+   De rand, de kop en de blokvorm komen van het werkblad (Werkblad, Blok). */
 
 .wsb-eyebrow {
   font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
   color: var(--muted); line-height: 1;
 }
 
-.wsb-blok { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.wsb-blok { display: flex; flex-direction: column; gap: 14px; }
 .wsb-blok-kop { display: flex; align-items: flex-start; gap: 12px; }
 .wsb-icoon {
   flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
@@ -25,7 +22,7 @@
 .wsb-tekst { margin-top: 6px; white-space: pre-wrap; }
 
 /* Dicht en op: één waarschuwingskleur, alleen als er echt iets dicht staat. */
-.wsb-blok-dicht { border-color: color-mix(in srgb, var(--amber, #f59e0b) 55%, var(--border)); }
+.vd-blok.wsb-blok-dicht { border-color: color-mix(in srgb, var(--amber, #f59e0b) 55%, var(--border)); }
 .wsb-blok-dicht .wsb-icoon { background: color-mix(in srgb, var(--amber, #f59e0b) 18%, transparent); color: var(--amber, #f59e0b); }
 .wsb-blok-aan .wsb-icoon { background: color-mix(in srgb, var(--brand) 18%, transparent); color: var(--brand); }
 .wsb-merk-dicht { color: var(--amber, #f59e0b); font-weight: 600; }
@@ -80,6 +77,5 @@
 @keyframes wsb-draai { to { transform: rotate(360deg); } }
 
 @media (max-width: 720px) {
-  .wsb-root { padding: 14px 16px 40px; }
   .wsb-rijtje { flex-direction: column; }
 }

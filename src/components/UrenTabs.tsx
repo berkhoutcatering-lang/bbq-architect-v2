@@ -1,13 +1,21 @@
 'use client';
 
-import { Clock, Users } from 'lucide-react';
-import HubTabs, { type HubTab } from './HubTabs';
+import { usePathname } from 'next/navigation';
+import { Tabs } from '@/components/werkblad/Werkblad';
 
-const TABS: HubTab[] = [
-  { href: '/uren', label: 'Klok', icon: Clock },
-  { href: '/uren/personeel', label: 'Personeel', icon: Users },
-];
-
+/** Klok en Personeel: de twee onderdelen van Uren, elk met een eigen adres.
+    Staat op de pagina zelf, direct onder de kop van het werkblad. */
 export default function UrenTabs() {
-  return <HubTabs tabs={TABS} ariaLabel="Uren modules" />;
+  const pathname = usePathname();
+  const actief = pathname?.startsWith('/uren/personeel') ? 'personeel' : 'klok';
+  return (
+    <Tabs
+      label="Uren modules"
+      actief={actief}
+      opties={[
+        { id: 'klok', label: 'Klok', href: '/uren' },
+        { id: 'personeel', label: 'Personeel', href: '/uren/personeel' },
+      ]}
+    />
+  );
 }

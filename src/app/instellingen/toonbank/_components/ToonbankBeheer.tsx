@@ -13,9 +13,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Ban, Gift, KeyRound, Plus, RefreshCw, ShieldCheck, Tablet } from 'lucide-react';
+import { Ban, Gift, KeyRound, Plus, RefreshCw, ShieldCheck, Tablet } from 'lucide-react';
 import MetallicCard from '@/components/MetallicCard';
 import Button from '@/components/Button';
+import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { useToast } from '@/components/Toast';
 import {
     achterstand, KOPPEL_MAX_POGINGEN, KOPPEL_POGINGEN_PER_BRON, resterendeTijd, STATUS_TEKST, tabletStatus, toonKoppelcode, zwakkeInlogcode,
@@ -101,21 +102,13 @@ export default function ToonbankBeheer({ tablets, medewerkers, isAdmin, instelli
     const resterend = code ? resterendeTijd(code.geldig_tot, nu) : null;
 
     return (
-        <>
-            <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                    <Link href="/instellingen/integraties" className="p-2 rounded-lg hover:bg-[var(--card)] transition-colors" aria-label="Terug naar integraties">
-                        <ArrowLeft size={18} className="text-[var(--muted)]" />
-                    </Link>
-                    <div>
-                        <h2 className="text-lg font-semibold text-[var(--text)]">Toonbank</h2>
-                        <p className="text-[12px] text-[var(--muted)]">De tablets van de winkelkassa, en wie erop mag inloggen</p>
-                    </div>
-                </div>
-                <button onClick={() => router.refresh()} className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-[var(--muted)] hover:text-[var(--text)] bg-[var(--card)] border border-[var(--border)] rounded-lg transition-colors">
-                    <RefreshCw size={13} /> Vernieuwen
-                </button>
-            </div>
+        <Werkblad maat="smal">
+            <WerkbladKop
+                terug={{ label: 'Koppelingen', href: '/instellingen/integraties' }}
+                titel="Toonbank"
+                zin="De tablets van de winkelkassa, en wie erop mag inloggen."
+                meer={[{ label: 'Vernieuwen', icon: <RefreshCw size={15} />, onClick: () => { router.refresh(); } }]}
+            />
 
             {!isAdmin && (
                 <MetallicCard className="p-4 mb-6" hover={false}>
@@ -230,7 +223,7 @@ export default function ToonbankBeheer({ tablets, medewerkers, isAdmin, instelli
                     {medewerkers.map((m) => <MedewerkerRegel key={m.id} m={m} isAdmin={isAdmin} na={() => router.refresh()} />)}
                 </ul>
             </MetallicCard>
-        </>
+        </Werkblad>
     );
 }
 

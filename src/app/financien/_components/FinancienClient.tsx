@@ -11,15 +11,15 @@ import {
 import EmptyState from '@/components/EmptyState';
 import ErrorCard from '@/components/ErrorCard';
 import { LoadingState } from '@/components/LoadingState';
-import PageHeader from '@/components/PageHeader';
 import PageSection from '@/components/PageSection';
 import MetallicCard from '@/components/MetallicCard';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Cijfers, Cijfer, Tabs } from '@/components/werkblad/Werkblad';
 import {
-    BarChart3, Calculator, ChevronLeft, ChevronRight, Clock, Coins, Crosshair,
-    Euro, Flame, LineChart, Lock, Percent, PieChart as PieChartIcon, Receipt as ReceiptIcon,
-    Star, Truck, UserCog, Users,
+    BarChart3, Calculator, ChevronLeft, ChevronRight, Coins, Crosshair,
+    PieChart as PieChartIcon, Receipt as ReceiptIcon,
+    Star, Truck, Users,
 } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
 import TransportBlock from '@/components/TransportBlock';
 import type { Offerte, Gerecht, InventoryItem, TimeLog, Factuur, Event as DbEvent, Bon } from '@/types';
 import { calcDishCostPP } from '@/lib/costCalculations';
@@ -42,13 +42,13 @@ export interface Leverancier { id: number; naam: string; type?: string }
 type Tab = 'dashboard' | 'wv' | 'uitgaven' | 'btw' | 'aangifte' | 'bank' | 'cashflow' | 'clients';
 const TAB_LABELS: Record<Tab, string> = {
     dashboard: 'Dashboard',
-    wv: 'Winst & Verlies',
+    wv: 'Winst & verlies',
     uitgaven: 'Uitgaven',
     btw: 'BTW',
     aangifte: 'Aangifte',
     bank: 'Bank',
     cashflow: 'Cashflow',
-    clients: 'Top Klanten',
+    clients: 'Top klanten',
 };
 const TAB_ORDER: Tab[] = ['dashboard', 'wv', 'uitgaven', 'btw', 'aangifte', 'bank', 'cashflow', 'clients'];
 
@@ -365,96 +365,78 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
        connectivity-issue is. */
     if (anyError && !hasAnyData) {
         return (
-            <div style={{ animation: 'fadeIn 0.4s ease-out' }}>
-                <PageHeader title="Financiën" />
+            <Werkblad>
+                <WerkbladKop titel="Financiën" />
                 <ErrorCard
                     title="Financiële data kon niet worden geladen"
                     message="Een of meerdere bronnen (offertes, facturen, voorraad...) waren niet bereikbaar. Probeer opnieuw."
                     retry={refetchOffertes}
                     details={anyError}
                 />
-            </div>
+            </Werkblad>
         );
     }
     if (noData) {
         return (
-            <div style={{ animation: 'fadeIn 0.4s ease-out' }}>
-                <PageHeader title="Financiën" />
+            <Werkblad>
+                <WerkbladKop titel="Financiën" />
                 <EmptyState page="/financien" />
-            </div>
+            </Werkblad>
         );
     }
 
     return (
-        <div className="mobile-safe-bottom" style={{ animation: 'fadeIn 0.4s ease-out' }}>
-            <PageHeader
-                title="Financiën"
-                description={tab === 'dashboard' ? `Live Profit & Loss Dashboard over ${selectedYear}` : `Boekhouding · ${TAB_LABELS[tab]}`}
-                actions={(tab === 'dashboard' || tab === 'wv') ? (
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                        <button onClick={() => setSelectedYear(selectedYear - 1)} className="btn btn-ghost btn-sm" aria-label="Vorig jaar" style={{ minWidth: 44 }}><ChevronLeft size={14} /></button>
+        <Werkblad>
+            <WerkbladKop
+                titel="Financiën"
+                acties={(tab === 'dashboard' || tab === 'wv') ? (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <Button variant="ghost" size="sm" icon={<ChevronLeft size={14} />} onClick={() => setSelectedYear(selectedYear - 1)} aria-label="Vorig jaar" style={{ minWidth: 44 }} />
                         <span style={{ fontWeight: 700, fontSize: 14, fontVariantNumeric: 'tabular-nums', minWidth: 48, textAlign: 'center' }}>{selectedYear}</span>
-                        <button onClick={() => setSelectedYear(selectedYear + 1)} className="btn btn-ghost btn-sm" aria-label="Volgend jaar" style={{ minWidth: 44 }}><ChevronRight size={14} /></button>
+                        <Button variant="ghost" size="sm" icon={<ChevronRight size={14} />} onClick={() => setSelectedYear(selectedYear + 1)} aria-label="Volgend jaar" style={{ minWidth: 44 }} />
                     </div>
                 ) : undefined}
+                uitleg={{
+                    intro: 'Winst en verlies uit je echte offertes, facturen en bonnen.',
+                    punten: [
+                        { lead: 'Jaar wisselen', text: 'doe je met de pijltjes naast de titel, op Dashboard en Winst & verlies.' },
+                        { lead: 'Tabbladen', text: 'Dashboard voor de grote lijn, Uitgaven en BTW voor de details van de boekhouder.' },
+                        { lead: 'Top klanten', text: 'laat zien wie het meeste oplevert.' },
+                    ],
+                }}
             />
 
             {/* Bucket J — Finance Copilot Summary Strip (sticky, dismissable) */}
             <FinanceSummaryStrip onChipClick={handleSummaryChipClick} />
 
-            <PageGuideNote
-                id="financien"
-                accent="#10b981"
-                intro="Live winst-en-verliesrekening uit je echte events — geen Excel-werk meer aan het eind van het kwartaal."
-                actions={[
-                    { lead: 'Wissel jaar via de pijltjes', text: 'om historische omzet en kosten te vergelijken.' },
-                    { lead: 'Wissel tabbladen', text: '— Dashboard voor de grote lijn, Uitgaven en BTW voor de boekhouder-details.' },
-                    { lead: 'Top-klanten en marge-mix', text: 'tonen welke evenementen écht renderen — niet alleen de grootste in omzet.' },
-                ]}
+            <Tabs
+                label="Onderdelen van Financiën"
+                actief={tab}
+                onKies={selectTab}
+                opties={TAB_ORDER.map((t) => ({ id: t, label: TAB_LABELS[t] }))}
             />
-
-            <div className="tab-bar">
-                {TAB_ORDER.map(t => (
-                    <button key={t} className={'tab-btn' + (tab === t ? ' active' : '')} onClick={() => selectTab(t)}>
-                        {TAB_LABELS[t]}
-                    </button>
-                ))}
-            </div>
 
             {/* ── DASHBOARD: forecast P&L op offerte-basis ── */}
             {tab === 'dashboard' && (
                 <>
-                    <PageSection>
-                        <div style={{ marginBottom: 20 }}>
-                            <TransportBlock year={selectedYear} />
-                        </div>
-                        <MarktPulseWidget />
-                        <div className="stat-grid" style={{ marginBottom: 30 }}>
-                            <div className="stat-card uren-glass" style={{ background: 'color-mix(in srgb, var(--text) 2%, transparent)' }}>
-                                <div className="stat-icon" style={{ background: 'rgba(255,140,0,.15)', color: 'var(--brand)' }}><Coins size={14} /></div>
-                                <div className="stat-val">{fmt(forecast.totalOmzet)}</div>
-                                <div className="stat-label">Totale Omzet (Geaccepteerd)</div>
-                            </div>
-                            <div className="stat-card uren-glass" style={{ background: 'color-mix(in srgb, var(--text) 2%, transparent)' }}>
-                                <div className="stat-icon" style={{ background: 'rgba(239,68,68,.15)', color: 'var(--red)' }}><Flame size={14} /></div>
-                                <div className="stat-val">{fmt(forecast.totalFoodcost)}</div>
-                                <div className="stat-label">Foodcost Theoretisch</div>
-                            </div>
-                            <div className="stat-card uren-glass" style={{ background: 'color-mix(in srgb, var(--text) 2%, transparent)' }}>
-                                <div className="stat-icon" style={{ background: 'rgba(167,139,250,.15)', color: 'var(--purple)' }}><UserCog size={14} /></div>
-                                <div className="stat-val">{fmt(forecast.totalLabor)}</div>
-                                <div className="stat-label">Personeelskosten</div>
-                            </div>
-                            <div className="stat-card uren-glass" style={{ background: 'rgba(34,197,94,.15)', border: '1px solid rgba(34,197,94,.3)' }}>
-                                <div className="stat-icon" style={{ background: 'rgba(34,197,94,.2)', color: 'var(--green)' }}><Lock size={14} /></div>
-                                <div className="stat-val" style={{ color: 'var(--green)' }}>{fmt(forecast.totalNetto)}</div>
-                                <div className="stat-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span>Netto Winst</span>
-                                    <span style={{ fontWeight: 800 }}>{formatPercent(forecast.overalMarge)}</span>
-                                </div>
-                            </div>
-                        </div>
+                    {/* De vier cijfers van het jaar: staan er meteen, zonder inloop. */}
+                    <Cijfers>
+                        <Cijfer kop="Omzet" waarde={fmt(forecast.totalOmzet)} sub={`Geaccepteerde offertes ${selectedYear}`} />
+                        <Cijfer
+                            kop="Kosten"
+                            waarde={fmt((forecast.totalFoodcost || 0) + (forecast.totalLabor || 0))}
+                            sub={`Foodcost ${fmt(forecast.totalFoodcost || 0)} · personeel ${fmt(forecast.totalLabor || 0)}`}
+                        />
+                        <Cijfer kop="Resultaat" waarde={fmt(forecast.totalNetto)} sub={`Marge ${formatPercent(forecast.overalMarge)}`} let={forecast.totalNetto < 0} />
+                        <Cijfer
+                            kop="Openstaand"
+                            waarde={fmt(realisatie.openstaand)}
+                            sub={`${realisatie.openCount} ${realisatie.openCount === 1 ? 'factuur' : 'facturen'}`}
+                            href="/facturen"
+                        />
+                    </Cijfers>
 
+                    <PageSection>
                         {/* Kostenanomalie — verklaart een te-mooie marge (verwachte vs geboekte kosten) */}
                         <KostenAnomalieDonut
                             verwacht={(forecast.totalFoodcost || 0) + (forecast.totalLabor || 0)}
@@ -465,6 +447,10 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                             bonnenOngecategoriseerd={bonnen.filter((b) => (b.datum || '').startsWith(String(selectedYear)) && !(b as { rgs_code?: string | null }).rgs_code).length}
                             onToonBonnen={() => { window.location.href = '/archief'; }}
                         />
+                        <div style={{ marginBottom: 20 }}>
+                            <TransportBlock year={selectedYear} />
+                        </div>
+                        <MarktPulseWidget />
                     </PageSection>
 
                     <PageSection>
@@ -640,31 +626,17 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                         </MetallicCard>
                     </div>
 
-                    <div className="stat-grid mb-24" style={{ marginTop: 16 }}>
-                        <div className="stat-card">
-                            <div className="stat-icon" style={{ background: 'rgba(34,197,94,.12)', color: 'var(--green)' }}><Euro size={14} /></div>
-                            <div className="stat-val">{fmt(realisatie.omzet)}</div>
-                            <div className="stat-label">Omzet (betaald)</div>
-                            <div className="stat-sub">{realisatie.betaaldCount} facturen</div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon" style={{ background: 'rgba(245,158,11,.12)', color: 'var(--amber)' }}><Clock size={14} /></div>
-                            <div className="stat-val">{fmt(realisatie.openstaand)}</div>
-                            <div className="stat-label">Openstaand</div>
-                            <div className="stat-sub">{realisatie.openCount} facturen</div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon" style={{ background: 'rgba(167,139,250,.12)', color: 'var(--purple)' }}><LineChart size={14} /></div>
-                            <div className="stat-val">{fmt(realisatie.prognose)}</div>
-                            <div className="stat-label">Prognose (events)</div>
-                            <div className="stat-sub">{events.length} events</div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon" style={{ background: 'rgba(255,191,0,.12)', color: 'var(--brand)' }}><Percent size={14} /></div>
-                            <div className="stat-val">{realisatie.omzet + realisatie.openstaand > 0 ? Math.round((realisatie.omzet / (realisatie.omzet + realisatie.openstaand)) * 100) + '%' : '—'}</div>
-                            <div className="stat-label">Betaald Ratio</div>
-                            <div className="stat-sub">{facturen.length} facturen totaal</div>
-                        </div>
+                    <div style={{ marginTop: 16 }}>
+                        <Cijfers>
+                            <Cijfer kop="Omzet (betaald)" waarde={fmt(realisatie.omzet)} sub={`${realisatie.betaaldCount} facturen`} />
+                            <Cijfer kop="Openstaand" waarde={fmt(realisatie.openstaand)} sub={`${realisatie.openCount} facturen`} href="/facturen" />
+                            <Cijfer kop="Prognose (events)" waarde={fmt(realisatie.prognose)} sub={`${events.length} events`} />
+                            <Cijfer
+                                kop="Betaald ratio"
+                                waarde={realisatie.omzet + realisatie.openstaand > 0 ? Math.round((realisatie.omzet / (realisatie.omzet + realisatie.openstaand)) * 100) + '%' : null}
+                                sub={`${facturen.length} facturen totaal`}
+                            />
+                        </Cijfers>
                     </div>
 
                     <div className="analytics-grid">
@@ -722,32 +694,12 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
             {/* ── UITGAVEN: bonnen + leveranciers ── */}
             {tab === 'uitgaven' && (
                 <PageSection>
-                    <div className="stat-grid mb-24" style={{ marginTop: 16 }}>
-                        <div className="stat-card">
-                            <div className="stat-icon" style={{ background: 'rgba(239,68,68,.12)', color: 'var(--red)' }}><ReceiptIcon size={14} /></div>
-                            <div className="stat-val">{fmt(realisatie.totaalUitgaven)}</div>
-                            <div className="stat-label">Totale uitgaven</div>
-                            <div className="stat-sub">{bonnen.length} bonnen verwerkt</div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon" style={{ background: 'rgba(34,197,94,.12)', color: 'var(--green)' }}><Calculator size={14} /></div>
-                            <div className="stat-val">{fmt(realisatie.totaalVoorbelasting)}</div>
-                            <div className="stat-label">Voorbelasting BTW</div>
-                            <div className="stat-sub">terug te vragen</div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon" style={{ background: 'rgba(96,165,250,.12)', color: 'var(--blue)' }}><Percent size={14} /></div>
-                            <div className="stat-val">{fmt(realisatie.voorbelastingLaag)}</div>
-                            <div className="stat-label">Voorbelasting 9%</div>
-                            <div className="stat-sub">food/dranken</div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon" style={{ background: 'rgba(167,139,250,.12)', color: 'var(--purple)' }}><Percent size={14} /></div>
-                            <div className="stat-val">{fmt(realisatie.voorbelastingHoog)}</div>
-                            <div className="stat-label">Voorbelasting 21%</div>
-                            <div className="stat-sub">non-food</div>
-                        </div>
-                    </div>
+                    <Cijfers>
+                        <Cijfer kop="Totale uitgaven" waarde={fmt(realisatie.totaalUitgaven)} sub={`${bonnen.length} bonnen verwerkt`} />
+                        <Cijfer kop="Voorbelasting BTW" waarde={fmt(realisatie.totaalVoorbelasting)} sub="terug te vragen" />
+                        <Cijfer kop="Voorbelasting 9%" waarde={fmt(realisatie.voorbelastingLaag)} sub="food/dranken" />
+                        <Cijfer kop="Voorbelasting 21%" waarde={fmt(realisatie.voorbelastingHoog)} sub="non-food" />
+                    </Cijfers>
 
                     <MetallicCard hover={false}>
                         <div className="panel-head">
@@ -900,7 +852,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                     <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100}>
                                         <BarChart data={realisatie.topClients} layout="vertical" margin={{ top: 4, right: 32, left: 80, bottom: 4 }} barCategoryGap="25%">
                                             <XAxis type="number" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
-                                            <YAxis type="category" dataKey="naam" tick={{ fill: '#f4f4f5', fontSize: 11, fontWeight: 600 }} axisLine={false} tickLine={false} width={76} />
+                                            <YAxis type="category" dataKey="naam" tick={{ fill: 'var(--text)', fontSize: 11, fontWeight: 600 }} axisLine={false} tickLine={false} width={76} />
                                             <Tooltip formatter={(v: number) => ['€' + v.toLocaleString('nl-NL'), 'Omzet']} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(255,191,0,.06)' }} />
                                             <Bar dataKey="omzet" radius={[0, 4, 4, 0]} fill="var(--brand)" />
                                         </BarChart>
@@ -932,6 +884,6 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                 initialAmount={kiaInitialAmount}
                 onSendToBookkeeper={handleSendScenarioToBookkeeper}
             />
-        </div>
+        </Werkblad>
     );
 }

@@ -16,6 +16,7 @@ import { useOrg } from '@/lib/OrgContext';
 import { useToast } from '@/components/Toast';
 import { Plus } from 'lucide-react';
 import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Tabs, Label } from '@/components/werkblad/Werkblad';
 import { vandaagISO } from '@/lib/winkel/rekenen';
 import { taakUitRij, type WegzetTaak } from '@/lib/winkel/wegzetten';
 import VakjesPaneel from './_components/VakjesPaneel';
@@ -31,11 +32,12 @@ import '@/styles/menu-hub.css';
 import './webshop.css';
 
 type Paneel = 'vakjes' | 'apartzetten' | 'artikelen' | 'producten' | 'momenten' | 'instellingen';
+/* Het onderschrift is de uitleg van het tabblad: die staat in de kop onder het vraagteken. */
 const PANELEN: { key: Paneel; label: string; onderschrift: string }[] = [
     { key: 'vakjes', label: 'Vakjes', onderschrift: 'Elke bestelling, van de website of zelf ingevoerd, in het vakje van de dag waarop hij klaar moet zijn.' },
     { key: 'apartzetten', label: 'Apart zetten', onderschrift: 'Losse winkelwaar uit de webshop die nog uit het schap moet. Afvinken zet hem apart en boekt de voorraad af.' },
     { key: 'artikelen', label: 'Artikelen', onderschrift: 'Wat de website verkoopt, en wat de keuken daarvoor maakt of jij daarvoor inkoopt.' },
-    { key: 'producten', label: 'Producten', onderschrift: 'Wat er in een pakket of op een plank ligt: bier, wijn, worst, amandelen, doos — met prijs en voorraad.' },
+    { key: 'producten', label: 'Producten', onderschrift: 'Wat er in een pakket of op een plank ligt: bier, wijn, worst, amandelen, doos. Met prijs en voorraad.' },
     { key: 'momenten', label: 'Momenten', onderschrift: 'Wanneer klanten kunnen ophalen, en hoeveel er per keer past.' },
     { key: 'instellingen', label: 'Instellingen', onderschrift: 'Hoe de kassa op de website werkt.' },
 ];
@@ -169,43 +171,44 @@ export default function WebshopPagina() {
     const kassaOpen = instellingen?.kassa_open ?? false;
 
     return (
-        <div className="ws-root" style={{ padding: '18px 32px 48px', maxWidth: 1180, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div className="ws-eyebrow" style={{ letterSpacing: '.16em' }}>Verkoop · website-kassa</div>
-                    <h1 className="ws-kop">Webshop</h1>
-                    <div className="ws-onderschrift">{actief.onderschrift}</div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span className={`pill ${kassaOpen ? 'pill-green' : 'pill-red'}`} style={{ cursor: 'pointer' }} onClick={() => kies('instellingen')} title="Naar instellingen">{kassaOpen ? 'Kassa open' : 'Kassa dicht'}</span>
-                    <Button icon={<Plus size={14} />} onClick={() => setInvoeren(true)}>Bestelling invoeren</Button>
-                </div>
-            </div>
+        <Werkblad className="ws-root">
+            <WerkbladKop
+                titel="Webshop"
+                actie={<Button icon={<Plus size={14} />} onClick={() => setInvoeren(true)}>Bestelling invoeren</Button>}
+                acties={!laden && (
+                    <a href="#instellingen" title="Naar instellingen" onClick={(e) => { e.preventDefault(); kies('instellingen'); }}>
+                        <Label toon={kassaOpen ? 'goed' : 'fout'}>{kassaOpen ? 'Kassa open' : 'Kassa dicht'}</Label>
+                    </a>
+                )}
+                uitleg={{ intro: actief.onderschrift }}
+            />
             {invoeren && <BestellingInvoeren onClose={() => setInvoeren(false)} onKlaar={laad} melding={melding} />}
 
-            <div className="ws-segment" role="tablist" aria-label="Webshop-onderdelen">
-                {PANELEN.map((p) => (
-                    <button key={p.key} type="button" role="tab" aria-selected={paneel === p.key} onClick={() => kies(p.key)}>
-                        {p.label}{p.key === 'apartzetten' && wegzetTaken.length > 0 ? ` (${wegzetTaken.length})` : ''}
-                    </button>
-                ))}
-            </div>
+            <Tabs
+                label="Webshop-onderdelen"
+                actief={paneel}
+                onKies={kies}
+                opties={PANELEN.map((p) => ({ id: p.key, label: p.label, aantal: p.key === 'apartzetten' ? wegzetTaken.length : undefined, let: true }))}
+            />
 
-            {laden ? (
-                <div className="ws-leeg" style={{ padding: 24 }}>Laden…</div>
-            ) : paneel === 'vakjes' ? (
-                <VakjesPaneel orders={orders} artikelen={artikelen} momenten={momenten} componenten={componenten} vandaag={vandaag} herlaad={laad} melding={melding} />
-            ) : paneel === 'apartzetten' ? (
-                <ApartZettenPaneel taken={wegzetTaken} orders={orders} artikelen={artikelen} herlaad={laad} melding={melding} />
-            ) : paneel === 'artikelen' ? (
-                <ArtikelenPaneel artikelen={artikelen} gerechten={gerechten} voorraad={voorraad} producten={producten} slots={slots} herlaad={laad} melding={melding} />
-            ) : paneel === 'producten' ? (
-                <ProductenPaneel producten={producten} slots={slots} artikelen={artikelen} componenten={componenten} orders={orders} herlaad={laad} melding={melding} />
-            ) : paneel === 'momenten' ? (
-                <MomentenPaneel momenten={momenten} artikelen={artikelen} orders={orders} vandaag={vandaag} herlaad={laad} melding={melding} />
-            ) : (
-                <InstellingenPaneel instellingen={instellingen} herlaad={laad} melding={melding} />
-            )}
-        </div>
+            {/* De panelen geven losse blokken terug; deze kolom zet er de ruimte tussen. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                {laden ? (
+                    <div className="ws-leeg" style={{ padding: 24 }}>Laden…</div>
+                ) : paneel === 'vakjes' ? (
+                    <VakjesPaneel orders={orders} artikelen={artikelen} momenten={momenten} componenten={componenten} vandaag={vandaag} herlaad={laad} melding={melding} />
+                ) : paneel === 'apartzetten' ? (
+                    <ApartZettenPaneel taken={wegzetTaken} orders={orders} artikelen={artikelen} herlaad={laad} melding={melding} />
+                ) : paneel === 'artikelen' ? (
+                    <ArtikelenPaneel artikelen={artikelen} gerechten={gerechten} voorraad={voorraad} producten={producten} slots={slots} herlaad={laad} melding={melding} />
+                ) : paneel === 'producten' ? (
+                    <ProductenPaneel producten={producten} slots={slots} artikelen={artikelen} componenten={componenten} orders={orders} herlaad={laad} melding={melding} />
+                ) : paneel === 'momenten' ? (
+                    <MomentenPaneel momenten={momenten} artikelen={artikelen} orders={orders} vandaag={vandaag} herlaad={laad} melding={melding} />
+                ) : (
+                    <InstellingenPaneel instellingen={instellingen} herlaad={laad} melding={melding} />
+                )}
+            </div>
+        </Werkblad>
     );
 }

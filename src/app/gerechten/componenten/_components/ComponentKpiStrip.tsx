@@ -8,7 +8,7 @@ import type { LucideIcon } from 'lucide-react';
  * dezelfde witte kleur. Dat las als een spreadsheet, terwijl de gerechten-pagina
  * ernaast één aaneengesloten strook heeft met haarlijn-naden, een icoon per cel
  * en een waarde die kleur krijgt naar betekenis. Dit is die strook — vorm en
- * maatvoering bewust letterlijk gelijk aan GerechtenKpiTiles.tsx.
+ * maatvoering uit de oude gerechtentegels (die zijn vervangen door het werkblad).
  *
  * Het verschil met die van gerechten: hier is elke cel een FILTER-knop. Klik
  * "Ongebruikt" en de lijst eronder toont alleen die. Een cijfer dat je kunt
