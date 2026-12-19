@@ -16,6 +16,7 @@ import { logAiUsageServer } from '@/lib/aiUsageServer';
 import { estimateAiCostCents } from '@/lib/aiCost';
 import { checkAiCap } from '@/lib/aiCostCap';
 import { loadPageContext } from '@/lib/bbq-context';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -164,7 +165,7 @@ async function generateSummaryForOrg(orgId: string): Promise<{ summary_md: strin
     return { summary_md: input.summary_md, chips: input.chips };
 }
 
-export async function POST(req: NextRequest) {
+async function verwerk(req: NextRequest) {
     if (!isCronAuthorized(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -203,6 +204,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ date: today, processed: results.length, results });
 }
+
+export const POST = metLogboek('financien-summary', verwerk);
 
 /* GET endpoint voor end-user — fetch laatste row voor zijn org. Cache via
    Next.js (revalidate 5 min) zodat repeat-views niet steeds DB-hits doen.

@@ -19,6 +19,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -51,5 +52,6 @@ async function run(req: NextRequest) {
     });
 }
 
-export async function GET(req: NextRequest) { return run(req); }
-export async function POST(req: NextRequest) { return run(req); }
+const gelogd = metLogboek('recipe-cost-recompute', run);
+export async function GET(req: NextRequest) { return gelogd(req); }
+export async function POST(req: NextRequest) { return gelogd(req); }

@@ -8,6 +8,7 @@ import { createServiceSupabase } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { logAiUsageServer } from '@/lib/aiUsageServer';
 import { estimateAiCostCents } from '@/lib/aiCost';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -34,7 +35,7 @@ function isAuthorized(req: Request): boolean {
   return auth === `Bearer ${secret}`;
 }
 
-export async function POST(req: Request) {
+async function verwerk(req: Request) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
@@ -163,4 +164,5 @@ export async function POST(req: Request) {
 }
 
 /* Vercel Cron roept met GET aan; POST blijft voor een handmatige run. */
+export const POST = metLogboek('ritten-vergeten', verwerk);
 export const GET = POST;

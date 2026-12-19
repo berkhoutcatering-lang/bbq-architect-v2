@@ -17,6 +17,7 @@ import { createServiceSupabase } from '@/lib/supabase-server';
 import { kerstMailsVoorVandaag } from '@/lib/winkel/kerst';
 import { isZelfIngevoerd } from '@/lib/winkel/handmatig';
 import { stuurKerstMail, veldenUitOrder } from '@/lib/winkel/kerstMail';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -99,5 +100,6 @@ async function draai(req: Request) {
 }
 
 /* Vercel Cron roept GET aan; POST voor handmatig draaien. */
-export const GET = draai;
-export const POST = draai;
+const gelogd = metLogboek('kerst-mails', draai);
+export const GET = gelogd;
+export const POST = gelogd;

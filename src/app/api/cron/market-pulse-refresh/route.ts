@@ -16,6 +16,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -49,5 +50,6 @@ async function run(req: NextRequest) {
     return NextResponse.json({ ok: true, refreshed_at: new Date().toISOString() });
 }
 
-export async function GET(req: NextRequest) { return run(req); }
-export async function POST(req: NextRequest) { return run(req); }
+const gelogd = metLogboek('market-pulse-refresh', run);
+export async function GET(req: NextRequest) { return gelogd(req); }
+export async function POST(req: NextRequest) { return gelogd(req); }

@@ -13,6 +13,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -76,5 +77,6 @@ async function run(req: NextRequest) {
   }
 }
 
-export async function GET(req: NextRequest) { return run(req); }
-export async function POST(req: NextRequest) { return run(req); }
+const gelogd = metLogboek('calendar-google-sync', run);
+export async function GET(req: NextRequest) { return gelogd(req); }
+export async function POST(req: NextRequest) { return gelogd(req); }
