@@ -64,6 +64,7 @@ export async function mailRonde(svc: SupabaseClient, gmail: Gmail, o: { userId: 
 }
 
 /** Samenvatting van de ochtendronde: één mislukte gebruiker stopt de rest niet. */
-export function naCron(resultaten: ({ ok: true } | { ok: false; fout: string })[]): { gebruikers: number; gelukt: number; mislukt: number } {
-    return { gebruikers: resultaten.length, gelukt: resultaten.filter((r) => r.ok).length, mislukt: resultaten.filter((r) => !r.ok).length };
+export function naCron(resultaten: ({ ok: true } | { ok: false; fout: string })[]): { gebruikers: number; gelukt: number; mislukt: number; fouten: string[] } {
+    const fouten = [...new Set(resultaten.flatMap((r) => (r.ok === false ? [r.fout] : [])))];
+    return { gebruikers: resultaten.length, gelukt: resultaten.filter((r) => r.ok).length, mislukt: resultaten.filter((r) => !r.ok).length, fouten };
 }

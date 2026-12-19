@@ -14,6 +14,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { scanMargeAlerts } from '@/lib/dal/margeAlerts';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -81,5 +82,6 @@ async function run(req: NextRequest) {
     });
 }
 
-export async function GET(req: NextRequest) { return run(req); }
-export async function POST(req: NextRequest) { return run(req); }
+const gelogd = metLogboek('marge-alerts-scan', run);
+export async function GET(req: NextRequest) { return gelogd(req); }
+export async function POST(req: NextRequest) { return gelogd(req); }

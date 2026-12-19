@@ -7,11 +7,12 @@ import { magMailen } from '@/lib/souschef/gmail';
 import { gmailToegang } from '@/lib/souschef/gmailServer';
 import { maakGmail } from '@/lib/mail/gmailApi';
 import { mailRonde, naCron } from '@/lib/mail/ronde';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
-export async function GET(req: Request) {
+async function verwerk(req: Request) {
     const geheim = process.env.CRON_SECRET;
     if (!geheim || req.headers.get('authorization') !== `Bearer ${geheim}`) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
@@ -37,3 +38,5 @@ export async function GET(req: Request) {
     }
     return NextResponse.json(naCron(resultaten));
 }
+
+export const GET = metLogboek('mail-ophalen', verwerk);
