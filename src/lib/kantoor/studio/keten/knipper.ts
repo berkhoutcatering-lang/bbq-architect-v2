@@ -27,18 +27,24 @@ export function maskerVanBron(rgb: Uint8Array, b: number, h: number, marge?: num
     // pure wit (renders) mag strak; een lichtgrijs vel krijgt meer marge
     const m = marge ?? (Math.min(...bg) >= 250 ? 3 : 10);
     const isBg = (i: number) => Math.abs(rgb[i * 3] - bg[0]) <= m && Math.abs(rgb[i * 3 + 1] - bg[1]) <= m && Math.abs(rgb[i * 3 + 2] - bg[2]) <= m;
+    // Zachte schaduw op het vel (packshots hebben die vaak): grijs zonder kleur dat in
+    // kleine stapjes donkerder wordt, hoort bij de achtergrond. Een harde rand (het blik) niet.
+    const lum = (i: number) => 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2];
+    const grijs = (i: number) => Math.max(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) - Math.min(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) <= 12;
+    const bgLum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2];
+    const schaduw = (van: number, naar: number) => grijs(naar) && lum(naar) >= bgLum - 70 && Math.abs(lum(naar) - lum(van)) <= 2.5;
     const achter = new Uint8Array(n);
     const rij: number[] = [];
-    const duw = (i: number) => { if (!achter[i] && isBg(i)) { achter[i] = 1; rij.push(i); } };
+    const duw = (i: number, van = -1) => { if (!achter[i] && (isBg(i) || (van >= 0 && schaduw(van, i)))) { achter[i] = 1; rij.push(i); } };
     for (let x = 0; x < b; x++) { duw(x); duw((h - 1) * b + x); }
     for (let y = 0; y < h; y++) { duw(y * b); duw(y * b + b - 1); }
     while (rij.length) {
         const i = rij.pop()!;
         const x = i % b, y = (i - x) / b;
-        if (x > 0) duw(i - 1);
-        if (x < b - 1) duw(i + 1);
-        if (y > 0) duw(i - b);
-        if (y < h - 1) duw(i + b);
+        if (x > 0) duw(i - 1, i);
+        if (x < b - 1) duw(i + 1, i);
+        if (y > 0) duw(i - b, i);
+        if (y < h - 1) duw(i + b, i);
     }
     // vormen: kleine stipjes (< 0,2% van het beeld) tellen niet
     const label = new Int32Array(n);

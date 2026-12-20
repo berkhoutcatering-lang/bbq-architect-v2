@@ -65,6 +65,14 @@ describe('Knipper', () => {
         expect(k!.breedte).toBeGreaterThan(210);
         expect(k!.hoogte).toBeGreaterThan(370);
     });
+    it('laat een zachte schaduw onder het blik weg', async () => {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><defs><radialGradient id="s"><stop offset="0" stop-color="#bbb"/><stop offset="1" stop-color="#fff"/></radialGradient></defs>
+<rect width="900" height="900" fill="#fff"/><ellipse cx="450" cy="505" rx="200" ry="40" fill="url(#s)"/>
+<rect x="340" y="120" width="220" height="380" rx="18" fill="#c8c8c8"/><rect x="340" y="170" width="220" height="290" fill="#253c8c"/></svg>`;
+        const k = await knipBron(await sharp(Buffer.from(svg)).jpeg({ quality: 95 }).toBuffer());
+        expect(k!.breedte).toBeLessThan(235);
+        expect(k!.hoogte).toBeLessThan(395);
+    });
     it('keurt een vorm af die niet bij het blik past', () => {
         const m = BLIKKEN['standaard-33'];
         expect(vormKlopt({ breedte: 190, hoogte: 200 }, m.diameterMm / m.hoogteMm)).toBe(false);
