@@ -8,17 +8,19 @@ import { join } from 'node:path';
 import { knipProduct } from '../studiofoto';
 import type { ElingsProduct } from '../elings';
 import { harmoniseer } from './gemini';
-import { terugPlakken, verschuiving, zetOpPlaat } from './studio';
+import { terugPlakken, zetOpPlaat, zoekProduct } from './studio';
 import { maatVan, TEMPLATES } from './templates';
 
 export interface StudioUitslag {
     png: Buffer;
     stap: 'gemini' | 'alleen-plaat';
+    /** Het ruwe beeld van Gemini, voor de controle. */
+    ruw?: Buffer;
     reden?: string;
 }
 
-/** Hoeveel Gemini het product mag verplaatsen (gemiddeld verschil 0–255, na vervagen). */
-const MAX_VERSCHUIVING = 22;
+/** Zo goed moeten de contouren van het product in het beeld van Gemini overeenkomen (0–1). */
+const MIN_GELIJK = 0.55;
 
 export async function studiofotoVoorBier(p: Pick<ElingsProduct, 'fotoUrl' | 'verpakking'>, inhoudCl: number, opties: { gemini?: typeof harmoniseer } = {}): Promise<StudioUitslag> {
     if (!p.fotoUrl) throw new Error('geen foto bij Elings');
@@ -32,9 +34,9 @@ export async function studiofotoVoorBier(p: Pick<ElingsProduct, 'fotoUrl' | 'ver
     const op = await zetOpPlaat(product, plaat, T, maat, p.verpakking === 'blik');
     try {
         const g = await (opties.gemini ?? harmoniseer)(op.png, T.prompt);
-        const v = await verschuiving(op.png, g, T, op.kader);
-        if (v > MAX_VERSCHUIVING) return { png: op.png, stap: 'alleen-plaat', reden: `Gemini verschoof het product (${v.toFixed(0)})` };
-        return { png: await terugPlakken(g, op, T), stap: 'gemini' };
+        const plek = await zoekProduct(op, g, T);
+        if (plek.score < MIN_GELIJK) return { png: op.png, ruw: g, stap: 'alleen-plaat', reden: `Gemini veranderde de vorm (gelijk ${plek.score.toFixed(2)})` };
+        return { png: await terugPlakken(g, op, T, plek), ruw: g, stap: 'gemini', reden: `verschoven ${plek.dx},${plek.dy} · gelijk ${plek.score.toFixed(2)}` };
     } catch (e) {
         return { png: op.png, stap: 'alleen-plaat', reden: e instanceof Error ? e.message : String(e) };
     }

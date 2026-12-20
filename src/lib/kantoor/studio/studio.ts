@@ -35,6 +35,43 @@ async function rgb(buf: Buffer, b: number, h: number): Promise<Float32Array> {
     return Float32Array.from(data);
 }
 
+/**
+ * Waar staat het product in het beeld van Gemini? Zoekt de verschuiving (dx, dy)
+ * waarbij de randen (contouren) van het product het best samenvallen, op een
+ * kwart van de maat, binnen ±48 px. Licht en kleur tellen zo niet mee, alleen vorm.
+ * score: 1 = perfect gelijk, 0 = niets gemeen.
+ */
+export async function zoekProduct(op: OpPlaat, gemini: Buffer, t: StudioTemplate): Promise<{ dx: number; dy: number; score: number }> {
+    const f = 4, W = Math.round(t.breedte / f), H = Math.round(t.hoogte / f);
+    const randen = async (buf: Buffer) => {
+        const { data } = await sharp(buf).resize(W, H, { fit: 'fill' }).removeAlpha().greyscale().blur(0.8).raw().toBuffer({ resolveWithObject: true });
+        const r = new Float32Array(W * H);
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+            const i = y * W + x;
+            r[i] = Math.abs(data[i + 1] - data[i - 1]) + Math.abs(data[i + W] - data[i - W]);
+        }
+        return r;
+    };
+    const [a, b] = await Promise.all([randen(op.png), randen(gemini)]);
+    const k = op.kader, x0 = Math.floor(k.x / f), y0 = Math.floor(k.y / f), x1 = Math.ceil((k.x + k.b) / f), y1 = Math.ceil((k.y + k.h) / f);
+    const corr = (dx: number, dy: number) => {
+        let sab = 0, saa = 0, sbb = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+            const yy = y + dy, xx = x + dx;
+            if (yy < 0 || yy >= H || xx < 0 || xx >= W) continue;
+            const p = a[y * W + x], q = b[yy * W + xx];
+            sab += p * q; saa += p * p; sbb += q * q;
+        }
+        return saa && sbb ? sab / Math.sqrt(saa * sbb) : 0;
+    };
+    let best = { dx: 0, dy: 0, score: -1 };
+    for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) {
+        const c = corr(dx, dy);
+        if (c > best.score) best = { dx, dy, score: c };
+    }
+    return { dx: best.dx * f, dy: best.dy * f, score: best.score };
+}
+
 /** Gemiddeld verschil (0–255) tussen twee beelden binnen het kader, na flink vervagen: zit het product nog op zijn plek? */
 export async function verschuiving(a: Buffer, b: Buffer, t: StudioTemplate, k: OpPlaat['kader']): Promise<number> {
     const vaag = (x: Buffer) => sharp(x).resize(t.breedte, t.hoogte, { fit: 'fill' }).removeAlpha()
@@ -50,8 +87,9 @@ export async function verschuiving(a: Buffer, b: Buffer, t: StudioTemplate, k: O
  * per pixel de verhouding van de vage versies (licht) maal het origineel (detail).
  * Letters en randen komen dus uit de echte foto, licht en kleurtoon uit Gemini.
  */
-export async function terugPlakken(gemini: Buffer, opPlaat: OpPlaat, t: StudioTemplate): Promise<Buffer> {
-    const { x, y, b, h } = opPlaat.kader;
+export async function terugPlakken(gemini: Buffer, opPlaat: OpPlaat, t: StudioTemplate, schuif: { dx: number; dy: number } = { dx: 0, dy: 0 }): Promise<Buffer> {
+    const { b, h } = opPlaat.kader;
+    const x = Math.min(t.breedte - b, Math.max(0, opPlaat.kader.x + schuif.dx)), y = Math.min(t.hoogte - h, Math.max(0, opPlaat.kader.y + schuif.dy));
     const uitsnede = (buf: Buffer) => sharp(buf).resize(t.breedte, t.hoogte, { fit: 'fill' }).removeAlpha()
         .extract({ left: x, top: y, width: b, height: h }).png().toBuffer();
     const [g, o] = await Promise.all([uitsnede(gemini), sharp(opPlaat.laag).removeAlpha().png().toBuffer()]);

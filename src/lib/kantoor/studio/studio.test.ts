@@ -61,3 +61,17 @@ describe('studio', () => {
         writeFileSync('/home/claude/fototest/studio-3-terug.png', await terugPlakken(gemini, op, T));
     }, 30000);
 });
+
+describe('zoekProduct', () => {
+    it('vindt het product terug, ook als Gemini het licht verandert en het iets verschuift', async () => {
+        const { zoekProduct } = await import('./studio');
+        const op = await zetOpPlaat(await nepProduct(), plaat(), T, maatVan('blik', 44)!, true);
+        const g = await sharp(op.png).modulate({ brightness: 0.8 }).tint({ r: 255, g: 230, b: 200 })
+            .extract({ left: 0, top: 0, width: T.breedte - 16, height: T.hoogte - 8 })
+            .extend({ left: 16, top: 8, background: '#222' }).png().toBuffer();
+        const p = await zoekProduct(op, g, T);
+        expect(p.dx).toBe(16);
+        expect(p.dy).toBe(8);
+        expect(p.score).toBeGreaterThan(0.7);
+    }, 30000);
+});
