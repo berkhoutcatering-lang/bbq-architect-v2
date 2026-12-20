@@ -13,8 +13,8 @@ import { maakMetBeelden } from './gemini';
 
 /** Lege sets (zonder product), gemaakt uit Mathijs' voorbeeldfoto's van 20 dec. */
 export const BIER_SETS = {
-    'olijf-staal': 'studio/bier-set-olijf-staal-leeg.png',
-    'olijf-hout': 'studio/bier-set-olijf-hout-leeg.png',
+    'olijf-staal': 'studio/bier-set-olijf-staal-leeg.jpg',
+    'olijf-hout': 'studio/bier-set-olijf-hout-leeg.jpg',
 } as const;
 /** De voorbeeldfoto's met het blik erop: alleen om de lege set uit te maken. */
 export const BIER_VOORBEELD = {
@@ -94,7 +94,7 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
     const pogingen: Poging[] = [];
     for (let i = 0; i < (opties.pogingen ?? 3); i++) {
         const vorige = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
-        const png = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/png' }], fotograafPrompt(v, vorige));
+        const png = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }], fotograafPrompt(v, vorige));
         const keuring = await keurEtiket(png, v);
         pogingen.push({ png, keuring });
         if (keuring.goed) break;
