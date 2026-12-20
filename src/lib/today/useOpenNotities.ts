@@ -10,32 +10,28 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import type { NotitieRij } from './notitie-taken';
+import { vraagNotities } from './vandaagLaden';
 
-export function useOpenNotities(): { rijen: NotitieRij[]; afvinken: (id: string) => void } {
+/** `start`: de notities die de server bij openen al meestuurde; dan pas na een minuut opnieuw. */
+export function useOpenNotities(start: NotitieRij[] | null = null): { rijen: NotitieRij[]; afvinken: (id: string) => void } {
     const { orgId } = useOrg();
-    const [rijen, setRijen] = useState<NotitieRij[]>([]);
+    const [rijen, setRijen] = useState<NotitieRij[]>(start ?? []);
+    const [kreegStart] = useState(() => start !== null);
 
     const verversen = useCallback(() => {
         if (!orgId) return;
-        void supabase
-            .from('notities')
-            .select('id, tekst, herinner_at, herinnerd_at, bel_fout')
-            .eq('organization_id', orgId)
-            .eq('status', 'open')
-            .order('herinner_at', { ascending: true, nullsFirst: false })
-            .limit(100)
-            .then(({ data, error }) => setRijen(error ? [] : ((data ?? []) as NotitieRij[])));
+        void vraagNotities(supabase, orgId).then(setRijen);
     }, [orgId]);
 
     useEffect(() => {
-        verversen();
+        if (!kreegStart) verversen();
         const t = window.setInterval(verversen, 60_000);
         window.addEventListener('focus', verversen);
         return () => {
             window.clearInterval(t);
             window.removeEventListener('focus', verversen);
         };
-    }, [verversen]);
+    }, [verversen, kreegStart]);
 
     const afvinken = useCallback((id: string) => {
         if (!orgId) return;

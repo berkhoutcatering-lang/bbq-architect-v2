@@ -6,11 +6,19 @@
  */
 
 import Link from 'next/link';
-import { Settings, Users, Globe, HelpCircle, Building2, ArrowRight, ToggleRight } from 'lucide-react';
+import { Settings, Users, Globe, HelpCircle, Building2, ArrowRight, ToggleRight, Activity } from 'lucide-react';
 import { useOrg } from '@/lib/OrgContext';
 import { useIsPlatformAdmin } from '@/lib/useOnderdelen';
 
 const HUB_CARDS = [
+    {
+        href: '/systeem/onderhoud',
+        icon: Activity,
+        title: 'Onderhoud',
+        desc: 'Draaien alle geplande taken, werken de koppelingen, en wat kost de AI per ketting?',
+        cta: 'Open onderhoud',
+        alleenBedrijfsAdmin: true,
+    },
     {
         href: '/instellingen',
         icon: Settings,

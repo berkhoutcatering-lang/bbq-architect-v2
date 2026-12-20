@@ -56,6 +56,14 @@
         {
             "path": "/api/cron/kantoor-drankketen",
             "schedule": "0 5 * * *"
+        },
+        {
+            "path": "/api/cron/koppelingwachter",
+            "schedule": "20 5 * * *"
+        },
+        {
+            "path": "/api/cron/onderhoud",
+            "schedule": "40 5 * * *"
         }
     ]
 }

@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
     '/labels': 'Labels',
     '/scan': 'Scan',
     '/systeem': 'Overzicht',
+    '/systeem/onderhoud': 'Onderhoud',
     '/administratie': 'Administratie',
     '/template-editor': 'Sjablonen',
     '/menu-templates': 'Menu-sjablonen',

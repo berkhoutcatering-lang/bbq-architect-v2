@@ -11118,3 +11118,6 @@ html, body { max-width: 100vw; overflow-x: clip; }
 [data-theme-mode="light"] :is(.text-amber-200, .text-amber-300, .text-amber-400, .text-yellow-300, .text-yellow-400, .text-orange-300, .text-orange-400) { color: var(--status-warning-text); }
 [data-theme-mode="light"] :is(.text-red-300, .text-red-400, .text-rose-300, .text-rose-400) { color: var(--status-danger-text); }
 [data-theme-mode="light"] :is(.text-blue-300, .text-blue-400, .text-sky-300, .text-sky-400, .text-purple-300, .text-violet-300) { color: var(--status-info-text); }
+
+/* Vandaag in één keer (app/(start)/loading.tsx): leeg laten tot de pagina er is. */
+body:has([data-start-wacht]) { visibility: hidden; }
