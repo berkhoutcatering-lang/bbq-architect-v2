@@ -15,6 +15,9 @@ import ThemeProvider from "@/components/ThemeProvider";
 import { THEMES, DEFAULT_PRESET_ID } from "@/lib/themes";
 import { themeCssVarsBlock } from "@/lib/themeTokens";
 import { OPSTART_METER_SCRIPT } from "@/lib/opstartMeter";
+import { leesOrgCookie, ORG_COOKIE } from "@/lib/opstartCache";
+import { createServerSupabase } from "@/lib/supabase-server";
+import type { User } from "@supabase/supabase-js";
 
 import type { Viewport } from 'next';
 
@@ -169,6 +172,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const preset = THEMES.find(t => t.id === presetId) ?? THEMES[0];
   const initialTheme = themeCssVarsBlock(preset);
 
+  /* Wie is er ingelogd, en bij welke organisatie? Uit de cookies, zonder
+     netwerk (de proxy heeft de gebruiker al gecontroleerd). Zo tekent de eerste
+     HTML meteen de app en niet eerst een laadscherm: één beeld minder bij
+     openen. Lukt het niet, dan gaat alles zoals vroeger. */
+  let startGebruiker: User | null = null;
+  let startOrg: ReturnType<typeof leesOrgCookie> = null;
+  try {
+    const { data } = await (await createServerSupabase()).auth.getSession();
+    startGebruiker = data.session?.user ?? null;
+    if (startGebruiker) startOrg = leesOrgCookie(cookieStore.get(ORG_COOKIE)?.value, startGebruiker.id);
+  } catch { /* geen sessie te lezen: gewoon laden zoals vroeger */ }
+
   return (
     <html lang="nl" data-theme-mode={preset.mode} className={fontVariables} suppressHydrationWarning>
       <head>
@@ -180,8 +195,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* NuqsAdapter wrapt het hele tree zodat useQueryState() in client
             components werkt (URL-state-management voor o.a. /archief filters). */}
         <NuqsAdapter>
-          <AuthProvider>
-            <OrgProvider>
+          <AuthProvider startGebruiker={startGebruiker}>
+            <OrgProvider startOrg={startOrg}>
               <ToastProvider>
                 <ConfirmProvider>
                   <ThemeProvider>
