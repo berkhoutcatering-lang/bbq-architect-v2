@@ -58,6 +58,7 @@ export async function vraagClaude(opties: {
         : [];
     const alles: unknown[] = [];
     let t = { in: 0, uit: 0, cl: 0, cs: 0 };
+    let zoekacties = 0;
     let laatste: Anthropic.Message | null = null;
 
     try {
@@ -72,12 +73,13 @@ export async function vraagClaude(opties: {
             });
             const u = laatste.usage;
             t = { in: t.in + u.input_tokens, uit: t.uit + u.output_tokens, cl: t.cl + (u.cache_read_input_tokens ?? 0), cs: t.cs + (u.cache_creation_input_tokens ?? 0) };
+            zoekacties += u.server_tool_use?.web_search_requests ?? 0;
             alles.push(...laatste.content);
             if (laatste.stop_reason !== 'pause_turn') break;
             berichten.push({ role: 'assistant', content: laatste.content });
         }
     } finally {
-        const kosten = estimateAiCostCents({ model: PASPOORT_MODEL, tokens_input: t.in, tokens_output: t.uit, tokens_cache_read: t.cl, tokens_cache_creation: t.cs });
+        const kosten = kostenCents(t, zoekacties);
         await logAiUsageServer({
             organization_id: opties.orgId,
             user_id: opties.userId,
@@ -88,7 +90,7 @@ export async function vraagClaude(opties: {
             tokens_cache_read: t.cl,
             tokens_cache_creation: t.cs,
             cost_eur_cents: kosten,
-            metadata: { feature: 'kantoor_paspoort', ketting: 'drank', agent: opties.agent, product_id: opties.productId },
+            metadata: { feature: 'kantoor_paspoort', ketting: 'drank', agent: opties.agent, product_id: opties.productId, zoekacties },
         }).catch(() => { /* nooit de ketting blokkeren */ });
     }
 
@@ -96,6 +98,13 @@ export async function vraagClaude(opties: {
     return {
         json: haalJson(tekst),
         gezien: verzamelGezien(alles),
-        kostenCents: estimateAiCostCents({ model: PASPOORT_MODEL, tokens_input: t.in, tokens_output: t.uit, tokens_cache_read: t.cl, tokens_cache_creation: t.cs }),
+        kostenCents: kostenCents(t, zoekacties),
     };
+}
+
+/** Zoeken kost los van de tokens: $10 per 1000 zoekacties, ruim 1 eurocent per stuk. Lezen (web_fetch) kost alleen tokens. */
+export const CENT_PER_ZOEKACTIE = 1;
+
+function kostenCents(t: { in: number; uit: number; cl: number; cs: number }, zoekacties: number): number {
+    return estimateAiCostCents({ model: PASPOORT_MODEL, tokens_input: t.in, tokens_output: t.uit, tokens_cache_read: t.cl, tokens_cache_creation: t.cs }) + zoekacties * CENT_PER_ZOEKACTIE;
 }
