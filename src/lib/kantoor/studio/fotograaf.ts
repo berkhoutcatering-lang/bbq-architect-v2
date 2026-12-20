@@ -107,7 +107,7 @@ The images and their roles:
 - Image 1 is the product. It defines the ${ding}'s exact shape, colours, artwork and label.
 - Image 2 is our empty studio set. This is the photo you are editing.
 - Image 3 is the composition template, with exactly the same framing as Image 2. The white shape marks exactly where the ${ding} stands and exactly how big it is.${metGoud ? `
-- Image 4 is an approved photo from the same series. Use it as the style guide for light, shadow, colours and the amount of condensation.` : ''}
+- Image 4 is an approved photo from the same series, of another product with exactly the same packaging size. Copy its composition exactly: the product in your photo has the same height, the same width and stands on the same spot as the product in Image 4. Also match its light, shadow, colours and the amount of condensation. Its label is not relevant: the label comes from Image 1.` : ''}
 
 What changes: the ${ding} from Image 1 now stands on the tabletop of Image 2, filling exactly the white shape of Image 3: the same height, the same width, its base exactly on the bottom edge of the shape. It is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide. It casts a soft natural shadow on the tabletop that matches the light of the set.
 
@@ -333,6 +333,53 @@ export async function legOpPlank(foto: Buffer, doel: Lijnen): Promise<{ png: Buf
     return { png, gelukt: true, gevonden: l };
 }
 
+/**
+ * De laatste paar procent maat (Mathijs, 20 dec: "doe maar"): de code schaalt het product
+ * met zijn eigen licht en schaduw rond de voet naar de exacte maat. Wat erachter vrijkomt
+ * wordt gevuld met de lege set (op de plank gelegd en op kleur gebracht). Hooguit 15%.
+ */
+export async function naSchalen(png: Buffer, m: Meting, vul: number, set: Buffer): Promise<{ png: Buffer; factor: number }> {
+    const W = 1600, H = 2400;
+    const boven = (await verfijnRand(png, m.boven, m)) * H, onder = (await verfijnRand(png, m.onder, m)) * H;
+    const f = (vul * H) / (onder - boven);
+    if (!(f > 0.85 && f < 1.15) || Math.abs(f - 1) < 0.01) return { png, factor: 1 };
+    const cx = ((m.links + m.rechts) / 2) * W, bw = (m.rechts - m.links) * W;
+    const x0 = Math.max(0, Math.round(cx - bw * 1.1)), x1 = Math.min(W, Math.round(cx + bw * 1.1));
+    const y0 = Math.max(0, Math.round(boven - H * 0.05)), y1 = Math.min(H, Math.round(onder + H * 0.05));
+    const rw = x1 - x0, rh = y1 - y0;
+    const veer = Math.max(8, Math.round(Math.min(rw, rh) * 0.06));
+    const masker = async (w: number, h: number) => sharp(Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect x="${veer}" y="${veer}" width="${w - 2 * veer}" height="${h - 2 * veer}" fill="#fff"/></svg>`,
+    )).blur(veer / 2).extractChannel(0).toBuffer();
+    const metMasker = async (rgb: Buffer, w: number, h: number) => sharp(rgb).resize(w, h).removeAlpha().joinChannel(await masker(w, h)).png().toBuffer();
+
+    // 1. Achtergrond: de lege set op dezelfde plek, op de kleur van deze foto gebracht.
+    const setOp = sharp(set).resize(W, H, { fit: 'fill' }).removeAlpha();
+    const sRaw = await setOp.clone().extract({ left: x0, top: y0, width: rw, height: rh }).raw().toBuffer();
+    const pRaw = await sharp(png).extract({ left: x0, top: y0, width: rw, height: rh }).removeAlpha().raw().toBuffer();
+    const rand = (i: number) => { const x = i % rw, y = Math.floor(i / rw); return x < veer * 2 || x >= rw - veer * 2 || y < veer * 2 || y >= rh - veer * 2; };
+    const stat = (b: Buffer) => [0, 1, 2].map((c) => { let n = 0, sm = 0, sq = 0; for (let i = 0; i < rw * rh; i++) if (rand(i)) { const v = b[i * 3 + c]; n++; sm += v; sq += v * v; } const g = sm / n; return { g, sd: Math.sqrt(Math.max(1, sq / n - g * g)) }; });
+    const sS = stat(sRaw), sP = stat(pRaw);
+    const vul2 = Buffer.alloc(rw * rh * 3);
+    for (let i = 0; i < rw * rh; i++) for (let c = 0; c < 3; c++) vul2[i * 3 + c] = Math.max(0, Math.min(255, Math.round((sRaw[i * 3 + c] - sS[c].g) * (sP[c].sd / sS[c].sd) + sP[c].g)));
+    const achter = await metMasker(await sharp(vul2, { raw: { width: rw, height: rh, channels: 3 } }).png().toBuffer(), rw, rh);
+
+    // 2. Het product met zijn omgeving, geschaald rond de voet.
+    const nw = Math.round(rw * f), nh = Math.round(rh * f);
+    const voetY = onder - y0;
+    let nx = Math.round(cx - (cx - x0) * f), ny = Math.round(onder - voetY * f);
+    const deel = await metMasker(await sharp(png).extract({ left: x0, top: y0, width: rw, height: rh }).png().toBuffer(), nw, nh);
+    let stuk = deel;
+    // Binnen het beeld houden.
+    const cl = Math.max(0, -nx), ct = Math.max(0, -ny), cr = Math.max(0, nx + nw - W), cb = Math.max(0, ny + nh - H);
+    if (cl || ct || cr || cb) { stuk = await sharp(deel).extract({ left: cl, top: ct, width: nw - cl - cr, height: nh - ct - cb }).png().toBuffer(); nx += cl; ny += ct; }
+    const uit = await sharp(png).composite([
+        ...(f < 1 ? [{ input: achter, left: x0, top: y0 }] : []),
+        { input: stuk, left: nx, top: ny },
+    ]).png().toBuffer();
+    return { png: uit, factor: f };
+}
+
 /** Uitkomst van de plank- en maatcontrole na het rechtleggen. */
 export async function controleerPlek(png: Buffer, m: Meting, vul: number): Promise<string[]> {
     const fout: string[] = [];
@@ -363,8 +410,15 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
             : await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }, ...(goud ? [{ data: goud, mime: 'image/jpeg' }] : [])], fotograafPrompt(v, maat, etiket, !!goud));
         vorigRuw = ruw;
         const plank = await legOpPlank(ruw, setLijnen);
-        const png = plank.png;
-        const { keuring, meting } = await keurmeester(png, v);
+        let png = plank.png;
+        let { keuring, meting } = await keurmeester(png, v);
+        if (plank.gelukt && meting) {
+            const na = await naSchalen(png, meting, vul, set);
+            if (na.factor !== 1) {
+                png = na.png;
+                ({ keuring, meting } = await keurmeester(png, v));
+            }
+        }
         if (!plank.gelukt) keuring.fouten.push(plank.reden!);
         else if (meting) keuring.fouten.push(...(await controleerPlek(png, meting, vul)));
         keuring.goed = !keuring.fouten.length;

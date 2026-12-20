@@ -82,3 +82,21 @@ describe('legOpPlank', () => {
         expect(Math.abs(l.voor - 0.86)).toBeLessThan(0.008);
     });
 });
+
+describe('naSchalen', () => {
+    it('brengt een te groot product terug naar de doelmaat, met de voet op dezelfde plek', async () => {
+        const { naSchalen } = await import('./fotograaf');
+        const W = 1600, H = 2400, d = Buffer.alloc(W * H * 3, 70);
+        // product van y 960 tot 1968 (42%) en x 700–900; doel 38%
+        for (let y = 960; y < 1968; y++) for (let x = 700; x < 900; x++) d.fill(230, (y * W + x) * 3, (y * W + x) * 3 + 3);
+        const foto = await sharp(d, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+        const set = await sharp({ create: { width: W, height: H, channels: 3, background: { r: 70, g: 70, b: 70 } } }).png().toBuffer();
+        const r = await naSchalen(foto, { boven: 0.4, onder: 0.82, links: 700 / W, rechts: 900 / W }, 0.38, set);
+        expect(r.factor).toBeLessThan(1);
+        const { data } = await sharp(r.png).greyscale().raw().toBuffer({ resolveWithObject: true });
+        let top = -1, bot = -1;
+        for (let y = 0; y < H; y++) if (data[y * W + 800] > 150) { if (top < 0) top = y; bot = y; }
+        expect(Math.abs((bot - top) / H - 0.38)).toBeLessThan(0.01);
+        expect(Math.abs(bot / H - 0.82)).toBeLessThan(0.006);
+    }, 30000);
+});
