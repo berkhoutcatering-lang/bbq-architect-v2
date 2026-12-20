@@ -41,6 +41,11 @@ export interface Keuring { goed: boolean; gelezen: string; fouten: string[] }
 export async function keurEtiket(foto: Buffer, v: Verwacht, opties: { model?: string } = {}): Promise<Keuring> {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const klein = await sharp(foto).resize({ height: 1600, withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
+    // Uitvergroot: de onderste helft van het etiket, waar naam, stijl en inhoud staan.
+    const m = await sharp(foto).metadata();
+    const W = m.width ?? 1024, H = m.height ?? 1536;
+    const zoom = await sharp(foto).extract({ left: Math.round(W * 0.2), top: Math.round(H * 0.5), width: Math.round(W * 0.6), height: Math.round(H * 0.4) })
+        .resize({ width: 1500 }).jpeg({ quality: 92 }).toBuffer();
     const r = await anthropic.messages.create({
         model: opties.model ?? 'claude-sonnet-5-5',
         max_tokens: 600,
@@ -48,13 +53,14 @@ export async function keurEtiket(foto: Buffer, v: Verwacht, opties: { model?: st
             role: 'user',
             content: [
                 { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: klein.toString('base64') } },
-                { type: 'text', text: `This is a product photo for a shop. Read the large, readable text on the label exactly as printed, letter by letter (ignore tiny text on the side panel).
+                { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: zoom.toString('base64') } },
+                { type: 'text', text: `This is a product photo for a shop (image 1) and an enlarged crop of the lower label (image 2). Read the large, readable text on the label exactly as printed, letter by letter (ignore tiny text on the side panel).
 
 Expected: brewery "${v.brouwerij}", beer name "${v.naam}", volume "${v.inhoudCl}cL" (or "${v.inhoudCl} cl").
 
 The style text on the label may differ from our shop data; just check it is spelled as real English words.
 
-Check: is every large word spelled correctly (no swapped or wrong letters such as "HRZY" for "HAZY")? Is the volume right? Does it look like a real photo without obvious AI defects (melted letters, warped can, extra objects)?
+Check: is every large word spelled correctly? Look at every single letter in the enlarged crop. AI images often draw an A that looks like an R or a flat-topped A without crossbar ("HRZY", "INDIR", "STRRTA"): count that as an error. Do not autocorrect in your head: report what is actually drawn. Is the volume right? Does it look like a real photo without obvious AI defects (melted letters, warped can, extra objects)?
 
 Answer ONLY with JSON: {"gelezen": "<the text you read>", "goed": true|false, "fouten": ["<short Dutch description of each problem>"]}` },
             ],
