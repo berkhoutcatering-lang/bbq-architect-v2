@@ -97,7 +97,9 @@ export async function beoordeel(foto: Buffer, bron: Buffer, opties: { anthropic?
     ]);
     const r = await anthropic.messages.create({
         model: KEURMEESTER_MODEL,
-        max_tokens: 600,
+        max_tokens: 800,
+        tools: [OORDEEL_TOOL],
+        tool_choice: { type: 'tool', name: 'oordeel' },
         messages: [{ role: 'user', content: [
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: f.toString('base64') } },
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b.toString('base64') } },
@@ -109,23 +111,37 @@ Score in whole numbers:
 - glans: % of the large text or logo in image 1 washed out by glare.
 - echtheid 0–100: how much image 1 looks like one real, unedited studio photograph (lower for a pasted or cut-out look, a halo around the product, a light that does not match the set, or a floating base).
 - etiket_gelijk: true if the label artwork in image 1 is the same as in image 2 (same words, letters, logo, colours, layout). Lighting may differ.
-- verschillen: short Dutch notes on any difference or flaw, empty if none.
+- verschillen: short Dutch notes on any difference or flaw only (not on what is fine), at most 4.
 
-Answer ONLY with JSON: {"leesbaarheid": n, "druppels": n, "glans": n, "echtheid": n, "etiket_gelijk": true|false, "verschillen": []}` },
+Report with the tool "oordeel".` },
         ] }],
     });
-    const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
     const tokens = { in: r.usage.input_tokens, uit: r.usage.output_tokens };
-    try {
-        const o = JSON.parse(tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1)) as Partial<Oordeel>;
-        return { oordeel: {
-            leesbaarheid: Number(o.leesbaarheid ?? 0), druppels: Number(o.druppels ?? 100), glans: Number(o.glans ?? 100),
-            echtheid: Number(o.echtheid ?? 0), etiket_gelijk: o.etiket_gelijk === true, verschillen: Array.isArray(o.verschillen) ? o.verschillen.map(String).slice(0, 6) : [],
-        }, tokens };
-    } catch {
-        return { oordeel: null, tokens };
-    }
+    const blok = r.content.find((c) => c.type === 'tool_use');
+    const o = (blok && blok.type === 'tool_use' ? blok.input : null) as Partial<Oordeel> | null;
+    if (!o) return { oordeel: null, tokens };
+    return { oordeel: {
+        leesbaarheid: Number(o.leesbaarheid ?? 0), druppels: Number(o.druppels ?? 100), glans: Number(o.glans ?? 100),
+        echtheid: Number(o.echtheid ?? 0), etiket_gelijk: o.etiket_gelijk === true, verschillen: Array.isArray(o.verschillen) ? o.verschillen.map(String).slice(0, 6) : [],
+    }, tokens };
 }
+
+const OORDEEL_TOOL: Anthropic.Tool = {
+    name: 'oordeel',
+    description: 'Het oordeel over de studiofoto.',
+    input_schema: {
+        type: 'object',
+        properties: {
+            leesbaarheid: { type: 'integer', minimum: 0, maximum: 100 },
+            druppels: { type: 'integer', minimum: 0, maximum: 100 },
+            glans: { type: 'integer', minimum: 0, maximum: 100 },
+            echtheid: { type: 'integer', minimum: 0, maximum: 100 },
+            etiket_gelijk: { type: 'boolean' },
+            verschillen: { type: 'array', items: { type: 'string' }, maxItems: 4 },
+        },
+        required: ['leesbaarheid', 'druppels', 'glans', 'echtheid', 'etiket_gelijk', 'verschillen'],
+    },
+};
 
 export function foutenUitOordeel(o: Oordeel | null): string[] {
     if (!o) return ['Keurmeester gaf geen leesbaar oordeel.'];
