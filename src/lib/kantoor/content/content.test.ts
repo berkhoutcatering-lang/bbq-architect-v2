@@ -111,9 +111,12 @@ describe('Postschrijver', () => {
     it('bijschrift eindigt met slotzin en hashtags', () => {
         expect(bijschrift(goed)).toMatch(/Geniet, maar drink met mate\. Niet onder de 18\.\n\n#hopandbites/);
     });
-    it('beeld 1080 × 1350', async () => {
-        const { png } = await tekenPost(TESTLEVERING, goed.header, [await testfoto('x', 'blik')]);
-        expect(pngMaat(png)).toEqual({ w: POST_W, h: POST_H });
+    it('carrousel: één slide per bier, 1080 × 1350', async () => {
+        const f = await testfoto('x', 'blik');
+        const { slides, meldingen } = await tekenPost(TESTLEVERING, goed.header, [f, f]);
+        expect(slides).toHaveLength(2);
+        expect(slides.map(pngMaat)).toEqual([{ w: POST_W, h: POST_H }, { w: POST_W, h: POST_H }]);
+        expect(meldingen).toEqual([]);
     });
 });
 

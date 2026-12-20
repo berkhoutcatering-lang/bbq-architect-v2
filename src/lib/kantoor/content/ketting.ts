@@ -12,7 +12,7 @@
 import { kaartjePng, kaartjesPdf, kaartUitPaspoort, type KaartBier } from './kaartje';
 import { maakBierkaart, maakKassa, maakSite, Overgeslagen } from './makers';
 import { klaar, ontbreekt, type ContentPaspoort } from './paspoort';
-import { bijschrift, schrijfPost, tekenPost } from './post';
+import { bijschrift, MAX_FOTOS, schrijfPost, tekenPost } from './post';
 import { maakQuiz, QUIZ_MODEL, type VraagClaude } from './quiz';
 
 export type ConceptSoort = 'kaartje' | 'kassa' | 'site' | 'bierkaart' | 'quiz' | 'post';
@@ -101,9 +101,9 @@ export async function maakLevering(paspoorten: ContentPaspoort[], hulp: Hulp): P
         const t = await schrijfPost(voorPost, hulp.vraagClaude);
         const bestanden: Bestand[] = [], opmerkingen = [...t.fouten];
         if (t.tekst) {
-            const fotos = await Promise.all(voorPost.slice(0, 4).map((p) => hulp.laadFoto(klaar(p.foto)!.pad)));
+            const fotos = await Promise.all(voorPost.slice(0, MAX_FOTOS).map((p) => hulp.laadFoto(klaar(p.foto)!.pad)));
             const beeld = await tekenPost(voorPost, t.tekst.header, fotos, hulp.root);
-            bestanden.push({ naam: 'post.png', mime: 'image/png', bytes: beeld.png });
+            beeld.slides.forEach((png, i) => bestanden.push({ naam: `post-${i + 1}.png`, mime: 'image/png', bytes: png }));
             opmerkingen.push(...beeld.meldingen);
         }
         concepten.push({

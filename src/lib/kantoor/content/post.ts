@@ -3,8 +3,9 @@
  *
  * Claude schrijft de header en de tekst, alleen uit klare vakjes. Code keurt
  * de tekst (geen prijs, geen Untappd, elk bier genoemd) en tekent het beeld:
- * 1080 × 1350, het logo bovenaan in het midden, daaronder de header, dan de
- * studiofoto's, onderaan de namen. Huisregel: altijd header en logo.
+ * een carrousel van 1080 × 1350, per bier één slide: de studiofoto over de
+ * hele slide, logo bovenaan in het midden, de header eronder. Huisregel:
+ * altijd header en logo.
  *
  * Het concept gaat naar kantoor_concepten. Naar Metricool pas als die
  * gekoppeld is, en dan alleen als "ter review": nooit zelf publiceren.
@@ -18,9 +19,9 @@ import { klaar, ontbreekt, type ContentPaspoort } from './paspoort';
 import { leesJson, claudeAanroep, type VraagClaude } from './quiz';
 
 export const POST_W = 1080, POST_H = 1350;
-export const MAX_FOTOS = 4;
+/** Instagram-carrousel: hooguit 10 slides. */
+export const MAX_FOTOS = 10;
 export const POST_SLOT = 'Geniet, maar drink met mate. Niet onder de 18.';
-const C = { paper: '#FFFFFF', ink: '#1F1F1C', soft: '#56574C', olive: '#5B6236', gold: '#A3833F', line: '#D6D3C6' };
 const FD = '"Bitter", Georgia, serif', FU = '"Barlow Semi Condensed", "Arial Narrow", sans-serif';
 
 export interface PostTekst {
@@ -94,12 +95,27 @@ export async function schrijfPost(paspoorten: ContentPaspoort[], vraag: VraagCla
 
 // ---------------------------------------------------------------- beeld
 
+/*
+ * Het beeld is een carrousel: één slide per bier, 1080 × 1350 (4:5, het
+ * grootste formaat in de feed). De studiofoto vult de hele slide; het
+ * logo (in crème) en de header staan bovenin op de donkere achterwand van de
+ * set, met een zachte schaduw erachter zodat ze altijd leesbaar zijn.
+ * Slide 1 krijgt de header van Claude, de volgende slides de naam van het bier.
+ */
+
 let logoCache: Image | null = null;
-async function logo(root: string): Promise<Image> {
+/** Het logo als crème silhouet op transparant: wit wordt doorzichtig, de rest crème. */
+async function logoLicht(root: string): Promise<Image> {
     if (logoCache) return logoCache;
-    // Het logo heeft een witte rand; trim die weg zodat het precies in het midden staat.
-    const bijgesneden = await sharp(await readFile(join(root, 'public', 'logo.png'))).trim({ threshold: 12 }).png().toBuffer();
-    logoCache = await loadImage(bijgesneden);
+    const { data, info } = await sharp(await readFile(join(root, 'public', 'logo.png')))
+        .trim({ threshold: 12 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const [r, g, b] = [0xF4, 0xEF, 0xE2];
+    for (let i = 0; i < data.length; i += 4) {
+        const donker = 255 - Math.min(data[i], data[i + 1], data[i + 2]);
+        data[i] = r; data[i + 1] = g; data[i + 2] = b;
+        data[i + 3] = Math.min(255, Math.round(donker * 1.6));
+    }
+    logoCache = await loadImage(await sharp(data, { raw: info }).png().toBuffer());
     return logoCache;
 }
 
@@ -110,62 +126,73 @@ function passend(ctx: SKRSContext2D, tekst: string, gewicht: number, fam: string
     return px;
 }
 
-/** "cover": vul het vak, snij gelijk af aan twee kanten. */
-function tekenCover(ctx: SKRSContext2D, img: Image, x: number, y: number, w: number, h: number) {
-    const s = Math.max(w / img.width, h / img.height), sw = w / s, sh = h / s;
-    ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
+function spatie(ctx: SKRSContext2D, t: string, x: number, y: number, tr: number) {
+    const w = [...t].reduce((a, c) => a + ctx.measureText(c).width, 0) + tr * (t.length - 1);
+    let cx = x - w / 2;
+    ctx.textAlign = 'left';
+    for (const c of t) { ctx.fillText(c, cx, y); cx += ctx.measureText(c).width + tr; }
+    ctx.textAlign = 'center';
 }
 
-export interface PostBeeld { png: Buffer; meldingen: string[] }
+export interface PostBeeld { slides: Buffer[]; meldingen: string[] }
+
+/** Onderregel per bier: stijl · alcohol · inhoud, alleen wat klaar is. */
+export function onderregel(p: ContentPaspoort): string {
+    const alc = klaar(p.alcoholPct), cl = klaar(p.inhoudCl);
+    return [klaar(p.stijl), alc !== null ? `${String(alc).replace('.', ',')}%` : null, cl ? `${cl} cl` : null].filter(Boolean).join('  ·  ');
+}
 
 /**
- * Tekent het postbeeld. fotos = de studiofoto's (bytes), in dezelfde volgorde
- * als de paspoorten; hooguit MAX_FOTOS komen erop.
+ * Tekent de slides. fotos = de studiofoto's (bytes), in dezelfde volgorde als
+ * de paspoorten; hooguit MAX_FOTOS slides.
  */
 export async function tekenPost(paspoorten: ContentPaspoort[], header: string, fotos: Buffer[], root = process.cwd()): Promise<PostBeeld> {
     laadLettertypes(root);
     const meldingen: string[] = [];
-    const cv = createCanvas(POST_W, POST_H), ctx = cv.getContext('2d');
-    ctx.fillStyle = C.paper; ctx.fillRect(0, 0, POST_W, POST_H);
+    const lg = await logoLicht(root);
+    const n = Math.min(fotos.length, paspoorten.length, MAX_FOTOS);
+    if (paspoorten.length > MAX_FOTOS) meldingen.push(`${paspoorten.length} bieren: de eerste ${MAX_FOTOS} krijgen een slide`);
+    if (n === 0) meldingen.push('geen foto');
+    const slides: Buffer[] = [];
 
-    // 1. logo bovenaan in het midden
-    const lg = await logo(root);
-    const lgW = 300, lgH = lgW * (lg.height / lg.width), lgY = 48;
-    ctx.drawImage(lg, (POST_W - lgW) / 2, lgY, lgW, lgH);
-
-    // 2. header, gecentreerd, met een gouden lijntje eronder
-    const hY = lgY + lgH + 92;
-    ctx.fillStyle = C.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const hpx = passend(ctx, header, 800, FD, 78, POST_W - 140, 44);
-    if (hpx < 56) meldingen.push('header lang: kleiner gezet');
-    ctx.fillText(header, POST_W / 2, hY);
-    ctx.fillStyle = C.gold; ctx.fillRect(POST_W / 2 - 60, hY + 26, 120, 4);
-
-    // 3. foto's
-    const fy = hY + 62, fh = POST_H - 150 - fy, gap = 16, mx = 56;
-    const n = Math.min(fotos.length, MAX_FOTOS);
-    if (fotos.length > MAX_FOTOS) meldingen.push(`${fotos.length} foto's: de eerste ${MAX_FOTOS} staan erop`);
-    if (n === 0) { meldingen.push('geen foto'); }
-    const fw = (POST_W - 2 * mx - gap * (n - 1)) / Math.max(1, n);
     for (let i = 0; i < n; i++) {
+        const p = paspoorten[i];
+        const cv = createCanvas(POST_W, POST_H), ctx = cv.getContext('2d');
+        ctx.fillStyle = '#20231A'; ctx.fillRect(0, 0, POST_W, POST_H);
+
+        // 1. de studiofoto, over de hele breedte; een stukje van de onderkant valt weg
         const img = await loadImage(fotos[i]);
-        const x = mx + i * (fw + gap);
-        ctx.save(); ctx.beginPath(); ctx.roundRect(x, fy, fw, fh, 14); ctx.clip();
-        tekenCover(ctx, img, x, fy, fw, fh);
-        ctx.restore();
+        const s = POST_W / img.width, h = img.height * s;
+        // 3 % omhoog: meer tafel onder het blik, de kop blijft op de achterwand
+        ctx.drawImage(img, 0, Math.max(-0.03 * h, POST_H - h), POST_W, h);
+
+        // 2. zachte schaduw bovenin, voor de leesbaarheid
+        const sch = ctx.createLinearGradient(0, 0, 0, 380);
+        sch.addColorStop(0, 'rgba(14,16,10,0.62)'); sch.addColorStop(0.6, 'rgba(14,16,10,0.28)'); sch.addColorStop(1, 'rgba(14,16,10,0)');
+        ctx.fillStyle = sch; ctx.fillRect(0, 0, POST_W, 380);
+
+        // 3. logo bovenaan in het midden
+        const lgH = 72, lgW = lgH * (lg.width / lg.height);
+        ctx.drawImage(lg, (POST_W - lgW) / 2, 40, lgW, lgH);
+
+        // 4. header en onderregel
+        const kop = i === 0 ? header : (klaar(p.naam) ?? '');
+        const sub = i === 0 ? [klaar(p.naam), onderregel(p)].filter(Boolean).join('  ·  ') : onderregel(p);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 18;
+        ctx.fillStyle = '#F4EFE2';
+        const hpx = passend(ctx, kop, 800, FD, 60, POST_W - 160, 40);
+        if (hpx < 48) meldingen.push(`slide ${i + 1}: header lang, kleiner gezet`);
+        ctx.fillText(kop, POST_W / 2, 184);
+        ctx.fillStyle = '#D9C38E';
+        const subT = sub.toUpperCase();
+        passend(ctx, subT, 600, FU, 26, POST_W - 200, 18);
+        spatie(ctx, subT, POST_W / 2, 224, 2.2);
+        ctx.shadowBlur = 0;
+
+        slides.push(cv.toBuffer('image/png'));
     }
-
-    // 4. onderbalk: namen en slotzin
-    const by = POST_H - 150;
-    ctx.fillStyle = C.olive; ctx.fillRect(0, by + 26, POST_W, POST_H - by - 26);
-    const namen = paspoorten.map((p) => klaar(p.naam)).filter(Boolean).join('  ·  ');
-    ctx.fillStyle = '#FFFFFF';
-    passend(ctx, namen, 700, FD, 40, POST_W - 120, 24);
-    ctx.fillText(namen, POST_W / 2, by + 86);
-    ctx.font = `500 26px ${FU}`; ctx.fillStyle = '#E9E6D8';
-    ctx.fillText(POST_SLOT, POST_W / 2, by + 126);
-
-    return { png: cv.toBuffer('image/png'), meldingen };
+    return { slides, meldingen };
 }
 
 export function postKanBeginnen(paspoorten: ContentPaspoort[]): string[] {

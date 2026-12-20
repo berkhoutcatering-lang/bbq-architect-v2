@@ -7,7 +7,7 @@
  *
  *   ?echt=1     quiz en post met één echte Claude-aanroep elk (anders opgenomen, gratis)
  *   ?opslaan=1  de concepten in kantoor_concepten zetten (levering "proef-content")
- *   ?bestand=post.png | schapkaartjes.pdf | kaartje-test-kessemus.png  dat bestand teruggeven
+ *   ?bestand=post-1.png | schapkaartjes.pdf | kaartje-test-kessemus.png  dat bestand teruggeven
  */
 import { NextRequest } from 'next/server';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
