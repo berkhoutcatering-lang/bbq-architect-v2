@@ -24,7 +24,7 @@ export const BLIKKEN = {
     'standaard-44': { naam: '44 cl standard can (tall)', cl: 44, hoogteMm: 150, diameterMm: 66 },
     'standaard-50': { naam: '50 cl standard can (tallest)', cl: 50, hoogteMm: 168, diameterMm: 66 },
 } as const;
-export type Blik = (typeof BLIKKEN)[keyof typeof BLIKKEN];
+export interface Blik { naam: string; cl: number; hoogteMm: number; diameterMm: number }
 
 /** Welk blik: uit de inhoud en de verhouding hoogte/breedte op de foto van de leverancier. */
 export function welkBlik(cl: number, verhouding: number | null): Blik {
@@ -37,6 +37,34 @@ export function welkBlik(cl: number, verhouding: number | null): Blik {
 /** Hoeveel mm hoogte het beeld laat zien op de plek van het product (vaste camera). */
 export const BEELD_MM = 240;
 export function doelDeel(b: Blik): number { return b.hoogteMm / BEELD_MM; }
+
+/** Flessen: eigen schaal (een flesje van 23 cm past anders niet naast een blik in beeld). */
+export const FLESSEN = {
+    'fles-33': { naam: '33 cl beer bottle', cl: 33, hoogteMm: 230, diameterMm: 62 },
+    'fles-50': { naam: '50 cl beer bottle', cl: 50, hoogteMm: 250, diameterMm: 70 },
+    'fles-75': { naam: '75 cl beer bottle', cl: 75, hoogteMm: 300, diameterMm: 80 },
+} as const;
+export const BEELD_FLES_MM = 360;
+export function welkeFles(cl: number): Blik { return cl <= 40 ? FLESSEN['fles-33'] : cl <= 55 ? FLESSEN['fles-50'] : FLESSEN['fles-75']; }
+
+/**
+ * Procenten (Mathijs, 20 dec: "procentueel kijken, hoeveel % vult een blikje van 33cl").
+ * Elk product van dezelfde soort vult precies hetzelfde deel van de hoogte, en de voet
+ * staat altijd op 82% van boven. De code knipt dat exact bij, Gemini hoeft het niet te raken.
+ */
+export const VOET_OP = 0.82;
+export function vulling(v: { verpakking: 'blik' | 'fles' }, b: Blik): number {
+    return v.verpakking === 'blik' ? b.hoogteMm / BEELD_MM : b.hoogteMm / BEELD_FLES_MM;
+}
+
+/** De Keurmeester: de grenzen waar een foto aan moet voldoen (procenten en scores 0–100). */
+export const KEUR_REGELS = {
+    leesbaarheidMin: 85,
+    druppelsOpEtiketMaxPct: 3,
+    glansOpTekstMaxPct: 5,
+    echtheidMin: 80,
+    maatAfwijkingMaxPct: 3,
+} as const;
 
 /** Lege sets (zonder product), gemaakt uit Mathijs' voorbeeldfoto's van 20 dec. */
 export const BIER_SETS = {
@@ -60,32 +88,42 @@ export interface Verwacht {
     verpakking: 'blik' | 'fles';
 }
 
-export function fotograafPrompt(v: Verwacht, correcties: string[] = [], blik?: Blik): string {
-    const maat = blik ? `
+export function fotograafPrompt(v: Verwacht, correcties: string[] = [], maat?: Blik): string {
+    const ding = v.verpakking === 'blik' ? 'can' : 'bottle';
+    const grootte = maat ? `
 
-SIZE (important, all products in our shop are shot at the same camera distance): this is a ${blik.naam}, ${blik.hoogteMm} mm tall and ${blik.diameterMm} mm wide. At the product, the frame shows ${BEELD_MM} mm of height. So the can is exactly ${Math.round(doelDeel(blik) * 100)}% of the frame height: its base stands on the tabletop at about 82% from the top of the frame, its top edge at about ${Math.round((0.82 - doelDeel(blik)) * 100)}% from the top. Keep its real proportions (height ${(blik.hoogteMm / blik.diameterMm).toFixed(2)} × its width). Do not enlarge it to fill the frame.` : '';
-    return `Two images: (1) the supplier's product photo of a beer ${v.verpakking === 'blik' ? 'can' : 'bottle'}, (2) our empty studio set.
+SIZE: this is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide; keep its real proportions (height ${(maat.hoogteMm / maat.diameterMm).toFixed(2)} × width). Make it about ${Math.round(vulling(v, maat) * 85)}% of the frame height, centred, with its base on the tabletop at about ${Math.round(VOET_OP * 100)}% from the top. Leave plenty of empty set around it; do not fill the frame.` : '';
+    return `Two images: (1) the supplier's product photo of a beer ${ding}, (2) our empty studio set.
 
-Make a new photograph of THIS exact ${v.verpakking === 'blik' ? 'can' : 'bottle'} from image 1, standing on the tabletop of the studio set in image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same soft light from the left, the same colours and the same natural shadow. Centre the product.
+Make a new photograph of THIS exact ${ding} from image 1, standing on the tabletop of the studio set in image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same colours and the same natural shadow.
 
 The label must be an exact copy of image 1: same artwork, logo, colours and every word spelled exactly. This is the version for the Dutch market, so the volume on the label reads "${v.inhoudCl}cL" (not ounces or pints).
 
-It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, a few fine condensation drops, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.${maat}${correcties.length ? `
+LIGHT: soft key light from the left, but the label must be evenly lit: every printed letter crisp, high contrast and easy to read; no bright hotspot, glare or reflection over any text or logo.
 
-The previous attempt had these errors, fix them: ${correcties.join(' ')} Draw every letter A with a pointed top and a crossbar so it can never be read as an R.` : ''}`;
+DROPS: only a few small condensation drops, mainly on the bare ${v.verpakking === 'blik' ? 'metal at the top and bottom of the can' : 'glass of the neck and shoulder'}; none on the printed text; less than 3% of the label covered.
+
+It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.${grootte}${correcties.length ? `
+
+The previous attempt had these problems, fix them: ${correcties.join(' ')} Draw every letter A with a pointed top and a crossbar so it can never be read as an R.` : ''}`;
 }
 
-export interface Keuring { goed: boolean; gelezen: string; fouten: string[]; deel?: number }
+export interface Keuring {
+    goed: boolean; gelezen: string; fouten: string[];
+    scores?: { leesbaarheid: number; druppels: number; glans: number; echtheid: number; maat?: number };
+}
 
-/** Claude leest het etiket en vergelijkt het. */
-export async function keurEtiket(foto: Buffer, v: Verwacht, opties: { model?: string; doel?: number } = {}): Promise<Keuring> {
+interface Meting { boven: number; onder: number; links: number; rechts: number }
+
+/** De Keurmeester (Claude): leest het etiket, geeft scores in procenten en meet waar het product staat. */
+export async function keurmeester(foto: Buffer, v: Verwacht, opties: { model?: string } = {}): Promise<{ keuring: Keuring; meting: Meting | null }> {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const klein = await sharp(foto).resize({ height: 1600, withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
-    // Uitvergroot: de onderste helft van het etiket, waar naam, stijl en inhoud staan.
     const m = await sharp(foto).metadata();
     const W = m.width ?? 1024, H = m.height ?? 1536;
-    const zoom = await sharp(foto).extract({ left: Math.round(W * 0.2), top: Math.round(H * 0.5), width: Math.round(W * 0.6), height: Math.round(H * 0.4) })
+    const zoom = await sharp(foto).extract({ left: Math.round(W * 0.2), top: Math.round(H * 0.3), width: Math.round(W * 0.6), height: Math.round(H * 0.6) })
         .resize({ width: 1500 }).jpeg({ quality: 92 }).toBuffer();
+    const R = KEUR_REGELS;
     const r = await anthropic.messages.create({
         model: opties.model ?? 'claude-sonnet-5-5',
         max_tokens: 1500,
@@ -94,49 +132,100 @@ export async function keurEtiket(foto: Buffer, v: Verwacht, opties: { model?: st
             content: [
                 { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: klein.toString('base64') } },
                 { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: zoom.toString('base64') } },
-                { type: 'text', text: `This is a product photo for a shop (image 1) and an enlarged crop of the lower label (image 2). Read the large, readable text on the label exactly as printed, letter by letter (ignore tiny text on the side panel).
+                { type: 'text', text: `You are the quality inspector for product photos of a craft beer shop. Image 1: the photo. Image 2: an enlarged crop of the product.
 
-Expected: brewery "${v.brouwerij}", beer name "${v.naam}", volume "${v.inhoudCl}cL" (or "${v.inhoudCl} cl").
+Expected label: brewery "${v.brouwerij}", beer name "${v.naam}", volume "${v.inhoudCl}cL" (or "${v.inhoudCl} cl"). The style text may differ from our data; it only has to be correctly spelled real words. Ignore tiny text on the side panel.
 
-The style text on the label may differ from our shop data; just check it is spelled as real English words.
+1. Read the large text exactly as drawn, letter by letter. AI images often draw an A like an R ("HRZY", "INDIR"): that is an error. Do not autocorrect in your head.
+2. Score in whole numbers:
+   - leesbaarheid 0–100: how crisp and easy to read ALL large text and the logo are (100 = perfect; lower for glare, blur, low contrast, drops over letters).
+   - druppels: percentage of the label surface covered by condensation drops (0–100).
+   - glans: percentage of the large text/logo washed out by light reflection or glare (0–100).
+   - echtheid 0–100: how much it looks like a real unedited studio photo (lower for melted letters, warped shape, plastic look, CGI look, wrong perspective).
+3. Measure in image 1 the product's bounding box as fractions of the image (0 = top/left, 1 = bottom/right): boven (top of lid/cap), onder (lowest point of the base), links, rechts. Be precise.
 
-Check: is every large word spelled correctly? Look at every single letter in the enlarged crop. AI images often draw an A that looks like an R or a flat-topped A without crossbar ("HRZY", "INDIR", "STRRTA"): count that as an error. Do not autocorrect in your head: report what is actually drawn. Is the volume right? Does it look like a real photo without obvious AI defects (melted letters, warped can, extra objects)?
-
-Also measure in image 1 where the product is: the y of its top edge (lid/cap) and of its base, each as a fraction of the image height (0 = top, 1 = bottom), as precisely as you can.
-
-Answer ONLY with JSON: {"gelezen": "<the text you read>", "goed": true|false, "fouten": ["<short Dutch description of each problem>"], "boven": <0-1>, "onder": <0-1>}` },
+Answer ONLY with JSON: {"gelezen": "...", "spelling_goed": true|false, "spelfouten": ["<Dutch>"], "leesbaarheid": n, "druppels": n, "glans": n, "echtheid": n, "boven": f, "onder": f, "links": f, "rechts": f}` },
             ],
         }],
     });
     const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
-    const json = tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1);
     try {
-        const k = JSON.parse(json) as Keuring & { boven?: number; onder?: number };
-        const fouten = [...(k.fouten ?? [])];
-        const deel = typeof k.boven === 'number' && typeof k.onder === 'number' ? k.onder - k.boven : undefined;
-        if (opties.doel && deel && Math.abs(deel - opties.doel) / opties.doel > 0.1) {
-            fouten.push(`The product is ${Math.round(deel * 100)}% of the frame height but must be ${Math.round(opties.doel * 100)}%: make it ${deel > opties.doel ? 'smaller' : 'larger'}.`);
-        }
-        return { goed: !!k.goed && !fouten.length, gelezen: k.gelezen ?? '', fouten, deel };
+        const k = JSON.parse(tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1)) as {
+            gelezen?: string; spelling_goed?: boolean; spelfouten?: string[]; leesbaarheid?: number; druppels?: number; glans?: number; echtheid?: number;
+            boven?: number; onder?: number; links?: number; rechts?: number;
+        };
+        const fouten: string[] = [];
+        if (!k.spelling_goed || k.spelfouten?.length) fouten.push(...(k.spelfouten?.length ? k.spelfouten : ['spelfout op het etiket']));
+        const sc = { leesbaarheid: k.leesbaarheid ?? 0, druppels: k.druppels ?? 100, glans: k.glans ?? 100, echtheid: k.echtheid ?? 0 };
+        if (sc.leesbaarheid < R.leesbaarheidMin) fouten.push(`Text not crisp enough (readability ${sc.leesbaarheid}/100, needs ${R.leesbaarheidMin}): make all label text sharp and evenly lit.`);
+        if (sc.druppels > R.druppelsOpEtiketMaxPct) fouten.push(`Too many drops (${sc.druppels}% of the label, max ${R.druppelsOpEtiketMaxPct}%): far fewer drops, none on the text.`);
+        if (sc.glans > R.glansOpTekstMaxPct) fouten.push(`Glare over the text (${sc.glans}%, max ${R.glansOpTekstMaxPct}%): no reflection or hotspot over any letters.`);
+        if (sc.echtheid < R.echtheidMin) fouten.push(`Looks too artificial (${sc.echtheid}/100): make it look like a real unedited studio photo.`);
+        const meting = [k.boven, k.onder, k.links, k.rechts].every((x) => typeof x === 'number')
+            ? { boven: k.boven!, onder: k.onder!, links: k.links!, rechts: k.rechts! } : null;
+        if (!meting) fouten.push('meting ontbreekt');
+        return { keuring: { goed: !fouten.length, gelezen: k.gelezen ?? '', fouten, scores: sc }, meting };
     } catch {
-        return { goed: false, gelezen: tekst.slice(0, 300), fouten: ['keuring niet te lezen'] };
+        return { keuring: { goed: false, gelezen: tekst.slice(0, 300), fouten: ['keuring niet te lezen'] }, meting: null };
     }
+}
+
+/**
+ * Zoekt een rand precies: in een smalle band midden over het product de rij met
+ * de grootste helderheidssprong, binnen ±3% van wat de Keurmeester schatte.
+ */
+async function verfijnRand(foto: Buffer, schatting: number, m: Meting): Promise<number> {
+    const { data, info } = await sharp(foto).greyscale().raw().toBuffer({ resolveWithObject: true });
+    const W = info.width, H = info.height;
+    const cx = ((m.links + m.rechts) / 2) * W, half = Math.max(4, ((m.rechts - m.links) / 2) * W * 0.4);
+    const x0 = Math.max(0, Math.round(cx - half)), x1 = Math.min(W - 1, Math.round(cx + half));
+    const y0 = Math.max(2, Math.round((schatting - 0.03) * H)), y1 = Math.min(H - 3, Math.round((schatting + 0.03) * H));
+    let beste = Math.round(schatting * H), max = -1;
+    for (let y = y0; y <= y1; y++) {
+        let som = 0;
+        for (let x = x0; x <= x1; x++) som += Math.abs(data[(y + 2) * W + x] - data[(y - 2) * W + x]);
+        if (som > max) { max = som; beste = y; }
+    }
+    return beste / H;
+}
+
+/** Knipt de foto zo bij dat het product precies `vul` van de hoogte vult en de voet op VOET_OP staat. */
+export async function zetOpMaat(foto: Buffer, m: Meting, vul: number): Promise<{ png: Buffer; gelukt: boolean; reden?: string }> {
+    const meta = await sharp(foto).metadata();
+    const W = meta.width!, H = meta.height!;
+    const boven = (await verfijnRand(foto, m.boven, m)) * H, onder = (await verfijnRand(foto, m.onder, m)) * H;
+    const hp = onder - boven;
+    const Hc = Math.round(hp / vul), Wc = Math.round((Hc * 2) / 3);
+    if (Hc > H || Wc > W) return { png: foto, gelukt: false, reden: `The product is too large in the frame: make it clearly smaller (about ${Math.round(vul * 80)}% of the frame height).` };
+    const cx = ((m.links + m.rechts) / 2) * W;
+    let top = Math.round(onder - VOET_OP * Hc), left = Math.round(cx - Wc / 2);
+    top = Math.min(Math.max(0, top), H - Hc); left = Math.min(Math.max(0, left), W - Wc);
+    const png = await sharp(foto).extract({ left, top, width: Wc, height: Hc }).resize(1600, 2400, { kernel: 'lanczos3' }).png().toBuffer();
+    return { png, gelukt: true };
 }
 
 export interface Poging { png: Buffer; keuring: Keuring }
 
-export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number } = {}): Promise<{ beste: Poging; pogingen: Poging[]; blik?: Blik }> {
+export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat?: Blik; vul?: number }> {
     const set = await readFile(join(process.cwd(), 'public', BIER_SETS[opties.set ?? 'olijf-staal']));
     const product = await sharp(productFoto).jpeg({ quality: 95 }).toBuffer();
     const uit = v.verpakking === 'blik' ? await knipProduct(productFoto).catch(() => null) : null;
-    const blik = v.verpakking === 'blik' ? welkBlik(v.inhoudCl, uit ? uit.hoogte / uit.breedte : null) : undefined;
+    const maat = v.verpakking === 'blik' ? welkBlik(v.inhoudCl, uit ? uit.hoogte / uit.breedte : null) : welkeFles(v.inhoudCl);
+    const vul = vulling(v, maat);
     const pogingen: Poging[] = [];
     for (let i = 0; i < (opties.pogingen ?? 3); i++) {
         const vorige = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
-        const png = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }], fotograafPrompt(v, vorige, blik));
-        const keuring = await keurEtiket(png, v, { doel: blik ? doelDeel(blik) : undefined });
+        const ruw = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }], fotograafPrompt(v, vorige, maat));
+        const { keuring, meting } = await keurmeester(ruw, v);
+        let png = ruw;
+        if (meting) {
+            const op = await zetOpMaat(ruw, meting, vul);
+            png = op.png;
+            if (!op.gelukt) { keuring.fouten.push(op.reden!); keuring.goed = false; }
+        }
         pogingen.push({ png, keuring });
         if (keuring.goed) break;
     }
-    return { beste: pogingen.find((p) => p.keuring.goed) ?? pogingen[pogingen.length - 1], pogingen, blik };
+    const goede = pogingen.filter((p) => p.keuring.goed);
+    return { beste: goede[0] ?? pogingen.reduce((a, b) => (b.keuring.fouten.length < a.keuring.fouten.length ? b : a)), pogingen, maat, vul };
 }

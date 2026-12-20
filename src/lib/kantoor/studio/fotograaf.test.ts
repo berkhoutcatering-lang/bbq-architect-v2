@@ -14,3 +14,28 @@ describe('blikmaten', () => {
         expect(sleek).toBeLessThan(hoog);
     });
 });
+
+import sharp from 'sharp';
+import { zetOpMaat, VOET_OP } from './fotograaf';
+
+describe('zetOpMaat', () => {
+    it('knipt zo dat het product precies het doel vult en de voet op 82% staat', async () => {
+        // Nep-foto 1000×1500, donkere achtergrond, licht "blik" van y=500 tot 1100 (40%).
+        const W = 1000, H = 1500, d = Buffer.alloc(W * H * 3, 40);
+        for (let y = 500; y < 1100; y++) for (let x = 430; x < 570; x++) d.fill(220, (y * W + x) * 3, (y * W + x) * 3 + 3);
+        const foto = await sharp(d, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+        const r = await zetOpMaat(foto, { boven: 0.335, onder: 0.73, links: 0.43, rechts: 0.57 }, 0.48);
+        expect(r.gelukt).toBe(true);
+        const { data, info } = await sharp(r.png).greyscale().raw().toBuffer({ resolveWithObject: true });
+        const kol = Math.round(info.width / 2);
+        let top = -1, bot = -1;
+        for (let y = 0; y < info.height; y++) if (data[y * info.width + kol] > 130) { if (top < 0) top = y; bot = y; }
+        expect(Math.abs((bot - top) / info.height - 0.48)).toBeLessThan(0.01);
+        expect(Math.abs(bot / info.height - VOET_OP)).toBeLessThan(0.01);
+    });
+    it('weigert als het product te groot is om bij te knippen', async () => {
+        const foto = await sharp({ create: { width: 1000, height: 1500, channels: 3, background: '#333' } }).png().toBuffer();
+        const r = await zetOpMaat(foto, { boven: 0.05, onder: 0.95, links: 0.4, rechts: 0.6 }, 0.48);
+        expect(r.gelukt).toBe(false);
+    });
+});
