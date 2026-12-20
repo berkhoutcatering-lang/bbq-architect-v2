@@ -197,3 +197,18 @@ describe('reviewers', () => {
         expect(fout.punten.length).toBe(7);
     });
 });
+
+describe('naamkaartjes', async () => {
+    const { naamRegels } = await import('./naam');
+    const { alleAgents } = await import('./register');
+    it('lange namen op twee regels, niets afgekapt', () => {
+        expect(naamRegels('Feitenzoeker')).toEqual(['Feitenzoeker']);
+        expect(naamRegels('Cijfervoorsteller')).toEqual(['Cijfer', 'voorsteller']);
+        expect(naamRegels('Btw-klaarzetter')).toEqual(['Btw-', 'klaarzetter']);
+        for (const { agent: a } of alleAgents()) {
+            const r = naamRegels(a.naam);
+            expect(r.join('').replace(/-$/, '')).toContain(a.naam.replace(/-/g, '').slice(0, 3));
+            expect(Math.max(...r.map((x) => x.length))).toBeLessThanOrEqual(13);
+        }
+    });
+});

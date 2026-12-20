@@ -11,6 +11,7 @@ import { GEBOUWD, type AgentKaart, type Kamer } from '@/lib/kantoor/hotel/regist
 import type { KamerStand, PoppetjeStand, Status } from '@/lib/kantoor/hotel/stand';
 import { Blok, Bureau, Inrichting, KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon, iso, type Iso } from '../../_hotel/teken';
 import s from '../../_hotel/hotel.module.css';
+import { naamRegels } from '@/lib/kantoor/hotel/naam';
 import Button from '@/components/Button';
 import { T } from '@/app/kantoor/_hotel/palet';
 
@@ -113,12 +114,14 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                     <g key={`naam-${a.id}`} pointerEvents="none">
                         {(() => {
                                 const n = hoek(p[0] + 0.5, p[1] + 0.7);
-                                const label = a.naam.length > 12 ? `${a.naam.slice(0, 11)}…` : a.naam;
-                                const b = label.length * 4.1 + 8;
+                                const regels = naamRegels(a.naam);
+                                const b = Math.max(...regels.map((r) => r.length)) * 4.1 + 8;
                                 return (
                                     <g>
-                                        <rect x={n.x - b / 2} y={n.y - 1} width={b} height={10} rx={1.5} fill={KLEUR.grond} opacity={0.85} />
-                                        <text x={n.x} y={n.y + 6.5} textAnchor="middle" className={s.kamernaam} fill={KLEUR.creme} style={{ fontSize: 6.5 }}>{label.toUpperCase()}</text>
+                                        <rect x={n.x - b / 2} y={n.y - 1} width={b} height={2 + regels.length * 8} rx={1.5} fill={KLEUR.grond} opacity={0.85} />
+                                        {regels.map((r, i) => (
+                                            <text key={i} x={n.x} y={n.y + 6.5 + i * 8} textAnchor="middle" className={s.kamernaam} fill={KLEUR.creme} style={{ fontSize: 6.5 }}>{r.toUpperCase()}</text>
+                                        ))}
                                     </g>
                                 );
                             })()}

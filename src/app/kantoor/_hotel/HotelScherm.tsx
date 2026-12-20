@@ -17,58 +17,55 @@ const euro = (e: number) => `€ ${e.toFixed(2).replace('.', ',')}`;
 
 function Kamervak({ kamer, st, x, y, w, h, voorbeeld }: { kamer: Kamer; st: KamerStand; x: number; y: number; w: number; h: number; voorbeeld: boolean }) {
     const href = `/kantoor/kamer/${kamer.slug}${voorbeeld ? '?voorbeeld=1' : ''}`;
-    const open = st.open;
-    const poppetjes = st.agents.length + 2;
-    const stap = Math.min(22, (w - 16) / poppetjes);
-    const startX = x + w / 2 - ((poppetjes - 1) * stap) / 2;
+    const kleur = STATUS_KLEUR[st.lampje];
+    const wacht = st.lampje === 'wacht_op_jou' || st.lampje === 'vast';
+    const cx = x + w / 2;
+    const cy = y + h / 2 + 4;
+    /* Eén groot lampje per kamer: de kleur is de zwaarste status, het getal wat er loopt. De poppetjes staan in de kamer zelf. */
     return (
-        <a href={href} aria-label={`${kamer.naam}: ${open ? STATUS_WOORD[st.lampje] : st.gebouwd ? 'gebouwd, staat uit' : 'nog op slot'}`}>
+        <a href={href} aria-label={`${kamer.naam}: ${STATUS_WOORD[st.lampje]}${st.lopend ? `, ${st.lopend} lopend` : ''}`}>
             <g className={s.kamer}>
-                <rect x={x} y={y} width={w} height={h} fill={open ? T.t3a3122 : T.t1b1a17} stroke={KLEUR.goudAntiek} strokeWidth={1} />
-                {open && <rect x={x + 1} y={y + 1} width={w - 2} height={h * 0.55} fill={T.t4a3d27} opacity={0.6} />}
-                {/* vloer */}
-                <rect x={x + 1} y={y + h - 14} width={w - 2} height={13} fill={open ? KLEUR.olijf : T.t24231f} opacity={open ? 0.8 : 1} />
-                {/* lamp */}
-                <line x1={x + w - 12} y1={y} x2={x + w - 12} y2={y + 6} stroke={KLEUR.staal} />
-                <circle cx={x + w - 12} cy={y + 9} r={3.2} fill={open ? STATUS_KLEUR[st.lampje] : T.t3a3833} />
-                {open && <circle cx={x + w - 12} cy={y + 9} r={9} fill={STATUS_KLEUR[st.lampje]} opacity={0.18} />}
-                <text x={x + 6} y={y + 14} className={s.kamernaam} fill={open ? KLEUR.creme : T.t77736a}>{kamer.naam.toUpperCase()}</text>
-                {open ? (
-                    <g>
-                        <Poppetje x={startX} y={y + h - 6} soort="manager" status={st.manager.status} schaal={0.62} />
-                        {st.agents.map((a, n) => (
-                            <Poppetje key={a.id} x={startX + (n + 1) * stap} y={y + h - 6} soort={kamer.agents[n].ai ? 'ai' : 'software'} status={a.status} schaal={0.62} />
-                        ))}
-                        <Poppetje x={startX + (poppetjes - 1) * stap} y={y + h - 6} soort="reviewer" status={st.reviewer.status} schaal={0.62} />
-                        {st.lopend > 0 && (
-                            <g>
-                                <circle cx={x + w - 12} cy={y + 30} r={7.5} fill={KLEUR.goud} />
-                                <text x={x + w - 12} y={y + 33.5} textAnchor="middle" className={s.badge}>{st.lopend}</text>
-                            </g>
-                        )}
-                    </g>
-                ) : st.gebouwd ? (
-                    <g>
-                        <g opacity={0.35}>
-                            <Poppetje x={startX} y={y + h - 6} soort="manager" status="vrij" schaal={0.62} />
-                            {kamer.agents.map((a, n) => (
-                                <Poppetje key={a.id} x={startX + (n + 1) * stap} y={y + h - 6} soort={a.ai ? 'ai' : 'software'} status="vrij" schaal={0.62} />
-                            ))}
-                            <Poppetje x={startX + (poppetjes - 1) * stap} y={y + h - 6} soort="reviewer" status="vrij" schaal={0.62} />
-                        </g>
-                        <text x={x + 6} y={y + 26} className={s.klein} fill={KLEUR.goudAntiek}>KLAAR · UIT</text>
-                    </g>
-                ) : (
-                    <g opacity={0.8}>
-                        <rect x={x + w / 2 - 7} y={y + h / 2 - 2} width={14} height={11} rx={2} fill={T.t4b4840} />
-                        <path d={`M${x + w / 2 - 4.5} ${y + h / 2 - 2} v-4 a4.5 4.5 0 0 1 9 0 v4`} stroke={T.t4b4840} strokeWidth={2.2} fill="none" />
-                        <text x={x + w / 2} y={y + h - 20} textAnchor="middle" className={s.klein} fill={T.t77736a}>FASE {kamer.fase}</text>
-                    </g>
-                )}
+                <rect x={x} y={y} width={w} height={h} fill={T.t3a3122} stroke={KLEUR.goudAntiek} strokeWidth={1} />
+                <rect x={x + 1} y={y + 1} width={w - 2} height={h * 0.55} fill={T.t4a3d27} opacity={0.6} />
+                <rect x={x + 1} y={y + h - 12} width={w - 2} height={11} fill={KLEUR.olijf} opacity={0.8} />
+                <text x={x + 6} y={y + 14} className={s.kamernaam} fill={KLEUR.creme}>{kamer.naam.toUpperCase()}</text>
+                {wacht && <circle cx={cx} cy={cy} r={22} fill={kleur} opacity={0.18} />}
+                <circle cx={cx} cy={cy} r={14} fill={kleur} stroke={T.t141311} strokeWidth={1.5} />
+                {st.lopend > 0
+                    ? <text x={cx} y={cy + 5} textAnchor="middle" className={s.lampgetal}>{st.lopend}</text>
+                    : <StatusIcoon status={st.lampje} x={cx} y={cy} r={9} />}
+                <text x={cx} y={y + h - 3} textAnchor="middle" className={s.lampwoord}>{STATUS_WOORD[st.lampje].toUpperCase()}</text>
             </g>
         </a>
     );
 }
+
+/** De kamers die gebouwd zijn maar uit staan: één smalle rij onder de kelder. */
+function Bijgebouw({ kamers, y, voorbeeld }: { kamers: { kamer: Kamer; st: KamerStand }[]; y: number; voorbeeld: boolean }) {
+    if (!kamers.length) return null;
+    const per = 3;
+    const w = B / per;
+    return (
+        <g>
+            <text x={X0} y={y + 10} className={s.kamernaam} fill={KLEUR.goudAntiek}>BIJGEBOUW · KLAAR, STAAT UIT</text>
+            {kamers.map(({ kamer }, i) => {
+                const kx = X0 + (i % per) * w;
+                const ky = y + 16 + Math.floor(i / per) * 26;
+                return (
+                    <a key={kamer.slug} href={`/kantoor/kamer/${kamer.slug}${voorbeeld ? '?voorbeeld=1' : ''}`} aria-label={`${kamer.naam}: gebouwd, staat uit`}>
+                        <g className={s.kamer}>
+                            <rect x={kx + 1} y={ky} width={w - 2} height={22} fill={T.t1f1d1a} stroke={T.t3a3833} />
+                            <circle cx={kx + 10} cy={ky + 11} r={3.5} fill={T.t4b4840} />
+                            <text x={kx + 19} y={ky + 14.5} className={s.kamernaam} fill={T.ta39e92}>{kamer.naam.toUpperCase()}</text>
+                        </g>
+                    </a>
+                );
+            })}
+        </g>
+    );
+}
+
+const hoogteBijgebouw = (n: number) => (n ? 16 + Math.ceil(n / 3) * 26 + 6 : 0);
 
 function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean }) {
     const st = new Map(stand.kamers.map((k) => [k.slug, k]));
@@ -86,16 +83,22 @@ function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean })
         );
     };
 
+    /* Bovenaan wat werkt. Een kamer van fase 2 of 3 gaat naar boven zodra er een klus op haar bord staat. */
+    const aanNieuw = KAMERS.filter((k) => k.fase > 1 && st.get(k.slug)?.open).map((k) => k.slug);
+    const nieuweRijen: string[][] = [];
+    for (let i = 0; i < aanNieuw.length; i += 3) nieuweRijen.push(aanNieuw.slice(i, i + 3));
+    const uit = KAMERS.filter((k) => !st.get(k.slug)?.open).map((k) => ({ kamer: k, st: st.get(k.slug)! }));
+
     const yDak = 8;
     const yPent = 34;
-    const yV4 = yPent + 96;
-    const yV3 = yV4 + VERDIEPING;
-    const yV2 = yV3 + VERDIEPING;
+    const yNieuw = yPent + 96;
+    const yV2 = yNieuw + nieuweRijen.length * VERDIEPING;
     const yV1 = yV2 + VERDIEPING;
     const yLobby = yV1 + VERDIEPING;
     const yGrond = yLobby + VERDIEPING;
     const yKelder = yGrond + 10;
-    const H = yKelder + VERDIEPING + 16;
+    const yBij = yKelder + VERDIEPING + 14;
+    const H = yBij + hoogteBijgebouw(uit.length) + 10;
     const ceo = stand.penthouse;
     const open = ceo.keuzes.filter((k) => !k.gekozen).length;
     const kelder = st.get('onderhoud')!;
@@ -133,8 +136,7 @@ function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean })
                 </g>
             </a>
 
-            {rij(['klant', 'ideeen'], yV4)}
-            {rij(['keuken', 'bestellen', 'cijfers', 'beeld'], yV3)}
+            {nieuweRijen.map((r, i) => <g key={r.join()}>{rij(r, yNieuw + i * VERDIEPING)}</g>)}
             {rij(['bierkenner', 'studio', 'etalage'], yV2)}
             {rij(['factuur-prijs', 'ontvangst'], yV1, (x, w) => (
                 <a href={`/kantoor/bibliotheek${vb}`} aria-label="De bibliotheek: jouw regels">
@@ -168,10 +170,11 @@ function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean })
                 <g className={s.kamer}>
                     <rect x={X0} y={yKelder} width={B} height={VERDIEPING} fill={T.t1f1d1a} stroke={KLEUR.goudAntiek} />
                     <text x={X0 + 6} y={yKelder + 14} className={s.kamernaam} fill={KLEUR.creme}>KELDER · ONDERHOUD</text>
-                    <circle cx={X0 + 132} cy={yKelder + 11} r={3.2} fill={STATUS_KLEUR[kelder.lampje]} />
-                    {kelder.agents.map((a, n) => (
-                        <Poppetje key={a.id} x={X0 + 22 + n * 22} y={yKelder + VERDIEPING - 8} soort={KAMERS[1].agents[n].ai ? 'ai' : 'software'} status={a.status} schaal={0.6} />
-                    ))}
+                    <circle cx={X0 + 62} cy={yKelder + 50} r={14} fill={STATUS_KLEUR[kelder.lampje]} stroke={T.t141311} strokeWidth={1.5} />
+                    {kelder.lopend > 0
+                        ? <text x={X0 + 62} y={yKelder + 55} textAnchor="middle" className={s.lampgetal}>{kelder.lopend}</text>
+                        : <StatusIcoon status={kelder.lampje} x={X0 + 62} y={yKelder + 50} r={9} />}
+                    <text x={X0 + 62} y={yKelder + VERDIEPING - 5} textAnchor="middle" className={s.lampwoord}>{STATUS_WOORD[kelder.lampje].toUpperCase()}</text>
                     {/* de meter */}
                     <rect x={X0 + B - 150} y={yKelder + 22} width={140} height={60} rx={3} fill={T.t121110} stroke={KLEUR.goud} />
                     <text x={X0 + B - 142} y={yKelder + 36} className={s.meterkop}>AI-METER</text>
@@ -186,6 +189,7 @@ function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean })
                     ))}
                 </g>
             </a>
+            <Bijgebouw kamers={uit} y={yBij} voorbeeld={voorbeeld} />
         </svg>
     );
 }
@@ -242,7 +246,7 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
                         );
                     })}
                 </ul>
-                <p className={s.klein}>Gebouwd maar uit: {stand.kamers.filter((k) => !k.open && k.gebouwd).length} kamers van fase 2 en 3. Op slot: {stand.kamers.filter((k) => !k.gebouwd).length}. Onderhoud: {t.groen} groen, {t.oranje} oranje, {t.rood} rood.</p>
+                <p className={s.klein}>Het getal in een lampje: zoveel klussen lopen er of wachten op jou. Tik een kamer aan voor de poppetjes. Onderhoud: {t.groen} groen, {t.oranje} oranje, {t.rood} rood.</p>
             </section>
         </main>
     );
