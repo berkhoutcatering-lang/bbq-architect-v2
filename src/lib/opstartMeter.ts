@@ -57,6 +57,7 @@ ss.setItem('ba_meet','1');
 var P=performance,log=[],last='',cls=0,klaar=false,eerste=null;
 try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){if(!e.hadRecentInput)cls+=e.value})}).observe({type:'layout-shift',buffered:true})}catch(e){}
 function fase(){var b=document.body;if(!b)return 'leeg';
+if(getComputedStyle(b).visibility==='hidden')return 'leeg';
 var app=document.querySelector('.wr-app');var t=(b.innerText||'').trim();
 if(!app)return t?(/^Laden/.test(t)||/\\nLaden/.test(t)?'laadscherm':'pagina'):'leeg';
 var m=document.querySelector('main#main-content')||app;var mt=m.innerText||'';

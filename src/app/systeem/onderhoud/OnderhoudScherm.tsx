@@ -45,6 +45,16 @@ export default function OnderhoudScherm({ meldingen, bolletjes, koppelingen, kop
         }
     }
 
+    async function draaiNu(wat: 'koppelingen' | 'onderhoud') {
+        setBezig(wat);
+        try {
+            await fetch('/api/onderhoud/nu', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wat }) });
+            router.refresh();
+        } finally {
+            setBezig(null);
+        }
+    }
+
     const bedrag = (k: string, d: string) => kosten.rijen.find((r) => r.ketting === k && r.dag === d)?.eur ?? 0;
 
     return (
@@ -75,7 +85,7 @@ export default function OnderhoudScherm({ meldingen, bolletjes, koppelingen, kop
                 ))}
             </Lijst>
 
-            <Lijst kop="Geplande taken">
+            <Lijst kop="Geplande taken" rechts={<Button size="sm" variant="ghost" disabled={bezig !== null} onClick={() => draaiNu('onderhoud')}>{bezig === 'onderhoud' ? 'Bezig…' : 'Nu nakijken'}</Button>}>
                 {bolletjes.map((b) => (
                     <Rij
                         key={b.taak}
@@ -87,7 +97,7 @@ export default function OnderhoudScherm({ meldingen, bolletjes, koppelingen, kop
                 ))}
             </Lijst>
 
-            <Lijst kop="Koppelingen" rechts={<span className="oh-tijd">{koppelingenOp ? `gecontroleerd ${tijd.format(new Date(koppelingenOp))}` : 'nog niet gecontroleerd'}</span>}>
+            <Lijst kop="Koppelingen" rechts={<span className="oh-kop-rechts"><span className="oh-tijd">{koppelingenOp ? tijd.format(new Date(koppelingenOp)) : 'nog niet gecontroleerd'}</span><Button size="sm" variant="ghost" disabled={bezig !== null} onClick={() => draaiNu('koppelingen')}>{bezig === 'koppelingen' ? 'Bezig…' : 'Nu controleren'}</Button></span>}>
                 {koppelingen.length === 0 ? <Leeg titel="Nog geen controle" tekst="De Koppelingwachter draait elke ochtend om 06:20." /> : koppelingen.map((k, i) => (
                     <Rij key={`${k.naam}-${i}`} voor={<Stip kleur={k.kleur} />} titel={<>{k.naam}{k.wie && <span className="oh-tijd"> · {k.wie}</span>}</>} sub={k.zin} />
                 ))}

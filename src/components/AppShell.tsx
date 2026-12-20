@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { useEffect } from 'react';
 import { Flame, Building2 } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useOrg } from '@/lib/OrgContext';
@@ -54,6 +55,8 @@ function isKdsPage(pathname: string): boolean {
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  /* De app draait: Vandaag hoeft bij klikken binnen de app niet meer leeg te wachten (app/(start)/StartWacht.tsx). */
+  useEffect(function () { window.__baGeladen = true; }, []);
   const { user, loading: authLoading } = useAuth();
   const { orgId, loading: orgLoading } = useOrg();
 
