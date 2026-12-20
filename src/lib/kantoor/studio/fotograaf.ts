@@ -135,7 +135,7 @@ export async function keurmeester(foto: Buffer, v: Verwacht, opties: { model?: s
 
 Expected label: brewery "${v.brouwerij}", beer name "${v.naam}", volume "${v.inhoudCl}cL" (or "${v.inhoudCl} cl").${opties.regels?.length ? ` These exact text lines must each appear on the label, letter for letter (case may differ): ${opties.regels.map((r) => `"${r}"`).join(', ')}. A changed, added or missing letter in any of them (for example "DIPA STRATA" instead of "DDH STRATA") is a spelling error.` : ''} The style text may differ from our data; it only has to be correctly spelled real words. Ignore tiny text on the side panel.
 
-1. Read the large text exactly as drawn, letter by letter. AI images often draw an A like an R ("HRZY", "INDIR"): that is an error. Do not autocorrect in your head.
+1. Read the large text exactly as drawn, letter by letter, always including the volume line (such as \"44cL\" or \"1 PINT (16 OZ)\"). AI images often draw an A like an R ("HRZY", "INDIR"): that is an error. Do not autocorrect in your head.
 2. Score in whole numbers:
    - leesbaarheid 0–100: how crisp and easy to read ALL large text and the logo are (100 = perfect; lower for glare, blur, low contrast, drops over letters).
    - druppels: percentage of the label surface covered by condensation drops (0–100).
@@ -154,6 +154,10 @@ Answer ONLY with JSON: {"gelezen": "...", "spelling_goed": true|false, "spelfout
             boven?: number; onder?: number; links?: number; rechts?: number;
         };
         const fouten: string[] = [];
+        // De inhoud controleert de code zelf: Nederlands etiket, geen ounces of pints.
+        const gelezen = (k.gelezen ?? '').toUpperCase();
+        if (/\b(OZ|PINT|FL)\b/.test(gelezen)) fouten.push(`The label still shows ounces or pints: the volume line must read exactly "${v.inhoudCl}cL".`);
+        else if (!new RegExp(`\\b${v.inhoudCl}\\s*CL\\b`).test(gelezen)) fouten.push(`The volume "${v.inhoudCl}cL" is missing on the label.`);
         if (!k.spelling_goed || k.spelfouten?.length) fouten.push(...(k.spelfouten?.length ? k.spelfouten : ['spelfout op het etiket']));
         const sc = { leesbaarheid: k.leesbaarheid ?? 0, druppels: k.druppels ?? 100, glans: k.glans ?? 100, echtheid: k.echtheid ?? 0 };
         if (sc.leesbaarheid < R.leesbaarheidMin) fouten.push(`Text not crisp enough (readability ${sc.leesbaarheid}/100, needs ${R.leesbaarheidMin}): make all label text sharp and evenly lit.`);
@@ -330,7 +334,7 @@ PRODUCT INTEGRATION & LIGHTING:
 LABEL ACCURACY:
 - Use Image 2 as the exact reference for the label artwork, colours, typography, logos and finish.
 - Keep every word, letter, logo and number sharp and exactly as printed: ${tekst}.
-- This is the Dutch-market version: the volume on the label reads "${v.inhoudCl}cL" (never ounces or pints).
+- This is the Dutch-market version. Wherever Image 2 shows a volume in ounces or pints (such as "1 PINT (16 OZ)" or "12 FL OZ"), that line now reads exactly "${v.inhoudCl}cL" instead, in the same typeface, size and place. There is no "PINT" and no "OZ" anywhere on the can.
 - Place soft highlights only on the unprinted ${materiaal}, never over the label text.
 
 STYLE:
