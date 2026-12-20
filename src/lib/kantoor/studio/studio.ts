@@ -105,7 +105,7 @@ export async function terugPlakken(gemini: Buffer, opPlaat: OpPlaat, t: StudioTe
         const a = alfa[i] / 255;
         for (let c = 0; c < 3; c++) {
             const j = i * 3 + c;
-            const verh = Math.min(1.6, Math.max(0.4, (Gv[j] + 1) / (Ov[j] + 1)));
+            const verh = Math.min(1.5, Math.max(0.3, (Gv[j] + 1) / (Ov[j] + 1)));
             const echt = Math.min(255, O[j] * verh);
             uit[i * 4 + c] = Math.round(echt);
         }
@@ -120,7 +120,8 @@ export async function terugPlakken(gemini: Buffer, opPlaat: OpPlaat, t: StudioTe
     // de echte schaduw en het contact met de plank, nooit een lichte spiegeling.
     const gv = await sharp(gemini).resize(t.breedte, t.hoogte, { fit: 'fill' }).removeAlpha().raw().toBuffer();
     const k = opPlaat.kader, cx = k.x + k.b / 2, voet = k.y + k.h;
-    const rx = k.b * 0.95, boven = k.h * 0.06, onder = k.h * 0.14;
+    const zone = t.grond ?? { rx: 0.95, boven: 0.06, onder: 0.14 };
+    const rx = k.b * zone.rx, boven = k.h * zone.boven, onder = k.h * zone.onder;
     for (let yy = Math.max(0, Math.floor(voet - boven)); yy < Math.min(t.hoogte, Math.ceil(voet + onder)); yy++) {
         const dy = yy < voet ? (voet - yy) / boven : (yy - voet) / onder;
         for (let xx = Math.max(0, Math.floor(cx - rx)); xx < Math.min(t.breedte, Math.ceil(cx + rx)); xx++) {

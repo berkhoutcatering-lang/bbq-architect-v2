@@ -3,7 +3,7 @@
  * Model instelbaar met GEMINI_BEELD_MODEL; standaard gemini-3.1-flash-image
  * (Nano Banana 2). Sleutel: GEMINI_API_KEY (Vercel, Mathijs zette hem 20 dec).
  */
-export async function harmoniseer(png: Buffer, prompt: string, opties: { model?: string; sleutel?: string } = {}): Promise<Buffer> {
+export async function harmoniseer(png: Buffer | null, prompt: string, opties: { model?: string; sleutel?: string } = {}): Promise<Buffer> {
     const sleutel = opties.sleutel ?? process.env.GEMINI_API_KEY;
     if (!sleutel) throw new Error('GEMINI_API_KEY ontbreekt');
     const model = opties.model ?? process.env.GEMINI_BEELD_MODEL ?? 'gemini-3.1-flash-image';
@@ -11,7 +11,7 @@ export async function harmoniseer(png: Buffer, prompt: string, opties: { model?:
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': sleutel },
         body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/png', data: png.toString('base64') } }] }],
+            contents: [{ parts: png ? [{ text: prompt }, { inline_data: { mime_type: 'image/png', data: png.toString('base64') } }] : [{ text: prompt }] }],
             generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '2:3' } },
         }),
     });
