@@ -18,13 +18,13 @@ import { knipProduct } from '../studiofoto';
  * lager dan 44 cl maar hoger dan een gewoon 33 cl blik.
  */
 export const BLIKKEN = {
-    'slim-25': { naam: '25 cl slim can', cl: 25, hoogteMm: 134, diameterMm: 53 },
-    'standaard-33': { naam: '33 cl standard can', cl: 33, hoogteMm: 115, diameterMm: 66 },
-    'sleek-33': { naam: '33 cl sleek can (tall and slim)', cl: 33, hoogteMm: 145, diameterMm: 58 },
-    'standaard-44': { naam: '44 cl standard can (tall)', cl: 44, hoogteMm: 150, diameterMm: 66 },
-    'standaard-50': { naam: '50 cl standard can (tallest)', cl: 50, hoogteMm: 168, diameterMm: 66 },
+    'slim-25': { id: 'slim-25', naam: '25 cl slim can', cl: 25, hoogteMm: 134, diameterMm: 53 },
+    'standaard-33': { id: 'standaard-33', naam: '33 cl standard can', cl: 33, hoogteMm: 115, diameterMm: 66 },
+    'sleek-33': { id: 'sleek-33', naam: '33 cl sleek can (tall and slim)', cl: 33, hoogteMm: 145, diameterMm: 58 },
+    'standaard-44': { id: 'standaard-44', naam: '44 cl standard can (tall)', cl: 44, hoogteMm: 150, diameterMm: 66 },
+    'standaard-50': { id: 'standaard-50', naam: '50 cl standard can (tallest)', cl: 50, hoogteMm: 168, diameterMm: 66 },
 } as const;
-export interface Blik { naam: string; cl: number; hoogteMm: number; diameterMm: number }
+export interface Blik { id: string; naam: string; cl: number; hoogteMm: number; diameterMm: number }
 
 /** Welk blik: uit de inhoud en de verhouding hoogte/breedte op de foto van de leverancier. */
 export function welkBlik(cl: number, verhouding: number | null): Blik {
@@ -40,11 +40,14 @@ export function doelDeel(b: Blik): number { return b.hoogteMm / BEELD_MM; }
 
 /** Flessen: eigen schaal (een flesje van 23 cm past anders niet naast een blik in beeld). */
 export const FLESSEN = {
-    'fles-33': { naam: '33 cl beer bottle', cl: 33, hoogteMm: 230, diameterMm: 62 },
-    'fles-50': { naam: '50 cl beer bottle', cl: 50, hoogteMm: 250, diameterMm: 70 },
-    'fles-75': { naam: '75 cl beer bottle', cl: 75, hoogteMm: 300, diameterMm: 80 },
+    'fles-33': { id: 'fles-33', naam: '33 cl beer bottle', cl: 33, hoogteMm: 230, diameterMm: 62 },
+    'fles-50': { id: 'fles-50', naam: '50 cl beer bottle', cl: 50, hoogteMm: 250, diameterMm: 70 },
+    'fles-75': { id: 'fles-75', naam: '75 cl beer bottle', cl: 75, hoogteMm: 300, diameterMm: 80 },
 } as const;
-export const BEELD_FLES_MM = 360;
+/** Mathijs, 20 dec: "het flesje is nog een beetje ver weg" → 33 cl fles vult 72% (was 64%). */
+export const BEELD_FLES_MM = 320;
+/** Bovenrand nooit hoger dan 4% van boven (voet op 82%). */
+export const MAX_VULLING = 0.78;
 export function welkeFles(cl: number): Blik { return cl <= 40 ? FLESSEN['fles-33'] : cl <= 55 ? FLESSEN['fles-50'] : FLESSEN['fles-75']; }
 
 /**
@@ -54,7 +57,7 @@ export function welkeFles(cl: number): Blik { return cl <= 40 ? FLESSEN['fles-33
  */
 export const VOET_OP = 0.82;
 export function vulling(v: { verpakking: 'blik' | 'fles' }, b: Blik): number {
-    return v.verpakking === 'blik' ? b.hoogteMm / BEELD_MM : b.hoogteMm / BEELD_FLES_MM;
+    return Math.min(MAX_VULLING, v.verpakking === 'blik' ? b.hoogteMm / BEELD_MM : b.hoogteMm / BEELD_FLES_MM);
 }
 
 /** De Keurmeester: de grenzen waar een foto aan moet voldoen (procenten en scores 0–100). */
@@ -88,7 +91,7 @@ export interface Verwacht {
     verpakking: 'blik' | 'fles';
 }
 
-export function fotograafPrompt(v: Verwacht, correcties: string[] = [], maat?: Blik): string {
+export function fotograafPrompt(v: Verwacht, correcties: string[] = [], maat?: Blik, metGoud = false): string {
     const ding = v.verpakking === 'blik' ? 'can' : 'bottle';
     const grootte = maat ? `
 
@@ -103,7 +106,9 @@ LIGHT: soft key light from the left, but the label must be evenly lit: every pri
 
 DROPS: only a few small condensation drops, mainly on the bare ${v.verpakking === 'blik' ? 'metal at the top and bottom of the can' : 'glass of the neck and shoulder'}; none on the printed text; less than 3% of the label covered.
 
-It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.${grootte}${correcties.length ? `
+It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.${grootte}${metGoud ? `
+
+REFERENCE: image 3 is an approved photo from our shop of a DIFFERENT product with the same kind of packaging. Match it exactly in everything except the product itself: the same framing, camera distance and angle, the same size and position in the frame, the same light, shadow, colours, amount of drops and overall look. Never copy anything from its label: the label comes only from image 1.` : ''}${correcties.length ? `
 
 The previous attempt had these problems, fix them: ${correcties.join(' ')} Draw every letter A with a pointed top and a crossbar so it can never be read as an R.` : ''}`;
 }
@@ -230,19 +235,32 @@ export async function maatSjabloon(set: Buffer, maat: Blik, vul: number, verpakk
     return sharp(set).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 93 }).toBuffer();
 }
 
+/**
+ * Gouden voorbeelden (Mathijs keurde ze op 20 dec): per soort verpakking één foto in
+ * brand-assets/studio/goud/<id>.jpg. Gaat bij elke nieuwe foto mee als beeld 3.
+ */
+export const GOUD_MAP = 'studio/goud';
+export async function haalGoud(id: string): Promise<Buffer | null> {
+    const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/brand-assets/${GOUD_MAP}/${id}.jpg`;
+    const r = await fetch(url, { cache: 'no-store' }).catch(() => null);
+    return r?.ok ? Buffer.from(await r.arrayBuffer()) : null;
+}
+
 export interface Poging { png: Buffer; keuring: Keuring }
 
-export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat?: Blik; vul?: number }> {
+export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number; zonderGoud?: boolean } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat?: Blik; vul?: number; metGoud?: boolean }> {
     const set = await readFile(join(process.cwd(), 'public', BIER_SETS[opties.set ?? 'olijf-staal']));
     const product = await sharp(productFoto).jpeg({ quality: 95 }).toBuffer();
     const uit = v.verpakking === 'blik' ? await knipProduct(productFoto).catch(() => null) : null;
     const maat = v.verpakking === 'blik' ? welkBlik(v.inhoudCl, uit ? uit.hoogte / uit.breedte : null) : welkeFles(v.inhoudCl);
     const vul = vulling(v, maat);
     const sjabloon = await maatSjabloon(set, maat, vul, v.verpakking);
+    const goud = opties.zonderGoud ? null : await haalGoud(maat.id);
     const pogingen: Poging[] = [];
     for (let i = 0; i < (opties.pogingen ?? 3); i++) {
         const vorige = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
-        const ruw = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }], fotograafPrompt(v, vorige, maat));
+        const beelden = [{ data: product, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }, ...(goud ? [{ data: goud, mime: 'image/jpeg' }] : [])];
+        const ruw = await maakMetBeelden(beelden, fotograafPrompt(v, vorige, maat, !!goud));
         const { keuring, meting } = await keurmeester(ruw, v);
         let png = ruw;
         if (meting) {
@@ -254,5 +272,5 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
         if (keuring.goed) break;
     }
     const goede = pogingen.filter((p) => p.keuring.goed);
-    return { beste: goede[0] ?? pogingen.reduce((a, b) => (b.keuring.fouten.length < a.keuring.fouten.length ? b : a)), pogingen, maat, vul };
+    return { beste: goede[0] ?? pogingen.reduce((a, b) => (b.keuring.fouten.length < a.keuring.fouten.length ? b : a)), pogingen, maat, vul, metGoud: !!goud };
 }

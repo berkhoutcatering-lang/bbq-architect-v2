@@ -8,6 +8,7 @@
  * Koppen: X-Keuring (goed/fout), X-Gelezen, X-Fouten, X-Pogingen.
  */
 import { NextRequest } from 'next/server';
+import sharp from 'sharp';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { elingsFetch, zoekBijElings } from '@/lib/kantoor/elings';
 import { readFile } from 'node:fs/promises';
@@ -45,22 +46,41 @@ export async function GET(req: NextRequest) {
     try {
         const bron = Buffer.from(await (await fetch(`${p.fotoUrl}${p.fotoUrl.includes('?') ? '&' : '?'}width=1600`)).arrayBuffer());
         const naamZonderBrouwerij = p.titel.replace(new RegExp(`^${p.brouwerij}\\s*[-–]?\\s*`, 'i'), '');
-        const { beste, pogingen, maat, vul } = await fotografeer(bron, { brouwerij: p.brouwerij, naam: naamZonderBrouwerij, stijl: p.stijl, inhoudCl: cl, verpakking: p.verpakking }, { set });
+        const { beste, pogingen, maat, vul, metGoud } = await fotografeer(bron, { brouwerij: p.brouwerij, naam: naamZonderBrouwerij, stijl: p.stijl, inhoudCl: cl, verpakking: p.verpakking }, { set, zonderGoud: q.get('goud') === '0' });
         const e = (s: string) => encodeURIComponent(s);
         // Bewaren ter goedkeuring (nooit live): brand-assets/studio/bier/.
-        const pad = `studio/bier/${p.handle}-${Date.now()}.png`;
-        await createServiceSupabase().storage.from('brand-assets').upload(pad, beste.png, { contentType: 'image/png' });
+        const pad = `studio/bier/${p.handle}-${Date.now()}.jpg`;
+        const jpg = await sharp(beste.png).jpeg({ quality: 92, mozjpeg: true }).toBuffer();
+        const { error: fout } = await createServiceSupabase().storage.from('brand-assets').upload(pad, jpg, { contentType: 'image/jpeg' });
+        if (fout) throw new Error(`opslaan mislukt: ${fout.message}`);
         return new Response(new Uint8Array(beste.png), {
             headers: {
                 'content-type': 'image/png', 'cache-control': 'no-store',
                 'x-keuring': beste.keuring.goed ? 'goed' : 'fout',
                 'x-gelezen': e(beste.keuring.gelezen), 'x-fouten': e(beste.keuring.fouten.join(' · ')),
                 'x-pogingen': String(pogingen.length), 'x-pad': pad, 'x-titel': e(p.titel),
-                'x-maat': e(maat ? `${maat.naam} · vult ${Math.round((vul ?? 0) * 100)}%` : ''),
+                'x-maat': e(maat ? `${maat.naam} · vult ${Math.round((vul ?? 0) * 100)}%${metGoud ? ' · met gouden voorbeeld' : ''}` : ''), 'x-soort': maat?.id ?? '',
                 'x-scores': e(JSON.stringify(beste.keuring.scores ?? {})),
             },
         });
     } catch (err) {
         return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status: 422 });
     }
+}
+
+/**
+ * POST /api/kantoor/fotograaf?goud=<soort>  (body: de foto)
+ * Mathijs keurt een foto als gouden voorbeeld voor die soort verpakking.
+ */
+export async function POST(req: NextRequest) {
+    const sb = await createServerSupabase();
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    const soort = req.nextUrl.searchParams.get('goud') ?? '';
+    if (!/^[a-z0-9-]{3,30}$/.test(soort)) return Response.json({ error: 'soort ontbreekt' }, { status: 400 });
+    const jpg = await sharp(Buffer.from(await req.arrayBuffer())).jpeg({ quality: 92, mozjpeg: true }).toBuffer();
+    const pad = `studio/goud/${soort}.jpg`;
+    const { error } = await createServiceSupabase().storage.from('brand-assets').upload(pad, jpg, { contentType: 'image/jpeg', upsert: true });
+    if (error) return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ pad });
 }
