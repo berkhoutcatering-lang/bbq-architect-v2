@@ -91,26 +91,59 @@ export interface Verwacht {
     verpakking: 'blik' | 'fles';
 }
 
-export function fotograafPrompt(v: Verwacht, correcties: string[] = [], maat?: Blik, metGoud = false): string {
+/**
+ * De receptkaart (20 dec, na Google's eigen prompting-gidsen voor Nano Banana Pro):
+ * beginnen met een werkwoord, elk beeld een rol bij nummer, bewerken in plaats van
+ * opnieuw maken (de set blijft staan), hele zinnen, het doel noemen, positief formuleren,
+ * de etikettekst letterlijk tussen aanhalingstekens.
+ */
+export function fotograafPrompt(v: Verwacht, maat: Blik, etiket: string[], metGoud = false): string {
     const ding = v.verpakking === 'blik' ? 'can' : 'bottle';
-    const grootte = maat ? `
+    const materiaal = v.verpakking === 'blik' ? 'aluminium' : 'glass';
+    const tekst = etiket.length ? etiket.map((t) => `"${t}"`).join(', ') : `"${v.naam}", "${v.inhoudCl}cL"`;
+    return `Edit Image 2: place the beer ${ding} from Image 1 on the tabletop of this studio set, as a real product photograph.
 
-SIZE AND POSITION: image 3 is a layout mask with the same framing as image 2: the white shape shows exactly where the ${v.verpakking === 'blik' ? 'can' : 'bottle'} must stand and how big it must be. Place it EXACTLY on that white shape: the same height, the same width, the same position, its base on the bottom of the shape. It is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide. The mask is only a guide and is not part of the photo. Keep the framing of image 2 exactly.` : '';
-    return `Images: (1) the supplier's product photo of a beer ${ding}, (2) our empty studio set, (3) a layout mask${metGoud ? ', (4) an approved example photo' : ''}.
+The images and their roles:
+- Image 1 is the product. It defines the ${ding}'s exact shape, colours, artwork and label.
+- Image 2 is our empty studio set. This is the photo you are editing.
+- Image 3 is the composition template, with exactly the same framing as Image 2. The white shape marks exactly where the ${ding} stands and exactly how big it is.${metGoud ? `
+- Image 4 is an approved photo from the same series. Use it as the style guide for light, shadow, colours and the amount of condensation.` : ''}
 
-Make a new photograph of THIS exact ${ding} from image 1, standing on the tabletop of the studio set in image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same colours and the same natural shadow.
+What changes: the ${ding} from Image 1 now stands on the tabletop of Image 2, filling exactly the white shape of Image 3: the same height, the same width, its base exactly on the bottom edge of the shape. It is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide. It casts a soft natural shadow on the tabletop that matches the light of the set.
 
-The label must be an exact copy of image 1: same artwork, logo, colours and every word spelled exactly. This is the version for the Dutch market, so the volume on the label reads "${v.inhoudCl}cL" (not ounces or pints).
+What stays exactly the same: everything else in Image 2. The same framing and crop, the same camera height and angle, the same wall, the same tabletop with its edges at exactly the same height, the same light and colours. The wall and the tabletop around the product stay clean and empty.
 
-LIGHT: soft key light from the left, but the label must be evenly lit: every printed letter crisp, high contrast and easy to read; no bright hotspot, glare or reflection over any text or logo.
+The label is identical to Image 1, with the same lettering and every word spelled exactly as printed: ${tekst}. It is the Dutch-market version, so the volume reads "${v.inhoudCl}cL". All printed text is crisp, sharp and easy to read, evenly lit by the soft light from the left, with the reflections falling on the bare ${materiaal} instead of on the text.
 
-DROPS: only a few small condensation drops, mainly on the bare ${v.verpakking === 'blik' ? 'metal at the top and bottom of the can' : 'glass of the neck and shoulder'}; none on the printed text; less than 3% of the label covered.
+The ${materiaal} looks real, with natural reflections and fine grain. A few small condensation drops sit on the bare ${materiaal} ${v.verpakking === 'blik' ? 'near the top and bottom rim' : 'of the neck and shoulder'}; the printed label stays dry and clear.
 
-It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.${grootte}${metGoud ? `
+This photo is for a webshop catalogue in which every product photo stands next to the others and must line up exactly: same set, same camera, same spot on the tabletop. Portrait 2:3.`;
+}
 
-REFERENCE: image 4 is an approved photo from our shop of a DIFFERENT product with the same kind of packaging. Match it exactly in everything except the product itself: the same framing, camera distance and angle, the same size and position in the frame, the same light, shadow, colours, amount of drops and overall look. Never copy anything from its label: the label comes only from image 1.` : ''}${correcties.length ? `
+/** Bijsturen: een kleine bewerking op de foto die er al ligt, in plaats van opnieuw beginnen. */
+export function bijstuurPrompt(v: Verwacht, fouten: string[], etiket: string[]): string {
+    const ding = v.verpakking === 'blik' ? 'can' : 'bottle';
+    const tekst = etiket.length ? ` The label text reads exactly: ${etiket.map((t) => `"${t}"`).join(', ')}.` : '';
+    return `Edit Image 1 (our product photo). Make only these changes:
+${fouten.map((f) => `- ${f}`).join('\n')}
 
-The previous attempt had these problems, fix them: ${correcties.join(' ')} Draw every letter A with a pointed top and a crossbar so it can never be read as an R.` : ''}`;
+Keep everything else exactly the same: the framing, the wall, the tabletop and its edges, the light, the shadow and the ${ding} itself. Image 2 is the original product for reference: the label stays identical to it.${tekst} Portrait 2:3.`;
+}
+
+/** Claude leest vooraf de grote tekst op het etiket van de leveranciersfoto. */
+export async function leesEtiket(foto: Buffer): Promise<string[]> {
+    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const jpg = await sharp(foto).resize({ height: 1400, withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer();
+    const r = await anthropic.messages.create({
+        model: 'claude-sonnet-5-5',
+        max_tokens: 400,
+        messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpg.toString('base64') } },
+            { type: 'text', text: 'List the large, clearly readable text lines on the front of this product label, exactly as printed (same capitals), top to bottom. Leave out tiny print, ounces/pints and legal text. Answer ONLY with a JSON array of strings.' },
+        ] }],
+    });
+    const t = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+    try { const a = JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1)) as unknown; return Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string' && !/\b(oz|pint)\b/i.test(x)).slice(0, 8) : []; } catch { return []; }
 }
 
 export interface Keuring {
@@ -304,15 +337,15 @@ export async function legOpPlank(foto: Buffer, doel: Lijnen): Promise<{ png: Buf
 export async function controleerPlek(png: Buffer, m: Meting, vul: number): Promise<string[]> {
     const fout: string[] = [];
     const boven = await verfijnRand(png, m.boven, m), onder = await verfijnRand(png, m.onder, m);
-    if (Math.abs(onder - VOET_OP) > 0.015) fout.push(`The base stands ${onder > VOET_OP ? 'too far forward' : 'too far back'} on the tabletop: put the base exactly on the bottom line of the outline.`);
+    if (Math.abs(onder - VOET_OP) > 0.015) fout.push(`Move the ${'product'} ${onder > VOET_OP ? 'slightly backwards (further from the camera)' : 'slightly forwards (closer to the camera)'} on the tabletop, so its base sits ${Math.abs(Math.round((onder - VOET_OP) * 100))}% of the image height ${onder > VOET_OP ? 'higher' : 'lower'} than now.`);
     const deel = onder - boven;
-    if (Math.abs(deel - vul) / vul > KEUR_REGELS.maatAfwijkingMaxPct / 100 + 0.01) fout.push(`The product is ${Math.round(deel * 100)}% of the frame height, must be ${Math.round(vul * 100)}%: make it exactly fill the outline.`);
+    if (Math.abs(deel - vul) / vul > KEUR_REGELS.maatAfwijkingMaxPct / 100 + 0.01) fout.push(`Make the product ${deel > vul ? 'smaller' : 'larger'}: it is ${Math.round(deel * 100)}% of the image height and must be ${Math.round(vul * 100)}%, keeping its base where it is and its proportions.`);
     return fout;
 }
 
 export interface Poging { png: Buffer; keuring: Keuring }
 
-export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number; zonderGoud?: boolean } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat?: Blik; vul?: number; metGoud?: boolean }> {
+export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number; zonderGoud?: boolean } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat?: Blik; vul?: number; metGoud?: boolean; etiket?: string[] }> {
     const set = await readFile(join(process.cwd(), 'public', BIER_SETS[opties.set ?? 'olijf-staal']));
     const product = await sharp(productFoto).jpeg({ quality: 95 }).toBuffer();
     const uit = v.verpakking === 'blik' ? await knipProduct(productFoto).catch(() => null) : null;
@@ -320,12 +353,15 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
     const vul = vulling(v, maat);
     const sjabloon = await maatSjabloon(set, maat, vul, v.verpakking);
     const setLijnen = await tafelLijnen(set);
-    const goud = opties.zonderGoud ? null : await haalGoud(maat.id);
+    const [goud, etiket] = await Promise.all([opties.zonderGoud ? null : haalGoud(maat.id), leesEtiket(productFoto).catch(() => [] as string[])]);
     const pogingen: Poging[] = [];
+    let vorigRuw: Buffer | null = null;
     for (let i = 0; i < (opties.pogingen ?? 3); i++) {
-        const vorige = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
-        const beelden = [{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }, ...(goud ? [{ data: goud, mime: 'image/jpeg' }] : [])];
-        const ruw = await maakMetBeelden(beelden, fotograafPrompt(v, vorige, maat, !!goud));
+        const fouten = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
+        const ruw: Buffer = vorigRuw && fouten.length
+            ? await maakMetBeelden([{ data: vorigRuw, mime: 'image/png' }, { data: product, mime: 'image/jpeg' }], bijstuurPrompt(v, fouten, etiket))
+            : await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }, ...(goud ? [{ data: goud, mime: 'image/jpeg' }] : [])], fotograafPrompt(v, maat, etiket, !!goud));
+        vorigRuw = ruw;
         const plank = await legOpPlank(ruw, setLijnen);
         const png = plank.png;
         const { keuring, meting } = await keurmeester(png, v);
@@ -336,5 +372,5 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
         if (keuring.goed) break;
     }
     const goede = pogingen.filter((p) => p.keuring.goed);
-    return { beste: goede[0] ?? pogingen.reduce((a, b) => (b.keuring.fouten.length < a.keuring.fouten.length ? b : a)), pogingen, maat, vul, metGoud: !!goud };
+    return { beste: goede[0] ?? pogingen.reduce((a, b) => (b.keuring.fouten.length < a.keuring.fouten.length ? b : a)), pogingen, maat, vul, metGoud: !!goud, etiket };
 }
