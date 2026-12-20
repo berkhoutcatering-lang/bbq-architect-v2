@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { KAMERS, KETTINGEN, kamerVan } from './register';
+import { bouwStand, zwaarste, type Bronnen } from './stand';
+import { voorbeeldBronnen } from './voorbeeld';
+import { dbBoek, geenBoek, metKlus, verdeel, type Boek, type NieuweOpdracht } from './opdrachten';
+import { factuurkeurder, isMooiePrijs, lijstkeurder, ontvangstkeurder, paspoortkeurder, reparatiekeurder } from './reviewers';
+import type { PlanRegel } from '../drankketen';
+
+const NU = new Date('2026-12-21T06:00:00Z');
+
+const leeg = (extra: Partial<Bronnen> = {}): Bronnen => ({
+    nu: NU, opdrachten: null, ketens: [], bolletjes: [], keuzes: [], wachtendOpJou: 0,
+    kosten: { vandaagEur: 0, veertienEur: 0, perKetting: [] }, teUitpakken: 0, paspoorten: [], studioFotos: [], concepten: [], bron: 'live', ...extra,
+});
+
+describe('register', () => {
+    it('heeft 13 kamers, elk met hooguit zes agents en één reviewer', () => {
+        expect(KAMERS).toHaveLength(13);
+        for (const k of KAMERS) {
+            expect(k.agents.length).toBeGreaterThan(0);
+            expect(k.agents.length).toBeLessThanOrEqual(6);
+            expect(k.reviewer.naam).toBeTruthy();
+        }
+    });
+    it('elke agent heeft een uniek id en een klus', () => {
+        const ids = KAMERS.flatMap((k) => k.agents.map((a) => a.id));
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(KAMERS.flatMap((k) => k.agents).every((a) => a.klus.length > 5)).toBe(true);
+    });
+    it('allergenen en etiketten: geen AI-agent heeft die als klus', () => {
+        for (const a of KAMERS.flatMap((k) => k.agents).filter((x) => x.ai)) {
+            expect(a.klus.toLowerCase()).not.toMatch(/allergeen|allergenen/);
+        }
+    });
+    it('elke ketting wijst naar kamers die bestaan', () => {
+        for (const k of KETTINGEN) for (const s of [...k.kamers, ...(k.los ?? [])]) expect(kamerVan(s), `${k.soort} → ${s}`).toBeTruthy();
+    });
+});
+
+describe('stand van het hotel', () => {
+    it('zwaarste status wint', () => {
+        expect(zwaarste(['klaar', 'bezig', 'vrij'])).toBe('bezig');
+        expect(zwaarste(['klaar', 'wacht_op_jou', 'vast'])).toBe('vast');
+        expect(zwaarste([])).toBe('vrij');
+    });
+    it('fase 2 en 3 zijn op slot, fase 1 is open', () => {
+        const s = bouwStand(leeg());
+        expect(s.kamers.filter((k) => k.open).map((k) => k.slug)).toEqual(['secretariaat', 'onderhoud', 'factuur-prijs', 'ontvangst', 'bierkenner', 'studio', 'etalage']);
+    });
+    it('het opdrachtenbord bepaalt de status van een poppetje', () => {
+        const s = bouwStand(voorbeeldBronnen(NU));
+        const bier = s.kamers.find((k) => k.slug === 'bierkenner')!;
+        expect(bier.agents.find((a) => a.id === 'feitenzoeker')!.status).toBe('vast');
+        expect(bier.agents.find((a) => a.id === 'smaakschrijver')!.status).toBe('bezig');
+        expect(bier.lampje).toBe('vast');
+        const ontvangst = s.kamers.find((k) => k.slug === 'ontvangst')!;
+        expect(ontvangst.agents.find((a) => a.id === 'barcodekoppelaar')!.status).toBe('wacht_op_jou');
+    });
+    it('zonder bord: de drankketen staat op het bord van zijn kamers, de ontvangst wacht op jou', () => {
+        const s = bouwStand(leeg({
+            ketens: [{ id: 'k1', soort: 'drank', titel: 'Elings · F1', status: 'wacht_op_jou', created_at: '2026-12-20T05:00:00Z', plan: { review: { goed: true, punten: [] } } }],
+            teUitpakken: 1,
+        }));
+        const fp = s.kamers.find((k) => k.slug === 'factuur-prijs')!;
+        expect(fp.bord[0]).toMatchObject({ onderwerp: 'Elings · F1', status: 'klaar' });
+        expect(fp.reviewer.status).toBe('klaar');
+        const o = s.kamers.find((k) => k.slug === 'ontvangst')!;
+        expect(o.bord[0].status).toBe('wacht_op_jou');
+        expect(o.agents.find((a) => a.id === 'ontvangstboeker')!.status).toBe('wacht_op_jou');
+    });
+    it('een rood bolletje maakt de agent van die taak vast', () => {
+        const s = bouwStand(leeg({ bolletjes: [{ taak: 'kantoor-drankketen', kleur: 'rood', reden: 'Mislukt: timeout', laatsteRun: null }] }));
+        const fp = s.kamers.find((k) => k.slug === 'factuur-prijs')!;
+        expect(fp.agents.find((a) => a.id === 'factuurlezer')!.status).toBe('vast');
+    });
+    it('de kelder telt de bolletjes en wie vaak vastloopt', () => {
+        const s = bouwStand(voorbeeldBronnen(NU));
+        expect(s.kelder.bolletjes).toMatchObject({ groen: 5, oranje: 1, rood: 0 });
+        expect(s.kelder.vaakAfgekeurd.map((x) => x.wie)).toContain('keurmeester');
+        expect(s.penthouse.keuzes).toHaveLength(3);
+    });
+});
+
+function nepBoek() {
+    const rijen: (NieuweOpdracht & { eind?: string; fout?: string })[] = [];
+    const boek: Boek = {
+        open: async (o) => {
+            const r = { ...o };
+            rijen.push(r);
+            return {
+                klaar: async () => { r.eind = 'klaar'; },
+                vast: async (fout) => { r.eind = 'vast'; r.fout = fout; },
+                wachtOpJou: async () => { r.eind = 'wacht_op_jou'; },
+            };
+        },
+    };
+    return { boek, rijen };
+}
+
+describe('opdrachtenbord en Verdeler', () => {
+    it('de Verdeler maakt een werkbon per kamer; de ontvangst wacht op jou', async () => {
+        const { boek, rijen } = nepBoek();
+        const n = await verdeel(boek, { orgId: 'o', ketenId: 'k', soort: 'drank', onderwerp: 'Elings' });
+        expect(n).toBe(5);
+        expect(rijen.map((r) => `${r.kamer}:${r.status}`)).toEqual([
+            'factuur-prijs:bezig', 'bierkenner:wacht', 'studio:wacht', 'etalage:wacht', 'ontvangst:wacht_op_jou',
+        ]);
+    });
+    it('metKlus zet een klus op klaar, of op vast met de fout', async () => {
+        const { boek, rijen } = nepBoek();
+        expect(await metKlus(boek, { orgId: 'o', kamer: 'studio', wie: 'belichter' }, async () => 7)).toBe(7);
+        await expect(metKlus(boek, { orgId: 'o', kamer: 'studio', wie: 'belichter' }, async () => { throw new Error('boem'); })).rejects.toThrow('boem');
+        expect(rijen.map((r) => r.eind)).toEqual(['klaar', 'vast']);
+        expect(rijen[1].fout).toBe('boem');
+    });
+    it('geenBoek doet niets, en dbBoek breekt nooit als de tabel ontbreekt', async () => {
+        await expect(metKlus(geenBoek, { orgId: 'o', kamer: 'x', wie: 'y' }, async () => 1)).resolves.toBe(1);
+        const kapot = { from: () => ({ insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { message: 'relation "kantoor_opdrachten" does not exist' } }) }) }) }) };
+        const boek = dbBoek(kapot as never);
+        await expect(metKlus(boek, { orgId: 'o', kamer: 'x', wie: 'y' }, async () => 2)).resolves.toBe(2);
+        const gooit = { from: () => { throw new Error('weg'); } };
+        await expect(metKlus(dbBoek(gooit as never), { orgId: 'o', kamer: 'x', wie: 'y' }, async () => 3)).resolves.toBe(3);
+    });
+});
+
+const regel = (naam: string, prijs: number | null, let_op: string[] = []): PlanRegel => ({
+    regel: { naam } as PlanRegel['regel'], actie: 'nieuw', reden: '', productId: null, prijsVoorstelCents: prijs, let_op, ontbreekt: [],
+});
+
+describe('reviewers', () => {
+    it('mooie prijzen', () => {
+        expect([300, 325, 350, 375, 395, 425].every(isMooiePrijs)).toBe(true);
+        expect([340, 362, 399].some(isMooiePrijs)).toBe(false);
+    });
+    it('Factuurkeurder: goed als alles klopt', () => {
+        expect(factuurkeurder({ plan: [regel('A', 350), regel('B', 425)], verschilCents: 1, voorraadMutaties: 0, nieuwePaspoorten: [{ naam: 'B', barcode: null }] }).goed).toBe(true);
+    });
+    it('Factuurkeurder: keurt af bij verschil, voorraad, barcode, lelijke prijs en €5 zonder vlag', () => {
+        const o = factuurkeurder({ plan: [regel('A', 362), regel('B', 550)], verschilCents: 40, voorraadMutaties: 1, nieuwePaspoorten: [{ naam: 'B', barcode: '871' }] });
+        expect(o.goed).toBe(false);
+        expect(o.punten.join(' ')).toMatch(/factuurtotaal/);
+        expect(o.punten.join(' ')).toMatch(/voorraadmutatie/);
+        expect(o.punten.join(' ')).toMatch(/barcodevak/);
+        expect(o.punten.join(' ')).toMatch(/mooie prijs/);
+        expect(o.punten.join(' ')).toMatch(/boven €5 zonder vlag/);
+    });
+    it('Lijstkeurder: stuurt schaduw en dubbel terug', () => {
+        const k = (id: string, modus: 'echt' | 'schaduw') => ({ id, soort: 'drank', titel: id, modus, akkoord_niveau: 1, plan: {}, created_at: '2026-12-20T00:00:00Z' });
+        const optie = [{ letter: 'A' as const, tekst: 'ja' }, { letter: 'B' as const, tekst: 'kijk' }, { letter: 'C' as const, tekst: 'later' }];
+        const o = lijstkeurder({
+            keuzes: [{ keten_id: 'a', positie: 1, vraag: 'A?', opties: optie }, { keten_id: 'b', positie: 2, vraag: 'B?', opties: optie }],
+            kettingen: new Map([['a', k('a', 'echt')], ['b', k('b', 'schaduw')]]),
+        });
+        expect(o.terug).toEqual(['b']);
+    });
+    it('Ontvangstkeurder: voorraad zonder aftik, dubbele barcode, verschil zonder notitie', () => {
+        const r = { naam: 'X', productId: 'p1', barcode: '1', afgetikt: true, ontvangen: 10, kapot: 1, gefactureerd: 12, afwijkingNotitie: null, voorraadMutatie: 9, mutatieBron: 'aftik' as const, verkoopbaar: false };
+        const o = ontvangstkeurder([r, { ...r, naam: 'Y', productId: 'p2' }, { ...r, naam: 'Z', productId: 'p3', barcode: null, voorraadMutatie: 5, mutatieBron: 'factuur' as const }]);
+        expect(o.goed).toBe(false);
+        expect(o.punten.join(' ')).toMatch(/zonder jouw aftik/);
+        expect(o.punten.join(' ')).toMatch(/hoort bij 2 producten/);
+        expect(o.punten.join(' ')).toMatch(/zonder notitie/);
+        expect(o.barcodeNogScannen).toEqual(['Z']);
+        expect(o.creditnota).toEqual(['X', 'Y', 'Z']);
+    });
+    it('Paspoortkeurder: bron verplicht, geen Untappd, hooguit 15%, cijfer en allergenen alleen jij', () => {
+        const o = paspoortkeurder({
+            vakjes: {
+                alcohol: { status: 'concept', waarde: 16, bron: { url: 'https://untappd.com/b/x' } },
+                stijl: { status: 'concept', waarde: 'IPA', bron: null },
+                inhoud_cl: { status: 'leeg', melding: 'niet gevonden' },
+                smaaktekst: { status: 'concept', waarde: 'Fris en gezond' },
+                allergenen: { status: 'concept', waarde: 'gluten', door: 'claude' },
+            },
+        });
+        const t = o.punten.join(' ');
+        expect(t).toMatch(/Untappd/);
+        expect(t).toMatch(/stijl: heeft geen bronlink/);
+        expect(t).toMatch(/16%/);
+        expect(t).toMatch(/gezond/);
+        expect(t).toMatch(/allergenenvak/);
+        expect(t).not.toMatch(/inhoud_cl/);
+    });
+    it('Reparatiekeurder: tests, mappen, sleutels en de drie delen', () => {
+        const goed = reparatiekeurder({ testsGroen: true, nieuweTests: 1, gewijzigdeBestanden: ['src/lib/mail/x.ts'], toegestaneMappen: ['src/lib/mail'], diff: '+const a = 1', prOpen: true, gemerged: false, beschrijving: 'Wat mis was: x. Wat veranderd is: y. Hoe te testen: z.' });
+        expect(goed.goed).toBe(true);
+        const fout = reparatiekeurder({ testsGroen: false, nieuweTests: 0, gewijzigdeBestanden: ['src/app/x.ts'], toegestaneMappen: ['src/lib/mail'], diff: '+drop table klanten;\n+const k = "sk-ant-api03-abcdefghijkl"', prOpen: true, gemerged: true, beschrijving: 'fix' });
+        expect(fout.punten.length).toBe(7);
+    });
+});
