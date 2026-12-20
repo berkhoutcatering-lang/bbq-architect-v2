@@ -215,7 +215,7 @@ export async function zetOpMaat(foto: Buffer, m: Meting, vul: number): Promise<{
  * Gemini zet het product precies daarin. Iets kleiner (92%) dan het doel, zodat de code
  * daarna altijd exact kan bijknippen.
  */
-export const SJABLOON_SCHAAL = 0.92;
+export const SJABLOON_SCHAAL = 1;
 export async function maatSjabloon(set: Buffer, maat: Blik, vul: number, verpakking: 'blik' | 'fles'): Promise<Buffer> {
     const meta = await sharp(set).metadata();
     const W = meta.width!, H = meta.height!;
@@ -246,6 +246,66 @@ export async function haalGoud(id: string): Promise<Buffer | null> {
     return r?.ok ? Buffer.from(await r.arrayBuffer()) : null;
 }
 
+/**
+ * De plank ligt vast (Mathijs, 20 dec: "de ondergrond moet op elke foto even hoog").
+ * De code zoekt twee lijnen: de achterkant van het blad (muur → blad) en de voorrand.
+ * Midden (waar het product staat) telt niet mee.
+ */
+export interface Lijnen { achter: number; voor: number }
+export async function tafelLijnen(foto: Buffer, verwacht?: Lijnen): Promise<Lijnen> {
+    const B = 400;
+    const { data, info } = await sharp(foto).greyscale().resize({ width: B }).raw().toBuffer({ resolveWithObject: true });
+    const w = info.width, h = info.height;
+    const prof = new Float64Array(h);
+    for (let y = 2; y < h - 2; y++) {
+        let som = 0, n = 0;
+        for (let x = 0; x < w; x++) {
+            if (x > w * 0.3 && x < w * 0.7) continue;
+            som += Math.abs(data[(y + 2) * w + x] - data[(y - 2) * w + x]); n++;
+        }
+        prof[y] = som / n;
+    }
+    const glad = (y: number) => (prof[y - 1] + prof[y] + prof[y + 1]) / 3;
+    const piek = (van: number, tot: number) => {
+        let by = Math.round(van * h), bv = -1;
+        for (let y = Math.max(3, Math.round(van * h)); y <= Math.min(h - 4, Math.round(tot * h)); y++) { const g = glad(y); if (g > bv) { bv = g; by = y; } }
+        return by / h;
+    };
+    const voor = verwacht ? piek(verwacht.voor - 0.07, verwacht.voor + 0.07) : piek(0.75, 0.95);
+    const achter = verwacht ? piek(Math.max(verwacht.achter - 0.07, 0.3), Math.min(verwacht.achter + 0.07, voor - 0.04)) : piek(voor - 0.25, voor - 0.06);
+    return { achter, voor };
+}
+
+/** Schuift en schaalt de foto zo dat beide lijnen precies op die van de set vallen. 1600 × 2400. */
+export async function legOpPlank(foto: Buffer, doel: Lijnen): Promise<{ png: Buffer; gelukt: boolean; reden?: string; gevonden: Lijnen }> {
+    const meta = await sharp(foto).metadata();
+    const W1 = meta.width!, H1 = meta.height!, W = 1600, H = 2400;
+    const l = await tafelLijnen(foto, doel);
+    const s = (doel.voor - doel.achter) / (l.voor - l.achter);
+    if (!(s > 0.7 && s < 1.4)) return { png: foto, gelukt: false, gevonden: l, reden: 'The tabletop does not match the set: keep the exact framing, camera height and angle of image 2.' };
+    const k = (s * H) / H1;
+    const W1k = Math.round(W1 * k), H1k = Math.round(H1 * k);
+    const top = Math.round(l.achter * H1 * k - doel.achter * H), left = Math.round((W1k - W) / 2);
+    const tekort = Math.max(0, -top, top + H - H1k, -left, left + W - W1k);
+    if (tekort > H * 0.1) return { png: foto, gelukt: false, gevonden: l, reden: 'The camera is too close: keep the exact framing of image 2, the product must not fill more of the frame than the outline.' };
+    // Kleine randjes ontbreken: vullen door te spiegelen (onzichtbaar bij een effen muur en plank).
+    const pad = tekort + 2;
+    const groot = await sharp(foto).resize(W1k, H1k, { kernel: 'lanczos3' })
+        .extend({ top: pad, bottom: pad, left: pad, right: pad, extendWith: 'mirror' }).toBuffer();
+    const png = await sharp(groot).extract({ left: left + pad, top: top + pad, width: W, height: H }).png().toBuffer();
+    return { png, gelukt: true, gevonden: l };
+}
+
+/** Uitkomst van de plank- en maatcontrole na het rechtleggen. */
+export async function controleerPlek(png: Buffer, m: Meting, vul: number): Promise<string[]> {
+    const fout: string[] = [];
+    const boven = await verfijnRand(png, m.boven, m), onder = await verfijnRand(png, m.onder, m);
+    if (Math.abs(onder - VOET_OP) > 0.015) fout.push(`The base stands ${onder > VOET_OP ? 'too far forward' : 'too far back'} on the tabletop: put the base exactly on the bottom line of the outline.`);
+    const deel = onder - boven;
+    if (Math.abs(deel - vul) / vul > KEUR_REGELS.maatAfwijkingMaxPct / 100 + 0.01) fout.push(`The product is ${Math.round(deel * 100)}% of the frame height, must be ${Math.round(vul * 100)}%: make it exactly fill the outline.`);
+    return fout;
+}
+
 export interface Poging { png: Buffer; keuring: Keuring }
 
 export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number; zonderGoud?: boolean } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat?: Blik; vul?: number; metGoud?: boolean }> {
@@ -255,19 +315,19 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
     const maat = v.verpakking === 'blik' ? welkBlik(v.inhoudCl, uit ? uit.hoogte / uit.breedte : null) : welkeFles(v.inhoudCl);
     const vul = vulling(v, maat);
     const sjabloon = await maatSjabloon(set, maat, vul, v.verpakking);
+    const setLijnen = await tafelLijnen(set);
     const goud = opties.zonderGoud ? null : await haalGoud(maat.id);
     const pogingen: Poging[] = [];
     for (let i = 0; i < (opties.pogingen ?? 3); i++) {
         const vorige = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
         const beelden = [{ data: product, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }, ...(goud ? [{ data: goud, mime: 'image/jpeg' }] : [])];
         const ruw = await maakMetBeelden(beelden, fotograafPrompt(v, vorige, maat, !!goud));
-        const { keuring, meting } = await keurmeester(ruw, v);
-        let png = ruw;
-        if (meting) {
-            const op = await zetOpMaat(ruw, meting, vul);
-            png = op.png;
-            if (!op.gelukt) { keuring.fouten.push(op.reden!); keuring.goed = false; }
-        }
+        const plank = await legOpPlank(ruw, setLijnen);
+        const png = plank.png;
+        const { keuring, meting } = await keurmeester(png, v);
+        if (!plank.gelukt) keuring.fouten.push(plank.reden!);
+        else if (meting) keuring.fouten.push(...(await controleerPlek(png, meting, vul)));
+        keuring.goed = !keuring.fouten.length;
         pogingen.push({ png, keuring });
         if (keuring.goed) break;
     }

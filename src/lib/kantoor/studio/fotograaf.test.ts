@@ -58,3 +58,27 @@ describe('maatSjabloon', () => {
         expect(Math.abs((bot - top) / 1500 - 0.48 * SJABLOON_SCHAAL)).toBeLessThan(0.01);
     });
 });
+
+describe('legOpPlank', () => {
+    const plaat = async (W: number, H: number, achter: number, voor: number) => {
+        const d = Buffer.alloc(W * H * 3, 60);
+        for (let y = Math.round(achter * H); y < Math.round(voor * H); y++) d.fill(140, y * W * 3, (y + 1) * W * 3);
+        for (let y = Math.round(voor * H); y < H; y++) d.fill(20, y * W * 3, (y + 1) * W * 3);
+        return sharp(d, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+    };
+    it('vindt de twee lijnen van de plank', async () => {
+        const { tafelLijnen } = await import('./fotograaf');
+        const l = await tafelLijnen(await plaat(800, 1200, 0.7, 0.86));
+        expect(Math.abs(l.achter - 0.7)).toBeLessThan(0.01);
+        expect(Math.abs(l.voor - 0.86)).toBeLessThan(0.01);
+    });
+    it('legt een verschoven, ingezoomde plank terug op de plek van de set', async () => {
+        const { legOpPlank, tafelLijnen } = await import('./fotograaf');
+        const doel = { achter: 0.7, voor: 0.86 };
+        const r = await legOpPlank(await plaat(1000, 1500, 0.69, 0.855), doel);
+        expect(r.gelukt).toBe(true);
+        const l = await tafelLijnen(r.png);
+        expect(Math.abs(l.achter - 0.7)).toBeLessThan(0.008);
+        expect(Math.abs(l.voor - 0.86)).toBeLessThan(0.008);
+    });
+});
