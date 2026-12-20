@@ -107,10 +107,13 @@ export async function terugPlakken(gemini: Buffer, opPlaat: OpPlaat, t: StudioTe
             const j = i * 3 + c;
             const verh = Math.min(1.6, Math.max(0.4, (Gv[j] + 1) / (Ov[j] + 1)));
             const echt = Math.min(255, O[j] * verh);
-            uit[i * 4 + c] = Math.round(echt * a + G[j] * (1 - a));
+            uit[i * 4 + c] = Math.round(echt);
         }
-        uit[i * 4 + 3] = 255;
+        uit[i * 4 + 3] = alfa[i];
     }
+    // Alleen het licht op het product komt van Gemini. Muur, hout en schaduw blijven
+    // de vaste plaat van de site: scherp, voor elk product gelijk, geen nep-reflectie.
+    void G;
     const plak = await sharp(uit, { raw: { width: b, height: h, channels: 4 } }).png().toBuffer();
-    return sharp(gemini).resize(t.breedte, t.hoogte, { fit: 'fill' }).composite([{ input: plak, left: x, top: y }]).png().toBuffer();
+    return sharp(opPlaat.png).composite([{ input: plak, left: opPlaat.kader.x, top: opPlaat.kader.y }]).png().toBuffer();
 }
