@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { BLIKKEN, doelDeel, welkBlik } from './fotograaf';
 
@@ -12,50 +13,6 @@ describe('blikmaten', () => {
         const sleek = doelDeel(BLIKKEN['sleek-33']), laag = doelDeel(BLIKKEN['standaard-33']), hoog = doelDeel(BLIKKEN['standaard-44']);
         expect(sleek).toBeGreaterThan(laag);
         expect(sleek).toBeLessThan(hoog);
-    });
-});
-
-import sharp from 'sharp';
-import { zetOpMaat, VOET_OP } from './fotograaf';
-
-describe('zetOpMaat', () => {
-    it('knipt zo dat het product precies het doel vult en de voet op 82% staat', async () => {
-        // Nep-foto 1000×1500, donkere achtergrond, licht "blik" van y=500 tot 1100 (40%).
-        const W = 1000, H = 1500, d = Buffer.alloc(W * H * 3, 40);
-        for (let y = 500; y < 1100; y++) for (let x = 430; x < 570; x++) d.fill(220, (y * W + x) * 3, (y * W + x) * 3 + 3);
-        const foto = await sharp(d, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
-        const r = await zetOpMaat(foto, { boven: 0.335, onder: 0.73, links: 0.43, rechts: 0.57 }, 0.48);
-        expect(r.gelukt).toBe(true);
-        const { data, info } = await sharp(r.png).greyscale().raw().toBuffer({ resolveWithObject: true });
-        const kol = Math.round(info.width / 2);
-        let top = -1, bot = -1;
-        for (let y = 0; y < info.height; y++) if (data[y * info.width + kol] > 130) { if (top < 0) top = y; bot = y; }
-        expect(Math.abs((bot - top) / info.height - 0.48)).toBeLessThan(0.01);
-        expect(Math.abs(bot / info.height - VOET_OP)).toBeLessThan(0.01);
-    });
-    it('weigert als het product te groot is om bij te knippen', async () => {
-        const foto = await sharp({ create: { width: 1000, height: 1500, channels: 3, background: '#333' } }).png().toBuffer();
-        const r = await zetOpMaat(foto, { boven: 0.05, onder: 0.95, links: 0.4, rechts: 0.6 }, 0.48);
-        expect(r.gelukt).toBe(false);
-    });
-});
-
-describe('maatSjabloon', () => {
-    it('tekent het masker met de voet op 82% en op de juiste maat', async () => {
-        const { maatSjabloon, BLIKKEN, SJABLOON_SCHAAL } = await import('./fotograaf');
-        const set = await sharp({ create: { width: 1000, height: 1500, channels: 3, background: '#202020' } }).jpeg().toBuffer();
-        const uit = await maatSjabloon(set, BLIKKEN['standaard-33'], 0.48, 'blik');
-        const m = await sharp(uit).metadata();
-        expect([m.width, m.height]).toEqual([1000, 1500]);
-        const { data, info } = await sharp(uit).greyscale().raw().toBuffer({ resolveWithObject: true });
-        let top = -1, bot = -1;
-        for (let y = 0; y < info.height; y++) {
-            let max = 0;
-            for (let x = 0; x < info.width; x++) max = Math.max(max, data[y * info.width + x]);
-            if (max > 120) { if (top < 0) top = y; bot = y; }
-        }
-        expect(Math.abs(bot / 1500 - 0.82)).toBeLessThan(0.01);
-        expect(Math.abs((bot - top) / 1500 - 0.48 * SJABLOON_SCHAAL)).toBeLessThan(0.01);
     });
 });
 
@@ -83,20 +40,22 @@ describe('legOpPlank', () => {
     });
 });
 
-describe('naSchalen', () => {
-    it('brengt een te groot product terug naar de doelmaat, met de voet op dezelfde plek', async () => {
-        const { naSchalen } = await import('./fotograaf');
-        const W = 1600, H = 2400, d = Buffer.alloc(W * H * 3, 70);
-        // product van y 960 tot 1968 (42%) en x 700–900; doel 38%
-        for (let y = 960; y < 1968; y++) for (let x = 700; x < 900; x++) d.fill(230, (y * W + x) * 3, (y * W + x) * 3 + 3);
-        const foto = await sharp(d, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
-        const set = await sharp({ create: { width: W, height: H, channels: 3, background: { r: 70, g: 70, b: 70 } } }).png().toBuffer();
-        const r = await naSchalen(foto, { boven: 0.4, onder: 0.82, links: 700 / W, rechts: 900 / W }, 0.38, set);
-        expect(r.factor).toBeLessThan(1);
-        const { data } = await sharp(r.png).greyscale().raw().toBuffer({ resolveWithObject: true });
-        let top = -1, bot = -1;
-        for (let y = 0; y < H; y++) if (data[y * W + 800] > 150) { if (top < 0) top = y; bot = y; }
-        expect(Math.abs((bot - top) / H - 0.38)).toBeLessThan(0.01);
-        expect(Math.abs(bot / H - 0.82)).toBeLessThan(0.006);
+describe('maakOpzet', () => {
+    it('zet een blik op exacte maat (63%), in echte verhouding, met de voet op 82%', async () => {
+        const { maakOpzet, BLIKKEN } = await import('./fotograaf');
+        // nep-render: grijs blik op wit
+        const W = 900, H = 900, d = Buffer.alloc(W * H * 3, 255);
+        for (let y = 20; y < 880; y++) for (let x = 280; x < 620; x++) d.fill(90, (y * W + x) * 3, (y * W + x) * 3 + 3);
+        const render = await sharp(d, { raw: { width: W, height: H, channels: 3 } }).jpeg().toBuffer();
+        const set = await sharp({ create: { width: 1696, height: 2528, channels: 3, background: { r: 200, g: 200, b: 200 } } }).jpeg().toBuffer();
+        const uit = await maakOpzet(render, set, BLIKKEN['standaard-44'], 0.63, 'blik');
+        const { data, info } = await sharp(uit).greyscale().raw().toBuffer({ resolveWithObject: true });
+        expect([info.width, info.height]).toEqual([1600, 2400]);
+        let top = -1, bot = -1, l = -1, r = -1;
+        for (let y = 0; y < info.height; y++) if (data[y * info.width + 800] < 150) { if (top < 0) top = y; bot = y; }
+        for (let x = 0; x < info.width; x++) if (data[1500 * info.width + x] < 150) { if (l < 0) l = x; r = x; }
+        expect(Math.abs((bot - top + 1) / 2400 - 0.63)).toBeLessThan(0.01);
+        expect(Math.abs((bot + 1) / 2400 - 0.82)).toBeLessThan(0.006);
+        expect(Math.abs((r - l + 1) / (bot - top + 1) - 66 / 150)).toBeLessThan(0.02);
     }, 30000);
 });

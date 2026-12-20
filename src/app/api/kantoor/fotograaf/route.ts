@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
     try {
         const bron = Buffer.from(await (await fetch(`${p.fotoUrl}${p.fotoUrl.includes('?') ? '&' : '?'}width=1600`)).arrayBuffer());
         const naamZonderBrouwerij = p.titel.replace(new RegExp(`^${p.brouwerij}\\s*[-–]?\\s*`, 'i'), '');
-        const { beste, pogingen, maat, vul, metGoud, etiket } = await fotografeer(bron, { brouwerij: p.brouwerij, naam: naamZonderBrouwerij, stijl: p.stijl, inhoudCl: cl, verpakking: p.verpakking }, { set, zonderGoud: q.get('goud') === '0' });
+        const { beste, pogingen, maat, vul, etiket } = await fotografeer(bron, { brouwerij: p.brouwerij, naam: naamZonderBrouwerij, stijl: p.stijl, inhoudCl: cl, verpakking: p.verpakking }, { set });
         const e = (s: string) => encodeURIComponent(s);
         // Bewaren ter goedkeuring (nooit live): brand-assets/studio/bier/.
         const pad = `studio/bier/${p.handle}-${Date.now()}.jpg`;
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
                 'x-keuring': beste.keuring.goed ? 'goed' : 'fout',
                 'x-gelezen': e(beste.keuring.gelezen), 'x-fouten': e(beste.keuring.fouten.join(' · ')),
                 'x-pogingen': String(pogingen.length), 'x-pad': pad, 'x-titel': e(p.titel),
-                'x-maat': e(maat ? `${maat.naam} · vult ${Math.round((vul ?? 0) * 100)}%${metGoud ? ' · met gouden voorbeeld' : ''}` : ''), 'x-soort': maat?.id ?? '', 'x-etiket': e((etiket ?? []).join(' | ')),
+                'x-maat': e(maat ? `${maat.naam} · vult ${Math.round((vul ?? 0) * 100)}%` : ''), 'x-soort': maat?.id ?? '', 'x-etiket': e((etiket ?? []).join(' | ')),
                 'x-scores': e(JSON.stringify(beste.keuring.scores ?? {})),
             },
         });
