@@ -22,8 +22,11 @@ const elingsFactuur = {
     factuur_uitlezing: { items_with_suggestions: [
         { naam: 'Tank 7 (Saison 8,5%) 35,5cl fles doos van 12 stuks', unit: 'stuks', prijs: 38.4, aantal: 1, totaal: 38.4, btw_pct: 21 },
         { naam: 'Statiegeld fles', unit: 'stuks', prijs: 0.1, aantal: 12, totaal: 1.2, btw_pct: 0 },
-    ] },
+    ], bon_preview: { totaal_bedrag: 47.66 } },
 };
+
+/** Elings niet echt bellen in een test. */
+const geenElings = { haal: async () => null };
 
 function kantoor(extra: Record<string, Record<string, unknown>[]> = {}) {
     return nepSupabase({
@@ -43,8 +46,8 @@ describe('Klaar-test: een factuur van Elings start precies één ketting', () =>
     it('drankketen + receptie, twee keer gedraaid: één ketting, geen AI', async () => {
         const { client, db } = kantoor();
         const rechter = vi.fn();
-        await draaiDrankketen(client);
-        await draaiDrankketen(client);
+        await draaiDrankketen(client, geenElings);
+        await draaiDrankketen(client, geenElings);
         await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
         await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
         expect(db.kantoor_ketens).toHaveLength(1);
@@ -53,7 +56,7 @@ describe('Klaar-test: een factuur van Elings start precies één ketting', () =>
     });
     it('twee rondes tegelijk geven ook maar één ketting', async () => {
         const { client, db } = kantoor();
-        await Promise.all([draaiDrankketen(client), draaiDrankketen(client), draaiDrankketen(client)]);
+        await Promise.all([draaiDrankketen(client, geenElings), draaiDrankketen(client, geenElings), draaiDrankketen(client, geenElings)]);
         expect(db.kantoor_ketens).toHaveLength(1);
     });
 });
