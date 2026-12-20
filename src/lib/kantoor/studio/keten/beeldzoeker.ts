@@ -55,31 +55,36 @@ export async function zoekBeeldenSerper(q: string, land: 'nl' | 'gb', haal: type
 }
 
 /** Eén overzichtsblad: foto's op wit, elk met een groot nummer, 3 per rij. */
-export async function overzichtsblad(fotos: Buffer[], tegel = 420): Promise<Buffer> {
-    const kol = 3, rijen = Math.ceil(fotos.length / kol), marge = 10;
+export async function overzichtsblad(fotos: Buffer[], tegel = 420, voorbeeld?: Buffer): Promise<Buffer> {
+    const kol = 3, marge = 10;
+    // het voorbeeld (R) staat als eerste tegel, met een rood label
+    const alle = voorbeeld ? [voorbeeld, ...fotos] : fotos;
+    const rijen = Math.ceil(alle.length / kol);
     const W = kol * (tegel + marge) + marge, H = rijen * (tegel + marge) + marge;
     const lagen: sharp.OverlayOptions[] = [];
-    for (let i = 0; i < fotos.length; i++) {
+    for (let i = 0; i < alle.length; i++) {
         const x = marge + (i % kol) * (tegel + marge), y = marge + Math.floor(i / kol) * (tegel + marge);
-        const t = await sharp(fotos[i]).flatten({ background: '#ffffff' }).resize(tegel, tegel, { fit: 'contain', background: '#ffffff' }).png().toBuffer();
+        const t = await sharp(alle[i]).flatten({ background: '#ffffff' }).resize(tegel, tegel, { fit: 'contain', background: '#ffffff' }).png().toBuffer();
+        const label = voorbeeld ? (i === 0 ? 'R' : String(i)) : String(i + 1);
+        const kleur = voorbeeld && i === 0 ? '#c0141c' : '#111';
         lagen.push({ input: t, left: x, top: y });
-        lagen.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="10" fill="#111"/><text x="32" y="45" font-family="Arial,Helvetica,sans-serif" font-size="38" font-weight="700" fill="#fff" text-anchor="middle">${i + 1}</text></svg>`), left: x + 6, top: y + 6 });
+        lagen.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="10" fill="${kleur}"/><text x="32" y="45" font-family="Arial,Helvetica,sans-serif" font-size="38" font-weight="700" fill="#fff" text-anchor="middle">${label}</text></svg>`), left: x + 6, top: y + 6 });
     }
     return sharp({ create: { width: W, height: H, channels: 3, background: '#d8d8d8' } }).composite(lagen).jpeg({ quality: 85 }).toBuffer();
 }
 
 export interface Keuze { nummer: number | null; echteFoto: boolean; reden: string }
 
-export async function kiesBeeld(blad: Buffer, aantal: number, g: Gezocht & { stijl?: string | null }, anthropic: Anthropic): Promise<{ keuze: Keuze; tokens: { in: number; uit: number } }> {
+export async function kiesBeeld(blad: Buffer, aantal: number, g: Zoekvraag, anthropic: Anthropic, metVoorbeeld = false): Promise<{ keuze: Keuze; tokens: { in: number; uit: number } }> {
     const r = await anthropic.messages.create({
         model: BEELDKIEZER_MODEL,
         max_tokens: 400,
         messages: [{ role: 'user', content: [
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: blad.toString('base64') } },
-            { type: 'text', text: `These are ${aantal} numbered product photos found online. We need ONE source photo of: brewery "${g.brouwerij}", beer "${g.naam}"${g.stijl ? ` (${g.stijl})` : ''}, ${g.inhoudCl} cl ${g.verpakking === 'blik' ? 'can' : 'bottle'}.
+            { type: 'text', text: `These are ${aantal} numbered product photos found online${metVoorbeeld ? ', plus tile R (red label): a reference picture from our supplier of exactly the right beer' : ''}. We need ONE source photo of: brewery "${g.brouwerij}", beer "${g.volledigeNaam ?? g.naam}"${g.stijl ? ` (${g.stijl})` : ''}, ${g.inhoudCl} cl ${g.verpakking === 'blik' ? 'can' : 'bottle'}.
 
-Pick the best one:
-- It must be exactly this beer. Breweries often have look-alike variants with another colour or style name: reject those.
+Pick the best numbered one (never R):
+- It must be exactly this beer${metVoorbeeld ? ': the same label design, colours and beer name as R' : ''}. Breweries often have look-alike variants with another colour or style name (for example a green or gold version): reject those.
 - One single product, straight from the front, fully visible, on a plain light background.
 - No watermark, logo or text overlay on or around the product, nothing in front of it.
 - A real photograph beats a 3D render or mock-up. Among equals, the larger and sharper one.
@@ -110,12 +115,26 @@ export interface BeeldVerslag {
 /** Hooguit zoveel foto's op het overzichtsblad. */
 export const MAX_OP_BLAD = 9;
 
-export async function zoekViaBeelden(g: Gezocht & { stijl?: string | null }, h: { anthropic?: Anthropic; haal?: typeof fetch } = {}): Promise<BeeldVerslag> {
+export type Zoekvraag = Gezocht & { stijl?: string | null; volledigeNaam?: string | null; voorbeeld?: Buffer | null };
+
+/** Volledige naam uit de Elings-code: "basqueland-hero-hazy-ipa-blik-24x33cl-006688" → "hero hazy ipa". */
+export function naamUitHandle(handle: string, brouwerij: string): string | null {
+    const merk = brouwerij.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const m = handle.toLowerCase().match(/^(.*?)-(blik|fles|fust)-/);
+    if (!m) return null;
+    let naam = m[1];
+    for (const deel of [merk, ...merk.split('-')]) if (deel && naam.startsWith(`${deel}-`)) naam = naam.slice(deel.length + 1);
+    while (/^(brewing|brewery|brouwerij|brew|co|company)-/.test(naam)) naam = naam.replace(/^(brewing|brewery|brouwerij|brew|co|company)-/, '');
+    return naam ? naam.replace(/-/g, ' ') : null;
+}
+
+export async function zoekViaBeelden(g: Zoekvraag, h: { anthropic?: Anthropic; haal?: typeof fetch } = {}): Promise<BeeldVerslag> {
     const anthropic = h.anthropic ?? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const haal = h.haal ?? fetch;
     const geprobeerd: BeeldVerslag['geprobeerd'] = [];
-    const vraag = `${g.brouwerij} ${g.naam} ${g.inhoudCl}cl ${g.verpakking === 'blik' ? 'blik' : 'fles'}`;
-    const lijsten = await Promise.all([zoekBeeldenSerper(vraag, 'nl', haal), zoekBeeldenSerper(`${g.brouwerij} ${g.naam} ${g.verpakking === 'blik' ? 'can' : 'bottle'}`, 'gb', haal)]);
+    const naam = g.volledigeNaam ?? g.naam;
+    const vraag = `${g.brouwerij} ${naam} ${g.inhoudCl}cl ${g.verpakking === 'blik' ? 'blik' : 'fles'}`;
+    const lijsten = await Promise.all([zoekBeeldenSerper(vraag, 'nl', haal), zoekBeeldenSerper(`${g.brouwerij} ${naam} ${g.verpakking === 'blik' ? 'can' : 'bottle'}`, 'gb', haal)]);
     const kandidaten = kandidatenUitSerper([...lijsten[0], ...lijsten[1]]).slice(0, 20);
     if (!kandidaten.length) geprobeerd.push({ url: '(Google Afbeeldingen)', reden: 'geen grote foto\'s gevonden' });
 
@@ -135,8 +154,8 @@ export async function zoekViaBeelden(g: Gezocht & { stijl?: string | null }, h: 
     const zoekopdrachten = 2;
     if (!op.length) return { keuze: null, geprobeerd, tokens: { in: 0, uit: 0 }, zoekopdrachten };
 
-    const blad = await overzichtsblad(op.map((o) => o.foto));
-    const { keuze, tokens } = await kiesBeeld(blad, op.length, g, anthropic);
+    const blad = await overzichtsblad(op.map((o) => o.foto), 420, g.voorbeeld ?? undefined);
+    const { keuze, tokens } = await kiesBeeld(blad, op.length, g, anthropic, !!g.voorbeeld);
     if (!keuze.nummer) { geprobeerd.push({ url: '(overzichtsblad)', reden: `Claude koos geen enkele: ${keuze.reden}` }); return { keuze: null, geprobeerd, tokens, zoekopdrachten, blad }; }
     const gekozen = op[keuze.nummer - 1];
     const merk = g.brouwerij.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);

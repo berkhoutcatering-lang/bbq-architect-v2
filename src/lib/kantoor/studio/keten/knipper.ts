@@ -91,7 +91,7 @@ export function maskerVanBron(rgb: Uint8Array, b: number, h: number, marge?: num
 }
 
 export async function knipBron(foto: Buffer): Promise<KnipUitslag | null> {
-    const { data, info } = await sharp(foto).rotate().removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { data, info } = await sharp(foto).rotate().flatten({ background: '#ffffff' }).raw().toBuffer({ resolveWithObject: true });
     const { width: b, height: h } = info;
     const rgb = new Uint8Array(data.buffer, data.byteOffset, data.length);
     const masker = maskerVanBron(rgb, b, h);

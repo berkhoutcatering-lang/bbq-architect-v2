@@ -9,7 +9,7 @@ import { maakStudiofoto } from './studio';
 import { droogBelichter, type Belichter } from './belichter';
 import { BLIKKEN } from '../fotograaf';
 import { metaalRijen } from './rechtzetter';
-import { kandidatenUitSerper, overzichtsblad } from './beeldzoeker';
+import { kandidatenUitSerper, naamUitHandle, overzichtsblad } from './beeldzoeker';
 
 /** Een nep-bronfoto: wit blik (wit etiket, blauwe banden, rode cirkel met "letters") op een wit vel. */
 async function nepBlik(b = 900, h = 900): Promise<Buffer> {
@@ -191,5 +191,23 @@ describe('Beeldzoeker', () => {
         const m = await sharp(await overzichtsblad([f, f, f, f])).metadata();
         expect(m.width).toBe(3 * 430 + 10);
         expect(m.height).toBe(2 * 430 + 10);
+    });
+});
+
+describe('Beeldzoeker: naam en voorbeeld', () => {
+    it('haalt de volledige naam uit de Elings-code', () => {
+        expect(naamUitHandle('basqueland-hero-hazy-ipa-blik-24x33cl-006688', 'Basqueland')).toBe('hero hazy ipa');
+        expect(naamUitHandle('outer-range-brewing-co-in-the-steep-ddh-strata-blik-12x44cl-017411', 'Outer Range')).toBe('in the steep ddh strata');
+    });
+    it('zet het voorbeeld R als eerste tegel', async () => {
+        const f = await sharp({ create: { width: 300, height: 500, channels: 3, background: '#e0281c' } }).jpeg().toBuffer();
+        const m = await sharp(await overzichtsblad([f, f, f], 420, f)).metadata();
+        expect(m.height).toBe(2 * 430 + 10);
+    });
+    it('ziet een doorzichtige achtergrond als wit', async () => {
+        const png = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><rect x="340" y="120" width="220" height="380" rx="18" fill="#c8c8c8"/><rect x="340" y="170" width="220" height="290" fill="#253c8c"/></svg>')).png().toBuffer();
+        const k = await knipBron(png);
+        expect(k!.achtergrond).toEqual([255, 255, 255]);
+        expect(k!.hoogte).toBeGreaterThan(370);
     });
 });

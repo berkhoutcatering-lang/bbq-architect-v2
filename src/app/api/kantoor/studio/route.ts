@@ -21,7 +21,7 @@ import { elingsFetch, zoekBijElings, ELINGS_WINKEL } from '@/lib/kantoor/elings'
 import { droogBelichter } from '@/lib/kantoor/studio/keten/belichter';
 import { bronSleutel, haalBron, legVast, tabelOntbreekt } from '@/lib/kantoor/studio/keten/bronvastlegger';
 import { beeldKosten, zoekKosten } from '@/lib/kantoor/studio/keten/kosten';
-import { zoekViaBeelden } from '@/lib/kantoor/studio/keten/beeldzoeker';
+import { naamUitHandle, zoekViaBeelden } from '@/lib/kantoor/studio/keten/beeldzoeker';
 import { fotoBruikbaar, zoekBronfoto, type Gezocht } from '@/lib/kantoor/studio/keten/fotozoeker';
 import { maakStudiofoto } from '@/lib/kantoor/studio/keten/studio';
 import type { BierSet } from '@/lib/kantoor/studio/fotograaf';
@@ -76,11 +76,12 @@ export async function GET(req: NextRequest) {
         }
         if (!bron && process.env.SERPER_API_KEY) {
             // Zoals Mathijs het doet: Google Afbeeldingen, Claude kiest op het overzichtsblad.
-            const z = await zoekViaBeelden({ ...g, stijl: elings?.stijl ?? null });
+            const voorbeeld = await elingsBron().catch(() => null);
+            const z = await zoekViaBeelden({ ...g, stijl: elings?.stijl ?? null, volledigeNaam: elings ? naamUitHandle(elings.handle, g.brouwerij) : null, voorbeeld: voorbeeld?.foto ?? null });
             kostenEur += beeldKosten(z.tokens, z.zoekopdrachten);
             zoekverslag = { gekozen: z.keuze ? { url: z.keuze.fotoUrl, echte_foto: z.keuze.echteFoto, reden: z.keuze.reden } : null, geprobeerd: z.geprobeerd };
             if (z.blad) await svc.storage.from('brand-assets').upload(`studio/blad/${sleutel}-${Date.now()}.jpg`, z.blad, { contentType: 'image/jpeg' });
-            const k = z.keuze ?? await elingsBron();
+            const k = z.keuze ?? voorbeeld;
             if (!k) return opLijst('Geen bruikbare bronfoto gevonden', z.geprobeerd);
             bron = { bron: await legVast(svc, { gezocht: g, soort: k.soort, foto: k.foto, pagina: k.pagina, fotoUrl: k.fotoUrl, verslag: [zoekverslag] }), foto: k.foto };
         }
