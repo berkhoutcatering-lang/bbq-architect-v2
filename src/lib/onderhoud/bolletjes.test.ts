@@ -39,6 +39,13 @@ describe('logboeklezer', () => {
     });
 });
 
+describe('taken buiten het rooster', () => {
+    it('een taak die logt maar niet in vercel.json staat, telt toch mee', () => {
+        const b = bolletjes({ taken: [mail], runs: [run('2026-12-20T04:30:04Z'), { taak: 'kantoor-lijst', gestart: '2026-12-20T06:00:00Z', gelukt: false, melding: 'stuk' }], nu, logboekSinds: sinds });
+        expect(b[0]).toMatchObject({ taak: 'kantoor-lijst', kleur: 'rood', fout: 'stuk' });
+    });
+});
+
 describe('takenlijst', () => {
     it('namen uit vercel.json zijn gelijk aan de namen in metLogboek', () => {
         expect(taakVanPad('/api/cron/mail-ophalen')).toBe('mail-ophalen');

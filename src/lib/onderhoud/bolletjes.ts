@@ -62,9 +62,21 @@ const VOLGORDE: Record<Kleur, number> = { rood: 0, oranje: 1, groen: 2 };
 
 /** Alle bolletjes, rood bovenaan. Taken uit pg_cron die daar (nog) niet bestaan, vallen weg. */
 export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; logboekSinds: Date | null; pgCronJobs?: Set<string> }): Bolletje[] {
-    return o.taken
+    const bekend = new Set(o.taken.map((t) => t.taak));
+    /* Een taak die wel logt maar (nog) niet in dit rooster staat, bijvoorbeeld van
+       een andere branch: alleen op de laatste run beoordelen. */
+    const onbekend = [...new Set(o.runs.map((r) => r.taak))].filter((t) => !bekend.has(t)).map((taak): Bolletje => {
+        const laatste = o.runs.filter((r) => r.taak === taak).sort((a, b) => tijd(b.gestart) - tijd(a.gestart))[0];
+        const gelukt = o.runs.filter((r) => r.taak === taak && r.gelukt).sort((a, b) => tijd(b.gestart) - tijd(a.gestart))[0];
+        return {
+            taak, wat: taak, kleur: laatste.gelukt ? 'groen' : 'rood',
+            reden: laatste.gelukt ? 'Laatste run gelukt (rooster onbekend in deze versie).' : 'De laatste run mislukte.',
+            laatsteRun: laatste.gestart, laatsteGelukt: gelukt?.gestart ?? null, fout: laatste.gelukt ? null : laatste.melding,
+        };
+    });
+    return [...o.taken
         .filter((t) => t.bron !== 'pg_cron' || !o.pgCronJobs || o.pgCronJobs.has(t.taak))
-        .map((t) => bolletje(t, o.runs, o.nu, o.logboekSinds))
+        .map((t) => bolletje(t, o.runs, o.nu, o.logboekSinds)), ...onbekend]
         .sort((a, b) => VOLGORDE[a.kleur] - VOLGORDE[b.kleur] || a.taak.localeCompare(b.taak));
 }
 
