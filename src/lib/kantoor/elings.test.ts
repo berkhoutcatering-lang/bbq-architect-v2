@@ -74,8 +74,9 @@ describe('zoekBijElings', () => {
     it('vindt het juiste bier, niet de broer met bijna dezelfde naam', async () => {
         const p = await zoekBijElings('In The Steep - DDH Strata', nep, { inhoudCl: 44 });
         expect(p).toMatchObject({
-            brouwerij: 'Outer Range Brewing Co.', stijl: 'NEW ENG / HAZY IPA', ean: '850074928430', artikelnr: '017411', verpakking: 'blik',
+            brouwerij: 'Outer Range Brewing Co.', stijl: 'NEW ENG / HAZY IPA', artikelnr: '017411', verpakking: 'blik',
         });
+        expect(p).not.toHaveProperty('ean'); // barcode blijft leeg tot de scan van Mathijs
         expect(p!.fotoUrl).toMatch(/^https:\/\/cdn\.shopify\.com\/.+017411/);
     });
     it('geeft null als niets precies past', async () => {

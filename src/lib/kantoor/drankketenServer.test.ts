@@ -20,9 +20,12 @@ const producten = [
     { id: 'p4', naam: 'De Kwint · Losbol Blond', type: 'bier' },
 ];
 
-/** Kleine nep-Supabase: genoeg voor select/eq/not/gte/in/limit en insert. */
+/** Kleine nep-Supabase: genoeg voor select/eq/not/gte/in/limit, insert(.select().single()) en delete. */
 function nepClient(mails: unknown[], bestaand: string[] = []) {
     const ingevoegd: Record<string, unknown>[] = [];
+    const perTabel: Record<string, Record<string, unknown>[]> = {};
+    const aangeraakt: string[] = [];
+    let teller = 0;
     const tabel = (naam: string) => {
         const data = naam === 'mail_berichten' ? mails
             : naam === 'kantoor_ketens' ? bestaand.map((bron_id) => ({ bron_id }))
@@ -30,34 +33,74 @@ function nepClient(mails: unknown[], bestaand: string[] = []) {
         const q: Record<string, unknown> = {};
         for (const k of ['select', 'eq', 'not', 'gte', 'in', 'limit']) q[k] = () => q;
         q.then = (ok: (v: unknown) => unknown) => ok({ data, error: null });
-        q.insert = async (rij: Record<string, unknown>) => { ingevoegd.push(rij); return { error: null }; };
+        q.insert = (rij: Record<string, unknown> | Record<string, unknown>[]) => {
+            const rijen = Array.isArray(rij) ? rij : [rij];
+            (perTabel[naam] ??= []).push(...rijen);
+            if (naam === 'kantoor_ketens') ingevoegd.push(...rijen);
+            const id = `${naam}-${++teller}`;
+            const klaar = { data: { id }, error: null };
+            const r: Record<string, unknown> = { select: () => ({ single: async () => klaar }) };
+            r.then = (ok: (v: unknown) => unknown) => ok({ error: null });
+            return r;
+        };
+        for (const k of ['update', 'upsert', 'delete']) q[k] = () => { aangeraakt.push(`${k}:${naam}`); return q; };
         return q;
     };
-    return { client: { from: tabel } as never, ingevoegd };
+    const rpc = (f: string) => { aangeraakt.push(`rpc:${f}`); return Promise.resolve({ data: null, error: null }); };
+    return { client: { from: tabel, rpc } as never, ingevoegd, perTabel, aangeraakt };
 }
 
-const mail = (id: string, van: string, onderwerp: string, items: unknown[]) => ({
-    id, organization_id: 'org', van_naam: van, van_email: null, onderwerp, factuur_uitlezing: { items_with_suggestions: items },
+const mail = (id: string, van: string, onderwerp: string, items: unknown[], totaal: number | null) => ({
+    id, organization_id: 'org', van_naam: van, van_email: null, onderwerp,
+    factuur_uitlezing: { items_with_suggestions: items, bon_preview: totaal === null ? null : { totaal_bedrag: totaal } },
 });
 
 describe('draaiDrankketen (schaduw)', () => {
     it('maakt per drankfactuur één plan en slaat andere mail over', async () => {
         const { client, ingevoegd } = nepClient([
-            mail('m1', 'Bierbrouwerij De Meteoor', 'Factuur 2026-0168', meteoor),
-            mail('m2', 'Brouwerij De Kwint', 'Factuur F00631', kwint),
-            mail('m3', 'Hanos', 'Factuur 999', kwint),
+            mail('m1', 'Bierbrouwerij De Meteoor', 'Factuur 2026-0168', meteoor, 175.47),
+            mail('m2', 'Brouwerij De Kwint', 'Factuur F00631', kwint, 56.63),
+            mail('m3', 'Hanos', 'Factuur 999', kwint, 56.63),
         ]);
         const uit = await draaiDrankketen(client);
         expect(uit).toMatchObject({ bekeken: 2, nieuw: 2, mislukt: 0 });
         const [a, b] = ingevoegd as { plan: { nieuw: number; bekend: number; regels: { actie: string }[] }; status: string }[];
         expect(a.plan.regels.map((r) => r.actie)).toEqual(['bekend', 'overslaan', 'bekend', 'overslaan', 'bekend']);
-        expect(a.status).toBe('wacht_op_jou'); // Shepard's Haze boven €5
+        expect(a.status).toBe('wacht_op_jou'); // er moet nog uitgepakt worden
         expect(b.plan).toMatchObject({ nieuw: 1, bekend: 1 });
     });
     it('doet een factuur nooit twee keer', async () => {
-        const { client, ingevoegd } = nepClient([mail('m1', 'Bierbrouwerij De Meteoor', 'Factuur 2026-0168', meteoor)], ['m1']);
+        const { client, ingevoegd } = nepClient([mail('m1', 'Bierbrouwerij De Meteoor', 'Factuur 2026-0168', meteoor, 175.47)], ['m1']);
         const uit = await draaiDrankketen(client);
         expect(uit.nieuw).toBe(0);
         expect(ingevoegd).toHaveLength(0);
+    });
+    it('test-factuur: concepten klaar, voorraad blijft gelijk', async () => {
+        const { client, perTabel, aangeraakt } = nepClient([mail('m2', 'Brouwerij De Kwint', 'Factuur F00631', kwint, 56.63)]);
+        const uit = await draaiDrankketen(client);
+        expect(uit).toMatchObject({ nieuw: 1, mislukt: 0 });
+        const [invoer] = perTabel.voorraad_invoer;
+        expect(invoer).toMatchObject({ status: 'concept', bron: 'mail', ketting_id: 'kantoor_ketens-1' });
+        const regels = perTabel.voorraad_invoer_regels as Record<string, unknown>[];
+        expect(regels).toHaveLength(2);
+        expect(regels.every((r) => r.aantal === undefined && r.ean === null)).toBe(true);
+        expect(regels.map((r) => r.gefactureerd_aantal)).toEqual([12, 12]);
+        expect(regels[1]).toMatchObject({ winkel_product_id: null, concept: { nieuw: true, prijs_voorstel_cents: 425 } }); // € 2,10 → 40% → € 4,24 → € 4,25
+        // geen enkele update, upsert, delete of voorraadfunctie
+        expect(aangeraakt).toEqual([]);
+        expect(perTabel.winkel_producten).toBeUndefined();
+    });
+    it('stopt de ketting als de regels niet optellen tot het factuurtotaal', async () => {
+        const { client, ingevoegd, perTabel } = nepClient([mail('m2', 'Brouwerij De Kwint', 'Factuur F00631', kwint, 60)]);
+        await draaiDrankketen(client);
+        expect(ingevoegd[0]).toMatchObject({ status: 'fout' });
+        expect((ingevoegd[0] as { plan: { gestopt: string } }).plan.gestopt).toMatch(/verschil/);
+        expect(perTabel.voorraad_invoer).toBeUndefined();
+    });
+    it('stopt ook zonder factuurtotaal', async () => {
+        const { client, ingevoegd, perTabel } = nepClient([mail('m2', 'Brouwerij De Kwint', 'Factuur F00631', kwint, null)]);
+        await draaiDrankketen(client);
+        expect(ingevoegd[0]).toMatchObject({ status: 'fout' });
+        expect(perTabel.voorraad_invoer).toBeUndefined();
     });
 });

@@ -361,6 +361,9 @@ export async function boekOntvangst(input: unknown): Promise<ActionResult<{ wink
     if (!parsed.success) return { error: 'validation' };
     const s = await ingelogdMetOrg();
     if (!s) return { error: 'unauthorized' };
+    /* Een concept uit het kantoor (factuur) boekt alleen via het uitpakscherm: een factuur verandert nooit zelf de voorraad. */
+    const { data: kantoor } = await s.supabase.from('voorraad_invoer').select('ketting_id').eq('id', parsed.data.id).maybeSingle();
+    if (kantoor?.ketting_id) return { error: 'Deze levering boek je bij het uitpakken: /m/uitpakken.' };
     const { data, error } = await s.supabase.rpc('voorraad_invoer_boeken', { p_org: s.orgId, p_invoer_id: parsed.data.id });
     if (error) return { error: voorraadFout(error.code, error.message) };
 
