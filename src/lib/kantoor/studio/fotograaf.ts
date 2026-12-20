@@ -11,10 +11,18 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { maakMetBeelden } from './gemini';
 
+/** Lege sets (zonder product), gemaakt uit Mathijs' voorbeeldfoto's van 20 dec. */
 export const BIER_SETS = {
+    'olijf-staal': 'studio/bier-set-olijf-staal-leeg.png',
+    'olijf-hout': 'studio/bier-set-olijf-hout-leeg.png',
+} as const;
+/** De voorbeeldfoto's met het blik erop: alleen om de lege set uit te maken. */
+export const BIER_VOORBEELD = {
     'olijf-staal': 'studio/bier-set-olijf-staal.jpg',
     'olijf-hout': 'studio/bier-set-olijf-hout.jpg',
 } as const;
+
+export const LEEG_PROMPT = `Remove the beer can completely from this photo, including its shadow and reflections, so only the empty studio set remains: the same wall, the same tabletop, the same light, the same camera angle. Extend the scene naturally to a portrait 2:3 frame (more wall above, more tabletop below). Keep it a real, unedited photograph. Nothing on the table.`;
 export type BierSet = keyof typeof BIER_SETS;
 
 export interface Verwacht {
@@ -25,14 +33,16 @@ export interface Verwacht {
     verpakking: 'blik' | 'fles';
 }
 
-export function fotograafPrompt(v: Verwacht): string {
-    return `Two images: (1) the supplier's product photo of a beer ${v.verpakking === 'blik' ? 'can' : 'bottle'}, (2) a reference photo from our studio.
+export function fotograafPrompt(v: Verwacht, correcties: string[] = []): string {
+    return `Two images: (1) the supplier's product photo of a beer ${v.verpakking === 'blik' ? 'can' : 'bottle'}, (2) our empty studio set.
 
-Make a new photograph of THIS exact ${v.verpakking === 'blik' ? 'can' : 'bottle'} from image 1, shot in exactly the same studio set as image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same soft light from the left, the same colours and the same natural shadow. Centre the product; it fills about 70% of the frame height.
+Make a new photograph of THIS exact ${v.verpakking === 'blik' ? 'can' : 'bottle'} from image 1, standing on the tabletop of the studio set in image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same soft light from the left, the same colours and the same natural shadow. Centre the product; it fills about 70% of the frame height.
 
 The label must be an exact copy of image 1: same artwork, logo, colours and every word spelled exactly. This is the version for the Dutch market, so the volume on the label reads "${v.inhoudCl}cL" (not ounces or pints).
 
-It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, a few fine condensation drops, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.`;
+It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, a few fine condensation drops, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.${correcties.length ? `
+
+The previous attempt had these label errors, fix them: ${correcties.join(' ')} Draw every letter A with a pointed top and a crossbar so it can never be read as an R.` : ''}`;
 }
 
 export interface Keuring { goed: boolean; gelezen: string; fouten: string[] }
@@ -48,7 +58,7 @@ export async function keurEtiket(foto: Buffer, v: Verwacht, opties: { model?: st
         .resize({ width: 1500 }).jpeg({ quality: 92 }).toBuffer();
     const r = await anthropic.messages.create({
         model: opties.model ?? 'claude-sonnet-5-5',
-        max_tokens: 600,
+        max_tokens: 1500,
         messages: [{
             role: 'user',
             content: [
@@ -83,7 +93,8 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
     const product = await sharp(productFoto).jpeg({ quality: 95 }).toBuffer();
     const pogingen: Poging[] = [];
     for (let i = 0; i < (opties.pogingen ?? 3); i++) {
-        const png = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }], fotograafPrompt(v));
+        const vorige = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
+        const png = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/png' }], fotograafPrompt(v, vorige));
         const keuring = await keurEtiket(png, v);
         pogingen.push({ png, keuring });
         if (keuring.goed) break;

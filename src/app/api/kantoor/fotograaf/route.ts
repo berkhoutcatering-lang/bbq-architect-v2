@@ -4,12 +4,16 @@
  * Proef 20 dec 2026: zoekt het bier bij Elings, laat Gemini Pro de hele foto maken
  * in de vaste set, laat Claude het etiket keuren (hooguit drie pogingen) en geeft
  * de beste terug. Slaat niets op. Alleen ingelogd.
+ * &leeg=1 maakt de lege set uit de voorbeeldfoto.
  * Koppen: X-Keuring (goed/fout), X-Gelezen, X-Fouten, X-Pogingen.
  */
 import { NextRequest } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { elingsFetch, zoekBijElings } from '@/lib/kantoor/elings';
-import { BIER_SETS, fotografeer, type BierSet } from '@/lib/kantoor/studio/fotograaf';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { BIER_SETS, BIER_VOORBEELD, fotografeer, LEEG_PROMPT, type BierSet } from '@/lib/kantoor/studio/fotograaf';
+import { maakMetBeelden } from '@/lib/kantoor/studio/gemini';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -25,6 +29,13 @@ export async function GET(req: NextRequest) {
     const cl = Number(q.get('cl') ?? '44');
     const set = (q.get('set') ?? 'olijf-staal') as BierSet;
     if (!(set in BIER_SETS)) return Response.json({ error: `set: ${Object.keys(BIER_SETS).join(', ')}` }, { status: 400 });
+
+    // &leeg=1: maak de lege set uit de voorbeeldfoto (eenmalig; het resultaat gaat in public/studio/).
+    if (q.get('leeg') === '1') {
+        const vb = await readFile(join(process.cwd(), 'public', BIER_VOORBEELD[set]));
+        const png = await maakMetBeelden([{ data: vb, mime: 'image/jpeg' }], LEEG_PROMPT);
+        return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store' } });
+    }
 
     const p = await zoekBijElings(naam, elingsFetch(), { inhoudCl: cl });
     if (!p?.fotoUrl) return Response.json({ error: `"${naam}" niet gevonden bij Elings` }, { status: 404 });
