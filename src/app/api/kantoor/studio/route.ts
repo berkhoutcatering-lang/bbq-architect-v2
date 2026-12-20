@@ -8,6 +8,7 @@
  *
  * &droog=1: geen Gemini en geen Claude-oordeel (gratis; de Fotozoeker draait wel als er nog geen bron is).
  * &pogingen=1: hooguit één Gemini-aanroep.
+ * &ruw=studio/ruw/<bestand>.jpg: gebruik een bewaard Gemini-beeld in plaats van een nieuwe aanroep (alleen Claude keurt, ~€0,01).
  * &zoek=0: geen Fotozoeker (geen Claude-zoektocht); meteen de Elings-foto, alleen met de code-keuring.
  * Koppen: X-Keuring, X-Fouten, X-Metingen, X-Oordeel, X-Kosten-Eur, X-Bron, X-Pad.
  * Alleen ingelogd.
@@ -77,13 +78,24 @@ export async function GET(req: NextRequest) {
         }
 
         // 2. De studio.
-        const r = await maakStudiofoto(bron.foto, { verpakking, inhoudCl: cl }, { set, pogingen, ...(droog ? { belichter: droogBelichter, oordeel: false } : {}) });
+        const ruwPad = q.get('ruw');
+        let bewaard: Buffer | null = null;
+        if (ruwPad) {
+            if (!/^studio\/ruw\/[a-z0-9_-]+\.jpg$/.test(ruwPad)) return Response.json({ error: 'ruw: alleen studio/ruw/<bestand>.jpg' }, { status: 400 });
+            const { data: blob } = await svc.storage.from('brand-assets').download(ruwPad);
+            if (!blob) return Response.json({ error: 'ruw beeld niet gevonden' }, { status: 404 });
+            bewaard = Buffer.from(await blob.arrayBuffer());
+        }
+        const r = await maakStudiofoto(bron.foto, { verpakking, inhoudCl: cl }, {
+            set, pogingen: bewaard ? 1 : pogingen,
+            ...(droog ? { belichter: droogBelichter, oordeel: false } : bewaard ? { belichter: async () => bewaard! } : {}),
+        });
         kostenEur += r.kosten.eur;
         const pad = `studio/bier/${sleutel}-${Date.now()}.jpg`;
         const { error: e } = await svc.storage.from('brand-assets').upload(pad, r.beste.jpg, { contentType: 'image/jpeg' });
         if (e) throw new Error(`opslaan mislukt: ${e.message}`);
         // Het ruwe beeld van Gemini bewaren: zo is de Rechtzetter later gratis bij te stellen.
-        await Promise.all(r.pogingen.map((p, i) => (p.ruw && !droog
+        await Promise.all(r.pogingen.map((p, i) => (p.ruw && !droog && !bewaard
             ? svc.storage.from('brand-assets').upload(pad.replace('studio/bier/', 'studio/ruw/').replace('.jpg', `-${i + 1}.jpg`), p.ruw, { contentType: 'image/jpeg' })
             : Promise.resolve(null))));
         const { error: regelFout } = await svc.from('studio_fotos').insert({

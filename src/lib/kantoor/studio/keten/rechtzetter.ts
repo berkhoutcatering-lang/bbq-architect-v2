@@ -148,6 +148,33 @@ export function lichtkaart(echt: Uint8Array | Buffer, gemini: Uint8Array | Buffe
     return { gain, tint };
 }
 
+/**
+ * Per rij: 1 = blank metaal (hals en deksel boven, onderrand onder), 0 = het
+ * bedrukte lijf. Het lijf is waar het blik zijn volle breedte heeft; de grens
+ * ligt een half procent het metaal in en loopt over ±1% zacht in.
+ */
+export function metaalRijen(rgba: Uint8Array | Buffer, b: number, h: number, drempel = 0.975): Float32Array {
+    const breed = new Float32Array(h);
+    for (let y = 0; y < h; y++) {
+        let l = -1, r = -1;
+        for (let x = 0; x < b; x++) if (rgba[(y * b + x) * 4 + 3] > 128) { if (l < 0) l = x; r = x; }
+        breed[y] = l < 0 ? 0 : r - l + 1;
+    }
+    let max = 0;
+    for (const v of breed) max = Math.max(max, v);
+    let boven = 0, onder = h - 1;
+    while (boven < h * 0.35 && breed[boven] < drempel * max) boven++;
+    while (onder > h * 0.65 && breed[onder] < drempel * max) onder--;
+    const marge = Math.round(h * 0.005), zacht = Math.max(2, Math.round(h * 0.01));
+    const grensB = boven - marge, grensO = onder + marge;
+    const w = new Float32Array(h);
+    for (let y = 0; y < h; y++) {
+        if (y < grensB) w[y] = Math.min(1, (grensB - y) / zacht);
+        else if (y > grensO) w[y] = Math.min(1, (y - grensO) / zacht);
+    }
+    return w;
+}
+
 export interface Rechtgezet {
     jpg: Buffer;
     uitlijning: Uitlijning;
@@ -172,10 +199,16 @@ export async function zetRecht(op: Opzet, belicht: Buffer): Promise<Rechtgezet> 
     const { data: echt } = await sharp(op.laag).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const { data: gK } = await sharp(gTerug).extract({ left: kIn.x, top: kIn.y, width: b, height: h }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     const licht = lichtkaart(echt, gK, b, h);
+    // Blik: hals, deksel en onderrand zijn blank aluminium, geen etiket. Die neemt Gemini
+    // (echt metaal in plaats van de render van de leverancier); het bedrukte lijf blijft echt.
+    const metaal = op.verpakking === 'blik' ? metaalRijen(echt, b, h) : new Float32Array(h);
     const product = Buffer.alloc(b * h * 4);
     for (let i = 0; i < b * h; i++) {
-        const g = licht.gain[i];
-        for (let c = 0; c < 3; c++) product[i * 4 + c] = Math.min(255, Math.round(echt[i * 4 + c] * g * licht.tint[c]));
+        const g = licht.gain[i], w = metaal[(i / b) | 0];
+        for (let c = 0; c < 3; c++) {
+            const eigen = Math.min(255, echt[i * 4 + c] * g * licht.tint[c]);
+            product[i * 4 + c] = Math.round(w * gK[i * 3 + c] + (1 - w) * eigen);
+        }
         product[i * 4 + 3] = echt[i * 4 + 3];
     }
     const productPng = await sharp(product, { raw: { width: b, height: h, channels: 4 } }).png().toBuffer();

@@ -32,6 +32,7 @@ export interface Opzet {
     uitsnede: Kader;
     maat: Blik;
     vul: number;
+    verpakking: 'blik' | 'fles';
 }
 
 export interface Verpakking { verpakking: 'blik' | 'fles'; inhoudCl: number }
@@ -70,7 +71,7 @@ export async function zetOp(product: Uitsnede, setFoto: Buffer, v: Verpakking): 
     const set = await sharp(setFoto).resize(W, H, { fit: 'fill' }).removeAlpha().jpeg({ quality: 95 }).toBuffer();
     const opzet = await sharp(set).composite([{ input: await contactSchaduw(kader), left: 0, top: 0 }, { input: laag, left: kader.x, top: kader.y }])
         .jpeg({ quality: 95 }).toBuffer();
-    return { set, opzet, laag, kader, uitsnede: geminiUitsnede(kader), maat, vul };
+    return { set, opzet, laag, kader, uitsnede: geminiUitsnede(kader), maat, vul, verpakking: v.verpakking };
 }
 
 /** Zachte, bijna zwarte ellips onder de voet: overal dezelfde, door code. */
