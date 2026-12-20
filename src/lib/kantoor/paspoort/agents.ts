@@ -65,12 +65,19 @@ export interface FeitenInvoer {
     brouwerij: string | null;
     /** Hints uit factuur of Elings. Geen feit: de brouwer beslist. */
     hint: { alcohol?: number | null; stijl?: string | null; cl?: number | null; bron?: string };
+    /** De site van deze brouwer, als een eerder paspoort die al vond (code onthoudt het). */
+    brouwerSite?: string | null;
 }
 
 export const FEITEN_SYSTEEM = `Je bent de Feitenzoeker van Hop & Bites, een winkel in Schoonoord. Je zoekt drie feiten over één bier op de eigen website van de brouwer: alcoholpercentage, bierstijl en inhoud in cl.
 
+# WERKWIJZE (spaar je zoekacties: je hebt er maar een paar)
+1. Staat er een "brouwer_site" in de invoer: begin daar en sla stap 2 over.
+2. Zoek de eigen site van de brouwerij, bv. "<brouwerij> brouwerij" of "<brouwerij> brouwerij webshop". Zoek niet naar het bier zelf bij winkels of beoordelingssites: die tellen toch niet.
+3. Lees de homepage met web_fetch en volg de links naar "bieren", "assortiment" of "webshop" tot de pagina van dit bier.
+4. Lees die productpagina en neem alleen wat daar staat.
+
 # REGELS
-- Zoek met web_search de officiële site van de brouwerij en de productpagina van dit bier. Lees die pagina met web_fetch.
 - Alleen de eigen site van de brouwer telt als bron. Geen webwinkels, geen Untappd, RateBeer of BeerAdvocate, geen groothandel.
 - Neem per feit de exacte URL waar het staat. Staat het niet op de site van de brouwer: null. Nooit gokken, nooit afleiden uit de stijl.
 - De hint (factuur of groothandel) is alleen een richting om het juiste bier te vinden. Neem hem nooit over als feit.
@@ -89,7 +96,7 @@ Als laatste alleen één JSON-object, zonder markdown:
 }`;
 
 export function feitenVraag(i: FeitenInvoer): string {
-    return `Zoek de feiten van dit bier.\n${invoer({ naam: i.naam, brouwerij: i.brouwerij, hint: i.hint })}`;
+    return `Zoek de feiten van dit bier.\n${invoer({ naam: i.naam, brouwerij: i.brouwerij, brouwer_site: i.brouwerSite ?? null, hint: i.hint })}`;
 }
 
 const host = (url: string): string | null => {

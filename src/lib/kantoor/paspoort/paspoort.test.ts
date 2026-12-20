@@ -6,7 +6,7 @@ import {
     cijferKanNiet, eigenVlees, keurCijfer, keurCombinatie, keurFeiten, keurSmaak, smaakKanNiet, tekstFouten, zelfdeSite,
     type CijferInvoer, type CombinatieInvoer, type FeitenInvoer, type SmaakInvoer,
 } from './agents';
-import { beginVakjes, pasToe, splitsNaam } from './server';
+import { beginVakjes, pasToe, siteUitPaspoorten, splitsNaam } from './server';
 import { verzamelGezien } from './claude';
 
 const BRON = { url: 'https://www.outerrange.com/beer/in-the-steep', titel: 'In The Steep · Outer Range' };
@@ -206,6 +206,12 @@ describe('server: zuivere delen', () => {
         expect(v.verpakking).toMatchObject({ status: 'concept', waarde: 'fles' });
         expect(v.allergenen).toMatchObject({ status: 'concept', door: 'jij' });
         expect(v.alcohol.status).toBe('leeg');
+    });
+    it('bekende site van een brouwer: uit een eerdere bron, alleen bij dezelfde brouwerij', () => {
+        let v = zetVakje(leegPaspoort(), 'brouwerij', { status: 'concept', waarde: 'Berghoeve', door: 'code' });
+        v = zetVakje(v, 'alcohol', { status: 'concept', waarde: 7, door: 'claude', bron: { url: 'https://www.berghoevebrouwerij.nl/product/woeste-groond/', titel: 'W' } });
+        expect(siteUitPaspoorten([{ vakjes: v }], 'berghoeve')).toBe('https://www.berghoevebrouwerij.nl');
+        expect(siteUitPaspoorten([{ vakjes: v }], 'De Kwint')).toBeNull();
     });
     it('gezien: zoekresultaten, gelezen pagina en citaten; nooit Untappd', () => {
         const g = verzamelGezien([

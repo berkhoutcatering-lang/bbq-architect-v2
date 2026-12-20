@@ -114,6 +114,29 @@ async function factuurHint(sb: SupabaseClient, orgId: string, p: ProductRij): Pr
     return { alcohol: null, stijl: k.stijl ?? null, cl: k.verpakking?.cl ?? null, bron: 'de winkel' };
 }
 
+/**
+ * De site van een brouwer die een eerder paspoort al vond (een bron die door de keuring kwam).
+ * Zo hoeft de Feitenzoeker die niet elke keer opnieuw te zoeken.
+ */
+export function siteUitPaspoorten(rijen: { vakjes: Vakjes }[], brouwerij: string): string | null {
+    const s = brouwerij.toLowerCase().trim();
+    for (const r of rijen) {
+        if (String(r.vakjes?.brouwerij?.waarde ?? '').toLowerCase().trim() !== s) continue;
+        for (const k of ['alcohol', 'stijl', 'inhoud_cl']) {
+            const url = r.vakjes?.[k]?.bron?.url;
+            if (url) {
+                try { return new URL(url).origin; } catch { /* volgende */ }
+            }
+        }
+    }
+    return null;
+}
+
+async function bekendeSite(sb: SupabaseClient, orgId: string, brouwerij: string): Promise<string | null> {
+    const { data } = await sb.from('product_paspoort').select('vakjes').eq('organization_id', orgId).order('updated_at', { ascending: false }).limit(300);
+    return siteUitPaspoorten((data ?? []) as { vakjes: Vakjes }[], brouwerij);
+}
+
 const waarde = <T>(v: Vakjes, k: string): T | null => (v[k] && v[k].status !== 'leeg' ? (v[k].waarde as T) : null);
 
 export interface AgentUitslag { paspoort: PaspoortRij; kostenCents: number; overgeslagen: string[]; nietGedraaid?: string }
@@ -135,7 +158,7 @@ export async function draaiAgent(
     let nietGedraaid: string | undefined;
 
     if (agent === 'feitenzoeker') {
-        const invoer: FeitenInvoer = { naam, brouwerij, hint: await factuurHint(sb, orgId, p) };
+        const invoer: FeitenInvoer = { naam, brouwerij, hint: await factuurHint(sb, orgId, p), brouwerSite: brouwerij ? await bekendeSite(sb, orgId, brouwerij) : null };
         const r = await claude(FEITEN_SYSTEEM, feitenVraag(invoer), true);
         kosten = r.kostenCents;
         uitkomst = keurFeiten(r.json, invoer, r.gezien);
