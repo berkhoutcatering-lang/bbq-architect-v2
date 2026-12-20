@@ -9,6 +9,7 @@ import { maakStudiofoto } from './studio';
 import { droogBelichter, type Belichter } from './belichter';
 import { BLIKKEN } from '../fotograaf';
 import { metaalRijen } from './rechtzetter';
+import { kandidatenUitSerper, overzichtsblad } from './beeldzoeker';
 
 /** Een nep-bronfoto: wit blik (wit etiket, blauwe banden, rode cirkel met "letters") op een wit vel. */
 async function nepBlik(b = 900, h = 900): Promise<Buffer> {
@@ -171,5 +172,24 @@ describe('Fotozoeker: grote versie', () => {
     it('vraagt de grote foto op', () => {
         expect(groteVersie('https://cdn.shopify.com/s/files/1/hero_600x.jpg?v=3')).toBe('https://cdn.shopify.com/s/files/1/hero.jpg?v=3&width=2000');
         expect(groteVersie('https://shop.es/wp-content/uploads/2026/01/hero-33cl-300x300.png')).toBe('https://shop.es/wp-content/uploads/2026/01/hero-33cl.png');
+    });
+});
+
+describe('Beeldzoeker', () => {
+    it('houdt alleen grote foto\'s van gewone winkels over, uniek', () => {
+        const k = kandidatenUitSerper([
+            { imageUrl: 'https://hoptimaal.nl/hero.jpg?v=1', imageHeight: 1200, imageWidth: 900, domain: 'hoptimaal.nl', link: 'https://hoptimaal.nl/p/hero' },
+            { imageUrl: 'https://hoptimaal.nl/hero.jpg?v=2', imageHeight: 1200, domain: 'hoptimaal.nl' },
+            { imageUrl: 'https://untappd.com/b/hero.jpg', imageHeight: 1500, domain: 'untappd.com' },
+            { imageUrl: 'https://winkel.nl/klein.jpg', imageHeight: 300, domain: 'winkel.nl' },
+            { imageUrl: 'https://elingscraftbeer.shop/hero.jpg', imageHeight: 900, domain: 'elingscraftbeer.shop' },
+        ]);
+        expect(k.map((x) => x.domein)).toEqual(['hoptimaal.nl']);
+    });
+    it('maakt een genummerd overzichtsblad', async () => {
+        const f = await sharp({ create: { width: 300, height: 500, channels: 3, background: '#e0281c' } }).jpeg().toBuffer();
+        const m = await sharp(await overzichtsblad([f, f, f, f])).metadata();
+        expect(m.width).toBe(3 * 430 + 10);
+        expect(m.height).toBe(2 * 430 + 10);
     });
 });

@@ -1,0 +1,148 @@
+/**
+ * Beeldzoeker (deel van de Fotozoeker): zoekt zoals Mathijs het zelf doet, in
+ * Google Afbeeldingen (via Serper), en kiest op het oog.
+ *
+ *  1. Serper: Google Afbeeldingen voor "<brouwerij> <naam> <cl>cl", NL en VK.
+ *  2. Code (gratis): te klein, geen lichte achtergrond, niet uit te knippen of
+ *     verkeerde vorm valt af.
+ *  3. Claude (één aanroep): krijgt één overzichtsblad met de overgebleven foto's,
+ *     genummerd, en kiest: het juiste bier (ook de juiste variant), recht van
+ *     voren, geen watermerk, liever een echte foto dan een render, liefst groot.
+ *     Hij beschrijft geen etiket; hij kiest alleen een nummer.
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import sharp from 'sharp';
+import { fotoBruikbaar, type BronSoort, type Gezocht } from './fotozoeker';
+
+export const BEELDKIEZER_MODEL = 'claude-sonnet-5-5';
+/** Serper: ongeveer $0,001 per zoekopdracht (prijs per 1.000 tussen $0,30 en $1,00). */
+export const SERPER_PRIJS_USD = 0.001;
+
+export interface SerperBeeld { title?: string; imageUrl?: string; imageWidth?: number; imageHeight?: number; domain?: string; link?: string; source?: string }
+export interface Beeldkandidaat { fotoUrl: string; pagina: string; domein: string; titel: string; breedte: number; hoogte: number }
+
+const WEG = /(untappd|instagram|facebook|fbcdn|pinterest|pinimg|tiktok|x\.com|twitter|reddit|ebay|amazon|aliexpress|youtube|ytimg|elingscraftbeer)/i;
+
+/** Uit de Serper-resultaten: alleen grote foto's van gewone winkels of de maker, uniek. */
+export function kandidatenUitSerper(beelden: SerperBeeld[], minHoogte = 700): Beeldkandidaat[] {
+    const uit: Beeldkandidaat[] = [];
+    const gezien = new Set<string>();
+    for (const b of beelden) {
+        if (!b.imageUrl || !/^https?:\/\//.test(b.imageUrl)) continue;
+        const domein = (b.domain ?? (() => { try { return new URL(b.link ?? b.imageUrl!).hostname; } catch { return ''; } })()).replace(/^www\./, '');
+        if (WEG.test(domein) || WEG.test(b.imageUrl)) continue;
+        if ((b.imageHeight ?? 0) < minHoogte) continue;
+        const sleutel = b.imageUrl.split('?')[0];
+        if (gezien.has(sleutel)) continue;
+        gezien.add(sleutel);
+        uit.push({ fotoUrl: b.imageUrl, pagina: b.link ?? b.imageUrl, domein, titel: (b.title ?? '').slice(0, 120), breedte: b.imageWidth ?? 0, hoogte: b.imageHeight ?? 0 });
+    }
+    return uit;
+}
+
+export async function zoekBeeldenSerper(q: string, land: 'nl' | 'gb', haal: typeof fetch = fetch): Promise<SerperBeeld[]> {
+    const sleutel = process.env.SERPER_API_KEY;
+    if (!sleutel) throw new Error('SERPER_API_KEY ontbreekt');
+    const res = await haal('https://google.serper.dev/images', {
+        method: 'POST',
+        headers: { 'X-API-KEY': sleutel, 'content-type': 'application/json' },
+        body: JSON.stringify({ q, gl: land, hl: land === 'nl' ? 'nl' : 'en', num: 40 }),
+        signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw new Error(`Serper ${res.status}`);
+    const j = (await res.json()) as { images?: SerperBeeld[] };
+    return j.images ?? [];
+}
+
+/** Eén overzichtsblad: foto's op wit, elk met een groot nummer, 3 per rij. */
+export async function overzichtsblad(fotos: Buffer[], tegel = 420): Promise<Buffer> {
+    const kol = 3, rijen = Math.ceil(fotos.length / kol), marge = 10;
+    const W = kol * (tegel + marge) + marge, H = rijen * (tegel + marge) + marge;
+    const lagen: sharp.OverlayOptions[] = [];
+    for (let i = 0; i < fotos.length; i++) {
+        const x = marge + (i % kol) * (tegel + marge), y = marge + Math.floor(i / kol) * (tegel + marge);
+        const t = await sharp(fotos[i]).flatten({ background: '#ffffff' }).resize(tegel, tegel, { fit: 'contain', background: '#ffffff' }).png().toBuffer();
+        lagen.push({ input: t, left: x, top: y });
+        lagen.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="10" fill="#111"/><text x="32" y="45" font-family="Arial,Helvetica,sans-serif" font-size="38" font-weight="700" fill="#fff" text-anchor="middle">${i + 1}</text></svg>`), left: x + 6, top: y + 6 });
+    }
+    return sharp({ create: { width: W, height: H, channels: 3, background: '#d8d8d8' } }).composite(lagen).jpeg({ quality: 85 }).toBuffer();
+}
+
+export interface Keuze { nummer: number | null; echteFoto: boolean; reden: string }
+
+export async function kiesBeeld(blad: Buffer, aantal: number, g: Gezocht & { stijl?: string | null }, anthropic: Anthropic): Promise<{ keuze: Keuze; tokens: { in: number; uit: number } }> {
+    const r = await anthropic.messages.create({
+        model: BEELDKIEZER_MODEL,
+        max_tokens: 400,
+        messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: blad.toString('base64') } },
+            { type: 'text', text: `These are ${aantal} numbered product photos found online. We need ONE source photo of: brewery "${g.brouwerij}", beer "${g.naam}"${g.stijl ? ` (${g.stijl})` : ''}, ${g.inhoudCl} cl ${g.verpakking === 'blik' ? 'can' : 'bottle'}.
+
+Pick the best one:
+- It must be exactly this beer. Breweries often have look-alike variants with another colour or style name: reject those.
+- One single product, straight from the front, fully visible, on a plain light background.
+- No watermark, logo or text overlay on or around the product, nothing in front of it.
+- A real photograph beats a 3D render or mock-up. Among equals, the larger and sharper one.
+- Reject versions with ounces or pints on the label.
+
+Answer ONLY with JSON: {"nummer": <number or null if none fits>, "echte_foto": true|false, "reden": "<short Dutch reason>"}` },
+        ] }],
+    });
+    const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+    const tokens = { in: r.usage.input_tokens, uit: r.usage.output_tokens };
+    try {
+        const j = JSON.parse(tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1)) as { nummer?: number | null; echte_foto?: boolean; reden?: string };
+        const n = typeof j.nummer === 'number' && j.nummer >= 1 && j.nummer <= aantal ? j.nummer : null;
+        return { keuze: { nummer: n, echteFoto: j.echte_foto === true, reden: String(j.reden ?? '') }, tokens };
+    } catch {
+        return { keuze: { nummer: null, echteFoto: false, reden: 'geen leesbaar antwoord' }, tokens };
+    }
+}
+
+export interface BeeldVerslag {
+    keuze: { soort: BronSoort; pagina: string; fotoUrl: string; foto: Buffer; echteFoto: boolean; reden: string } | null;
+    geprobeerd: { url: string; reden: string }[];
+    tokens: { in: number; uit: number };
+    zoekopdrachten: number;
+    blad?: Buffer;
+}
+
+/** Hooguit zoveel foto's op het overzichtsblad. */
+export const MAX_OP_BLAD = 9;
+
+export async function zoekViaBeelden(g: Gezocht & { stijl?: string | null }, h: { anthropic?: Anthropic; haal?: typeof fetch } = {}): Promise<BeeldVerslag> {
+    const anthropic = h.anthropic ?? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const haal = h.haal ?? fetch;
+    const geprobeerd: BeeldVerslag['geprobeerd'] = [];
+    const vraag = `${g.brouwerij} ${g.naam} ${g.inhoudCl}cl ${g.verpakking === 'blik' ? 'blik' : 'fles'}`;
+    const lijsten = await Promise.all([zoekBeeldenSerper(vraag, 'nl', haal), zoekBeeldenSerper(`${g.brouwerij} ${g.naam} ${g.verpakking === 'blik' ? 'can' : 'bottle'}`, 'gb', haal)]);
+    const kandidaten = kandidatenUitSerper([...lijsten[0], ...lijsten[1]]).slice(0, 20);
+    if (!kandidaten.length) geprobeerd.push({ url: '(Google Afbeeldingen)', reden: 'geen grote foto\'s gevonden' });
+
+    // downloaden en code-keuring, tegelijk
+    const goed: { k: Beeldkandidaat; foto: Buffer }[] = [];
+    await Promise.all(kandidaten.map(async (k) => {
+        const res = await haal(k.fotoUrl, { headers: { 'user-agent': 'Mozilla/5.0 (HopBites-BBQArchitect Fotozoeker)' }, signal: AbortSignal.timeout(12000) }).catch(() => null);
+        if (!res?.ok) { geprobeerd.push({ url: k.fotoUrl, reden: `niet te laden (${res?.status ?? 'fout'})` }); return; }
+        const foto = Buffer.from(await res.arrayBuffer());
+        const c = await fotoBruikbaar(foto, g).catch(() => ({ ok: false, reden: 'geen beeld' }));
+        if (!c.ok) { geprobeerd.push({ url: k.fotoUrl, reden: c.reden }); return; }
+        goed.push({ k, foto });
+    }));
+    // grootste eerst, zodat de beste kandidaten op het blad komen
+    goed.sort((a, b) => b.k.hoogte - a.k.hoogte);
+    const op = goed.slice(0, MAX_OP_BLAD);
+    const zoekopdrachten = 2;
+    if (!op.length) return { keuze: null, geprobeerd, tokens: { in: 0, uit: 0 }, zoekopdrachten };
+
+    const blad = await overzichtsblad(op.map((o) => o.foto));
+    const { keuze, tokens } = await kiesBeeld(blad, op.length, g, anthropic);
+    if (!keuze.nummer) { geprobeerd.push({ url: '(overzichtsblad)', reden: `Claude koos geen enkele: ${keuze.reden}` }); return { keuze: null, geprobeerd, tokens, zoekopdrachten, blad }; }
+    const gekozen = op[keuze.nummer - 1];
+    const merk = g.brouwerij.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+    const soort: BronSoort = merk && gekozen.k.domein.replace(/[^a-z0-9]/g, '').includes(merk) ? 'maker' : 'eu_winkel';
+    return {
+        keuze: { soort, pagina: gekozen.k.pagina, fotoUrl: gekozen.k.fotoUrl, foto: gekozen.foto, echteFoto: keuze.echteFoto, reden: keuze.reden },
+        geprobeerd, tokens, zoekopdrachten, blad,
+    };
+}

@@ -20,7 +20,8 @@ import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-serv
 import { elingsFetch, zoekBijElings, ELINGS_WINKEL } from '@/lib/kantoor/elings';
 import { droogBelichter } from '@/lib/kantoor/studio/keten/belichter';
 import { bronSleutel, haalBron, legVast, tabelOntbreekt } from '@/lib/kantoor/studio/keten/bronvastlegger';
-import { zoekKosten } from '@/lib/kantoor/studio/keten/kosten';
+import { beeldKosten, zoekKosten } from '@/lib/kantoor/studio/keten/kosten';
+import { zoekViaBeelden } from '@/lib/kantoor/studio/keten/beeldzoeker';
 import { fotoBruikbaar, zoekBronfoto, type Gezocht } from '@/lib/kantoor/studio/keten/fotozoeker';
 import { maakStudiofoto } from '@/lib/kantoor/studio/keten/studio';
 import type { BierSet } from '@/lib/kantoor/studio/fotograaf';
@@ -56,14 +57,32 @@ export async function GET(req: NextRequest) {
         // 1. Bron: vast of zoeken.
         let bron = q.get('opnieuw') === '1' ? null : await haalBron(svc, sleutel);
         let zoekverslag: unknown = null;
-        if (!bron && q.get('zoek') === '0') {
-            if (!elings?.fotoUrl) return Response.json({ error: 'niet bij Elings gevonden' }, { status: 404 });
+        const elingsBron = async () => {
+            if (!elings?.fotoUrl) return null;
             const url = `${elings.fotoUrl}${elings.fotoUrl.includes('?') ? '&' : '?'}width=1600`;
             const foto = Buffer.from(await (await fetch(url)).arrayBuffer());
             const ok = await fotoBruikbaar(foto, g);
-            if (!ok.ok) return Response.json({ op_lijst: true, reden: `Elings-foto: ${ok.reden}` }, { status: 404 });
-            const vast = await legVast(svc, { gezocht: g, soort: 'elings', foto, pagina: `${ELINGS_WINKEL}/products/${elings.handle}`, fotoUrl: url });
-            bron = { bron: vast, foto };
+            if (!ok.ok) return null;
+            return { soort: 'elings' as const, pagina: `${ELINGS_WINKEL}/products/${elings.handle}`, fotoUrl: url, foto };
+        };
+        const opLijst = async (reden: string, geprobeerd: unknown) => {
+            await svc.from('studio_fotos').insert({ sleutel, goed: false, pogingen: 0, status: 'op_lijst', kosten_eur: +kostenEur.toFixed(3), keuring: { fouten: [reden], geprobeerd } });
+            return Response.json({ op_lijst: true, reden, geprobeerd, kosten_eur: kostenEur }, { status: 404 });
+        };
+        if (!bron && q.get('zoek') === '0') {
+            const e = await elingsBron();
+            if (!e) return opLijst('Elings-foto niet bruikbaar of niet gevonden', null);
+            bron = { bron: await legVast(svc, { gezocht: g, soort: e.soort, foto: e.foto, pagina: e.pagina, fotoUrl: e.fotoUrl }), foto: e.foto };
+        }
+        if (!bron && process.env.SERPER_API_KEY) {
+            // Zoals Mathijs het doet: Google Afbeeldingen, Claude kiest op het overzichtsblad.
+            const z = await zoekViaBeelden({ ...g, stijl: elings?.stijl ?? null });
+            kostenEur += beeldKosten(z.tokens, z.zoekopdrachten);
+            zoekverslag = { gekozen: z.keuze ? { url: z.keuze.fotoUrl, echte_foto: z.keuze.echteFoto, reden: z.keuze.reden } : null, geprobeerd: z.geprobeerd };
+            if (z.blad) await svc.storage.from('brand-assets').upload(`studio/blad/${sleutel}-${Date.now()}.jpg`, z.blad, { contentType: 'image/jpeg' });
+            const k = z.keuze ?? await elingsBron();
+            if (!k) return opLijst('Geen bruikbare bronfoto gevonden', z.geprobeerd);
+            bron = { bron: await legVast(svc, { gezocht: g, soort: k.soort, foto: k.foto, pagina: k.pagina, fotoUrl: k.fotoUrl, verslag: [zoekverslag] }), foto: k.foto };
         }
         if (!bron) {
             const z = await zoekBronfoto(g, {
@@ -71,10 +90,7 @@ export async function GET(req: NextRequest) {
             });
             kostenEur += zoekKosten(z.tokens, z.zoekopdrachten);
             zoekverslag = z.geprobeerd;
-            if (!z.keuze) {
-                const { error: regelFout } = await svc.from('studio_fotos').insert({ sleutel, goed: false, pogingen: 0, status: 'op_lijst', kosten_eur: kostenEur, keuring: { fouten: ['Geen bruikbare bronfoto gevonden.'], geprobeerd: z.geprobeerd } }).then(() => undefined, () => undefined);
-                return Response.json({ op_lijst: true, reden: 'geen bruikbare bronfoto gevonden', geprobeerd: z.geprobeerd, kosten_eur: kostenEur }, { status: 404 });
-            }
+            if (!z.keuze) return opLijst('Geen bruikbare bronfoto gevonden', z.geprobeerd);
             const vast = await legVast(svc, { gezocht: g, soort: z.keuze.soort, foto: z.keuze.foto, pagina: z.keuze.pagina, fotoUrl: z.keuze.fotoUrl, clZichtbaar: z.keuze.clZichtbaar, verslag: z.geprobeerd });
             bron = { bron: vast, foto: z.keuze.foto };
         }
