@@ -39,7 +39,7 @@ export function verzamelGezien(content: unknown[]): Bron[] {
 }
 
 export async function vraagClaude(opties: {
-    agent: AgentNaam;
+    agent: AgentNaam | 'marktprijszoeker';
     systeem: string;
     vraag: string;
     internet?: boolean;
