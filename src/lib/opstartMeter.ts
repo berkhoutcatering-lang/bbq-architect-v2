@@ -66,7 +66,7 @@ var sk=m.querySelectorAll('.animate-pulse,[data-skelet]').length;
 var h=window.innerHeight,pos=[];
 var els=m.querySelectorAll('h1,h2,h3,nav,section,[class*="blok"],[class*="vd-"]');
 for(var i=0;i<els.length&&pos.length<14;i++){var r=els[i].getBoundingClientRect();if(r.height>0&&r.top<h&&r.bottom>0)pos.push(Math.round(r.top/4)*4+':'+Math.round(r.height/8)*8)}
-return 'app|laden:'+nl+'|skelet:'+sk+'|'+pos.join(',')}
+return 'app|laden:'+nl+'|skelet:'+sk+'|'+pos.join(',')+'|w:'+(document.querySelector('[data-start-wacht]')?1:0)+'|rs:'+document.readyState}
 function kijk(){if(klaar)return;var f;try{f=fase()}catch(e){f='fout'}var t=Math.round(P.now());
 if(f!==last){log.push([t,f]);last=f;if(eerste===null&&f!=='leeg')eerste=t}}
 function stap(){kijk();if(!klaar)requestAnimationFrame(stap)}
