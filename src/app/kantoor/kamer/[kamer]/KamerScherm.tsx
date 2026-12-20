@@ -11,6 +11,8 @@ import { GEBOUWD, type AgentKaart, type Kamer } from '@/lib/kantoor/hotel/regist
 import type { KamerStand, PoppetjeStand, Status } from '@/lib/kantoor/hotel/stand';
 import { Blok, Bureau, Inrichting, KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon, iso, type Iso } from '../../_hotel/teken';
 import s from '../../_hotel/hotel.module.css';
+import Button from '@/components/Button';
+import { T } from '@/app/kantoor/_hotel/palet';
 
 type Gekozen = { soort: 'agent'; agent: AgentKaart; stand: PoppetjeStand } | { soort: 'manager' } | { soort: 'reviewer' } | null;
 
@@ -65,12 +67,12 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                 {/* muren */}
                 <polygon points={`${links.x},${links.y} ${top.x},${top.y} ${top.x},${top.y - MUUR} ${links.x},${links.y - MUUR}`} fill={KLEUR.muurZij} />
                 <polygon points={`${top.x},${top.y} ${rechts.x},${rechts.y} ${rechts.x},${rechts.y - MUUR} ${top.x},${top.y - MUUR}`} fill={KLEUR.muur} />
-                <line x1={top.x} y1={top.y} x2={top.x} y2={top.y - MUUR} stroke="#141311" />
+                <line x1={top.x} y1={top.y} x2={top.x} y2={top.y - MUUR} stroke={T.t141311} />
                 {/* plint in goud */}
                 <polyline points={`${links.x},${links.y - 3} ${top.x},${top.y - 3} ${rechts.x},${rechts.y - 3}`} fill="none" stroke={KLEUR.goudAntiek} strokeWidth={2} />
                 {/* vloer: olijfgroen tapijt */}
-                <polygon points={`${top.x},${top.y} ${rechts.x},${rechts.y} ${onder.x},${onder.y} ${links.x},${links.y}`} fill={stand.open ? KLEUR.olijf : '#2c2b27'} />
-                <polygon points={`${hoek(0.3, 0.3).x},${hoek(0.3, 0.3).y} ${hoek(3.7, 0.3).x},${hoek(3.7, 0.3).y} ${hoek(3.7, 3.7).x},${hoek(3.7, 3.7).y} ${hoek(0.3, 3.7).x},${hoek(0.3, 3.7).y}`} fill="none" stroke={stand.open ? KLEUR.olijfLicht : '#3a3833'} strokeWidth={1} opacity={0.5} />
+                <polygon points={`${top.x},${top.y} ${rechts.x},${rechts.y} ${onder.x},${onder.y} ${links.x},${links.y}`} fill={stand.open ? KLEUR.olijf : T.t2c2b27} />
+                <polygon points={`${hoek(0.3, 0.3).x},${hoek(0.3, 0.3).y} ${hoek(3.7, 0.3).x},${hoek(3.7, 0.3).y} ${hoek(3.7, 3.7).x},${hoek(3.7, 3.7).y} ${hoek(0.3, 3.7).x},${hoek(0.3, 3.7).y}`} fill="none" stroke={stand.open ? KLEUR.olijfLicht : T.t3a3833} strokeWidth={1} opacity={0.5} />
                 {/* naambord op de muur */}
                 <g>
                     <rect x={top.x + 22} y={top.y - MUUR + 10} width={110} height={18} rx={2} fill={KLEUR.grond} stroke={KLEUR.goud} />
@@ -131,7 +133,7 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                         return (
                             <g>
                                 <Poppetje x={voet.x} y={voet.y} soort="reviewer" status={stand.reviewer.status} />
-                                <Blok g={g} i={3.4} j={3.5} di={0.6} dj={0.42} z={16} boven={KLEUR.goud} links={KLEUR.goudAntiek} rechts="#8c6825" />
+                                <Blok g={g} i={3.4} j={3.5} di={0.6} dj={0.42} z={16} boven={KLEUR.goud} links={KLEUR.goudAntiek} rechts={T.t8c6825} />
                                 <text x={n.x} y={n.y + 8} textAnchor="middle" className={s.kamernaam} fill={KLEUR.goud} style={{ fontSize: 7 }}>{kamer.reviewer.naam.toUpperCase()}</text>
                             </g>
                         );
@@ -160,27 +162,27 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                 <h2 className={s.sub}>WIE WERKT HIER</h2>
                 <ul className={s.agentlijst}>
                     <li>
-                        <button type="button" className={s.agentknop} onClick={() => kies({ soort: 'manager' })} aria-pressed={gekozen?.soort === 'manager'}>
+                        <Button type="button" variant="ghost" className={s.agentknop} onClick={() => kies({ soort: 'manager' })} aria-pressed={gekozen?.soort === 'manager'}>
                             <svg width="30" height="34" viewBox="0 0 30 34" aria-hidden><Poppetje x={13} y={33} soort="manager" status={stand.manager.status} schaal={0.8} /></svg>
                             <span><span className={s.agentnaam}>Manager</span><span className={s.agentzin}>{stand.manager.zin}</span></span>
                             <span className={s.soortlabel}>Software</span>
-                        </button>
+                        </Button>
                     </li>
                     {kamer.agents.map((a, n) => (
                         <li key={a.id}>
-                            <button type="button" className={s.agentknop} onClick={() => kies({ soort: 'agent', agent: a, stand: stand.agents[n] })} aria-pressed={gekozen?.soort === 'agent' && gekozen.agent.id === a.id}>
+                            <Button type="button" variant="ghost" className={s.agentknop} onClick={() => kies({ soort: 'agent', agent: a, stand: stand.agents[n] })} aria-pressed={gekozen?.soort === 'agent' && gekozen.agent.id === a.id}>
                                 <svg width="30" height="34" viewBox="0 0 30 34" aria-hidden><Poppetje x={15} y={33} soort={a.ai ? 'ai' : 'software'} status={stand.agents[n].status} schaal={0.8} /></svg>
                                 <span><span className={s.agentnaam}>{a.naam}</span><span className={s.agentzin}>{stand.agents[n].zin ?? a.klus}</span></span>
                                 <span className={s.soortlabel}>{a.ai ? 'AI' : 'Software'}</span>
-                            </button>
+                            </Button>
                         </li>
                     ))}
                     <li>
-                        <button type="button" className={s.agentknop} onClick={() => kies({ soort: 'reviewer' })} aria-pressed={gekozen?.soort === 'reviewer'}>
+                        <Button type="button" variant="ghost" className={s.agentknop} onClick={() => kies({ soort: 'reviewer' })} aria-pressed={gekozen?.soort === 'reviewer'}>
                             <svg width="30" height="34" viewBox="0 0 30 34" aria-hidden><Poppetje x={12} y={33} soort="reviewer" status={stand.reviewer.status} schaal={0.8} /></svg>
                             <span><span className={s.agentnaam}>{kamer.reviewer.naam}</span><span className={s.agentzin}>{stand.reviewer.zin ?? 'Reviewer'}</span></span>
                             <span className={s.soortlabel}>{kamer.reviewer.ai ? 'Deels AI' : 'Software'}</span>
-                        </button>
+                        </Button>
                     </li>
                 </ul>
             </section>
@@ -213,7 +215,7 @@ function Kaart({ kamer, stand, gekozen, sluit }: { kamer: Kamer; stand: KamerSta
                 <div className={s.kaartkop}>
                     <svg width="30" height="36" viewBox="0 0 30 36" aria-hidden><Poppetje x={13} y={35} soort="manager" status={stand.manager.status} schaal={0.9} /></svg>
                     <h2 className={s.kaarttitel}>Manager</h2>
-                    <button type="button" className={s.sluit} onClick={sluit}>Sluiten</button>
+                    <Button type="button" variant="ghost" size="sm" className={s.sluit} onClick={sluit}>Sluiten</Button>
                 </div>
                 <StatusRegel st={stand.manager} />
                 <p className={s.klus}>Zet de agents van deze kamer in de juiste volgorde aan het werk en meldt terug. Hij denkt en beslist niet.</p>
@@ -234,7 +236,7 @@ function Kaart({ kamer, stand, gekozen, sluit }: { kamer: Kamer; stand: KamerSta
                 <div className={s.kaartkop}>
                     <svg width="30" height="36" viewBox="0 0 30 36" aria-hidden><Poppetje x={12} y={35} soort="reviewer" status={stand.reviewer.status} schaal={0.9} /></svg>
                     <h2 className={s.kaarttitel}>{r.naam}</h2>
-                    <button type="button" className={s.sluit} onClick={sluit}>Sluiten</button>
+                    <Button type="button" variant="ghost" size="sm" className={s.sluit} onClick={sluit}>Sluiten</Button>
                 </div>
                 <StatusRegel st={stand.reviewer} />
                 <p className={s.klus}>Controleert het werk van {kamer.naam} voordat het op jouw lijstje komt.</p>
@@ -252,7 +254,7 @@ function Kaart({ kamer, stand, gekozen, sluit }: { kamer: Kamer; stand: KamerSta
             <div className={s.kaartkop}>
                 <svg width="30" height="36" viewBox="0 0 30 36" aria-hidden><Poppetje x={15} y={35} soort={a.ai ? 'ai' : 'software'} status={st.status} schaal={0.9} /></svg>
                 <h2 className={s.kaarttitel}>{a.naam}</h2>
-                <button type="button" className={s.sluit} onClick={sluit}>Sluiten</button>
+                <Button type="button" variant="ghost" size="sm" className={s.sluit} onClick={sluit}>Sluiten</Button>
             </div>
             <StatusRegel st={st} />
             <p className={s.klus}>{a.klus}</p>

@@ -6,6 +6,7 @@ import { KAMERS, type Kamer } from '@/lib/kantoor/hotel/register';
 import type { HotelStand, KamerStand } from '@/lib/kantoor/hotel/stand';
 import { KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon } from './teken';
 import s from './hotel.module.css';
+import { T } from '@/app/kantoor/_hotel/palet';
 
 
 const B = 336; // breedte van het gebouw
@@ -23,15 +24,15 @@ function Kamervak({ kamer, st, x, y, w, h, voorbeeld }: { kamer: Kamer; st: Kame
     return (
         <a href={href} aria-label={`${kamer.naam}: ${open ? STATUS_WOORD[st.lampje] : st.gebouwd ? 'gebouwd, staat uit' : 'nog op slot'}`}>
             <g className={s.kamer}>
-                <rect x={x} y={y} width={w} height={h} fill={open ? '#3a3122' : '#1b1a17'} stroke={KLEUR.goudAntiek} strokeWidth={1} />
-                {open && <rect x={x + 1} y={y + 1} width={w - 2} height={h * 0.55} fill="#4a3d27" opacity={0.6} />}
+                <rect x={x} y={y} width={w} height={h} fill={open ? T.t3a3122 : T.t1b1a17} stroke={KLEUR.goudAntiek} strokeWidth={1} />
+                {open && <rect x={x + 1} y={y + 1} width={w - 2} height={h * 0.55} fill={T.t4a3d27} opacity={0.6} />}
                 {/* vloer */}
-                <rect x={x + 1} y={y + h - 14} width={w - 2} height={13} fill={open ? KLEUR.olijf : '#24231f'} opacity={open ? 0.8 : 1} />
+                <rect x={x + 1} y={y + h - 14} width={w - 2} height={13} fill={open ? KLEUR.olijf : T.t24231f} opacity={open ? 0.8 : 1} />
                 {/* lamp */}
                 <line x1={x + w - 12} y1={y} x2={x + w - 12} y2={y + 6} stroke={KLEUR.staal} />
-                <circle cx={x + w - 12} cy={y + 9} r={3.2} fill={open ? STATUS_KLEUR[st.lampje] : '#3a3833'} />
+                <circle cx={x + w - 12} cy={y + 9} r={3.2} fill={open ? STATUS_KLEUR[st.lampje] : T.t3a3833} />
                 {open && <circle cx={x + w - 12} cy={y + 9} r={9} fill={STATUS_KLEUR[st.lampje]} opacity={0.18} />}
-                <text x={x + 6} y={y + 14} className={s.kamernaam} fill={open ? KLEUR.creme : '#77736a'}>{kamer.naam.toUpperCase()}</text>
+                <text x={x + 6} y={y + 14} className={s.kamernaam} fill={open ? KLEUR.creme : T.t77736a}>{kamer.naam.toUpperCase()}</text>
                 {open ? (
                     <g>
                         <Poppetje x={startX} y={y + h - 6} soort="manager" status={st.manager.status} schaal={0.62} />
@@ -59,9 +60,9 @@ function Kamervak({ kamer, st, x, y, w, h, voorbeeld }: { kamer: Kamer; st: Kame
                     </g>
                 ) : (
                     <g opacity={0.8}>
-                        <rect x={x + w / 2 - 7} y={y + h / 2 - 2} width={14} height={11} rx={2} fill="#4b4840" />
-                        <path d={`M${x + w / 2 - 4.5} ${y + h / 2 - 2} v-4 a4.5 4.5 0 0 1 9 0 v4`} stroke="#4b4840" strokeWidth={2.2} fill="none" />
-                        <text x={x + w / 2} y={y + h - 20} textAnchor="middle" className={s.klein} fill="#77736a">FASE {kamer.fase}</text>
+                        <rect x={x + w / 2 - 7} y={y + h / 2 - 2} width={14} height={11} rx={2} fill={T.t4b4840} />
+                        <path d={`M${x + w / 2 - 4.5} ${y + h / 2 - 2} v-4 a4.5 4.5 0 0 1 9 0 v4`} stroke={T.t4b4840} strokeWidth={2.2} fill="none" />
+                        <text x={x + w / 2} y={y + h - 20} textAnchor="middle" className={s.klein} fill={T.t77736a}>FASE {kamer.fase}</text>
                     </g>
                 )}
             </g>
@@ -105,15 +106,15 @@ function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean })
         <svg viewBox={`0 0 360 ${H}`} className={s.gebouw} role="img" aria-label="Het kantoor als hotel: penthouse, kamers, lobby en kelder">
             <rect x={0} y={0} width={360} height={H} fill={KLEUR.grond} />
             {/* dak met lichtreclame */}
-            <polygon points={`${X0 - 6},${yPent} ${X0 + B + 6},${yPent} ${X0 + B - 20},${yDak + 6} ${X0 + 20},${yDak + 6}`} fill="#2a2621" stroke={KLEUR.goudAntiek} />
+            <polygon points={`${X0 - 6},${yPent} ${X0 + B + 6},${yPent} ${X0 + B - 20},${yDak + 6} ${X0 + 20},${yDak + 6}`} fill={T.t2a2621} stroke={KLEUR.goudAntiek} />
             <text x={180} y={yDak + 22} textAnchor="middle" className={s.reclame}>HOP &amp; BITES · KANTOOR</text>
 
             {/* penthouse: de CEO */}
             <a href="/kantoor/vandaag" aria-label={`Penthouse: ${open} keuze(s) voor jou`}>
                 <g className={s.kamer}>
-                    <rect x={X0} y={yPent} width={B} height={96} fill="#2e2619" stroke={KLEUR.goud} strokeWidth={1.5} />
-                    <rect x={X0 + 1} y={yPent + 1} width={B - 2} height={60} fill="#3e3220" opacity={0.7} />
-                    <rect x={X0 + 1} y={yPent + 82} width={B - 2} height={13} fill="#5a4626" />
+                    <rect x={X0} y={yPent} width={B} height={96} fill={T.t2e2619} stroke={KLEUR.goud} strokeWidth={1.5} />
+                    <rect x={X0 + 1} y={yPent + 1} width={B - 2} height={60} fill={T.t3e3220} opacity={0.7} />
+                    <rect x={X0 + 1} y={yPent + 82} width={B - 2} height={13} fill={T.t5a4626} />
                     <text x={X0 + 8} y={yPent + 16} className={s.kamernaam} fill={KLEUR.goud}>PENTHOUSE · JIJ, DE CEO</text>
                     <Poppetje x={X0 + 46} y={yPent + 90} soort="ceo" status={open > 0 ? 'wacht_op_jou' : 'klaar'} schaal={1} />
                     {/* bureau van de CEO */}
@@ -138,13 +139,13 @@ function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean })
             {rij(['factuur-prijs', 'ontvangst'], yV1, (x, w) => (
                 <a href={`/kantoor/bibliotheek${vb}`} aria-label="De bibliotheek: jouw regels">
                     <g className={s.kamer}>
-                        <rect x={x} y={yV1} width={w} height={VERDIEPING} fill="#2c2418" stroke={KLEUR.goudAntiek} />
+                        <rect x={x} y={yV1} width={w} height={VERDIEPING} fill={T.t2c2418} stroke={KLEUR.goudAntiek} />
                         <text x={x + 6} y={yV1 + 14} className={s.kamernaam} fill={KLEUR.creme}>BIBLIOTHEEK</text>
                         {[0, 1, 2].map((r) => (
                             <g key={r}>
                                 <rect x={x + 8} y={yV1 + 32 + r * 20} width={w - 16} height={3} fill={KLEUR.hout} />
                                 {Array.from({ length: Math.floor((w - 20) / 7) }, (_, n) => (
-                                    <rect key={n} x={x + 10 + n * 7} y={yV1 + 19 + r * 20} width={5} height={13} fill={['#6b3b2a', '#3f4c22', '#a47b2c', '#4a3a55', '#2f4a5a'][(n + r) % 5]} />
+                                    <rect key={n} x={x + 10 + n * 7} y={yV1 + 19 + r * 20} width={5} height={13} fill={[T.t6b3b2a, T.t3f4c22, T.ta47b2c, T.t4a3a55, T.t2f4a5a][(n + r) % 5]} />
                                 ))}
                             </g>
                         ))}
@@ -155,31 +156,31 @@ function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean })
             {/* lobby: het Secretariaat */}
             <Kamervak kamer={KAMERS.find((k) => k.slug === 'secretariaat')!} st={secr} x={X0} y={yLobby} w={B} h={VERDIEPING} voorbeeld={voorbeeld} />
             {/* voordeur */}
-            <rect x={X0 + B - 44} y={yGrond - 34} width={32} height={34} fill="#1a1713" stroke={KLEUR.goud} />
+            <rect x={X0 + B - 44} y={yGrond - 34} width={32} height={34} fill={T.t1a1713} stroke={KLEUR.goud} />
             <line x1={X0 + B - 28} y1={yGrond - 34} x2={X0 + B - 28} y2={yGrond} stroke={KLEUR.goud} />
             <text x={X0 + B - 28} y={yGrond - 38} textAnchor="middle" className={s.meterklein}>INGANG</text>
 
             {/* maaiveld */}
-            <rect x={0} y={yGrond} width={360} height={10} fill="#3b3a35" />
+            <rect x={0} y={yGrond} width={360} height={10} fill={T.t3b3a35} />
 
             {/* kelder: Onderhoud + de meter */}
             <a href={`/kantoor/kamer/onderhoud${vb}`} aria-label={`Kelder, Onderhoud: ${euro(stand.kelder.vandaagEur)} vandaag`}>
                 <g className={s.kamer}>
-                    <rect x={X0} y={yKelder} width={B} height={VERDIEPING} fill="#1f1d1a" stroke={KLEUR.goudAntiek} />
+                    <rect x={X0} y={yKelder} width={B} height={VERDIEPING} fill={T.t1f1d1a} stroke={KLEUR.goudAntiek} />
                     <text x={X0 + 6} y={yKelder + 14} className={s.kamernaam} fill={KLEUR.creme}>KELDER · ONDERHOUD</text>
                     <circle cx={X0 + 132} cy={yKelder + 11} r={3.2} fill={STATUS_KLEUR[kelder.lampje]} />
                     {kelder.agents.map((a, n) => (
                         <Poppetje key={a.id} x={X0 + 22 + n * 22} y={yKelder + VERDIEPING - 8} soort={KAMERS[1].agents[n].ai ? 'ai' : 'software'} status={a.status} schaal={0.6} />
                     ))}
                     {/* de meter */}
-                    <rect x={X0 + B - 150} y={yKelder + 22} width={140} height={60} rx={3} fill="#121110" stroke={KLEUR.goud} />
+                    <rect x={X0 + B - 150} y={yKelder + 22} width={140} height={60} rx={3} fill={T.t121110} stroke={KLEUR.goud} />
                     <text x={X0 + B - 142} y={yKelder + 36} className={s.meterkop}>AI-METER</text>
                     <text x={X0 + B - 142} y={yKelder + 54} className={s.meter}>{euro(stand.kelder.vandaagEur)}</text>
                     <text x={X0 + B - 70} y={yKelder + 54} className={s.meterklein}>vandaag</text>
                     <text x={X0 + B - 142} y={yKelder + 70} className={s.meterklein}>{euro(stand.kelder.veertienEur)} / 14 dagen</text>
                     {(['groen', 'oranje', 'rood'] as const).map((k, n) => (
                         <g key={k}>
-                            <circle cx={X0 + B - 60 + n * 18} cy={yKelder + 67} r={3} fill={k === 'groen' ? '#6fae5b' : k === 'oranje' ? '#e2b93b' : '#d9534f'} />
+                            <circle cx={X0 + B - 60 + n * 18} cy={yKelder + 67} r={3} fill={k === 'groen' ? T.t6fae5b : k === 'oranje' ? T.te2b93b : T.td9534f} />
                             <text x={X0 + B - 55 + n * 18} y={yKelder + 70} className={s.meterklein}>{stand.kelder.bolletjes[k]}</text>
                         </g>
                     ))}

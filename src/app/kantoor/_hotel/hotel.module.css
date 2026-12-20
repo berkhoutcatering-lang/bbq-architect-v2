@@ -79,8 +79,9 @@
 .bordwie { color: #a9a294; font-size: 0.78rem; display: block; }
 
 .agentlijst { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-.agentknop { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid var(--lijn); border-radius: 2px; background: transparent; color: var(--creme); font: inherit; cursor: pointer; }
-.agentknop:hover, .agentknop[aria-pressed='true'] { border-color: var(--goud); }
+.agentknop.agentknop { width: 100%; height: auto; display: block; justify-content: stretch; text-align: left; padding: 8px 10px; border: 1px solid var(--lijn); border-radius: 2px; background: transparent; color: var(--creme); font: inherit; cursor: pointer; }
+.agentknop.agentknop:hover, .agentknop.agentknop[aria-pressed='true'] { border-color: var(--goud); background: transparent; }
+.agentknop > span { display: grid !important; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; width: 100%; }
 .agentnaam { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.88rem; display: block; }
 .agentzin { font-size: 0.8rem; color: #a9a294; display: block; }
 .soortlabel { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--goud); font-family: var(--font-oswald), sans-serif; }
@@ -96,7 +97,7 @@
 }
 .kaartkop { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .kaarttitel { font-family: var(--font-oswald), sans-serif; font-size: 1.3rem; letter-spacing: 0.05em; text-transform: uppercase; margin: 0; }
-.sluit { margin-left: auto; background: transparent; border: 1px solid var(--lijn); color: var(--creme); border-radius: 2px; padding: 6px 10px; font: inherit; cursor: pointer; }
+.sluit.sluit { margin-left: auto; background: transparent; border: 1px solid var(--lijn); color: var(--creme); border-radius: 2px; padding: 6px 10px; font: inherit; cursor: pointer; }
 .klus { font-size: 1rem; line-height: 1.45; margin: 4px 0 12px; }
 .velden { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: 0.88rem; }
 .velden dt { color: var(--goud); font-family: var(--font-oswald), sans-serif; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.75rem; padding-top: 2px; }
