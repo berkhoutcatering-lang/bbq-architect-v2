@@ -51,8 +51,9 @@ export async function vraagClaude(opties: {
     const berichten: Anthropic.MessageParam[] = [{ role: 'user', content: opties.vraag }];
     const tools: Anthropic.Messages.ToolUnion[] = opties.internet
         ? [
-            { type: 'web_search_20260209', name: 'web_search', max_uses: 4 },
-            { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 3 },
+            { type: 'web_search_20260209', name: 'web_search', max_uses: 5 },
+            /* Ruim genoeg om een hele productpagina te lezen (eerste test: alleen het menu kwam mee). */
+            { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5, max_content_tokens: 12000 },
         ]
         : [];
     const alles: unknown[] = [];
