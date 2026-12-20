@@ -14,6 +14,7 @@ import AppShell from "@/components/AppShell";
 import ThemeProvider from "@/components/ThemeProvider";
 import { THEMES, DEFAULT_PRESET_ID } from "@/lib/themes";
 import { themeCssVarsBlock } from "@/lib/themeTokens";
+import { OPSTART_METER_SCRIPT } from "@/lib/opstartMeter";
 
 import type { Viewport } from 'next';
 
@@ -172,6 +173,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="nl" data-theme-mode={preset.mode} className={fontVariables} suppressHydrationWarning>
       <head>
         <style dangerouslySetInnerHTML={{ __html: initialTheme }} />
+        {/* Opstartmeter: doet alleen iets met ?meet=1 (zie lib/opstartMeter.ts). */}
+        <script id="ba-meter" dangerouslySetInnerHTML={{ __html: OPSTART_METER_SCRIPT }} />
       </head>
       <body>
         {/* NuqsAdapter wrapt het hele tree zodat useQueryState() in client
