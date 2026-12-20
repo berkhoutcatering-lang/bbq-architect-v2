@@ -60,5 +60,7 @@ export async function legUit(svc: SupabaseClient, anthropic: Anthropic, orgId: s
         messages: [{ role: 'user', content: uitlegVraag(b, regels) }],
     }));
     const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
-    return leesUitleg(tekst);
+    const uitleg = leesUitleg(tekst);
+    if (uitleg.raakt === 'Onbekend.') console.warn('[foutuitleg] antwoord niet te lezen:', r.stop_reason, tekst.slice(0, 500));
+    return uitleg;
 }
