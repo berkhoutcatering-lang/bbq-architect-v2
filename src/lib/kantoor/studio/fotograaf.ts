@@ -95,7 +95,7 @@ export function fotograafPrompt(v: Verwacht, correcties: string[] = [], maat?: B
     const ding = v.verpakking === 'blik' ? 'can' : 'bottle';
     const grootte = maat ? `
 
-SIZE AND POSITION: image 2 shows a faint dashed white outline on the tabletop. Place the ${v.verpakking === 'blik' ? 'can' : 'bottle'} EXACTLY inside that outline: the same height, the same width, the same position, its base on the bottom line of the outline. It is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide. The outline itself must not be visible in the result. Keep the framing of image 2 exactly.` : '';
+SIZE AND POSITION: image 2 shows a faint dashed white outline on the tabletop. Place the ${v.verpakking === 'blik' ? 'can' : 'bottle'} EXACTLY inside that outline: the same height, the same width, the same position, its base on the bottom line of the outline. It is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide. The dashed outline is only a guide: it must be completely gone in the result, no white line or contour anywhere. Keep the framing of image 2 exactly.` : '';
     return `Two images: (1) the supplier's product photo of a beer ${ding}, (2) our empty studio set.
 
 Make a new photograph of THIS exact ${ding} from image 1, standing on the tabletop of the studio set in image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same colours and the same natural shadow.
@@ -147,16 +147,17 @@ Expected label: brewery "${v.brouwerij}", beer name "${v.naam}", volume "${v.inh
    - druppels: percentage of the label surface covered by condensation drops (0–100).
    - glans: percentage of the large text/logo washed out by light reflection or glare (0–100).
    - echtheid 0–100: how much it looks like a real unedited studio photo (lower for melted letters, warped shape, plastic look, CGI look, wrong perspective).
-3. Measure in image 1 the product's bounding box as fractions of the image (0 = top/left, 1 = bottom/right): boven (top of lid/cap), onder (lowest point of the base), links, rechts. Be precise.
+3. Is there ANY dashed line, white outline, guide line or contour around or near the product (a leftover drawing aid)? That is a serious error.
+4. Measure in image 1 the product's bounding box as fractions of the image (0 = top/left, 1 = bottom/right): boven (top of lid/cap), onder (lowest point of the base), links, rechts. Be precise.
 
-Answer ONLY with JSON: {"gelezen": "...", "spelling_goed": true|false, "spelfouten": ["<Dutch>"], "leesbaarheid": n, "druppels": n, "glans": n, "echtheid": n, "boven": f, "onder": f, "links": f, "rechts": f}` },
+Answer ONLY with JSON: {"gelezen": "...", "spelling_goed": true|false, "spelfouten": ["<Dutch>"], "leesbaarheid": n, "druppels": n, "glans": n, "echtheid": n, "hulplijn": true|false, "boven": f, "onder": f, "links": f, "rechts": f}` },
             ],
         }],
     });
     const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
     try {
         const k = JSON.parse(tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1)) as {
-            gelezen?: string; spelling_goed?: boolean; spelfouten?: string[]; leesbaarheid?: number; druppels?: number; glans?: number; echtheid?: number;
+            gelezen?: string; spelling_goed?: boolean; spelfouten?: string[]; leesbaarheid?: number; druppels?: number; glans?: number; echtheid?: number; hulplijn?: boolean;
             boven?: number; onder?: number; links?: number; rechts?: number;
         };
         const fouten: string[] = [];
@@ -165,6 +166,7 @@ Answer ONLY with JSON: {"gelezen": "...", "spelling_goed": true|false, "spelfout
         if (sc.leesbaarheid < R.leesbaarheidMin) fouten.push(`Text not crisp enough (readability ${sc.leesbaarheid}/100, needs ${R.leesbaarheidMin}): make all label text sharp and evenly lit.`);
         if (sc.druppels > R.druppelsOpEtiketMaxPct) fouten.push(`Too many drops (${sc.druppels}% of the label, max ${R.druppelsOpEtiketMaxPct}%): far fewer drops, none on the text.`);
         if (sc.glans > R.glansOpTekstMaxPct) fouten.push(`Glare over the text (${sc.glans}%, max ${R.glansOpTekstMaxPct}%): no reflection or hotspot over any letters.`);
+        if (k.hulplijn) fouten.push('A dashed white outline is still visible around the product: the outline from image 2 is only a guide and must be completely gone.');
         if (sc.echtheid < R.echtheidMin) fouten.push(`Looks too artificial (${sc.echtheid}/100): make it look like a real unedited studio photo.`);
         const meting = [k.boven, k.onder, k.links, k.rechts].every((x) => typeof x === 'number')
             ? { boven: k.boven!, onder: k.onder!, links: k.links!, rechts: k.rechts! } : null;
