@@ -1,0 +1,17 @@
+/* Productpaspoort (src/app/winkel/paspoort): status per vakje. */
+.pp-groep { margin: 18px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted, #777); }
+.pp-vakje { display: grid; grid-template-columns: 14px 1fr; gap: 10px; padding: 12px 14px; border: 1px solid var(--border, #e5e1da); border-radius: 10px; background: var(--surface, #fff); margin-bottom: 8px; }
+.pp-stip { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: #c9c4bb; }
+.pp-stip.pp-concept { background: #E0A23A; }
+.pp-stip.pp-klaar { background: #3F8F5A; }
+.pp-kop { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
+.pp-label { font-weight: 600; }
+.pp-wie { font-size: 12px; color: var(--text-muted, #777); }
+.pp-waarde { margin-top: 4px; white-space: pre-wrap; }
+.pp-melding { margin-top: 4px; font-size: 13px; color: #9a5b12; }
+.pp-bron { margin-top: 4px; font-size: 12px; word-break: break-all; }
+.pp-knoppen { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pp-invoer { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--border, #e5e1da); border-radius: 8px; font: inherit; }
+.pp-stippen { display: grid; grid-template-columns: 70px auto; gap: 2px 10px; font-size: 13px; }
+.pp-stippen b { letter-spacing: 2px; font-weight: 400; }
+.pp-agents { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
