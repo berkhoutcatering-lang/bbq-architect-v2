@@ -36,7 +36,7 @@ export interface UitpakRegel {
 interface Props { invoerId: string; leverancier: string; datum: string | null; geboekt: boolean; regels: UitpakRegel[] }
 
 const kaart: React.CSSProperties = { background: 'var(--color-bg-elevated)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)' };
-const rond: React.CSSProperties = { width: 52, height: 52, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg)', color: 'var(--text)', display: 'grid', placeItems: 'center' };
+const rond: React.CSSProperties = { flex: '0 0 52px', width: 52, height: 52, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text)', display: 'grid', placeItems: 'center' };
 
 type Melding = { soort: 'fout' | 'let_op' | 'goed'; tekst: string } | null;
 
@@ -95,7 +95,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, re
         return (
             <div className="mobile-safe-bottom" style={{ padding: '24px var(--space-mobile-edge, 16px)', maxWidth: 560, margin: '0 auto' }}>
                 <div style={{ ...kaart, padding: 24, textAlign: 'center' }}>
-                    <CheckCircle2 size={40} style={{ color: 'var(--success, #22c55e)' }} />
+                    <CheckCircle2 size={40} style={{ color: 'var(--success)' }} />
                     <h1 className="chassis-titel" style={{ margin: '10px 0 6px' }}>In de voorraad</h1>
                     <p style={{ color: 'var(--muted)', margin: 0 }}>
                         {leverancier}: {afgetikt} regels geboekt.
@@ -121,7 +121,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, re
                 <ScanBarcode size={18} style={{ color: 'var(--muted)' }} />
                 <input ref={invoerRef} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoFocus placeholder="Scan een product" aria-label="Barcode"
                     style={{ flex: 1, background: 'none', border: 'none', color: 'var(--text)', fontSize: 16, outline: 'none', minWidth: 0 }} />
-                <button type="button" onClick={() => setCamera(true)} className="btn btn-ghost btn-sm">Camera</button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setCamera(true)}>Camera</Button>
             </form>
             <BarcodeScanner isOpen={camera} onClose={() => setCamera(false)} onScan={(c) => { setCamera(false); void doeScan(c); }} />
 
@@ -139,10 +139,10 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, re
                     <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 10 }}>Welk product heb je in je hand?</div>
                     <div style={{ display: 'grid', gap: 8 }}>
                         {kiezen.kandidaten.map((k) => (
-                            <button key={k.id} type="button" className="btn btn-ghost" disabled={bezig !== null} onClick={() => void doeKoppel(k.id)}
-                                style={{ justifyContent: 'flex-start', minHeight: 48, textAlign: 'left' }}>{k.naam}</button>
+                            <Button key={k.id} type="button" variant="ghost" disabled={bezig !== null} loading={bezig === `k:${k.id}`} onClick={() => void doeKoppel(k.id)}
+                                style={{ justifyContent: 'flex-start', minHeight: 48, textAlign: 'left', fontSize: 15 }}>{k.naam}</Button>
                         ))}
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setKiezen(null)} style={{ color: 'var(--muted)' }}>Geen van deze</button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setKiezen(null)}>Geen van deze</Button>
                     </div>
                 </div>
             )}
@@ -157,7 +157,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, re
             </div>
 
             {/* Klaar */}
-            <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '12px var(--space-mobile-edge, 16px) calc(12px + env(safe-area-inset-bottom))', background: 'var(--color-bg)', borderTop: '1px solid var(--border)', zIndex: 10 }}>
+            <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '12px var(--space-mobile-edge, 16px) calc(12px + env(safe-area-inset-bottom))', background: 'var(--color-bg-primary, var(--bg))', borderTop: '1px solid var(--border)', zIndex: 10 }}>
                 <div style={{ maxWidth: 560, margin: '0 auto' }}>
                     <Button style={{ width: '100%', minHeight: 52 }} disabled={!stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeKlaar()}>
                         {stand.ok ? 'Klaar · in de voorraad' : `Nog ${stand.open} af te tikken`}
@@ -197,33 +197,35 @@ function RegelKaart({ invoerId, r, open, onOpen, onKlaar, onFout }: {
         : `${g} op de factuur`;
 
     return (
-        <div style={{ ...kaart, padding: 0, overflow: 'hidden', borderColor: open ? 'var(--brand, #e0742c)' : r.afgetikt ? 'rgba(34,197,94,.35)' : 'var(--border)' }}>
-            <button type="button" onClick={onOpen} aria-expanded={open}
-                style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 12, padding: 12, background: 'none', border: 'none', color: 'inherit', textAlign: 'left' }}>
-                <div style={{ width: 44, height: 44, borderRadius: 8, background: '#fff', flex: '0 0 44px', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
+        <div style={{ ...kaart, padding: 0, overflow: 'hidden', borderColor: open ? 'var(--brand)' : r.afgetikt ? 'rgba(34,197,94,.35)' : 'var(--border)' }}>
+            <Button type="button" variant="ghost" onClick={onOpen} aria-expanded={open}
+                style={{ display: 'block', width: '100%', padding: 12, border: 'none', borderRadius: 0, background: 'none', color: 'var(--text)', textAlign: 'left', font: 'inherit' }}>
+                <span style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 12 }}>
+                <span style={{ width: 44, height: 44, borderRadius: 8, background: '#fff', flex: '0 0 44px', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
                     {r.foto
                         // eslint-disable-next-line @next/next/no-img-element
                         ? <img src={r.foto} alt="" width={44} height={44} style={{ objectFit: 'contain', width: 44, height: 44 }} />
                         : <ScanBarcode size={18} style={{ color: '#999' }} />}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.naam}</div>
-                    <div style={{ fontSize: 13, color: 'var(--muted)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                </span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: 'block', fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.naam}</span>
+                    <span style={{ fontSize: 13, color: 'var(--muted)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <span>{status}</span>
                         {r.maat && <span>· {r.maat}</span>}
-                        {r.nieuw && <span style={{ color: 'var(--brand, #e0742c)' }}>· nieuw</span>}
-                        <span style={{ color: r.barcode ? 'var(--muted)' : 'rgb(245,158,11)' }}>· {r.barcode ? 'barcode ✓' : 'nog scannen'}</span>
-                    </div>
-                </div>
-                {r.afgetikt && <CheckCircle2 size={22} style={{ color: 'var(--success, #22c55e)', flex: '0 0 22px' }} />}
-            </button>
+                        {r.nieuw && <span style={{ color: 'var(--brand)' }}>· nieuw</span>}
+                        <span style={{ color: r.barcode ? 'var(--muted)' : 'var(--warning)' }}>· {r.barcode ? 'barcode ✓' : 'nog scannen'}</span>
+                    </span>
+                </span>
+                {r.afgetikt && <CheckCircle2 size={22} style={{ color: 'var(--success)', flex: '0 0 22px' }} />}
+                </span>
+            </Button>
 
             {open && (
                 <div style={{ padding: '0 12px 14px', borderTop: '1px solid var(--border)' }}>
                     {r.afgetikt ? (
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, gap: 8 }}>
                             <span style={{ fontSize: 14, color: 'var(--muted)' }}>{r.notitie ?? 'Afgetikt.'}</span>
-                            <button type="button" className="btn btn-ghost btn-sm" disabled={bezig} onClick={() => void terug()}><Undo2 size={14} /> Wijzig</button>
+                            <Button type="button" variant="ghost" size="sm" disabled={bezig} icon={<Undo2 size={14} />} onClick={() => void terug()}>Wijzig</Button>
                         </div>
                     ) : (
                         <>
@@ -232,14 +234,16 @@ function RegelKaart({ invoerId, r, open, onOpen, onKlaar, onFout }: {
                             </Button>
                             <div style={{ fontSize: 13, color: 'var(--muted)', margin: '14px 0 6px' }}>Klopt het niet? Tel wat er goed binnen is.</div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <button type="button" aria-label="Eén minder" style={rond} onClick={() => setN((x) => Math.max(0, x - 1))}><Minus size={20} /></button>
+                                <Button type="button" variant="ghost" size="icon" aria-label="Eén minder" style={rond} icon={<Minus size={20} />} onClick={() => setN((x) => Math.max(0, x - 1))} />
                                 <input value={n} inputMode="numeric" aria-label="Aantal goed binnen" onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, '')); setN(Number.isFinite(v) ? v : 0); }}
-                                    style={{ flex: 1, height: 52, textAlign: 'center', fontSize: 22, fontWeight: 600, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg)', color: 'var(--text)' }} />
-                                <button type="button" aria-label="Eén meer" style={rond} onClick={() => setN((x) => x + 1)}><Plus size={20} /></button>
+                                    size={1} style={{ flex: 1, minWidth: 0, width: '100%', height: 52, textAlign: 'center', fontSize: 22, fontWeight: 600, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text)' }} />
+                                <Button type="button" variant="ghost" size="icon" aria-label="Eén meer" style={rond} icon={<Plus size={20} />} onClick={() => setN((x) => x + 1)} />
                             </div>
-                            <div className="kf-seg" style={{ marginTop: 10 }}>
-                                <button type="button" className={`kf-seg-btn${!kapot ? ' is-on' : ''}`} onClick={() => setKapot(false)}>{n < g ? 'Te weinig' : n > g ? 'Te veel' : 'Klopt'}</button>
-                                <button type="button" className={`kf-seg-btn${kapot ? ' is-on' : ''}`} onClick={() => setKapot(true)}>Kapot</button>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10 }}>
+                                <span style={{ fontSize: 14, color: n === g && !kapot ? 'var(--muted)' : 'var(--warning)' }}>
+                                    {kapot ? `kapot: ${Math.max(0, g - n)}` : n < g ? `te weinig: ${g - n}` : n > g ? `te veel: ${n - g}` : 'klopt met de factuur'}
+                                </span>
+                                <Button type="button" variant={kapot ? 'red' : 'ghost'} size="sm" aria-pressed={kapot} onClick={() => setKapot((k) => !k)}>Kapot</Button>
                             </div>
                             {(kapot || n !== g) && (
                                 <input value={notitie} onChange={(e) => setNotitie(e.target.value)} placeholder={kapot ? 'Wat is er kapot? (bijv. 2 blikken lek)' : 'Notitie (optioneel)'} className="kf-input" style={{ marginTop: 10, width: '100%' }} />

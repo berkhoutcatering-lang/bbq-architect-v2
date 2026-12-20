@@ -41,7 +41,7 @@ export default async function UitpakkenPage() {
                             {l.totaal_cents != null && <span>{formatEur((l.totaal_cents as number) / 100)}</span>}
                         </div>
                         <div aria-hidden style={{ height: 4, borderRadius: 2, background: 'var(--border)', marginTop: 10, overflow: 'hidden' }}>
-                            <div style={{ width: `${l.totaal ? (l.klaar / l.totaal) * 100 : 0}%`, height: '100%', background: 'var(--brand, #e0742c)' }} />
+                            <div style={{ width: `${l.totaal ? (l.klaar / l.totaal) * 100 : 0}%`, height: '100%', background: 'var(--brand)' }} />
                         </div>
                     </Link>
                 ))}
