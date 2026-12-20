@@ -1,0 +1,48 @@
+/**
+ * GET /api/kantoor/fotograaf?naam=In%20The%20Steep%20-%20DDH%20Strata&cl=44&set=olijf-staal
+ *
+ * Proef 20 dec 2026: zoekt het bier bij Elings, laat Gemini Pro de hele foto maken
+ * in de vaste set, laat Claude het etiket keuren (hooguit drie pogingen) en geeft
+ * de beste terug. Slaat niets op. Alleen ingelogd.
+ * Koppen: X-Keuring (goed/fout), X-Gelezen, X-Fouten, X-Pogingen.
+ */
+import { NextRequest } from 'next/server';
+import { createServerSupabase } from '@/lib/supabase-server';
+import { elingsFetch, zoekBijElings } from '@/lib/kantoor/elings';
+import { BIER_SETS, fotografeer, type BierSet } from '@/lib/kantoor/studio/fotograaf';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+export const maxDuration = 300;
+
+export async function GET(req: NextRequest) {
+    const sb = await createServerSupabase();
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+
+    const q = req.nextUrl.searchParams;
+    const naam = q.get('naam')?.trim() || 'In The Steep - DDH Strata';
+    const cl = Number(q.get('cl') ?? '44');
+    const set = (q.get('set') ?? 'olijf-staal') as BierSet;
+    if (!(set in BIER_SETS)) return Response.json({ error: `set: ${Object.keys(BIER_SETS).join(', ')}` }, { status: 400 });
+
+    const p = await zoekBijElings(naam, elingsFetch(), { inhoudCl: cl });
+    if (!p?.fotoUrl) return Response.json({ error: `"${naam}" niet gevonden bij Elings` }, { status: 404 });
+    if (p.verpakking !== 'blik' && p.verpakking !== 'fles') return Response.json({ error: 'geen blik of fles' }, { status: 422 });
+    try {
+        const bron = Buffer.from(await (await fetch(`${p.fotoUrl}${p.fotoUrl.includes('?') ? '&' : '?'}width=1600`)).arrayBuffer());
+        const naamZonderBrouwerij = p.titel.replace(new RegExp(`^${p.brouwerij}\\s*[-–]?\\s*`, 'i'), '');
+        const { beste, pogingen } = await fotografeer(bron, { brouwerij: p.brouwerij, naam: naamZonderBrouwerij, stijl: p.stijl, inhoudCl: cl, verpakking: p.verpakking }, { set });
+        const e = (s: string) => encodeURIComponent(s);
+        return new Response(new Uint8Array(beste.png), {
+            headers: {
+                'content-type': 'image/png', 'cache-control': 'no-store',
+                'x-keuring': beste.keuring.goed ? 'goed' : 'fout',
+                'x-gelezen': e(beste.keuring.gelezen), 'x-fouten': e(beste.keuring.fouten.join(' · ')),
+                'x-pogingen': String(pogingen.length),
+            },
+        });
+    } catch (err) {
+        return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status: 422 });
+    }
+}

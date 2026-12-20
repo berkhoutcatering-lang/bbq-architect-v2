@@ -1,0 +1,86 @@
+/**
+ * De Fotograaf (Mathijs, 20 dec 2026: "een foto van 25 cent maakt niet uit als
+ * hij maar top is"). Gemini Pro maakt de hele foto in één keer: de foto van de
+ * leverancier + de vaste set als voorbeeld. Daarna leest Claude het etiket en
+ * vergelijkt het met wat we verwachten. Fout? Opnieuw, hooguit drie keer.
+ * Niets wordt opgeslagen of gepubliceerd: dat beslist Mathijs.
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { maakMetBeelden } from './gemini';
+
+export const BIER_SETS = {
+    'olijf-staal': 'studio/bier-set-olijf-staal.jpg',
+    'olijf-hout': 'studio/bier-set-olijf-hout.jpg',
+} as const;
+export type BierSet = keyof typeof BIER_SETS;
+
+export interface Verwacht {
+    brouwerij: string;
+    naam: string;
+    stijl?: string | null;
+    inhoudCl: number;
+    verpakking: 'blik' | 'fles';
+}
+
+export function fotograafPrompt(v: Verwacht): string {
+    return `Two images: (1) the supplier's product photo of a beer ${v.verpakking === 'blik' ? 'can' : 'bottle'}, (2) a reference photo from our studio.
+
+Make a new photograph of THIS exact ${v.verpakking === 'blik' ? 'can' : 'bottle'} from image 1, shot in exactly the same studio set as image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same soft light from the left, the same colours and the same natural shadow. Centre the product; it fills about 70% of the frame height.
+
+The label must be an exact copy of image 1: same artwork, logo, colours and every word spelled exactly. This is the version for the Dutch market, so the volume on the label reads "${v.inhoudCl}cL" (not ounces or pints).
+
+It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, a few fine condensation drops, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.`;
+}
+
+export interface Keuring { goed: boolean; gelezen: string; fouten: string[] }
+
+/** Claude leest het etiket en vergelijkt het. */
+export async function keurEtiket(foto: Buffer, v: Verwacht, opties: { model?: string } = {}): Promise<Keuring> {
+    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const klein = await sharp(foto).resize({ height: 1600, withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
+    const r = await anthropic.messages.create({
+        model: opties.model ?? 'claude-sonnet-5-5',
+        max_tokens: 600,
+        messages: [{
+            role: 'user',
+            content: [
+                { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: klein.toString('base64') } },
+                { type: 'text', text: `This is a product photo for a shop. Read the large, readable text on the label exactly as printed, letter by letter (ignore tiny text on the side panel).
+
+Expected: brewery "${v.brouwerij}", beer name "${v.naam}", volume "${v.inhoudCl}cL" (or "${v.inhoudCl} cl").
+
+The style text on the label may differ from our shop data; just check it is spelled as real English words.
+
+Check: is every large word spelled correctly (no swapped or wrong letters such as "HRZY" for "HAZY")? Is the volume right? Does it look like a real photo without obvious AI defects (melted letters, warped can, extra objects)?
+
+Answer ONLY with JSON: {"gelezen": "<the text you read>", "goed": true|false, "fouten": ["<short Dutch description of each problem>"]}` },
+            ],
+        }],
+    });
+    const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+    const json = tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1);
+    try {
+        const k = JSON.parse(json) as Keuring;
+        return { goed: !!k.goed && !(k.fouten?.length), gelezen: k.gelezen ?? '', fouten: k.fouten ?? [] };
+    } catch {
+        return { goed: false, gelezen: tekst.slice(0, 300), fouten: ['keuring niet te lezen'] };
+    }
+}
+
+export interface Poging { png: Buffer; keuring: Keuring }
+
+export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number } = {}): Promise<{ beste: Poging; pogingen: Poging[] }> {
+    const set = await readFile(join(process.cwd(), 'public', BIER_SETS[opties.set ?? 'olijf-staal']));
+    const product = await sharp(productFoto).jpeg({ quality: 95 }).toBuffer();
+    const pogingen: Poging[] = [];
+    for (let i = 0; i < (opties.pogingen ?? 3); i++) {
+        const png = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }], fotograafPrompt(v));
+        const keuring = await keurEtiket(png, v);
+        pogingen.push({ png, keuring });
+        if (keuring.goed) break;
+    }
+    return { beste: pogingen.find((p) => p.keuring.goed) ?? pogingen[pogingen.length - 1], pogingen };
+}

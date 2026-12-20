@@ -22,3 +22,24 @@ export async function harmoniseer(png: Buffer | null, prompt: string, opties: { 
     if (!data) throw new Error('Gemini gaf geen beeld terug');
     return Buffer.from(data, 'base64');
 }
+
+/** Gemini met meerdere beelden (product + vaste set) en een beeldgrootte. */
+export async function maakMetBeelden(beelden: { data: Buffer; mime: string }[], prompt: string, opties: { model?: string; grootte?: '1K' | '2K' | '4K'; verhouding?: string } = {}): Promise<Buffer> {
+    const sleutel = process.env.GEMINI_API_KEY;
+    if (!sleutel) throw new Error('GEMINI_API_KEY ontbreekt');
+    const model = opties.model ?? process.env.GEMINI_STUDIO_MODEL ?? 'gemini-3-pro-image';
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': sleutel },
+        body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, ...beelden.map((b) => ({ inline_data: { mime_type: b.mime, data: b.data.toString('base64') } }))] }],
+            generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: opties.verhouding ?? '2:3', imageSize: opties.grootte ?? '2K' } },
+        }),
+    });
+    if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    const json = (await res.json()) as { candidates?: { content?: { parts?: { inlineData?: { data: string }; inline_data?: { data: string } }[] } }[] };
+    const deel = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData || p.inline_data);
+    const data = deel?.inlineData?.data ?? deel?.inline_data?.data;
+    if (!data) throw new Error('Gemini gaf geen beeld terug');
+    return Buffer.from(data, 'base64');
+}
