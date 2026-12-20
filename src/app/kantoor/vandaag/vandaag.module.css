@@ -10,6 +10,7 @@
 .vraag { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .knoppen { display: grid; gap: 8px; margin-top: 12px; }
 .knop { width: 100%; justify-content: flex-start; text-align: left; }
+.knop.gekozen { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--text); }
 .letter { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; border: 1px solid currentColor; }
 .link { margin-top: 10px; }
 .regels { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 0.9rem; }

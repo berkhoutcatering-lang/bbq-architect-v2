@@ -122,9 +122,9 @@ export default function Vandaag(props: {
                                 <Button
                                     key={o.letter}
                                     type="button"
-                                    variant={k.gekozen === o.letter ? 'gold-outline' : 'ghost'}
+                                    variant="ghost"
                                     size="touch"
-                                    className={s.knop}
+                                    className={`${s.knop} ${k.gekozen === o.letter ? s.gekozen : ''}`}
                                     icon={<span className={s.letter}>{o.letter}</span>}
                                     onClick={() => kies(k, o.letter)}
                                     aria-pressed={k.gekozen === o.letter}
