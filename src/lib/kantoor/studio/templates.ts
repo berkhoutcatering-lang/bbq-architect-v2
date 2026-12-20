@@ -145,9 +145,9 @@ export function setPrompt(id: SetId): string {
     return `A real photograph of an EMPTY tabletop product set in a professional photo studio, for a craft beer and food shop. Portrait orientation 2:3.
 
 Camera just above table height, looking down about 10 degrees, 85mm lens, f/8, sharp focus on the tabletop.
-Tabletop: ${s.blad}. It fills the bottom 30% of the frame. Its back edge meets the wall in a straight, level line. The front edge is just below the bottom of the frame.
+Tabletop: ${s.blad}. It fills the bottom 30% of the frame and runs past the left and right edges of the frame (no table corners or sides visible). Its back edge meets the wall in a straight, level line. The front edge is just below the bottom of the frame.
 Background: ${s.wand}, about one metre behind the table, slightly soft but the texture still visible.
-Light: one large softbox from the upper left, natural soft falloff to the right, a gentle gradient on the wall. No spotlight, no rim glow.
+Light: soft daylight-like key light coming from OUTSIDE the frame on the upper left, natural soft falloff to the right, a gentle gradient on the wall. The light source is NOT visible: no softbox, no lamp, no window, no stands or any studio equipment in the picture. No spotlight, no rim glow.
 
 It must look like an unedited photo from a real studio: true, natural colours, not oversaturated, no haze, no smoke, no fog, no added vignette, fine natural sensor grain, crisp real texture in wood or stone.
 Nothing on the table: no objects, no props, no crumbs, no text, no logos.`;
