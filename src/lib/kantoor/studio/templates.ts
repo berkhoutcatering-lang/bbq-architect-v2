@@ -144,8 +144,8 @@ export function setPrompt(id: SetId): string {
     const s = SETS[id];
     return `A real photograph of an EMPTY tabletop product set in a professional photo studio, for a craft beer and food shop. Portrait orientation 2:3.
 
-Camera just above table height, looking down about 10 degrees, 85mm lens, f/8, sharp focus on the tabletop.
-Tabletop: ${s.blad}. It fills the bottom 30% of the frame and runs past the left and right edges of the frame (no table corners or sides visible). Its back edge meets the wall in a straight, level line. The front edge is just below the bottom of the frame.
+Straight-on frontal view, camera centred and square to the wall, just above table height, looking down about 10 degrees, 85mm lens, f/8, sharp focus on the tabletop. Perfect one-point perspective: nothing is rotated or seen at an angle.
+Tabletop: ${s.blad}. It fills the bottom 30% of the frame and runs past the left and right edges of the frame (no table corners or sides visible). Its back edge meets the wall in one straight line that is perfectly horizontal and parallel to the top and bottom of the frame. The front edge is just below the bottom of the frame.
 Background: ${s.wand}, about one metre behind the table, slightly soft but the texture still visible.
 Light: soft daylight-like key light coming from OUTSIDE the frame on the upper left, natural soft falloff to the right, a gentle gradient on the wall. The light source is NOT visible: no softbox, no lamp, no window, no stands or any studio equipment in the picture. No spotlight, no rim glow.
 
