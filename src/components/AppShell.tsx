@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Flame, Building2 } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useOrg } from '@/lib/OrgContext';
@@ -55,11 +55,19 @@ function isKdsPage(pathname: string): boolean {
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  /* Eén keer binnen de app geklikt: dan hoeft Vandaag niet meer leeg te wachten
-     (app/(start)/StartWacht.tsx). Niet al bij het openen zetten: dan tekent React
-     het wachtteken tijdens het laden opnieuw zonder, en zie je eerst de balk. */
-  const eerstePad = useRef(pathname);
-  useEffect(function () { if (pathname !== eerstePad.current) window.__baGeladen = true; }, [pathname]);
+  /* Eén keer getikt of getypt: dan hoeft Vandaag bij klikken binnen de app niet
+     meer leeg te wachten (app/(start)/StartWacht.tsx). Niet al bij het openen
+     zetten: dan tekent React het wachtteken tijdens het laden opnieuw zonder, en
+     zie je eerst de balk. */
+  useEffect(function () {
+    function gebruikt() { window.__baGeladen = true; }
+    window.addEventListener('pointerdown', gebruikt, { capture: true, once: true });
+    window.addEventListener('keydown', gebruikt, { capture: true, once: true });
+    return function () {
+      window.removeEventListener('pointerdown', gebruikt, { capture: true });
+      window.removeEventListener('keydown', gebruikt, { capture: true });
+    };
+  }, []);
   const { user, loading: authLoading } = useAuth();
   const { orgId, loading: orgLoading } = useOrg();
 
