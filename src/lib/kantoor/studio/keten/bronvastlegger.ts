@@ -25,7 +25,7 @@ const EMMER = 'brand-assets';
 
 export async function haalBron(sb: SupabaseClient, sleutel: string): Promise<{ bron: Bron; foto: Buffer } | null> {
     const { data, error: fout } = await sb.from('studio_bronnen').select('*').eq('sleutel', sleutel).neq('status', 'afgekeurd').maybeSingle();
-    if (fout && tabelOntbreekt(fout)) return haalUitOpslag(sb, sleutel);
+    if ((fout && tabelOntbreekt(fout)) || (!fout && !data)) return haalUitOpslag(sb, sleutel);
     if (fout || !data) return null;
     const { data: blob, error } = await sb.storage.from(EMMER).download((data as Bron).foto_pad);
     if (error || !blob) return null;
