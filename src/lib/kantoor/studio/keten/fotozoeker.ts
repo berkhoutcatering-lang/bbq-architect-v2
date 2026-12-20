@@ -90,29 +90,40 @@ function json<T>(tekst: string, open: string, dicht: string): T | null {
 }
 
 /** Claude zoekt productpagina's, in de vaste volgorde. Geeft alleen URL's. */
-export async function zoekPaginas(g: Gezocht, anthropic: Anthropic): Promise<{ kandidaten: Kandidaat[]; tokens: { in: number; uit: number }; zoekopdrachten: number }> {
-    const r = await anthropic.messages.create({
-        model: FOTOZOEKER_MODEL,
-        max_tokens: 800,
-        tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 } as unknown as Anthropic.Tool],
-        messages: [{ role: 'user', content: `Find product pages with a front-facing packshot (product on a plain white or light background) of this beer:
+export async function zoekPaginas(g: Gezocht, anthropic: Anthropic): Promise<{ kandidaten: Kandidaat[]; tokens: { in: number; uit: number }; zoekopdrachten: number; ruweTekst: string }> {
+    const vraag = `Find product pages with a front-facing packshot (product on a plain white or light background) of this beer:
 brewery "${g.brouwerij}", beer "${g.naam}", ${g.inhoudCl} cl ${g.verpakking === 'blik' ? 'can' : 'bottle'}, the European version (volume in cl or ml, not ounces or pints).
 
 Order of preference:
 1. "maker": the brewery's own website or webshop.
-2. "eu_winkel": webshops in the EU (or UK) that sell exactly the ${g.inhoudCl} cl version.
-Skip elingscraftbeer.shop (we already have that). Skip marketplaces, Untappd, Instagram and Facebook.
+2. "eu_winkel": webshops in the EU (or UK) that sell exactly the ${g.inhoudCl} cl version. Prefer shops that photograph the product themselves (a real photo, not the brewery's 3D render).
+Skip elingscraftbeer.shop (we already have that). Skip marketplaces, price aggregators, Untappd, Instagram and Facebook.
 
-Answer ONLY with JSON: {"kandidaten": [{"pagina": "<url>", "soort": "maker" | "eu_winkel"}]} — at most 5, best first.` }],
-    });
-    const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+When you are done searching, answer ONLY with JSON: {"kandidaten": [{"pagina": "<url>", "soort": "maker" | "eu_winkel"}]} — at most 6, best first.`;
+    const berichten: Anthropic.MessageParam[] = [{ role: 'user', content: vraag }];
+    const tokens = { in: 0, uit: 0 };
+    let zoekopdrachten = 0, tekst = '';
+    // Webzoeken kan de beurt pauzeren (pause_turn): dan gaan we verder, hooguit drie keer.
+    for (let ronde = 0; ronde < 3; ronde++) {
+        const r = await anthropic.messages.create({
+            model: FOTOZOEKER_MODEL,
+            max_tokens: 1200,
+            tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 4 } as unknown as Anthropic.Tool],
+            messages: berichten,
+        });
+        const gebruik = r.usage as { input_tokens: number; output_tokens: number; server_tool_use?: { web_search_requests?: number } };
+        tokens.in += gebruik.input_tokens; tokens.uit += gebruik.output_tokens;
+        zoekopdrachten += gebruik.server_tool_use?.web_search_requests ?? 0;
+        tekst += r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+        if (r.stop_reason !== 'pause_turn') break;
+        berichten.push({ role: 'assistant', content: r.content });
+    }
     const j = json<{ kandidaten?: { pagina?: string; soort?: string }[] }>(tekst, '{', '}');
     const kandidaten = (j?.kandidaten ?? [])
         .filter((k): k is { pagina: string; soort: BronSoort } => typeof k.pagina === 'string' && /^https?:\/\//.test(k.pagina) && (k.soort === 'maker' || k.soort === 'eu_winkel') && !/elingscraftbeer/i.test(k.pagina))
         .sort((a, b) => VOLGORDE.indexOf(a.soort) - VOLGORDE.indexOf(b.soort))
-        .slice(0, 5);
-    const gebruik = r.usage as { input_tokens: number; output_tokens: number; server_tool_use?: { web_search_requests?: number } };
-    return { kandidaten, tokens: { in: gebruik.input_tokens, uit: gebruik.output_tokens }, zoekopdrachten: gebruik.server_tool_use?.web_search_requests ?? 0 };
+        .slice(0, 6);
+    return { kandidaten, tokens, zoekopdrachten, ruweTekst: tekst.slice(-400) };
 }
 
 /** Claude zegt ja of nee: zelfde bier, voorkant, EU-inhoud. Geen beschrijving. */
@@ -161,6 +172,7 @@ export async function zoekBronfoto(g: Gezocht, h: Hulp = {}): Promise<ZoekVersla
 
     const z = await zoekPaginas(g, anthropic);
     tel(z.tokens);
+    if (!z.kandidaten.length) geprobeerd.push({ url: '(zoektocht)', reden: `geen pagina's: ${z.ruweTekst}` });
     for (const k of z.kandidaten) {
         const res = await haal(k.pagina).catch(() => null);
         if (!res?.ok) { geprobeerd.push({ url: k.pagina, reden: `pagina niet te laden (${res?.status ?? 'fout'})` }); continue; }
