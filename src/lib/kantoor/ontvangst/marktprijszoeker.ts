@@ -11,6 +11,7 @@
  * (KANTOOR_MARKTPRIJS=aan) of per bier vanuit het kantoor.
  */
 import { isMooiePrijs } from '../hotel/reviewers';
+import { dichtstbijMooi } from './prijsrekenaar';
 
 export interface MarktVraag { naam: string; brouwer: string | null; inhoudCl: number | null }
 
@@ -77,14 +78,8 @@ export function mediaan(cijfers: number[]): number {
     return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
 }
 
-const MOOI = [0, 25, 50, 75, 95];
-
-/** De mooie prijs die het dichtst bij een bedrag ligt (,00 ,25 ,50 ,75 of ,95). Bij gelijk: de lagere. */
-export function dichtstbijMooi(cents: number): number {
-    const euro = Math.floor(cents / 100);
-    const kandidaten = [euro - 1, euro, euro + 1].flatMap((e) => MOOI.map((c) => e * 100 + c)).filter((c) => c > 0);
-    return kandidaten.reduce((best, c) => (Math.abs(c - cents) < Math.abs(best - cents) || (Math.abs(c - cents) === Math.abs(best - cents) && c < best) ? c : best));
-}
+/* Mooie prijzen: één plek, in de Prijsrekenaar. */
+export { dichtstbijMooi };
 
 /** Zuiver: kies de verkoopprijs volgens de kaart van de Prijsrekenaar (marktprijs weegt het zwaarst). */
 export function kiesPrijs(o: { marktCents: number | null; rekenCents: number }): { prijsCents: number; grond: 'markt' | 'reken' } {

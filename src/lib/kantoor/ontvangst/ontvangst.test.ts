@@ -4,7 +4,7 @@ import { aftikken, klaarOmTeBoeken } from './aftik';
 import { leesCode, matchArtikel, type MatchProduct } from './artikelmatcher';
 import { bewaak, kleurVan } from './margebewaker';
 import { telNa } from './natelling';
-import { margeVan, mixVan, rekenPrijzen } from './prijsrekenaar';
+import { dichtstbijMooi, hoogsteMooiTot, isMooi, margeVan, mixVan, rekenPrijzen, volgendeMooi } from './prijsrekenaar';
 import { magKoppelen, verwerkScan, type ScanRegel } from './scan';
 import { herMatch } from './server';
 import { signaleer, verste } from './statuswachter';
@@ -81,7 +81,19 @@ describe('prijsrekenaar', () => {
         expect(duur.let_op.join()).toMatch(/onder de 40%/);
         expect(prijzen.find((p) => p.sleutel === 'goedkoop')!.prijsInclCents).toBeGreaterThan(325);
         expect(mix).toBeGreaterThanOrEqual(0.4);
-        expect(prijzen.every((p) => p.prijsInclCents % 25 === 0 && p.prijsInclCents <= 500)).toBe(true);
+        expect(prijzen.every((p) => isMooi(p.prijsInclCents) && p.prijsInclCents <= 500)).toBe(true);
+    });
+    it('dichtstbijzijnde mooie prijs, niet altijd omhoog', () => {
+        expect(dichtstbijMooi(354)).toBe(350);
+        expect(dichtstbijMooi(392)).toBe(395);
+        expect(dichtstbijMooi(398)).toBe(400);
+        expect(volgendeMooi(475)).toBe(495);
+        expect(hoogsteMooiTot(650)).toBe(650);
+    });
+    it('eerst de online prijs: die blijft staan, ook als de mix daardoor zakt', () => {
+        const { prijzen } = rekenPrijzen([{ ...r('a', 176, 12), marktprijsInclCents: 342 }]);
+        expect(prijzen[0]).toMatchObject({ prijsInclCents: 350, grond: 'markt' });
+        expect(prijzen[0].let_op.join()).toMatch(/onder de 40%/);
     });
     it('een groot blik mag tot € 6,50, met een waarschuwing', () => {
         const { prijzen } = rekenPrijzen([r('groot', 317, 12, 44)]);
