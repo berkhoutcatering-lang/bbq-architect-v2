@@ -308,8 +308,9 @@ export const navSections: NavSection[] = [
         hubHref: "/systeem",
         kleur: "#6B7685",
         vast: true,
-        ook: ["/systeem", "/sectie", "/berichten", "/faq", "/template-editor"],
+        ook: ["/systeem", "/sectie", "/berichten", "/faq", "/template-editor", "/kantoor"],
         children: [
+            { label: "Kantoor", icon: <Building2 size={16} />, href: "/kantoor", description: "Het agentenkantoor als hotel: wie wat doet, wat er loopt en wat er van jou nodig is" },
             { label: "Instellingen", icon: <Settings size={16} />, href: "/instellingen", description: "Bedrijfsprofiel en voorkeuren" },
             { label: "Gebruikers", icon: <Users size={16} />, href: "/gebruikers", description: "Team-beheer en rollen" },
             { label: "Koppelingen", icon: <Plug size={16} />, href: "/instellingen/integraties", description: "Moneybird, Mollie, Google Calendar" },
