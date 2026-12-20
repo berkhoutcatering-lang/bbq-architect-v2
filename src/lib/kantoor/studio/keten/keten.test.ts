@@ -8,6 +8,7 @@ import { foutenUitMetingen, foutenUitOordeel, type Metingen } from './keurmeeste
 import { maakStudiofoto } from './studio';
 import { droogBelichter, type Belichter } from './belichter';
 import { BLIKKEN } from '../fotograaf';
+import { metaalRijen } from './rechtzetter';
 
 /** Een nep-bronfoto: wit blik (wit etiket, blauwe banden, rode cirkel met "letters") op een wit vel. */
 async function nepBlik(b = 900, h = 900): Promise<Buffer> {
@@ -140,5 +141,20 @@ describe('Fotozoeker en Bronvastlegger', () => {
     it('maakt een vaste sleutel per bier', () => {
         expect(bronSleutel({ brouwerij: 'Basqueland', naam: 'Hero', inhoudCl: 33 })).toBe('basqueland--hero--33cl');
         expect(bronSleutel({ brouwerij: 'Wild East', naam: 'Patience & Fortitude', inhoudCl: 47.3 })).toBe('wild-east--patience-fortitude--47_3cl');
+    });
+});
+
+describe('Rechtzetter: blank metaal', () => {
+    it('geeft hals en onderrand aan Gemini, het volle lijf blijft echt', () => {
+        const b = 100, h = 200, rgba = new Uint8Array(b * h * 4);
+        for (let y = 0; y < h; y++) {
+            const breed = y < 30 ? 80 : y > 185 ? 85 : 100; // hals smaller, lijf vol, onderrand smaller
+            for (let x = 0; x < breed; x++) rgba[(y * b + x + Math.round((b - breed) / 2)) * 4 + 3] = 255;
+        }
+        const w = metaalRijen(rgba, b, h);
+        expect(w[5]).toBe(1);
+        expect(w[100]).toBe(0);
+        expect(w[34]).toBe(0);
+        expect(w[198]).toBe(1);
     });
 });

@@ -14,6 +14,7 @@
  * Alleen ingelogd.
  */
 import { NextRequest } from 'next/server';
+import sharp from 'sharp';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { elingsFetch, zoekBijElings, ELINGS_WINKEL } from '@/lib/kantoor/elings';
 import { droogBelichter } from '@/lib/kantoor/studio/keten/belichter';
@@ -125,3 +126,24 @@ export async function GET(req: NextRequest) {
     }
 }
 
+
+/**
+ * POST /api/kantoor/studio?naam=Hero&brouwerij=Basqueland&cl=33&verpakking=blik  (body: Mathijs' eigen foto)
+ * Legt zijn foto vast als bron (eigen_foto gaat altijd voor). Geen AI, geen kosten.
+ * Eis: product recht van voren op een wit of lichtgrijs vel.
+ */
+export async function POST(req: NextRequest) {
+    const sb = await createServerSupabase();
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    const q = req.nextUrl.searchParams;
+    const naam = q.get('naam')?.trim(), brouwerij = q.get('brouwerij')?.trim(), cl = Number(q.get('cl') ?? '');
+    const verpakking = q.get('verpakking') as 'blik' | 'fles' | null;
+    if (!naam || !brouwerij || !(cl > 0) || (verpakking !== 'blik' && verpakking !== 'fles')) return Response.json({ error: 'naam, brouwerij, cl en verpakking zijn nodig' }, { status: 400 });
+    const g: Gezocht = { brouwerij, naam, inhoudCl: cl, verpakking };
+    const foto = await sharp(Buffer.from(await req.arrayBuffer())).rotate().jpeg({ quality: 95 }).toBuffer();
+    const ok = await fotoBruikbaar(foto, g);
+    if (!ok.ok) return Response.json({ error: `foto niet bruikbaar: ${ok.reden}` }, { status: 422 });
+    const bron = await legVast(createServiceSupabase(), { gezocht: g, soort: 'eigen_foto', foto });
+    return Response.json({ sleutel: bron.sleutel, pad: bron.foto_pad });
+}
