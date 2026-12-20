@@ -35,20 +35,24 @@ revoke all on public.onderhoud_meldingen from anon, authenticated;
 
 comment on table public.onderhoud_meldingen is 'Onderhoud: één melding per fout, rode koppeling, kostenpiek of noodrem (src/lib/onderhoud/).';
 
--- Het log van pg_cron, per taak, de laatste p_dagen dagen. Ook taken
--- zonder run komen terug (start_time null), zodat de lezer weet dat ze bestaan.
+-- Het log van pg_cron: per taak de laatste 30 runs van de laatste p_dagen
+-- dagen. Ook taken zonder run komen terug (start_time null), zodat de lezer
+-- weet dat ze bestaan.
 create or replace function public.logboek_pgcron(p_dagen integer default 14)
 returns table (jobname text, start_time timestamptz, status text, bericht text)
 language sql
 security definer
 set search_path = ''
 as $$
-    select j.jobname::text, d.start_time, d.status::text, left(d.return_message, 500)
-    from cron.job j
-    left join cron.job_run_details d
-      on d.jobid = j.jobid and d.start_time > now() - make_interval(days => greatest(1, least(p_dagen, 60)))
-    order by d.start_time desc nulls last
-    limit 5000
+    select x.jobname, x.start_time, x.status, x.bericht from (
+        select j.jobname::text as jobname, d.start_time, d.status::text as status, left(d.return_message, 500) as bericht,
+               row_number() over (partition by j.jobid order by d.start_time desc nulls last) as nr
+        from cron.job j
+        left join cron.job_run_details d
+          on d.jobid = j.jobid and d.start_time > now() - make_interval(days => greatest(1, least(p_dagen, 60)))
+    ) x
+    where x.nr <= 30
+    order by x.start_time desc nulls last
 $$;
 
 revoke all on function public.logboek_pgcron(integer) from public, anon, authenticated;

@@ -46,11 +46,14 @@ export async function leesLogboek(svc: SupabaseClient, nu = new Date()): Promise
     if (vercel.error) throw new Error(`Logboek lezen: ${vercel.error.message}`);
     const runs = ((vercel.data ?? []) as RuwRun[]).map((r) => ({ taak: r.taak, gestart: r.gestart_at, gelukt: r.gelukt, melding: r.melding, httpStatus: r.http_status }));
     const pgRijen = pg.error ? [] : ((pg.data ?? []) as PgRun[]);
+    /* Taken die zelf in cron_runs schrijven (de souschef-bel) niet dubbel tellen: pg_cron
+       weet alleen dat hij de aanroep verstuurde, de route zelf weet of het lukte. */
+    const viaCronRuns = new Set(alleTaken().filter((t) => t.bron === 'cron_runs').map((t) => t.taak));
     for (const p of pgRijen) {
-        if (p.start_time) runs.push({ taak: p.jobname, gestart: p.start_time, gelukt: p.status === 'succeeded', melding: p.status === 'succeeded' ? null : (p.bericht ?? p.status), httpStatus: null });
+        if (p.start_time && !viaCronRuns.has(p.jobname)) runs.push({ taak: p.jobname, gestart: p.start_time, gelukt: p.status === 'succeeded', melding: p.status === 'succeeded' ? null : (p.bericht ?? p.status), httpStatus: null });
     }
     const sindsRij = eerste.data as { gestart_at: string } | null;
-    return { runs, logboekSinds: sindsRij ? new Date(sindsRij.gestart_at) : null, pgCronJobs: new Set(pgRijen.map((p) => p.jobname)) };
+    return { runs, logboekSinds: sindsRij ? new Date(sindsRij.gestart_at) : null, pgCronJobs: new Set(pgRijen.map((p) => p.jobname).filter((n) => !viaCronRuns.has(n))) };
 }
 
 export function maakBolletjes(l: Logboek, nu = new Date()): Bolletje[] {
