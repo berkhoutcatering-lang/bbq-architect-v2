@@ -8,6 +8,7 @@
  *
  * &droog=1: geen Gemini en geen Claude-oordeel (gratis; de Fotozoeker draait wel als er nog geen bron is).
  * &pogingen=1: hooguit één Gemini-aanroep.
+ * &zoek=0: geen Fotozoeker (geen Claude-zoektocht); meteen de Elings-foto, alleen met de code-keuring.
  * Koppen: X-Keuring, X-Fouten, X-Metingen, X-Oordeel, X-Kosten-Eur, X-Bron, X-Pad.
  * Alleen ingelogd.
  */
@@ -17,7 +18,7 @@ import { elingsFetch, zoekBijElings, ELINGS_WINKEL } from '@/lib/kantoor/elings'
 import { droogBelichter } from '@/lib/kantoor/studio/keten/belichter';
 import { bronSleutel, haalBron, legVast, tabelOntbreekt } from '@/lib/kantoor/studio/keten/bronvastlegger';
 import { zoekKosten } from '@/lib/kantoor/studio/keten/kosten';
-import { zoekBronfoto, type Gezocht } from '@/lib/kantoor/studio/keten/fotozoeker';
+import { fotoBruikbaar, zoekBronfoto, type Gezocht } from '@/lib/kantoor/studio/keten/fotozoeker';
 import { maakStudiofoto } from '@/lib/kantoor/studio/keten/studio';
 import type { BierSet } from '@/lib/kantoor/studio/fotograaf';
 
@@ -52,6 +53,15 @@ export async function GET(req: NextRequest) {
         // 1. Bron: vast of zoeken.
         let bron = await haalBron(svc, sleutel);
         let zoekverslag: unknown = null;
+        if (!bron && q.get('zoek') === '0') {
+            if (!elings?.fotoUrl) return Response.json({ error: 'niet bij Elings gevonden' }, { status: 404 });
+            const url = `${elings.fotoUrl}${elings.fotoUrl.includes('?') ? '&' : '?'}width=1600`;
+            const foto = Buffer.from(await (await fetch(url)).arrayBuffer());
+            const ok = await fotoBruikbaar(foto, g);
+            if (!ok.ok) return Response.json({ op_lijst: true, reden: `Elings-foto: ${ok.reden}` }, { status: 404 });
+            const vast = await legVast(svc, { gezocht: g, soort: 'elings', foto, pagina: `${ELINGS_WINKEL}/products/${elings.handle}`, fotoUrl: url });
+            bron = { bron: vast, foto };
+        }
         if (!bron) {
             const z = await zoekBronfoto(g, {
                 elings: async () => (elings?.fotoUrl ? { pagina: `${ELINGS_WINKEL}/products/${elings.handle}`, fotoUrl: `${elings.fotoUrl}${elings.fotoUrl.includes('?') ? '&' : '?'}width=1600` } : null),
@@ -72,6 +82,10 @@ export async function GET(req: NextRequest) {
         const pad = `studio/bier/${sleutel}-${Date.now()}.jpg`;
         const { error: e } = await svc.storage.from('brand-assets').upload(pad, r.beste.jpg, { contentType: 'image/jpeg' });
         if (e) throw new Error(`opslaan mislukt: ${e.message}`);
+        // Het ruwe beeld van Gemini bewaren: zo is de Rechtzetter later gratis bij te stellen.
+        await Promise.all(r.pogingen.map((p, i) => (p.ruw && !droog
+            ? svc.storage.from('brand-assets').upload(pad.replace('studio/bier/', 'studio/ruw/').replace('.jpg', `-${i + 1}.jpg`), p.ruw, { contentType: 'image/jpeg' })
+            : Promise.resolve(null))));
         const { error: regelFout } = await svc.from('studio_fotos').insert({
             bron_id: bron.bron.id, sleutel, pad, goed: r.goed, pogingen: r.pogingen.length,
             keuring: { ...r.beste.keuring, droog, alle: r.pogingen.map((p) => p.keuring) }, kosten_eur: +kostenEur.toFixed(3),

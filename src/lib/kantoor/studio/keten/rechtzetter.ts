@@ -95,6 +95,59 @@ export async function zetGeminiTerug(gemini: Buffer, k: Kader, maat: { b: number
 export const LICHT_MIN = 0.35;
 export const LICHT_MAX = 1.4;
 
+/** Drie keer een lopend gemiddelde = bijna een Gauss-vervaging, apart in x en y (O(n)). */
+export function vervaag(v: Float32Array, b: number, h: number, rx: number, ry: number): Float32Array {
+    let a: Float32Array = v, t: Float32Array = new Float32Array(b * h);
+    const pas = (bron: Float32Array, doel: Float32Array, r: number, horizontaal: boolean) => {
+        const n = horizontaal ? b : h, m = horizontaal ? h : b;
+        for (let k = 0; k < m; k++) {
+            const at = (j: number) => (horizontaal ? k * b + Math.min(n - 1, Math.max(0, j)) : Math.min(n - 1, Math.max(0, j)) * b + k);
+            let som = 0;
+            for (let j = -r; j <= r; j++) som += bron[at(j)];
+            for (let j = 0; j < n; j++) {
+                doel[horizontaal ? k * b + j : j * b + k] = som / (2 * r + 1);
+                som += bron[at(j + r + 1)] - bron[at(j - r)];
+            }
+        }
+    };
+    for (let i = 0; i < 3; i++) {
+        if (rx > 0) { pas(a, t, rx, true); [a, t] = [t, a]; }
+        if (ry > 0) { pas(a, t, ry, false); [a, t] = [t, a]; }
+    }
+    return a;
+}
+
+/**
+ * De lichtkaart: per pixel helderheid Gemini / helderheid echt, alleen waar het
+ * etiket vlak is (geen randen van letters) en niet te donker; daarna glad
+ * gemaakt met gewichten (smal in x, lang in y: lichtbanen op een cilinder).
+ * Kleur: één tint voor het hele product, hooguit ±8% per kanaal.
+ */
+export function lichtkaart(echt: Uint8Array | Buffer, gemini: Uint8Array | Buffer, b: number, h: number): { gain: Float32Array; tint: [number, number, number] } {
+    const n = b * h;
+    const lum = (d: Uint8Array | Buffer, i: number, k: number) => 0.299 * d[i * k] + 0.587 * d[i * k + 1] + 0.114 * d[i * k + 2];
+    const E = new Float32Array(n), G = new Float32Array(n);
+    for (let i = 0; i < n; i++) { E[i] = lum(echt, i, 4); G[i] = lum(gemini, i, 3); }
+    const w = new Float32Array(n), wr = new Float32Array(n);
+    const som = [0, 0, 0], somE = [0, 0, 0];
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < b - 1; x++) {
+        const i = y * b + x;
+        if (echt[i * 4 + 3] < 220 || E[i] < 35 || G[i] < 8) continue;
+        const rand = Math.abs(E[i + 1] - E[i - 1]) + Math.abs(E[i + b] - E[i - b]);
+        if (rand > 18) continue; // letterrand: telt niet mee
+        const r = Math.min(2.2, Math.max(0.25, G[i] / E[i]));
+        w[i] = 1; wr[i] = r;
+        for (let c = 0; c < 3; c++) { som[c] += gemini[i * 3 + c]; somE[c] += echt[i * 4 + c]; }
+    }
+    const rx = Math.max(3, Math.round(b / 45)), ry = Math.max(10, Math.round(h / 14));
+    const [teller, noemer] = [vervaag(wr, b, h, rx, ry), vervaag(w, b, h, rx, ry)];
+    const gain = new Float32Array(n);
+    for (let i = 0; i < n; i++) gain[i] = noemer[i] > 0.02 ? Math.min(LICHT_MAX, Math.max(LICHT_MIN, teller[i] / noemer[i])) : 1;
+    const totaal = (som[0] + som[1] + som[2]) / Math.max(1, somE[0] + somE[1] + somE[2]);
+    const tint = [0, 1, 2].map((c) => (somE[c] ? Math.min(1.08, Math.max(0.92, som[c] / somE[c] / (totaal || 1))) : 1)) as [number, number, number];
+    return { gain, tint };
+}
+
 export interface Rechtgezet {
     jpg: Buffer;
     uitlijning: Uitlijning;
@@ -112,20 +165,17 @@ export async function zetRecht(op: Opzet, belicht: Buffer): Promise<Rechtgezet> 
     const u = await lijnUit(opzetUit, belicht, kIn, U);
     const gTerug = await zetGeminiTerug(belicht, kIn, U, u);
 
-    // 1. Licht op het product: zachte verhouding Gemini / opzet, toegepast op de echte pixels.
+    // 1. Licht op het product: één kleurloze lichtkaart (helderheid Gemini / helderheid echt),
+    //    glad in banen zoals op een blik, zonder randjes van Gemini's letters. Plus één
+    //    kleine, overal gelijke kleurtemperatuur. Het etiket zelf blijft de echte foto.
     const { b, h } = op.kader;
-    const sigma = Math.max(6, b / 40);
-    const knip = (buf: Buffer) => sharp(buf).extract({ left: kIn.x, top: kIn.y, width: b, height: h });
-    const rgb = async (s: sharp.Sharp) => Float32Array.from((await s.removeAlpha().raw().toBuffer()));
-    const [Gv, Ov] = await Promise.all([rgb(knip(gTerug).blur(sigma)), rgb(knip(opzetUit).blur(sigma))]);
     const { data: echt } = await sharp(op.laag).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { data: gK } = await sharp(gTerug).extract({ left: kIn.x, top: kIn.y, width: b, height: h }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const licht = lichtkaart(echt, gK, b, h);
     const product = Buffer.alloc(b * h * 4);
     for (let i = 0; i < b * h; i++) {
-        for (let c = 0; c < 3; c++) {
-            const j = i * 3 + c;
-            const verh = Math.min(LICHT_MAX, Math.max(LICHT_MIN, (Gv[j] + 1) / (Ov[j] + 1)));
-            product[i * 4 + c] = Math.min(255, Math.round(echt[i * 4 + c] * verh));
-        }
+        const g = licht.gain[i];
+        for (let c = 0; c < 3; c++) product[i * 4 + c] = Math.min(255, Math.round(echt[i * 4 + c] * g * licht.tint[c]));
         product[i * 4 + 3] = echt[i * 4 + 3];
     }
     const productPng = await sharp(product, { raw: { width: b, height: h, channels: 4 } }).png().toBuffer();

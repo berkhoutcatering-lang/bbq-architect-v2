@@ -25,6 +25,7 @@ const EMMER = 'brand-assets';
 
 export async function haalBron(sb: SupabaseClient, sleutel: string): Promise<{ bron: Bron; foto: Buffer } | null> {
     const { data, error: fout } = await sb.from('studio_bronnen').select('*').eq('sleutel', sleutel).neq('status', 'afgekeurd').maybeSingle();
+    if (fout && tabelOntbreekt(fout)) return haalUitOpslag(sb, sleutel);
     if (fout || !data) return null;
     const { data: blob, error } = await sb.storage.from(EMMER).download((data as Bron).foto_pad);
     if (error || !blob) return null;
@@ -42,6 +43,9 @@ export async function legVast(sb: SupabaseClient, v: Vastleggen): Promise<Bron> 
     const pad = `studio/bron/${sleutel}-${sha256.slice(0, 10)}.jpg`;
     const { error: e1 } = await sb.storage.from(EMMER).upload(pad, v.foto, { contentType: 'image/jpeg', upsert: true });
     if (e1) throw new Error(`bronfoto opslaan mislukt: ${e1.message}`);
+    // Ook als kaartje naast de foto, zodat de bron vast ligt zolang de tabel er nog niet is.
+    const kaart = { sleutel, brouwerij: v.gezocht.brouwerij, naam: v.gezocht.naam, inhoud_cl: v.gezocht.inhoudCl, verpakking: v.gezocht.verpakking, bron_soort: v.soort, pagina_url: v.pagina ?? null, foto_url: v.fotoUrl ?? null, foto_pad: pad, sha256, cl_zichtbaar: v.clZichtbaar ?? null };
+    await sb.storage.from(EMMER).upload(`studio/bron/${sleutel}.json`, Buffer.from(JSON.stringify(kaart)), { contentType: 'application/json', upsert: true });
     const rij = {
         organization_id: v.organizationId ?? null, sleutel,
         brouwerij: v.gezocht.brouwerij, naam: v.gezocht.naam, inhoud_cl: v.gezocht.inhoudCl, verpakking: v.gezocht.verpakking,
@@ -60,4 +64,14 @@ export async function legVast(sb: SupabaseClient, v: Vastleggen): Promise<Bron> 
 /** Postgres 42P01 of PostgREST PGRST205: de tabel bestaat niet. */
 export function tabelOntbreekt(e: { code?: string; message?: string }): boolean {
     return e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message ?? '');
+}
+
+/** Zonder tabel: het kaartje studio/bron/<sleutel>.json en de foto ernaast. */
+async function haalUitOpslag(sb: SupabaseClient, sleutel: string): Promise<{ bron: Bron; foto: Buffer } | null> {
+    const { data: kaart } = await sb.storage.from(EMMER).download(`studio/bron/${sleutel}.json`);
+    if (!kaart) return null;
+    const k = JSON.parse(await kaart.text()) as Omit<Bron, 'id' | 'status'>;
+    const { data: foto } = await sb.storage.from(EMMER).download(k.foto_pad);
+    if (!foto) return null;
+    return { bron: { ...k, id: null, status: 'concept' }, foto: Buffer.from(await foto.arrayBuffer()) };
 }

@@ -30,14 +30,21 @@ export interface Metingen {
 export interface Oordeel { leesbaarheid: number; druppels: number; glans: number; echtheid: number; etiket_gelijk: boolean; verschillen: string[] }
 export interface Keuring { goed: boolean; fouten: string[]; metingen: Metingen; oordeel?: Oordeel }
 
-/** Detail (hoogdoorlaat) van de helderheid, zodat alleen letters en lijnen tellen, niet het licht. */
+/**
+ * Detail (hoogdoorlaat) van de log-helderheid: licht vermenigvuldigt, dus in log
+ * valt zacht licht weg en tellen alleen letters, lijnen en uitgebeten wit.
+ */
 async function detail(png: Buffer, b: number, h: number): Promise<{ d: Float32Array; a: Uint8Array; y: Float32Array }> {
     const { data } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const n = b * h, y = new Float32Array(n), a = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { y[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]; a[i] = data[i * 4 + 3]; }
-    const { data: vaag } = await sharp(Buffer.from(y.map((v) => Math.round(v))), { raw: { width: b, height: h, channels: 1 } }).blur(4).raw().toBuffer({ resolveWithObject: true });
+    const n = b * h, y = new Float32Array(n), a = new Uint8Array(n), l = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+        y[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+        a[i] = data[i * 4 + 3];
+        l[i] = Math.round(Math.log1p(y[i]) * (255 / Math.log1p(255)));
+    }
+    const { data: vaag, info } = await sharp(Buffer.from(l), { raw: { width: b, height: h, channels: 1 } }).blur(4).raw().toBuffer({ resolveWithObject: true });
     const d = new Float32Array(n);
-    for (let i = 0; i < n; i++) d[i] = y[i] - vaag[i];
+    for (let i = 0; i < n; i++) d[i] = l[i] - vaag[i * info.channels];
     return { d, a, y };
 }
 
@@ -53,7 +60,7 @@ export async function meet(op: Opzet, r: Rechtgezet): Promise<Metingen> {
         const p = bron.d[i], q = foto.d[i];
         sab += p * q; saa += p * p; sbb += q * q;
         label++;
-        if (foto.y[i] >= 250 && bron.y[i] < 235) verbrand++;
+        if (foto.y[i] >= 253 && bron.y[i] < 250) verbrand++;
     }
     const H = BEELD.hoogte;
     return {
