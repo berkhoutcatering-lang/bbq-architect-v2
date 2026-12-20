@@ -7,6 +7,7 @@
  *
  * kies: jouw A, B of C vastleggen en uitvoeren wat erbij hoort (zie gevolgVan).
  */
+import { lijstkeurder } from './hotel/reviewers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 import { gevolgVan, lijstMelding, maakLijst, type WachtendeKetting } from './lijstmaker';
@@ -41,7 +42,15 @@ export async function maakOchtendlijsten(sb: SupabaseClient, stuur: Verstuurder 
             if (e1) throw new Error(e1.message);
 
             if ((claim ?? []).length > 0) {
-                const lijst = maakLijst(await laadWachtend(sb, orgId));
+                const wachtend = await laadWachtend(sb, orgId);
+                const eerst = maakLijst(wachtend);
+                /* Lijstkeurder (software): wat hij afkeurt gaat terug en schuift door; de rest gaat gewoon om 07:00. */
+                const keur = lijstkeurder({ keuzes: eerst.keuzes, kettingen: new Map(wachtend.map((k) => [k.id, k])) });
+                const lijst = keur.goed ? eerst : maakLijst(wachtend.filter((k) => !keur.terug.includes(k.id)));
+                if (!keur.goed) {
+                    lijst.doorgeschoven.push(...keur.terug);
+                    uit.fouten.push(...keur.punten.map((p) => `Lijstkeurder: ${p}`));
+                }
                 if (lijst.keuzes.length > 0) {
                     const { error: e2 } = await sb.from('kantoor_keuzes').insert(lijst.keuzes.map((k) => ({ organization_id: orgId, datum, ...k })));
                     if (e2) throw new Error(e2.message);

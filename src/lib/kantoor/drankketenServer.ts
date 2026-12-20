@@ -24,6 +24,8 @@ import { elingsFetch } from './elings';
 import type { MatchProduct } from './ontvangst/artikelmatcher';
 import { telNa } from './ontvangst/natelling';
 import { haalOpBijElings, herMatch, maakOntvangstConcept } from './ontvangst/server';
+import { geenBoek, verdeel, type Boek } from './hotel/opdrachten';
+import { factuurkeurder } from './hotel/reviewers';
 
 export interface KetenUitslag {
     bekeken: number;
@@ -60,7 +62,15 @@ export function telPlan(plan: PlanRegel[]) {
 
 type Haal = Parameters<typeof haalOpBijElings>[1];
 
-export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: number; haal?: Haal } = {}): Promise<KetenUitslag> {
+/** Zet een stap die al gedaan is als klaar op het bord van zijn kamer. */
+async function boekStap(boek: Boek, o: { orgId: string; ketenId: string; kamer: string; wie: string; onderwerp: string; modus: 'schaduw' | 'echt' }, uitkomst: Record<string, unknown> = {}, vast: string | null = null) {
+    const op = await boek.open({ ...o, status: 'bezig' });
+    if (vast) await op.vast(vast, { uitkomst });
+    else await op.klaar({ uitkomst });
+}
+
+export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: number; haal?: Haal; boek?: Boek } = {}): Promise<KetenUitslag> {
+    const boek = opties.boek ?? geenBoek;
     const dagen = opties.dagen ?? 60;
     const vanaf = new Date(Date.now() - dagen * 86_400_000).toISOString();
     const uit: KetenUitslag = { bekeken: 0, nieuw: 0, mislukt: 0, fouten: [], ketens: [] };
@@ -133,6 +143,13 @@ export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: numb
             const opgehaald = leverancier === 'Elings' ? await haalOpBijElings(eerste, opties.haal ?? elingsFetch()) : new Map();
             const plan = herMatch(eerste, producten, leverancierId, opgehaald);
             const tel = telPlan(plan);
+            /* Factuurkeurder (software): keurt het werk van de kamer Factuur & prijs voordat het naar jou gaat. */
+            const review = factuurkeurder({
+                plan,
+                verschilCents: natelling.verschilCents,
+                voorraadMutaties: 0, // de drankketen schrijft nooit voorraad; dat doet alleen jouw aftik
+                nieuwePaspoorten: plan.filter((r) => r.actie === 'nieuw').map((r) => ({ naam: r.regel.naam, barcode: null })),
+            });
             /* Poortwachter: on conflict do nothing. Al verwerkt = geen tweede ketting, ook als twee taken tegelijk lopen. */
             const start = await startKetting(sb, {
                 organization_id: m.organization_id as string,
@@ -142,10 +159,21 @@ export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: numb
                 titel,
                 /* Er moet altijd nog uitgepakt worden: dat is een stap van jou. */
                 status: 'wacht_op_jou',
-                plan: { leverancier, regels: plan, natelling, ...tel },
+                plan: { leverancier, regels: plan, natelling, review: { wie: 'factuurkeurder', ...review }, ...tel },
                 akkoord_niveau: 1,
             }, modi);
             if (!start.gestart || !start.id) continue;
+
+            /* Verdeler: een werkbon per kamer op het opdrachtenbord, en de stappen die al gedaan zijn. */
+            const org = m.organization_id as string;
+            const basis = { orgId: org, ketenId: start.id, onderwerp: titel, modus: start.modus };
+            await verdeel(boek, { ...basis, soort: 'drank' });
+            await boekStap(boek, { ...basis, kamer: 'secretariaat', wie: 'poortwachter' }, { ketting: 'drank' });
+            await boekStap(boek, { ...basis, kamer: 'factuur-prijs', wie: 'factuurlezer' }, { regels: items.length, natelling: natelling.vergeleken });
+            await boekStap(boek, { ...basis, kamer: 'factuur-prijs', wie: 'artikelmatcher' }, { nieuw: tel.nieuw, bekend: tel.bekend });
+            if (leverancier === 'Elings') await boekStap(boek, { ...basis, kamer: 'factuur-prijs', wie: 'elings-ophaler' }, { opgehaald: opgehaald.size });
+            await boekStap(boek, { ...basis, kamer: 'factuur-prijs', wie: 'prijsrekenaar' }, { let_op: tel.let_op });
+            await boekStap(boek, { ...basis, kamer: 'factuur-prijs', wie: 'factuurkeurder' }, { punten: review.punten }, review.goed ? null : review.punten[0] ?? 'afgekeurd');
 
             /* Uitpaklijst: het concept voor het uitpakken. Geen voorraad. */
             await maakOntvangstConcept(sb, {
@@ -153,6 +181,7 @@ export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: numb
                 factuurDatum: m.factuur_datum ?? kop?.datum ?? null,
                 totaalCents: natelling.factuurTotaalCents, plan, items, opgehaald,
             });
+            await boekStap(boek, { ...basis, kamer: 'ontvangst', wie: 'uitpaklijst' }, { regels: plan.filter((r) => r.actie !== 'overslaan').length });
             uit.nieuw++;
             uit.ketens.push({ titel, ...tel });
         } catch (e) {
