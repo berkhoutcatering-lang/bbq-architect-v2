@@ -99,7 +99,7 @@ export async function beoordeel(foto: Buffer, bron: Buffer, opties: { anthropic?
         model: KEURMEESTER_MODEL,
         max_tokens: 800,
         tools: [OORDEEL_TOOL],
-        tool_choice: { type: 'tool', name: 'oordeel' },
+        tool_choice: { type: 'auto' },
         messages: [{ role: 'user', content: [
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: f.toString('base64') } },
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b.toString('base64') } },
@@ -113,12 +113,17 @@ Score in whole numbers:
 - etiket_gelijk: true if the label artwork in image 1 is the same as in image 2 (same words, letters, logo, colours, layout). Lighting may differ.
 - verschillen: short Dutch notes on any difference or flaw only (not on what is fine), at most 4.
 
-Report with the tool "oordeel".` },
+Always report by calling the tool "oordeel" (no other text).` },
         ] }],
     });
     const tokens = { in: r.usage.input_tokens, uit: r.usage.output_tokens };
     const blok = r.content.find((c) => c.type === 'tool_use');
-    const o = (blok && blok.type === 'tool_use' ? blok.input : null) as Partial<Oordeel> | null;
+    let o = (blok && blok.type === 'tool_use' ? blok.input : null) as Partial<Oordeel> | null;
+    if (!o) {
+        // geen tool gebruikt: JSON uit de tekst
+        const t = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+        try { o = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) as Partial<Oordeel>; } catch { o = null; }
+    }
     if (!o) return { oordeel: null, tokens };
     return { oordeel: {
         leesbaarheid: Number(o.leesbaarheid ?? 0), druppels: Number(o.druppels ?? 100), glans: Number(o.glans ?? 100),
