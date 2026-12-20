@@ -195,3 +195,11 @@ describe('Ideeën', () => {
         expect(ideeenkeurder({ pitch: { soort: 'verkoop', idee: 'Zet stout naast de brisket', waarom: '30 blikken liggen er' }, pitchInvoer: { voorraad: 30 } }).goed).toBe(true);
     });
 });
+
+describe('Server-hulpjes', async () => {
+    const { isoWeek, vorigeWeek } = await import('./server');
+    it('weeknummer en vorige week (maandag–zondag)', () => {
+        expect(isoWeek(new Date('2027-01-01T12:00:00Z'))).toBe('2026-W53');
+        expect(vorigeWeek(new Date('2027-02-15T06:00:00Z'))).toEqual({ start: '2027-02-08', eind: '2027-02-14', week: '2027-W06' });
+    });
+});

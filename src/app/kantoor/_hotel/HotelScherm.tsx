@@ -21,7 +21,7 @@ function Kamervak({ kamer, st, x, y, w, h, voorbeeld }: { kamer: Kamer; st: Kame
     const stap = Math.min(22, (w - 16) / poppetjes);
     const startX = x + w / 2 - ((poppetjes - 1) * stap) / 2;
     return (
-        <a href={href} aria-label={`${kamer.naam}: ${open ? STATUS_WOORD[st.lampje] : 'nog op slot'}`}>
+        <a href={href} aria-label={`${kamer.naam}: ${open ? STATUS_WOORD[st.lampje] : st.gebouwd ? 'gebouwd, staat uit' : 'nog op slot'}`}>
             <g className={s.kamer}>
                 <rect x={x} y={y} width={w} height={h} fill={open ? '#3a3122' : '#1b1a17'} stroke={KLEUR.goudAntiek} strokeWidth={1} />
                 {open && <rect x={x + 1} y={y + 1} width={w - 2} height={h * 0.55} fill="#4a3d27" opacity={0.6} />}
@@ -45,6 +45,17 @@ function Kamervak({ kamer, st, x, y, w, h, voorbeeld }: { kamer: Kamer; st: Kame
                                 <text x={x + w - 12} y={y + 33.5} textAnchor="middle" className={s.badge}>{st.lopend}</text>
                             </g>
                         )}
+                    </g>
+                ) : st.gebouwd ? (
+                    <g>
+                        <g opacity={0.35}>
+                            <Poppetje x={startX} y={y + h - 6} soort="manager" status="vrij" schaal={0.62} />
+                            {kamer.agents.map((a, n) => (
+                                <Poppetje key={a.id} x={startX + (n + 1) * stap} y={y + h - 6} soort={a.ai ? 'ai' : 'software'} status="vrij" schaal={0.62} />
+                            ))}
+                            <Poppetje x={startX + (poppetjes - 1) * stap} y={y + h - 6} soort="reviewer" status="vrij" schaal={0.62} />
+                        </g>
+                        <text x={x + 6} y={y + 26} className={s.klein} fill={KLEUR.goudAntiek}>KLAAR · UIT</text>
                     </g>
                 ) : (
                     <g opacity={0.8}>
@@ -180,7 +191,7 @@ function Gebouw({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean })
 
 export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean }) {
     const t = stand.kelder.bolletjes;
-    const openKamers = stand.kamers.filter((k) => k.open);
+    const openKamers = stand.kamers.filter((k) => k.open || k.gebouwd);
     return (
         <main className={s.pagina}>
             <header className={s.kop}>
@@ -224,13 +235,13 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
                                 <Link href={`/kantoor/kamer/${k.slug}${voorbeeld ? '?voorbeeld=1' : ''}`} className={s.kamerregel}>
                                     <span className={s.lampje} style={{ background: STATUS_KLEUR[k.lampje] }} />
                                     <span className={s.kamerregelnaam}>{kamer.naam}</span>
-                                    <span className={s.kamerregelstand}>{STATUS_WOORD[k.lampje]}{k.lopend ? ` · ${k.lopend} lopend` : ''}</span>
+                                    <span className={s.kamerregelstand}>{k.open ? `${STATUS_WOORD[k.lampje]}${k.lopend ? ` · ${k.lopend} lopend` : ''}` : 'Gebouwd, staat uit'}</span>
                                 </Link>
                             </li>
                         );
                     })}
                 </ul>
-                <p className={s.klein}>Op slot: {stand.kamers.filter((k) => !k.open).length} kamers van fase 2 en 3. Onderhoud: {t.groen} groen, {t.oranje} oranje, {t.rood} rood.</p>
+                <p className={s.klein}>Gebouwd maar uit: {stand.kamers.filter((k) => !k.open && k.gebouwd).length} kamers van fase 2 en 3. Op slot: {stand.kamers.filter((k) => !k.gebouwd).length}. Onderhoud: {t.groen} groen, {t.oranje} oranje, {t.rood} rood.</p>
             </section>
         </main>
     );

@@ -10,7 +10,7 @@
  * De status hoort bij de opdracht, niet bij het poppetje. Een poppetje toont
  * de status van zijn nieuwste opdracht; het bord van de kamer toont ze allemaal.
  */
-import { KAMERS, KETTINGEN, receptVan, type Kamer } from './register';
+import { GEBOUWD, KAMERS, KETTINGEN, receptVan, type Kamer } from './register';
 
 export type Status = 'bezig' | 'klaar' | 'vast' | 'wacht_op_jou' | 'vrij';
 
@@ -63,6 +63,8 @@ export interface BordRegel { id: string; onderwerp: string; wie: string; status:
 export interface KamerStand {
     slug: string;
     open: boolean;
+    /** Fase 2/3: de code staat er, maar de kamer staat uit. */
+    gebouwd: boolean;
     lampje: Status;
     manager: PoppetjeStand;
     agents: PoppetjeStand[];
@@ -172,8 +174,10 @@ export function bouwStand(b: Bronnen): HotelStand {
     const bolOp = new Map(b.bolletjes.map((x) => [x.taak, x]));
     const ops = b.opdrachten ?? [];
     const kamers: KamerStand[] = KAMERS.map((kamer) => {
-        const open = kamer.fase === 1;
         const vanBord = ops.filter((o) => o.kamer === kamer.slug).sort((x, y) => (y.updated_at ?? y.created_at).localeCompare(x.updated_at ?? x.created_at));
+        /* Fase 1 is open. Een gebouwde kamer gaat open zodra jij er een klus in liet draaien. */
+        const open = kamer.fase === 1 || (kamer.slug in GEBOUWD && vanBord.length > 0);
+        const gebouwd = kamer.fase === 1 || kamer.slug in GEBOUWD;
         const poppetje = (id: string, taken: string[] = []): PoppetjeStand => {
             if (!open) return leeg(id);
             const mijn = vanBord.filter((o) => o.wie === id);
@@ -225,11 +229,11 @@ export function bouwStand(b: Bronnen): HotelStand {
         const manager: PoppetjeStand = {
             id: 'manager',
             status: !open ? 'vrij' : lopend > 0 ? 'bezig' : status === 'vast' ? 'vast' : bord.length ? 'klaar' : 'vrij',
-            zin: !open ? 'Deze kamer gaat later open.' : bord.length ? `${lopend} lopend, ${bord.length} op het bord` : 'Nog geen opdrachten',
+            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : bord.length ? `${lopend} lopend, ${bord.length} op het bord` : 'Nog geen opdrachten',
             wanneer: bord[0]?.wanneer ?? null,
             kostenCents: 0,
         };
-        return { slug: kamer.slug, open, lampje: status, manager, agents, reviewer, bord, lopend };
+        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents, reviewer, bord, lopend };
     });
 
     const telBol = { groen: 0, oranje: 0, rood: 0 };

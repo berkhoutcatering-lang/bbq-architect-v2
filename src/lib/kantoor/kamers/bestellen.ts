@@ -32,9 +32,16 @@ export function bestelvoorstel(o: {
     onderweg?: Map<string, number>;
     minimumCents?: number | null;
 }): ConceptBestelling {
-    const regels = o.producten
+    const voorstel = o.producten
         .map((p) => bestelVoorstel(p, o.onderweg?.get(p.id) ?? 0))
-        .filter((r): r is BestelRegel => Boolean(r) && (r as BestelRegel).besteld > 0)
+        .filter((r): r is BestelRegel => Boolean(r));
+    return bestellingUitRegels({ leverancier: o.leverancier, mailAan: o.mailAan, regels: voorstel, minimumCents: o.minimumCents });
+}
+
+/** Van kant-en-klare bestelregels (bv. de /inkoop-lijst) naar één conceptbestelling. */
+export function bestellingUitRegels(o: { leverancier: string; mailAan?: string | null; regels: BestelRegel[]; minimumCents?: number | null }): ConceptBestelling {
+    const regels = o.regels
+        .filter((r) => r.besteld > 0)
         .map((r) => ({
             productId: r.winkel_product_id,
             naam: r.naam,

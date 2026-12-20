@@ -55,6 +55,19 @@ export interface Kamer {
     reviewer: Reviewer;
 }
 
+/**
+ * Kamers van fase 2 en 3 waarvan de code er al staat (21 december). Ze staan
+ * uit: geen cron, geen echte ketting. Hier staat hoe je ze per klus aanzet.
+ */
+export const GEBOUWD: Record<string, string> = {
+    keuken: 'HACCP-lijst op jouw klik. Snijlijst, labels en Speedy-plan liggen klaar als code; koppelen aan de bestellingen volgt.',
+    bestellen: 'Bestelvoorstel per leverancier op jouw klik, uit de /inkoop-lijst. Versturen doe jij.',
+    cijfers: 'Weekrapport en btw-concept op jouw klik. Vijf zinnen van AI alleen als jij dat aanzet.',
+    beeld: 'Contentplanner, Beeldbewerker en Sitewachter liggen klaar als code. Nog geen knop.',
+    klant: 'Aanvraaglezer, offerte en conceptmail liggen klaar als code. Nog geen knop.',
+    ideeen: 'Dagpitch, trends, recepten en cadeaumomenten liggen klaar als code. Nog geen knop.',
+};
+
 export const KAMERS: Kamer[] = [
     {
         nr: 1, slug: "secretariaat", naam: "Secretariaat", kan: "Opdrachten herkennen, verdelen en op jouw lijstje zetten",

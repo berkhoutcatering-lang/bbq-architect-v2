@@ -7,7 +7,7 @@
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import type { AgentKaart, Kamer } from '@/lib/kantoor/hotel/register';
+import { GEBOUWD, type AgentKaart, type Kamer } from '@/lib/kantoor/hotel/register';
 import type { KamerStand, PoppetjeStand, Status } from '@/lib/kantoor/hotel/stand';
 import { Blok, Bureau, Inrichting, KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon, iso, type Iso } from '../../_hotel/teken';
 import s from '../../_hotel/hotel.module.css';
@@ -58,7 +58,7 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                 <h1 className={s.titel}>{kamer.naam.toUpperCase()}</h1>
                 <p className={s.zin}>{kamer.intro}</p>
                 {voorbeeld && <p className={s.melding}>Dit is voorbeelddata. Niets hiervan is echt gebeurd.</p>}
-                {!stand.open && <p className={s.melding}>Deze kamer gaat open in fase {kamer.fase}. De poppetjes staan al klaar; ze werken nog niet.</p>}
+                {!stand.open && <p className={s.melding}>{stand.gebouwd && GEBOUWD[kamer.slug] ? `Gebouwd, staat uit (fase ${kamer.fase}). ${GEBOUWD[kamer.slug]}` : `Deze kamer gaat open in fase ${kamer.fase}. De poppetjes staan al klaar; ze werken nog niet.`}</p>}
             </header>
 
             <svg viewBox="0 0 360 248" className={s.kamerbeeld} role="img" aria-label={`${kamer.naam}: kamer met ${kamer.agents.length} agents, manager en reviewer`}>
@@ -142,7 +142,7 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
             <section className={s.blok} aria-label="Opdrachtenbord">
                 <h2 className={s.sub}>OPDRACHTENBORD</h2>
                 {stand.bord.length === 0 ? (
-                    <p className={s.klein}>{stand.open ? 'Nog geen opdrachten in deze kamer.' : 'Deze kamer is nog op slot.'}</p>
+                    <p className={s.klein}>{stand.open ? 'Nog geen opdrachten in deze kamer.' : (stand.gebouwd ? 'Nog geen klus gedraaid in deze kamer.' : 'Deze kamer is nog op slot.')}</p>
                 ) : (
                     <ul className={s.bord}>
                         {stand.bord.map((r) => (

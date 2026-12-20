@@ -43,9 +43,18 @@ describe('stand van het hotel', () => {
         expect(zwaarste(['klaar', 'wacht_op_jou', 'vast'])).toBe('vast');
         expect(zwaarste([])).toBe('vrij');
     });
-    it('fase 2 en 3 zijn op slot, fase 1 is open', () => {
+    it('fase 1 is open; fase 2 en 3 zijn gebouwd maar staan uit', () => {
         const s = bouwStand(leeg());
         expect(s.kamers.filter((k) => k.open).map((k) => k.slug)).toEqual(['secretariaat', 'onderhoud', 'factuur-prijs', 'ontvangst', 'bierkenner', 'studio', 'etalage']);
+        expect(s.kamers.filter((k) => !k.open && k.gebouwd).map((k) => k.slug)).toEqual(['keuken', 'bestellen', 'cijfers', 'beeld', 'klant', 'ideeen']);
+        expect(s.kamers.find((k) => k.slug === 'cijfers')!.manager.zin).toBe('Gebouwd, staat uit.');
+    });
+    it('een gebouwde kamer gaat open zodra er een klus op het bord staat', () => {
+        const b = leeg();
+        const s = bouwStand({ ...b, opdrachten: [{ id: 'o1', kamer: 'cijfers', wie: 'weekrapporteur', onderwerp: 'Weekrapport', status: 'klaar', keten_id: null, kosten_cents: 0, fout: null, created_at: NU.toISOString(), updated_at: NU.toISOString() } as never] });
+        const c = s.kamers.find((k) => k.slug === 'cijfers')!;
+        expect(c.open).toBe(true);
+        expect(c.bord).toHaveLength(1);
     });
     it('het opdrachtenbord bepaalt de status van een poppetje', () => {
         const s = bouwStand(voorbeeldBronnen(NU));
