@@ -124,3 +124,31 @@ Make it look like ONE real photograph:
 Do NOT move, resize, rotate or redraw the product. Do NOT change any letter, logo, colour or detail of the label. Do NOT add objects, text, hands, glass or drops. Keep the exact same framing (portrait 2:3).`,
     };
 }
+
+/**
+ * Studiosets (Mathijs, 20 dec 2026: "net uit een echte studio, niveau hoog"):
+ * lege platen die passen bij de site (olijf, donker, goud, crème). Gemini tekent
+ * ze één keer; Mathijs kiest; daarna zijn ze vast.
+ */
+export const SETS = {
+    'olijf-eik': { wand: 'a hand-troweled olive green lime plaster wall (deep olive, close to #52632C)', blad: 'a thick weathered oak tabletop, warm brown, matte, visible grain and small knots' },
+    'olijf-leisteen': { wand: 'a hand-troweled olive green lime plaster wall (deep olive, close to #52632C)', blad: 'a slab of dark natural slate with a split, slightly uneven stone surface, charcoal grey, matte' },
+    'diepgroen-beton': { wand: 'a deep bottle-green painted concrete wall with subtle mottling', blad: 'a dark grey poured concrete tabletop with fine pores, matte' },
+    'antraciet-walnoot': { wand: 'a charcoal grey plaster wall with soft brush texture', blad: 'an oiled dark walnut tabletop with fine straight grain, satin' },
+    'zandbeige-eik': { wand: 'a warm sand beige lime plaster wall', blad: 'a weathered light oak tabletop, matte, visible grain' },
+    'olijf-marmer': { wand: 'a dark olive plaster wall, almost black-green', blad: 'a black marble slab with fine thin white veins, honed, soft satin sheen, not mirror-like' },
+} as const;
+export type SetId = keyof typeof SETS;
+
+export function setPrompt(id: SetId): string {
+    const s = SETS[id];
+    return `A real photograph of an EMPTY tabletop product set in a professional photo studio, for a craft beer and food shop. Portrait orientation 2:3.
+
+Camera just above table height, looking down about 10 degrees, 85mm lens, f/8, sharp focus on the tabletop.
+Tabletop: ${s.blad}. It fills the bottom 30% of the frame. Its back edge meets the wall in a straight, level line. The front edge is just below the bottom of the frame.
+Background: ${s.wand}, about one metre behind the table, slightly soft but the texture still visible.
+Light: one large softbox from the upper left, natural soft falloff to the right, a gentle gradient on the wall. No spotlight, no rim glow.
+
+It must look like an unedited photo from a real studio: true, natural colours, not oversaturated, no haze, no smoke, no fog, no added vignette, fine natural sensor grain, crisp real texture in wood or stone.
+Nothing on the table: no objects, no props, no crumbs, no text, no logos.`;
+}

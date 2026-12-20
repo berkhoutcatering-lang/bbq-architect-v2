@@ -6,6 +6,7 @@
  * het bier van Elings op. Met &plaat=<pad in brand-assets> wordt een bewaarde
  * plaat hergebruikt; met &alleen=plaat komt alleen de lege plaat terug.
  * &voet=0.78 zet de voet op 78% van de hoogte, &maxcm=30 maakt alles kleiner.
+ * &set=olijf-eik|… tekent een studioset (zie SETS); &model= kiest het Gemini-model.
  * Kop X-Studio-Plaat: het pad van de plaat. Alleen ingelogd.
  */
 import { NextRequest } from 'next/server';
@@ -14,7 +15,7 @@ import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-serv
 import { elingsFetch, zoekBijElings } from '@/lib/kantoor/elings';
 import { studiofotoVoorBier } from '@/lib/kantoor/studio/elings';
 import { harmoniseer } from '@/lib/kantoor/studio/gemini';
-import { ONDERGRONDEN, plaatPrompt, proefTemplate, type Ondergrond } from '@/lib/kantoor/studio/templates';
+import { ONDERGRONDEN, plaatPrompt, proefTemplate, SETS, setPrompt, type Ondergrond, type SetId } from '@/lib/kantoor/studio/templates';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -26,7 +27,9 @@ export async function GET(req: NextRequest) {
     if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
     const q = req.nextUrl.searchParams;
-    const o = q.get('ondergrond') as Ondergrond;
+    const set = q.get('set') as SetId | null;
+    if (set && !(set in SETS)) return Response.json({ error: `set: ${Object.keys(SETS).join(', ')}` }, { status: 400 });
+    const o = (set ? 'eik' : q.get('ondergrond')) as Ondergrond;
     if (!(o in ONDERGRONDEN)) return Response.json({ error: 'ondergrond: eik, leisteen of marmer' }, { status: 400 });
     const T = proefTemplate(o);
     // Waar de voet staat (deel van de hoogte) en hoe groot: om op het blad te mikken.
@@ -43,9 +46,9 @@ export async function GET(req: NextRequest) {
             if (error || !data) return Response.json({ error: `plaat ${pad} niet gevonden` }, { status: 404 });
             plaat = Buffer.from(await data.arrayBuffer());
         } else {
-            const ruw = await harmoniseer(null, plaatPrompt(o));
+            const ruw = await harmoniseer(null, set ? setPrompt(set) : plaatPrompt(o), { model: q.get('model') ?? undefined });
             plaat = await sharp(ruw).resize(T.breedte, T.hoogte, { fit: 'cover' }).png().toBuffer();
-            pad = `studio/proef/bier-${o}-${Date.now()}.png`;
+            pad = `studio/proef/${set ?? `bier-${o}`}-${Date.now()}.png`;
             await admin.storage.from('brand-assets').upload(pad, plaat, { contentType: 'image/png', upsert: false });
         }
         const kop = { 'content-type': 'image/png', 'x-studio-plaat': pad, 'cache-control': 'no-store' };
