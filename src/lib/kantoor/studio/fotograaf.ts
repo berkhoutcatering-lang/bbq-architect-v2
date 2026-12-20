@@ -115,7 +115,7 @@ export interface Keuring {
 interface Meting { boven: number; onder: number; links: number; rechts: number }
 
 /** De Keurmeester (Claude): leest het etiket, geeft scores in procenten en meet waar het product staat. */
-export async function keurmeester(foto: Buffer, v: Verwacht, opties: { model?: string } = {}): Promise<{ keuring: Keuring; meting: Meting | null }> {
+export async function keurmeester(foto: Buffer, v: Verwacht, opties: { model?: string; regels?: string[] } = {}): Promise<{ keuring: Keuring; meting: Meting | null }> {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const klein = await sharp(foto).resize({ height: 1600, withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
     const m = await sharp(foto).metadata();
@@ -133,7 +133,7 @@ export async function keurmeester(foto: Buffer, v: Verwacht, opties: { model?: s
                 { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: zoom.toString('base64') } },
                 { type: 'text', text: `You are the quality inspector for product photos of a craft beer shop. Image 1: the photo. Image 2: an enlarged crop of the product.
 
-Expected label: brewery "${v.brouwerij}", beer name "${v.naam}", volume "${v.inhoudCl}cL" (or "${v.inhoudCl} cl"). The style text may differ from our data; it only has to be correctly spelled real words. Ignore tiny text on the side panel.
+Expected label: brewery "${v.brouwerij}", beer name "${v.naam}", volume "${v.inhoudCl}cL" (or "${v.inhoudCl} cl").${opties.regels?.length ? ` These exact text lines must each appear on the label, letter for letter (case may differ): ${opties.regels.map((r) => `"${r}"`).join(', ')}. A changed, added or missing letter in any of them (for example "DIPA STRATA" instead of "DDH STRATA") is a spelling error.` : ''} The style text may differ from our data; it only has to be correctly spelled real words. Ignore tiny text on the side panel.
 
 1. Read the large text exactly as drawn, letter by letter. AI images often draw an A like an R ("HRZY", "INDIR"): that is an error. Do not autocorrect in your head.
 2. Score in whole numbers:
@@ -255,7 +255,8 @@ export async function controleerPlek(png: Buffer, m: Meting, vul: number): Promi
  * verschuiven. Zo liggen plank, plek en maat vast vóórdat Gemini begint.
  */
 export const BEELD = { breedte: 1600, hoogte: 2400 } as const;
-export async function maakOpzet(productFoto: Buffer, set: Buffer, maat: Blik, vul: number, verpakking: 'blik' | 'fles'): Promise<Buffer> {
+export interface Kader { x: number; y: number; b: number; h: number }
+export async function maakOpzet(productFoto: Buffer, set: Buffer, maat: Blik, vul: number, verpakking: 'blik' | 'fles'): Promise<{ jpg: Buffer; kader: Kader }> {
     const uit = await knipProduct(productFoto);
     if (!uit) throw new Error('product niet uit de foto te knippen (geen witte achtergrond?)');
     const { breedte: W, hoogte: H } = BEELD;
@@ -263,7 +264,48 @@ export async function maakOpzet(productFoto: Buffer, set: Buffer, maat: Blik, vu
     // Blikken in hun echte verhouding (een Amerikaanse render is vaak slanker); flessen zoals ze zijn.
     const b = Math.round(verpakking === 'blik' ? h * (maat.diameterMm / maat.hoogteMm) : h * (uit.breedte / uit.hoogte));
     const product = await sharp(uit.data, { raw: { width: uit.breedte, height: uit.hoogte, channels: 4 } }).resize(b, h, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
-    return sharp(set).resize(W, H, { fit: 'fill' }).composite([{ input: product, left: Math.round((W - b) / 2), top: Math.round(VOET_OP * H) - h }]).jpeg({ quality: 94 }).toBuffer();
+    const kader = { x: Math.round((W - b) / 2), y: Math.round(VOET_OP * H) - h, b, h };
+    const jpg = await sharp(set).resize(W, H, { fit: 'fill' }).composite([{ input: product, left: kader.x, top: kader.y }]).jpeg({ quality: 94 }).toBuffer();
+    return { jpg, kader };
+}
+
+/**
+ * Staat het product nog precies waar de opzet het zette? Vergelijkt de randen (vorm,
+ * niet licht) van opzet en foto rond het kader, bij kleine verschuivingen en schalen.
+ * Geen schatting van een taalmodel: pure meting.
+ */
+export async function vergelijkMetOpzet(opzet: Buffer, foto: Buffer, k: Kader): Promise<{ dx: number; dy: number; schaal: number; gelijk: number }> {
+    const f = 4, W = BEELD.breedte / f, H = BEELD.hoogte / f;
+    const randen = async (buf: Buffer) => {
+        const { data } = await sharp(buf).resize(W, H, { fit: 'fill' }).removeAlpha().greyscale().blur(1).raw().toBuffer({ resolveWithObject: true });
+        const r = new Float32Array(W * H);
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; r[i] = Math.abs(data[i + 1] - data[i - 1]) + Math.abs(data[i + W] - data[i - W]); }
+        return r;
+    };
+    const [a, b] = await Promise.all([randen(opzet), randen(foto)]);
+    const x0 = Math.floor(k.x / f) - 4, x1 = Math.ceil((k.x + k.b) / f) + 4, y0 = Math.floor(k.y / f) - 4, y1 = Math.ceil((k.y + k.h) / f) + 2;
+    const cx = (k.x + k.b / 2) / f, voet = (k.y + k.h) / f;
+    let best = { dx: 0, dy: 0, schaal: 1, gelijk: -1 };
+    for (const sc of [0.94, 0.96, 0.98, 1, 1.02, 1.04, 1.06]) for (let dy = -8; dy <= 8; dy += 2) for (let dx = -8; dx <= 8; dx += 2) {
+        let sab = 0, saa = 0, sbb = 0;
+        for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) {
+            const xx = Math.round(cx + (x - cx) * sc + dx), yy = Math.round(voet + (y - voet) * sc + dy);
+            if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+            const p = a[y * W + x], q = b[yy * W + xx]; sab += p * q; saa += p * p; sbb += q * q;
+        }
+        const c = saa && sbb ? sab / Math.sqrt(saa * sbb) : 0;
+        if (c > best.gelijk) best = { dx: dx * f, dy: dy * f, schaal: sc, gelijk: c };
+    }
+    return best;
+}
+
+/** De delen van de productnaam (Elings: "In The Steep - DDH Strata") horen altijd op het etiket. */
+export function metNaamRegels(regels: string[], naam: string): string[] {
+    const uit = [...regels];
+    for (const deel of naam.split(/\s*[–:]\s+|\s+-\s+/).map((d) => d.trim()).filter(Boolean)) {
+        if (!uit.some((r) => r.toLowerCase().replace(/\s+/g, ' ') === deel.toLowerCase())) uit.push(deel.toUpperCase());
+    }
+    return uit;
 }
 
 /** De receptkaart: de prompt die Gemini zelf schreef, met per bier de etikettekst en de inhoud. */
@@ -306,9 +348,9 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
     const uit = v.verpakking === 'blik' ? await knipProduct(productFoto).catch(() => null) : null;
     const maat = v.verpakking === 'blik' ? welkBlik(v.inhoudCl, uit ? uit.hoogte / uit.breedte : null) : welkeFles(v.inhoudCl);
     const vul = vulling(v, maat);
-    const [opzet, etiket, setLijnen] = await Promise.all([
+    const [{ jpg: opzet, kader }, etiket, setLijnen] = await Promise.all([
         maakOpzet(productFoto, set, maat, vul, v.verpakking),
-        leesEtiket(productFoto).catch(() => [] as string[]),
+        leesEtiket(productFoto).then((r) => metNaamRegels(r, v.naam)).catch(() => metNaamRegels([], v.naam)),
         tafelLijnen(set),
     ]);
     const product = await sharp(productFoto).jpeg({ quality: 95 }).toBuffer();
@@ -316,9 +358,15 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
     for (let i = 0; i < (opties.pogingen ?? 2); i++) {
         const ruw = await maakMetBeelden([{ data: opzet, mime: 'image/jpeg' }, { data: product, mime: 'image/jpeg' }], fotograafPrompt(v, etiket), { temperatuur: 0.25 });
         const plank = await legOpPlank(ruw, setLijnen);
-        const { keuring, meting } = await keurmeester(plank.png, v);
+        const { keuring } = await keurmeester(plank.png, v, { regels: etiket });
         if (!plank.gelukt) keuring.fouten.push(plank.reden!);
-        else if (meting) keuring.fouten.push(...(await controleerPlek(plank.png, meting, vul)));
+        else {
+            const m = await vergelijkMetOpzet(opzet, plank.png, kader);
+            keuring.scores = { ...keuring.scores!, maat: Math.round(m.schaal * 100) };
+            if (m.gelijk < 0.5) keuring.fouten.push(`Het product lijkt niet meer op de opzet (gelijkenis ${m.gelijk.toFixed(2)}).`);
+            else if (Math.abs(m.schaal - 1) > 0.03) keuring.fouten.push(`Gemini veranderde de maat (${Math.round(m.schaal * 100)}%).`);
+            else if (Math.hypot(m.dx, m.dy) > 0.015 * BEELD.hoogte) keuring.fouten.push(`Gemini verschoof het product (${m.dx}, ${m.dy} px).`);
+        }
         keuring.goed = !keuring.fouten.length;
         pogingen.push({ png: plank.png, keuring });
         if (keuring.goed) break;
