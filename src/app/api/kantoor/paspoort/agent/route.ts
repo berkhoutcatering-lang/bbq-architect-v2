@@ -11,6 +11,7 @@ import { AGENTS } from '@/lib/kantoor/paspoort/agents';
 import { draaiAgent } from '@/lib/kantoor/paspoort/server';
 import { fout, wie } from '@/lib/kantoor/paspoort/wie';
 import { dbBoek, metKlus } from '@/lib/kantoor/hotel/opdrachten';
+import { paspoortkeurder, type PaspoortVak } from '@/lib/kantoor/hotel/reviewers';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -30,7 +31,16 @@ export async function POST(req: Request) {
         const { data: product } = await svc.from('winkel_producten').select('naam').eq('id', p.data.productId).eq('organization_id', ik.orgId).maybeSingle();
         /* Op het opdrachtenbord van de Bierkenner: deze agent, dit bier. */
         const uit = await metKlus(dbBoek(svc), { orgId: ik.orgId, kamer: 'bierkenner', wie: p.data.agent, onderwerp: (product?.naam as string | undefined) ?? null },
-            () => draaiAgent(svc, { orgId: ik.orgId, userId: ik.userId, productId: p.data.productId, agent: p.data.agent as (typeof AGENTS)[number] }));
+            () => draaiAgent(svc, { orgId: ik.orgId, userId: ik.userId, productId: p.data.productId, agent: p.data.agent as (typeof AGENTS)[number] }),
+            (u) => ({ kostenCents: u.kostenCents }));
+        /* Paspoortkeurder (software): keurt het paspoort na elke agent. Alleen een oordeel op het bord; niets verandert. */
+        const vakjes = uit.paspoort.vakjes as Record<string, PaspoortVak>;
+        const nogOpen = ['alcohol', 'stijl', 'inhoud_cl', 'smaaktekst', 'combinatie', 'cijfervoorstel'].some((k) => (vakjes[k]?.status ?? 'leeg') === 'leeg' && !vakjes[k]?.melding);
+        if (nogOpen) return Response.json(uit); // de reviewer keurt pas als alle vier de agents klaar zijn
+        const oordeel = paspoortkeurder({ vakjes });
+        const keur = await dbBoek(svc).open({ orgId: ik.orgId, kamer: 'bierkenner', wie: 'paspoortkeurder', onderwerp: (product?.naam as string | undefined) ?? null });
+        if (oordeel.goed) await keur.klaar();
+        else await keur.vast(oordeel.punten[0] ?? 'afgekeurd', { uitkomst: { punten: oordeel.punten } });
         return Response.json(uit);
     } catch (e) {
         return fout(e);
