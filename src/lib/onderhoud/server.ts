@@ -49,8 +49,10 @@ export async function leesLogboek(svc: SupabaseClient, nu = new Date()): Promise
     /* Taken die zelf in cron_runs schrijven (de souschef-bel) niet dubbel tellen: pg_cron
        weet alleen dat hij de aanroep verstuurde, de route zelf weet of het lukte. */
     const viaCronRuns = new Set(alleTaken().filter((t) => t.bron === 'cron_runs').map((t) => t.taak));
+    /* Heeft zo'n taak nog geen eigen regel (vóór live zetten), dan telt het log van pg_cron wel. */
+    const heeftEigenRegels = new Set(runs.map((r) => r.taak));
     for (const p of pgRijen) {
-        if (p.start_time && !viaCronRuns.has(p.jobname)) runs.push({ taak: p.jobname, gestart: p.start_time, gelukt: p.status === 'succeeded', melding: p.status === 'succeeded' ? null : (p.bericht ?? p.status), httpStatus: null });
+        if (p.start_time && (!viaCronRuns.has(p.jobname) || !heeftEigenRegels.has(p.jobname))) runs.push({ taak: p.jobname, gestart: p.start_time, gelukt: p.status === 'succeeded', melding: p.status === 'succeeded' ? null : (p.bericht ?? p.status), httpStatus: null });
     }
     const sindsRij = eerste.data as { gestart_at: string } | null;
     return { runs, logboekSinds: sindsRij ? new Date(sindsRij.gestart_at) : null, pgCronJobs: new Set(pgRijen.map((p) => p.jobname).filter((n) => !viaCronRuns.has(n))) };
