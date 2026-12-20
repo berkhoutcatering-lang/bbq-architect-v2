@@ -1,0 +1,119 @@
+/**
+ * Knipper (deel van de Opzetter, software). Haalt het product uit een
+ * bronfoto met een effen achtergrond, ook als het product zelf bijna wit is
+ * (Basqueland Hero: wit etiket op een wit vel; de oude knipper vond daar alleen
+ * de rode cirkel).
+ *
+ * Achtergrond = de kleur van de rand, met een kleine marge, verbonden met de
+ * rand. Het product = de bolle omtrek van alles wat overblijft (kleine
+ * stipjes niet meegeteld). Een blik of fles is van voren altijd bol.
+ */
+import sharp from 'sharp';
+import { bolleOmtrek, type Uitsnede } from '../../studiofoto';
+
+export interface KnipUitslag extends Uitsnede { achtergrond: [number, number, number] }
+
+export function randKleur(rgb: Uint8Array, b: number, h: number): [number, number, number] {
+    const k: number[][] = [[], [], []];
+    const neem = (i: number) => { for (let c = 0; c < 3; c++) k[c].push(rgb[i * 3 + c]); };
+    for (let x = 0; x < b; x += 2) { neem(x); neem((h - 1) * b + x); }
+    for (let y = 0; y < h; y += 2) { neem(y * b); neem(y * b + b - 1); }
+    return k.map((v) => v.sort((a, z) => a - z)[v.length >> 1]) as [number, number, number];
+}
+
+export function maskerVanBron(rgb: Uint8Array, b: number, h: number, marge?: number): Uint8Array {
+    const n = b * h;
+    const bg = randKleur(rgb, b, h);
+    // pure wit (renders) mag strak; een lichtgrijs vel krijgt meer marge
+    const m = marge ?? (Math.min(...bg) >= 250 ? 3 : 10);
+    const isBg = (i: number) => Math.abs(rgb[i * 3] - bg[0]) <= m && Math.abs(rgb[i * 3 + 1] - bg[1]) <= m && Math.abs(rgb[i * 3 + 2] - bg[2]) <= m;
+    const achter = new Uint8Array(n);
+    const rij: number[] = [];
+    const duw = (i: number) => { if (!achter[i] && isBg(i)) { achter[i] = 1; rij.push(i); } };
+    for (let x = 0; x < b; x++) { duw(x); duw((h - 1) * b + x); }
+    for (let y = 0; y < h; y++) { duw(y * b); duw(y * b + b - 1); }
+    while (rij.length) {
+        const i = rij.pop()!;
+        const x = i % b, y = (i - x) / b;
+        if (x > 0) duw(i - 1);
+        if (x < b - 1) duw(i + 1);
+        if (y > 0) duw(i - b);
+        if (y < h - 1) duw(i + b);
+    }
+    // vormen: kleine stipjes (< 0,2% van het beeld) tellen niet
+    const label = new Int32Array(n);
+    const groot: number[] = [];
+    let volgende = 0;
+    for (let s = 0; s < n; s++) {
+        if (achter[s] || label[s]) continue;
+        volgende++;
+        let grootte = 0;
+        const stapel = [s];
+        label[s] = volgende;
+        while (stapel.length) {
+            const i = stapel.pop()!;
+            grootte++;
+            const x = i % b, y = (i - x) / b;
+            for (const j of [x > 0 ? i - 1 : -1, x < b - 1 ? i + 1 : -1, y > 0 ? i - b : -1, y < h - 1 ? i + b : -1]) {
+                if (j >= 0 && !achter[j] && !label[j]) { label[j] = volgende; stapel.push(j); }
+            }
+        }
+        if (grootte >= n * 0.002) groot.push(volgende);
+    }
+    const telt = new Uint8Array(volgende + 1);
+    for (const g of groot) telt[g] = 1;
+    const punten: [number, number][] = [];
+    for (let y = 0; y < h; y++) {
+        let l = -1, r = -1;
+        for (let x = 0; x < b; x++) if (telt[label[y * b + x]]) { if (l < 0) l = x; r = x; }
+        if (l >= 0) punten.push([l, y], [r, y]);
+    }
+    const masker = new Uint8Array(n);
+    if (!punten.length) return masker;
+    const omtrek = bolleOmtrek(punten);
+    for (let y = 0; y < h; y++) {
+        let lo = Infinity, hi = -Infinity;
+        for (let k = 0; k < omtrek.length; k++) {
+            const [x1, y1] = omtrek[k], [x2, y2] = omtrek[(k + 1) % omtrek.length];
+            if (y < Math.min(y1, y2) || y > Math.max(y1, y2)) continue;
+            const xs = y1 === y2 ? [x1, x2] : [x1 + ((y - y1) * (x2 - x1)) / (y2 - y1)];
+            for (const x of xs) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+        }
+        if (lo <= hi) for (let x = Math.ceil(lo); x <= Math.floor(hi); x++) masker[y * b + x] = 255;
+    }
+    return masker;
+}
+
+export async function knipBron(foto: Buffer): Promise<KnipUitslag | null> {
+    const { data, info } = await sharp(foto).rotate().removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { width: b, height: h } = info;
+    const rgb = new Uint8Array(data.buffer, data.byteOffset, data.length);
+    const masker = maskerVanBron(rgb, b, h);
+    const geslonken = new Uint8Array(b * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < b - 1; x++) {
+        const i = y * b + x;
+        geslonken[i] = masker[i] && masker[i - 1] && masker[i + 1] && masker[i - b] && masker[i + b] ? 255 : 0;
+    }
+    const { data: vaag, info: vi } = await sharp(Buffer.from(geslonken), { raw: { width: b, height: h, channels: 1 } }).blur(1.2).raw().toBuffer({ resolveWithObject: true });
+    let x0 = b, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < b; x++) if (masker[y * b + x]) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0 || x1 - x0 < 20 || y1 - y0 < 40) return null;
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const rgba = Buffer.alloc(bw * bh * 4);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+        const s = (y0 + y) * b + (x0 + x), d = (y * bw + x) * 4;
+        rgba[d] = data[s * 3]; rgba[d + 1] = data[s * 3 + 1]; rgba[d + 2] = data[s * 3 + 2]; rgba[d + 3] = vaag[s * vi.channels];
+    }
+    return { data: rgba, breedte: bw, hoogte: bh, achtergrond: randKleur(rgb, b, h) };
+}
+
+/**
+ * Past de uitgeknipte vorm bij de verpakking? Een blik van 33 cl is van voren
+ * ~0,57 zo breed als hoog. Wijkt het meer dan 15% af, dan is de knip mislukt
+ * (zoals de rode cirkel van Hero) of is het een andere verpakking.
+ */
+export function vormKlopt(u: { breedte: number; hoogte: number }, verwacht: number, marge = 0.15): boolean {
+    return Math.abs(u.breedte / u.hoogte / verwacht - 1) <= marge;
+}

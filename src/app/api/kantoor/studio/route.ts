@@ -1,0 +1,98 @@
+/**
+ * GET /api/kantoor/studio?naam=Hero&brouwerij=Basqueland&cl=33&verpakking=blik
+ *
+ * De Studio-ketting voor één bier (testversie, niets gaat live):
+ *  Bronvastlegger (al een bron? dan die) → anders Fotozoeker (maker → EU-winkel → Elings)
+ *  → Opzetter → Belichter (Gemini, hooguit 2 pogingen) → Rechtzetter → Keurmeester.
+ * Bewaart de foto als concept in brand-assets/studio/bier/ en een regel in studio_fotos.
+ *
+ * &droog=1: geen Gemini en geen Claude-oordeel (gratis; de Fotozoeker draait wel als er nog geen bron is).
+ * &pogingen=1: hooguit één Gemini-aanroep.
+ * Koppen: X-Keuring, X-Fouten, X-Metingen, X-Oordeel, X-Kosten-Eur, X-Bron, X-Pad.
+ * Alleen ingelogd.
+ */
+import { NextRequest } from 'next/server';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { elingsFetch, zoekBijElings, ELINGS_WINKEL } from '@/lib/kantoor/elings';
+import { droogBelichter } from '@/lib/kantoor/studio/keten/belichter';
+import { bronSleutel, haalBron, legVast } from '@/lib/kantoor/studio/keten/bronvastlegger';
+import { zoekKosten } from '@/lib/kantoor/studio/keten/kosten';
+import { zoekBronfoto, type Gezocht } from '@/lib/kantoor/studio/keten/fotozoeker';
+import { maakStudiofoto } from '@/lib/kantoor/studio/keten/studio';
+import type { BierSet } from '@/lib/kantoor/studio/fotograaf';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+export const maxDuration = 300;
+
+export async function GET(req: NextRequest) {
+    const sb = await createServerSupabase();
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+
+    const q = req.nextUrl.searchParams;
+    const naam = q.get('naam')?.trim();
+    const cl = Number(q.get('cl') ?? '');
+    if (!naam || !(cl > 0)) return Response.json({ error: 'naam en cl zijn nodig' }, { status: 400 });
+    const droog = q.get('droog') === '1';
+    const pogingen = q.get('pogingen') === '1' ? 1 : 2;
+    const set = (q.get('set') ?? 'olijf-staal') as BierSet;
+
+    // Elings vult aan wat ontbreekt (brouwerij, verpakking) en is de laatste fotobron.
+    const elings = await zoekBijElings(naam, elingsFetch(), { inhoudCl: cl }).catch(() => null);
+    const brouwerij = q.get('brouwerij')?.trim() || elings?.brouwerij;
+    const verpakking = (q.get('verpakking') ?? elings?.verpakking) as 'blik' | 'fles' | null;
+    if (!brouwerij || (verpakking !== 'blik' && verpakking !== 'fles')) return Response.json({ error: 'brouwerij of verpakking onbekend' }, { status: 422 });
+    const g: Gezocht = { brouwerij, naam, inhoudCl: cl, verpakking };
+    const sleutel = bronSleutel(g);
+    const svc = createServiceSupabase();
+    let kostenEur = 0;
+
+    try {
+        // 1. Bron: vast of zoeken.
+        let bron = await haalBron(svc, sleutel);
+        let zoekverslag: unknown = null;
+        if (!bron) {
+            const z = await zoekBronfoto(g, {
+                elings: async () => (elings?.fotoUrl ? { pagina: `${ELINGS_WINKEL}/products/${elings.handle}`, fotoUrl: `${elings.fotoUrl}${elings.fotoUrl.includes('?') ? '&' : '?'}width=1600` } : null),
+            });
+            kostenEur += zoekKosten(z.tokens, z.zoekopdrachten);
+            zoekverslag = z.geprobeerd;
+            if (!z.keuze) {
+                await svc.from('studio_fotos').insert({ sleutel, goed: false, pogingen: 0, status: 'op_lijst', kosten_eur: kostenEur, keuring: { fouten: ['Geen bruikbare bronfoto gevonden.'], geprobeerd: z.geprobeerd } });
+                return Response.json({ op_lijst: true, reden: 'geen bruikbare bronfoto gevonden', geprobeerd: z.geprobeerd, kosten_eur: kostenEur }, { status: 404 });
+            }
+            const vast = await legVast(svc, { gezocht: g, soort: z.keuze.soort, foto: z.keuze.foto, pagina: z.keuze.pagina, fotoUrl: z.keuze.fotoUrl, clZichtbaar: z.keuze.clZichtbaar, verslag: z.geprobeerd });
+            bron = { bron: vast, foto: z.keuze.foto };
+        }
+
+        // 2. De studio.
+        const r = await maakStudiofoto(bron.foto, { verpakking, inhoudCl: cl }, { set, pogingen, ...(droog ? { belichter: droogBelichter, oordeel: false } : {}) });
+        kostenEur += r.kosten.eur;
+        const pad = `studio/bier/${sleutel}-${Date.now()}.jpg`;
+        const { error: e } = await svc.storage.from('brand-assets').upload(pad, r.beste.jpg, { contentType: 'image/jpeg' });
+        if (e) throw new Error(`opslaan mislukt: ${e.message}`);
+        await svc.from('studio_fotos').insert({
+            bron_id: bron.bron.id, sleutel, pad, goed: r.goed, pogingen: r.pogingen.length,
+            keuring: { ...r.beste.keuring, droog, alle: r.pogingen.map((p) => p.keuring) }, kosten_eur: +kostenEur.toFixed(3),
+            status: r.goed ? 'concept' : 'op_lijst',
+        });
+        const enc = (s: string) => encodeURIComponent(s);
+        return new Response(new Uint8Array(r.beste.jpg), {
+            headers: {
+                'content-type': 'image/jpeg', 'cache-control': 'no-store',
+                'x-keuring': r.goed ? 'goed' : 'afgekeurd',
+                'x-fouten': enc(r.beste.keuring.fouten.join(' · ')),
+                'x-metingen': enc(JSON.stringify(r.beste.keuring.metingen)),
+                'x-oordeel': enc(JSON.stringify(r.beste.keuring.oordeel ?? null)),
+                'x-pogingen': String(r.pogingen.length),
+                'x-kosten-eur': kostenEur.toFixed(3),
+                'x-bron': enc(`${bron.bron.bron_soort} · ${bron.bron.foto_url ?? bron.bron.foto_pad}${zoekverslag ? ' (nieuw)' : ''}`),
+                'x-pad': pad,
+            },
+        });
+    } catch (err) {
+        return Response.json({ error: err instanceof Error ? err.message : String(err), kosten_eur: kostenEur }, { status: 422 });
+    }
+}
+
