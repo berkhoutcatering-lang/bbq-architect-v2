@@ -1,0 +1,115 @@
+'use client';
+
+/**
+ * Het onderhoudsscherm: meldingen met knoppen, bolletjes, koppelingen en kosten.
+ * Werkt op de telefoon: alles onder elkaar, de kostentabel schuift opzij.
+ */
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Lijst, Rij, Label, Leeg } from '@/components/werkblad/Werkblad';
+import Button from '@/components/Button';
+import type { Bolletje, Kleur } from '@/lib/onderhoud/bolletjes';
+import type { Koppeling } from '@/lib/onderhoud/koppelingen';
+import type { KettingDag } from '@/lib/onderhoud/kosten';
+import type { Melding } from '@/lib/onderhoud/server';
+import '@/styles/onderhoud.css';
+
+const TOON: Record<Kleur | 'grijs', 'goed' | 'let' | 'fout' | 'stil'> = { groen: 'goed', oranje: 'let', rood: 'fout', grijs: 'stil' };
+const tijd = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dagKort = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
+const euro = (n: number) => (n === 0 ? '—' : n < 0.01 ? '< € 0,01' : `€ ${n.toFixed(2).replace('.', ',')}`);
+
+function Stip({ kleur }: { kleur: Kleur | 'grijs' }) {
+    return <span className={`oh-stip oh-${kleur}`} aria-label={kleur} />;
+}
+
+type MeldingMetLink = Melding & { reparatieLink: string | null };
+
+export default function OnderhoudScherm({ meldingen, bolletjes, koppelingen, koppelingenOp, kosten }: {
+    meldingen: MeldingMetLink[];
+    bolletjes: Bolletje[];
+    koppelingen: Koppeling[];
+    koppelingenOp: string | null;
+    kosten: { dagen: string[]; kettingen: string[]; rijen: KettingDag[] };
+}) {
+    const router = useRouter();
+    const [bezig, setBezig] = useState<string | null>(null);
+
+    async function kies(id: string, actie: string, extra: Record<string, unknown> = {}) {
+        setBezig(id);
+        try {
+            await fetch('/api/onderhoud/melding', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, actie, ...extra }) });
+            router.refresh();
+        } finally {
+            setBezig(null);
+        }
+    }
+
+    const bedrag = (k: string, d: string) => kosten.rijen.find((r) => r.ketting === k && r.dag === d)?.eur ?? 0;
+
+    return (
+        <div className="oh">
+            <Lijst kop="Van jou nodig">
+                {meldingen.length === 0 ? <Leeg titel="Niets" tekst="Er staat geen melding open." /> : meldingen.map((m) => (
+                    <div key={m.id} className="oh-melding">
+                        <Rij
+                            voor={<Stip kleur={m.kleur} />}
+                            titel={<>{m.taak} <Label toon={TOON[m.kleur]}>{m.soort}</Label>{m.status !== 'nieuw' && <Label>{m.status}</Label>}</>}
+                            sub={m.uitleg ? <>{m.uitleg.oorzaak} <b>Raakt:</b> {m.uitleg.raakt} <b>Stap:</b> {m.uitleg.voorstel}{m.uitleg.zeker === 'laag' && ' (uitleg onzeker)'}</> : m.soort === 'fout' ? 'Uitleg volgt bij de volgende onderhoudsrun.' : null}
+                            rechts={<span className="oh-tijd">{tijd.format(new Date(m.created_at))}</span>}
+                        />
+                        <div className="oh-knoppen">
+                            {m.reparatieLink && (
+                                <a className="btn btn-sm" href={m.reparatieLink} target="_blank" rel="noreferrer" onClick={() => { void kies(m.id, 'bouwen'); }}>Reparatie: issue klaarzetten</a>
+                            )}
+                            {m.soort === 'noodrem' && m.status === 'nieuw' && (
+                                <>
+                                    <Button size="sm" disabled={bezig === m.id} onClick={() => kies(m.id, 'door', { totEur: 20 })}>Door tot € 20</Button>
+                                    <Button size="sm" variant="ghost" disabled={bezig === m.id} onClick={() => kies(m.id, 'bekeken')}>Stil laten staan</Button>
+                                </>
+                            )}
+                            {m.status === 'nieuw' && m.soort !== 'noodrem' && <Button size="sm" variant="ghost" disabled={bezig === m.id} onClick={() => kies(m.id, 'bekeken')}>Gezien</Button>}
+                            <Button size="sm" variant="ghost" disabled={bezig === m.id} onClick={() => kies(m.id, 'opgelost')}>Opgelost</Button>
+                        </div>
+                    </div>
+                ))}
+            </Lijst>
+
+            <Lijst kop="Geplande taken">
+                {bolletjes.map((b) => (
+                    <Rij
+                        key={b.taak}
+                        voor={<Stip kleur={b.kleur} />}
+                        titel={b.wat}
+                        sub={<>{b.reden}{b.fout && <> · <span className="oh-fout">{b.fout.slice(0, 140)}</span></>}</>}
+                        rechts={<span className="oh-tijd">{b.laatsteRun ? tijd.format(new Date(b.laatsteRun)) : 'nooit'}</span>}
+                    />
+                ))}
+            </Lijst>
+
+            <Lijst kop="Koppelingen" rechts={<span className="oh-tijd">{koppelingenOp ? `gecontroleerd ${tijd.format(new Date(koppelingenOp))}` : 'nog niet gecontroleerd'}</span>}>
+                {koppelingen.length === 0 ? <Leeg titel="Nog geen controle" tekst="De Koppelingwachter draait elke ochtend om 06:20." /> : koppelingen.map((k, i) => (
+                    <Rij key={`${k.naam}-${i}`} voor={<Stip kleur={k.kleur} />} titel={<>{k.naam}{k.wie && <span className="oh-tijd"> · {k.wie}</span>}</>} sub={k.zin} />
+                ))}
+            </Lijst>
+
+            <Lijst kop="AI-kosten per ketting per dag">
+                {kosten.kettingen.length === 0 ? <Leeg titel="Geen AI-kosten" tekst="De afgelopen 7 dagen is er niets geboekt." /> : (
+                    <div className="oh-tabel-rol">
+                        <table className="oh-tabel">
+                            <thead>
+                                <tr><th>Ketting</th>{kosten.dagen.map((d) => <th key={d}>{dagKort.format(new Date(`${d}T12:00:00Z`))}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                                {kosten.kettingen.map((k) => (
+                                    <tr key={k}><th>{k}</th>{kosten.dagen.map((d) => <td key={d}>{euro(bedrag(k, d))}</td>)}</tr>
+                                ))}
+                                <tr className="oh-totaal"><th>Samen</th>{kosten.dagen.map((d) => <td key={d}>{euro(kosten.kettingen.reduce((s, k) => s + bedrag(k, d), 0))}</td>)}</tr>
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </Lijst>
+        </div>
+    );
+}
