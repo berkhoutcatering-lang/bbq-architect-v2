@@ -19,3 +19,9 @@
 .oh-totaal th, .oh-totaal td { font-weight: 700; border-bottom: 0; }
 @media (max-width: 700px) { .oh-knoppen { padding-left: 16px; } }
 .oh-kop-rechts { display: inline-flex; align-items: center; gap: 8px; }
+/* Altijd een echte tabel: algemene regels voor tabellen op smalle schermen maken er anders losse rijen van. */
+.oh .oh-tabel { display: table; table-layout: auto; min-width: 560px; }
+.oh .oh-tabel thead { display: table-header-group; }
+.oh .oh-tabel tbody { display: table-row-group; }
+.oh .oh-tabel tr { display: table-row; }
+.oh .oh-tabel th, .oh .oh-tabel td { display: table-cell; }
