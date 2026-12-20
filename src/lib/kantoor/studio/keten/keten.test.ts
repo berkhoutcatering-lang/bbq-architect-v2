@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { geminiUitsnede, productBreedte } from './opzetter';
 import { knipBron, vormKlopt } from './knipper';
-import { fotosVanPagina, fotoBruikbaar } from './fotozoeker';
+import { fotosVanPagina, fotoBruikbaar, groteVersie } from './fotozoeker';
 import { bronSleutel } from './bronvastlegger';
 import { foutenUitMetingen, foutenUitOordeel, type Metingen } from './keurmeester';
 import { maakStudiofoto } from './studio';
@@ -127,8 +127,8 @@ describe('Fotozoeker en Bronvastlegger', () => {
 <img src="/assets/logo.png"><img data-src="https://shop.eu/media/catalog/product/h/e/hero.png">
 <script>{"featured_image":"\\/\\/cdn.shopify.com\\/s\\/files\\/1\\/hero-front.jpg"}</script>`;
         expect(fotosVanPagina(html, 'https://shop.eu/p/hero')).toEqual([
-            'https://cdn.shopify.com/s/files/1/hero-33cl.jpg?v=1',
-            'https://cdn.shopify.com/s/files/1/hero-front.jpg',
+            'https://cdn.shopify.com/s/files/1/hero-33cl.jpg?v=1&width=2000',
+            'https://cdn.shopify.com/s/files/1/hero-front.jpg?width=2000',
             'https://shop.eu/media/catalog/product/h/e/hero.png',
         ]);
     });
@@ -156,5 +156,12 @@ describe('Rechtzetter: blank metaal', () => {
         expect(w[100]).toBe(0);
         expect(w[34]).toBe(0);
         expect(w[198]).toBe(1);
+    });
+});
+
+describe('Fotozoeker: grote versie', () => {
+    it('vraagt de grote foto op', () => {
+        expect(groteVersie('https://cdn.shopify.com/s/files/1/hero_600x.jpg?v=3')).toBe('https://cdn.shopify.com/s/files/1/hero.jpg?v=3&width=2000');
+        expect(groteVersie('https://shop.es/wp-content/uploads/2026/01/hero-33cl-300x300.png')).toBe('https://shop.es/wp-content/uploads/2026/01/hero-33cl.png');
     });
 });

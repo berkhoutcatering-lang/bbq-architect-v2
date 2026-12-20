@@ -9,6 +9,7 @@
  * &droog=1: geen Gemini en geen Claude-oordeel (gratis; de Fotozoeker draait wel als er nog geen bron is).
  * &pogingen=1: hooguit één Gemini-aanroep.
  * &ruw=studio/ruw/<bestand>.jpg: gebruik een bewaard Gemini-beeld in plaats van een nieuwe aanroep (alleen Claude keurt, ~€0,01).
+ * &opnieuw=1: zoek opnieuw een bron (de vastgelegde telt niet), bv. om een render te vervangen.
  * &zoek=0: geen Fotozoeker (geen Claude-zoektocht); meteen de Elings-foto, alleen met de code-keuring.
  * Koppen: X-Keuring, X-Fouten, X-Metingen, X-Oordeel, X-Kosten-Eur, X-Bron, X-Pad.
  * Alleen ingelogd.
@@ -53,7 +54,7 @@ export async function GET(req: NextRequest) {
 
     try {
         // 1. Bron: vast of zoeken.
-        let bron = await haalBron(svc, sleutel);
+        let bron = q.get('opnieuw') === '1' ? null : await haalBron(svc, sleutel);
         let zoekverslag: unknown = null;
         if (!bron && q.get('zoek') === '0') {
             if (!elings?.fotoUrl) return Response.json({ error: 'niet bij Elings gevonden' }, { status: 404 });
@@ -118,6 +119,7 @@ export async function GET(req: NextRequest) {
                 'x-kosten-eur': kostenEur.toFixed(3),
                 'x-bron': enc(`${bron.bron.bron_soort} · ${bron.bron.foto_url ?? bron.bron.foto_pad}${zoekverslag ? ' (nieuw)' : ''}`),
                 'x-pad': pad,
+                'x-zoekverslag': enc(JSON.stringify(zoekverslag ?? null).slice(0, 3000)),
                 'x-opslag': enc(opslag),
             },
         });

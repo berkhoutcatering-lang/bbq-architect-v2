@@ -42,6 +42,7 @@ export function fotosVanPagina(html: string, pagina: string): string[] {
         try { v = new URL(v, pagina).toString(); } catch { return; }
         if (!/\.(jpe?g|png|webp)(\?|$)/i.test(v)) return;
         if (/(logo|icon|sprite|favicon|banner|payment|flag)/i.test(v)) return;
+        v = groteVersie(v);
         if (!uit.includes(v)) uit.push(v);
     };
     for (const m of html.matchAll(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)(?::secure_url)?["'][^>]*content=["']([^"']+)["']/gi)) zet(m[1]);
@@ -51,6 +52,23 @@ export function fotosVanPagina(html: string, pagina: string): string[] {
         if (/product|cdn\.shopify|wp-content\/uploads|media\/catalog|\/images?\//i.test(m[1])) zet(m[1]);
     }
     return uit.slice(0, 8);
+}
+
+/**
+ * De grootste versie van een webshopfoto: Shopify met width=2000, WordPress
+ * zonder het "-300x300"-achtervoegsel. Zo is de kleine tekst scherp genoeg.
+ */
+export function groteVersie(url: string): string {
+    try {
+        const u = new URL(url);
+        if (/cdn\.shopify\.com|\/cdn\/shop\//.test(url)) {
+            u.pathname = u.pathname.replace(/_(\d+x\d*|\d*x\d+)(?=\.(jpe?g|png|webp)$)/i, '');
+            u.searchParams.set('width', '2000');
+            return u.toString();
+        }
+        u.pathname = u.pathname.replace(/-\d{2,4}x\d{2,4}(?=\.(jpe?g|png|webp)$)/i, '');
+        return u.toString();
+    } catch { return url; }
 }
 
 /** Code-keuring van een kandidaatfoto (gratis). */
