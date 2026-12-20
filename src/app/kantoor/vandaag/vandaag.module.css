@@ -1,0 +1,19 @@
+.pagina { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; color: var(--text); }
+.kop { margin-bottom: 16px; }
+.titel { font-size: 1.6rem; line-height: 1.2; margin: 4px 0; font-weight: 700; }
+.klein { font-size: 0.9rem; color: var(--muted); margin: 4px 0; }
+.sub { font-size: 1rem; font-weight: 600; margin: 0 0 8px; }
+.fout { background: color-mix(in srgb, var(--red) 15%, transparent); border: 1px solid var(--red); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
+.lijst { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.kaart { background: var(--card-solid, var(--card)); border: 1px solid var(--border); border-radius: 14px; padding: 16px; scroll-margin-top: 16px; }
+.gedaan { opacity: 0.6; }
+.vraag { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
+.knoppen { display: grid; gap: 8px; margin-top: 12px; }
+.knop { width: 100%; justify-content: flex-start; text-align: left; }
+.letter { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; border: 1px solid currentColor; }
+.link { margin-top: 10px; }
+.regels { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 0.9rem; }
+.regels li { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 6px; }
+.letop { width: 100%; color: var(--amber); font-size: 0.85rem; }
+.blok { margin-top: 28px; }
+.schaduw { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.9rem; display: grid; gap: 4px; }

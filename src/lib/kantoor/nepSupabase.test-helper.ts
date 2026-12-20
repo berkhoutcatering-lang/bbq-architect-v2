@@ -1,0 +1,71 @@
+/**
+ * Kleine Supabase in het geheugen, alleen voor tests van het kantoor.
+ * Kent: select, eq, in, is, gte, order, limit, maybeSingle, insert, update,
+ * delete en upsert met onConflict (+ ignoreDuplicates), zoals de database.
+ */
+type Rij = Record<string, unknown>;
+
+export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<string, string[][]> = {}) {
+    const db: Record<string, Rij[]> = Object.fromEntries(Object.entries(start).map(([k, v]) => [k, v.map((r) => ({ ...r }))]));
+    let teller = 0;
+    const rijen = (t: string) => (db[t] ??= []);
+    const botst = (t: string, r: Rij, sleutels: string[]) => rijen(t).find((x) => sleutels.every((s) => x[s] === r[s]));
+
+    function from(tabel: string) {
+        const filters: ((r: Rij) => boolean)[] = [];
+        let soort: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select';
+        let invoer: Rij[] = [];
+        let wijziging: Rij = {};
+        let opties: { onConflict?: string; ignoreDuplicates?: boolean } = {};
+        let max = Infinity;
+        let volgorde: { kol: string; op: boolean } | null = null;
+        let enkel = false;
+        let terug = false;
+
+        const uitvoeren = (): { data: unknown; error: { message: string } | null } => {
+            if (soort === 'insert' || soort === 'upsert') {
+                const gedaan: Rij[] = [];
+                for (const r0 of invoer) {
+                    const r = { id: r0.id ?? `id${++teller}`, created_at: r0.created_at ?? new Date(Date.UTC(2026, 11, 1) + teller * 1000).toISOString(), ...r0 };
+                    const sleutelsets = [...(uniek[tabel] ?? []), ...(opties.onConflict ? [opties.onConflict.split(',')] : [])];
+                    const bestaand = sleutelsets.map((s) => botst(tabel, r, s)).find(Boolean);
+                    if (bestaand) {
+                        if (soort === 'insert') return { data: null, error: { message: 'duplicate key value violates unique constraint' } };
+                        if (opties.ignoreDuplicates) continue;
+                        Object.assign(bestaand, r0);
+                        gedaan.push(bestaand);
+                        continue;
+                    }
+                    rijen(tabel).push(r);
+                    gedaan.push(r);
+                }
+                return { data: terug ? gedaan.map((x) => ({ ...x })) : null, error: null };
+            }
+            let set = rijen(tabel).filter((r) => filters.every((f) => f(r)));
+            if (soort === 'update') { set.forEach((r) => Object.assign(r, wijziging)); return { data: null, error: null }; }
+            if (soort === 'delete') { db[tabel] = rijen(tabel).filter((r) => !set.includes(r)); return { data: null, error: null }; }
+            if (volgorde) { const { kol, op } = volgorde; set = [...set].sort((a, b) => String(a[kol]).localeCompare(String(b[kol])) * (op ? 1 : -1)); }
+            set = set.slice(0, max).map((r) => ({ ...r }));
+            return { data: enkel ? (set[0] ?? null) : set, error: null };
+        };
+
+        const q: Record<string, unknown> = {
+            select: () => { if (soort !== 'select') terug = true; return q; },
+            eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return q; },
+            in: (k: string, v: unknown[]) => { filters.push((r) => v.includes(r[k])); return q; },
+            is: (k: string, v: unknown) => { filters.push((r) => (r[k] ?? null) === v); return q; },
+            gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return q; },
+            not: () => q,
+            order: (kol: string, o?: { ascending?: boolean }) => { volgorde = { kol, op: o?.ascending !== false }; return q; },
+            limit: (n: number) => { max = n; return q; },
+            maybeSingle: () => { enkel = true; return q; },
+            insert: (r: Rij | Rij[]) => { soort = 'insert'; invoer = Array.isArray(r) ? r : [r]; return q; },
+            upsert: (r: Rij | Rij[], o: typeof opties = {}) => { soort = 'upsert'; invoer = Array.isArray(r) ? r : [r]; opties = o; return q; },
+            update: (w: Rij) => { soort = 'update'; wijziging = w; return q; },
+            delete: () => { soort = 'delete'; return q; },
+            then: (ok: (v: unknown) => unknown, nok?: (e: unknown) => unknown) => Promise.resolve().then(uitvoeren).then(ok, nok),
+        };
+        return q;
+    }
+    return { client: { from } as never, db };
+}

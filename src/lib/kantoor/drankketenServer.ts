@@ -12,6 +12,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { drankLeverancier, maakPlan, type FactuurRegel, type PlanRegel, type WinkelProduct } from './drankketen';
+import { isDrankfactuur, type Afzenderregel } from './poortwachter';
+import { laadAfzenders, laadModi, startKetting } from './poortwachterServer';
 
 export interface KetenUitslag {
     bekeken: number;
@@ -27,6 +29,9 @@ interface MailRij {
     van_naam: string | null;
     van_email: string | null;
     onderwerp: string | null;
+    map: string | null;
+    heeft_bijlage: boolean | null;
+    van_mij: boolean | null;
     factuur_uitlezing: { items_with_suggestions?: FactuurRegel[] } | null;
 }
 
@@ -45,15 +50,19 @@ export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: numb
 
     const { data: mails, error } = await sb
         .from('mail_berichten')
-        .select('id, organization_id, van_naam, van_email, onderwerp, factuur_uitlezing')
+        .select('id, organization_id, van_naam, van_email, onderwerp, map, heeft_bijlage, van_mij, factuur_uitlezing')
         .eq('map', 'facturen')
         .not('factuur_uitlezing', 'is', null)
         .gte('created_at', vanaf)
         .limit(200);
     if (error) throw new Error(`facturen lezen: ${error.message}`);
 
-    const drank = ((mails ?? []) as MailRij[]).filter(
-        (m) => m.organization_id && drankLeverancier(m.van_naam, m.van_email) && (m.factuur_uitlezing?.items_with_suggestions?.length ?? 0) > 0,
+    /* Welke factuur een drankfactuur is, zegt de Poortwachter: vaste regels plus wat jij koos voor onbekende afzenders. */
+    const rijen = ((mails ?? []) as MailRij[]).filter((m) => m.organization_id);
+    const afzendersPerOrg = new Map<string, Afzenderregel[]>();
+    for (const orgId of new Set(rijen.map((m) => m.organization_id as string))) afzendersPerOrg.set(orgId, await laadAfzenders(sb, orgId));
+    const drank = rijen.filter(
+        (m) => isDrankfactuur(m, afzendersPerOrg.get(m.organization_id as string)) && (m.factuur_uitlezing?.items_with_suggestions?.length ?? 0) > 0,
     );
     uit.bekeken = drank.length;
     if (drank.length === 0) return uit;
@@ -80,22 +89,25 @@ export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: numb
         productenPerOrg.set(orgId, (data ?? []) as WinkelProduct[]);
     }
 
+    const modi = await laadModi(sb);
     for (const m of open) {
-        const leverancier = drankLeverancier(m.van_naam, m.van_email) as string;
+        const leverancier = drankLeverancier(m.van_naam, m.van_email) ?? (m.van_naam || m.van_email || 'Onbekende leverancier');
         const titel = `${leverancier} · ${m.onderwerp ?? 'factuur'}`;
         try {
             const plan = maakPlan(m.factuur_uitlezing!.items_with_suggestions!, productenPerOrg.get(m.organization_id!) ?? []);
             const tel = telPlan(plan);
-            const { error: e4 } = await sb.from('kantoor_ketens').insert({
-                organization_id: m.organization_id,
+            /* Poortwachter: on conflict do nothing. Al verwerkt = geen tweede ketting, ook als twee taken tegelijk lopen. */
+            const start = await startKetting(sb, {
+                organization_id: m.organization_id as string,
                 soort: 'drank',
                 bron_type: 'mail_berichten',
                 bron_id: m.id,
                 titel,
                 status: tel.nieuw > 0 || tel.let_op > 0 ? 'wacht_op_jou' : 'klaar',
                 plan: { leverancier, regels: plan, ...tel },
-            });
-            if (e4) throw new Error(e4.message);
+                akkoord_niveau: 1,
+            }, modi);
+            if (!start.gestart) continue;
             uit.nieuw++;
             uit.ketens.push({ titel, ...tel });
         } catch (e) {
