@@ -5,6 +5,7 @@
  * (camera iets van boven), bewaart hem in brand-assets/studio/proef/, en zet er
  * het bier van Elings op. Met &plaat=<pad in brand-assets> wordt een bewaarde
  * plaat hergebruikt; met &alleen=plaat komt alleen de lege plaat terug.
+ * &voet=0.78 zet de voet op 78% van de hoogte, &maxcm=30 maakt alles kleiner.
  * Kop X-Studio-Plaat: het pad van de plaat. Alleen ingelogd.
  */
 import { NextRequest } from 'next/server';
@@ -28,6 +29,10 @@ export async function GET(req: NextRequest) {
     const o = q.get('ondergrond') as Ondergrond;
     if (!(o in ONDERGRONDEN)) return Response.json({ error: 'ondergrond: eik, leisteen of marmer' }, { status: 400 });
     const T = proefTemplate(o);
+    // Waar de voet staat (deel van de hoogte) en hoe groot: om op het blad te mikken.
+    const voet = Number(q.get('voet')), maxCm = Number(q.get('maxcm'));
+    if (voet > 0.5 && voet < 0.98) { const px = (T.basis - T.top) / T.maxCm; T.basis = Math.round(voet * T.hoogte); T.top = Math.round(T.basis - px * T.maxCm); }
+    if (maxCm >= 20 && maxCm <= 40) T.maxCm = maxCm;
     const admin = createServiceSupabase();
 
     try {
