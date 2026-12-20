@@ -47,12 +47,15 @@ export async function GET(req: NextRequest) {
         const naamZonderBrouwerij = p.titel.replace(new RegExp(`^${p.brouwerij}\\s*[-–]?\\s*`, 'i'), '');
         const { beste, pogingen } = await fotografeer(bron, { brouwerij: p.brouwerij, naam: naamZonderBrouwerij, stijl: p.stijl, inhoudCl: cl, verpakking: p.verpakking }, { set });
         const e = (s: string) => encodeURIComponent(s);
+        // Bewaren ter goedkeuring (nooit live): brand-assets/studio/bier/.
+        const pad = `studio/bier/${p.handle}-${Date.now()}.png`;
+        await createServiceSupabase().storage.from('brand-assets').upload(pad, beste.png, { contentType: 'image/png' });
         return new Response(new Uint8Array(beste.png), {
             headers: {
                 'content-type': 'image/png', 'cache-control': 'no-store',
                 'x-keuring': beste.keuring.goed ? 'goed' : 'fout',
                 'x-gelezen': e(beste.keuring.gelezen), 'x-fouten': e(beste.keuring.fouten.join(' · ')),
-                'x-pogingen': String(pogingen.length),
+                'x-pogingen': String(pogingen.length), 'x-pad': pad, 'x-titel': e(p.titel),
             },
         });
     } catch (err) {
