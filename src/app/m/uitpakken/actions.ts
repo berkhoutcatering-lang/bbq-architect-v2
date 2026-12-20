@@ -8,9 +8,11 @@
 
 'use server';
 
+import { dbBoek } from '@/lib/kantoor/hotel/opdrachten';
+import { ontvangstkeurder, type OntvangstRegel } from '@/lib/kantoor/hotel/reviewers';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
-import { createServerSupabase } from '@/lib/supabase-server';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { aftikken } from '@/lib/kantoor/ontvangst/aftik';
 import { magKoppelen, verwerkScan, type BekendProduct, type ScanRegel, type ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
 
@@ -134,7 +136,40 @@ export async function klaar(input: unknown): Promise<Uit<{ nieuweProducten: numb
     const { data, error } = await s.supabase.rpc('kantoor_ontvangst_klaar', { p_org: s.orgId, p_invoer_id: p.data.invoerId });
     if (error) return { error: error.code === 'WV011' || error.code === 'WV009' ? error.message : FOUT[error.code ?? ''] ?? error.message };
     const d = (data ?? {}) as { nieuwe_producten?: number; barcodes?: number };
+    await boekOntvangst(s, p.data.invoerId).catch(() => { /* het bord mag nooit iets breken */ });
     revalidatePath('/m/uitpakken');
     revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
     return { data: { nieuweProducten: d.nieuwe_producten ?? 0, barcodes: d.barcodes ?? 0 } };
+}
+
+/**
+ * Na "Klaar": de Ontvangst op het opdrachtenbord, met het oordeel van de
+ * Ontvangstkeurder (software). Leest alleen; schrijft alleen op het bord.
+ */
+async function boekOntvangst(s: Sessie, invoerId: string): Promise<void> {
+    const svc = createServiceSupabase();
+    const { data: kop } = await svc.from('voorraad_invoer').select('ketting_id, leverancier_naam').eq('id', invoerId).eq('organization_id', s.orgId).maybeSingle();
+    if (!kop?.ketting_id) return;
+    const { data: rijen } = await svc.from('voorraad_invoer_regels')
+        .select('bron_naam, winkel_product_id, ean, afgetikt_at, ontvangen_aantal, gefactureerd_aantal, afwijking, afwijking_notitie, overslaan')
+        .eq('invoer_id', invoerId);
+    const regels: OntvangstRegel[] = (rijen ?? []).filter((r) => !r.overslaan).map((r) => {
+        const ontvangen = Number(r.ontvangen_aantal ?? 0);
+        return {
+            naam: String(r.bron_naam ?? 'regel'), productId: (r.winkel_product_id as string | null) ?? null, barcode: (r.ean as string | null) ?? null,
+            afgetikt: Boolean(r.afgetikt_at), ontvangen, kapot: 0, gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal),
+            afwijkingNotitie: (r.afwijking_notitie as string | null) ?? (r.afwijking ? String(r.afwijking) : null),
+            voorraadMutatie: ontvangen, mutatieBron: 'aftik', verkoopbaar: false,
+        };
+    });
+    const oordeel = ontvangstkeurder(regels);
+    const boek = dbBoek(svc);
+    const basis = { orgId: s.orgId, ketenId: kop.ketting_id as string, kamer: 'ontvangst', onderwerp: String(kop.leverancier_naam ?? 'Levering'), modus: 'schaduw' as const };
+    for (const wie of ['barcodekoppelaar', 'ontvangstboeker', 'statuswachter', 'manager']) {
+        const o = await boek.open({ ...basis, wie });
+        await o.klaar();
+    }
+    const keur = await boek.open({ ...basis, wie: 'ontvangstkeurder' });
+    if (oordeel.goed) await keur.klaar({ uitkomst: { barcodeNogScannen: oordeel.barcodeNogScannen, creditnota: oordeel.creditnota } });
+    else await keur.vast(oordeel.punten[0] ?? 'afgekeurd', { uitkomst: { punten: oordeel.punten } });
 }

@@ -10,6 +10,7 @@ import { enforceAiCap } from '@/lib/aiCostCap';
 import { AGENTS } from '@/lib/kantoor/paspoort/agents';
 import { draaiAgent } from '@/lib/kantoor/paspoort/server';
 import { fout, wie } from '@/lib/kantoor/paspoort/wie';
+import { dbBoek, metKlus } from '@/lib/kantoor/hotel/opdrachten';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -25,7 +26,11 @@ export async function POST(req: Request) {
     const cap = await enforceAiCap(ik.orgId, p.data.agent === 'feitenzoeker' ? 0.1 : 0.03);
     if (cap) return cap;
     try {
-        const uit = await draaiAgent(createServiceSupabase(), { orgId: ik.orgId, userId: ik.userId, productId: p.data.productId, agent: p.data.agent as (typeof AGENTS)[number] });
+        const svc = createServiceSupabase();
+        const { data: product } = await svc.from('winkel_producten').select('naam').eq('id', p.data.productId).eq('organization_id', ik.orgId).maybeSingle();
+        /* Op het opdrachtenbord van de Bierkenner: deze agent, dit bier. */
+        const uit = await metKlus(dbBoek(svc), { orgId: ik.orgId, kamer: 'bierkenner', wie: p.data.agent, onderwerp: (product?.naam as string | undefined) ?? null },
+            () => draaiAgent(svc, { orgId: ik.orgId, userId: ik.userId, productId: p.data.productId, agent: p.data.agent as (typeof AGENTS)[number] }));
         return Response.json(uit);
     } catch (e) {
         return fout(e);

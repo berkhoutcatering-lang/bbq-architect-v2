@@ -24,6 +24,8 @@ import { beeldKosten, zoekKosten } from '@/lib/kantoor/studio/keten/kosten';
 import { naamUitHandle, zoekViaBeelden } from '@/lib/kantoor/studio/keten/beeldzoeker';
 import { fotoBruikbaar, zoekBronfoto, type Gezocht } from '@/lib/kantoor/studio/keten/fotozoeker';
 import { maakStudiofoto } from '@/lib/kantoor/studio/keten/studio';
+import { dbBoek } from '@/lib/kantoor/hotel/opdrachten';
+import { kantoorOrg } from '@/lib/onderhoud/server';
 import type { BierSet } from '@/lib/kantoor/studio/fotograaf';
 
 export const dynamic = 'force-dynamic';
@@ -122,6 +124,21 @@ export async function GET(req: NextRequest) {
             keuring: { ...r.beste.keuring, droog, alle: r.pogingen.map((p) => p.keuring) }, kosten_eur: +kostenEur.toFixed(3),
             status: r.goed ? 'concept' : 'op_lijst',
         });
+        /* Op het opdrachtenbord van de Studio: wie wat deed, en wat de Keurmeester vond. */
+        const org = await kantoorOrg(svc).catch(() => null);
+        if (org && !droog) {
+            const boek = dbBoek(svc);
+            const basis = { orgId: org, kamer: 'studio', onderwerp: `${brouwerij} · ${naam}`, modus: 'schaduw' as const };
+            const stap = async (wie: string, kostenCents = 0) => { const o = await boek.open({ ...basis, wie }); await o.klaar({ kostenCents }); };
+            if (zoekverslag) await stap('fotozoeker');
+            await stap('bronvastlegger');
+            await stap('opzetter');
+            await stap('belichter', Math.round(r.kosten.eur * 100));
+            await stap('rechtzetter');
+            const keur = await boek.open({ ...basis, wie: 'keurmeester' });
+            if (r.goed) await keur.klaar({ uitkomst: { pogingen: r.pogingen.length } });
+            else await keur.vast(r.beste.keuring.fouten.join(' · ') || 'afgekeurd', { uitkomst: { pogingen: r.pogingen.length } });
+        }
         // Zonder tabel (migratie wacht op akkoord) staat de foto wel in de opslag.
         const opslag = regelFout ? (tabelOntbreekt(regelFout) ? 'alleen opslag (tabel ontbreekt)' : `regel niet opgeslagen: ${regelFout.message}`) : 'opgeslagen';
         const enc = (s: string) => encodeURIComponent(s);
