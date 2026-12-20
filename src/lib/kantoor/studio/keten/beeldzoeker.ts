@@ -205,7 +205,7 @@ export async function zoekViaBeelden(g: Zoekvraag, h: { anthropic?: Anthropic; h
     const { keuze, tokens } = await kiesBeeld(blad, op.length, g, anthropic, !!g.voorbeeld);
     if (!keuze.nummer) { geprobeerd.push({ url: '(overzichtsblad)', reden: `Claude koos geen enkele: ${keuze.reden}` }); return { keuze: null, geprobeerd, tokens, zoekopdrachten, blad }; }
     const gekozen = op[keuze.nummer - 1];
-    const merk = g.brouwerij.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+    const merk = g.brouwerij.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6);
     const soort: BronSoort = merk && gekozen.k.domein.replace(/[^a-z0-9]/g, '').includes(merk) ? 'maker' : 'eu_winkel';
     return {
         keuze: { soort, pagina: gekozen.k.pagina, fotoUrl: gekozen.k.fotoUrl, foto: gekozen.foto, echteFoto: keuze.echteFoto, reden: keuze.reden },
