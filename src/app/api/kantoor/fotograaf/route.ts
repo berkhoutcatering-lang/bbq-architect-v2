@@ -5,6 +5,7 @@
  * in de vaste set, laat Claude het etiket keuren (hooguit drie pogingen) en geeft
  * de beste terug. Slaat niets op. Alleen ingelogd.
  * &leeg=1 maakt de lege set uit de voorbeeldfoto.
+ * &regels=A|B|C: de vastgestelde etikettekst (bv. van het echte Europese blik).
  * Koppen: X-Keuring (goed/fout), X-Gelezen, X-Fouten, X-Pogingen.
  */
 import { NextRequest } from 'next/server';
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
     try {
         const bron = Buffer.from(await (await fetch(`${p.fotoUrl}${p.fotoUrl.includes('?') ? '&' : '?'}width=1600`)).arrayBuffer());
         const naamZonderBrouwerij = p.titel.replace(new RegExp(`^${p.brouwerij}\\s*[-–]?\\s*`, 'i'), '');
-        const { beste, pogingen, maat, vul, etiket } = await fotografeer(bron, { brouwerij: p.brouwerij, naam: naamZonderBrouwerij, stijl: p.stijl, inhoudCl: cl, verpakking: p.verpakking }, { set });
+        const { beste, pogingen, maat, vul, etiket } = await fotografeer(bron, { brouwerij: p.brouwerij, naam: naamZonderBrouwerij, stijl: p.stijl, inhoudCl: cl, verpakking: p.verpakking }, { set, regels: q.get('regels')?.split('|').map((r) => r.trim()).filter(Boolean) });
         const e = (s: string) => encodeURIComponent(s);
         // Bewaren ter goedkeuring (nooit live): brand-assets/studio/bier/.
         const pad = `studio/bier/${p.handle}-${Date.now()}.jpg`;

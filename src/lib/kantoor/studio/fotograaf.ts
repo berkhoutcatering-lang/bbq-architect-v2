@@ -332,7 +332,7 @@ PRODUCT INTEGRATION & LIGHTING:
 - Add only a few (5 to 8) small, sharp condensation droplets on the ${blank}. Keep the entire front label text area dry and free of droplets and glare.
 
 LABEL ACCURACY:
-- Use Image 2 as the exact reference for the label artwork, colours, typography, logos and finish.
+- Use Image 2 as the exact reference for the label artwork, colours, typography, logos and finish. Where the text lines below differ from Image 2, the text lines below are correct.
 - Keep every word, letter, logo and number sharp and exactly as printed: ${tekst}.
 - This is the Dutch-market version. Wherever Image 2 shows a volume in ounces or pints (such as "1 PINT (16 OZ)" or "12 FL OZ"), that line now reads exactly "${v.inhoudCl}cL" instead, in the same typeface, size and place. There is no "PINT" and no "OZ" anywhere on the can.
 - Place soft highlights only on the unprinted ${materiaal}, never over the label text.
@@ -347,14 +347,15 @@ export interface Poging { png: Buffer; keuring: Keuring }
  * Van leveranciersfoto naar studiofoto: opzet → Gemini (licht) → plank rechtleggen →
  * Keurmeester. Hooguit één herkansing (een nieuwe aanroep), dus meestal één beeld per bier.
  */
-export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat: Blik; vul: number; etiket: string[] }> {
+export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number; regels?: string[] } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat: Blik; vul: number; etiket: string[] }> {
     const set = await readFile(join(process.cwd(), 'public', BIER_SETS[opties.set ?? 'olijf-staal']));
     const uit = v.verpakking === 'blik' ? await knipProduct(productFoto).catch(() => null) : null;
     const maat = v.verpakking === 'blik' ? welkBlik(v.inhoudCl, uit ? uit.hoogte / uit.breedte : null) : welkeFles(v.inhoudCl);
     const vul = vulling(v, maat);
     const [{ jpg: opzet, kader }, etiket, setLijnen] = await Promise.all([
         maakOpzet(productFoto, set, maat, vul, v.verpakking),
-        leesEtiket(productFoto).then((r) => metNaamRegels(r, v.naam)).catch(() => metNaamRegels([], v.naam)),
+        // Vastgestelde etikettekst (van het echte Europese blik) gaat vóór wat Claude van de leveranciersfoto leest.
+        opties.regels?.length ? Promise.resolve(opties.regels) : leesEtiket(productFoto).then((r) => metNaamRegels(r, v.naam)).catch(() => metNaamRegels([], v.naam)),
         tafelLijnen(set),
     ]);
     const product = await sharp(productFoto).jpeg({ quality: 95 }).toBuffer();
