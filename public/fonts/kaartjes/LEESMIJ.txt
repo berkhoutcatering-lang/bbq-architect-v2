@@ -1,0 +1,3 @@
+Bitter en Barlow Semi Condensed (Google Fonts, SIL Open Font License 1.1).
+Omgezet van @fontsource (latin) naar TTF voor de Kaartjesmaker en de Postschrijver
+(src/lib/kantoor/content/). Licentietekst: public/fonts/web/OFL.txt.
