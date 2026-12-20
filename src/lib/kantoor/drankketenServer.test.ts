@@ -20,24 +20,36 @@ const producten = [
     { id: 'p4', naam: 'De Kwint · Losbol Blond', type: 'bier' },
 ];
 
-/** Kleine nep-Supabase: genoeg voor select/eq/not/gte/in/limit en insert. */
-function nepClient(mails: unknown[], bestaand: string[] = []) {
+/** Kleine nep-Supabase: genoeg voor select/eq/not/gte/in/limit en upsert met een uniek slot zoals in de database. */
+function nepClient(mails: unknown[], bestaand: string[] = [], afzenders: { afzender: string; ketting: string }[] = []) {
     const ingevoegd: Record<string, unknown>[] = [];
+    const slot = new Set(bestaand.map((b) => `drank|mail_berichten|${b}`));
     const tabel = (naam: string) => {
         const data = naam === 'mail_berichten' ? mails
             : naam === 'kantoor_ketens' ? bestaand.map((bron_id) => ({ bron_id }))
-            : naam === 'winkel_producten' ? producten : [];
+            : naam === 'winkel_producten' ? producten
+            : naam === 'kantoor_afzenders' ? afzenders
+            : naam === 'kantoor_kettingsoorten' ? [{ soort: 'drank', modus: 'schaduw' }] : [];
         const q: Record<string, unknown> = {};
         for (const k of ['select', 'eq', 'not', 'gte', 'in', 'limit']) q[k] = () => q;
         q.then = (ok: (v: unknown) => unknown) => ok({ data, error: null });
-        q.insert = async (rij: Record<string, unknown>) => { ingevoegd.push(rij); return { error: null }; };
+        q.upsert = (rij: Record<string, unknown>) => ({
+            select: async () => {
+                const sleutel = `${rij.soort}|${rij.bron_type}|${rij.bron_id}`;
+                if (slot.has(sleutel)) return { data: [], error: null };
+                slot.add(sleutel);
+                ingevoegd.push(rij);
+                return { data: [{ id: `k${ingevoegd.length}` }], error: null };
+            },
+        });
         return q;
     };
     return { client: { from: tabel } as never, ingevoegd };
 }
 
-const mail = (id: string, van: string, onderwerp: string, items: unknown[]) => ({
-    id, organization_id: 'org', van_naam: van, van_email: null, onderwerp, factuur_uitlezing: { items_with_suggestions: items },
+const mail = (id: string, van: string, onderwerp: string, items: unknown[], van_email: string | null = null) => ({
+    id, organization_id: 'org', van_naam: van, van_email, onderwerp, map: 'facturen', heeft_bijlage: true, van_mij: false,
+    factuur_uitlezing: { items_with_suggestions: items },
 });
 
 describe('draaiDrankketen (schaduw)', () => {
@@ -59,5 +71,25 @@ describe('draaiDrankketen (schaduw)', () => {
         const uit = await draaiDrankketen(client);
         expect(uit.nieuw).toBe(0);
         expect(ingevoegd).toHaveLength(0);
+    });
+    it('start in schaduw en is idempotent als dezelfde factuur twee keer in één ronde zit', async () => {
+        const { client, ingevoegd } = nepClient([
+            mail('m1', 'Elings Drankenhandel', 'Factuur 7001', kwint, 'facturen@elings.nl'),
+            mail('m1', 'Elings Drankenhandel', 'Factuur 7001', kwint, 'facturen@elings.nl'),
+        ]);
+        const uit = await draaiDrankketen(client);
+        expect(uit.nieuw).toBe(1);
+        expect(ingevoegd).toHaveLength(1);
+        expect(ingevoegd[0]).toMatchObject({ soort: 'drank', modus: 'schaduw', akkoord_niveau: 1 });
+    });
+    it('volgt jouw keuze voor een onbekende drankleverancier', async () => {
+        const { client, ingevoegd } = nepClient(
+            [mail('m9', 'Bierhandel Noord', 'Factuur 12', kwint, 'info@bierhandelnoord.nl')],
+            [],
+            [{ afzender: '@bierhandelnoord.nl', ketting: 'drank' }],
+        );
+        const uit = await draaiDrankketen(client);
+        expect(uit.nieuw).toBe(1);
+        expect(ingevoegd[0]).toMatchObject({ titel: 'Bierhandel Noord · Factuur 12' });
     });
 });
