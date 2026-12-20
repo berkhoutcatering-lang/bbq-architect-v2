@@ -54,6 +54,35 @@ export async function zoekBeeldenSerper(q: string, land: 'nl' | 'gb', haal: type
     return j.images ?? [];
 }
 
+/**
+ * Een label zonder lettertype (de server heeft er geen): cijfers als 7 segmenten,
+ * "R" als vaste vorm. 64 × 64 px, witte tekens op een gekleurd vlak.
+ */
+export function labelSvg(tekst: string, kleur: string): string {
+    const SEG: Record<string, string> = { '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgcde', '7': 'abc', '8': 'abcdefg', '9': 'abcfgd' };
+    const tekens = tekst.split('');
+    const bw = 20, bh = 36, d = 5, gap = 6;
+    const totaal = tekens.length * bw + (tekens.length - 1) * gap;
+    let x = (64 - totaal) / 2;
+    const y = 14;
+    const rects: string[] = [];
+    for (const t of tekens) {
+        if (t === 'R') {
+            rects.push(`<path d="M${x} ${y + bh} V${y} H${x + bw - 4} Q${x + bw} ${y} ${x + bw} ${y + 5} V${y + bh / 2 - 5} Q${x + bw} ${y + bh / 2} ${x + bw - 4} ${y + bh / 2} H${x} M${x + 6} ${y + bh / 2} L${x + bw} ${y + bh}" stroke="#fff" stroke-width="${d}" fill="none"/>`);
+        } else {
+            const s = SEG[t] ?? '';
+            const h2 = bh / 2;
+            const seg: Record<string, [number, number, number, number]> = {
+                a: [x, y, bw, d], g: [x, y + h2 - d / 2, bw, d], d: [x, y + bh - d, bw, d],
+                f: [x, y, d, h2], b: [x + bw - d, y, d, h2], e: [x, y + h2, d, h2], c: [x + bw - d, y + h2, d, h2],
+            };
+            for (const k of s) { const [rx, ry, rw, rh] = seg[k]; rects.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="#fff"/>`); }
+        }
+        x += bw + gap;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="10" fill="${kleur}"/>${rects.join('')}</svg>`;
+}
+
 /** Eén overzichtsblad: foto's op wit, elk met een groot nummer, 3 per rij. */
 export async function overzichtsblad(fotos: Buffer[], tegel = 420, voorbeeld?: Buffer): Promise<Buffer> {
     const kol = 3, marge = 10;
@@ -68,7 +97,8 @@ export async function overzichtsblad(fotos: Buffer[], tegel = 420, voorbeeld?: B
         const label = voorbeeld ? (i === 0 ? 'R' : String(i)) : String(i + 1);
         const kleur = voorbeeld && i === 0 ? '#c0141c' : '#111';
         lagen.push({ input: t, left: x, top: y });
-        lagen.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="10" fill="${kleur}"/><text x="32" y="45" font-family="Arial,Helvetica,sans-serif" font-size="38" font-weight="700" fill="#fff" text-anchor="middle">${label}</text></svg>`), left: x + 6, top: y + 6 });
+        if (voorbeeld && i === 0) lagen.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tegel}" height="${tegel}"><rect x="3" y="3" width="${tegel - 6}" height="${tegel - 6}" fill="none" stroke="#c0141c" stroke-width="6"/></svg>`), left: x, top: y });
+        lagen.push({ input: Buffer.from(labelSvg(label, kleur)), left: x + 6, top: y + 6 });
     }
     return sharp({ create: { width: W, height: H, channels: 3, background: '#d8d8d8' } }).composite(lagen).jpeg({ quality: 85 }).toBuffer();
 }
@@ -78,31 +108,48 @@ export interface Keuze { nummer: number | null; echteFoto: boolean; reden: strin
 export async function kiesBeeld(blad: Buffer, aantal: number, g: Zoekvraag, anthropic: Anthropic, metVoorbeeld = false): Promise<{ keuze: Keuze; tokens: { in: number; uit: number } }> {
     const r = await anthropic.messages.create({
         model: BEELDKIEZER_MODEL,
-        max_tokens: 400,
+        max_tokens: 500,
+        tools: [KEUZE_TOOL],
+        tool_choice: { type: 'auto' },
         messages: [{ role: 'user', content: [
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: blad.toString('base64') } },
-            { type: 'text', text: `These are ${aantal} numbered product photos found online${metVoorbeeld ? ', plus tile R (red label): a reference picture from our supplier of exactly the right beer' : ''}. We need ONE source photo of: brewery "${g.brouwerij}", beer "${g.volledigeNaam ?? g.naam}"${g.stijl ? ` (${g.stijl})` : ''}, ${g.inhoudCl} cl ${g.verpakking === 'blik' ? 'can' : 'bottle'}.
+            { type: 'text', text: `The sheet shows ${aantal} numbered product photos found online, 3 per row, numbered 1 to ${aantal} in reading order (left to right, top to bottom)${metVoorbeeld ? '. Before them, the very first tile (red frame, label R) is a reference picture from our supplier of exactly the right beer; it is not a candidate' : ''}. We need ONE source photo of: brewery "${g.brouwerij}", beer "${g.volledigeNaam ?? g.naam}"${g.stijl ? ` (${g.stijl})` : ''}, ${g.inhoudCl} cl ${g.verpakking === 'blik' ? 'can' : 'bottle'}.
 
-Pick the best numbered one (never R):
+Pick the best numbered candidate:
 - It must be exactly this beer${metVoorbeeld ? ': the same label design, colours and beer name as R' : ''}. Breweries often have look-alike variants with another colour or style name (for example a green or gold version): reject those.
-- One single product, straight from the front, fully visible, on a plain light background.
+- One single product (no multipack or box), straight from the front, fully visible, on a plain light background.
 - No watermark, logo or text overlay on or around the product, nothing in front of it.
-- A real photograph beats a 3D render or mock-up. Among equals, the larger and sharper one.
-- Reject versions with ounces or pints on the label.
+- A real photograph beats a 3D render or mock-up. If only renders fit, pick the best render and set echte_foto false.
+- Among equals, the larger and sharper one. Reject versions with ounces or pints on the label.
 
-Answer ONLY with JSON: {"nummer": <number or null if none fits>, "echte_foto": true|false, "reden": "<short Dutch reason>"}` },
+Report with the tool "keuze" (nummer null if none fits).` },
         ] }],
     });
-    const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
     const tokens = { in: r.usage.input_tokens, uit: r.usage.output_tokens };
-    try {
-        const j = JSON.parse(tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1)) as { nummer?: number | null; echte_foto?: boolean; reden?: string };
-        const n = typeof j.nummer === 'number' && j.nummer >= 1 && j.nummer <= aantal ? j.nummer : null;
-        return { keuze: { nummer: n, echteFoto: j.echte_foto === true, reden: String(j.reden ?? '') }, tokens };
-    } catch {
-        return { keuze: { nummer: null, echteFoto: false, reden: 'geen leesbaar antwoord' }, tokens };
+    const blok = r.content.find((c) => c.type === 'tool_use');
+    let j = (blok && blok.type === 'tool_use' ? blok.input : null) as { nummer?: number | null; echte_foto?: boolean; reden?: string } | null;
+    if (!j) {
+        const tekst = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+        try { j = JSON.parse(tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1)); } catch { j = null; }
     }
+    if (!j) return { keuze: { nummer: null, echteFoto: false, reden: 'geen leesbaar antwoord' }, tokens };
+    const n = typeof j.nummer === 'number' && j.nummer >= 1 && j.nummer <= aantal ? j.nummer : null;
+    return { keuze: { nummer: n, echteFoto: j.echte_foto === true, reden: String(j.reden ?? '') }, tokens };
 }
+
+const KEUZE_TOOL: Anthropic.Tool = {
+    name: 'keuze',
+    description: 'De gekozen bronfoto.',
+    input_schema: {
+        type: 'object',
+        properties: {
+            nummer: { type: ['integer', 'null'], description: 'Nummer van de gekozen foto, of null' },
+            echte_foto: { type: 'boolean' },
+            reden: { type: 'string', description: 'Korte reden in het Nederlands' },
+        },
+        required: ['nummer', 'echte_foto', 'reden'],
+    },
+};
 
 export interface BeeldVerslag {
     keuze: { soort: BronSoort; pagina: string; fotoUrl: string; foto: Buffer; echteFoto: boolean; reden: string } | null;
