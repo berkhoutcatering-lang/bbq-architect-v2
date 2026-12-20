@@ -95,8 +95,8 @@ export function fotograafPrompt(v: Verwacht, correcties: string[] = [], maat?: B
     const ding = v.verpakking === 'blik' ? 'can' : 'bottle';
     const grootte = maat ? `
 
-SIZE AND POSITION: image 2 shows a faint dashed white outline on the tabletop. Place the ${v.verpakking === 'blik' ? 'can' : 'bottle'} EXACTLY inside that outline: the same height, the same width, the same position, its base on the bottom line of the outline. It is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide. The dashed outline is only a guide: it must be completely gone in the result, no white line or contour anywhere. Keep the framing of image 2 exactly.` : '';
-    return `Two images: (1) the supplier's product photo of a beer ${ding}, (2) our empty studio set.
+SIZE AND POSITION: image 3 is a layout mask with the same framing as image 2: the white shape shows exactly where the ${v.verpakking === 'blik' ? 'can' : 'bottle'} must stand and how big it must be. Place it EXACTLY on that white shape: the same height, the same width, the same position, its base on the bottom of the shape. It is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide. The mask is only a guide and is not part of the photo. Keep the framing of image 2 exactly.` : '';
+    return `Images: (1) the supplier's product photo of a beer ${ding}, (2) our empty studio set, (3) a layout mask${metGoud ? ', (4) an approved example photo' : ''}.
 
 Make a new photograph of THIS exact ${ding} from image 1, standing on the tabletop of the studio set in image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same colours and the same natural shadow.
 
@@ -108,7 +108,7 @@ DROPS: only a few small condensation drops, mainly on the bare ${v.verpakking ==
 
 It must look like a real, unedited studio photograph: real ${v.verpakking === 'blik' ? 'aluminium' : 'glass'}, natural reflections, fine grain. No text added, no extra objects, no hands, no glass. Portrait 2:3.${grootte}${metGoud ? `
 
-REFERENCE: image 3 is an approved photo from our shop of a DIFFERENT product with the same kind of packaging. Match it exactly in everything except the product itself: the same framing, camera distance and angle, the same size and position in the frame, the same light, shadow, colours, amount of drops and overall look. Never copy anything from its label: the label comes only from image 1.` : ''}${correcties.length ? `
+REFERENCE: image 4 is an approved photo from our shop of a DIFFERENT product with the same kind of packaging. Match it exactly in everything except the product itself: the same framing, camera distance and angle, the same size and position in the frame, the same light, shadow, colours, amount of drops and overall look. Never copy anything from its label: the label comes only from image 1.` : ''}${correcties.length ? `
 
 The previous attempt had these problems, fix them: ${correcties.join(' ')} Draw every letter A with a pointed top and a crossbar so it can never be read as an R.` : ''}`;
 }
@@ -233,8 +233,10 @@ export async function maatSjabloon(set: Buffer, maat: Blik, vul: number, verpakk
         const yl = onder - lijf, ys = yl - sch;
         vorm = `<path d="M ${x} ${onder} L ${x} ${yl} C ${x} ${yl - sch * 0.6} ${cx - hb / 2} ${ys + sch * 0.3} ${cx - hb / 2} ${ys} L ${cx - hb / 2} ${y} L ${cx + hb / 2} ${y} L ${cx + hb / 2} ${ys} C ${cx + hb / 2} ${ys + sch * 0.3} ${x + b} ${yl - sch * 0.6} ${x + b} ${yl} L ${x + b} ${onder} Z"/>`;
     }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><g fill="rgba(255,255,255,0.10)" stroke="rgba(255,255,255,0.75)" stroke-width="${Math.max(3, W / 400)}" stroke-dasharray="${W / 80} ${W / 120}">${vorm}</g></svg>`;
-    return sharp(set).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 93 }).toBuffer();
+    // Een los maskerbeeld (zwart, product wit) in plaats van een lijn in de set:
+    // een getekende lijn neemt Gemini soms mee in de foto (La Corne, 20 dec).
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#000"/><g fill="#fff">${vorm}</g></svg>`;
+    return sharp(Buffer.from(svg)).jpeg({ quality: 93 }).toBuffer();
 }
 
 /**
@@ -322,7 +324,7 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
     const pogingen: Poging[] = [];
     for (let i = 0; i < (opties.pogingen ?? 3); i++) {
         const vorige = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
-        const beelden = [{ data: product, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }, ...(goud ? [{ data: goud, mime: 'image/jpeg' }] : [])];
+        const beelden = [{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }, ...(goud ? [{ data: goud, mime: 'image/jpeg' }] : [])];
         const ruw = await maakMetBeelden(beelden, fotograafPrompt(v, vorige, maat, !!goud));
         const plank = await legOpPlank(ruw, setLijnen);
         const png = plank.png;

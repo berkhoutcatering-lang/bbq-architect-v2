@@ -41,7 +41,7 @@ describe('zetOpMaat', () => {
 });
 
 describe('maatSjabloon', () => {
-    it('tekent de omtrek met de voet op 82% en zonder de maat te veranderen', async () => {
+    it('tekent het masker met de voet op 82% en op de juiste maat', async () => {
         const { maatSjabloon, BLIKKEN, SJABLOON_SCHAAL } = await import('./fotograaf');
         const set = await sharp({ create: { width: 1000, height: 1500, channels: 3, background: '#202020' } }).jpeg().toBuffer();
         const uit = await maatSjabloon(set, BLIKKEN['standaard-33'], 0.48, 'blik');
