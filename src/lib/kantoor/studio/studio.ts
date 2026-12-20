@@ -115,5 +115,28 @@ export async function terugPlakken(gemini: Buffer, opPlaat: OpPlaat, t: StudioTe
     // de vaste plaat van de site: scherp, voor elk product gelijk, geen nep-reflectie.
     void G;
     const plak = await sharp(uit, { raw: { width: b, height: h, channels: 4 } }).png().toBuffer();
-    return sharp(opPlaat.png).composite([{ input: plak, left: opPlaat.kader.x, top: opPlaat.kader.y }]).png().toBuffer();
+    const samen = await sharp(opPlaat.png).composite([{ input: plak, left: opPlaat.kader.x, top: opPlaat.kader.y }]).removeAlpha().raw().toBuffer();
+    // Waar het blik op het hout staat, nemen we van Gemini alleen wat dónkerder is:
+    // de echte schaduw en het contact met de plank, nooit een lichte spiegeling.
+    const gv = await sharp(gemini).resize(t.breedte, t.hoogte, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+    const k = opPlaat.kader, cx = k.x + k.b / 2, voet = k.y + k.h;
+    const rx = k.b * 0.95, boven = k.h * 0.06, onder = k.h * 0.14;
+    for (let yy = Math.max(0, Math.floor(voet - boven)); yy < Math.min(t.hoogte, Math.ceil(voet + onder)); yy++) {
+        const dy = yy < voet ? (voet - yy) / boven : (yy - voet) / onder;
+        for (let xx = Math.max(0, Math.floor(cx - rx)); xx < Math.min(t.breedte, Math.ceil(cx + rx)); xx++) {
+            const d = Math.hypot((xx - cx) / rx, dy);
+            if (d >= 1) continue;
+            const w = (1 - d * d) * (1 - alfaOp(xx, yy) / 255);
+            const i = (yy * t.breedte + xx) * 3;
+            for (let c = 0; c < 3; c++) {
+                const donker = Math.min(samen[i + c], gv[i + c]);
+                samen[i + c] = Math.round(samen[i + c] + (donker - samen[i + c]) * w);
+            }
+        }
+    }
+    function alfaOp(xx: number, yy: number) {
+        const lx = xx - k.x, ly = yy - k.y;
+        return lx < 0 || ly < 0 || lx >= k.b || ly >= k.h ? 0 : alfa[ly * k.b + lx];
+    }
+    return sharp(samen, { raw: { width: t.breedte, height: t.hoogte, channels: 3 } }).png().toBuffer();
 }
