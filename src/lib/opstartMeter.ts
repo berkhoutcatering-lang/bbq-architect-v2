@@ -6,7 +6,7 @@
  *
  * Het script staat inline in <head>, zodat het meet vanaf de allereerste
  * milliseconde — vóór React, vóór de data. Elk beeldje (requestAnimationFrame)
- * maakt het een vingerafdruk van wat je ziet: welke fase (leeg, laadscherm,
+ * (en elke 50 ms, ook als het tabblad geen beeldjes tekent) maakt het een vingerafdruk van wat je ziet: welke fase (leeg, laadscherm,
  * app), hoeveel "Laden…" er nog staat en waar de blokken in beeld staan. Elke
  * nieuwe vingerafdruk is één beeld. Na 15 s toont het een kaartje linksonder en
  * bewaart het de meting in localStorage (`ba_metingen`, laatste 20).
@@ -66,9 +66,10 @@ var h=window.innerHeight,pos=[];
 var els=m.querySelectorAll('h1,h2,h3,nav,section,[class*="blok"],[class*="vd-"]');
 for(var i=0;i<els.length&&pos.length<14;i++){var r=els[i].getBoundingClientRect();if(r.height>0&&r.top<h&&r.bottom>0)pos.push(Math.round(r.top/4)*4+':'+Math.round(r.height/8)*8)}
 return 'app|laden:'+nl+'|skelet:'+sk+'|'+pos.join(',')}
-function stap(){if(klaar)return;var f=fase(),t=Math.round(P.now());
-if(f!==last){log.push([t,f]);last=f;if(eerste===null&&f!=='leeg')eerste=t}
-if(t<15000)requestAnimationFrame(stap);else rond()}
+function kijk(){if(klaar)return;var f;try{f=fase()}catch(e){f='fout'}var t=Math.round(P.now());
+if(f!==last){log.push([t,f]);last=f;if(eerste===null&&f!=='leeg')eerste=t}}
+function stap(){kijk();if(!klaar)requestAnimationFrame(stap)}
+window.__baMeetLog=log;
 function rond(){klaar=true;
 var beelden=log.filter(function(x){return x[1]!=='leeg'}).length;
 var rust=log.length?log[log.length-1][0]:0;
@@ -81,4 +82,7 @@ d.style.cssText='position:fixed;left:8px;bottom:8px;z-index:2147483647;backgroun
 d.textContent='Meting '+m.pad+' · beelden '+m.beelden+' · eerste '+(m.eersteInhoud/1000).toFixed(2)+' s · rust '+(m.rust/1000).toFixed(2)+' s · CLS '+m.cls;
 document.body.appendChild(d)}
 requestAnimationFrame(stap);
+/* Ook zonder beeldjes (tabblad op de achtergrond) blijven kijken, en altijd afronden. */
+var iv=setInterval(kijk,50);
+setTimeout(function(){clearInterval(iv);kijk();rond()},Math.max(0,15000-P.now()));
 }catch(e){}})();`;
