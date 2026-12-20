@@ -15,7 +15,7 @@ import { NextRequest } from 'next/server';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { elingsFetch, zoekBijElings, ELINGS_WINKEL } from '@/lib/kantoor/elings';
 import { droogBelichter } from '@/lib/kantoor/studio/keten/belichter';
-import { bronSleutel, haalBron, legVast } from '@/lib/kantoor/studio/keten/bronvastlegger';
+import { bronSleutel, haalBron, legVast, tabelOntbreekt } from '@/lib/kantoor/studio/keten/bronvastlegger';
 import { zoekKosten } from '@/lib/kantoor/studio/keten/kosten';
 import { zoekBronfoto, type Gezocht } from '@/lib/kantoor/studio/keten/fotozoeker';
 import { maakStudiofoto } from '@/lib/kantoor/studio/keten/studio';
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
             kostenEur += zoekKosten(z.tokens, z.zoekopdrachten);
             zoekverslag = z.geprobeerd;
             if (!z.keuze) {
-                await svc.from('studio_fotos').insert({ sleutel, goed: false, pogingen: 0, status: 'op_lijst', kosten_eur: kostenEur, keuring: { fouten: ['Geen bruikbare bronfoto gevonden.'], geprobeerd: z.geprobeerd } });
+                const { error: regelFout } = await svc.from('studio_fotos').insert({ sleutel, goed: false, pogingen: 0, status: 'op_lijst', kosten_eur: kostenEur, keuring: { fouten: ['Geen bruikbare bronfoto gevonden.'], geprobeerd: z.geprobeerd } }).then(() => undefined, () => undefined);
                 return Response.json({ op_lijst: true, reden: 'geen bruikbare bronfoto gevonden', geprobeerd: z.geprobeerd, kosten_eur: kostenEur }, { status: 404 });
             }
             const vast = await legVast(svc, { gezocht: g, soort: z.keuze.soort, foto: z.keuze.foto, pagina: z.keuze.pagina, fotoUrl: z.keuze.fotoUrl, clZichtbaar: z.keuze.clZichtbaar, verslag: z.geprobeerd });
@@ -72,11 +72,13 @@ export async function GET(req: NextRequest) {
         const pad = `studio/bier/${sleutel}-${Date.now()}.jpg`;
         const { error: e } = await svc.storage.from('brand-assets').upload(pad, r.beste.jpg, { contentType: 'image/jpeg' });
         if (e) throw new Error(`opslaan mislukt: ${e.message}`);
-        await svc.from('studio_fotos').insert({
+        const { error: regelFout } = await svc.from('studio_fotos').insert({
             bron_id: bron.bron.id, sleutel, pad, goed: r.goed, pogingen: r.pogingen.length,
             keuring: { ...r.beste.keuring, droog, alle: r.pogingen.map((p) => p.keuring) }, kosten_eur: +kostenEur.toFixed(3),
             status: r.goed ? 'concept' : 'op_lijst',
         });
+        // Zonder tabel (migratie wacht op akkoord) staat de foto wel in de opslag.
+        const opslag = regelFout ? (tabelOntbreekt(regelFout) ? 'alleen opslag (tabel ontbreekt)' : `regel niet opgeslagen: ${regelFout.message}`) : 'opgeslagen';
         const enc = (s: string) => encodeURIComponent(s);
         return new Response(new Uint8Array(r.beste.jpg), {
             headers: {
@@ -89,6 +91,7 @@ export async function GET(req: NextRequest) {
                 'x-kosten-eur': kostenEur.toFixed(3),
                 'x-bron': enc(`${bron.bron.bron_soort} · ${bron.bron.foto_url ?? bron.bron.foto_pad}${zoekverslag ? ' (nieuw)' : ''}`),
                 'x-pad': pad,
+                'x-opslag': enc(opslag),
             },
         });
     } catch (err) {

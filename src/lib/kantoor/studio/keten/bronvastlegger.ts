@@ -9,7 +9,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BronSoort, Gezocht } from './fotozoeker';
 
 export interface Bron {
-    id: string; sleutel: string; brouwerij: string; naam: string; inhoud_cl: number; verpakking: 'blik' | 'fles';
+    /** null als de tabel studio_bronnen er (nog) niet is: dan staat de bron alleen in de opslag. */
+    id: string | null; sleutel: string; brouwerij: string; naam: string; inhoud_cl: number; verpakking: 'blik' | 'fles';
     bron_soort: BronSoort; pagina_url: string | null; foto_url: string | null; foto_pad: string; sha256: string;
     cl_zichtbaar: boolean | null; status: 'concept' | 'goedgekeurd' | 'afgekeurd';
 }
@@ -23,8 +24,8 @@ export function bronSleutel(g: Pick<Gezocht, 'brouwerij' | 'naam' | 'inhoudCl'>)
 const EMMER = 'brand-assets';
 
 export async function haalBron(sb: SupabaseClient, sleutel: string): Promise<{ bron: Bron; foto: Buffer } | null> {
-    const { data } = await sb.from('studio_bronnen').select('*').eq('sleutel', sleutel).neq('status', 'afgekeurd').maybeSingle();
-    if (!data) return null;
+    const { data, error: fout } = await sb.from('studio_bronnen').select('*').eq('sleutel', sleutel).neq('status', 'afgekeurd').maybeSingle();
+    if (fout || !data) return null;
     const { data: blob, error } = await sb.storage.from(EMMER).download((data as Bron).foto_pad);
     if (error || !blob) return null;
     return { bron: data as Bron, foto: Buffer.from(await blob.arrayBuffer()) };
@@ -48,6 +49,15 @@ export async function legVast(sb: SupabaseClient, v: Vastleggen): Promise<Bron> 
         cl_zichtbaar: v.clZichtbaar ?? null, status: 'concept' as const, zoekverslag: v.verslag ?? [], updated_at: new Date().toISOString(),
     };
     const { data, error } = await sb.from('studio_bronnen').upsert(rij, { onConflict: 'sleutel' }).select('*').single();
-    if (error) throw new Error(`bron vastleggen mislukt: ${error.message}`);
+    if (error) {
+        // Tabel nog niet aangemaakt (migratie wacht op akkoord): de foto staat wel in de opslag.
+        if (tabelOntbreekt(error)) return { ...rij, id: null } as Bron;
+        throw new Error(`bron vastleggen mislukt: ${error.message}`);
+    }
     return data as Bron;
+}
+
+/** Postgres 42P01 of PostgREST PGRST205: de tabel bestaat niet. */
+export function tabelOntbreekt(e: { code?: string; message?: string }): boolean {
+    return e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message ?? '');
 }
