@@ -35,7 +35,8 @@ Antwoord alleen met JSON: {"oorzaak": "...", "raakt": "...", "voorstel": "...", 
 - oorzaak: wat er waarschijnlijk misgaat, in één of twee korte zinnen, gewone taal, Nederlands.
 - raakt: wat de eigenaar ervan merkt (bijvoorbeeld: nieuwe mail komt niet binnen).
 - voorstel: de eerstvolgende stap. Kan hij het zelf (opnieuw koppelen), zeg hoe. Anders: "reparatie laten bouwen".
-- zeker: hoe zeker je bent. Weet je het niet, zeg dat in oorzaak en kies "laag". Verzin geen details.`;
+- zeker: hoe zeker je bent. Weet je het niet, zeg dat in oorzaak en kies "laag". Verzin geen details.
+Houd elk veld onder de 40 woorden. Geen tekst buiten de JSON.`;
 
 /** Zuiver: het antwoord lezen. Kapot antwoord = een eerlijke "weet ik niet". */
 export function leesUitleg(tekst: string): Uitleg {
@@ -54,7 +55,7 @@ export function leesUitleg(tekst: string): Uitleg {
 export async function legUit(svc: SupabaseClient, anthropic: Anthropic, orgId: string, b: Bolletje, regels: LogRegel[]): Promise<Uitleg> {
     const r = await metKosten(svc, { orgId, ketting: KETTING_ONDERHOUD, klus: 'foutuitlegger' }, () => anthropic.messages.create({
         model: UITLEG_MODEL,
-        max_tokens: 400,
+        max_tokens: 1024,
         system: UITLEG_SYSTEEM,
         messages: [{ role: 'user', content: uitlegVraag(b, regels) }],
     }));
