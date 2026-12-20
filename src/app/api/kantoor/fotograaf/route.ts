@@ -8,7 +8,7 @@
  * Koppen: X-Keuring (goed/fout), X-Gelezen, X-Fouten, X-Pogingen.
  */
 import { NextRequest } from 'next/server';
-import { createServerSupabase } from '@/lib/supabase-server';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { elingsFetch, zoekBijElings } from '@/lib/kantoor/elings';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -34,7 +34,9 @@ export async function GET(req: NextRequest) {
     if (q.get('leeg') === '1') {
         const vb = await readFile(join(process.cwd(), 'public', BIER_VOORBEELD[set]));
         const png = await maakMetBeelden([{ data: vb, mime: 'image/jpeg' }], LEEG_PROMPT);
-        return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store' } });
+        const pad = `studio/sets/${set}-leeg-${Date.now()}.png`;
+        await createServiceSupabase().storage.from('brand-assets').upload(pad, png, { contentType: 'image/png' });
+        return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-pad': pad } });
     }
 
     const p = await zoekBijElings(naam, elingsFetch(), { inhoudCl: cl });
