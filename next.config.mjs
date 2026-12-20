@@ -66,7 +66,7 @@ const nextConfig = {
    * expliciet meenemen zodat de API-routes 'm echt bij zich hebben.
    */
   outputFileTracingIncludes: {
-    '/api/**': ['./node_modules/pdfjs-dist/legacy/build/**'],
+    '/api/**': ['./node_modules/pdfjs-dist/legacy/build/**', './public/studio/**'],
   },
   /**
    * Barrel-imports van grote pakketten omzetten naar directe imports, zodat
