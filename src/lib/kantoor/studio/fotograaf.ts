@@ -92,7 +92,7 @@ export function fotograafPrompt(v: Verwacht, correcties: string[] = [], maat?: B
     const ding = v.verpakking === 'blik' ? 'can' : 'bottle';
     const grootte = maat ? `
 
-SIZE: this is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide; keep its real proportions (height ${(maat.hoogteMm / maat.diameterMm).toFixed(2)} × width). Make it about ${Math.round(vulling(v, maat) * 85)}% of the frame height, centred, with its base on the tabletop at about ${Math.round(VOET_OP * 100)}% from the top. Leave plenty of empty set around it; do not fill the frame.` : '';
+SIZE AND POSITION: image 2 shows a faint dashed white outline on the tabletop. Place the ${v.verpakking === 'blik' ? 'can' : 'bottle'} EXACTLY inside that outline: the same height, the same width, the same position, its base on the bottom line of the outline. It is a ${maat.naam}, ${maat.hoogteMm} mm tall and ${maat.diameterMm} mm wide. The outline itself must not be visible in the result. Keep the framing of image 2 exactly.` : '';
     return `Two images: (1) the supplier's product photo of a beer ${ding}, (2) our empty studio set.
 
 Make a new photograph of THIS exact ${ding} from image 1, standing on the tabletop of the studio set in image 2: the same wall, the same tabletop, the same camera height and angle (slightly from above, so the round base sits on the tabletop), the same lens, the same colours and the same natural shadow.
@@ -204,6 +204,32 @@ export async function zetOpMaat(foto: Buffer, m: Meting, vul: number): Promise<{
     return { png, gelukt: true };
 }
 
+/**
+ * Het maatsjabloon (Mathijs, 20 dec: "vooraf bouwen, daarna laten keuren"): op de lege
+ * set tekent de code een vage witte omtrek van het product op de exacte maat en plek.
+ * Gemini zet het product precies daarin. Iets kleiner (92%) dan het doel, zodat de code
+ * daarna altijd exact kan bijknippen.
+ */
+export const SJABLOON_SCHAAL = 0.92;
+export async function maatSjabloon(set: Buffer, maat: Blik, vul: number, verpakking: 'blik' | 'fles'): Promise<Buffer> {
+    const meta = await sharp(set).metadata();
+    const W = meta.width!, H = meta.height!;
+    const h = H * vul * SJABLOON_SCHAAL, b = h * (maat.diameterMm / maat.hoogteMm);
+    const x = (W - b) / 2, onder = H * VOET_OP, y = onder - h;
+    let vorm: string;
+    if (verpakking === 'blik') {
+        const r = b * 0.08;
+        vorm = `<rect x="${x}" y="${y}" width="${b}" height="${h}" rx="${r}" ry="${r}"/>`;
+    } else {
+        // Fles: lijf 62% van de hoogte, schouder 13%, hals 25% (hals 36% van de breedte).
+        const lijf = h * 0.62, sch = h * 0.13, hb = b * 0.36, cx = W / 2;
+        const yl = onder - lijf, ys = yl - sch;
+        vorm = `<path d="M ${x} ${onder} L ${x} ${yl} C ${x} ${yl - sch * 0.6} ${cx - hb / 2} ${ys + sch * 0.3} ${cx - hb / 2} ${ys} L ${cx - hb / 2} ${y} L ${cx + hb / 2} ${y} L ${cx + hb / 2} ${ys} C ${cx + hb / 2} ${ys + sch * 0.3} ${x + b} ${yl - sch * 0.6} ${x + b} ${yl} L ${x + b} ${onder} Z"/>`;
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><g fill="rgba(255,255,255,0.10)" stroke="rgba(255,255,255,0.75)" stroke-width="${Math.max(3, W / 400)}" stroke-dasharray="${W / 80} ${W / 120}">${vorm}</g></svg>`;
+    return sharp(set).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 93 }).toBuffer();
+}
+
 export interface Poging { png: Buffer; keuring: Keuring }
 
 export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { set?: BierSet; pogingen?: number } = {}): Promise<{ beste: Poging; pogingen: Poging[]; maat?: Blik; vul?: number }> {
@@ -212,10 +238,11 @@ export async function fotografeer(productFoto: Buffer, v: Verwacht, opties: { se
     const uit = v.verpakking === 'blik' ? await knipProduct(productFoto).catch(() => null) : null;
     const maat = v.verpakking === 'blik' ? welkBlik(v.inhoudCl, uit ? uit.hoogte / uit.breedte : null) : welkeFles(v.inhoudCl);
     const vul = vulling(v, maat);
+    const sjabloon = await maatSjabloon(set, maat, vul, v.verpakking);
     const pogingen: Poging[] = [];
     for (let i = 0; i < (opties.pogingen ?? 3); i++) {
         const vorige = pogingen[pogingen.length - 1]?.keuring.fouten ?? [];
-        const ruw = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: set, mime: 'image/jpeg' }], fotograafPrompt(v, vorige, maat));
+        const ruw = await maakMetBeelden([{ data: product, mime: 'image/jpeg' }, { data: sjabloon, mime: 'image/jpeg' }], fotograafPrompt(v, vorige, maat));
         const { keuring, meting } = await keurmeester(ruw, v);
         let png = ruw;
         if (meting) {

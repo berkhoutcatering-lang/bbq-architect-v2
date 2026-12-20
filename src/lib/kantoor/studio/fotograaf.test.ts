@@ -39,3 +39,22 @@ describe('zetOpMaat', () => {
         expect(r.gelukt).toBe(false);
     });
 });
+
+describe('maatSjabloon', () => {
+    it('tekent de omtrek met de voet op 82% en zonder de maat te veranderen', async () => {
+        const { maatSjabloon, BLIKKEN, SJABLOON_SCHAAL } = await import('./fotograaf');
+        const set = await sharp({ create: { width: 1000, height: 1500, channels: 3, background: '#202020' } }).jpeg().toBuffer();
+        const uit = await maatSjabloon(set, BLIKKEN['standaard-33'], 0.48, 'blik');
+        const m = await sharp(uit).metadata();
+        expect([m.width, m.height]).toEqual([1000, 1500]);
+        const { data, info } = await sharp(uit).greyscale().raw().toBuffer({ resolveWithObject: true });
+        let top = -1, bot = -1;
+        for (let y = 0; y < info.height; y++) {
+            let max = 0;
+            for (let x = 0; x < info.width; x++) max = Math.max(max, data[y * info.width + x]);
+            if (max > 120) { if (top < 0) top = y; bot = y; }
+        }
+        expect(Math.abs(bot / 1500 - 0.82)).toBeLessThan(0.01);
+        expect(Math.abs((bot - top) / 1500 - 0.48 * SJABLOON_SCHAAL)).toBeLessThan(0.01);
+    });
+});
