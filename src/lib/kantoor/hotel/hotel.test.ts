@@ -85,7 +85,7 @@ function nepBoek() {
     const rijen: (NieuweOpdracht & { eind?: string; fout?: string })[] = [];
     const boek: Boek = {
         open: async (o) => {
-            const r = { ...o };
+            const r: NieuweOpdracht & { eind?: string; fout?: string } = { ...o };
             rijen.push(r);
             return {
                 klaar: async () => { r.eind = 'klaar'; },
