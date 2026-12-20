@@ -13,7 +13,7 @@ import { fout, wie } from '@/lib/kantoor/paspoort/wie';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const Invoer = z.object({ productId: z.string().uuid(), agent: z.enum(AGENTS as [string, ...string[]]) });
 
