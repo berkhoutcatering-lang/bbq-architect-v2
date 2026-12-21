@@ -35,8 +35,8 @@ const BASIS_PROMPT = [
     'Transform Image 1 into a real professional studio product photograph. Image 1 is an exact 3D layout: keep the exact geometry.',
     'STRICT GEOMETRY: the can keeps exactly the same size, position and outline. The white label band starts and ends at exactly the same height. The camera, the wall and the steel table with its front edge stay exactly as in Image 1. Straight-on, perfectly horizontal.',
     'THE CAN: a real 44 cl aluminium beer can. The body has a blank paper label: plain matte white paper with no text, no logo, no print, no pattern, no seam visible from the front. The neck, rim and the bottom are bare brushed aluminium with real reflections and fine detail.',
-    'LIGHT: a large soft key light from the left outside the frame, a narrow rim light on the right edge, the warm glow on the wall stays. Gentle round shading across the white label from left to right.',
-    'REALISM: a real soft contact shadow and a faint reflection of the can on the dark steel table. Five to eight small cold condensation droplets on the bare aluminium neck only; the white label stays clean and dry.',
+    'LIGHT: a large soft key light from the left outside the frame, a narrow rim light on the right edge, the warm glow on the wall stays. The label clearly shows that it is round: a soft vertical satin sheen left of the centre, and the paper falls off to grey towards both sides, darkest on the right.',
+    'REALISM: a real soft contact shadow and a faint reflection of the can on the dark steel table. The can is completely dry: no droplets, no condensation. The paper label has a real thin edge where it meets the bare aluminium above and below, with a hair-thin shadow line under the top edge.',
     'Do not add anything else. No text anywhere.',
 ].join(' ');
 
