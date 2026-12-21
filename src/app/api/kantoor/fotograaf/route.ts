@@ -43,6 +43,16 @@ function etiketPrompt(regels: string[], cl: string): string {
     ].filter(Boolean).join(' ');
 }
 
+/** Proef 21 dec: de kale basisfles één keer echt laten ogen. Vorm en plek uit Blender, etiket komt er later met code op. */
+const FLES_PROMPT = [
+    'Transform Image 1 into a real professional studio product photograph. Image 1 is an exact 3D layout: keep the exact geometry.',
+    'STRICT GEOMETRY: the bottle keeps exactly the same size, position, outline and shape of neck, shoulder and body. The camera, the wall and the steel table with its front edge stay exactly as in Image 1. Straight-on, perfectly horizontal.',
+    'THE BOTTLE: a real 33 cl Belgian brown glass beer bottle, filled with golden beer up into the neck, with a black metal crown cap. No label at all: bare brown glass, no text, no logo, no paper anywhere.',
+    'LIGHT: a large soft key light from the left outside the frame gives one long soft vertical highlight on the glass, a narrow rim light on the right edge, and warm light from behind glows through the glass and the beer.',
+    'REALISM: a real soft contact shadow and a faint reflection of the bottle on the dark steel table, real glass thickness at the edges. The bottle is completely dry: no droplets, no condensation.',
+    'Do not add anything else. No text anywhere.',
+].join(' ');
+
 const BLIK_NAAM: Record<string, string> = { '33': '33 cl standard', sleek: '33 cl sleek (slim and tall)', '44': '44 cl', '50': '50 cl' };
 function basisPrompt(bestand: string): string {
     const [, blik = '44', afw = 'papier'] = bestand.replace(/\.jpg$/, '').split('-');
@@ -91,9 +101,10 @@ export async function GET(req: NextRequest) {
     if (etiket) {
         if (!/^[a-z0-9-]+\.jpg$/.test(etiket)) return Response.json({ error: 'etiket: bestandsnaam' }, { status: 400 });
         const bron = await readFile(join(process.cwd(), 'public', 'studio', 'bron', etiket));
-        const basis = etiket.startsWith('basis-');
+        const fles = etiket.startsWith('basisfles-');
+        const basis = etiket.startsWith('basis-') || fles;
         const regelsQ = q.get('regels');
-        const prompt = basis ? basisPrompt(etiket) : regelsQ ? etiketPrompt(regelsQ.split('|'), q.get('cl') ?? '') : ETIKET_PROMPT;
+        const prompt = fles ? FLES_PROMPT : basis ? basisPrompt(etiket) : regelsQ ? etiketPrompt(regelsQ.split('|'), q.get('cl') ?? '') : ETIKET_PROMPT;
         const verhouding = basis ? '2:3' : (q.get('vh') ?? '3:4');
         const png = await maakMetBeelden([{ data: bron, mime: 'image/jpeg' }], prompt, { verhouding, grootte: '2K', temperatuur: basis ? 0.25 : 0.2 });
         const pad = `studio/etiket/${etiket.replace(/\.jpg$/, '')}-${Date.now()}.png`;
