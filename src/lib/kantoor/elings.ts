@@ -1,7 +1,11 @@
 /**
  * Elings (elingscraftbeer.shop, een Shopify-winkel): de bestelbevestiging lezen
- * en per bier de productgegevens ophalen — foto (op wit), barcode (EAN),
+ * en per bier de productgegevens ophalen — titel, foto (op wit),
  * Elings-artikelnummer, brouwerij en stijl. Openbaar, zonder inlog.
+ *
+ * De barcode (EAN) halen we bewust NIET op (besluit 20 dec 2026): Mathijs
+ * koppelt barcodes zelf door te scannen bij het uitpakken. Het barcodevak
+ * blijft leeg tot zijn scan.
  *
  * Gekozen 20 dec 2026 (Mathijs): niet zelf fotograferen, de agent haalt het
  * product bij de leverancier op. De bestelbevestiging is het startsein, want de
@@ -63,7 +67,6 @@ export interface ElingsProduct {
     titel: string;
     brouwerij: string;
     stijl: string | null;
-    ean: string | null;
     artikelnr: string | null;
     fotoUrl: string | null;
     verpakking: 'blik' | 'fles' | 'fust' | null;
@@ -94,17 +97,15 @@ export async function zoekBijElings(naam: string, haal: Haal, opties: { inhoudCl
 
     const p = (await haal(`${ELINGS_WINKEL}/products/${keuze.handle}.js`)) as {
         title: string; vendor: string; tags?: string[]; images?: string[]; handle: string;
-        variants?: { barcode?: string | null; sku?: string | null }[];
+        variants?: { sku?: string | null }[];
     };
     if (!p?.title) return null;
     const v = p.variants?.[0];
     const foto = p.images?.[0] ?? null;
-    const ean = v?.barcode && /^\d{8,14}$/.test(v.barcode) ? v.barcode : null;
     return {
         titel: p.title,
         brouwerij: p.vendor,
         stijl: p.tags?.[0] ?? null,
-        ean,
         artikelnr: v?.sku ?? null,
         fotoUrl: foto ? (foto.startsWith('//') ? `https:${foto}` : foto) : null,
         verpakking: /-blik-/i.test(p.handle) ? 'blik' : /-fles-/i.test(p.handle) ? 'fles' : /-fust-/i.test(p.handle) ? 'fust' : null,
