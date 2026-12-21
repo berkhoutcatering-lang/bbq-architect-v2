@@ -105,7 +105,7 @@ export async function schrijfPost(paspoorten: ContentPaspoort[], vraag: VraagCla
 
 let logoCache: Image | null = null;
 /** Het logo als crème silhouet op transparant: wit wordt doorzichtig, de rest crème. */
-async function logoLicht(root: string): Promise<Image> {
+export async function logoLicht(root: string): Promise<Image> {
     if (logoCache) return logoCache;
     const { data, info } = await sharp(await readFile(join(root, 'public', 'logo.png')))
         .trim({ threshold: 12 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -119,7 +119,7 @@ async function logoLicht(root: string): Promise<Image> {
     return logoCache;
 }
 
-function passend(ctx: SKRSContext2D, tekst: string, gewicht: number, fam: string, startPx: number, maxW: number, minPx: number) {
+export function passend(ctx: SKRSContext2D, tekst: string, gewicht: number, fam: string, startPx: number, maxW: number, minPx: number) {
     let px = startPx;
     ctx.font = `${gewicht} ${px}px ${fam}`;
     while (px > minPx && ctx.measureText(tekst).width > maxW) { px -= 2; ctx.font = `${gewicht} ${px}px ${fam}`; }
