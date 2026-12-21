@@ -1,5 +1,4 @@
--- CONCEPT, NIET TOEGEPAST. Pas na akkoord van Mathijs hernoemen naar een
--- datum-bestand en toepassen.
+-- CONCEPT, NIET TOEGEPAST. Pas na akkoord van Mathijs verplaatsen naar supabase/migrations/ met een datum-naam.
 --
 -- Agentenboek: fundering (dossier, bronnen, taakregister, deelbesluiten).
 -- Alleen toevoegen: nieuwe tabellen en nieuwe, lege kolommen. Geen bestaande
