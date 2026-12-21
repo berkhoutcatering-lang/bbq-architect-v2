@@ -1,0 +1,10 @@
+{
+ "capsule": {
+  "anker": [
+   54,
+   36
+  ],
+  "bestand": "sprites/capsule.png",
+  "bestand_avond": "sprites/capsule_avond.png"
+ }
+}
