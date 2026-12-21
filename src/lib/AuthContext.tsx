@@ -19,17 +19,10 @@ const AuthContext = createContext<AuthContextValue>({
   signOut: async () => {},
 });
 
-/**
- * `startGebruiker`: wie er volgens de cookie is ingelogd, al gelezen door de
- * server (layout.tsx). Dan tekent de eerste HTML meteen de app in plaats van
- * een laadscherm, en is er bij openen één beeld minder. De browser controleert
- * het daarna gewoon zelf (getSession hieronder) en de database bewaakt met RLS
- * wat iemand mag zien.
- */
-export function AuthProvider({ children, startGebruiker = null }: { children: ReactNode; startGebruiker?: User | null }) {
-  const [user, setUser] = useState<User | null>(startGebruiker);
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(!startGebruiker);
+  const [loading, setLoading] = useState(true);
 
   useEffect(function () {
     if (!supabase) { setLoading(false); return; }
@@ -37,12 +30,7 @@ export function AuthProvider({ children, startGebruiker = null }: { children: Re
     // Get initial session
     supabase.auth.getSession().then(function ({ data: { session: s } }) {
       setSession(s);
-      /* Zelfde gebruiker als de server al gaf: hetzelfde object houden, anders
-         start OrgContext voor niets opnieuw. */
-      setUser(function (vorige) {
-        const nieuw = s?.user ?? null;
-        return vorige?.id === nieuw?.id ? vorige : nieuw;
-      });
+      setUser(s?.user ?? null);
       setLoading(false);
     });
 

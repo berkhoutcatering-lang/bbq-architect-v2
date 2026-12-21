@@ -40,24 +40,3 @@ export function leesOrgCache<O = unknown>(tekst: string | null, userId: string):
 export function onboardingAlKlaar(cookie: string | undefined, userId: string): boolean {
     return !!userId && cookie === userId;
 }
-
-/**
- * 3. Dezelfde organisatie, maar als cookie: dan weet de server het bij het
- *    openen al en kan hij de app meteen tekenen, zonder laadscherm ertussen.
- *    Alleen id's en rol, geen namen. De database bewaakt nog steeds zelf wat
- *    iemand mag zien (RLS); dit bepaalt alleen waar het scherm mee begint.
- */
-export const ORG_COOKIE = 'ba_org';
-
-export function orgCookieTekst(c: { userId: string; orgId: string; role: OrgRol }): string {
-    return `${c.userId}.${c.orgId}.${c.role}`;
-}
-
-/** De organisatie uit de cookie, alleen als hij van deze gebruiker is. */
-export function leesOrgCookie(tekst: string | undefined, userId: string): { orgId: string; role: OrgRol } | null {
-    if (!tekst || !userId) return null;
-    const [u, orgId, role] = tekst.split('.');
-    if (u !== userId || !orgId || !/^[0-9a-f-]{36}$/i.test(orgId)) return null;
-    if (!ROLLEN.includes(role as OrgRol)) return null;
-    return { orgId, role: role as OrgRol };
-}

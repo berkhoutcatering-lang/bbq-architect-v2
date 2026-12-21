@@ -3,13 +3,9 @@
 /**
  * Vandaag: omzet, prio, planning en de souschef. Getallen en korte regels.
  *
- * Dit scherm vraagt alleen op wat het toont (src/lib/today/vandaagLaden.ts). De
+ * Dit scherm vraagt alleen op wat het toont (src/lib/today/useVandaag.ts). De
  * lange takenlijst uit alle bronnen staat op /vandaag-oud; de briefing komt
  * van de souschef, op het moment dat je erom vraagt.
- *
- * `start`: wat de server bij openen al ophaalde (page.tsx). Dan staat alles er
- * in het eerste beeld en verspringt er niets. Zonder `start` laadt het scherm
- * zelf, zoals vroeger.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -20,7 +16,6 @@ import { useSupabase } from '@/lib/useSupabase';
 import { formatEurInt } from '@/lib/format';
 import { trackOnce } from '@/lib/track';
 import { useVandaag } from '@/lib/today/useVandaag';
-import { WEGZET_KOLOMMEN, type VandaagStart } from '@/lib/today/vandaagLaden';
 import { useOpenNotities } from '@/lib/today/useOpenNotities';
 import { useBestellingSeintje } from '@/lib/today/useBestellingSeintje';
 import { bestellingTaken } from '@/lib/today/bestelling-taken';
@@ -39,13 +34,12 @@ const OnboardingRand = dynamic(() => import('@/components/onboarding/OnboardingR
 
 const datumVoluit = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', weekday: 'long', day: 'numeric', month: 'long' });
 
-export default function VandaagScherm({ start }: { start: VandaagStart | null }) {
+export default function VandaagPagina() {
     const { user } = useAuth();
-    const v = useVandaag(start?.vandaag ?? null);
+    const v = useVandaag();
     const chat = useRef<SouschefChatHandvat>(null);
     const [wizardOpen, setWizardOpen] = useState(false);
-    /* Eerst het moment van de server: dan is het eerste beeld in de browser gelijk aan de HTML. */
-    const [nu, setNu] = useState(() => (start ? new Date(start.nu) : new Date()));
+    const [nu, setNu] = useState(() => new Date());
     useEffect(() => {
         const t = window.setInterval(() => setNu(new Date()), 60_000);
         return () => window.clearInterval(t);
@@ -53,9 +47,8 @@ export default function VandaagScherm({ start }: { start: VandaagStart | null })
 
     /* Wat er in de winkel apart moet (view winkel_wegzet_taken): elke minuut en
        bij terugkomen in het venster opnieuw, want realtime werkt niet op een view. */
-    const wgz = useSupabase<{ id: number }>('winkel_wegzet_taken', start?.wegzet ?? [], {
-        columns: WEGZET_KOLOMMEN,
-        skipInitialFetch: !!start,
+    const wgz = useSupabase<{ id: number }>('winkel_wegzet_taken', [], {
+        columns: 'id, order_id, nummer, naam, afhaalmoment, ophalen_binnen_24u, regels',
     });
     const wegzetVerversen = wgz.refetch;
     useEffect(() => {
@@ -63,8 +56,8 @@ export default function VandaagScherm({ start }: { start: VandaagStart | null })
         window.addEventListener('focus', wegzetVerversen);
         return () => { window.clearInterval(t); window.removeEventListener('focus', wegzetVerversen); };
     }, [wegzetVerversen]);
-    const seintje = useBestellingSeintje(nu, start ? { rijen: start.seintje, nu: start.nu } : null);
-    const notities = useOpenNotities(start?.notities ?? null);
+    const seintje = useBestellingSeintje(nu);
+    const notities = useOpenNotities();
 
     useEffect(() => {
         if (user?.id) trackOnce('signup_completed', `signup_${user.id}`, { userId: user.id });
