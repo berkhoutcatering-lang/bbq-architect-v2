@@ -30,6 +30,19 @@ const ETIKET_PROMPT = [
     'Make the text crisp and sharp. Keep the edges of the image exactly where they are. Do not add anything.',
 ].join(' ');
 
+/** Proef 21 dec: elk uitgerold etiket schoon en plat, met de vastgestelde Europese tekst. */
+function etiketPrompt(regels: string[], cl: string): string {
+    return [
+        'Image 1 is the front of a beer can design, unwrapped flat from a product render.',
+        'Task: return the same design as clean, flat print artwork, as if the print were peeled off the can and scanned.',
+        'Remove all lighting: no metallic shading bands, no highlights, no reflections, no vignetting. Every colour area is one even colour.',
+        'Keep every element exactly where it is, with the same size, font, colour and spacing. Make all text crisp and sharp.',
+        `The text on it reads exactly, top to bottom: ${regels.map((r) => `"${r}"`).join(', ')}.`,
+        cl ? `This is the Dutch-market version: wherever Image 1 shows a volume in pints or ounces, it reads exactly "${cl}" instead, in the same font and place. No PINT and no OZ anywhere.` : '',
+        'Keep the edges of the image exactly where they are. Do not add anything.',
+    ].filter(Boolean).join(' ');
+}
+
 const BLIK_NAAM: Record<string, string> = { '33': '33 cl standard', sleek: '33 cl sleek (slim and tall)', '44': '44 cl', '50': '50 cl' };
 function basisPrompt(bestand: string): string {
     const [, blik = '44', afw = 'papier'] = bestand.replace(/\.jpg$/, '').split('-');
@@ -79,7 +92,10 @@ export async function GET(req: NextRequest) {
         if (!/^[a-z0-9-]+\.jpg$/.test(etiket)) return Response.json({ error: 'etiket: bestandsnaam' }, { status: 400 });
         const bron = await readFile(join(process.cwd(), 'public', 'studio', 'bron', etiket));
         const basis = etiket.startsWith('basis-');
-        const png = await maakMetBeelden([{ data: bron, mime: 'image/jpeg' }], basis ? basisPrompt(etiket) : ETIKET_PROMPT, { verhouding: basis ? '2:3' : '3:4', grootte: '2K', temperatuur: basis ? 0.25 : 0.2 });
+        const regelsQ = q.get('regels');
+        const prompt = basis ? basisPrompt(etiket) : regelsQ ? etiketPrompt(regelsQ.split('|'), q.get('cl') ?? '') : ETIKET_PROMPT;
+        const verhouding = basis ? '2:3' : (q.get('vh') ?? '3:4');
+        const png = await maakMetBeelden([{ data: bron, mime: 'image/jpeg' }], prompt, { verhouding, grootte: '2K', temperatuur: basis ? 0.25 : 0.2 });
         const pad = `studio/etiket/${etiket.replace(/\.jpg$/, '')}-${Date.now()}.png`;
         const { error: fout } = await createServiceSupabase().storage.from('brand-assets').upload(pad, png, { contentType: 'image/png' });
         if (fout) return Response.json({ error: `opslaan mislukt: ${fout.message}` }, { status: 500 });
