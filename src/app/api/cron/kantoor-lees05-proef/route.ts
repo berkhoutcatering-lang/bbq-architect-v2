@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
 
     const uitslag = fout ? { gelukt: false as const, reden: fout } : beoordeel(antwoord, tekst);
     return NextResponse.json({
-        gedaan: true, model: PROEF_MODEL, tokens_in: tin, tokens_uit: tout, stop,
+        gedaan: true, kenmerk, regels_in_document: tekst.split('\n').length, model: PROEF_MODEL, tokens_in: tin, tokens_uit: tout, stop,
         kosten_eurocent: Math.round(kostenEur * 10000) / 100, boven_plafond: kostenEur * 100 > PROEF_PLAFOND_CENT,
         uitslag, ruw_antwoord: antwoord,
     });
