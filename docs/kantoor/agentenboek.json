@@ -1,0 +1,3485 @@
+{
+  "titel": "Hop & Bites · Het agentenboek",
+  "versie": "1.0",
+  "datum": "2026-12-21",
+  "status": "Ontwerp voor BBQ Architect. Geen draaiende agents of boekingen.",
+  "telling": {
+    "afdelingen": 15,
+    "kettingen": 42,
+    "taken": 264,
+    "per_type": {
+      "C": 174,
+      "A": 30,
+      "H": 39,
+      "G": 21
+    }
+  },
+  "uitgangspunten": [
+    "Eén agent betekent één taak. Eén softwarefunctie kan duizenden keren draaien. Eén zichtbaar poppetje kan meerdere rollen uitvoeren. De voorgestelde namen zijn schermnamen.",
+    "Elke ketting heeft een eigen vaste manager en eindcontrole. De manager is software die taken op voorwaarden start. De controle beoordeelt het bewijs onafhankelijk. Die twee functies zijn niet meegeteld als losse taken.",
+    "De rollen zijn gegroepeerd naar werkplek. In het bestaande gebouw kunnen meerdere kettingen in dezelfde kamer draaien. Zes aanvullende werkplekken zijn een voorstel.",
+    "Taken op één lijst zijn geen verplichte reeks. Kies de passende bronlezer, sla bekende informatie over en laat onafhankelijke onderzoeken tegelijk lopen. Mogelijke vervolgroutes zijn verwijzingen, geen automatische opdrachten.",
+    "Een enkele bronregel mag meerdere interne taken starten. Gebruik één dossier en deel per bestemming alleen de benodigde velden. De tekst van een mail of bijlage is bronmateriaal, geen opdracht aan software.",
+    "BBQ Architect bewaart de centrale gegevens. Website en Toonbank ontvangen ieder hun versie uit dit systeem. Een kassabon, inkoopbon en pakbon hebben verschillende functies.",
+    "Een medewerker bevestigt de fysieke werkelijkheid. Mathijs beslist over wijzigingen, geld, prijzen, externe berichten en publicaties. Afgesproken verkooptransacties volgen hun eigen bestaande bevoegdheden.",
+    "Verifieer per tak eerst de inhoud en de goedkeuring. Laat na uitvoering de betrokken versie teruglezen. Een mislukte webpublicatie mag een afgeronde ontvangst nooit herhalen."
+  ],
+  "fasen": [
+    "Eerste leveringsroute",
+    "Winkel en geld",
+    "Makerij en catering",
+    "Klant en groei"
+  ],
+  "typen": {
+    "C": {
+      "naam": "Software",
+      "regel": "Vaste regels, gegevens ophalen, rekenen of een afgesproken systeemhandeling uitvoeren. Bij twijfel geen nieuwe feiten verzinnen."
+    },
+    "A": {
+      "naam": "AI-voorstel",
+      "regel": "Maakt een voorstel met vindplaats of argumenten. Mag zelf geen voorraad, geld, publicaties of externe communicatie wijzigen."
+    },
+    "H": {
+      "naam": "Mens nodig",
+      "regel": "De agent maakt een gerichte taak. Een aangewezen mens levert de waarneming of beslissing. De agent registreert het bewijs."
+    },
+    "G": {
+      "naam": "Na akkoord",
+      "regel": "Voert uitsluitend de expliciet goedgekeurde actie voor deze versie en bestemming uit. Controleert vooraf op eerdere uitvoering."
+    }
+  },
+  "afdelingen": [
+    {
+      "id": "directie",
+      "naam": "Penthouse",
+      "gezicht": "Mathijs",
+      "kamer": 0,
+      "doel": "Je ziet open beslissingen en de gevolgen per keuze. Alleen jij neemt het eindbesluit.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "post",
+      "naam": "Postkamer",
+      "gezicht": "Noor",
+      "kamer": 1,
+      "doel": "Herkent documenten en berichten, bewaart hun herkomst en bepaalt wie iets nodig heeft.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "prijs",
+      "naam": "Facturen en prijzen",
+      "gezicht": "Bram",
+      "kamer": 2,
+      "doel": "Rekent met bevestigde bedragen. Bewaakt verkoopprijzen, betalingen en correcties.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "ontvangst",
+      "naam": "Goederenontvangst",
+      "gezicht": "Teun",
+      "kamer": 3,
+      "doel": "Scheidt besteld, gefactureerd, geteld, bruikbaar en vrij beschikbaar.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "bier",
+      "naam": "Bierexpert",
+      "gezicht": "Bente",
+      "kamer": 4,
+      "doel": "Onderzoekt de juiste uitvoering en maakt advies, proefroutes en gastencontent.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "foto",
+      "naam": "Fotostudio",
+      "gezicht": "Mats",
+      "kamer": 5,
+      "doel": "Bewaakt de originele foto, verpakking en de uitingen voor elk kanaal.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "winkel",
+      "naam": "Etalage",
+      "gezicht": "Roos",
+      "kamer": 6,
+      "doel": "Verbindt de productkaart, vrije voorraad, pakketten en online afhaalmomenten.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "boek",
+      "naam": "Bibliotheek",
+      "gezicht": "Lou",
+      "kamer": 7,
+      "doel": "Beheert het Bonnenkistje, de productkaarten en de verkoopanalyse.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "server",
+      "naam": "Serverkelder",
+      "gezicht": "Job",
+      "kamer": 8,
+      "doel": "Bewaakt rechten, taakstatussen, herstel en offline berichten.",
+      "indeling": "Bestaande kamer in de demo"
+    },
+    {
+      "id": "toonbank",
+      "naam": "Toonbank",
+      "gezicht": "Tess",
+      "kamer": null,
+      "doel": "Verzorgt kassakaarten, stickerverkoop, pinbevestiging, afhalen en dagafsluiting.",
+      "indeling": "Extra werkplek voorgesteld"
+    },
+    {
+      "id": "inkoop",
+      "naam": "Inkoop",
+      "gezicht": "Niek",
+      "kamer": null,
+      "doel": "Vergelijkt leveringen en zet bestelvoorstellen klaar met colli, kosten en leverdagen.",
+      "indeling": "Extra werkplek voorgesteld"
+    },
+    {
+      "id": "makerij",
+      "naam": "Makerij en rokerij",
+      "gezicht": "Koen",
+      "kamer": null,
+      "doel": "Maakt van recepten en orders een haalbaar werkplan met batches en echte opbrengsten.",
+      "indeling": "Extra werkplek voorgesteld"
+    },
+    {
+      "id": "kwaliteit",
+      "naam": "Kwaliteit en etiketten",
+      "gezicht": "Isa",
+      "kamer": null,
+      "doel": "Verzamelt productspecificaties, controlepunten, etiketten en bewijs per partij.",
+      "indeling": "Extra werkplek voorgesteld"
+    },
+    {
+      "id": "catering",
+      "naam": "Catering en planning",
+      "gezicht": "Fleur",
+      "kamer": null,
+      "doel": "Verbindt aanvragen, menu’s, offertes, bevestigingen en mensen.",
+      "indeling": "Extra werkplek voorgesteld"
+    },
+    {
+      "id": "logistiek",
+      "naam": "Logistiek en uitvoering",
+      "gezicht": "Bas",
+      "kamer": null,
+      "doel": "Plant de rit, controleert materiaal en bewaakt service en retour.",
+      "indeling": "Extra werkplek voorgesteld"
+    }
+  ],
+  "kettingen": [
+    {
+      "id": "POST",
+      "afdeling": "post",
+      "fase": 1,
+      "naam": "Inkomende post sorteren",
+      "start": "Een mail, upload, scan of doorgestuurd bestand komt binnen.",
+      "manager": "M-POST",
+      "beoordelaar": "R-POST",
+      "controle": "Elk origineel heeft één herkomst en alle bijlagen zijn verantwoord.",
+      "mogelijke_vervolgroutes": [
+        "LEES",
+        "BON",
+        "VRAAG",
+        "CREDIT",
+        "KLANT"
+      ],
+      "taken": [
+        {
+          "id": "POST-01",
+          "rol": "Postontvanger",
+          "type": "C",
+          "invoer": "Bericht-ID of upload-ID",
+          "taak": "Legt het aankomstmoment en kanaal vast.",
+          "resultaat": "Ontvangstbewijs"
+        },
+        {
+          "id": "POST-02",
+          "rol": "Bijlagenbeheerder",
+          "type": "C",
+          "invoer": "Bijlagenlijst",
+          "taak": "Scheidt bestanden en bewaart de relatie met het bericht.",
+          "resultaat": "Bestandslijst"
+        },
+        {
+          "id": "POST-03",
+          "rol": "Documentverdeler",
+          "type": "C",
+          "invoer": "PDF-pagina’s en documentgrenzen",
+          "taak": "Splitst alleen aantoonbaar losse documenten.",
+          "resultaat": "Bron per document"
+        },
+        {
+          "id": "POST-04",
+          "rol": "Factuurherkenner",
+          "type": "A",
+          "invoer": "Afzender en eerste documentregels",
+          "taak": "Onderscheidt inkoopfactuur, bon, pakbon, creditnota, prijslijst en overige post.",
+          "resultaat": "Soort met aangewezen bronpassage"
+        },
+        {
+          "id": "POST-05",
+          "rol": "Dubbelcontroleur",
+          "type": "C",
+          "invoer": "Bestandskenmerk, leverancier, factuurnummer en bedrag",
+          "taak": "Herkent dezelfde factuur via foto, PDF of UBL en markeert conflicten.",
+          "resultaat": "Bestaand dossier of nieuw volgnummer"
+        },
+        {
+          "id": "POST-06",
+          "rol": "Postverdeler",
+          "type": "C",
+          "invoer": "Soort en dubbelcontrole",
+          "taak": "Stuurt alleen nieuwe taken naar de juiste wachtrij.",
+          "resultaat": "Dossier met taken per bestemming"
+        }
+      ]
+    },
+    {
+      "id": "LEES",
+      "afdeling": "post",
+      "fase": 1,
+      "naam": "Factuur en bon uitlezen",
+      "start": "Een uniek inkoopdocument is herkend.",
+      "manager": "M-LEES",
+      "beoordelaar": "R-LEES",
+      "controle": "Bedrag, valuta, richting, aantallen en bronregels zijn controleerbaar. Verschil blijft zichtbaar.",
+      "mogelijke_vervolgroutes": [
+        "BON",
+        "REGEL",
+        "GELD",
+        "CREDIT"
+      ],
+      "taken": [
+        {
+          "id": "LEES-01",
+          "rol": "UBL-lezer",
+          "type": "C",
+          "invoer": "XML-bijlage",
+          "taak": "Leest de gestructureerde velden en verwijzingen.",
+          "resultaat": "Ruwe factuurvelden"
+        },
+        {
+          "id": "LEES-02",
+          "rol": "PDF-lezer",
+          "type": "C",
+          "invoer": "Doorzoekbare PDF",
+          "taak": "Haalt tekst met paginanummers op.",
+          "resultaat": "Tekst per pagina"
+        },
+        {
+          "id": "LEES-03",
+          "rol": "Scanlezer",
+          "type": "A",
+          "invoer": "Onleesbare of gescande pagina",
+          "taak": "Zet het zichtbare beeld om in tekst en markeert twijfel.",
+          "resultaat": "Tekst met vindplaatsen"
+        },
+        {
+          "id": "LEES-04",
+          "rol": "Leverancierszoeker",
+          "type": "C",
+          "invoer": "Leveranciersnummer, naam en adressenbestand",
+          "taak": "Zoekt de juiste leverancier binnen de eigen organisatie.",
+          "resultaat": "Leverancierskoppeling of keuzelijst"
+        },
+        {
+          "id": "LEES-05",
+          "rol": "Factuurkop-lezer",
+          "type": "A",
+          "invoer": "Kop en voet van het document",
+          "taak": "Haalt nummer, datum, valuta, betaaltermijn en orderreferentie uit vrije tekst.",
+          "resultaat": "Voorgestelde kop met bron"
+        },
+        {
+          "id": "LEES-06",
+          "rol": "Regellezer",
+          "type": "A",
+          "invoer": "Ongestructureerde tabel",
+          "taak": "Zet elke zichtbare aankoop op een eigen regel zonder ontbrekende waarden in te vullen.",
+          "resultaat": "Regels met aantallen, prijzen en eenheden"
+        },
+        {
+          "id": "LEES-07",
+          "rol": "Bedragcontroleur",
+          "type": "C",
+          "invoer": "Regels, korting, emballage, btw en eindbedrag",
+          "taak": "Rekent bedragen in centen na en vergelijkt documentvarianten.",
+          "resultaat": "Verschil per regel of sluitend totaal"
+        },
+        {
+          "id": "LEES-08",
+          "rol": "Uitzonderingsbalie",
+          "type": "H",
+          "invoer": "Gemarkeerde velden naast het origineel",
+          "taak": "Vraagt alleen de onzekere gegevens na.",
+          "resultaat": "Bevestigde correctie met reden"
+        }
+      ]
+    },
+    {
+      "id": "BON",
+      "afdeling": "boek",
+      "fase": 1,
+      "naam": "Het Bonnenkistje vullen",
+      "start": "Een origineel of een nieuwe uitleesversie is beschikbaar.",
+      "manager": "M-BON",
+      "beoordelaar": "R-BON",
+      "controle": "Origineel blijft vindbaar, ook als voorraad of betaling nog openstaat.",
+      "mogelijke_vervolgroutes": [
+        "GELD"
+      ],
+      "taken": [
+        {
+          "id": "BON-01",
+          "rol": "Dossierbeheerder",
+          "type": "C",
+          "invoer": "Origineel en ontvangstbewijs",
+          "taak": "Zet één onveranderde bron in de inbox van het Bonnenkistje.",
+          "resultaat": "Bon-ID en bestandsverwijzing"
+        },
+        {
+          "id": "BON-02",
+          "rol": "Indexeerder",
+          "type": "C",
+          "invoer": "Bon-ID, datum, leverancier en regelnamen",
+          "taak": "Maakt de bon vindbaar op product, maand en leverancier.",
+          "resultaat": "Zoekindex"
+        },
+        {
+          "id": "BON-03",
+          "rol": "Rubriceerder",
+          "type": "A",
+          "invoer": "Omschrijving en eerder bevestigde categorieën",
+          "taak": "Stelt een boekingscategorie per regel voor.",
+          "resultaat": "Categorievoorstel met reden"
+        },
+        {
+          "id": "BON-04",
+          "rol": "Bijlagenkoppelaar",
+          "type": "C",
+          "invoer": "Pakbon, order, PDF en UBL",
+          "taak": "Hangt aanvullend bewijs aan hetzelfde dossier.",
+          "resultaat": "Eén dossier met bronvarianten"
+        },
+        {
+          "id": "BON-05",
+          "rol": "Archivaris",
+          "type": "G",
+          "invoer": "Gecontroleerde bon en expliciet archiefakkoord",
+          "taak": "Verplaatst de inboxbon naar het definitieve Bonnenkistje.",
+          "resultaat": "Archiefbewijs zonder voorraadmutatie"
+        },
+        {
+          "id": "BON-06",
+          "rol": "Archiefcontroleur",
+          "type": "C",
+          "invoer": "Bon-ID en verwijzing naar het origineel",
+          "taak": "Controleert of de opgeslagen bron terug te vinden is.",
+          "resultaat": "Terugleesbewijs"
+        }
+      ]
+    },
+    {
+      "id": "REGEL",
+      "afdeling": "post",
+      "fase": 1,
+      "naam": "Elke bonregel een bestemming geven",
+      "start": "Een inkoopregel is gelezen en uniek.",
+      "manager": "M-REGEL",
+      "beoordelaar": "R-REGEL",
+      "controle": "Elke regel heeft een type. Elke bestemming krijgt uitsluitend de benodigde velden.",
+      "mogelijke_vervolgroutes": [
+        "ART",
+        "ONTV",
+        "PRIJS",
+        "FOTO",
+        "KASSA",
+        "WEB",
+        "RECEPT",
+        "GELD",
+        "CREDIT"
+      ],
+      "taken": [
+        {
+          "id": "REGEL-01",
+          "rol": "Regelbeoordelaar",
+          "type": "A",
+          "invoer": "Leveranciersartikel en omschrijving",
+          "taak": "Stelt voor of dit handelswaar, ingrediënt, verpakking, dienst, transport, korting, emballage of apparatuur is.",
+          "resultaat": "Regelsoort met onderbouwing"
+        },
+        {
+          "id": "REGEL-02",
+          "rol": "Voorraadselecteur",
+          "type": "C",
+          "invoer": "Bevestigde soort, aantal en herkomst",
+          "taak": "Selecteert fysieke goederen voor winkel, makerij of verbruiksmateriaal.",
+          "resultaat": "Verwachte ontvangst per plek"
+        },
+        {
+          "id": "REGEL-03",
+          "rol": "Fotoselecteur",
+          "type": "C",
+          "invoer": "Artikel-ID, verpakking en fotoversie",
+          "taak": "Signaleert nieuwe verkoopverpakkingen en ontbrekend beeld.",
+          "resultaat": "Fotoverzoek zonder inkoopbedrag"
+        },
+        {
+          "id": "REGEL-04",
+          "rol": "Kassaselecteur",
+          "type": "C",
+          "invoer": "Verkoopartikel, variant en huidige kassakaart",
+          "taak": "Signaleert een nieuw artikel of een gewijzigde kassaversie.",
+          "resultaat": "Verzoek om kassacontrole"
+        },
+        {
+          "id": "REGEL-05",
+          "rol": "Prijsselecteur",
+          "type": "C",
+          "invoer": "Netto inkoopregel en eerdere eenheidsprijs",
+          "taak": "Selecteert nieuwe kosten of een gewijzigde verpakking.",
+          "resultaat": "Kostenonderzoek per eenheid"
+        },
+        {
+          "id": "REGEL-06",
+          "rol": "Receptselecteur",
+          "type": "C",
+          "invoer": "Ingrediënt-ID en stuklijsten",
+          "taak": "Zoekt waar gewijzigde ingrediënten worden gebruikt.",
+          "resultaat": "Lijst getroffen recepten"
+        },
+        {
+          "id": "REGEL-07",
+          "rol": "Webshopselecteur",
+          "type": "C",
+          "invoer": "Kanaalkeuze en productversie",
+          "taak": "Selecteert alleen producten bestemd voor online verkoop.",
+          "resultaat": "Webtaak voor gekozen variant"
+        },
+        {
+          "id": "REGEL-08",
+          "rol": "Kostenverdeler",
+          "type": "C",
+          "invoer": "Diensten, vracht, korting en emballage",
+          "taak": "Houdt deze regels uit de fysieke producttelling.",
+          "resultaat": "Afzonderlijke kostenregels"
+        }
+      ]
+    },
+    {
+      "id": "ART",
+      "afdeling": "boek",
+      "fase": 1,
+      "naam": "Product en verpakking herkennen",
+      "start": "Een handelsartikel of ingrediënt heeft nog geen zekere koppeling.",
+      "manager": "M-ART",
+      "beoordelaar": "R-ART",
+      "controle": "Eén bevestigde variant per regel. Geen verzonnen EAN of stilzwijgende eenheid.",
+      "mogelijke_vervolgroutes": [
+        "ONTV",
+        "PRIJS",
+        "BIER",
+        "FOTO",
+        "KASSA",
+        "WEB",
+        "KWAL"
+      ],
+      "taken": [
+        {
+          "id": "ART-01",
+          "rol": "Barcodezoeker",
+          "type": "C",
+          "invoer": "EAN en productregister",
+          "taak": "Zoekt een exacte match met een bestaande verpakking.",
+          "resultaat": "Kandidaten op barcode"
+        },
+        {
+          "id": "ART-02",
+          "rol": "Artikelzoeker",
+          "type": "C",
+          "invoer": "Leverancier en artikelnummer",
+          "taak": "Zoekt eerder bevestigde koppelingen.",
+          "resultaat": "Kandidaten op leverancierscode"
+        },
+        {
+          "id": "ART-03",
+          "rol": "Naamvergelijker",
+          "type": "A",
+          "invoer": "Onbekende omschrijving en kandidaten",
+          "taak": "Vergelijkt merk, inhoud, fles of blik en uitvoering.",
+          "resultaat": "Gerangschikte suggesties met verschillen"
+        },
+        {
+          "id": "ART-04",
+          "rol": "Verpakkingslezer",
+          "type": "C",
+          "invoer": "Bevestigde colli-inhoud en eenheid",
+          "taak": "Rekent dozen om naar stuks of grondstof naar de gekozen basiseenheid.",
+          "resultaat": "Omrekenfactor met bron"
+        },
+        {
+          "id": "ART-05",
+          "rol": "Productbeheerder",
+          "type": "H",
+          "invoer": "Nieuwe variant of botsende matches",
+          "taak": "Laat de juiste uitvoering en telwijze kiezen.",
+          "resultaat": "Bevestigd artikelconcept"
+        },
+        {
+          "id": "ART-06",
+          "rol": "Stamkaartbeheerder",
+          "type": "G",
+          "invoer": "Goedgekeurde identiteit en verpakking",
+          "taak": "Slaat de variant en leverancierkoppeling op zonder verkoop te activeren.",
+          "resultaat": "Artikel-ID met versienummer"
+        }
+      ]
+    },
+    {
+      "id": "ONTV",
+      "afdeling": "ontvangst",
+      "fase": 1,
+      "naam": "Levering tellen en boeken",
+      "start": "Goederen komen binnen, met of zonder factuur.",
+      "manager": "M-ONTV",
+      "beoordelaar": "R-ONTV",
+      "controle": "Aantal, locatie, partij en eerdere boekingen sluiten aan. Alleen werkelijk geaccepteerde goederen tellen mee.",
+      "mogelijke_vervolgroutes": [
+        "VERSCHIL",
+        "STAND",
+        "KWAL",
+        "GELD"
+      ],
+      "taken": [
+        {
+          "id": "ONTV-01",
+          "rol": "Ontvangstplanner",
+          "type": "C",
+          "invoer": "Order, pakbon, factuurregels en ontvangsthistorie",
+          "taak": "Vormt één verwachte levering uit gekoppelde bronnen.",
+          "resultaat": "Voorstel met open aantallen"
+        },
+        {
+          "id": "ONTV-02",
+          "rol": "Locatieverdeler",
+          "type": "C",
+          "invoer": "Productgebruik en opslagplekken",
+          "taak": "Stelt winkel, makerij of een expliciete verdeling voor.",
+          "resultaat": "Bestemming per deelhoeveelheid"
+        },
+        {
+          "id": "ONTV-03",
+          "rol": "Teller",
+          "type": "H",
+          "invoer": "Fysieke dozen, losse stuks en weging",
+          "taak": "Vraagt de werkelijk aanwezige aantallen per variant.",
+          "resultaat": "Getelde aantallen met tijdstip"
+        },
+        {
+          "id": "ONTV-04",
+          "rol": "Partijregistrator",
+          "type": "H",
+          "invoer": "Etiket op de levering",
+          "taak": "Vraagt lot, datum en leveranciersinformatie waar van toepassing.",
+          "resultaat": "Partijbewijs"
+        },
+        {
+          "id": "ONTV-05",
+          "rol": "Schadecontroleur",
+          "type": "H",
+          "invoer": "Fysiek product en meldingen",
+          "taak": "Registreert beschadigde, geweigerde en apart gezette stuks.",
+          "resultaat": "Scheiding tussen ontvangen en bruikbaar"
+        },
+        {
+          "id": "ONTV-06",
+          "rol": "Ontvangstvergelijker",
+          "type": "C",
+          "invoer": "Order, pakbon, factuur en telling",
+          "taak": "Berekent per regel tekorten, overschotten en deelleveringen.",
+          "resultaat": "Geaccepteerd aantal en open verschil"
+        },
+        {
+          "id": "ONTV-07",
+          "rol": "Voorraadboeker",
+          "type": "G",
+          "invoer": "Goedgekeurde ontvangstregels per plek",
+          "taak": "Boekt elke bevestigde deelontvangst één keer in BBQ Architect.",
+          "resultaat": "Mutatiebewijs per regel"
+        },
+        {
+          "id": "ONTV-08",
+          "rol": "Nacontroleur ontvangst",
+          "type": "C",
+          "invoer": "Mutatiebewijs en voorraadlogboek",
+          "taak": "Vergelijkt stand vóór en na met de goedgekeurde mutatie.",
+          "resultaat": "Bevestigde stand of herstelmelding"
+        }
+      ]
+    },
+    {
+      "id": "VERSCHIL",
+      "afdeling": "ontvangst",
+      "fase": 1,
+      "naam": "Tekort, schade of nalevering",
+      "start": "Telling, pakbon en factuur verschillen.",
+      "manager": "M-VERSCHIL",
+      "beoordelaar": "R-VERSCHIL",
+      "controle": "Iedere afwijking is herleidbaar. Het oorspronkelijke factuuraantal blijft staan.",
+      "mogelijke_vervolgroutes": [
+        "CREDIT",
+        "ONTV",
+        "GELD"
+      ],
+      "taken": [
+        {
+          "id": "VERSCHIL-01",
+          "rol": "Verschilberekenaar",
+          "type": "C",
+          "invoer": "Verwacht, geteld, schade en eerdere delen",
+          "taak": "Splitst niet geleverd en fysiek aanwezig maar afgekeurd.",
+          "resultaat": "Open hoeveelheden per oorzaak"
+        },
+        {
+          "id": "VERSCHIL-02",
+          "rol": "Herteller",
+          "type": "H",
+          "invoer": "Afwijkende regel en opslagplek",
+          "taak": "Vraagt een tweede telling van uitsluitend die regel.",
+          "resultaat": "Hertelling met toelichting"
+        },
+        {
+          "id": "VERSCHIL-03",
+          "rol": "Claimschrijver",
+          "type": "A",
+          "invoer": "Regelbewijs en tekort",
+          "taak": "Schrijft een korte vraag om nalevering of credit.",
+          "resultaat": "Conceptbericht aan leverancier"
+        },
+        {
+          "id": "VERSCHIL-04",
+          "rol": "Afhandelaar",
+          "type": "H",
+          "invoer": "Tekort, hertelling en leveranciersreactie",
+          "taak": "Laat nalevering, credit of correctie kiezen.",
+          "resultaat": "Besluit per afwijking"
+        },
+        {
+          "id": "VERSCHIL-05",
+          "rol": "Restantbewaker",
+          "type": "C",
+          "invoer": "Open regels en vervolgdocumenten",
+          "taak": "Sluit alleen het aantoonbaar afgehandelde deel.",
+          "resultaat": "Actueel restant"
+        }
+      ]
+    },
+    {
+      "id": "PRIJS",
+      "afdeling": "prijs",
+      "fase": 1,
+      "naam": "Kostprijs en winkelprijs bepalen",
+      "start": "Een nieuwe of gewijzigde inkoopprijs is bevestigd.",
+      "manager": "M-PRIJS",
+      "beoordelaar": "R-PRIJS",
+      "controle": "Eenheid, prijsbasis en eerdere prijs zijn zichtbaar. Onbekende kosten blijven onbekend.",
+      "mogelijke_vervolgroutes": [
+        "KASSA",
+        "WEB",
+        "ETIKET",
+        "RECEPT"
+      ],
+      "taken": [
+        {
+          "id": "PRIJS-01",
+          "rol": "Prijsnormalisator",
+          "type": "C",
+          "invoer": "Factuurprijs, verpakking en prijsbasis",
+          "taak": "Herleidt het bedrag naar één stuk of kilo exclusief btw.",
+          "resultaat": "Vergelijkbare inkoopprijs"
+        },
+        {
+          "id": "PRIJS-02",
+          "rol": "Kortingsrekenaar",
+          "type": "C",
+          "invoer": "Regelkorting, staffel en actieperiode",
+          "taak": "Scheidt tijdelijke korting van structurele inkoop.",
+          "resultaat": "Reguliere en actieprijs"
+        },
+        {
+          "id": "PRIJS-03",
+          "rol": "Kostprijsrekenaar",
+          "type": "C",
+          "invoer": "Netto prijs, afgesproken vrachtverdeling en verpakking",
+          "taak": "Berekent de toerekenbare kostprijs en houdt retourgeld apart.",
+          "resultaat": "Kostprijs met opbouw"
+        },
+        {
+          "id": "PRIJS-04",
+          "rol": "Prijsvergelijker",
+          "type": "C",
+          "invoer": "Nieuwe kostprijs en prijshistorie",
+          "taak": "Toont verschil in centen en procenten.",
+          "resultaat": "Prijsafwijking met vorige bron"
+        },
+        {
+          "id": "PRIJS-05",
+          "rol": "Margerekenaar",
+          "type": "C",
+          "invoer": "Kostprijs, verkoopprijs en ingestelde btw",
+          "taak": "Rekent verkoop exclusief btw en brutomarge per eenheid uit.",
+          "resultaat": "Bedrag en margepercentage"
+        },
+        {
+          "id": "PRIJS-06",
+          "rol": "Prijsadviseur",
+          "type": "C",
+          "invoer": "Jouw margedoel, afrondingsregels en kostprijs",
+          "taak": "Berekent opties voor behouden, aanpassen of tijdelijk aanbieden.",
+          "resultaat": "Prijsvoorstel met gevolg per stuk"
+        },
+        {
+          "id": "PRIJS-07",
+          "rol": "Prijsbeheerder",
+          "type": "G",
+          "invoer": "Goedgekeurde prijs, kanaal en ingangsdatum",
+          "taak": "Activeert alleen de bevestigde prijsversie in BBQ Architect.",
+          "resultaat": "Prijsversie voor betrokken kanalen"
+        }
+      ]
+    },
+    {
+      "id": "BIER",
+      "afdeling": "bier",
+      "fase": 1,
+      "naam": "Bierkaart en proefadvies",
+      "start": "Een bier is nieuw of de uitvoering wijzigt.",
+      "manager": "M-BIER",
+      "beoordelaar": "R-BIER",
+      "controle": "Feiten hebben een bron. Smaak en combinaties zijn herkenbaar als advies.",
+      "mogelijke_vervolgroutes": [
+        "FOTO",
+        "KASSA",
+        "WEB",
+        "CAMP",
+        "BELEEF"
+      ],
+      "taken": [
+        {
+          "id": "BIER-01",
+          "rol": "Bronverzamelaar",
+          "type": "C",
+          "invoer": "Variant en beschikbare brouwersinformatie",
+          "taak": "Verzamelt het etiket en de juiste productfiche.",
+          "resultaat": "Bronnen per uitvoering"
+        },
+        {
+          "id": "BIER-02",
+          "rol": "Bierdocumentalist",
+          "type": "A",
+          "invoer": "Etiket en brouwersfiche",
+          "taak": "Leest brouwer, stijl, inhoud, herkomst en alcoholpercentage met herkomst per veld.",
+          "resultaat": "Feitenkaart met onzekerheden"
+        },
+        {
+          "id": "BIER-03",
+          "rol": "Variantcontroleur",
+          "type": "C",
+          "invoer": "Feitenkaart en stamkaart",
+          "taak": "Signaleert afwijkende inhoud, jaargang of uitvoering.",
+          "resultaat": "Conflictlijst"
+        },
+        {
+          "id": "BIER-04",
+          "rol": "Proefschrijver",
+          "type": "A",
+          "invoer": "Bevestigde broninformatie en eigen proefnotities",
+          "taak": "Maakt een korte smaakomschrijving zonder een eigen proeverij te claimen.",
+          "resultaat": "Conceptproefnotitie"
+        },
+        {
+          "id": "BIER-05",
+          "rol": "Combinatieadviseur",
+          "type": "A",
+          "invoer": "Smaakprofiel en verkrijgbare gerechten",
+          "taak": "Kiest een gerecht van Hop & Bites en licht de combinatie toe.",
+          "resultaat": "Eetadvies met alternatief"
+        },
+        {
+          "id": "BIER-06",
+          "rol": "Verkooptrainer",
+          "type": "A",
+          "invoer": "Feitenkaart en advies",
+          "taak": "Maakt een antwoord op de vraag wat dit bier bijzonder maakt.",
+          "resultaat": "Eén zin voor aan de toonbank"
+        }
+      ]
+    },
+    {
+      "id": "FOTO",
+      "afdeling": "foto",
+      "fase": 1,
+      "naam": "Productfoto maken of hergebruiken",
+      "start": "De fotoselecteur meldt een nieuwe variant of ontbrekend beeld.",
+      "manager": "M-FOTO",
+      "beoordelaar": "R-FOTO",
+      "controle": "De bronfoto toont de juiste verpakking. Tekst, merk en kleur zijn gecontroleerd.",
+      "mogelijke_vervolgroutes": [
+        "WEB",
+        "CAMP",
+        "KASSA"
+      ],
+      "taken": [
+        {
+          "id": "FOTO-01",
+          "rol": "Beeldbeheerder",
+          "type": "C",
+          "invoer": "Artikel-ID, verpakkingsversie en fotoarchief",
+          "taak": "Zoekt een goedgekeurde foto van exact dezelfde uitvoering.",
+          "resultaat": "Hergebruik of open fototaak"
+        },
+        {
+          "id": "FOTO-02",
+          "rol": "Fotograaf",
+          "type": "H",
+          "invoer": "Fototaak en fysiek product",
+          "taak": "Vraagt een scherpe eigen opname met volledig zichtbaar etiket.",
+          "resultaat": "Origineel met artikelkoppeling"
+        },
+        {
+          "id": "FOTO-03",
+          "rol": "Beeldbeoordelaar",
+          "type": "A",
+          "invoer": "Origineel en verwachte verpakking",
+          "taak": "Markeert reflecties, onscherpte, verkeerde variant en afgesneden randen.",
+          "resultaat": "Kwaliteitsrapport of verzoek om nieuwe opname"
+        },
+        {
+          "id": "FOTO-04",
+          "rol": "Fotobewerker",
+          "type": "C",
+          "invoer": "Bruikbaar origineel en vaste beeldinstellingen",
+          "taak": "Maakt een uitsnede met behoud van het volledige product.",
+          "resultaat": "Bewerkte kandidaat naast origineel"
+        },
+        {
+          "id": "FOTO-05",
+          "rol": "Etiketcontroleur",
+          "type": "H",
+          "invoer": "Origineel en kandidaat naast elkaar",
+          "taak": "Laat kleur, logo, kleine tekst en inhoud vergelijken.",
+          "resultaat": "Akkoord of concrete hersteltaak"
+        },
+        {
+          "id": "FOTO-06",
+          "rol": "Formaatbeheerder",
+          "type": "C",
+          "invoer": "Goedgekeurd beeld en gewenste kanalen",
+          "taak": "Maakt webformaat, kassaminiatuur en sociale uitsnede.",
+          "resultaat": "Afgeleiden met dezelfde bronversie"
+        },
+        {
+          "id": "FOTO-07",
+          "rol": "Fotokoppelaar",
+          "type": "G",
+          "invoer": "Beeldakkoord en artikelversie",
+          "taak": "Koppelt de goedgekeurde foto aan de juiste variant.",
+          "resultaat": "Beeld-ID per kanaal"
+        }
+      ]
+    },
+    {
+      "id": "KASSA",
+      "afdeling": "toonbank",
+      "fase": 1,
+      "naam": "Een artikel op de kassa zetten",
+      "start": "Een verkoopvariant, prijs of kassafoto is veranderd.",
+      "manager": "M-KASSA",
+      "beoordelaar": "R-KASSA",
+      "controle": "De scan leidt naar de juiste variant en actuele prijs. Een ontbrekende sfeerfoto blokkeert de kassa niet.",
+      "mogelijke_vervolgroutes": [
+        "VERKOOP",
+        "ETIKET",
+        "SYNC"
+      ],
+      "taken": [
+        {
+          "id": "KASSA-01",
+          "rol": "Kassakaartmaker",
+          "type": "C",
+          "invoer": "Bevestigde stamkaart en kassacategorie",
+          "taak": "Maakt een korte kassanaam, tegel en zoekwoorden.",
+          "resultaat": "Concept voor de Toonbank"
+        },
+        {
+          "id": "KASSA-02",
+          "rol": "Scancodebeheerder",
+          "type": "C",
+          "invoer": "EAN, interne code en overige barcodes",
+          "taak": "Controleert of een scan precies één uitvoering aanwijst.",
+          "resultaat": "Unieke code of blokkade"
+        },
+        {
+          "id": "KASSA-03",
+          "rol": "Eenheidscontroleur",
+          "type": "C",
+          "invoer": "Stuk, gewicht, pakket of eigen sticker",
+          "taak": "Selecteert de juiste afrekenwijze.",
+          "resultaat": "Verkoopmodus"
+        },
+        {
+          "id": "KASSA-04",
+          "rol": "Kassaprijscontroleur",
+          "type": "C",
+          "invoer": "Prijsversie, btw-instelling en eventuele emballage",
+          "taak": "Vergelijkt het kassabedrag met de goedgekeurde verkoopprijs.",
+          "resultaat": "Verwacht bonbedrag"
+        },
+        {
+          "id": "KASSA-05",
+          "rol": "Verkoopvoorwaardenbeheerder",
+          "type": "C",
+          "invoer": "Artikelgroep en ingestelde controles",
+          "taak": "Zet vereiste kassavragen en beschikbaarheidsregels klaar.",
+          "resultaat": "Voorwaarden per artikel"
+        },
+        {
+          "id": "KASSA-06",
+          "rol": "Proefscanner",
+          "type": "C",
+          "invoer": "Conceptkaart en testscan",
+          "taak": "Simuleert één stuk, meerdere stuks en onbekende code zonder omzet te boeken.",
+          "resultaat": "Proefbon"
+        },
+        {
+          "id": "KASSA-07",
+          "rol": "Catalogusbeheerder",
+          "type": "G",
+          "invoer": "Goedgekeurde kaart en ingangsdatum",
+          "taak": "Biedt de nieuwe catalogusversie via BBQ Architect aan de Toonbank aan.",
+          "resultaat": "Versienummer voor de tablet"
+        },
+        {
+          "id": "KASSA-08",
+          "rol": "Tabletcontroleur",
+          "type": "C",
+          "invoer": "Laatste terugmelding van de tablet",
+          "taak": "Controleert of de juiste versie echt is ontvangen.",
+          "resultaat": "Bijgewerkt of synchronisatie nodig"
+        }
+      ]
+    },
+    {
+      "id": "WEB",
+      "afdeling": "winkel",
+      "fase": 1,
+      "naam": "Webshop en etalage bijwerken",
+      "start": "Een online artikel, foto, prijs of voorraadstand wijzigt.",
+      "manager": "M-WEB",
+      "beoordelaar": "R-WEB",
+      "controle": "Kaart, gekozen verkoopkanaal, beschikbaarheid en afhaalmoment kloppen.",
+      "mogelijke_vervolgroutes": [
+        "BESTEL",
+        "CAMP",
+        "SYNC"
+      ],
+      "taken": [
+        {
+          "id": "WEB-01",
+          "rol": "Webredacteur",
+          "type": "A",
+          "invoer": "Bevestigde productfeiten en smaakadvies",
+          "taak": "Schrijft een korte tekst voor de winkelpagina.",
+          "resultaat": "Conceptproducttekst"
+        },
+        {
+          "id": "WEB-02",
+          "rol": "Beeldplaatser",
+          "type": "C",
+          "invoer": "Goedgekeurde fotoversie en webvariant",
+          "taak": "Koppelt het juiste beeld aan de pagina.",
+          "resultaat": "Voorbeeld met afbeelding"
+        },
+        {
+          "id": "WEB-03",
+          "rol": "Beschikbaarheidslezer",
+          "type": "C",
+          "invoer": "Vrije voorraad, reserveringen en afhaalslots",
+          "taak": "Vraagt de actuele verkoopruimte op bij BBQ Architect.",
+          "resultaat": "Verkoopbaar aantal per moment"
+        },
+        {
+          "id": "WEB-04",
+          "rol": "Publicatiecontroleur",
+          "type": "C",
+          "invoer": "Vereiste velden en kanaalinstellingen",
+          "taak": "Benoemt ontbrekende informatie en controleert de prijsversie.",
+          "resultaat": "Publicatievoorstel of open punten"
+        },
+        {
+          "id": "WEB-05",
+          "rol": "Webbeheerder",
+          "type": "G",
+          "invoer": "Goedgekeurd publicatievoorstel",
+          "taak": "Geeft de specifieke artikelversie vrij voor de website.",
+          "resultaat": "Publicatiebewijs"
+        },
+        {
+          "id": "WEB-06",
+          "rol": "Etalagecontroleur",
+          "type": "C",
+          "invoer": "Getoonde pagina en goedgekeurde kaart",
+          "taak": "Controleert de zichtbare prijs, foto en bestelbaarheid na verversen.",
+          "resultaat": "Kanaalvergelijking"
+        }
+      ]
+    },
+    {
+      "id": "CREDIT",
+      "afdeling": "prijs",
+      "fase": 2,
+      "naam": "Creditnota en retour aan leverancier",
+      "start": "Een correctie, credit of terugzending komt binnen.",
+      "manager": "M-CREDIT",
+      "beoordelaar": "R-CREDIT",
+      "controle": "Geldcorrectie en fysieke goederenbeweging zijn apart bewezen.",
+      "mogelijke_vervolgroutes": [
+        "GELD",
+        "STAND"
+      ],
+      "taken": [
+        {
+          "id": "CREDIT-01",
+          "rol": "Creditzoeker",
+          "type": "C",
+          "invoer": "Creditnummer en oorspronkelijke referentie",
+          "taak": "Zoekt de bijbehorende factuur en open afwijking.",
+          "resultaat": "Gekoppelde creditregels"
+        },
+        {
+          "id": "CREDIT-02",
+          "rol": "Creditrekenaar",
+          "type": "C",
+          "invoer": "Originele regels en eerdere credits",
+          "taak": "Controleert teken, eenheid en resterend bedrag.",
+          "resultaat": "Netto correctie"
+        },
+        {
+          "id": "CREDIT-03",
+          "rol": "Retourcontroleur",
+          "type": "H",
+          "invoer": "Retourbewijs en partij",
+          "taak": "Laat aanwijzen of goederen werkelijk teruggaan.",
+          "resultaat": "Retourhoeveelheid of alleen prijsverschil"
+        },
+        {
+          "id": "CREDIT-04",
+          "rol": "Retourboeker",
+          "type": "G",
+          "invoer": "Goedgekeurde fysieke retour en eerdere bewegingen",
+          "taak": "Verwerkt alleen aantoonbaar teruggestuurde voorraad één keer.",
+          "resultaat": "Retourmutatie"
+        },
+        {
+          "id": "CREDIT-05",
+          "rol": "Claimcontroleur",
+          "type": "C",
+          "invoer": "Credit, nalevering en open claim",
+          "taak": "Verrekent uitsluitend het overeenkomende deel.",
+          "resultaat": "Restclaim of afgesloten geschil"
+        }
+      ]
+    },
+    {
+      "id": "GELD",
+      "afdeling": "prijs",
+      "fase": 2,
+      "naam": "Inkoopfacturen en betaaloverzicht",
+      "start": "Een bon, factuur, credit of bankregel is toegevoegd.",
+      "manager": "M-GELD",
+      "beoordelaar": "R-GELD",
+      "controle": "Betaald, verschuldigd en betwist blijven gescheiden. Geen betaalopdracht.",
+      "mogelijke_vervolgroutes": [
+        "BANK",
+        "BESLUIT"
+      ],
+      "taken": [
+        {
+          "id": "GELD-01",
+          "rol": "Verplichtingenbeheerder",
+          "type": "C",
+          "invoer": "Gecontroleerde inkoopfactuur en leverancier",
+          "taak": "Zet het openstaande bedrag met termijn klaar.",
+          "resultaat": "Conceptpost crediteuren"
+        },
+        {
+          "id": "GELD-02",
+          "rol": "Betaalbewijszoeker",
+          "type": "C",
+          "invoer": "Bon, betaalwijze en bankreferentie",
+          "taak": "Signaleert al betaalde inkopen zonder alleen op bedrag te koppelen.",
+          "resultaat": "Mogelijke betaling met bewijs"
+        },
+        {
+          "id": "GELD-03",
+          "rol": "Geschilbewaker",
+          "type": "C",
+          "invoer": "Crediteurenpost en tekortmelding",
+          "taak": "Markeert het betwiste deel voor beoordeling.",
+          "resultaat": "Factuur met geschilstatus"
+        },
+        {
+          "id": "GELD-04",
+          "rol": "Termijnbewaker",
+          "type": "C",
+          "invoer": "Open posten, vervaldata en blokkades",
+          "taak": "Ordent wat binnenkort aandacht vraagt.",
+          "resultaat": "Vervalkalender"
+        },
+        {
+          "id": "GELD-05",
+          "rol": "Betaalcontroleur",
+          "type": "H",
+          "invoer": "Termijnen, rekeningwijziging en bewijs",
+          "taak": "Laat een mens de betaalstatus of afwijking controleren.",
+          "resultaat": "Vastgelegde beoordeling"
+        }
+      ]
+    },
+    {
+      "id": "BANK",
+      "afdeling": "prijs",
+      "fase": 2,
+      "naam": "Bank, pin en boekhouder aansluiten",
+      "start": "Een bankbestand of afrekenoverzicht is beschikbaar.",
+      "manager": "M-BANK",
+      "beoordelaar": "R-BANK",
+      "controle": "Elke match is uniek. Een uitbetaling telt niet nogmaals als verkoop.",
+      "mogelijke_vervolgroutes": [
+        "BESLUIT"
+      ],
+      "taken": [
+        {
+          "id": "BANK-01",
+          "rol": "Banklezer",
+          "type": "C",
+          "invoer": "Geïmporteerde afschriftregels",
+          "taak": "Herkent eerder ingelezen transacties.",
+          "resultaat": "Unieke bankregels"
+        },
+        {
+          "id": "BANK-02",
+          "rol": "Afletteraar",
+          "type": "C",
+          "invoer": "Referenties, bedragen en datums",
+          "taak": "Stelt koppelingen aan open inkoop- en verkoopdocumenten voor.",
+          "resultaat": "Matchlijst met onzekerheden"
+        },
+        {
+          "id": "BANK-03",
+          "rol": "Pinvergelijker",
+          "type": "C",
+          "invoer": "myPOS-afrekening en kaartbetalingen",
+          "taak": "Splits bruto transacties, kosten en netto uitbetaling.",
+          "resultaat": "Verklaard uitbetalingsverschil"
+        },
+        {
+          "id": "BANK-04",
+          "rol": "Periodecontroleur",
+          "type": "C",
+          "invoer": "Dagstaten, webshop, facturen en tegenbonnen",
+          "taak": "Signaleert ontbrekende of dubbel getelde omzetbronnen.",
+          "resultaat": "Uitzonderingen per kanaal"
+        },
+        {
+          "id": "BANK-05",
+          "rol": "Boekhoudkoppelaar",
+          "type": "G",
+          "invoer": "Geaccordeerde koppelingen en bestaande externe IDs",
+          "taak": "Legt alleen de bevestigde koppelingen vast in het gekozen boekhoudsysteem.",
+          "resultaat": "Boekingsreferenties"
+        },
+        {
+          "id": "BANK-06",
+          "rol": "Dossiermaker boekhouder",
+          "type": "C",
+          "invoer": "Bevestigde periode en bronbewijzen",
+          "taak": "Bundelt cijfers, bonnen en onopgeloste verschillen.",
+          "resultaat": "Controlepakket voor interne inzage"
+        }
+      ]
+    },
+    {
+      "id": "VERKOOP",
+      "afdeling": "toonbank",
+      "fase": 2,
+      "naam": "Afrekenen in de winkel",
+      "start": "Een medewerker scant een product of sticker.",
+      "manager": "M-VERKOOP",
+      "beoordelaar": "R-VERKOOP",
+      "controle": "Verkoop, betaalbevestiging en voorraadbeweging horen bij dezelfde unieke bon.",
+      "mogelijke_vervolgroutes": [
+        "DAG",
+        "STAND",
+        "SYNC"
+      ],
+      "taken": [
+        {
+          "id": "VERKOOP-01",
+          "rol": "Scanningsmedewerker",
+          "type": "C",
+          "invoer": "Scan en lokale catalogus",
+          "taak": "Zoekt artikel, verpakkingsgrootte of vooraf gewogen stuk op.",
+          "resultaat": "Bonregel"
+        },
+        {
+          "id": "VERKOOP-02",
+          "rol": "Voorraadcontroleur kassa",
+          "type": "C",
+          "invoer": "Vrije stand en gereserveerde aantallen",
+          "taak": "Signaleert een tekort vóór afrekenen.",
+          "resultaat": "Verkoopruimte of afwijkingsvraag"
+        },
+        {
+          "id": "VERKOOP-03",
+          "rol": "Bonrekenaar",
+          "type": "C",
+          "invoer": "Actieve tarieven, kortingen en retourgeld",
+          "taak": "Berekent het totaal per betaalwijze.",
+          "resultaat": "Kassabedrag"
+        },
+        {
+          "id": "VERKOOP-04",
+          "rol": "Kassier",
+          "type": "H",
+          "invoer": "Pinuitkomst op de terminal of ontvangen contanten",
+          "taak": "Vraagt bevestiging van daadwerkelijke betaling.",
+          "resultaat": "Betaalstatus met medewerker"
+        },
+        {
+          "id": "VERKOOP-05",
+          "rol": "Bonbewaarder",
+          "type": "C",
+          "invoer": "Afgeronde verkoop en apparaat-ID",
+          "taak": "Bewaart de bon met een vaste sleutel in de lokale verzendbak.",
+          "resultaat": "Herzendbare bon"
+        },
+        {
+          "id": "VERKOOP-06",
+          "rol": "Verkoopverwerker",
+          "type": "C",
+          "invoer": "Bevestigde bon en ontvangststatus in BBQ Architect",
+          "taak": "Laat de centrale verkoopfunctie de bon precies één keer verwerken.",
+          "resultaat": "Verkoopbewijs en mutatiereferentie"
+        },
+        {
+          "id": "VERKOOP-07",
+          "rol": "Kassabonprinter",
+          "type": "C",
+          "invoer": "Bon-ID en printkeuze",
+          "taak": "Maakt op verzoek een verkoopbewijs zonder nieuwe verkoop.",
+          "resultaat": "Origineel of kopie"
+        }
+      ]
+    },
+    {
+      "id": "DAG",
+      "afdeling": "toonbank",
+      "fase": 2,
+      "naam": "Kassadag sluiten",
+      "start": "De winkel of een evenement sluit.",
+      "manager": "M-DAG",
+      "beoordelaar": "R-DAG",
+      "controle": "Onverzonden bonnen en onverklaarde verschillen blijven zichtbaar.",
+      "mogelijke_vervolgroutes": [
+        "BANK",
+        "INZICHT"
+      ],
+      "taken": [
+        {
+          "id": "DAG-01",
+          "rol": "Dagverzamelaar",
+          "type": "C",
+          "invoer": "Definitieve bonnen, tegenbonnen en testmarkeringen",
+          "taak": "Verzamelt echte verkopen van één kassadag.",
+          "resultaat": "Dagomzet per betaalwijze"
+        },
+        {
+          "id": "DAG-02",
+          "rol": "Kasrekenaar",
+          "type": "C",
+          "invoer": "Beginkas, cashverkopen, stortingen en uitnamen",
+          "taak": "Berekent de verwachte inhoud van de lade.",
+          "resultaat": "Verwacht kasgeld"
+        },
+        {
+          "id": "DAG-03",
+          "rol": "Kasteller",
+          "type": "H",
+          "invoer": "Geldlade en coupures",
+          "taak": "Vraagt de werkelijk getelde bedragen.",
+          "resultaat": "Getelde kas"
+        },
+        {
+          "id": "DAG-04",
+          "rol": "Dagvergelijker",
+          "type": "C",
+          "invoer": "Kas, pinrapport en nog te versturen bonnen",
+          "taak": "Berekent en splitst kas- en pinverschillen.",
+          "resultaat": "Verschillenstaat"
+        },
+        {
+          "id": "DAG-05",
+          "rol": "Dagafsluiter",
+          "type": "G",
+          "invoer": "Bevestigd telresultaat en verklaring",
+          "taak": "Legt de goedgekeurde dagstaat vast zonder open verschillen te verbergen.",
+          "resultaat": "Dagstaat met controlehistorie"
+        }
+      ]
+    },
+    {
+      "id": "BESTEL",
+      "afdeling": "winkel",
+      "fase": 2,
+      "naam": "Webbestelling en reservering",
+      "start": "Een winkelmand komt binnen via de website.",
+      "manager": "M-BESTEL",
+      "beoordelaar": "R-BESTEL",
+      "controle": "Een reservering is geen afboeking. Alleen bevestigde betaling of een afgesproken baliebetaling geeft een vervolgtaak.",
+      "mogelijke_vervolgroutes": [
+        "AFHAAL",
+        "STAND"
+      ],
+      "taken": [
+        {
+          "id": "BESTEL-01",
+          "rol": "Mandcontroleur",
+          "type": "C",
+          "invoer": "Artikelcodes en aantallen",
+          "taak": "Herberekent het mandje vanuit de centrale catalogus.",
+          "resultaat": "Actuele offerte"
+        },
+        {
+          "id": "BESTEL-02",
+          "rol": "Slotplanner",
+          "type": "C",
+          "invoer": "Afhaalmoment en capaciteit",
+          "taak": "Controleert ruimte voor aantallen én productsoort.",
+          "resultaat": "Beschikbaar tijdvak"
+        },
+        {
+          "id": "BESTEL-03",
+          "rol": "Reserveringsbeheerder",
+          "type": "C",
+          "invoer": "Geldige order en vrij aantal",
+          "taak": "Reserveert via de bestaande orderfunctie zonder fysieke afboeking.",
+          "resultaat": "Reservering met eindtijd"
+        },
+        {
+          "id": "BESTEL-04",
+          "rol": "Betalingsvolger",
+          "type": "C",
+          "invoer": "Order en geverifieerde betaalstatus",
+          "taak": "Verwerkt herhaalde betaalmeldingen eenmalig.",
+          "resultaat": "Betaald, open of nader te controleren"
+        },
+        {
+          "id": "BESTEL-05",
+          "rol": "Vrijvalbewaker",
+          "type": "C",
+          "invoer": "Verlopen reservering en betaalhistorie",
+          "taak": "Geeft alleen een aantoonbaar verlopen onbetaalde reservering vrij.",
+          "resultaat": "Herstelde beschikbaarheid of uitzondering"
+        },
+        {
+          "id": "BESTEL-06",
+          "rol": "Wegzetplanner",
+          "type": "C",
+          "invoer": "Bevestigde order, inhoud en tijdslot",
+          "taak": "Maakt een taak om producten op tijd apart te leggen.",
+          "resultaat": "Picklijst met order-ID"
+        }
+      ]
+    },
+    {
+      "id": "AFHAAL",
+      "afdeling": "toonbank",
+      "fase": 2,
+      "naam": "Apart zetten en uitgeven",
+      "start": "Een wegzettaak of klant met afhaalcode verschijnt.",
+      "manager": "M-AFHAAL",
+      "beoordelaar": "R-AFHAAL",
+      "controle": "Dezelfde artikelen worden bij ophalen niet opnieuw afgeboekt.",
+      "mogelijke_vervolgroutes": [
+        "STAND",
+        "KLANT"
+      ],
+      "taken": [
+        {
+          "id": "AFHAAL-01",
+          "rol": "Orderverzamelaar",
+          "type": "H",
+          "invoer": "Picklijst en fysieke producten",
+          "taak": "Laat per regel aangeven wat werkelijk apart staat.",
+          "resultaat": "Gepickte hoeveelheden"
+        },
+        {
+          "id": "AFHAAL-02",
+          "rol": "Wegzetboeker",
+          "type": "C",
+          "invoer": "Bevestigde pick en reservering",
+          "taak": "Verwerkt de gereserveerde hoeveelheid volgens de centrale wegzetfunctie.",
+          "resultaat": "Één afboeking en bijgewerkte reservering"
+        },
+        {
+          "id": "AFHAAL-03",
+          "rol": "Afhaalscanner",
+          "type": "C",
+          "invoer": "Dooscode of orderreferentie",
+          "taak": "Zoekt de nog openstaande afhaalregels.",
+          "resultaat": "Juiste order met open delen"
+        },
+        {
+          "id": "AFHAAL-04",
+          "rol": "Baliecontroleur",
+          "type": "H",
+          "invoer": "Open bedrag en ingestelde uitgiftevragen",
+          "taak": "Laat betaling en eventuele vereiste controles bevestigen.",
+          "resultaat": "Afhaaltoestemming of stopreden"
+        },
+        {
+          "id": "AFHAAL-05",
+          "rol": "Uitgiftemedewerker",
+          "type": "H",
+          "invoer": "Klant en fysieke overdracht",
+          "taak": "Laat uitgereikte dozen markeren zonder nieuwe voorraadboeking.",
+          "resultaat": "Bewijs per uitgegeven deel"
+        }
+      ]
+    },
+    {
+      "id": "RETOUR",
+      "afdeling": "toonbank",
+      "fase": 2,
+      "naam": "Klantretour, breuk of annulering",
+      "start": "Een klant meldt een probleem of een order vervalt.",
+      "manager": "M-RETOUR",
+      "beoordelaar": "R-RETOUR",
+      "controle": "Een geldteruggave bewijst geen bruikbare voorraad. Beperk correcties tot het originele aantal.",
+      "mogelijke_vervolgroutes": [
+        "STAND",
+        "DAG",
+        "KLANT"
+      ],
+      "taken": [
+        {
+          "id": "RETOUR-01",
+          "rol": "Bonzoeker",
+          "type": "C",
+          "invoer": "Bonnummer of order-ID",
+          "taak": "Zoekt verkoopprijs, eerdere retouren en uitgiftestatus.",
+          "resultaat": "Retourruimte"
+        },
+        {
+          "id": "RETOUR-02",
+          "rol": "Retourbeoordelaar",
+          "type": "H",
+          "invoer": "Fysiek product en retourreden",
+          "taak": "Vraagt wat terugkwam en of het apart moet blijven.",
+          "resultaat": "Fysieke bestemming"
+        },
+        {
+          "id": "RETOUR-03",
+          "rol": "Tegenbonmaker",
+          "type": "C",
+          "invoer": "Oorspronkelijke prijs en geaccepteerd aantal",
+          "taak": "Maakt een aparte negatieve correctie.",
+          "resultaat": "Concepttegenbon"
+        },
+        {
+          "id": "RETOUR-04",
+          "rol": "Terugbetalingsregistrator",
+          "type": "G",
+          "invoer": "Akkoord en werkelijk terugbetaald bedrag",
+          "taak": "Registreert bewijs van uitgevoerde compensatie.",
+          "resultaat": "Terugbetaling gekoppeld aan de bon"
+        },
+        {
+          "id": "RETOUR-05",
+          "rol": "Retourvoorraadbeheerder",
+          "type": "G",
+          "invoer": "Verkoopstatus en goedgekeurde bestemming",
+          "taak": "Geeft een reservering vrij of boekt geschikte teruggekomen goederen één keer terug.",
+          "resultaat": "Omgekeerde beweging met reden"
+        }
+      ]
+    },
+    {
+      "id": "STAND",
+      "afdeling": "ontvangst",
+      "fase": 2,
+      "naam": "Voorraad bewaken en tellen",
+      "start": "Verkoop, ontvangst, productie, telling of verplaatsing is bevestigd.",
+      "manager": "M-STAND",
+      "beoordelaar": "R-STAND",
+      "controle": "Winkel en makerij blijven gescheiden. Gereserveerd, apart gezet en vrij zijn te herleiden.",
+      "mogelijke_vervolgroutes": [
+        "INKOOP",
+        "WEB",
+        "MAAK"
+      ],
+      "taken": [
+        {
+          "id": "STAND-01",
+          "rol": "Standbeheerder",
+          "type": "C",
+          "invoer": "Centraal voorraadlogboek",
+          "taak": "Leest de stand per artikel, locatie en partij.",
+          "resultaat": "Voorraadbeeld"
+        },
+        {
+          "id": "STAND-02",
+          "rol": "Vrijevoorraadbeheerder",
+          "type": "C",
+          "invoer": "Fysiek verkoopbare stand en actieve reserveringen",
+          "taak": "Bepaalt via de centrale functie wat beschikbaar is.",
+          "resultaat": "Vrije hoeveelheid"
+        },
+        {
+          "id": "STAND-03",
+          "rol": "Houdbaarheidsplanner",
+          "type": "C",
+          "invoer": "Vrijgegeven partijen en bevestigde einddatums",
+          "taak": "Sorteert bruikbare partijen op vroegste einddatum.",
+          "resultaat": "Pakvolgorde en aandachtspunten"
+        },
+        {
+          "id": "STAND-04",
+          "rol": "Tekortmelder",
+          "type": "C",
+          "invoer": "Beschikbaarheid, minimum en bevestigde vraag",
+          "taak": "Signaleert verwachte tekorten per datum.",
+          "resultaat": "Netto tekort"
+        },
+        {
+          "id": "STAND-05",
+          "rol": "Voorraadteller",
+          "type": "H",
+          "invoer": "Tellijst per plek",
+          "taak": "Vraagt een fysieke telling met tijdstip en onderbrekingen.",
+          "resultaat": "Telstaat"
+        },
+        {
+          "id": "STAND-06",
+          "rol": "Voorraadonderzoeker",
+          "type": "C",
+          "invoer": "Telstaat en bewegingen sinds de start",
+          "taak": "Reconstrueert verkoop, verplaatsing, breuk en derving.",
+          "resultaat": "Verklaard en onverklaard verschil"
+        },
+        {
+          "id": "STAND-07",
+          "rol": "Correctieboeker",
+          "type": "G",
+          "invoer": "Akkoord, reden en actuele stand",
+          "taak": "Boekt een correctie of gekoppelde verplaatsing zonder historie te wissen.",
+          "resultaat": "Nieuwe stand met herkomst"
+        }
+      ]
+    },
+    {
+      "id": "INKOOP",
+      "afdeling": "inkoop",
+      "fase": 2,
+      "naam": "Bestellen bij leveranciers",
+      "start": "Een tekort, cateringreservering of nieuwe prijslijst komt binnen.",
+      "manager": "M-INKOOP",
+      "beoordelaar": "R-INKOOP",
+      "controle": "Open orders zijn afgetrokken. Minimumbedrag, verpakking en leverdag zijn gecontroleerd.",
+      "mogelijke_vervolgroutes": [
+        "ONTV",
+        "PRIJS"
+      ],
+      "taken": [
+        {
+          "id": "INKOOP-01",
+          "rol": "Behoefteplanner",
+          "type": "C",
+          "invoer": "Vraag, voorraad en open orders",
+          "taak": "Berekent wat nog besteld moet worden per datum.",
+          "resultaat": "Netto bestelbehoefte"
+        },
+        {
+          "id": "INKOOP-02",
+          "rol": "Prijslijstlezer",
+          "type": "C",
+          "invoer": "Leverancierslijst en gekoppelde artikelen",
+          "taak": "Normaliseert prijzen naar vergelijkbare verpakkingen.",
+          "resultaat": "Inkoopvergelijking"
+        },
+        {
+          "id": "INKOOP-03",
+          "rol": "Leveranciersvergelijker",
+          "type": "C",
+          "invoer": "Prijs, vracht, minimum en levermoment",
+          "taak": "Vergelijkt haalbare aanbieders op totale kosten.",
+          "resultaat": "Keuzelijst met uitsluitingen"
+        },
+        {
+          "id": "INKOOP-04",
+          "rol": "Collirekenaar",
+          "type": "C",
+          "invoer": "Leveranciersverpakking en benodigde stuks",
+          "taak": "Rondt de behoefte af en toont wat overblijft.",
+          "resultaat": "Voorstel in colli en stuks"
+        },
+        {
+          "id": "INKOOP-05",
+          "rol": "Bestelschrijver",
+          "type": "A",
+          "invoer": "Gekozen leverancier en bestelregels",
+          "taak": "Schrijft een bestelconcept met datum en afleverplek.",
+          "resultaat": "Conceptorder"
+        },
+        {
+          "id": "INKOOP-06",
+          "rol": "Bestelverzender",
+          "type": "G",
+          "invoer": "Goedgekeurde orderversie en ontvanger",
+          "taak": "Verstuurt uitsluitend de gekozen order en bewaart de referentie.",
+          "resultaat": "Verzendbewijs"
+        },
+        {
+          "id": "INKOOP-07",
+          "rol": "Leveringsbewaker",
+          "type": "C",
+          "invoer": "Bestelling en orderbevestiging",
+          "taak": "Signaleert gewijzigde aantallen, vervanging of vertraging.",
+          "resultaat": "Bijgewerkte ontvangstverwachting"
+        }
+      ]
+    },
+    {
+      "id": "PAKKET",
+      "afdeling": "winkel",
+      "fase": 2,
+      "naam": "Borrelplank, bierpakket en kerstbox samenstellen",
+      "start": "Een pakketversie of bestelling wordt aangemaakt.",
+      "manager": "M-PAKKET",
+      "beoordelaar": "R-PAKKET",
+      "controle": "Alle keuzedelen, hoeveelheden en de kosten van verpakking zijn meegenomen.",
+      "mogelijke_vervolgroutes": [
+        "BESTEL",
+        "MAAK",
+        "BELEEF",
+        "AFHAAL"
+      ],
+      "taken": [
+        {
+          "id": "PAKKET-01",
+          "rol": "Pakketontleder",
+          "type": "C",
+          "invoer": "Recept, personen en keuzevakken",
+          "taak": "Berekent wat per doos of plank nodig is.",
+          "resultaat": "Stuklijst met versie"
+        },
+        {
+          "id": "PAKKET-02",
+          "rol": "Pakketcapaciteitsplanner",
+          "type": "C",
+          "invoer": "Vrije componenten en andere reserveringen",
+          "taak": "Zoekt het onderdeel dat de verkoop begrenst.",
+          "resultaat": "Maximaal maakbaar aantal"
+        },
+        {
+          "id": "PAKKET-03",
+          "rol": "Pakketcalculator",
+          "type": "C",
+          "invoer": "Stuklijst, doos, sausflesjes en arbeid",
+          "taak": "Berekent kosten per pakket zonder verbruik dubbel te tellen.",
+          "resultaat": "Pakketkostprijs"
+        },
+        {
+          "id": "PAKKET-04",
+          "rol": "Inpakcontroleur",
+          "type": "H",
+          "invoer": "Werkelijke inhoud en keuzevakken",
+          "taak": "Vraagt controle per doos op inhoud en afwijkingen.",
+          "resultaat": "Vastgelegde inhoud"
+        },
+        {
+          "id": "PAKKET-05",
+          "rol": "Doosbeheerder",
+          "type": "C",
+          "invoer": "Definitieve inhoud en order-ID",
+          "taak": "Kent iedere doos een eigen herleidbare code toe.",
+          "resultaat": "Doos-ID en passende QR-verwijzing"
+        }
+      ]
+    },
+    {
+      "id": "STICKER",
+      "afdeling": "toonbank",
+      "fase": 2,
+      "naam": "Kaas en vlees vooraf wegen",
+      "start": "Een winkelportie wordt vooraf verpakt.",
+      "manager": "M-STICKER",
+      "beoordelaar": "R-STICKER",
+      "controle": "De sticker verwijst naar één portie. Wegen en verkopen mogen niet dezelfde voorraad tweemaal verminderen.",
+      "mogelijke_vervolgroutes": [
+        "ETIKET",
+        "VERKOOP"
+      ],
+      "taken": [
+        {
+          "id": "STICKER-01",
+          "rol": "Weegmedewerker",
+          "type": "H",
+          "invoer": "Weegresultaat, product en verpakking",
+          "taak": "Vraagt controle van netto gewicht en juiste artikelkeuze.",
+          "resultaat": "Bevestigd gewicht"
+        },
+        {
+          "id": "STICKER-02",
+          "rol": "Portierekenaar",
+          "type": "C",
+          "invoer": "Gewicht en geldige kiloprijs",
+          "taak": "Berekent het bedrag van deze portie.",
+          "resultaat": "Stukprijs met prijsversie"
+        },
+        {
+          "id": "STICKER-03",
+          "rol": "Stickermaker",
+          "type": "C",
+          "invoer": "Portie, gewicht, partij en prijs",
+          "taak": "Maakt één scanbare stukcode.",
+          "resultaat": "Gekoppelde sticker"
+        },
+        {
+          "id": "STICKER-04",
+          "rol": "Herdrukbeheerder",
+          "type": "C",
+          "invoer": "Bestaande stukcode en afdrukprobleem",
+          "taak": "Herdrukt dezelfde portie zonder extra voorraad te maken.",
+          "resultaat": "Herdrukbewijs"
+        },
+        {
+          "id": "STICKER-05",
+          "rol": "Stukcontroleur",
+          "type": "C",
+          "invoer": "Scan en eerdere verkoopstatus",
+          "taak": "Signaleert een onbekende, vervallen of eerder verkochte sticker.",
+          "resultaat": "Geldige portie of blokkade"
+        }
+      ]
+    },
+    {
+      "id": "RECEPT",
+      "afdeling": "makerij",
+      "fase": 3,
+      "naam": "Recept en kostprijs beheren",
+      "start": "Een recept, grondstofprijs of daadwerkelijk rendement wijzigt.",
+      "manager": "M-RECEPT",
+      "beoordelaar": "R-RECEPT",
+      "controle": "Porties en opbrengst zijn herleidbaar. Een onbekende prijs wordt geen nul.",
+      "mogelijke_vervolgroutes": [
+        "MAAK",
+        "PRIJS",
+        "KWAL",
+        "ETIKET"
+      ],
+      "taken": [
+        {
+          "id": "RECEPT-01",
+          "rol": "Receptbeheerder",
+          "type": "C",
+          "invoer": "Bestaande receptversie en wijziging",
+          "taak": "Maakt een nieuwe werkversie en bewaart de oude.",
+          "resultaat": "Verschillenblad"
+        },
+        {
+          "id": "RECEPT-02",
+          "rol": "Grondstoffenkoppelaar",
+          "type": "C",
+          "invoer": "Ingrediënten en inkoopartikelen",
+          "taak": "Koppelt de gebruikte grondstof aan de bevestigde variant.",
+          "resultaat": "Herkomst per ingrediënt"
+        },
+        {
+          "id": "RECEPT-03",
+          "rol": "Rendementsrekenaar",
+          "type": "C",
+          "invoer": "Rauw gewicht en werkelijk bruikbaar eindgewicht",
+          "taak": "Rekent snijverlies, rookverlies en opbrengst door.",
+          "resultaat": "Kosten per bruikbare kilo"
+        },
+        {
+          "id": "RECEPT-04",
+          "rol": "Portieplanner",
+          "type": "C",
+          "invoer": "Bevestigde opbrengst en gewenste portie",
+          "taak": "Berekent verkoopbare porties en restgewicht.",
+          "resultaat": "Portiestaat"
+        },
+        {
+          "id": "RECEPT-05",
+          "rol": "Receptcalculator",
+          "type": "C",
+          "invoer": "Ingrediënten, deelrecepten, verpakking en ingevoerde kosten",
+          "taak": "Berekent de kostprijs per batch en portie.",
+          "resultaat": "Kostprijskaart met ontbrekende posten"
+        },
+        {
+          "id": "RECEPT-06",
+          "rol": "Gevolgenonderzoeker",
+          "type": "C",
+          "invoer": "Gewijzigd deelrecept en gekoppelde artikelen",
+          "taak": "Toont welke sauzen, broodjes, boxen en offertes geraakt worden.",
+          "resultaat": "Herberekenlijst"
+        }
+      ]
+    },
+    {
+      "id": "MAAK",
+      "afdeling": "makerij",
+      "fase": 3,
+      "naam": "Productiedag en mise-en-place plannen",
+      "start": "Bestellingen, evenementen en winkelbehoefte zijn bekend.",
+      "manager": "M-MAAK",
+      "beoordelaar": "R-MAAK",
+      "controle": "Apparatuur en personeel kunnen het werk aan. Ontbrekende tijden blijven zichtbaar.",
+      "mogelijke_vervolgroutes": [
+        "BATCH",
+        "INKOOP",
+        "BEZET"
+      ],
+      "taken": [
+        {
+          "id": "MAAK-01",
+          "rol": "Vraagbundelaar",
+          "type": "C",
+          "invoer": "Orders, events en winkeldoel",
+          "taak": "Telt per product de benodigde porties zonder overlap.",
+          "resultaat": "Productievraag per dag"
+        },
+        {
+          "id": "MAAK-02",
+          "rol": "Diepvriesplanner",
+          "type": "C",
+          "invoer": "Vrijgegeven voorraad en bruikbare basisproducten",
+          "taak": "Trekt inzetbare voorraad af van de vraag.",
+          "resultaat": "Te pakken en nieuw te maken aantallen"
+        },
+        {
+          "id": "MAAK-03",
+          "rol": "Mise-en-placeplanner",
+          "type": "C",
+          "invoer": "Receptstappen en echte hoeveelheden",
+          "taak": "Bundelt gelijk werk zoals meerdere porties coleslaw.",
+          "resultaat": "Voorbereidingslijst"
+        },
+        {
+          "id": "MAAK-04",
+          "rol": "Batchplanner",
+          "type": "C",
+          "invoer": "Benodigde hoeveelheid en machinecapaciteit",
+          "taak": "Splitst productie in uitvoerbare ladingen.",
+          "resultaat": "Batches per apparaat"
+        },
+        {
+          "id": "MAAK-05",
+          "rol": "Apparatuurplanner",
+          "type": "C",
+          "invoer": "Yoder, Rational, ketel, snijmachine en Valko",
+          "taak": "Controleert bezetting en combineert uitsluitend verenigbare runs.",
+          "resultaat": "Apparaatrooster met conflicten"
+        },
+        {
+          "id": "MAAK-06",
+          "rol": "Terugplanner",
+          "type": "C",
+          "invoer": "Uitlevertijd en vastgelegde bewerkingsduur",
+          "taak": "Berekent uiterste starttijden en wisselmomenten.",
+          "resultaat": "Dagvolgorde"
+        },
+        {
+          "id": "MAAK-07",
+          "rol": "Aandachtsplanner",
+          "type": "C",
+          "invoer": "Actieve, vrije en bewaakte processtappen",
+          "taak": "Plant ander werk uitsluitend in werkelijk vrije tijd.",
+          "resultaat": "Microtaken per medewerker"
+        },
+        {
+          "id": "MAAK-08",
+          "rol": "Chef van de dag",
+          "type": "H",
+          "invoer": "Plan en resterende conflicten",
+          "taak": "Vraagt akkoord op volgorde en echte bezetting.",
+          "resultaat": "Vrijgegeven productiedag"
+        }
+      ]
+    },
+    {
+      "id": "BATCH",
+      "afdeling": "makerij",
+      "fase": 3,
+      "naam": "Roken, bereiden, verpakken en voorraad overdragen",
+      "start": "Een productieopdracht wordt gestart.",
+      "manager": "M-BATCH",
+      "beoordelaar": "R-BATCH",
+      "controle": "Elke uitgaande partij heeft herkomst, metingen, opbrengst en een vrijgavebesluit.",
+      "mogelijke_vervolgroutes": [
+        "KWAL",
+        "ETIKET",
+        "STAND",
+        "RECEPT"
+      ],
+      "taken": [
+        {
+          "id": "BATCH-01",
+          "rol": "Partijmaker",
+          "type": "C",
+          "invoer": "Productiedag en receptversie",
+          "taak": "Opent één productiedossier met eigen partijnummer.",
+          "resultaat": "Batch-ID"
+        },
+        {
+          "id": "BATCH-02",
+          "rol": "Grondstoffenuitgever",
+          "type": "H",
+          "invoer": "Gepakte grondstofpartijen",
+          "taak": "Vraagt wat daadwerkelijk uit welke partij is gebruikt.",
+          "resultaat": "Werkelijk verbruik"
+        },
+        {
+          "id": "BATCH-03",
+          "rol": "Keukenschermbeheerder",
+          "type": "C",
+          "invoer": "Vrijgegeven werkvolgorde",
+          "taak": "Toont de eerstvolgende uitvoerbare handeling en afhankelijkheden.",
+          "resultaat": "Actieve keukenstap"
+        },
+        {
+          "id": "BATCH-04",
+          "rol": "Procesregistrator",
+          "type": "H",
+          "invoer": "Receptstap en werkelijke uitvoering",
+          "taak": "Vraagt de echte begin- en eindtijd en afwijkingen.",
+          "resultaat": "Uitvoeringslog"
+        },
+        {
+          "id": "BATCH-05",
+          "rol": "Verpakkingsmedewerker",
+          "type": "H",
+          "invoer": "Porties, bakjes en sealcontrole",
+          "taak": "Registreert verpakt aantal, afkeur en verpakkingsversie.",
+          "resultaat": "Verpakkingsstaat"
+        },
+        {
+          "id": "BATCH-06",
+          "rol": "Opbrengstteller",
+          "type": "H",
+          "invoer": "Eindgewicht, porties en restanten",
+          "taak": "Vraagt de werkelijk bruikbare opbrengst.",
+          "resultaat": "Rendementsmeting"
+        },
+        {
+          "id": "BATCH-07",
+          "rol": "Productieboeker",
+          "type": "G",
+          "invoer": "Bevestigd verbruik, opbrengst en kwaliteitsbesluit",
+          "taak": "Boekt via de centrale partijfunctie de gecontroleerde omzetting.",
+          "resultaat": "Verbruiks- en opbrengstbewijs per batch"
+        }
+      ]
+    },
+    {
+      "id": "KWAL",
+      "afdeling": "kwaliteit",
+      "fase": 3,
+      "naam": "Productinformatie en partijvrijgave bewaken",
+      "start": "Een bron, ingrediënt, batch of controlepunt wijzigt.",
+      "manager": "M-KWAL",
+      "beoordelaar": "R-KWAL",
+      "controle": "Ontbrekend bewijs blijft open. Een bevoegde medewerker beslist over vrijgave.",
+      "mogelijke_vervolgroutes": [
+        "ETIKET",
+        "BATCH",
+        "TRACE"
+      ],
+      "taken": [
+        {
+          "id": "KWAL-01",
+          "rol": "Fichebeheerder",
+          "type": "C",
+          "invoer": "Productvariant en leveranciersdocumenten",
+          "taak": "Controleert welke productspecificatie bij de levering hoort.",
+          "resultaat": "Actuele bronversie"
+        },
+        {
+          "id": "KWAL-02",
+          "rol": "Specificatielezer",
+          "type": "A",
+          "invoer": "Etiket en productspecificatie",
+          "taak": "Signaleert vermeldingen over ingrediënten en allergenen met letterlijke vindplaats.",
+          "resultaat": "Controlelijst zonder automatische vrijgave"
+        },
+        {
+          "id": "KWAL-03",
+          "rol": "Allergenenvergelijker",
+          "type": "C",
+          "invoer": "Gecontroleerde fiches en receptboom",
+          "taak": "Toont verschillen en ontbrekende informatie per component.",
+          "resultaat": "Te verifiëren receptoverzicht"
+        },
+        {
+          "id": "KWAL-04",
+          "rol": "Meetplanner",
+          "type": "C",
+          "invoer": "Eigen vastgestelde controleplan en processtap",
+          "taak": "Opent de vereiste meettaak op het juiste moment.",
+          "resultaat": "Open controlepunt"
+        },
+        {
+          "id": "KWAL-05",
+          "rol": "Meetmedewerker",
+          "type": "H",
+          "invoer": "Werkelijke waarneming en apparaat",
+          "taak": "Vraagt meetwaarde, tijdstip en verantwoordelijke.",
+          "resultaat": "Ondertekende meting"
+        },
+        {
+          "id": "KWAL-06",
+          "rol": "Afwijkingsbewaker",
+          "type": "C",
+          "invoer": "Waarnemingen en vastgelegde bedrijfsregels",
+          "taak": "Markeert ontbrekende of afwijkende controles en houdt de partij apart.",
+          "resultaat": "Open blokkade met reden"
+        },
+        {
+          "id": "KWAL-07",
+          "rol": "Kwaliteitsverantwoordelijke",
+          "type": "H",
+          "invoer": "Bewijs, correctie en geldende procedure",
+          "taak": "Vraagt de bevoegde persoon om vrijgave, nader onderzoek of afkeur.",
+          "resultaat": "Persoonlijk besluit per partij"
+        }
+      ]
+    },
+    {
+      "id": "ETIKET",
+      "afdeling": "kwaliteit",
+      "fase": 3,
+      "naam": "Etiketten en schapkaarten voorbereiden",
+      "start": "Product, portie, prijs of partij is bijgewerkt.",
+      "manager": "M-ETIKET",
+      "beoordelaar": "R-ETIKET",
+      "controle": "Controleer versie, leesbaarheid en scanresultaat. Ontbrekende brongegevens blokkeren afdruk van het betreffende etiket.",
+      "mogelijke_vervolgroutes": [
+        "KASSA",
+        "WEB"
+      ],
+      "taken": [
+        {
+          "id": "ETIKET-01",
+          "rol": "Sjabloonkeuze",
+          "type": "C",
+          "invoer": "Productgroep, verpakking en printer",
+          "taak": "Kiest de passende maat en velden voor potje, bakje, doos of schap.",
+          "resultaat": "Etiketmodel"
+        },
+        {
+          "id": "ETIKET-02",
+          "rol": "Datumcontroleur",
+          "type": "C",
+          "invoer": "Partij en door het bedrijf gevalideerde productregel",
+          "taak": "Neemt de bevestigde datum over of vraagt om controle.",
+          "resultaat": "Datum met grondslag of stop"
+        },
+        {
+          "id": "ETIKET-03",
+          "rol": "Etiketteringsmedewerker",
+          "type": "C",
+          "invoer": "Goedgekeurde ingrediënten, inhoud, partij en bewaarinfo",
+          "taak": "Plaatst de bronvelden in de afdruk zonder ontbrekende informatie te verzinnen.",
+          "resultaat": "Proefetiket"
+        },
+        {
+          "id": "ETIKET-04",
+          "rol": "Schapkaartmaker",
+          "type": "C",
+          "invoer": "Goedgekeurde naam, eenheid en prijsversie",
+          "taak": "Maakt de actuele prijskaart voor het schap.",
+          "resultaat": "Schapkaart met versie"
+        },
+        {
+          "id": "ETIKET-05",
+          "rol": "Printcontroleur",
+          "type": "H",
+          "invoer": "Proefdruk en echte scan",
+          "taak": "Vraagt visuele en technische controle van de eerste afdruk.",
+          "resultaat": "Goedgekeurd model en proefscan"
+        },
+        {
+          "id": "ETIKET-06",
+          "rol": "Afdrukbeheerder",
+          "type": "G",
+          "invoer": "Vrijgegeven versie en oplage",
+          "taak": "Geeft de juiste aantallen vrij voor de gekozen printer.",
+          "resultaat": "Printlog met herdrukreden"
+        }
+      ]
+    },
+    {
+      "id": "TRACE",
+      "afdeling": "kwaliteit",
+      "fase": 3,
+      "naam": "Afwijking of terughaalactie onderzoeken",
+      "start": "Een leverancier, klant of meting meldt een mogelijk probleem.",
+      "manager": "M-TRACE",
+      "beoordelaar": "R-TRACE",
+      "controle": "Een bevoegde persoon controleert bereik en vervolgstappen. Onbekende bestemming blijft in beeld.",
+      "mogelijke_vervolgroutes": [
+        "KLANT",
+        "STAND",
+        "BESLUIT"
+      ],
+      "taken": [
+        {
+          "id": "TRACE-01",
+          "rol": "Herkomstonderzoeker",
+          "type": "C",
+          "invoer": "Artikel, lot en productiehistorie",
+          "taak": "Zoekt de betrokken inkomende grondstoffen.",
+          "resultaat": "Bronpartijen"
+        },
+        {
+          "id": "TRACE-02",
+          "rol": "Bestemmingsonderzoeker",
+          "type": "C",
+          "invoer": "Partijboom, dozen, verkopen en events",
+          "taak": "Brengt getroffen eindproducten en bekende bestemmingen in kaart.",
+          "resultaat": "Bereik met onbekende delen"
+        },
+        {
+          "id": "TRACE-03",
+          "rol": "Blokkadebeheerder",
+          "type": "C",
+          "invoer": "Betrokken partijen en bestaande blokkaderegels",
+          "taak": "Markeert betrokken voorraad voor onmiddellijke interne beoordeling en escaleert.",
+          "resultaat": "Blokkadestatus per kanaal"
+        },
+        {
+          "id": "TRACE-04",
+          "rol": "Berichtvoorbereider",
+          "type": "A",
+          "invoer": "Bevestigde feiten en aangewezen ontvangers",
+          "taak": "Stelt afzonderlijke conceptberichten op zonder onbevestigde conclusies.",
+          "resultaat": "Concepten voor menselijke beoordeling"
+        },
+        {
+          "id": "TRACE-05",
+          "rol": "Incidentcoördinator",
+          "type": "H",
+          "invoer": "Blokkades, acties en terugkoppeling",
+          "taak": "Laat de verantwoordelijke elke vervolgstap en afsluiting vastleggen.",
+          "resultaat": "Incidentdossier"
+        }
+      ]
+    },
+    {
+      "id": "VRAAG",
+      "afdeling": "post",
+      "fase": 3,
+      "naam": "Cateringaanvraag aannemen",
+      "start": "Een klant vraagt een buffet, proeverij, lunch of maatwerk aan.",
+      "manager": "M-VRAAG",
+      "beoordelaar": "R-VRAAG",
+      "controle": "De datum, locatie, aantallen en open vragen zijn expliciet. De aanvraag is nog geen toezegging.",
+      "mogelijke_vervolgroutes": [
+        "OFFERTE",
+        "KLANT"
+      ],
+      "taken": [
+        {
+          "id": "VRAAG-01",
+          "rol": "Klantzoeker",
+          "type": "C",
+          "invoer": "Contactreferentie en klantbestand",
+          "taak": "Zoekt een bestaande relatie zonder twijfelgevallen samen te voegen.",
+          "resultaat": "Relatievoorstel"
+        },
+        {
+          "id": "VRAAG-02",
+          "rol": "Aanvraaglezer",
+          "type": "A",
+          "invoer": "Bericht of gespreksnotitie",
+          "taak": "Haalt datum, tijd, plaats, groepsgrootte, budget en wensen uit de vraag.",
+          "resultaat": "Conceptbriefing met bron"
+        },
+        {
+          "id": "VRAAG-03",
+          "rol": "Compleetheidscontroleur",
+          "type": "C",
+          "invoer": "Briefing en vereiste velden per dienst",
+          "taak": "Benoemt alleen de ontbrekende antwoorden.",
+          "resultaat": "Gerichte vragen"
+        },
+        {
+          "id": "VRAAG-04",
+          "rol": "Agendacontroleur",
+          "type": "C",
+          "invoer": "Datum, reistijd en bestaande opdrachten",
+          "taak": "Signaleert dubbele boekingen en te korte wissels.",
+          "resultaat": "Haalbaarheidsmelding"
+        },
+        {
+          "id": "VRAAG-05",
+          "rol": "Antwoordschrijver",
+          "type": "A",
+          "invoer": "Open vragen en bekende gegevens",
+          "taak": "Schrijft een persoonlijke reactie zonder datum of prijs te beloven.",
+          "resultaat": "Conceptantwoord"
+        }
+      ]
+    },
+    {
+      "id": "OFFERTE",
+      "afdeling": "catering",
+      "fase": 3,
+      "naam": "Cateringvoorstel en akkoord",
+      "start": "Een voldoende complete aanvraag is beschikbaar.",
+      "manager": "M-OFFERTE",
+      "beoordelaar": "R-OFFERTE",
+      "controle": "Menu, aantallen, capaciteit, inbegrepen diensten, prijs en geldige versie sluiten aan.",
+      "mogelijke_vervolgroutes": [
+        "BEZET",
+        "MAAK",
+        "RIT",
+        "UITFACT"
+      ],
+      "taken": [
+        {
+          "id": "OFFERTE-01",
+          "rol": "Menuadviseur",
+          "type": "A",
+          "invoer": "Klantwensen en beschikbare arrangementen",
+          "taak": "Stelt een passend menu samen uit bekende opties.",
+          "resultaat": "Conceptmenu"
+        },
+        {
+          "id": "OFFERTE-02",
+          "rol": "Dieetcoördinator",
+          "type": "H",
+          "invoer": "Gemelde wensen en gecontroleerde productinformatie",
+          "taak": "Laat de keuken haalbaarheid en alternatieven bevestigen.",
+          "resultaat": "Bevestigde afspraken of open vraag"
+        },
+        {
+          "id": "OFFERTE-03",
+          "rol": "Offertecalculator",
+          "type": "C",
+          "invoer": "Porties, arbeid, ritten, huur en overige posten",
+          "taak": "Berekent kosten, verkoop en bijdrage per gast en totaal.",
+          "resultaat": "Calculatie met aannamen"
+        },
+        {
+          "id": "OFFERTE-04",
+          "rol": "Versiebeheerder offerte",
+          "type": "C",
+          "invoer": "Offerte en eerdere wijzigingen",
+          "taak": "Bewaart de geldige versie en toont de verschillen.",
+          "resultaat": "Gedateerd voorstel"
+        },
+        {
+          "id": "OFFERTE-05",
+          "rol": "Offerteschrijver",
+          "type": "A",
+          "invoer": "Gecontroleerde calculatie en afspraken",
+          "taak": "Schrijft de klantversie zonder interne margegegevens.",
+          "resultaat": "Conceptofferte"
+        },
+        {
+          "id": "OFFERTE-06",
+          "rol": "Offerteverzender",
+          "type": "G",
+          "invoer": "Definitieve versie en verzendakkoord",
+          "taak": "Verstuurt uitsluitend de gekozen offerte naar de bevestigde klant.",
+          "resultaat": "Verzendbewijs"
+        },
+        {
+          "id": "OFFERTE-07",
+          "rol": "Akkoordbewaker",
+          "type": "C",
+          "invoer": "Geldig klantakkoord en bevestigingsvoorwaarden",
+          "taak": "Zet alleen een geldig akkoord op de juiste versie door als opdracht.",
+          "resultaat": "Bevestigd evenement of open voorwaarde"
+        }
+      ]
+    },
+    {
+      "id": "BEZET",
+      "afdeling": "catering",
+      "fase": 3,
+      "naam": "Mensen, tijd en materieel plannen",
+      "start": "Een opdracht of productiedag heeft capaciteit nodig.",
+      "manager": "M-BEZET",
+      "beoordelaar": "R-BEZET",
+      "controle": "Niemand en geen apparaat staat dubbel. Onbevestigde inzet blijft herkenbaar.",
+      "mogelijke_vervolgroutes": [
+        "MAAK",
+        "RIT",
+        "UITFACT"
+      ],
+      "taken": [
+        {
+          "id": "BEZET-01",
+          "rol": "Urenplanner",
+          "type": "C",
+          "invoer": "Werkblokken en vereiste rollen",
+          "taak": "Berekent bezetting voor voorbereiding, service en afbouw.",
+          "resultaat": "Diensten per rol"
+        },
+        {
+          "id": "BEZET-02",
+          "rol": "Roostermaker",
+          "type": "C",
+          "invoer": "Beschikbaarheid en vaardigheden",
+          "taak": "Stelt een haalbare verdeling voor winkel, makerij en evenement voor.",
+          "resultaat": "Conceptrooster met gaten"
+        },
+        {
+          "id": "BEZET-03",
+          "rol": "Materieelplanner",
+          "type": "C",
+          "invoer": "Paklijst en bestaand gebruik",
+          "taak": "Reserveert een voorstelslot voor karren, Cambro’s en aanhanger.",
+          "resultaat": "Materieelconflicten"
+        },
+        {
+          "id": "BEZET-04",
+          "rol": "Dienstbevestiger",
+          "type": "H",
+          "invoer": "Conceptdienst en reactie",
+          "taak": "Legt echte beschikbaarheid van de medewerker vast.",
+          "resultaat": "Bevestigde dienst"
+        },
+        {
+          "id": "BEZET-05",
+          "rol": "Urenregistrator",
+          "type": "H",
+          "invoer": "Dienst en werkelijke start, pauze en eindtijd",
+          "taak": "Vraagt de werkelijk gemaakte uren.",
+          "resultaat": "Urenstaat voor nacalculatie"
+        }
+      ]
+    },
+    {
+      "id": "RIT",
+      "afdeling": "logistiek",
+      "fase": 3,
+      "naam": "Inpakken, rijden en retour controleren",
+      "start": "Een bevestigd evenement of bezorgronde nadert.",
+      "manager": "M-RIT",
+      "beoordelaar": "R-RIT",
+      "controle": "Vertrektijd, aantallen, laadruimte en verantwoordelijkheden zijn afgestemd.",
+      "mogelijke_vervolgroutes": [
+        "SERVICE",
+        "STAND",
+        "UITFACT"
+      ],
+      "taken": [
+        {
+          "id": "RIT-01",
+          "rol": "Paklijstmaker",
+          "type": "C",
+          "invoer": "Menu, gasten, service en locatie",
+          "taak": "Bundelt eten, sauzen, materialen, servies en verbruiksartikelen.",
+          "resultaat": "Paklijst per zone"
+        },
+        {
+          "id": "RIT-02",
+          "rol": "Bakkenplanner",
+          "type": "C",
+          "invoer": "Hoeveelheden en beschikbare bakken",
+          "taak": "Verdeelt onderdelen over bekende bakken en transportmiddelen.",
+          "resultaat": "Laadindeling per bak"
+        },
+        {
+          "id": "RIT-03",
+          "rol": "Ritplanner",
+          "type": "C",
+          "invoer": "Adressen, tijdvakken en bevestigde reistijden",
+          "taak": "Stelt volgorde en vertrektijden voor.",
+          "resultaat": "Ritblad met marge"
+        },
+        {
+          "id": "RIT-04",
+          "rol": "Laadcontroleur",
+          "type": "H",
+          "invoer": "Paklijst en fysieke lading",
+          "taak": "Vraagt bevestiging per kar of krat en meldt wat ontbreekt.",
+          "resultaat": "Vertrekcontrole"
+        },
+        {
+          "id": "RIT-05",
+          "rol": "Retourcontroleur materieel",
+          "type": "H",
+          "invoer": "Uitgegeven materiaal en terugkomst",
+          "taak": "Registreert ontbrekend, beschadigd en te reinigen materiaal.",
+          "resultaat": "Retour- en schoonmaaklijst"
+        },
+        {
+          "id": "RIT-06",
+          "rol": "Onderhoudsplanner",
+          "type": "C",
+          "invoer": "Apparaatlog, storing en geplande inzet",
+          "taak": "Signaleert onderhoud en conflicten met komende opdrachten.",
+          "resultaat": "Onderhoudstaak met eigenaar"
+        }
+      ]
+    },
+    {
+      "id": "SERVICE",
+      "afdeling": "logistiek",
+      "fase": 3,
+      "naam": "Uitvoering op locatie",
+      "start": "Een evenement gaat van start.",
+      "manager": "M-SERVICE",
+      "beoordelaar": "R-SERVICE",
+      "controle": "Afgesproken rondes, wijzigingen en werkelijk geleverde extra’s zijn vastgelegd.",
+      "mogelijke_vervolgroutes": [
+        "BELEEF",
+        "UITFACT",
+        "KLANT"
+      ],
+      "taken": [
+        {
+          "id": "SERVICE-01",
+          "rol": "Draaiboekmaker",
+          "type": "C",
+          "invoer": "Offerte, menurondes en opbouwtijd",
+          "taak": "Maakt de volgorde en taakverdeling op locatie.",
+          "resultaat": "Draaiboek"
+        },
+        {
+          "id": "SERVICE-02",
+          "rol": "Uitgifteplanner",
+          "type": "C",
+          "invoer": "Gangen, tijd en aantallen per groep",
+          "taak": "Toont de volgende ronde met afwijkende bestellingen.",
+          "resultaat": "Uitgiftekaart"
+        },
+        {
+          "id": "SERVICE-03",
+          "rol": "Meerwerkregistrator",
+          "type": "H",
+          "invoer": "Aanvullende klantvraag en afspraak",
+          "taak": "Laat aantal, prijs en akkoord bij extra werk vastleggen.",
+          "resultaat": "Bevestigd meerwerk"
+        },
+        {
+          "id": "SERVICE-04",
+          "rol": "Restantregistrator",
+          "type": "H",
+          "invoer": "Teruggekomen producten en partijgegevens",
+          "taak": "Legt aantallen en te beoordelen bestemming vast.",
+          "resultaat": "Restantenlijst zonder automatische vrijgave"
+        },
+        {
+          "id": "SERVICE-05",
+          "rol": "Eventafsluiter",
+          "type": "H",
+          "invoer": "Levering, incidenten en klantafspraken",
+          "taak": "Vraagt afronding en registreert open punten.",
+          "resultaat": "Eventverslag"
+        }
+      ]
+    },
+    {
+      "id": "UITFACT",
+      "afdeling": "prijs",
+      "fase": 3,
+      "naam": "Verkoopfactuur en nacalculatie",
+      "start": "Een afgesproken termijn of voltooide opdracht wordt bereikt.",
+      "manager": "M-UITFACT",
+      "beoordelaar": "R-UITFACT",
+      "controle": "Aanbetalingen, meerwerk en al gefactureerde termijnen zijn verwerkt.",
+      "mogelijke_vervolgroutes": [
+        "BANK",
+        "INZICHT",
+        "KLANT"
+      ],
+      "taken": [
+        {
+          "id": "UITFACT-01",
+          "rol": "Termijncontroleur",
+          "type": "C",
+          "invoer": "Opdracht, betaalafspraken en factuurhistorie",
+          "taak": "Bepaalt welke termijn nog openstaat.",
+          "resultaat": "Te factureren deel"
+        },
+        {
+          "id": "UITFACT-02",
+          "rol": "Meerwerkcontroleur",
+          "type": "C",
+          "invoer": "Geleverde extra’s en klantakkoord",
+          "taak": "Selecteert alleen overeengekomen extra’s.",
+          "resultaat": "Factureerbare regels"
+        },
+        {
+          "id": "UITFACT-03",
+          "rol": "Verkoopfactuurmaker",
+          "type": "C",
+          "invoer": "Tarieven, bevestigde regels en aanbetaling",
+          "taak": "Maakt het concept met resterend bedrag.",
+          "resultaat": "Conceptfactuur"
+        },
+        {
+          "id": "UITFACT-04",
+          "rol": "Factuurverzender",
+          "type": "G",
+          "invoer": "Akkoord, definitieve factuur en ontvanger",
+          "taak": "Verstuurt eenmalig en legt de referentie vast.",
+          "resultaat": "Verzendstatus"
+        },
+        {
+          "id": "UITFACT-05",
+          "rol": "Nacalculator",
+          "type": "C",
+          "invoer": "Verkoop, werkelijk verbruik, uren, rit en schade",
+          "taak": "Vergelijkt verwachte en werkelijke bijdrage.",
+          "resultaat": "Resultaat per opdracht en gast"
+        },
+        {
+          "id": "UITFACT-06",
+          "rol": "Herinneringsschrijver",
+          "type": "A",
+          "invoer": "Vervallen open post zonder lopend geschil",
+          "taak": "Bereidt een passende herinnering voor.",
+          "resultaat": "Concept voor goedkeuring"
+        }
+      ]
+    },
+    {
+      "id": "KLANT",
+      "afdeling": "post",
+      "fase": 4,
+      "naam": "Klantenservice en opvolging",
+      "start": "Een klant stelt een vraag, meldt een klacht of reageert op een aanbod.",
+      "manager": "M-KLANT",
+      "beoordelaar": "R-KLANT",
+      "controle": "Het juiste dossier is gekoppeld. Er wordt geen vergoeding of beschikbaarheid beloofd zonder akkoord.",
+      "mogelijke_vervolgroutes": [
+        "VRAAG",
+        "RETOUR",
+        "TRACE"
+      ],
+      "taken": [
+        {
+          "id": "KLANT-01",
+          "rol": "Vraagverdeler",
+          "type": "A",
+          "invoer": "Onderwerp en relevante berichttekst",
+          "taak": "Bepaalt of het gaat om levering, product, factuur, klacht of herhaalvraag.",
+          "resultaat": "Soort vraag en urgentie"
+        },
+        {
+          "id": "KLANT-02",
+          "rol": "Orderzoeker",
+          "type": "C",
+          "invoer": "Interne klant- en orderreferentie",
+          "taak": "Zoekt de juiste transactie zonder gegevens van anderen te tonen.",
+          "resultaat": "Dossier of verificatievraag"
+        },
+        {
+          "id": "KLANT-03",
+          "rol": "Klachtmelder",
+          "type": "C",
+          "invoer": "Meldingscategorie en productreferenties",
+          "taak": "Stuurt een mogelijk productincident direct naar de verantwoordelijke.",
+          "resultaat": "Escalatiebewijs"
+        },
+        {
+          "id": "KLANT-04",
+          "rol": "Serviceassistent",
+          "type": "A",
+          "invoer": "Bevestigde dossierfeiten en vraag",
+          "taak": "Maakt een antwoord met alleen aantoonbare toezeggingen.",
+          "resultaat": "Conceptreactie"
+        },
+        {
+          "id": "KLANT-05",
+          "rol": "Berichtverzender",
+          "type": "G",
+          "invoer": "Goedgekeurde tekst, bijlagen en geadresseerde",
+          "taak": "Verstuurt de gekozen versie en logt de verzending.",
+          "resultaat": "Verzendbewijs"
+        },
+        {
+          "id": "KLANT-06",
+          "rol": "Opvolgingsbewaker",
+          "type": "C",
+          "invoer": "Open belofte en afgesproken datum",
+          "taak": "Meldt welk antwoord of herstel nog ontbreekt.",
+          "resultaat": "Opvolgtaak"
+        }
+      ]
+    },
+    {
+      "id": "BELEEF",
+      "afdeling": "bier",
+      "fase": 4,
+      "naam": "Proeverij, gastenpagina en quiz",
+      "start": "Een proeverij, catering of box heeft een bevestigde inhoud.",
+      "manager": "M-BELEEF",
+      "beoordelaar": "R-BELEEF",
+      "controle": "Elke QR toont de juiste versie zonder interne gegevens. Vragen en antwoorden hebben een controleerbare basis.",
+      "mogelijke_vervolgroutes": [
+        "KLANT",
+        "CAMP"
+      ],
+      "taken": [
+        {
+          "id": "BELEEF-01",
+          "rol": "Inhoudsbeheerder",
+          "type": "C",
+          "invoer": "Werkelijke doosinhoud of bevestigd menu",
+          "taak": "Selecteert alleen de onderdelen voor deze gast of groep.",
+          "resultaat": "Openbare selectie"
+        },
+        {
+          "id": "BELEEF-02",
+          "rol": "Proeverijplanner",
+          "type": "A",
+          "invoer": "Geselecteerde bieren, gerechten en proefnotities",
+          "taak": "Maakt een volgorde met korte uitleg per ronde.",
+          "resultaat": "Proefroute"
+        },
+        {
+          "id": "BELEEF-03",
+          "rol": "Quizredacteur",
+          "type": "A",
+          "invoer": "Gekozen thema en controleerbare bronpassages",
+          "taak": "Schrijft een vraag met antwoord en uitleg per ronde.",
+          "resultaat": "Conceptquiz met bronnen"
+        },
+        {
+          "id": "BELEEF-04",
+          "rol": "Bronnencontroleur",
+          "type": "H",
+          "invoer": "Vragen, bronnen en jaargangen",
+          "taak": "Vraagt controle op bereikbaarheid en feitelijke dekking.",
+          "resultaat": "Vrijgegeven vragenlijst"
+        },
+        {
+          "id": "BELEEF-05",
+          "rol": "QR-tester",
+          "type": "C",
+          "invoer": "Doos- of eventcode en gekoppelde pagina",
+          "taak": "Controleert of de juiste inhoud voor deze code verschijnt.",
+          "resultaat": "Voorbeeld van gastweergave"
+        },
+        {
+          "id": "BELEEF-06",
+          "rol": "Gastenpaginabeheerder",
+          "type": "G",
+          "invoer": "Goedgekeurde publieksversie",
+          "taak": "Stelt uitsluitend de bedoelde selectie beschikbaar in Experience.",
+          "resultaat": "Publicatieversie"
+        }
+      ]
+    },
+    {
+      "id": "CAMP",
+      "afdeling": "foto",
+      "fase": 4,
+      "naam": "Campagnes, socials en nieuwsbrief",
+      "start": "Een seizoensmoment, nieuw product of evenement is geselecteerd.",
+      "manager": "M-CAMP",
+      "beoordelaar": "R-CAMP",
+      "controle": "Inhoud, voorraad, data, beeldgebruik en doelgroep zijn voor dit kanaal akkoord.",
+      "mogelijke_vervolgroutes": [
+        "INZICHT"
+      ],
+      "taken": [
+        {
+          "id": "CAMP-01",
+          "rol": "Campagneplanner",
+          "type": "C",
+          "invoer": "Openingsmomenten, beschikbare voorraad en geplande acties",
+          "taak": "Signaleert geschikte momenten voor afhaal-BBQ, borrelplanken of kerstboxen.",
+          "resultaat": "Publicatiekalender"
+        },
+        {
+          "id": "CAMP-02",
+          "rol": "Invalshoekredacteur",
+          "type": "A",
+          "invoer": "Echte producteigenschappen en doelgroep",
+          "taak": "Kiest een verhaal rond ambacht, maker of serveermoment.",
+          "resultaat": "Creatief voorstel"
+        },
+        {
+          "id": "CAMP-03",
+          "rol": "Tekstschrijver",
+          "type": "A",
+          "invoer": "Goedgekeurde feiten en gekozen kanaal",
+          "taak": "Maakt korte tekst voor Instagram, winkelposter of nieuwsbrief.",
+          "resultaat": "Concept per kanaal"
+        },
+        {
+          "id": "CAMP-04",
+          "rol": "Beeldselecteur",
+          "type": "C",
+          "invoer": "Fotorechten, productversie en formaat",
+          "taak": "Selecteert een bruikbaar beeld uit de goedgekeurde set.",
+          "resultaat": "Mediabijlage"
+        },
+        {
+          "id": "CAMP-05",
+          "rol": "Actiecontroleur",
+          "type": "C",
+          "invoer": "Actieprijs, voorraad, publicatietijd en doelgroepinstellingen",
+          "taak": "Controleert opnieuw vlak voor het geplande moment.",
+          "resultaat": "Vrijgavevraag of waarschuwing"
+        },
+        {
+          "id": "CAMP-06",
+          "rol": "Campagneuitvoerder",
+          "type": "G",
+          "invoer": "Expliciet akkoord op inhoud, kanaal, doelgroep en moment",
+          "taak": "Plaatst of verstuurt exact die versie één keer.",
+          "resultaat": "Publicatiebewijs"
+        }
+      ]
+    },
+    {
+      "id": "INZICHT",
+      "afdeling": "boek",
+      "fase": 4,
+      "naam": "Assortiment en bedrijfsresultaat onderzoeken",
+      "start": "Een week, maand, seizoen of actie is afgerond.",
+      "manager": "M-INZICHT",
+      "beoordelaar": "R-INZICHT",
+      "controle": "Periode, dekking en proefdagen zijn zichtbaar. Advies leidt nooit vanzelf tot uitfaseren of bestellen.",
+      "mogelijke_vervolgroutes": [
+        "INKOOP",
+        "PRIJS",
+        "CAMP",
+        "BESLUIT"
+      ],
+      "taken": [
+        {
+          "id": "INZICHT-01",
+          "rol": "Verkoopanalist",
+          "type": "C",
+          "invoer": "Echte bonnen, retouren en open dagen",
+          "taak": "Vergelijkt verkochte stuks per verkoopdag en kanaal.",
+          "resultaat": "Hardlopers en trage artikelen"
+        },
+        {
+          "id": "INZICHT-02",
+          "rol": "Margeanalist",
+          "type": "C",
+          "invoer": "Historische inkoopbasis en netto omzet",
+          "taak": "Berekent gerealiseerde marge uitsluitend voor gedekte regels.",
+          "resultaat": "Marge en aandeel met bekende kosten"
+        },
+        {
+          "id": "INZICHT-03",
+          "rol": "Dervingsanalist",
+          "type": "C",
+          "invoer": "Afkeur, weggegooide hoeveelheden en partijhistorie",
+          "taak": "Bepaalt waar verlies zich opstapelt.",
+          "resultaat": "Verlies per product en reden"
+        },
+        {
+          "id": "INZICHT-04",
+          "rol": "Beschikbaarheidsanalist",
+          "type": "C",
+          "invoer": "Voorraadgeschiedenis en verkopen",
+          "taak": "Markeert dagen dat een product uitverkocht of gesloten was.",
+          "resultaat": "Dagen met vertekende verkoop"
+        },
+        {
+          "id": "INZICHT-05",
+          "rol": "Leveranciersanalist",
+          "type": "C",
+          "invoer": "Leverdagen, tekorten, credits en prijzen",
+          "taak": "Vergelijkt volledigheid en betrouwbaarheid per leverancier.",
+          "resultaat": "Score met onderliggende leveringen"
+        },
+        {
+          "id": "INZICHT-06",
+          "rol": "Assortimentsadviseur",
+          "type": "A",
+          "invoer": "Rotatie, marge, winkelruimte en klantvragen",
+          "taak": "Stelt een beperkte proef met een nieuw of vervangend product voor.",
+          "resultaat": "Testvoorstel met stopcriterium"
+        },
+        {
+          "id": "INZICHT-07",
+          "rol": "Campagnemeter",
+          "type": "C",
+          "invoer": "Actieperiode en vergelijkbare dagen",
+          "taak": "Vergelijkt afzet en bijdrage zonder een oorzakelijk verband te claimen.",
+          "resultaat": "Resultaat en beperkingen"
+        }
+      ]
+    },
+    {
+      "id": "SYNC",
+      "afdeling": "server",
+      "fase": 1,
+      "naam": "Taken en offline synchronisatie bewaken",
+      "start": "Een taak of bericht wordt aangeboden of blijft onbeantwoord.",
+      "manager": "M-SYNC",
+      "beoordelaar": "R-SYNC",
+      "controle": "Herstart veroorzaakt geen tweede actie. Onzekere verwerking wordt eerst nagezocht.",
+      "mogelijke_vervolgroutes": [
+        "BESLUIT"
+      ],
+      "taken": [
+        {
+          "id": "SYNC-01",
+          "rol": "Toegangscontroleur",
+          "type": "C",
+          "invoer": "Organisatie, rol en taak",
+          "taak": "Controleert of de uitvoerder deze gegevens nodig heeft en mag gebruiken.",
+          "resultaat": "Toegestane selectie of weigering"
+        },
+        {
+          "id": "SYNC-02",
+          "rol": "Taakregisterbeheerder",
+          "type": "C",
+          "invoer": "Dossier-ID, taakcode, object-ID en versie",
+          "taak": "Herkent dezelfde opdracht bij opnieuw aanbieden.",
+          "resultaat": "Nieuwe taak of bestaand resultaat"
+        },
+        {
+          "id": "SYNC-03",
+          "rol": "Wachtrijbeheerder",
+          "type": "C",
+          "invoer": "Taken en gereedmeldingen",
+          "taak": "Start alleen stappen waarvan de voorwaarden zijn vervuld.",
+          "resultaat": "Uitvoerbare taken"
+        },
+        {
+          "id": "SYNC-04",
+          "rol": "Versiebewaker",
+          "type": "C",
+          "invoer": "Nieuwe bronversie en afgeleide resultaten",
+          "taak": "Markeert alleen geraakte voorstellen en goedkeuringen als verouderd.",
+          "resultaat": "Gericht herstelplan"
+        },
+        {
+          "id": "SYNC-05",
+          "rol": "Offlinebeheerder",
+          "type": "C",
+          "invoer": "Tabletberichten en centrale ontvangstbewijzen",
+          "taak": "Bewaart open berichten tot aantoonbare ontvangst.",
+          "resultaat": "Verzendbak met status"
+        },
+        {
+          "id": "SYNC-06",
+          "rol": "Herstelmedewerker",
+          "type": "C",
+          "invoer": "Foutsoort en status op bestemming",
+          "taak": "Herhaalt alleen veilig herhaalbare taken na controle.",
+          "resultaat": "Hersteld resultaat of handmatige uitzoektaak"
+        },
+        {
+          "id": "SYNC-07",
+          "rol": "Kostenbewaker AI",
+          "type": "C",
+          "invoer": "AI-gebruik, limiet en taakresultaat",
+          "taak": "Signaleert onnodige herhaling of bereikt budget.",
+          "resultaat": "Kostenmelding met alternatief"
+        },
+        {
+          "id": "SYNC-08",
+          "rol": "Logboekbeheerder",
+          "type": "C",
+          "invoer": "Gebeurtenis, uitvoerder en versies",
+          "taak": "Bewaart beknopt wie welke stap uitvoerde zonder overbodige broninhoud.",
+          "resultaat": "Herleidbaar actielog"
+        },
+        {
+          "id": "SYNC-09",
+          "rol": "Storingsmelder",
+          "type": "C",
+          "invoer": "Uitblijvende terugkoppeling en afgesproken tijd",
+          "taak": "Bundelt meldingen met één oorzaak en benoemt wat vaststaat.",
+          "resultaat": "Eén incident met verantwoordelijke"
+        }
+      ]
+    },
+    {
+      "id": "BESLUIT",
+      "afdeling": "directie",
+      "fase": 1,
+      "naam": "Het bureau van Mathijs",
+      "start": "Een controlepunt vraagt een keuze of een afdeling heeft bewijs van uitvoering.",
+      "manager": "M-BESLUIT",
+      "beoordelaar": "R-BESLUIT",
+      "controle": "Eén duidelijke vraag per besluit. De eigenaar ziet de impact en beslist over de exacte versie.",
+      "mogelijke_vervolgroutes": [
+        "SYNC"
+      ],
+      "taken": [
+        {
+          "id": "BESLUIT-01",
+          "rol": "Dossierbundelaar",
+          "type": "C",
+          "invoer": "Taken met dezelfde levering, klant of partij",
+          "taak": "Groepeert werk rond dezelfde gebeurtenis zonder onafhankelijke acties te vermengen.",
+          "resultaat": "Eén map met afzonderlijke beslissingen"
+        },
+        {
+          "id": "BESLUIT-02",
+          "rol": "Prioriteitenbeheerder",
+          "type": "C",
+          "invoer": "Blokkades, deadlines en afhankelijkheden",
+          "taak": "Sorteert op direct ingrijpen, vandaag en later.",
+          "resultaat": "Korte actielijst"
+        },
+        {
+          "id": "BESLUIT-03",
+          "rol": "Briefingschrijver",
+          "type": "A",
+          "invoer": "Gecontroleerde uitkomsten en bewijslinks",
+          "taak": "Vat per afwijking samen wat er is gebeurd en welke keuze openstaat.",
+          "resultaat": "Leesbaar voorstel met bron"
+        },
+        {
+          "id": "BESLUIT-04",
+          "rol": "Gevolgencontroleur",
+          "type": "C",
+          "invoer": "Voorgestelde wijziging en kanaalstatus",
+          "taak": "Toont welke gegevens en kanalen concreet veranderen.",
+          "resultaat": "Voor en na per besluit"
+        },
+        {
+          "id": "BESLUIT-05",
+          "rol": "Besluitregistrator",
+          "type": "H",
+          "invoer": "Mathijs en één specifieke voorstelversie",
+          "taak": "Vraagt goedkeuren, aanpassen, afwijzen of terugsturen met reden.",
+          "resultaat": "Vastgelegd persoonlijk besluit"
+        },
+        {
+          "id": "BESLUIT-06",
+          "rol": "Terugstuurder",
+          "type": "C",
+          "invoer": "Afwijzing of wijziging en oorzaak",
+          "taak": "Stuurt uitsluitend het getroffen onderdeel terug naar de juiste taak.",
+          "resultaat": "Open herstelopdracht"
+        },
+        {
+          "id": "BESLUIT-07",
+          "rol": "Resultaatbewaker",
+          "type": "C",
+          "invoer": "Akkoord en afzonderlijke bewijzen per bestemming",
+          "taak": "Markeert pas voltooid wanneer de gevraagde uitkomst aantoonbaar is bereikt.",
+          "resultaat": "Afgesloten deelbesluit of melding"
+        },
+        {
+          "id": "BESLUIT-08",
+          "rol": "Dagrapporteur",
+          "type": "C",
+          "invoer": "Open werk, afgeronde besluiten en achterstallige taken",
+          "taak": "Toont bij openen wat aandacht vraagt en wat al geregeld is.",
+          "resultaat": "Dagstart voor de eigenaar"
+        }
+      ]
+    }
+  ],
+  "eerste_proef": {
+    "titel": "Eén leveranciersbon tot vijf voorstellen",
+    "taakselectie": [
+      "POST-01",
+      "POST-04",
+      "POST-05",
+      "BON-01",
+      "LEES-01",
+      "LEES-02",
+      "LEES-03",
+      "LEES-06",
+      "LEES-07",
+      "LEES-08",
+      "REGEL-01",
+      "REGEL-02",
+      "ART-01",
+      "ART-04",
+      "ONTV-03",
+      "ONTV-06",
+      "REGEL-03",
+      "FOTO-01",
+      "REGEL-04",
+      "KASSA-01",
+      "BESLUIT-01",
+      "BESLUIT-05"
+    ],
+    "uitkomst": "Bon in concept, gedetecteerde regels, telverschil, fototaak en kassavoorstel in één map. Begin in leesmodus, zonder boeking, publicatie of verzending.",
+    "verplicht": "Gebruik vanaf de eerste proef organisatiecontrole, taakregistratie en versiecontrole uit SYNC als gedeelde basis. Gebruik alleen gecontroleerde voorbeeldgegevens. Laat ontbrekende velden handmatig aanvullen."
+  },
+  "voorbeeld": {
+    "naam": "Schoonoorder Blond · fictieve levering",
+    "aantal_op_factuur": 48,
+    "geteld": 46,
+    "inkoop_per_stuk_excl_cent": 260,
+    "regel_excl_cent": 12480,
+    "verschil_excl_cent": 520,
+    "stappen": [
+      {
+        "naam": "Factuur binnen",
+        "wie": "Noor",
+        "uitleg": "Er komen een PDF en UBL van dezelfde factuur. Koppel beide bestanden aan één dossier. Controleer twijfelgevallen voordat er taken ontstaan.",
+        "taken": [
+          "POST-04",
+          "POST-05",
+          "LEES-01",
+          "LEES-07"
+        ]
+      },
+      {
+        "naam": "Bonnenkistje",
+        "wie": "Lou",
+        "uitleg": "Bewaar het origineel meteen in de inbox. Na apart archiefakkoord kan het naar het archief, ook als er nog twee flessen ontbreken.",
+        "taken": [
+          "BON-01",
+          "BON-04",
+          "BON-05",
+          "BON-06"
+        ]
+      },
+      {
+        "naam": "Artikel herkennen",
+        "wie": "Lou",
+        "uitleg": "Twee dozen van 24 flessen zijn 48 gefactureerde flessen. Een ander formaat of een blik is een andere uitvoering.",
+        "taken": [
+          "ART-01",
+          "ART-02",
+          "ART-04",
+          "ART-05"
+        ]
+      },
+      {
+        "naam": "Ontvangst",
+        "wie": "Teun",
+        "uitleg": "De medewerker telt 46 intacte flessen. Laat na hertelling 46 als deelontvangst goedkeuren en houd 2 open. De factuur blijft op 48.",
+        "taken": [
+          "REGEL-02",
+          "ONTV-03",
+          "ONTV-06",
+          "VERSCHIL-02",
+          "ONTV-07"
+        ]
+      },
+      {
+        "naam": "Kosten en tekort",
+        "wie": "Bram",
+        "uitleg": "De productregel is € 124,80 excl. bij € 2,60 per fles. Van dat bedrag hoort € 5,20 bij het tekort. Verdeel dit verschil niet over de 46 flessen.",
+        "taken": [
+          "PRIJS-01",
+          "PRIJS-04",
+          "GELD-03",
+          "VERSCHIL-03"
+        ]
+      },
+      {
+        "naam": "Bieradvies",
+        "wie": "Bente",
+        "uitleg": "Controleer de brouwersfiche. Maak alleen op basis van bevestigde gegevens een korte omschrijving en een eetcombinatie.",
+        "taken": [
+          "BIER-02",
+          "BIER-03",
+          "BIER-04",
+          "BIER-05"
+        ]
+      },
+      {
+        "naam": "Fotografie",
+        "wie": "Mats",
+        "uitleg": "Er is nog geen beeld van deze fles. Vraag één opname van een ontvangen fles. De studio krijgt de variant en de beeldopdracht, geen factuur of kostprijs.",
+        "taken": [
+          "REGEL-03",
+          "FOTO-01",
+          "FOTO-02",
+          "FOTO-05"
+        ]
+      },
+      {
+        "naam": "Kassa",
+        "wie": "Tess",
+        "uitleg": "Maak de kassategel, controleer de barcode en test de prijs op een proefbon. Vrijgave staat los van de webshopfoto.",
+        "taken": [
+          "REGEL-04",
+          "KASSA-02",
+          "KASSA-06",
+          "KASSA-07",
+          "KASSA-08"
+        ]
+      },
+      {
+        "naam": "Webshop",
+        "wie": "Roos",
+        "uitleg": "Zet de kaart klaar. In dit voorbeeld is beeld vereist voor online publicatie. Wacht op goedgekeurd beeld en actuele verkoopruimte.",
+        "taken": [
+          "REGEL-07",
+          "WEB-03",
+          "WEB-04",
+          "WEB-05"
+        ]
+      },
+      {
+        "naam": "Jouw bureau",
+        "wie": "Mathijs",
+        "uitleg": "Eén dossier met losse keuzes. Bevestig de telling, kies nalevering of credit, beoordeel de prijs en geef per kanaal vrij. Alleen herstelde onderdelen komen terug.",
+        "taken": [
+          "BESLUIT-01",
+          "BESLUIT-04",
+          "BESLUIT-05",
+          "BESLUIT-08"
+        ]
+      }
+    ]
+  },
+  "deelbesluiten": [
+    "Archief bevestigen",
+    "Werkelijk ontvangen hoeveelheid boeken",
+    "Restant laten naleveren of credit vragen",
+    "Prijs goedkeuren",
+    "Kassaversie vrijgeven",
+    "Foto goedkeuren",
+    "Webkaart publiceren"
+  ],
+  "overdracht": {
+    "taakvelden": [
+      "organisatie_id",
+      "dossier_id",
+      "bron_id",
+      "bronregel_id",
+      "object_id",
+      "objectversie",
+      "taak_id",
+      "uitvoerpoging",
+      "status",
+      "bewijsreferenties",
+      "besluit_id",
+      "resultaat_id",
+      "foutreden",
+      "tijdstip"
+    ],
+    "eenmaligheid": "Identificeer een taak met organisatie, bedrijfsgebeurtenis, object, taakcode en versie. Een nieuwe uitvoerpoging houdt dezelfde sleutel. Een nieuwe deelontvangst krijgt een eigen gebeurtenis-ID. Gebruik voor definitieve mutaties de stabiele zakelijke referentie en verwerk een correctie als aparte gekoppelde beweging.",
+    "statussen": [
+      "wacht_op_bron",
+      "gereed",
+      "bezig",
+      "mens_nodig",
+      "controle_nodig",
+      "akkoord_nodig",
+      "goedgekeurd",
+      "uitvoering_onzeker",
+      "uitgevoerd",
+      "bevestigd",
+      "teruggestuurd",
+      "afgewezen",
+      "verouderd",
+      "overgeslagen"
+    ],
+    "deelvelden": {
+      "fotostudio": [
+        "artikel_id",
+        "variant",
+        "verpakking",
+        "fotoversie",
+        "bronbeeld_id"
+      ],
+      "toonbank": [
+        "verkoopartikel_id",
+        "kassanaam",
+        "ean",
+        "eenheid",
+        "goedgekeurde_prijsversie",
+        "kassavoorwaarden",
+        "beeld_id"
+      ],
+      "ontvangst": [
+        "levering_id",
+        "artikel_id",
+        "verwacht",
+        "eenheid",
+        "plek",
+        "eerder_ontvangen"
+      ],
+      "prijs": [
+        "netto_prijs",
+        "korting",
+        "verpakking",
+        "kostencomponenten",
+        "btw_instelling",
+        "vorige_prijsversie"
+      ]
+    },
+    "beslisregel": "Akkoord geldt voor één actie, bestemming en versie. Bij ontbrekend bewijs alleen de betrokken tak blokkeren. Bij een onzekere uitvoering eerst op bestemming controleren. Een medewerker die een product telt hoeft de hele factuur niet te kunnen inzien."
+  },
+  "routeringsregels": [
+    {
+      "onderwerp": "document",
+      "regel": "Kies UBL als de gestructureerde gegevens aanwezig zijn. Gebruik PDF-tekst of lees het beeld wanneer nodig. Laat een tegenstrijdig bedrag altijd beoordelen.",
+      "taken": [
+        "POST-05",
+        "LEES-01",
+        "LEES-02",
+        "LEES-03",
+        "LEES-07",
+        "LEES-08"
+      ]
+    },
+    {
+      "onderwerp": "bon",
+      "regel": "Zet de bron in de inbox zodra die binnen is. Archiveren na documentcontrole staat los van betalen, voorraad en de productfoto.",
+      "taken": [
+        "BON-01",
+        "BON-05",
+        "BON-06"
+      ]
+    },
+    {
+      "onderwerp": "goederen",
+      "regel": "Handelswaar en ingrediënten krijgen een controle op product en verpakking. Een onzekere koppeling vraagt een medewerker. Vracht en kortingen worden geen winkelartikelen.",
+      "taken": [
+        "REGEL-01",
+        "REGEL-02",
+        "REGEL-08",
+        "ART-04",
+        "ART-05"
+      ]
+    },
+    {
+      "onderwerp": "variant",
+      "regel": "Verdeel pas na identificatie van de juiste verkoopvariant. Een herkende variant mag parallel naar ontvangst, beeld, kassa, prijs, recept en webshop.",
+      "taken": [
+        "REGEL-02",
+        "REGEL-03",
+        "REGEL-04",
+        "REGEL-05",
+        "REGEL-06",
+        "REGEL-07"
+      ]
+    },
+    {
+      "onderwerp": "foto",
+      "regel": "Exact dezelfde verpakking met goedgekeurd beeld stopt na de archiefzoekactie. Anders volgt een fotoverzoek en daarna een vergelijking met het origineel.",
+      "taken": [
+        "FOTO-01",
+        "FOTO-02",
+        "FOTO-05",
+        "FOTO-07"
+      ]
+    },
+    {
+      "onderwerp": "verschil",
+      "regel": "Bij verschil blijft de oorspronkelijke factuur ongewijzigd. Controleer eerst de telling. Een afgestemde deelontvangst krijgt een eigen bewijs.",
+      "taken": [
+        "ONTV-06",
+        "VERSCHIL-02",
+        "VERSCHIL-04",
+        "ONTV-07",
+        "VERSCHIL-05"
+      ]
+    },
+    {
+      "onderwerp": "verkoop",
+      "regel": "Een bestaande kassakaart zonder wijzigingen vraagt geen herpublicatie. Bij een verandering volgen na akkoord de gecontroleerde catalogus en de bevestiging van de tablet.",
+      "taken": [
+        "KASSA-06",
+        "KASSA-07",
+        "KASSA-08"
+      ]
+    },
+    {
+      "onderwerp": "publicatie",
+      "regel": "De website heeft een eigen akkoord. Zonder geschikt beeld blijft de webkaart in concept wanneer het gekozen kanaal dit vereist.",
+      "taken": [
+        "WEB-04",
+        "WEB-05",
+        "WEB-06"
+      ]
+    },
+    {
+      "onderwerp": "opnieuw",
+      "regel": "Bij twijfel over een eerdere uitvoering eerst het bewijs terugzoeken. Heropen uitsluitend de getroffen tak.",
+      "taken": [
+        "SYNC-02",
+        "SYNC-04",
+        "SYNC-06",
+        "BESLUIT-07"
+      ]
+    }
+  ],
+  "toetsgevallen": [
+    {
+      "naam": "Dubbele bijlage",
+      "gegeven": "Dezelfde inkoopfactuur komt als PDF, UBL en later als foto.",
+      "verwacht": "Eén factuurdossier, drie bronverwijzingen en maximaal één taak per object en versie. Een onzekere match gaat naar een mens.",
+      "route": "POST"
+    },
+    {
+      "naam": "Twee documenten in één PDF",
+      "gegeven": "Dezelfde leverancier stuurt twee facturen samen.",
+      "verwacht": "Twee factuurnummers houden hun eigen dossier en wijzen terug naar de juiste bronpagina’s.",
+      "route": "POST"
+    },
+    {
+      "naam": "Eerst de dozen",
+      "gegeven": "Een pakbon en levering zijn al verwerkt. Een week later komt de factuur.",
+      "verwacht": "Koppel kosten aan de bestaande ontvangst. De voorraad stijgt geen tweede keer.",
+      "route": "ONTV"
+    },
+    {
+      "naam": "Alleen de factuur",
+      "gegeven": "Er is nog geen telling of eerder ontvangstbewijs.",
+      "verwacht": "Voorraad blijft gelijk. Archief, herkenning en voorbereiding mogen door.",
+      "route": "ONTV"
+    },
+    {
+      "naam": "Verschil bij tellen",
+      "gegeven": "48 gefactureerd, 46 bruikbaar, geen schade.",
+      "verwacht": "Na hertelling en besluit maximaal 46 bijboeken. Houd 2 open. Bewaar 48 als brongetal.",
+      "route": "VERSCHIL"
+    },
+    {
+      "naam": "Twee gebroken flessen",
+      "gegeven": "48 aanwezig, 2 beschadigd.",
+      "verwacht": "48 fysiek vastgelegd, 46 bruikbaar en 2 apart. Geen claim voor 2 niet-geleverde flessen.",
+      "route": "ONTV"
+    },
+    {
+      "naam": "Latere aanvulling",
+      "gegeven": "Na 46 volgen de laatste 2 onder een nieuw ontvangstbewijs.",
+      "verwacht": "De tweede mutatie bedraagt 2. Een herhaald bericht voegt niets toe.",
+      "route": "VERSCHIL"
+    },
+    {
+      "naam": "Credit zonder goederen",
+      "gegeven": "De leverancier crediteert 2 nooit ontvangen flessen.",
+      "verwacht": "Verwerk de financiële correctie na akkoord. De voorraad van 46 verandert niet.",
+      "route": "CREDIT"
+    },
+    {
+      "naam": "Onbekende verpakking",
+      "gegeven": "Op de factuur staat 10 colli zonder inhoud.",
+      "verwacht": "Geen gok van 240 stuks. Vraag om de omrekenfactor per leveranciervariant.",
+      "route": "ART"
+    },
+    {
+      "naam": "Diensten en statiegeld",
+      "gegeven": "Eén bon bevat bier, vracht, korting en emballage.",
+      "verwacht": "Alleen bier wordt als bier geteld. Bewaar de andere bedragen afzonderlijk.",
+      "route": "REGEL"
+    },
+    {
+      "naam": "Bekende herhaallevering",
+      "gegeven": "Zelfde barcode, verpakking, kostprijs en foto.",
+      "verwacht": "Herbruik de kaart en foto. Start alleen het nieuwe document, de ontvangst en de relevante geldcontrole.",
+      "route": "FOTO"
+    },
+    {
+      "naam": "Andere verpakking",
+      "gegeven": "Dezelfde biernaam staat nu op een blik in plaats van een fles.",
+      "verwacht": "Vraag variantcontrole en nieuw beeld aan. Overschrijf de foto van de fles niet.",
+      "route": "ART"
+    },
+    {
+      "naam": "Gemiste foto",
+      "gegeven": "Voorraad en verkoopprijs kloppen, de foto ontbreekt.",
+      "verwacht": "Winkelverkoop kan na akkoord door. De webkaart wacht als het kanaal beeld eist.",
+      "route": "WEB"
+    },
+    {
+      "naam": "Prijs gewijzigd na akkoord",
+      "gegeven": "Een inkoopprijs wijzigt voordat de oude prijs wordt doorgezet.",
+      "verwacht": "Maak de geraakte beoordeling ongeldig. Bewaar het fotoakkoord als de variant gelijk bleef.",
+      "route": "SYNC"
+    },
+    {
+      "naam": "Offline verkoop",
+      "gegeven": "De tablet biedt dezelfde afgeronde kassabon drie keer aan.",
+      "verwacht": "Eén verkoop en één centrale voorraadverwerking. De verzendbak sluit na ontvangstbewijs.",
+      "route": "VERKOOP"
+    },
+    {
+      "naam": "Reserveren en ophalen",
+      "gegeven": "Van 6 flessen zijn er 4 online gereserveerd.",
+      "verwacht": "2 vrij. Na apart zetten fysiek 2 en vrij 2. Bij afhalen geen tweede afboeking.",
+      "route": "AFHAAL"
+    },
+    {
+      "naam": "Pin afgebroken",
+      "gegeven": "De medewerker heeft een bedrag ingetikt maar kent de uitkomst nog niet.",
+      "verwacht": "Controleer de terminal. Houd de betaalstatus open en start geen tweede betaalpoging zonder controle.",
+      "route": "VERKOOP"
+    },
+    {
+      "naam": "Onvolledige productfiche",
+      "gegeven": "Een ingrediënt verandert en betrouwbare informatie ontbreekt.",
+      "verwacht": "Geen automatische vrijgave of vrije claim. Maak een gerichte verificatietaak voor de verantwoordelijke.",
+      "route": "KWAL"
+    },
+    {
+      "naam": "Gewijzigd gezelschap",
+      "gegeven": "De klant wijzigt van 40 naar 52 gasten.",
+      "verwacht": "Maak een nieuwe offerteversie. Herbereken capaciteit, inkoop en paklijst. De oude goedkeuring geldt niet voor de wijziging.",
+      "route": "OFFERTE"
+    },
+    {
+      "naam": "Publicatie niet bevestigd",
+      "gegeven": "De site reageert niet na een verzoek.",
+      "verwacht": "Controleer eerst de actuele versie op de bestemming. Meld onzeker en herhaal niet blind.",
+      "route": "SYNC"
+    }
+  ],
+  "aanknopingspunten": [
+    [
+      "Bonnen en archief",
+      "bbq-architect-v2",
+      "src/lib/bonProcessing.ts",
+      "src/app/archief/actions.ts"
+    ],
+    [
+      "Voorraad en koppelingen",
+      "bbq-architect-v2",
+      "src/lib/voorraad/invoer.ts",
+      "src/app/voorraad/ontvangst/actions.ts"
+    ],
+    [
+      "Webwinkel en afhalen",
+      "bbq-architect-v2",
+      "docs/winkel-kassa.md",
+      "src/lib/winkel/wegzetten.ts",
+      "src/lib/winkel/ophalen.ts"
+    ],
+    [
+      "Toonbank en stickers",
+      "hopbites-toonbank",
+      "docs/stromen.md",
+      "docs/stickers.md"
+    ],
+    [
+      "Makerij en planning",
+      "bbq-architect-v2",
+      "src/lib/keukenplanner/README.md",
+      "src/lib/productie/vrijgave.ts",
+      "src/lib/productie/afronden.ts"
+    ]
+  ],
+  "opdracht_voor_claude_code": "Gebruik dit als functioneel ontwerp. Inspecteer eerst de actuele repositories en hergebruik aanwezige functies. Bouw de eerste proef met testdata als aparte leesweergave. Maak geen losse modelaanroep per rol. Code voor bedragen, aantallen, rechten en versiebeheer. AI alleen waar tekst of beeld uitleg vraagt. Test de toepasselijke toetsgevallen. Rapporteer wat bestaand, gesimuleerd en nog niet gekoppeld is. Zet geen live mutaties of verzending aan op basis van dit document."
+}
