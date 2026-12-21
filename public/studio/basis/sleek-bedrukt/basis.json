@@ -1,0 +1,43 @@
+{
+  "id": "sleek-bedrukt",
+  "blik": "sleek",
+  "afwerking": "bedrukt",
+  "hoogteMm": 145,
+  "diameterMm": 58,
+  "breedte": 1200,
+  "hoogte": 1800,
+  "kader": {
+    "x": 388,
+    "y": 484,
+    "b": 424,
+    "h": 955
+  },
+  "korrel": 0.006277,
+  "uitlijning": {
+    "warp": [
+      [
+        0.9879400134086609,
+        -0.002050000010058284,
+        4.026269912719727
+      ],
+      [
+        0.0071299998089671135,
+        1.0020099878311157,
+        -5.721680164337158
+      ]
+    ],
+    "ecc": 0.6306
+  },
+  "band": {
+    "boven": 0.0,
+    "onder": 9.89
+  },
+  "bron": {
+    "bestand": "basis-sleek-bedrukt-1797859647745.png",
+    "sha256": "5582555525a7c3feb66d074e8e79814828ac178e9ddaf2b1cbc0685a61feb0cf"
+  },
+  "blender": {
+    "samples": 64,
+    "key": 22
+  }
+}
