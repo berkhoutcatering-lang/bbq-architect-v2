@@ -10,3 +10,8 @@
 
 Basisfoto's (Gemini, eenmalig) staan in Supabase `brand-assets/studio/etiket/basis-*.png` en `basisfles-*.png`.
 Bevindingen: blikken = goed. Flessen = nog niet echt genoeg (glas te oranje, etiket vlak); echte foto (eigen of van de brouwer) wint daar.
+
+## Etiketten en flessen (21 dec, eind van de middag)
+- public/studio/etiketten/ — alle 13 platte etiketten van C-6829 + etiketten.json (slug, naam, basis-id). Summit is de 33cL-versie (1 PINT weggepoetst, aluminium onderrand eraf).
+- public/studio/flessen/ — de 3 goedgekeurde flesjes (oude Fotograaf + glaskleurder.py). Mathijs koos deze boven de Uitsnijder.
+- uitsnijder.py is getest en AFGEKEURD door Mathijs (oogde niet goed). Niet als vaste weg gebruiken.
