@@ -32,3 +32,30 @@ describe('Proefknop LEES-05', () => {
         expect(beoordeel('Sorry, ik kan dit niet lezen.')).toEqual({ gelukt: false, reden: 'geen geldige JSON' });
     });
 });
+
+/* Het echte antwoord van claude-haiku-4-5 op 21-12-2026 (één aanroep, 507 in / 761 uit, € 0,004). */
+const ECHT_21_12 = {
+    kop: {
+        factuurnummer: { waarde: 'F-TEST-001', bron: 'Factuur F-TEST-001' }, datum: { waarde: '2026-12-21', bron: 'Factuurdatum 2026-12-21' },
+        valuta: { waarde: 'EUR', bron: 'Valuta EUR' }, leverancierNaam: { waarde: 'Brouwerij Test', bron: 'Brouwerij Test' },
+        btwNummer: { waarde: 'NL000000000B01', bron: 'Btw-nummer NL000000000B01' }, kvk: { waarde: '00000001', bron: 'KvK 00000001' },
+        iban: { waarde: null }, orderref: { waarde: 'PO-TEST-001', bron: 'Uw referentie PO-TEST-001' },
+        totaalExclCents: { waarde: 12480, bron: 'Totaal excl. btw 124,80' }, btwCents: { waarde: [{ pct: 21, cents: 2621 }], bron: 'Btw 21% 26,21' },
+    },
+    regels: [{ vindplaats: { pagina: 1, regel: 0 }, velden: {
+        omschrijving: { waarde: 'Schoonoorder Blond 33cl, doos 24 stuks', bron: 'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks' },
+        leverancierscode: { waarde: '4711', bron: 'Art. 4711' }, aantal: { waarde: 2, bron: '2' }, eenheid: { waarde: 'doos', bron: 'doos' },
+        inhoud: { waarde: null }, prijsCents: { waarde: 6240, bron: '62,40' }, regeltotaalCents: { waarde: 12480, bron: '124,80' }, btwPct: { waarde: 21, bron: '21%' } } }],
+};
+
+describe('LEES-05 echte AI-lezing (21-12-2026)', () => {
+    it('LEES-05 echt: kop en regel kloppen, som sluit, inhoud blijft leeg en wordt gemeld', () => {
+        const u = beoordeel(JSON.stringify(ECHT_21_12));
+        expect(u.gelukt).toBe(true);
+        if (!u.gelukt) return;
+        expect(u.lezing.kop.factuurnummer).toBe('F-TEST-001');
+        expect(u.lezing.regels[0]).toMatchObject({ aantal: 2, eenheid: 'doos', inhoud: null, prijsCents: 6240, regeltotaalCents: 12480 });
+        expect(u.lezing.nietGevonden).toEqual(['kop.iban', 'regel1.inhoud']);
+        expect(u.natelling.sluit).toBe(true);
+    });
+});
