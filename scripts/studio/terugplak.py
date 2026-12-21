@@ -130,6 +130,25 @@ if len(yy_) > 20:
         sx[y] = EL[y] + (np.arange(W) - GL[y]) * s
     w_et = cv2.remap(w_et, sx, sy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     w_a = cv2.remap(w_a, sx, sy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+# Recht: een fles staat rechtop, dus boven- en onderrand van het hoofdvlak liggen samen vlak.
+# Gemini tekent die randen soms scheef; meet de gemiddelde helling en schuif elke kolom verticaal terug.
+if tint is not None:
+    hsv_e = cv2.cvtColor((np.clip(w_et, 0, 1) * 255).astype(np.uint8), cv2.COLOR_BGR2HSV).astype(np.int32)
+    te = in_tint(hsv_e[..., 0], hsv_e[..., 1]) & (w_a > 0.5)
+    kol = np.where(te.sum(0) > 50)[0]
+    kol = kol[len(kol) // 8: -len(kol) // 8]
+    if len(kol) > 40:
+        top = np.array([np.where(te[:, x])[0].min() for x in kol], float); bod = np.array([np.where(te[:, x])[0].max() for x in kol], float)
+        cxk = kol.mean()
+        def helling_van(v):                         # mediaan van hellingen tussen paren (Theil-Sen): uitschieters tellen niet
+            i, j = np.triu_indices(len(kol), 15)
+            return float(np.median((v[j] - v[i]) / (kol[j] - kol[i])))
+        helling = (helling_van(top) + helling_van(bod)) / 2
+        print("scheef:", round(float(np.degrees(np.arctan(helling))), 2), "graden, rechtgezet")
+        sx = np.tile(np.arange(W, dtype=np.float32), (H, 1))
+        sy = (np.arange(H, dtype=np.float32)[:, None] + helling * (np.arange(W, dtype=np.float32)[None, :] - cxk)).astype(np.float32)
+        w_et = cv2.remap(w_et, sx, sy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        w_a = cv2.remap(w_a, sx, sy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 w_a = w_a * cv2.GaussianBlur(fles.astype(np.float32), (0, 0), 1.0)
 binnen = cv2.erode((w_a > 0.98).astype(np.uint8), np.ones((15, 15), np.uint8))
 cc = 0.0
