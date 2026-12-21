@@ -73,7 +73,7 @@ export function keurSeo(o: { url: string; veld: Seoveld; oud: string; feiten: st
 
 export interface Profiel { adres: string | null; telefoon: string | null; openingstijden: Record<string, string> }
 export interface Profieluitslag { uitkomst: 'gecontroleerd' | 'niet gecontroleerd'; verschillen: { wat: string; google: string; site: string; app: string }[]; nieuweReviews: { id: string; tekst: string }[]; reden: string | null }
-const tel = (t: string | null) => { const d = (t ?? '').replace(/[^\d+]/g, '').replace(/^(\+31|0031)/, '0'); return d || null; };
+export const tel = (t: string | null) => { const d = (t ?? '').replace(/[^\d+]/g, '').replace(/^(\+31|0031)/, '0'); return d || null; };
 const gelijk = (s: string | null) => (s ?? '').toLowerCase().replace(/[\s.,]+/g, ' ').trim();
 export function vergelijkProfiel(o: { toegang: boolean; google: Profiel | null; site: Profiel; app: Profiel; reviews: { id: string; tekst: string }[]; gezien: string[] }): Profieluitslag {
     if (!o.toegang || !o.google) return { uitkomst: 'niet gecontroleerd', verschillen: [], nieuweReviews: [], reden: 'er is geen toegang tot het Google-bedrijfsprofiel' };
