@@ -212,3 +212,21 @@ describe('naamkaartjes', async () => {
         }
     });
 });
+
+describe('het pand', async () => {
+    const { PAND_KAMERS, bezetting } = await import('./pand');
+    const { KAMERS } = await import('./register');
+    it('elke kamer van fase 1 staat in het pand, en iedereen staat binnen zijn kamer', () => {
+        for (const k of KAMERS.filter((x) => x.fase === 1)) expect(PAND_KAMERS.some((p) => p.slug === k.slug)).toBe(true);
+        for (const p of PAND_KAMERS) {
+            const kamer = KAMERS.find((k) => k.slug === p.slug);
+            const b = bezetting(p, kamer?.agents.length ?? 0);
+            for (const q of [b.manager, b.reviewer, ...b.agents.map((a) => a.plek)]) {
+                expect(q.x).toBeGreaterThanOrEqual(p.vak.x);
+                expect(q.x).toBeLessThanOrEqual(p.vak.x + p.vak.w);
+                expect(q.y).toBeGreaterThanOrEqual(p.vak.y);
+                expect(q.y).toBeLessThanOrEqual(p.vak.y + p.vak.h);
+            }
+        }
+    });
+});

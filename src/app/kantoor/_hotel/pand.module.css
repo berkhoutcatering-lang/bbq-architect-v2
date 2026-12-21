@@ -1,0 +1,60 @@
+/* Het pand: tekening plus levende pixelpoppetjes. */
+.pand, .kamer { display: block; width: 100%; height: auto; background: var(--grond, #141311); border-radius: 2px; }
+.beeld { image-rendering: pixelated; }
+
+.vak { fill: transparent; stroke: transparent; stroke-width: 4; }
+a:hover .vak, a:focus-visible .vak { stroke: var(--goud, #d3ae62); }
+a:focus-visible { outline: none; }
+
+.naam { font-family: var(--font-oswald), sans-serif; font-size: 23px; letter-spacing: 0.06em; fill: var(--creme, #f5f1e7); }
+.getal { font-family: var(--font-oswald), sans-serif; font-size: 16px; font-weight: 700; fill: var(--grond, #141311); }
+.meter { font-family: var(--font-oswald), sans-serif; font-size: 22px; letter-spacing: 0.04em; fill: var(--goud, #d3ae62); }
+.zztekst { font-family: var(--font-oswald), sans-serif; font-size: 10px; font-weight: 700; fill: var(--creme, #f5f1e7); }
+
+.tikbaar { cursor: pointer; }
+.tikbaar:focus-visible { outline: 2px solid var(--goud, #d3ae62); }
+
+/* typen: hoofd en armen gaan in kleine stapjes op en neer */
+.typen { animation: typen 0.5s steps(2) infinite; }
+@keyframes typen { 0% { transform: translateY(0); } 100% { transform: translateY(-2px); } }
+
+/* lopen: heen en weer over de vloer, met een stapje */
+.lopen { animation: lopen 7s steps(28) infinite alternate; }
+@keyframes lopen { 0% { transform: translateX(-26px); } 100% { transform: translateX(26px); } }
+.stap { animation: stap 0.4s steps(2) infinite; }
+@keyframes stap { 0% { transform: translateY(0); } 100% { transform: translateY(-3px); } }
+
+/* slapen: rustig ademen, z's die opstijgen */
+.adem { animation: adem 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom; }
+@keyframes adem { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.96); } }
+.zz { animation: zz 2.6s ease-out infinite; }
+@keyframes zz { 0% { transform: translate(0, 4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(6px, -10px); opacity: 0; } }
+
+/* wacht op jou: hand op, ballon stuitert */
+.zwaai { animation: zwaai 0.9s steps(2) infinite; }
+@keyframes zwaai { 0% { transform: translateY(0); } 100% { transform: translateY(-2px); } }
+.stuiter { animation: stuiter 0.9s ease-in-out infinite; }
+@keyframes stuiter { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+/* vast: ballon schudt */
+.schud { animation: schud 1.6s steps(1) infinite; }
+@keyframes schud { 0%, 70%, 100% { transform: translateX(0); } 75% { transform: translateX(-2px); } 80% { transform: translateX(2px); } 85% { transform: translateX(-2px); } 90% { transform: translateX(2px); } }
+
+/* bezig: drie puntjes die om de beurt oplichten */
+.denk { }
+.punt0, .punt1, .punt2 { animation: punt 1.2s steps(1) infinite; opacity: 0.25; }
+.punt1 { animation-delay: 0.4s; }
+.punt2 { animation-delay: 0.8s; }
+@keyframes punt { 0% { opacity: 1; } 33% { opacity: 0.25; } }
+
+/* AI: zachte gouden gloed */
+.gloed { animation: gloed 2s ease-in-out infinite; }
+@keyframes gloed { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.3; } }
+
+.knipper { animation: knipper 1.2s steps(1) infinite; }
+@keyframes knipper { 0% { opacity: 1; } 50% { opacity: 0.45; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .typen, .lopen, .stap, .adem, .zz, .zwaai, .stuiter, .schud, .punt0, .punt1, .punt2, .gloed, .knipper { animation: none; }
+    .punt0, .punt1, .punt2 { opacity: 1; }
+}

@@ -85,3 +85,29 @@ export const T = {
     tf5f1e7: '#f5f1e7',
     tf8f5ee: '#f8f5ee',
 } as const;
+
+/** Kleuren van de pixelpoppetjes in het pand. */
+export const PIX = {
+    huid: '#e7b98f',
+    huidDonker: '#c48a62',
+    haar: '#4a3423',
+    haarLicht: '#8a5a33',
+    shirt: '#f5f1e7',
+    schort: '#2a241c',
+    streep: '#d3ae62',
+    broek: '#3b3428',
+    schoen: '#1a1713',
+    robot: '#93a564',
+    robotDonker: '#52632c',
+    oog: '#d9f2b4',
+    goud: '#d3ae62',
+    goudDonker: '#a47b2c',
+    papier: '#f5f1e7',
+    bubbel: '#f5f1e7',
+    rand: '#141311',
+    bezig: '#e2b93b',
+    klaar: '#6fae5b',
+    vast: '#d9534f',
+    wacht: '#4f8fd6',
+    vrij: '#8a857a',
+} as const;

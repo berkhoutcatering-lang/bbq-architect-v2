@@ -11,6 +11,7 @@ import { GEBOUWD, type AgentKaart, type Kamer } from '@/lib/kantoor/hotel/regist
 import type { KamerStand, PoppetjeStand, Status } from '@/lib/kantoor/hotel/stand';
 import { Blok, Bureau, Inrichting, KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon, iso, type Iso } from '../../_hotel/teken';
 import s from '../../_hotel/hotel.module.css';
+import { PandKamerBeeld, heeftPandKamer } from '../../_hotel/Pand';
 import { naamRegels } from '@/lib/kantoor/hotel/naam';
 import Button from '@/components/Button';
 import { T } from '@/app/kantoor/_hotel/palet';
@@ -64,85 +65,89 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                 {!stand.open && <p className={s.melding}>{stand.gebouwd && GEBOUWD[kamer.slug] ? `Gebouwd, staat uit (fase ${kamer.fase}). ${GEBOUWD[kamer.slug]}` : `Deze kamer gaat open in fase ${kamer.fase}. De poppetjes staan al klaar; ze werken nog niet.`}</p>}
             </header>
 
-            <svg viewBox="0 0 360 248" className={s.kamerbeeld} role="img" aria-label={`${kamer.naam}: kamer met ${kamer.agents.length} agents, manager en reviewer`}>
-                {/* muren */}
-                <polygon points={`${links.x},${links.y} ${top.x},${top.y} ${top.x},${top.y - MUUR} ${links.x},${links.y - MUUR}`} fill={KLEUR.muurZij} />
-                <polygon points={`${top.x},${top.y} ${rechts.x},${rechts.y} ${rechts.x},${rechts.y - MUUR} ${top.x},${top.y - MUUR}`} fill={KLEUR.muur} />
-                <line x1={top.x} y1={top.y} x2={top.x} y2={top.y - MUUR} stroke={T.t141311} />
-                {/* plint in goud */}
-                <polyline points={`${links.x},${links.y - 3} ${top.x},${top.y - 3} ${rechts.x},${rechts.y - 3}`} fill="none" stroke={KLEUR.goudAntiek} strokeWidth={2} />
-                {/* vloer: olijfgroen tapijt */}
-                <polygon points={`${top.x},${top.y} ${rechts.x},${rechts.y} ${onder.x},${onder.y} ${links.x},${links.y}`} fill={stand.open ? KLEUR.olijf : T.t2c2b27} />
-                <polygon points={`${hoek(0.3, 0.3).x},${hoek(0.3, 0.3).y} ${hoek(3.7, 0.3).x},${hoek(3.7, 0.3).y} ${hoek(3.7, 3.7).x},${hoek(3.7, 3.7).y} ${hoek(0.3, 3.7).x},${hoek(0.3, 3.7).y}`} fill="none" stroke={stand.open ? KLEUR.olijfLicht : T.t3a3833} strokeWidth={1} opacity={0.5} />
-                {/* naambord op de muur */}
-                <g>
-                    <rect x={top.x + 22} y={top.y - MUUR + 10} width={110} height={18} rx={2} fill={KLEUR.grond} stroke={KLEUR.goud} />
-                    <text x={top.x + 77} y={top.y - MUUR + 23} textAnchor="middle" className={s.kamernaam} fill={KLEUR.goud}>{kamer.naam.toUpperCase()}</text>
-                </g>
-
-                <Inrichting g={g} thema={kamer.thema} />
-
-                {/* de manager bij zijn bord, links */}
-                <g {...tik({ soort: 'manager' }, `Manager: ${STATUS_WOORD[stand.manager.status]}`)}>
-                    {(() => {
-                        const p = hoek(0.15, 3.1);
-                        return (
-                            <g>
-                                <rect x={p.x - 40} y={p.y - 56} width={34} height={26} rx={1} fill={KLEUR.creme} stroke={KLEUR.goudAntiek} />
-                                {stand.bord.slice(0, 4).map((r, n) => <rect key={r.id} x={p.x - 36} y={p.y - 52 + n * 6} width={18} height={3} fill={STATUS_KLEUR[r.status]} />)}
-                                <line x1={p.x - 34} y1={p.y - 30} x2={p.x - 34} y2={p.y - 14} stroke={KLEUR.staal} />
-                                <line x1={p.x - 12} y1={p.y - 30} x2={p.x - 12} y2={p.y - 14} stroke={KLEUR.staal} />
-                                <Poppetje x={p.x} y={p.y} soort="manager" status={stand.manager.status} />
-                            </g>
-                        );
-                    })()}
-                </g>
-
-                {plekken.map(({ a, st, p }) => {
-                    const voet = hoek(p[0] + 0.5, p[1] - 0.22);
-                    return (
-                        <g key={a.id} {...tik({ soort: 'agent', agent: a, stand: st }, `${a.naam}: ${STATUS_WOORD[st.status]}`)}>
-                            <Poppetje x={voet.x} y={voet.y} soort={a.ai ? 'ai' : 'software'} status={st.status} />
-                            <Bureau g={g} i={p[0]} j={p[1]} status={st.status} />
-
-                        </g>
-                    );
-                })}
-
-                {/* naamkaartjes bovenop alles, zodat geen bureau ze afdekt */}
-                {plekken.map(({ a, p }) => (
-                    <g key={`naam-${a.id}`} pointerEvents="none">
-                        {(() => {
-                                const n = hoek(p[0] + 0.5, p[1] + 0.7);
-                                const regels = naamRegels(a.naam);
-                                const b = Math.max(...regels.map((r) => r.length)) * 4.1 + 8;
-                                return (
-                                    <g>
-                                        <rect x={n.x - b / 2} y={n.y - 1} width={b} height={2 + regels.length * 8} rx={1.5} fill={KLEUR.grond} opacity={0.85} />
-                                        {regels.map((r, i) => (
-                                            <text key={i} x={n.x} y={n.y + 6.5 + i * 8} textAnchor="middle" className={s.kamernaam} fill={KLEUR.creme} style={{ fontSize: 6.5 }}>{r.toUpperCase()}</text>
-                                        ))}
-                                    </g>
-                                );
-                            })()}
+            {heeftPandKamer(kamer.slug) ? (
+                <PandKamerBeeld slug={kamer.slug} st={stand} tik={(w) => kies(w.soort === 'agent' ? { soort: 'agent', agent: kamer.agents[w.index], stand: stand.agents[w.index] } : w)} />
+            ) : (
+                <svg viewBox="0 0 360 248" className={s.kamerbeeld} role="img" aria-label={`${kamer.naam}: kamer met ${kamer.agents.length} agents, manager en reviewer`}>
+                    {/* muren */}
+                    <polygon points={`${links.x},${links.y} ${top.x},${top.y} ${top.x},${top.y - MUUR} ${links.x},${links.y - MUUR}`} fill={KLEUR.muurZij} />
+                    <polygon points={`${top.x},${top.y} ${rechts.x},${rechts.y} ${rechts.x},${rechts.y - MUUR} ${top.x},${top.y - MUUR}`} fill={KLEUR.muur} />
+                    <line x1={top.x} y1={top.y} x2={top.x} y2={top.y - MUUR} stroke={T.t141311} />
+                    {/* plint in goud */}
+                    <polyline points={`${links.x},${links.y - 3} ${top.x},${top.y - 3} ${rechts.x},${rechts.y - 3}`} fill="none" stroke={KLEUR.goudAntiek} strokeWidth={2} />
+                    {/* vloer: olijfgroen tapijt */}
+                    <polygon points={`${top.x},${top.y} ${rechts.x},${rechts.y} ${onder.x},${onder.y} ${links.x},${links.y}`} fill={stand.open ? KLEUR.olijf : T.t2c2b27} />
+                    <polygon points={`${hoek(0.3, 0.3).x},${hoek(0.3, 0.3).y} ${hoek(3.7, 0.3).x},${hoek(3.7, 0.3).y} ${hoek(3.7, 3.7).x},${hoek(3.7, 3.7).y} ${hoek(0.3, 3.7).x},${hoek(0.3, 3.7).y}`} fill="none" stroke={stand.open ? KLEUR.olijfLicht : T.t3a3833} strokeWidth={1} opacity={0.5} />
+                    {/* naambord op de muur */}
+                    <g>
+                        <rect x={top.x + 22} y={top.y - MUUR + 10} width={110} height={18} rx={2} fill={KLEUR.grond} stroke={KLEUR.goud} />
+                        <text x={top.x + 77} y={top.y - MUUR + 23} textAnchor="middle" className={s.kamernaam} fill={KLEUR.goud}>{kamer.naam.toUpperCase()}</text>
                     </g>
-                ))}
 
-                {/* de reviewer achter de gouden balie, rechtsvoor */}
-                <g {...tik({ soort: 'reviewer' }, `${kamer.reviewer.naam}: ${STATUS_WOORD[stand.reviewer.status]}`)}>
-                    {(() => {
-                        const voet = hoek(3.95, 3.3);
-                        const n = hoek(3.75, 4.05);
+                    <Inrichting g={g} thema={kamer.thema} />
+
+                    {/* de manager bij zijn bord, links */}
+                    <g {...tik({ soort: 'manager' }, `Manager: ${STATUS_WOORD[stand.manager.status]}`)}>
+                        {(() => {
+                            const p = hoek(0.15, 3.1);
+                            return (
+                                <g>
+                                    <rect x={p.x - 40} y={p.y - 56} width={34} height={26} rx={1} fill={KLEUR.creme} stroke={KLEUR.goudAntiek} />
+                                    {stand.bord.slice(0, 4).map((r, n) => <rect key={r.id} x={p.x - 36} y={p.y - 52 + n * 6} width={18} height={3} fill={STATUS_KLEUR[r.status]} />)}
+                                    <line x1={p.x - 34} y1={p.y - 30} x2={p.x - 34} y2={p.y - 14} stroke={KLEUR.staal} />
+                                    <line x1={p.x - 12} y1={p.y - 30} x2={p.x - 12} y2={p.y - 14} stroke={KLEUR.staal} />
+                                    <Poppetje x={p.x} y={p.y} soort="manager" status={stand.manager.status} />
+                                </g>
+                            );
+                        })()}
+                    </g>
+
+                    {plekken.map(({ a, st, p }) => {
+                        const voet = hoek(p[0] + 0.5, p[1] - 0.22);
                         return (
-                            <g>
-                                <Poppetje x={voet.x} y={voet.y} soort="reviewer" status={stand.reviewer.status} />
-                                <Blok g={g} i={3.4} j={3.5} di={0.6} dj={0.42} z={16} boven={KLEUR.goud} links={KLEUR.goudAntiek} rechts={T.t8c6825} />
-                                <text x={n.x} y={n.y + 8} textAnchor="middle" className={s.kamernaam} fill={KLEUR.goud} style={{ fontSize: 7 }}>{kamer.reviewer.naam.toUpperCase()}</text>
+                            <g key={a.id} {...tik({ soort: 'agent', agent: a, stand: st }, `${a.naam}: ${STATUS_WOORD[st.status]}`)}>
+                                <Poppetje x={voet.x} y={voet.y} soort={a.ai ? 'ai' : 'software'} status={st.status} />
+                                <Bureau g={g} i={p[0]} j={p[1]} status={st.status} />
+
                             </g>
                         );
-                    })()}
-                </g>
-            </svg>
+                    })}
+
+                    {/* naamkaartjes bovenop alles, zodat geen bureau ze afdekt */}
+                    {plekken.map(({ a, p }) => (
+                        <g key={`naam-${a.id}`} pointerEvents="none">
+                            {(() => {
+                                    const n = hoek(p[0] + 0.5, p[1] + 0.7);
+                                    const regels = naamRegels(a.naam);
+                                    const b = Math.max(...regels.map((r) => r.length)) * 4.1 + 8;
+                                    return (
+                                        <g>
+                                            <rect x={n.x - b / 2} y={n.y - 1} width={b} height={2 + regels.length * 8} rx={1.5} fill={KLEUR.grond} opacity={0.85} />
+                                            {regels.map((r, i) => (
+                                                <text key={i} x={n.x} y={n.y + 6.5 + i * 8} textAnchor="middle" className={s.kamernaam} fill={KLEUR.creme} style={{ fontSize: 6.5 }}>{r.toUpperCase()}</text>
+                                            ))}
+                                        </g>
+                                    );
+                                })()}
+                        </g>
+                    ))}
+
+                    {/* de reviewer achter de gouden balie, rechtsvoor */}
+                    <g {...tik({ soort: 'reviewer' }, `${kamer.reviewer.naam}: ${STATUS_WOORD[stand.reviewer.status]}`)}>
+                        {(() => {
+                            const voet = hoek(3.95, 3.3);
+                            const n = hoek(3.75, 4.05);
+                            return (
+                                <g>
+                                    <Poppetje x={voet.x} y={voet.y} soort="reviewer" status={stand.reviewer.status} />
+                                    <Blok g={g} i={3.4} j={3.5} di={0.6} dj={0.42} z={16} boven={KLEUR.goud} links={KLEUR.goudAntiek} rechts={T.t8c6825} />
+                                    <text x={n.x} y={n.y + 8} textAnchor="middle" className={s.kamernaam} fill={KLEUR.goud} style={{ fontSize: 7 }}>{kamer.reviewer.naam.toUpperCase()}</text>
+                                </g>
+                            );
+                        })()}
+                    </g>
+                </svg>
+            )}
 
             <section className={s.blok} aria-label="Opdrachtenbord">
                 <h2 className={s.sub}>OPDRACHTENBORD</h2>
