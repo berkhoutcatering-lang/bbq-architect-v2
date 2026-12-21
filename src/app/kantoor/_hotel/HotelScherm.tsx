@@ -6,7 +6,8 @@ import { KAMERS, type Kamer } from '@/lib/kantoor/hotel/register';
 import type { HotelStand, KamerStand } from '@/lib/kantoor/hotel/stand';
 import { KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon } from './teken';
 import s from './hotel.module.css';
-import { PandOverzicht, Pix, heeftPandKamer } from './Pand';
+import { PandOverzicht, heeftPandKamer } from './Pand';
+import { EenPop } from './PandLeven';
 import { T } from '@/app/kantoor/_hotel/palet';
 
 
@@ -86,9 +87,10 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
                     ))}
                 </ul>
                 <ul className={s.legenda}>
-                    {([['robot', 'Software'], ['ai', 'AI'], ['manager', 'Manager'], ['reviewer', 'Reviewer']] as const).map(([soort, woord]) => (
-                        <li key={soort}><svg width="26" height="34" viewBox="-22 -60 44 64" aria-hidden><Pix soort={soort} status="klaar" zit={false} /></svg>{woord}</li>
-                    ))}
+                    <li><EenPop robot />Software</li>
+                    <li><EenPop ai />AI</li>
+                    <li><EenPop draagt="klembord" />Manager</li>
+                    <li><EenPop draagt="loep" />Reviewer</li>
                 </ul>
             </section>
 

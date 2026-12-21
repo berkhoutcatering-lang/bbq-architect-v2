@@ -1,4 +1,9 @@
-/* Het pand: tekening plus levende pixelpoppetjes. */
+/* Het pand: tekening plus levende pixelpoppetjes, in drie lagen. */
+.lagen { position: relative; width: 100%; }
+.leven, .boven { position: absolute; inset: 0; width: 100%; height: 100%; }
+.leven { pointer-events: none; image-rendering: pixelated; }
+.kamerleven { display: block; width: 100%; height: auto; aspect-ratio: 512 / 341; image-rendering: pixelated; border-radius: 2px; background: var(--grond, #141311); }
+
 .pand, .kamer { display: block; width: 100%; height: auto; background: var(--grond, #141311); border-radius: 2px; }
 .beeld { image-rendering: pixelated; }
 
