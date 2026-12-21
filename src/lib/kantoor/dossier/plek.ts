@@ -24,7 +24,7 @@ export function regel(doc: string, p?: number, r?: number): string | null {
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Heel woord: niet vast aan een letter of cijfer. "808565928" telt niet binnen "NL808565928B01". */
+/** Heel woord: niet vast aan een letter of cijfer. "123456789" telt niet binnen "NL123456789B01". */
 export function heelWoord(tekst: string, w: string, hoofdletters = true): boolean {
     if (!w.trim()) return false;
     return new RegExp(`(?<![A-Za-z0-9])${esc(w.trim())}(?![A-Za-z0-9])`, hoofdletters ? '' : 'i').test(tekst);
@@ -59,24 +59,26 @@ export function leesBlokken(antwoord: string): { blokken: PlekBlok[]; kapot: str
 export interface Identiteit { id: string; naam: string; kvk?: string | null; btw?: string | null; iban?: string | null }
 /** Besluit Mathijs 21-12: nummers en codes vergelijken zonder spaties en zonder verschil in hoofdletters. Verder niets. */
 export const normId = (s?: string | null) => (s ?? '').replace(/\s+/g, '').toUpperCase();
+/** Besluit Mathijs 21-12 (2): bij btw-nummers telt ook de landcode NL vooraan niet mee. Bewaard wordt het nummer zoals gedrukt. */
+export const normBtw = (s?: string | null) => normId(s).replace(/^NL/, '');
 
 export const ID_VELDEN = ['factuurnummer', 'orderref', 'btwNummer', 'kvk', 'iban'] as const;
 /**
  * Zoek een nummer of code op de regel, zonder spaties en hoofdletters mee te tellen, maar wel als heel woord:
  * het moet een aaneengesloten reeks hele woorden op de regel zijn. Geeft de tekst zoals gedrukt terug.
  */
-export function zoekId(regelTekst: string, waarde: string): string | null {
-    const doel = normId(waarde);
+export function zoekId(regelTekst: string, waarde: string, norm: (s: string) => string = normId): string | null {
+    const doel = norm(waarde);
     if (!doel) return null;
     const woorden = [...regelTekst.matchAll(/\S+/g)];
     for (let i = 0; i < woorden.length; i++) {
         let samen = '';
-        for (let j = i; j < woorden.length && samen.length < doel.length; j++) {
+        for (let j = i; j < woorden.length && norm(samen).length < doel.length; j++) {
             samen += woorden[j][0].toUpperCase();
-            if (samen === doel) return regelTekst.slice(woorden[i].index!, woorden[j].index! + woorden[j][0].length);
-            /* Leestekens aan de rand van een woord ("18056441," of "nr.") mogen eraf, verder niets. */
+            if (norm(samen) === doel) return regelTekst.slice(woorden[i].index!, woorden[j].index! + woorden[j][0].length);
+            /* Leestekens aan de rand van een woord ("12345678," of "nr.") mogen eraf, verder niets. */
             const kaal = samen.replace(/[.,;:)]+$/, '');
-            if (kaal === doel) return regelTekst.slice(woorden[i].index!, woorden[j].index! + woorden[j][0].replace(/[.,;:)]+$/, '').length);
+            if (norm(kaal) === doel) return regelTekst.slice(woorden[i].index!, woorden[j].index! + woorden[j][0].replace(/[.,;:)]+$/, '').length);
         }
     }
     return null;
@@ -86,13 +88,13 @@ export type Koppeling = { soort: 'gekoppeld'; id: string; naam: string; via: 'kv
     | { soort: 'eigen_bedrijf' } | { soort: 'geen'; reden: string } | { soort: 'botsing'; ids: string[] };
 
 export function koppel(kop: { kvk: string | null; btwNummer: string | null; iban: string | null }, lijst: Identiteit[], eigen: Omit<Identiteit, 'id' | 'naam'>): Koppeling {
-    const gelezen = { kvk: normId(kop.kvk), btw: normId(kop.btwNummer), iban: normId(kop.iban) };
-    const eigenIds = { kvk: normId(eigen.kvk), btw: normId(eigen.btw), iban: normId(eigen.iban) };
+    const gelezen = { kvk: normId(kop.kvk), btw: normBtw(kop.btwNummer), iban: normId(kop.iban) };
+    const eigenIds = { kvk: normId(eigen.kvk), btw: normBtw(eigen.btw), iban: normId(eigen.iban) };
     if ((['kvk', 'btw', 'iban'] as const).some((k) => gelezen[k] && gelezen[k] === eigenIds[k])) return { soort: 'eigen_bedrijf' };
     const treffers = new Map<string, { l: Identiteit; via: 'kvk' | 'btw' | 'iban' }>();
     for (const via of ['kvk', 'btw', 'iban'] as const) {
         if (!gelezen[via]) continue;
-        for (const l of lijst) if (normId(l[via]) && normId(l[via]) === gelezen[via] && !treffers.has(l.id)) treffers.set(l.id, { l, via });
+        for (const l of lijst) { const n = via === 'btw' ? normBtw(l.btw) : normId(l[via]); if (n && n === gelezen[via] && !treffers.has(l.id)) treffers.set(l.id, { l, via }); }
     }
     if (treffers.size > 1) return { soort: 'botsing', ids: [...treffers.keys()] };
     if (treffers.size === 1) {
@@ -129,7 +131,7 @@ function keurKop(doc: string, blokken: PlekBlok[]) {
         if (t === null) { velden.push({ veld: `kop.${k}`, waarde: v.w, plek, status: 'afgekeurd', reden: 'die regel bestaat niet' }); continue; }
         let gevonden: string | number | null = null;
         if (k === 'totaalExcl' || k === 'totaalIncl') gevonden = typeof v.w === 'number' && bedragOp(t, v.w) ? v.w : null;
-        else if ((ID_VELDEN as readonly string[]).includes(k)) gevonden = zoekId(t, String(v.w));
+        else if ((ID_VELDEN as readonly string[]).includes(k)) gevonden = zoekId(t, String(v.w), k === 'btwNummer' ? normBtw : normId);
         else gevonden = heelWoord(t, String(v.w)) ? String(v.w) : null;
         if (gevonden !== null) { kop[k] = gevonden; velden.push({ veld: `kop.${k}`, waarde: gevonden, plek, status: 'ok' }); }
         else velden.push({ veld: `kop.${k}`, waarde: v.w, plek, status: 'afgekeurd', reden: 'staat niet als heel woord op die regel' });

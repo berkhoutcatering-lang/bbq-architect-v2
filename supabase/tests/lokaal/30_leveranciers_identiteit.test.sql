@@ -13,8 +13,11 @@ SELECT pg_temp.eis((SELECT kvk_norm = '12345678' AND btw_nummer_norm = '99999999
     'Leveranciers: vergelijken zonder spaties en hoofdletters');
 SELECT pg_temp.eis((SELECT count(*) = 1 FROM leveranciers WHERE organization_id = '00000000-0000-0000-0000-00000000000c' AND btw_nummer_norm = upper(regexp_replace('999999999 B01', '\s', '', 'g'))),
     'Leveranciers: het btw-nummer van de factuur vindt de leverancier');
-SELECT pg_temp.eis((SELECT count(*) = 0 FROM leveranciers WHERE organization_id = '00000000-0000-0000-0000-00000000000c' AND btw_nummer_norm = 'NL999999999B01'),
-    'Leveranciers: een ander nummer (met NL ervoor) is niet hetzelfde');
+SELECT pg_temp.eis((SELECT count(*) = 1 FROM leveranciers WHERE organization_id = '00000000-0000-0000-0000-00000000000c'
+    AND btw_nummer_norm = regexp_replace(upper(regexp_replace('NL 999999999 B01', '\s', '', 'g')), '^NL', '')),
+    'Leveranciers: btw-nummer met NL vooraan vindt dezelfde leverancier');
+SELECT pg_temp.eis((SELECT count(*) = 0 FROM leveranciers WHERE organization_id = '00000000-0000-0000-0000-00000000000c' AND btw_nummer_norm = '888888888B01'),
+    'Leveranciers: een ander nummer is niet hetzelfde');
 INSERT INTO leveranciers (id, organization_id, naam) VALUES (932, '00000000-0000-0000-0000-00000000000c', 'Zonder nummers');
 SELECT pg_temp.eis((SELECT kvk_norm IS NULL AND btw_nummer_norm IS NULL AND iban_norm IS NULL FROM leveranciers WHERE id = 932), 'Leveranciers: zonder nummers blijven de vergelijkvelden leeg');
 SELECT pg_temp.eis((SELECT count(*) = 0 FROM information_schema.columns WHERE table_name IN ('winkel_orders', 'winkel_order_regels') AND column_name IN ('kvk', 'btw_nummer', 'iban')), 'Leveranciers: geen ordertabel geraakt');

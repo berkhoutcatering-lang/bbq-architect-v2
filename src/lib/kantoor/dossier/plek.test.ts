@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bedragVormen, genummerdInBlokken, heelWoord, keurPlek, koppel, leesBlokken, normId, zoekId } from './plek';
+import { bedragVormen, genummerdInBlokken, heelWoord, keurPlek, koppel, leesBlokken, normBtw, normId, zoekId } from './plek';
 
 /* Verzonnen factuur in dezelfde vorm als een echte groothandelsfactuur (geen echte gegevens). */
 const DOC = [
@@ -50,10 +50,10 @@ describe('LEES-05 v2: plek in plaats van bewijstekst', () => {
         expect(blokken).toHaveLength(1);
         expect(kapot).toHaveLength(1);
     });
-    it('een nummer moet als heel woord staan: 808565928 telt niet binnen NL808565928B01', () => {
-        expect(heelWoord('BTW NL808565928B01', '808565928')).toBe(false);
-        expect(heelWoord('BTW nr. 808565928 B01', '808565928')).toBe(true);
-        expect(heelWoord('BTW nr. 808565928 B01', '808565928 B01')).toBe(true);
+    it('een nummer moet als heel woord staan: 777777777 telt niet binnen NL777777777B01', () => {
+        expect(heelWoord('BTW NL777777777B01', '777777777')).toBe(false);
+        expect(heelWoord('BTW nr. 777777777 B01', '777777777')).toBe(true);
+        expect(heelWoord('BTW nr. 777777777 B01', '777777777 B01')).toBe(true);
     });
     it('een "1" telt niet als aantal als hij alleen in 10,00 staat; bedragen met duizendpunt', () => {
         const k = keurPlek(DOC, '{"blok":1,"regels":[{"p":1,"r":5,"soort":"artikel","code":"000222","aantal":1,"totaal":2000}]}');
@@ -83,15 +83,19 @@ describe('Fix 4: bedrag op de regel eronder', () => {
 });
 
 describe('Leverancier via KvK, btw of IBAN', () => {
-    const eigen = { kvk: '80189458', btw: 'NL003401176870', iban: null };
+    const eigen = { kvk: '11111111', btw: 'NL000000001B01', iban: null };
     const lijst = [{ id: 'L1', naam: 'Testgroothandel', btw: '999999999b01', iban: 'NL00TEST0123456789' }, { id: 'L2', naam: 'Andere', kvk: '55555555' }];
     it('btw-nummer van de factuur koppelt aan het bestand, zonder spaties en hoofdletters mee te tellen', () => {
         expect(normId('999999999 B01')).toBe(normId('999999999b01'));
-        expect(normId('999999999 B01')).not.toBe(normId('NL999999999B01'));
+        /* Besluit Mathijs 21-12 (2): bij btw-nummers telt de landcode NL vooraan niet mee. */
+        expect(normBtw('999999999 B01')).toBe(normBtw('NL999999999B01'));
+        expect(normId('NL00TEST0123456789')).toBe('NL00TEST0123456789');
         expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: null }, lijst, eigen)).toEqual({ soort: 'gekoppeld', id: 'L1', naam: 'Testgroothandel', via: 'btw' });
     });
     it('ons eigen bedrijf wordt altijd geweigerd', () => {
-        expect(koppel({ kvk: '80189458', btwNummer: null, iban: null }, lijst, eigen)).toEqual({ soort: 'eigen_bedrijf' });
+        expect(koppel({ kvk: '11111111', btwNummer: null, iban: null }, lijst, eigen)).toEqual({ soort: 'eigen_bedrijf' });
+        expect(koppel({ kvk: null, btwNummer: '000000001 B01', iban: null }, lijst, eigen)).toEqual({ soort: 'eigen_bedrijf' });
+        expect(koppel({ kvk: null, btwNummer: 'NL999999999B01', iban: null }, lijst, eigen)).toMatchObject({ soort: 'gekoppeld', id: 'L1' });
     });
     it('de naam telt nooit; een bestand zonder nummers geeft geen koppeling met reden', () => {
         expect(koppel({ kvk: '12345678', btwNummer: null, iban: null }, [{ id: 'X', naam: 'Testgroothandel' }], eigen))
@@ -104,11 +108,13 @@ describe('Leverancier via KvK, btw of IBAN', () => {
 
 describe('Besluiten Mathijs 21-12', () => {
     it('nummers: zonder spaties en hoofdletters, als hele woorden, en bewaard zoals gedrukt', () => {
-        expect(zoekId('Bank: IBAN NL24 RABO 0111 3907 37 - BTW nr. 808565928 B01', '808565928B01')).toBe('808565928 B01');
-        expect(zoekId('Bank: IBAN NL24 RABO 0111 3907 37', 'nl24rabo0111390737')).toBe('NL24 RABO 0111 3907 37');
-        expect(zoekId('BTW NL808565928B01', '808565928')).toBeNull();
-        expect(zoekId('Factuurnummer: VFA26-14101', 'vfa26-14101')).toBe('VFA26-14101');
-        expect(zoekId('hr. Tilburg: 18056441, BTW', '18056441')).toBe('18056441');
+        expect(zoekId('Bank: IBAN NL00 TEST 0000 0000 01 - BTW nr. 777777777 B01', '777777777B01')).toBe('777777777 B01');
+        expect(zoekId('Bank: IBAN NL00 TEST 0000 0000 01', 'nl00test0000000001')).toBe('NL00 TEST 0000 0000 01');
+        expect(zoekId('BTW NL777777777B01', '777777777')).toBeNull();
+        expect(zoekId('BTW nr. 777777777 B01', 'NL777777777B01', normBtw)).toBe('777777777 B01');
+        expect(zoekId('BTW NL 777777777 B01', '777777777B01', normBtw)).toBe('NL 777777777 B01');
+        expect(zoekId('Factuurnummer: VF-TEST-77', 'vf-test-77')).toBe('VF-TEST-77');
+        expect(zoekId('hr. Testdorp: 12345678, BTW', '12345678')).toBe('12345678');
     });
     it('btw afleiden mag niet als de btw daarna niet precies sluit: leeg en gemeld', () => {
         const k = keurPlek(DOC, kopBlok1.replace('"basis":4300', '"basis":4300').replace('{"pct":21,"basis":4300,"btw":903,"p":1,"r":10}', '{"pct":9,"basis":2000,"btw":180,"p":1,"r":11}'));
@@ -117,8 +123,8 @@ describe('Besluiten Mathijs 21-12', () => {
     });
     it('IBAN wijkt af van het bestand = waarschuwing, niet gekoppeld', () => {
         const lijst = [{ id: 'L1', naam: 'Testgroothandel', btw: '999999999 B01', iban: 'NL00TEST0123456789' }];
-        expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: 'NL99ANDR0000000001' }, lijst, { kvk: '80189458', btw: null, iban: null }))
+        expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: 'NL99ANDR0000000001' }, lijst, { kvk: '11111111', btw: null, iban: null }))
             .toEqual({ soort: 'iban_afwijkend', id: 'L1', naam: 'Testgroothandel', via: 'btw', gelezen: 'NL99ANDR0000000001', bekend: 'NL00TEST0123456789' });
-        expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: 'nl00 test 0123 4567 89' }, lijst, { kvk: '80189458', btw: null, iban: null }).soort).toBe('gekoppeld');
+        expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: 'nl00 test 0123 4567 89' }, lijst, { kvk: '11111111', btw: null, iban: null }).soort).toBe('gekoppeld');
     });
 });
