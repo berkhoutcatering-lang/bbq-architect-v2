@@ -6,7 +6,8 @@ import { KAMERS, type Kamer } from '@/lib/kantoor/hotel/register';
 import type { HotelStand, KamerStand } from '@/lib/kantoor/hotel/stand';
 import { KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon } from './teken';
 import s from './hotel.module.css';
-import { PandOverzicht, heeftPandKamer } from './Pand';
+import { Kantoorkaarten, heeftPandKamer } from './Pand';
+import p from './pand.module.css';
 import { EenPop } from './PandLeven';
 import { T } from '@/app/kantoor/_hotel/palet';
 
@@ -16,33 +17,6 @@ const X0 = 12;
 const VERDIEPING = 92;
 
 const euro = (e: number) => `€ ${e.toFixed(2).replace('.', ',')}`;
-
-/** De kamers die gebouwd zijn maar uit staan: één smalle rij onder de kelder. */
-function Bijgebouw({ kamers, y, voorbeeld }: { kamers: { kamer: Kamer; st: KamerStand }[]; y: number; voorbeeld: boolean }) {
-    if (!kamers.length) return null;
-    const per = 3;
-    const w = B / per;
-    return (
-        <g>
-            <text x={X0} y={y + 10} className={s.kamernaam} fill={KLEUR.goudAntiek}>BIJGEBOUW · KLAAR, STAAT UIT</text>
-            {kamers.map(({ kamer }, i) => {
-                const kx = X0 + (i % per) * w;
-                const ky = y + 16 + Math.floor(i / per) * 26;
-                return (
-                    <a key={kamer.slug} href={`/kantoor/kamer/${kamer.slug}${voorbeeld ? '?voorbeeld=1' : ''}`} aria-label={`${kamer.naam}: gebouwd, staat uit`}>
-                        <g className={s.kamer}>
-                            <rect x={kx + 1} y={ky} width={w - 2} height={22} fill={T.t1f1d1a} stroke={T.t3a3833} />
-                            <circle cx={kx + 10} cy={ky + 11} r={3.5} fill={T.t4b4840} />
-                            <text x={kx + 19} y={ky + 14.5} className={s.kamernaam} fill={T.ta39e92}>{kamer.naam.toUpperCase()}</text>
-                        </g>
-                    </a>
-                );
-            })}
-        </g>
-    );
-}
-
-const hoogteBijgebouw = (n: number) => (n ? 16 + Math.ceil(n / 3) * 26 + 6 : 0);
 
 export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean }) {
     const t = stand.kelder.bolletjes;
@@ -60,7 +34,7 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
                 {voorbeeld && <p className={s.melding}>Dit is voorbeelddata. Niets hiervan is echt gebeurd.</p>}
             </header>
 
-            <PandOverzicht stand={stand} voorbeeld={voorbeeld} />
+            <Kantoorkaarten stand={stand} voorbeeld={voorbeeld} />
             {(() => {
                 const uit = KAMERS.filter((k) => !heeftPandKamer(k.slug) && !stand.kamers.find((x) => x.slug === k.slug)?.open).map((k) => ({ kamer: k, st: stand.kamers.find((x) => x.slug === k.slug)! }));
                 const aan = KAMERS.filter((k) => !heeftPandKamer(k.slug) && stand.kamers.find((x) => x.slug === k.slug)?.open);
@@ -68,9 +42,14 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
                     <>
                         {aan.length > 0 && <p className={s.klein}>Aangezet buiten het pand: {aan.map((k) => k.naam).join(', ')}. Zie de lijst hieronder.</p>}
                         {uit.length > 0 && (
-                            <svg viewBox={`0 0 360 ${hoogteBijgebouw(uit.length) + 4}`} className={s.gebouw} role="img" aria-label="Bijgebouw: kamers die klaar zijn maar uit staan">
-                                <Bijgebouw kamers={uit} y={2} voorbeeld={voorbeeld} />
-                            </svg>
+                            <section aria-label="Bijgebouw: kamers die klaar zijn maar uit staan" style={{ marginTop: 18 }}>
+                                <h2 className={s.sub}>BIJGEBOUW · KLAAR, STAAT UIT</h2>
+                                <ul className={p.bijgebouw}>
+                                    {uit.map(({ kamer }) => (
+                                        <li key={kamer.slug}><Link href={`/kantoor/kamer/${kamer.slug}${voorbeeld ? '?voorbeeld=1' : ''}`} className={p.bijkamer}>{kamer.naam}</Link></li>
+                                    ))}
+                                </ul>
+                            </section>
                         )}
                     </>
                 );

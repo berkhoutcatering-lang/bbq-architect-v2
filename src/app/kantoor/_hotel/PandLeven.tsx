@@ -50,7 +50,21 @@ export function binnenPlekken(agents: number) {
     };
 }
 
-export function PandLeven({ stand, modus, slug, className }: { stand: HotelStand | { kamers: KamerStand[]; penthouse?: HotelStand['penthouse'] }; modus: 'pand' | 'kamer'; slug?: string; className?: string }) {
+/** Op een kaart: alleen wie iets doet, op een rij over de vloer. */
+const ACTIEF: Status[] = ['bezig', 'wacht_op_jou', 'vast'];
+const KAART_VLOER: [number, number][] = [[250, 318], [340, 320], [430, 316], [190, 322]];
+
+function figurenOpKaart(slug: string, st: KamerStand): Figuur[] {
+    const alle = figurenVanKamer(slug, st, 'kamer', 3.9);
+    const zitter = alle.find((f) => f.zit && ACTIEF.includes(f.status));
+    const staan = alle.filter((f) => !f.zit && ACTIEF.includes(f.status)).slice(0, zitter ? 3 : 4);
+    const uit: Figuur[] = [];
+    if (zitter) uit.push(zitter);
+    staan.forEach((f, n) => uit.push({ ...f, x: KAART_VLOER[n][0], y: KAART_VLOER[n][1], loopt: 18 }));
+    return uit.sort((a, b) => a.y - b.y);
+}
+
+export function PandLeven({ stand, modus, slug, className, kaart }: { stand: HotelStand | { kamers: KamerStand[]; penthouse?: HotelStand['penthouse'] }; modus: 'pand' | 'kamer'; slug?: string; className?: string; kaart?: boolean }) {
     const ref = useRef<HTMLCanvasElement>(null);
     useEffect(() => {
         const can = ref.current;
@@ -67,7 +81,7 @@ export function PandLeven({ stand, modus, slug, className }: { stand: HotelStand
 
         const figuren = modus === 'pand'
             ? PAND_KAMERS.flatMap((pk) => { const ks = st.get(pk.slug); return ks ? figurenVanKamer(pk.slug, ks, 'pand', 2.4) : []; })
-            : (slug && st.get(slug) ? figurenVanKamer(slug, st.get(slug)!, 'kamer', 3.6) : []);
+            : (slug && st.get(slug) ? (kaart ? figurenOpKaart(slug, st.get(slug)!) : figurenVanKamer(slug, st.get(slug)!, 'kamer', 3.6)) : []);
         if (modus === 'pand') figuren.push({ x: PAND_KAMERS[0].zit[0].x, y: PAND_KAMERS[0].zit[0].y - 16, k: 2.4, id: 0, kroon: true, zit: true, status: lijstKlaar ? 'wacht_op_jou' : 'klaar' });
 
         const teken = (t: number) => {
@@ -101,7 +115,7 @@ export function PandLeven({ stand, modus, slug, className }: { stand: HotelStand
             for (const im of [atlas, bladen.staan, bladen.zitten]) if (im) im.onload = () => teken(0);
         } else raf = requestAnimationFrame(lus);
         return () => cancelAnimationFrame(raf);
-    }, [stand, modus, slug]);
+    }, [stand, modus, slug, kaart]);
 
     const [w, h] = modus === 'pand' ? [PAND.breed, PAND.hoog] : [ATLAS.tegelB * 2, ATLAS.tegelH * 2];
     return <canvas ref={ref} width={w} height={h} className={className} aria-hidden />;
