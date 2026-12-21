@@ -8,28 +8,23 @@
  */
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { BRONNEN } from '@/lib/winkel/handmatig';
 import { seintjeVenster, type ZelfIngevoerdeRij } from './bestelling-taken';
+import { vraagSeintje } from './vandaagLaden';
 
-export function useBestellingSeintje(nu: Date): ZelfIngevoerdeRij[] {
-    const [rijen, setRijen] = useState<ZelfIngevoerdeRij[]>([]);
+/** `start`: wat de server bij openen al meestuurde, voor het venster van dat moment. */
+export function useBestellingSeintje(nu: Date, start: { rijen: ZelfIngevoerdeRij[]; nu: string } | null = null): ZelfIngevoerdeRij[] {
+    const [rijen, setRijen] = useState<ZelfIngevoerdeRij[]>(start?.rijen ?? []);
     const { van, tot } = seintjeVenster(nu);
+    const [startVenster] = useState(() => (start ? seintjeVenster(new Date(start.nu)) : null));
 
     useEffect(() => {
+        /* Zelfde venster als waar de server al naar vroeg: niet nog eens. */
+        if (startVenster && startVenster.van === van && startVenster.tot === tot) return;
         let levend = true;
-        void supabase
-            .from('winkel_orders')
-            .select('id, nummer, contact_naam, bron, wensen, winkel_order_regels!inner(naam, aantal, klaar_op, prijs_volgt)')
-            .in('bron', [...BRONNEN])
-            .eq('status', 'betaald')
-            .gte('winkel_order_regels.klaar_op', van)
-            .lte('winkel_order_regels.klaar_op', tot)
-            .limit(200)
-            .then(({ data, error }) => {
-                if (levend) setRijen(error ? [] : ((data ?? []) as unknown as ZelfIngevoerdeRij[]));
-            });
+        void vraagSeintje(supabase, nu).then((r) => { if (levend) setRijen(r); });
         return () => { levend = false; };
-    }, [van, tot]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- alleen opnieuw als het venster verschuift
+    }, [van, tot, startVenster]);
 
     return rijen;
 }
