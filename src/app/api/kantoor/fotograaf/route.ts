@@ -21,6 +21,15 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
+const ETIKET_PROMPT = [
+    'Image 1 is the front of a beer can label, already unwrapped flat from a product photo.',
+    'Task: return the same label as clean, flat print artwork, as if the paper label were peeled off and scanned.',
+    'Remove all lighting: no shading, no vignetting, no highlights, no reflections. The white paper is one even white.',
+    'Remove the grey square shop watermark (a letter H with a wine glass) above the words IN THE STEEP, and fill that spot with the mountain photo and mist around it.',
+    'Keep every letter, logo, the mountain photo and the black diagonal band exactly where they are, with the same size, font and spacing. Text stays exactly: "LEAVE THE LIFE BELOW", "OUTER RANGE", "FRENCH ALPS", "IN THE STEEP", "INDIA PALE ALE", "44cL".',
+    'Make the text crisp and sharp. Keep the edges of the image exactly where they are. Do not add anything.',
+].join(' ');
+
 export async function GET(req: NextRequest) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
@@ -38,6 +47,18 @@ export async function GET(req: NextRequest) {
         const png = await maakMetBeelden([{ data: vb, mime: 'image/jpeg' }], LEEG_PROMPT);
         const pad = `studio/sets/${set}-leeg-${Date.now()}.png`;
         await createServiceSupabase().storage.from('brand-assets').upload(pad, png, { contentType: 'image/png' });
+        return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-pad': pad } });
+    }
+
+    // &etiket=<bestand in public/studio/bron/>: proef 21 dec — het uitgerolde etiket schoon en plat (voor Blender).
+    const etiket = q.get('etiket');
+    if (etiket) {
+        if (!/^[a-z0-9-]+\.jpg$/.test(etiket)) return Response.json({ error: 'etiket: bestandsnaam' }, { status: 400 });
+        const bron = await readFile(join(process.cwd(), 'public', 'studio', 'bron', etiket));
+        const png = await maakMetBeelden([{ data: bron, mime: 'image/jpeg' }], ETIKET_PROMPT, { verhouding: '3:4', grootte: '2K', temperatuur: 0.2 });
+        const pad = `studio/etiket/${etiket.replace(/\.jpg$/, '')}-${Date.now()}.png`;
+        const { error: fout } = await createServiceSupabase().storage.from('brand-assets').upload(pad, png, { contentType: 'image/png' });
+        if (fout) return Response.json({ error: `opslaan mislukt: ${fout.message}` }, { status: 500 });
         return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-pad': pad } });
     }
 
