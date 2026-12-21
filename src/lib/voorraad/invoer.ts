@@ -119,8 +119,10 @@ const rond = (n: number) => Math.round(n * 1000) / 1000;
 
 export function stelVoor(
     r: BronRegel,
-    ctx: { leverancierId: number | null; koppelingen: Koppeling[]; winkel: WinkelKandidaat[]; keuken: KeukenKandidaat[]; voorkeurPlek?: Plek },
+    ctx: { leverancierId: number | null; koppelingen: Koppeling[]; winkel: WinkelKandidaat[]; keuken: KeukenKandidaat[]; voorkeurPlek?: Plek; eanUitScan?: boolean },
 ): Voorstel {
+    // Huisregel: een barcode komt alleen uit een scan, nooit van de factuur of de leverancier.
+    if (r.ean && !ctx.eanUitScan) r = { ...r, ean: null };
     const metAantal = (omrekening: number | null) => (r.aantal != null && omrekening != null ? rond(r.aantal * omrekening) : null);
 
     const k = ctx.koppelingen.find((x) => x.sleutel === koppelSleutel(r, ctx.leverancierId))

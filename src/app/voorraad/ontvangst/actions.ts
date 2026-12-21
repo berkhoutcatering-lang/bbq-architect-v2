@@ -258,7 +258,7 @@ export async function voegRegelToe(input: unknown): Promise<ActionResult<{ ok: t
     const { count } = await s.supabase.from('voorraad_invoer_regels').select('id', { count: 'exact', head: true }).eq('invoer_id', d.invoerId);
     const bronnen = await voorstelBronnen(s);
     const v = stelVoor({ naam: d.naam, aantal: d.aantal, eenheid: d.eenheid, prijs_cents: d.prijs_cents, btw_pct: d.btw_pct, ean: d.ean },
-        { leverancierId: (kop.leverancier_id as number | null) ?? null, ...bronnen, voorkeurPlek: d.plek ?? undefined });
+        { leverancierId: (kop.leverancier_id as number | null) ?? null, ...bronnen, voorkeurPlek: d.plek ?? undefined, eanUitScan: true });
     const { error } = await s.supabase.from('voorraad_invoer_regels').insert({
         organization_id: s.orgId, invoer_id: d.invoerId, volgorde: (count ?? 0) + 1,
         bron_naam: d.naam, bron_aantal: d.aantal, bron_eenheid: d.eenheid, bron_prijs_cents: d.prijs_cents, btw_pct: d.btw_pct, ean: d.ean,

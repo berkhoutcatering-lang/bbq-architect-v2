@@ -50,9 +50,13 @@ describe('voorstel per regel', () => {
         const v = stelVoor({ naam: 'Hertog Jan pils krat 24 x 30 cl', aantal: 2, eenheid: 'krat', prijs_cents: null, btw_pct: 21 }, basis);
         expect(v).toMatchObject({ plek: 'winkel', winkel_product_id: 'w-bier', omrekening: 24, aantal: 48, voorstel: 'naam' });
     });
-    it('op EAN', () => {
-        expect(stelVoor({ naam: 'onleesbaar', aantal: 1, eenheid: null, prijs_cents: null, btw_pct: null, ean: '8712000000017' }, basis))
+    it('op EAN, alleen als die uit een scan komt', () => {
+        expect(stelVoor({ naam: 'onleesbaar', aantal: 1, eenheid: null, prijs_cents: null, btw_pct: null, ean: '8712000000017' }, { ...basis, eanUitScan: true }))
             .toMatchObject({ plek: 'winkel', winkel_product_id: 'w-bier', voorstel: 'ean' });
+    });
+    it('een barcode van de factuur wordt niet gebruikt (huisregel)', () => {
+        expect(stelVoor({ naam: 'onleesbaar', aantal: 1, eenheid: null, prijs_cents: null, btw_pct: null, ean: '8712000000017' }, basis))
+            .toMatchObject({ voorstel: 'geen', winkel_product_id: null });
     });
     it('keukenproduct: pekelzout 5 kg', () => {
         expect(stelVoor({ naam: 'Pekelzout', aantal: 5, eenheid: 'kg', prijs_cents: 180, btw_pct: 9 }, basis))
