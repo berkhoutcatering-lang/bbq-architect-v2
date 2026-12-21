@@ -87,10 +87,8 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
                     ))}
                 </ul>
                 <ul className={s.legenda}>
-                    <li><EenPop robot />Software</li>
-                    <li><EenPop ai />AI</li>
-                    <li><EenPop draagt="klembord" />Manager</li>
-                    <li><EenPop draagt="loep" />Reviewer</li>
+                    <li><EenPop id={2} />Software</li>
+                    <li><EenPop id={4} ai />AI (gouden gloed)</li>
                 </ul>
             </section>
 

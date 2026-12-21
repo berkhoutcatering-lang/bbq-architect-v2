@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react';
 import { KAMERS } from '@/lib/kantoor/hotel/register';
 import type { HotelStand, KamerStand, Status } from '@/lib/kantoor/hotel/stand';
 import { PAND, PAND_KAMERS, bezetting } from '@/lib/kantoor/hotel/pand';
-import { ATLAS, effecten, poppetje, tegel, type Draagt, type Figuur } from './sprites';
+import { ATLAS, BLADEN, effecten, persoon, poppetje, tegel, type Bladen, type Draagt, type Figuur } from './sprites';
 
 const DRAAGT: Record<string, Draagt> = { ontvangst: 'doos', studio: 'camera', bierkenner: 'fles' };
 
@@ -61,6 +61,9 @@ export function PandLeven({ stand, modus, slug, className }: { stand: HotelStand
         const index = (s: string) => PAND_KAMERS.findIndex((p) => p.slug === s);
         let atlas: HTMLImageElement | null = null;
         if (modus === 'kamer') { atlas = new Image(); atlas.src = ATLAS.src; }
+        const bladen: Bladen = { staan: new Image(), zitten: new Image() };
+        bladen.staan.src = BLADEN.staan;
+        bladen.zitten.src = BLADEN.zitten;
 
         const figuren = modus === 'pand'
             ? PAND_KAMERS.flatMap((pk) => { const ks = st.get(pk.slug); return ks ? figurenVanKamer(pk.slug, ks, 'pand', 2.4) : []; })
@@ -80,7 +83,7 @@ export function PandLeven({ stand, modus, slug, className }: { stand: HotelStand
                 c.setTransform(can.width / PAND.breed, 0, 0, can.height / PAND.hoog, 0, 0);
                 PAND_KAMERS.forEach((pk, i) => effecten(c, i, t, st.get(pk.slug)?.lampje === 'bezig', false, lijstKlaar));
             }
-            for (const f of figuren) poppetje(c, f, t);
+            for (const f of figuren) if (!persoon(c, bladen, f, t)) poppetje(c, f, t);
         };
 
         const stil = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -95,7 +98,7 @@ export function PandLeven({ stand, modus, slug, className }: { stand: HotelStand
         };
         if (stil) {
             teken(0);
-            if (atlas) atlas.onload = () => teken(0);
+            for (const im of [atlas, bladen.staan, bladen.zitten]) if (im) im.onload = () => teken(0);
         } else raf = requestAnimationFrame(lus);
         return () => cancelAnimationFrame(raf);
     }, [stand, modus, slug]);
@@ -105,13 +108,20 @@ export function PandLeven({ stand, modus, slug, className }: { stand: HotelStand
 }
 
 /** Eén stilstaand poppetje, voor de legenda. */
-export function EenPop({ robot, ai, draagt }: { robot?: boolean; ai?: boolean; draagt?: Draagt }) {
+export function EenPop({ id = 0, ai, draagt }: { id?: number; ai?: boolean; draagt?: Draagt }) {
     const ref = useRef<HTMLCanvasElement>(null);
     useEffect(() => {
         const c = ref.current?.getContext('2d');
         if (!c) return;
-        c.imageSmoothingEnabled = false;
-        poppetje(c, { x: 24, y: 70, k: 2, id: robot ? 2 : ai ? 4 : 1, robot, ai, status: 'klaar', draagt }, 0);
-    }, [robot, ai, draagt]);
+        const staan = new Image();
+        const teken = () => {
+            c.clearRect(0, 0, 48, 76);
+            const f: Figuur = { x: 24, y: 74, k: 2.3, id, ai, status: 'klaar', draagt };
+            if (!persoon(c, { staan, zitten: staan }, f, 0)) poppetje(c, { ...f, k: 2 }, 0);
+        };
+        staan.onload = teken;
+        staan.src = BLADEN.staan;
+        teken();
+    }, [id, ai, draagt]);
     return <canvas ref={ref} width={48} height={76} style={{ width: 24, height: 38 }} aria-hidden />;
 }

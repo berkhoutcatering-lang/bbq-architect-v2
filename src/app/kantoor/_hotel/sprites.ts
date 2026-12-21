@@ -233,3 +233,84 @@ export function effecten(c: C, i: number, t: number, bezig: boolean, binnen: boo
 /** Kamerblad public/beeld/kamers.webp: 3 × 3 tegels van 512 × 341. */
 export const ATLAS = { src: '/beeld/kamers.webp', tegelB: 512, tegelH: 341 } as const;
 export const tegel = (i: number) => ({ x: (i % 3) * 512 + 1, y: [0, 342, 683][Math.floor(i / 3)] + 1, w: 510, h: 338 });
+
+/* ── De bemanning van ChatGPT (21 dec 2026): 8 personen, staand en zittend ── */
+
+export const BLADEN = { staan: '/beeld/team.webp', zitten: '/beeld/werkplekken.webp' } as const;
+
+/** Staand: [links, boven, breed, hoog, anker bij de voeten] per persoon, beeld 0 en 1. */
+const STAAN: [number, number, number, number, number][][] = [
+    [[90, 4, 150, 304, 162], [377, 4, 179, 304, 471]],
+    [[687, 3, 187, 305, 786], [994, 4, 192, 304, 1095]],
+    [[57, 319, 197, 302, 152], [374, 318, 182, 304, 469]],
+    [[701, 315, 159, 307, 772], [995, 316, 201, 306, 1095]],
+    [[70, 627, 174, 308, 148], [377, 632, 177, 303, 466]],
+    [[694, 631, 185, 304, 770], [944, 631, 277, 304, 1109]],
+    [[72, 941, 159, 310, 149], [366, 941, 187, 310, 467]],
+    [[692, 938, 181, 313, 773], [941, 940, 267, 311, 1106]],
+];
+
+export interface Bladen { staan: HTMLImageElement; zitten: HTMLImageElement }
+
+const klaar = (im: HTMLImageElement) => im.complete && im.naturalWidth > 0;
+
+/**
+ * Een persoon uit de bladen. Geeft false als de bladen nog niet geladen zijn;
+ * dan tekent de aanroeper het pixelpoppetje.
+ */
+export function persoon(c: C, b: Bladen | null, f: Figuur, t: number): boolean {
+    if (!b) return false;
+    const zit = Boolean(f.zit);
+    const blad = zit ? b.zitten : b.staan;
+    if (!klaar(blad)) return false;
+    const id = f.id % 8; // 0–7
+    const bezig = f.status === 'bezig';
+    const slaapt = f.status === 'vrij';
+    const handOp = f.status === 'wacht_op_jou';
+    const loopt = bezig && !zit && (f.loopt ?? 0) > 0;
+    const fase = t * 0.85 + id * 1.7 + f.x * 0.01;
+    const dx = loopt ? Math.sin(fase) * (f.loopt ?? 0) : 0;
+    const periode = bezig ? 2.45 : 5.8;
+    const p = ((t + id * 0.35) % periode) / periode;
+    const beeld = handOp ? 1 : slaapt ? 0 : (p > 0.35 && p < 0.78 ? 1 : 0);
+    const h = (zit ? 22 : 29) * f.k;
+    const x = Math.round(f.x + dx);
+    const y = Math.round(f.y + (slaapt ? 1 : 0));
+
+    c.save();
+    if (f.ai && !slaapt) {
+        c.globalAlpha = 0.16 + 0.1 * Math.sin(t * 3 + id);
+        c.fillStyle = GOLD;
+        c.beginPath(); c.arc(x, y - h * 0.82, h * 0.32, 0, Math.PI * 2); c.fill();
+        c.globalAlpha = 1;
+    }
+    if (!zit) { // schaduw
+        c.fillStyle = '#140d0780';
+        c.beginPath(); c.ellipse(x, y - 1, h * 0.2, h * 0.04, 0, 0, Math.PI * 2); c.fill();
+    }
+    if (slaapt) c.globalAlpha = 0.82;
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = 'high';
+    if (zit) {
+        const col = (id % 2) * 2 + beeld;
+        const row = Math.floor(id / 2);
+        const top = [14, 323, 636, 951][row];
+        const bottom = [306, 620, 934, 1247][row];
+        const sx = [35, 348, 650, 969][col];
+        const w = [239, 236, 255, 255][col];
+        const anker = [184, 495, 801, 1116][col];
+        const k = h / (bottom - top);
+        c.drawImage(blad, sx, top, w, bottom - top, x - (anker - sx) * k, y - h, k * w, h);
+    } else {
+        const [sx, sy, sw, sh, anker] = STAAN[id][beeld];
+        const k = h / sh;
+        c.translate(x, y);
+        if (loopt && Math.cos(fase) < 0) c.scale(-1, 1);
+        // loopt: klein huppeltje
+        const hup = loopt ? -Math.abs(Math.sin(t * 6)) * 0.6 * f.k : 0;
+        c.drawImage(blad, sx, sy, sw, sh, -(anker - sx) * k, -h + hup, sw * k, h);
+    }
+    c.restore();
+    ballon(c, x, Math.round(y - h - 6 * f.k), f.status, t, f.k / 3);
+    return true;
+}
