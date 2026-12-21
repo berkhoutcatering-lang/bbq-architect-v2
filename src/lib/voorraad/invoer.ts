@@ -159,6 +159,17 @@ export function stelVoor(
     return { plek: ctx.voorkeurPlek ?? null, winkel_product_id: null, inventory_id: null, omrekening: null, aantal: null, voorstel: 'geen' };
 }
 
+/**
+ * Huisregel: een barcode komt alleen uit een scan (of wat iemand van het product
+ * zelf overneemt), nooit van een factuur, pakbon of bestelling. Bij foto, pdf,
+ * UBL, mail en inkooporder wordt er dus geen barcode in de regel opgeslagen.
+ */
+export const BRONNEN_MET_SCAN = ['barcode', 'handmatig'] as const;
+export function eanOpslaan(bron: string, ean: string | null | undefined): string | null {
+    if (!ean) return null;
+    return (BRONNEN_MET_SCAN as readonly string[]).includes(bron) ? ean : null;
+}
+
 /** Kan dit concept geboekt worden? Dezelfde regel als voorraad_invoer_boeken (WV009). */
 export function klaarOmTeBoeken(regels: { overslaan: boolean; plek: Plek | null; winkel_product_id: string | null; inventory_id: number | null; aantal: number | null }[]): { ok: boolean; open: number } {
     const actief = regels.filter((r) => !r.overslaan);

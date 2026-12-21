@@ -4,7 +4,7 @@
  * winkel voorgesteld (en pas na bevestigen geboekt — dat bewaakt de database).
  */
 import { describe, expect, it } from 'vitest';
-import { klaarOmTeBoeken, koppelSleutel, naamGelijkenis, omrekeningVoor, stelVoor, stuksPerVerpakking, type KeukenKandidaat, type WinkelKandidaat } from './invoer';
+import { eanOpslaan, klaarOmTeBoeken, koppelSleutel, naamGelijkenis, omrekeningVoor, stelVoor, stuksPerVerpakking, type KeukenKandidaat, type WinkelKandidaat } from './invoer';
 
 const winkel: WinkelKandidaat[] = [
     { id: 'w-bier', naam: 'Hertog Jan pils 30 cl', eenheid: 'stuk', ean: '8712000000017' },
@@ -79,5 +79,15 @@ describe('klaar om te boeken', () => {
     it('naamgelijkenis is woorden, geen gok', () => {
         expect(naamGelijkenis('BBQ-amandelen', 'bbq amandelen')).toBe(1);
         expect(naamGelijkenis('Pekelzout', 'Truffelolie')).toBe(0);
+    });
+});
+
+describe('barcode alleen uit een scan (huisregel)', () => {
+    it('een barcode uit een echte scan wordt opgeslagen', () => {
+        expect(eanOpslaan('barcode', '8712000000017')).toBe('8712000000017');
+        expect(eanOpslaan('handmatig', '8712000000017')).toBe('8712000000017');
+    });
+    it('bij foto, pdf, UBL, mail en inkooporder wordt geen barcode opgeslagen', () => {
+        for (const bron of ['foto', 'pdf', 'ubl', 'mail', 'inkooporder', 'document']) expect(eanOpslaan(bron, '8712000000017')).toBeNull();
     });
 });

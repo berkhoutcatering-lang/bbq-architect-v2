@@ -15,7 +15,7 @@ import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { voorraadFout } from '@/lib/winkel/voorraad';
 import { evalueerKeukenMeldingen, evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
-import { stelVoor, type BronRegel, type Koppeling, type Plek } from '@/lib/voorraad/invoer';
+import { eanOpslaan, stelVoor, type BronRegel, type Koppeling, type Plek } from '@/lib/voorraad/invoer';
 import { verversNaAfloop } from '@/lib/website/verversSignaal';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -68,7 +68,7 @@ async function voegRegelsToe(s: Sessie, invoerId: string, leverancierId: number 
             : stelVoor(r, { leverancierId, ...bronnen, voorkeurPlek });
         return {
             organization_id: s.orgId, invoer_id: invoerId, volgorde: i + 1,
-            bron_naam: r.naam, bron_aantal: r.aantal, bron_eenheid: r.eenheid, bron_prijs_cents: r.prijs_cents, btw_pct: r.btw_pct, ean: r.ean ?? null,
+            bron_naam: r.naam, bron_aantal: r.aantal, bron_eenheid: r.eenheid, bron_prijs_cents: r.prijs_cents, btw_pct: r.btw_pct, ean: eanOpslaan('document', r.ean),
             plek: v.plek, winkel_product_id: v.winkel_product_id, inventory_id: v.inventory_id, omrekening: v.omrekening, aantal: v.aantal,
             voorstel: v.voorstel, inkoop_order_line_id: r.inkoop_order_line_id ?? null,
         };
