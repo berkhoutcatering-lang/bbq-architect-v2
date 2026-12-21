@@ -64,22 +64,50 @@ export function zoekOpdrachten(tekst: string): string[] {
  */
 export interface RuweLezing {
     kop: Partial<Record<keyof Factuurkop, { waarde: unknown; bron?: string }>>;
-    regels: { velden: Partial<Record<keyof Factuurregel, { waarde: unknown; bron?: string }>>; vindplaats?: Vindplaats; zeker?: boolean }[];
+    regels: { velden: Partial<Record<keyof Factuurregel, { waarde: unknown; bron?: string }>>; vindplaats?: Vindplaats; zeker?: boolean; regeltekst?: string }[];
 }
 
 function getal(x: unknown): number | null {
     return typeof x === 'number' && Number.isFinite(x) ? x : null;
 }
 
-/** Een getal telt alleen als het letterlijk in de aangewezen bronpassage staat én die passage in het document staat. */
+/** Komt dit getal als los getal voor (niet als stukje van een groter getal)? "2" telt in "| 2 |", niet in "62,40" of "21%". */
+export function losGetal(tekst: string, vorm: string): boolean {
+    const v = vorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![\\d.,])${v}(?![\\d]|[.,]\\d)`).test(tekst);
+}
+
+/** Een getal telt alleen als het letterlijk, als los getal, in de aangewezen bronpassage staat én die passage in het document staat. */
 function bewezen(v: { waarde: unknown; bron?: string } | undefined, doc: string, alsGetalIn?: (w: number) => string[]): unknown {
     if (!v || v.waarde === null || v.waarde === undefined) return null;
     if (!v.bron || !doc.includes(v.bron)) return null;
     if (typeof v.waarde === 'number') {
         const vormen = alsGetalIn ? alsGetalIn(v.waarde) : [String(v.waarde)];
-        return vormen.some((f) => v.bron!.includes(f)) ? v.waarde : null;
+        return vormen.some((f) => losGetal(v.bron!, f)) ? v.waarde : null;
     }
     return v.waarde;
+}
+
+/** Pagina's zijn gescheiden door \f, regels door \n; pagina en regel tellen vanaf 1. */
+export function regelOp(doc: string, vp: Vindplaats | undefined): string | null {
+    if (!vp || vp.pagina < 1 || vp.regel < 1) return null;
+    const pagina = doc.split('\f')[vp.pagina - 1];
+    if (pagina === undefined) return null;
+    return pagina.split('\n')[vp.regel - 1] ?? null;
+}
+
+const gelijk = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
+/**
+ * Inhoud per verpakking, alleen als het letterlijk op de regel staat:
+ * "doos 24 stuks", "doos van 24 flessen", "24 x 33cl". Twee verschillende getallen of niets = leeg.
+ */
+export function inhoudUitRegel(regel: string): number | null {
+    const gevonden = new Set<number>();
+    const verp = /\b(?:doos|dozen|krat|kratten|tray|trays|colli|karton|kartons|pak|verpakking|fust)\b\s*(?:van\s*|à\s*|a\s*)?(\d{1,3})\s*(?:stuks|st\.?|flessen|fles|blikken|blik)\b/gi;
+    const maal = /(?<![\d.,])(\d{1,3})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:cl|ml|l)\b/gi;
+    for (const re of [verp, maal]) for (const m of regel.matchAll(re)) gevonden.add(Number(m[1]));
+    return gevonden.size === 1 ? [...gevonden][0] : null;
 }
 
 const euroVormen = (c: number) => [(c / 100).toFixed(2).replace('.', ','), (c / 100).toFixed(2), String(c)];
@@ -101,22 +129,32 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
     };
     const regels: Factuurregel[] = r.regels.map((rr, i) => {
         const v = rr.velden;
+        /* Strenge vindplaats: de aangewezen regel moet bestaan en de opgegeven regeltekst moet die hele regel dekken.
+           Klopt dat niet, dan telt niets van deze regel (alles leeg, gemeld). */
+        const regel = regelOp(documenttekst, rr.vindplaats);
+        const dekt = regel !== null && typeof rr.regeltekst === 'string' && gelijk(rr.regeltekst, regel);
+        if (!dekt) nietGevonden.push(`regel${i + 1}.vindplaats`);
+        const bronRegel = dekt ? regel! : '';
         const veld = (f: keyof Factuurregel, vorm?: (w: number) => string[]) => {
-            const w = rr.zeker === false ? null : bewezen(v[f], documenttekst, vorm);
-            if (w === null && v[f] !== undefined) nietGevonden.push(`regel${i + 1}.${f}`);
+            const w = !dekt || rr.zeker === false ? null : bewezen(v[f], bronRegel, vorm);
+            if (w === null && v[f] !== undefined && dekt) nietGevonden.push(`regel${i + 1}.${f}`);
             return w;
         };
+        let inhoud = getal(veld('inhoud'));
+        if (inhoud === null && dekt) inhoud = inhoudUitRegel(bronRegel);
+        if (inhoud === null && dekt && v.inhoud === undefined) nietGevonden.push(`regel${i + 1}.inhoud`);
+        if (inhoud !== null) { const k = nietGevonden.indexOf(`regel${i + 1}.inhoud`); if (k >= 0) nietGevonden.splice(k, 1); }
         return {
             nr: i + 1,
-            omschrijving: String(bewezen(v.omschrijving, documenttekst) ?? ''),
+            omschrijving: dekt ? String(bewezen(v.omschrijving, bronRegel) ?? '') : '',
             leverancierscode: (veld('leverancierscode') as string | null) ?? null,
             aantal: getal(veld('aantal')),
             eenheid: (veld('eenheid') as string | null) ?? null,
-            inhoud: getal(veld('inhoud')),
+            inhoud,
             prijsCents: getal(veld('prijsCents', euroVormen)),
             regeltotaalCents: getal(veld('regeltotaalCents', euroVormen)),
             btwPct: getal(veld('btwPct')),
-            vindplaats: rr.vindplaats ?? null,
+            vindplaats: dekt ? rr.vindplaats! : null,
         };
     });
     return { kop, regels, nietGevonden, verdacht: zoekOpdrachten(documenttekst), herkomst };

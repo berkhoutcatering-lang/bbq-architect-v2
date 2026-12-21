@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseUbl } from '@/lib/ublIngress';
 import { bijlagenlijst, herkenSoort, Postkamer, splits, startKeten } from './post';
-import { balie, keurLezing, natel, tekstPerPagina, ublNaarLezing, vergelijkVarianten, type Lezing } from './lees';
+import { balie, inhoudUitRegel, keurLezing, natel, tekstPerPagina, ublNaarLezing, vergelijkVarianten, type Lezing } from './lees';
 import { Bonnenkistje, rubriceer } from './bon';
 import { regelsoort, verdeelVracht, werkbon, werkbonnen, WORDT_GETELD } from './regel';
 import { F_TEST_001_AI, F_TEST_001_PDF_TEKST, F_TEST_001_UBL } from './proef';
@@ -76,7 +76,7 @@ describe('LEES-05 Factuurkop-lezer', () => {
     });
     it('LEES-05 faalt: 10 colli zonder inhoud = inhoud leeg, geen 240', () => {
         const doc = 'Art. 9 Kratje proef | 10 | colli | 5,00 | 50,00';
-        const l = keurLezing({ kop: {}, regels: [{ velden: {
+        const l = keurLezing({ kop: {}, regels: [{ vindplaats: { pagina: 1, regel: 1 }, regeltekst: doc, velden: {
             aantal: { waarde: 10, bron: '| 10 |' }, eenheid: { waarde: 'colli', bron: '| colli |' },
             inhoud: { waarde: 24, bron: 'doos 24 stuks' } /* staat niet in dit document */ } }] }, doc);
         expect(l.regels[0].inhoud).toBeNull();
@@ -229,5 +229,38 @@ describe('REGEL-08 Kostenverdeler', () => {
     });
     it('REGEL-08 faalt: vracht zonder productregels blijft onverdeeld', () => {
         expect(verdeelVracht(1000, [])).toEqual({ verdeling: [], onverdeeld: 1000 });
+    });
+});
+
+describe('LEES-05 strengere vindplaats en inhoud (besluit Mathijs 21-12-2026)', () => {
+    const regel = 'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks | 2 | doos | 62,40 | 124,80 | 21%';
+    const metRegel = (vp: { pagina: number; regel: number }, regeltekst?: string) =>
+        keurLezing({ ...F_TEST_001_AI, regels: [{ ...F_TEST_001_AI.regels[0], vindplaats: vp, regeltekst }] }, F_TEST_001_PDF_TEKST);
+    it('LEES-05 slaagt: juiste regelpositie en de hele regel gedekt = regel telt', () => {
+        expect(metRegel({ pagina: 1, regel: 7 }, regel).regels[0].aantal).toBe(2);
+    });
+    it('LEES-05 faalt: verkeerde regelpositie = hele regel leeg en gemeld', () => {
+        const l = metRegel({ pagina: 1, regel: 6 }, regel);
+        expect(l.regels[0]).toMatchObject({ aantal: null, regeltotaalCents: null, vindplaats: null });
+        expect(l.nietGevonden).toContain('regel1.vindplaats');
+    });
+    it('LEES-05 faalt: de aangewezen tekst dekt maar een stuk van de regel = leeg', () => {
+        expect(metRegel({ pagina: 1, regel: 7 }, 'Schoonoorder Blond 33cl').regels[0].aantal).toBeNull();
+    });
+    it('LEES-05 faalt: een "2" die alleen in 62,40 of 21% voorkomt telt niet als aantal', () => {
+        const l = keurLezing({ kop: {}, regels: [{ vindplaats: { pagina: 1, regel: 1 }, regeltekst: 'Bier | 62,40 | 21%', velden: { aantal: { waarde: 2, bron: '62,40 | 21%' } } }] }, 'Bier | 62,40 | 21%');
+        expect(l.regels[0].aantal).toBeNull();
+    });
+    it('LEES-05 inhoud: "doos 24 stuks" letterlijk op de regel = 24, ook als de AI hem leeg liet', () => {
+        const zonder = { ...F_TEST_001_AI.regels[0], velden: { ...F_TEST_001_AI.regels[0].velden, inhoud: { waarde: null } }, regeltekst: regel };
+        const l = keurLezing({ ...F_TEST_001_AI, regels: [zonder] }, F_TEST_001_PDF_TEKST);
+        expect(l.regels[0].inhoud).toBe(24);
+        expect(l.nietGevonden).not.toContain('regel1.inhoud');
+    });
+    it('LEES-05 inhoud: geen getal per verpakking op de regel = leeg; twee verschillende = leeg', () => {
+        expect(inhoudUitRegel('Art. 9 Kratje proef | 10 | colli | 5,00 | 50,00')).toBeNull();
+        expect(inhoudUitRegel('Mix doos 24 stuks en doos 12 stuks')).toBeNull();
+        expect(inhoudUitRegel('Pils 24 x 33cl | 3 | tray')).toBe(24);
+        expect(inhoudUitRegel('Bier doos van 6 flessen')).toBe(6);
     });
 });

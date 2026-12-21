@@ -37,6 +37,7 @@ export const F_TEST_001_AI: RuweLezing = {
     },
     regels: [{
         vindplaats: { pagina: 1, regel: 7 },
+        regeltekst: 'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks | 2 | doos | 62,40 | 124,80 | 21%',
         velden: {
             omschrijving: { waarde: 'Schoonoorder Blond 33cl, doos 24 stuks', bron: 'Schoonoorder Blond 33cl, doos 24 stuks' },
             leverancierscode: { waarde: '4711', bron: 'Art. 4711' },

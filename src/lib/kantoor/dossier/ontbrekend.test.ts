@@ -39,7 +39,7 @@ const scanLezing = (totaalBron: string): RuweLezing => ({
         factuurnummer: { waarde: 'F-TEST-001', bron: 'Factuur F-TEST-001' },
         totaalExclCents: { waarde: 12480, bron: totaalBron },
     },
-    regels: [{ velden: { omschrijving: { waarde: 'Schoonoorder Blond', bron: 'Schoonoorder Blond' }, aantal: { waarde: 2, bron: 'Schoonoorder Blond 2 doos' } }, vindplaats: { pagina: 1, regel: 3 } }],
+    regels: [{ velden: { omschrijving: { waarde: 'Schoonoorder Blond', bron: 'Schoonoorder Blond' }, aantal: { waarde: 2, bron: 'Schoonoorder Blond 2 doos' } }, vindplaats: { pagina: 1, regel: 3 }, regeltekst: 'Schoonoorder Blond 2 doos 24 x 33cl 62,40 124,80' }],
 });
 
 describe('LEES-03 Scanlezer (keuring van de scan)', () => {
