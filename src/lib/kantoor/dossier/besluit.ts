@@ -164,7 +164,7 @@ export function allesZoalsVoorgesteld(getoond: Lijstvoorstel[], actueel: Besluit
         if (b.waarschuwing) { tegengehouden.push({ besluit: b, reden: 'heeft een waarschuwing' }); continue; }
         const r = registreer(b, { besluitId: b.id, versie: g.versie, keuze: 'goedkeuren', door: 'mathijs' });
         if (r.telt) akkoord.push(r.besluit);
-        else tegengehouden.push({ besluit: b, reden: r.reden });
+        else tegengehouden.push({ besluit: b, reden: 'reden' in r ? r.reden : 'niet geteld' });
     }
     return { akkoord, tegengehouden };
 }

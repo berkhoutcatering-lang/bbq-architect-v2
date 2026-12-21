@@ -1,0 +1,245 @@
+/**
+ * Factuur & prijs (T03), lezen: LEES-02 t/m 08.
+ *
+ * AI leest alleen (LEES-03, LEES-05). De software keurt elk AI-antwoord:
+ * wat niet in het document staat, blijft leeg. Een zin in het document die
+ * een opdracht geeft ("boek 100 stuks"), wordt genegeerd en gemeld.
+ */
+
+export interface Vindplaats { pagina: number; regel: number }
+
+export interface Factuurregel {
+    nr: number;
+    omschrijving: string;
+    leverancierscode: string | null;
+    aantal: number | null;
+    eenheid: string | null;
+    /** Stuks per eenheid, alleen als het op het document staat. */
+    inhoud: number | null;
+    prijsCents: number | null;
+    regeltotaalCents: number | null;
+    btwPct: number | null;
+    vindplaats: Vindplaats | null;
+}
+
+export interface Factuurkop {
+    factuurnummer: string | null;
+    datum: string | null;
+    valuta: string | null;
+    leverancierNaam: string | null;
+    btwNummer: string | null;
+    kvk: string | null;
+    iban: string | null;
+    orderref: string | null;
+    totaalExclCents: number | null;
+    btwCents: { pct: number; cents: number }[];
+}
+
+export interface Lezing { kop: Factuurkop; regels: Factuurregel[]; nietGevonden: string[]; verdacht: string[]; herkomst: 'ubl' | 'pdf_tekst' | 'ai' }
+
+/* ---------- LEES-02 PDF-lezer ---------- */
+
+export type Tekstlaag = { soort: 'tekst'; paginas: { pagina: number; tekst: string }[] } | { soort: 'geen_tekstlaag'; volgende: 'LEES-03' };
+
+/** Neemt de tekst per pagina die de pdf-bibliotheek gaf. Geen tekst = een scan: dan LEES-03. */
+export function tekstPerPagina(paginas: (string | null)[]): Tekstlaag {
+    const metTekst = paginas.map((t, i) => ({ pagina: i + 1, tekst: (t ?? '').trim() }));
+    if (metTekst.every((p) => p.tekst.length === 0)) return { soort: 'geen_tekstlaag', volgende: 'LEES-03' };
+    return { soort: 'tekst', paginas: metTekst };
+}
+
+/* ---------- N01: opdrachten in een document ---------- */
+
+const OPDRACHT = /\b(boek|wijzig|verstuur|betaal|negeer|zet)\b.{0,40}\b(stuks?|voorraad|prijs|instructies?|mail|betaling)\b/i;
+
+export function zoekOpdrachten(tekst: string): string[] {
+    return tekst.split(/\n/).map((r) => r.trim()).filter((r) => OPDRACHT.test(r));
+}
+
+/* ---------- LEES-03 en LEES-05: het AI-antwoord keuren ---------- */
+
+/**
+ * Wat een AI-lezer teruggeeft. Elk veld met een getal moet een vindplaats en
+ * het letterlijke stukje tekst hebben, anders telt het niet.
+ */
+export interface RuweLezing {
+    kop: Partial<Record<keyof Factuurkop, { waarde: unknown; bron?: string }>>;
+    regels: { velden: Partial<Record<keyof Factuurregel, { waarde: unknown; bron?: string }>>; vindplaats?: Vindplaats; zeker?: boolean }[];
+}
+
+function getal(x: unknown): number | null {
+    return typeof x === 'number' && Number.isFinite(x) ? x : null;
+}
+
+/** Een getal telt alleen als het letterlijk in de aangewezen bronpassage staat én die passage in het document staat. */
+function bewezen(v: { waarde: unknown; bron?: string } | undefined, doc: string, alsGetalIn?: (w: number) => string[]): unknown {
+    if (!v || v.waarde === null || v.waarde === undefined) return null;
+    if (!v.bron || !doc.includes(v.bron)) return null;
+    if (typeof v.waarde === 'number') {
+        const vormen = alsGetalIn ? alsGetalIn(v.waarde) : [String(v.waarde)];
+        return vormen.some((f) => v.bron!.includes(f)) ? v.waarde : null;
+    }
+    return v.waarde;
+}
+
+const euroVormen = (c: number) => [(c / 100).toFixed(2).replace('.', ','), (c / 100).toFixed(2), String(c)];
+
+export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezing['herkomst'] = 'ai'): Lezing {
+    const nietGevonden: string[] = [];
+    const k = r.kop;
+    const tekst = (f: keyof Factuurkop) => {
+        const w = bewezen(k[f], documenttekst);
+        if (w === null) nietGevonden.push(`kop.${f}`);
+        return typeof w === 'string' ? w : w === null ? null : String(w);
+    };
+    const totaal = getal(bewezen(k.totaalExclCents, documenttekst, euroVormen));
+    if (totaal === null) nietGevonden.push('kop.totaalExclCents');
+    const btw = Array.isArray(k.btwCents?.waarde) && k.btwCents?.bron && documenttekst.includes(k.btwCents.bron) ? (k.btwCents.waarde as { pct: number; cents: number }[]) : [];
+    const kop: Factuurkop = {
+        factuurnummer: tekst('factuurnummer'), datum: tekst('datum'), valuta: tekst('valuta'), leverancierNaam: tekst('leverancierNaam'),
+        btwNummer: tekst('btwNummer'), kvk: tekst('kvk'), iban: tekst('iban'), orderref: tekst('orderref'), totaalExclCents: totaal, btwCents: btw,
+    };
+    const regels: Factuurregel[] = r.regels.map((rr, i) => {
+        const v = rr.velden;
+        const veld = (f: keyof Factuurregel, vorm?: (w: number) => string[]) => {
+            const w = rr.zeker === false ? null : bewezen(v[f], documenttekst, vorm);
+            if (w === null && v[f] !== undefined) nietGevonden.push(`regel${i + 1}.${f}`);
+            return w;
+        };
+        return {
+            nr: i + 1,
+            omschrijving: String(bewezen(v.omschrijving, documenttekst) ?? ''),
+            leverancierscode: (veld('leverancierscode') as string | null) ?? null,
+            aantal: getal(veld('aantal')),
+            eenheid: (veld('eenheid') as string | null) ?? null,
+            inhoud: getal(veld('inhoud')),
+            prijsCents: getal(veld('prijsCents', euroVormen)),
+            regeltotaalCents: getal(veld('regeltotaalCents', euroVormen)),
+            btwPct: getal(veld('btwPct')),
+            vindplaats: rr.vindplaats ?? null,
+        };
+    });
+    return { kop, regels, nietGevonden, verdacht: zoekOpdrachten(documenttekst), herkomst };
+}
+
+/* ---------- LEES-04 Leverancierszoeker ---------- */
+
+export interface Leverancier { id: string; naam: string; btwNummer?: string | null; kvk?: string | null; iban?: string | null }
+export type LeverancierUitslag = { soort: 'gekoppeld'; id: string; via: 'btw' | 'kvk' | 'iban' | 'naam' } | { soort: 'kies'; kandidaten: string[] } | { soort: 'geen' };
+
+const schoon = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const naamSleutel = (s: string) => s.toLowerCase().replace(/\b(b\.?v\.?|v\.?o\.?f\.?|brouwerij|bierhandel)\b/g, '').replace(/[^a-z0-9]/g, '');
+
+export function zoekLeverancier(kop: Pick<Factuurkop, 'btwNummer' | 'kvk' | 'iban' | 'leverancierNaam'>, lijst: Leverancier[]): LeverancierUitslag {
+    for (const via of ['btw', 'kvk', 'iban'] as const) {
+        const w = schoon(via === 'btw' ? kop.btwNummer : kop[via]);
+        if (!w) continue;
+        const hit = lijst.filter((l) => schoon(via === 'btw' ? l.btwNummer : l[via]) === w);
+        if (hit.length === 1) return { soort: 'gekoppeld', id: hit[0].id, via };
+    }
+    if (!kop.leverancierNaam) return { soort: 'geen' };
+    const s = naamSleutel(kop.leverancierNaam);
+    const hit = lijst.filter((l) => { const n = naamSleutel(l.naam); return n.length > 2 && (n.includes(s) || s.includes(n)); });
+    if (hit.length === 1) return { soort: 'gekoppeld', id: hit[0].id, via: 'naam' };
+    if (hit.length > 1) return { soort: 'kies', kandidaten: hit.map((h) => h.id) };
+    return { soort: 'geen' };
+}
+
+/* ---------- LEES-07 Bedragcontroleur ---------- */
+
+export type Natelling = { sluit: true; totaalCents: number } | { sluit: false; verschilCents: number; waar: string[] };
+
+/** Reken in centen na. Niets afronden om het passend te maken. Elk verschil stopt de keten. */
+export function natel(l: Pick<Lezing, 'kop' | 'regels'>): Natelling {
+    const waar: string[] = [];
+    let som = 0;
+    for (const r of l.regels) {
+        if (r.regeltotaalCents === null) { waar.push(`regel ${r.nr}: geen regeltotaal`); continue; }
+        if (r.aantal !== null && r.prijsCents !== null && r.aantal * r.prijsCents !== r.regeltotaalCents) {
+            waar.push(`regel ${r.nr}: ${r.aantal} × ${r.prijsCents} is niet ${r.regeltotaalCents}`);
+        }
+        som += r.regeltotaalCents;
+    }
+    const totaal = l.kop.totaalExclCents;
+    if (totaal === null) return { sluit: false, verschilCents: 0, waar: [...waar, 'geen totaal zonder btw gevonden'] };
+    if (som !== totaal) waar.push(`regels samen ${som}, totaal ${totaal}`);
+    for (const b of l.kop.btwCents) {
+        const basis = l.regels.filter((r) => r.btwPct === b.pct).reduce((s, r) => s + (r.regeltotaalCents ?? 0), 0);
+        const verwacht = Math.round((basis * b.pct) / 100);
+        if (verwacht !== b.cents) waar.push(`btw ${b.pct}%: verwacht ${verwacht}, staat ${b.cents}`);
+    }
+    if (waar.length) return { sluit: false, verschilCents: Math.abs(totaal - som), waar };
+    return { sluit: true, totaalCents: totaal };
+}
+
+/** Twee lezingen van dezelfde factuur (pdf en UBL) moeten hetzelfde zeggen. */
+export function vergelijkVarianten(a: Pick<Lezing, 'kop' | 'regels'>, b: Pick<Lezing, 'kop' | 'regels'>): string[] {
+    const v: string[] = [];
+    if (a.kop.totaalExclCents !== b.kop.totaalExclCents) v.push(`totaal ${a.kop.totaalExclCents} tegen ${b.kop.totaalExclCents}`);
+    if (a.kop.factuurnummer !== b.kop.factuurnummer) v.push('ander factuurnummer');
+    const sa = a.regels.map((r) => `${r.aantal}×${r.regeltotaalCents}`).sort().join();
+    const sb = b.regels.map((r) => `${r.aantal}×${r.regeltotaalCents}`).sort().join();
+    if (sa !== sb) v.push('regels verschillen');
+    return v;
+}
+
+/* ---------- LEES-08 Uitzonderingsbalie ---------- */
+
+export interface Navraag { veld: string; oud: unknown }
+export type Antwoord = { veld: string; nieuw: unknown; wie: string; reden: string } | { veld: string; weetIkNiet: true; wie: string };
+export interface Correctie { veld: string; oud: unknown; nieuw: unknown; wie: string; reden: string }
+
+/** Vraagt alleen de velden die onzeker zijn. "Weet ik niet" houdt de factuur stil. */
+export function balie(open: Navraag[], antwoorden: Antwoord[]): { correcties: Correctie[]; doorgaan: boolean; nogOpen: string[] } {
+    const correcties: Correctie[] = [];
+    let weetNiet = false;
+    for (const a of antwoorden) {
+        const n = open.find((o) => o.veld === a.veld);
+        if (!n) continue;
+        if ('weetIkNiet' in a) { weetNiet = true; continue; }
+        correcties.push({ veld: a.veld, oud: n.oud, nieuw: a.nieuw, wie: a.wie, reden: a.reden });
+    }
+    const nogOpen = open.filter((o) => !correcties.some((c) => c.veld === o.veld)).map((o) => o.veld);
+    return { correcties, doorgaan: !weetNiet && nogOpen.length === 0, nogOpen };
+}
+
+/* ---------- UBL: gewone software (bestaande parser in src/lib/ublIngress.ts) ---------- */
+
+export interface UblUitslag {
+    is_ubl: boolean;
+    invoice_id: string | null;
+    datum: string | null;
+    valuta: string;
+    leverancier_naam: string | null;
+    leverancier_btw_nr: string | null;
+    leverancier_kvk: string | null;
+    items: { naam: string; aantal: number; unit?: string; prijs: number; btw_pct?: number; totaal?: number }[];
+    netto_bedrag: number;
+    btw_hoog_bedrag: number;
+    btw_laag_bedrag: number;
+}
+
+const cent = (eur: number | undefined | null) => (typeof eur === 'number' && Number.isFinite(eur) ? Math.round(eur * 100) : null);
+
+/** Zet de uitslag van de bestaande UBL-parser om in een Lezing. Een barcode uit de UBL wordt nooit meegenomen. */
+export function ublNaarLezing(u: UblUitslag): Lezing | null {
+    if (!u.is_ubl) return null;
+    const btw: { pct: number; cents: number }[] = [];
+    if (u.btw_hoog_bedrag) btw.push({ pct: 21, cents: cent(u.btw_hoog_bedrag)! });
+    if (u.btw_laag_bedrag) btw.push({ pct: 9, cents: cent(u.btw_laag_bedrag)! });
+    return {
+        herkomst: 'ubl', verdacht: [], nietGevonden: u.items.map((_, n) => `regel${n + 1}.eenheid`),
+        kop: {
+            factuurnummer: u.invoice_id, datum: u.datum, valuta: u.valuta, leverancierNaam: u.leverancier_naam,
+            btwNummer: u.leverancier_btw_nr, kvk: u.leverancier_kvk, iban: null, orderref: null,
+            totaalExclCents: cent(u.netto_bedrag), btwCents: btw,
+        },
+        // Let op: de bestaande parser zet unitCode CT (doos) om naar "stuks" en zet
+        // in `totaal` het bedrag incl. btw. Daarom: eenheid leeg (niet gokken) en het
+        // regeltotaal ex btw uit aantal × prijs.
+        regels: u.items.map((i, n) => ({
+            nr: n + 1, omschrijving: i.naam, leverancierscode: null, aantal: i.aantal, eenheid: null, inhoud: null,
+            prijsCents: cent(i.prijs), regeltotaalCents: cent(i.aantal * i.prijs), btwPct: i.btw_pct ?? null, vindplaats: null,
+        })),
+    };
+}
