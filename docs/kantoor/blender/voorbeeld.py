@@ -62,6 +62,7 @@ KAMERS = [
     ('beeld', [('mats', 'typen', Z(1), 2, False), ('roos', 'lopen', R('midden'), 3, False)], (), False),
     ('klant', [('fleur', 'overleggen', P('klant.offertetafel'), 0, False), ('manager-3', 'typen', Z(0), 1, False)], ('koffie_1',), False),
     ('ideeen', [('bas', 'hand-op', P('ideeen.prikbord'), 1, False), ('noor', 'slapen', Z(1), 2, False)], (), True),
+    ('secretariaat', [('noor', 'slapen', Z(0), 1, False), ('robot-groen', 'typen', Z(1), 0, False)], ('gouden_dossier', 'koffie_2'), True),
 ]
 
 if __name__ == '__main__':

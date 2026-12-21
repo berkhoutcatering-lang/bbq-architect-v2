@@ -31,7 +31,9 @@
     padding: 8px 12px; border-radius: 2px; border: 1px solid var(--lijn); background: transparent; color: var(--creme); min-height: 40px;
 }
 .goudknop { background: var(--goud); color: var(--grond); border-color: var(--goud); font-weight: 600; }
+.omhul { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .canvas { width: 100%; height: auto; display: block; image-rendering: pixelated; touch-action: manipulation; cursor: pointer; }
+.canvasZoom { width: 220%; max-width: none; height: auto; display: block; image-rendering: pixelated; touch-action: pan-x pan-y; cursor: pointer; }
 .kaartje, .dossier {
     position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; width: min(560px, calc(100vw - 20px));
     background: #1c1a16; border: 1px solid var(--goud-antiek); border-radius: 2px; padding: 12px 14px; z-index: 10;

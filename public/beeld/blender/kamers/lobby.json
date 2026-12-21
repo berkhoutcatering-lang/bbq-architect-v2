@@ -119,6 +119,11 @@
     "y": 652
    },
    {
+    "id": "sta_leestafel",
+    "x": 581,
+    "y": 616
+   },
+   {
     "id": "sta_klok",
     "x": 1030,
     "y": 620
@@ -184,10 +189,6 @@
    },
    {
     "van": "achter_ml",
-    "naar": "sta_sleutelbord"
-   },
-   {
-    "van": "achter_ml",
     "naar": "station"
    },
    {
@@ -216,11 +217,11 @@
    },
    {
     "van": "sta_bankje",
-    "naar": "zij_l"
+    "naar": "sta_leestafel"
    },
    {
     "van": "sta_bankje",
-    "naar": "voor_l"
+    "naar": "zij_l"
    },
    {
     "van": "sta_bel",
@@ -233,6 +234,14 @@
    {
     "van": "sta_kapstok",
     "naar": "zij_r"
+   },
+   {
+    "van": "sta_leestafel",
+    "naar": "midden"
+   },
+   {
+    "van": "sta_sleutelbord",
+    "naar": "sta_bel"
    }
   ]
  },
@@ -404,6 +413,27 @@
      "y": 536
     }
    ]
+  },
+  {
+   "id": "leestafel",
+   "punten": [
+    {
+     "x": 550,
+     "y": 590
+    },
+    {
+     "x": 633,
+     "y": 605
+    },
+    {
+     "x": 660,
+     "y": 561
+    },
+    {
+     "x": 577,
+     "y": 546
+    }
+   ]
   }
  ],
  "plekken": [
@@ -437,10 +467,17 @@
   },
   {
    "id": "lobby.deurmat",
-   "x": 1169,
-   "y": 839,
+   "x": 1166,
+   "y": 819,
    "sta": "ingang",
    "functie": "Ingang van het hotel"
+  },
+  {
+   "id": "lobby.leestafel",
+   "x": 605,
+   "y": 508,
+   "sta": "sta_leestafel",
+   "functie": "Nieuws: wat er vannacht binnenkwam"
   },
   {
    "id": "lobby.klok",

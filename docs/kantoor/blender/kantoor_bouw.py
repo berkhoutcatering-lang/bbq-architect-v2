@@ -10,7 +10,7 @@ from bpy_extras.object_utils import world_to_camera_view
 KAMER_B, KAMER_D, KAMER_H = 8.0, 5.0, 2.7     # breed (x), diep (y), hoog (z)
 CAM_TILT, CAM_YAW = 58.0, 18.0                # graden: kantel (90=horizontaal), draai
 RENDER_W, RENDER_H, UPSCALE = 768, 512, 2       # wordt 1536x1024 (pixel-look)
-SPRITE_RES = 128                                 # wordt 256x256
+SPRITE_RES = 256                                 # direct 256x256 (scherpe gezichten)
 ANKER = (128, 244)
 
 def hexrgb(h, a=1.0):
@@ -880,8 +880,13 @@ def k_lobby():
     bol(0.13, kx - 0.08, ky + 0.06, 1.88, M('hoed', '#3e2412', rough=0.8), s=(1, 1, 0.55), naam='hoed')
     cyl(0.2, 0.015, kx - 0.08, ky + 0.06, 1.83, M('hoed', '#3e2412', rough=0.8), v=20)
     box(0.25, 0.1, 0.5, kx + 0.12, ky + 0.12, 1.3, M('sjaal', '#8a2b1e', rough=0.9), rz=-20)
-    box(1.0, 0.65, 0.02, 3.3, 1.25, 0.03, M('deurmat', '#8a6a3a', rough=1.0), naam='deurmat')
-    box(0.85, 0.5, 0.022, 3.3, 1.25, 0.031, M('deurmat2', '#6a4a24', rough=1.0))
+    box(1.0, 0.65, 0.02, 3.2, 1.5, 0.03, M('deurmat', '#8a6a3a', rough=1.0), naam='deurmat')
+    box(0.85, 0.5, 0.022, 3.2, 1.5, 0.031, M('deurmat2', '#6a4a24', rough=1.0))
+    # leestafel met kranten naast het bankje, schilderij erboven
+    cyl(0.28, 0.04, -1.45, 3.35, 0.5, mk('hout', rough=0.4), v=20, naam='leestafel')
+    cyl(0.03, 0.48, -1.45, 3.35, 0.24, mk('donkerhout')); cyl(0.18, 0.03, -1.45, 3.35, 0.015, mk('donkerhout'), v=16)
+    for k in range(3): box(0.3, 0.22, 0.01, -1.45 + (k - 1)*0.04, 3.33 + k*0.02, 0.525 + k*0.01, mk('papier' if k % 2 else 'creme'), rz=(k - 1)*12, naam='krant')
+    schilderij(-2.0, KAMER_D - 0.03, 1.8, 1.0, 0.6)
     plant(-1.6, 4.55, s=1.1); plant(1.6, 4.55, s=1.1)
 
 def k_bibliotheek():
@@ -1064,6 +1069,13 @@ def k_beeld():
         h = math.radians(a); box(0.03, 0.03, 1.1, cx + math.cos(h)*0.2, cy + math.sin(h)*0.2, 0.52, mk('zwart'), rx=math.sin(h)*-14, ry=math.cos(h)*14, naam='statief')
     box(0.25, 0.14, 0.17, cx, cy, 1.12, mk('zwart'))
     cyl(0.06, 0.15, cx, cy - 0.12, 1.12, mk('grijs', metal=0.5), rx=90)
+    # plant en een lage kast met lenzen
+    plant(-2.4, 4.55)
+    box(0.9, 0.45, 0.7, 2.85, 4.65, 0.35, mk('donkerhout'), naam='lenzenkast')
+    box(0.95, 0.5, 0.04, 2.85, 4.65, 0.72, mk('hout', rough=0.4))
+    for i in range(4):
+        cyl(0.05 + (i % 2)*0.015, 0.1 + i*0.03, 2.5 + i*0.22, 4.62, 0.74 + (0.1 + i*0.03)/2, mk('zwart', rough=0.3), v=16, naam='lens')
+        cyl(0.045, 0.012, 2.5 + i*0.22, 4.62, 0.74 + 0.1 + i*0.03, mk('grijs', metal=0.6), v=16)
     # moodboard rechts op de achterwand
     box(1.2, 0.03, 0.8, 2.75, KAMER_D - 0.03, 1.7, mk('creme'), naam='moodboard')
     box(1.26, 0.025, 0.86, 2.75, KAMER_D - 0.02, 1.7, mk('donkerhout'))
@@ -1330,16 +1342,18 @@ def _gezicht(naam, spec, hoofd, hc, huid, haar):
     brauw = M('brauw_' + naam, _donker(spec['haar'], 0.7), rough=0.8)
     ogen, pupillen = [], []
     for s in (-1, 1):
-        # donkere ogen met een lichtpuntje: leesbaar op 2x pixel-formaat
-        pupillen.append(bol(0.03, s*0.072, -hc*0.9, hc*1.0, pup, s=(0.85, 0.5, 1.3), parent=hoofd, naam='pupil'))
-        ogen.append(bol(0.011, s*0.072 - 0.01, -hc*0.98, hc*1.08, wit, parent=hoofd, naam='oogwit'))
-        box(0.08, 0.03, 0.024, s*0.075, -hc*0.9, hc*1.24, brauw, ry=s*-10, parent=hoofd, naam='wenkbrauw')
+        # oogwit, pupil en een lichtpuntje; op 256 px goed te lezen
+        ogen.append(bol(0.038, s*0.072, -hc*0.86, hc*1.0, wit, s=(0.95, 0.45, 1.2), parent=hoofd, naam='oogwit'))
+        pupillen.append(bol(0.024, s*0.068, -hc*0.93, hc*0.98, pup, s=(0.9, 0.45, 1.2), parent=hoofd, naam='pupil'))
+        ogen.append(bol(0.008, s*0.068 - 0.01, -hc*0.985, hc*1.05, M('glans', '#ffffff', emit=0.6), parent=hoofd, naam='oogwit_glans'))
+        box(0.08, 0.03, 0.022, s*0.075, -hc*0.88, hc*1.27, brauw, ry=s*-10, parent=hoofd, naam='wenkbrauw')
         bol(0.034, s*0.115, -hc*0.86, hc*0.74, M('blos', '#e08a70', rough=0.8), s=(1, 0.35, 0.7), parent=hoofd, naam='blos')
-    bol(0.032, 0, -hc*0.98, hc*0.86, huid, s=(0.9, 0.8, 1), parent=hoofd, naam='neus')
+    bol(0.025, 0, -hc*0.97, hc*0.84, huid, s=(0.9, 0.8, 1), parent=hoofd, naam='neus')
     mond = leeg(naam + '_mond', (0, -hc*0.93, hc*0.6), hoofd)
     mm = M('mond', '#6a2418', rough=0.6)
-    box(0.05, 0.02, 0.016, 0, 0, 0, mm, parent=mond, naam='mondlijn')
-    for s in (-1, 1): box(0.02, 0.02, 0.014, s*0.032, 0, 0.01, mm, ry=s*35, parent=mond, naam='mondhoek')
+    box(0.055, 0.02, 0.018, 0, 0, 0, mm, parent=mond, naam='mondlijn')
+    for s in (-1, 1): box(0.024, 0.02, 0.015, s*0.035, 0, 0.011, mm, ry=s*35, parent=mond, naam='mondhoek')
+    box(0.03, 0.021, 0.006, 0, -0.001, -0.006, M('lip', '#c26a58', rough=0.6), parent=mond, naam='onderlip')
     return ogen, pupillen, mond
 
 def _haar(spec, hoofd, hc, haar, haar2):
@@ -1353,7 +1367,7 @@ def _haar(spec, hoofd, hc, haar, haar2):
             bol(0.055, math.sin(a)*hc*0.8, -math.cos(a)*hc*0.45, hc*1.84 - abs(i - 2)*0.02, haar2 if i % 2 else haar, s=(1, 1, 0.7), parent=hoofd, naam='lok')
     for s in (-1, 1): bol(0.05, s*hc*0.92, -0.01, hc*1.18, haar, s=(0.7, 1, 1.2), parent=hoofd, naam='bakkebaard')
     if spec.get('vrouw'):
-        for s in (-1, 1): box(0.07, 0.18, 0.24, s*hc*0.97, 0.05, hc*0.72, haar, parent=hoofd, naam='lang_haar')
+        for s in (-1, 1): bol(0.085, s*hc*0.86, 0.07, hc*0.72, haar, s=(0.6, 1.15, 1.5), parent=hoofd, naam='lang_haar')
     if stijl == 'knot':
         bol(0.1, 0, 0.1, hc*2.05, haar, parent=hoofd, naam='knot'); bol(0.05, 0.03, 0.06, hc*2.15, haar2, parent=hoofd)
     elif stijl == 'krul':
@@ -1756,12 +1770,13 @@ def pose(p, rij, f):
         _r(p['hoofd'], x=[0, -5, 0, 5][f], z=[0, 3, -2, 0][f])
         p['mond'].scale = (1, 1, [1.0, 2.0, 1.4, 1.0][f])
     elif rij == 'stempel':
-        # van ons af aan de kast of balie; stempel omhoog en neer
-        kijk(p, 160)
+        # schuin van opzij aan de kast of balie: stempel omhoog en neer, goed te zien
+        # naar links-voor gedraaid: de rechterhand (met stempel) is naar ons toe
+        kijk(p, -60)
         V(p['item']).hide_render = True; V(p['prop_stempel']).hide_render = False
-        _r(aR[0], x=[-70, -95, -55, -50][f]); _r(aR[1], x=[-40, -45, -30, -25][f])
-        _r(aL[0], x=-35); _r(aL[1], x=-40)
-        _r(p['romp'], x=[4, 2, 10, 10][f]); _r(p['hoofd'], x=[10, 6, 14, 14][f])
+        _r(aR[0], x=[-75, -100, -55, -50][f]); _r(aR[1], x=[-40, -45, -25, -20][f])
+        _r(aL[0], x=-30, y=6); _r(aL[1], x=-50)
+        _r(p['romp'], x=[4, 2, 10, 10][f]); _r(p['hoofd'], x=[12, 8, 16, 16][f])
     elif rij == 'koffie':
         kijk(p, 20)
         V(p['item']).hide_render = True; V(p['prop_kop']).hide_render = False
@@ -1781,7 +1796,8 @@ def pose(p, rij, f):
 
 def sprite_camera():
     zet_coll('Basis')
-    ortho = bpy.context.scene['ortho_kamer'] * SPRITE_RES / RENDER_W
+    # zelfde meter-per-pixel als de kamer na 2x vergroten: 256 px = 128 px van de 768-render
+    ortho = bpy.context.scene['ortho_kamer'] * 128 / RENDER_W
     # voeten (oorsprong) op pixel (64,122) in 128 -> anker (128,244) in 256
     fx = ANKER[0]/256 - 0.5; fy = 0.5 - ANKER[1]/256   # zelfde verhouding bij 128
     cam = maak_camera('Cam_Sprite', ortho, (0, 0, 0), shift=(-fx, -fy))
@@ -1978,12 +1994,13 @@ KAMER_V2 = {
             'bel':         ((0.55, 4.1, 1.1), (0.55, 3.7), 'Meldingen voor jou (Pusher)'),
             'bankje':      ((-2.6, 3.3, 0.5), (-2.4, 2.75), 'Opdrachten die wachten'),
             'kapstok':     ((3.3, 4.4, 1.3), (3.3, 3.85), 'Wie er is: agents aan en uit'),
-            'deurmat':     ((3.3, 1.25, 0.03), 'ingang', 'Ingang van het hotel'),
+            'deurmat':     ((3.2, 1.5, 0.03), 'ingang', 'Ingang van het hotel'),
+            'leestafel':   ((-1.45, 3.35, 0.55), (-1.45, 2.8), 'Nieuws: wat er vannacht binnenkwam'),
             'klok':        ((1.5, 4.96, 2.05), (1.5, 3.7), 'Geplande taken (cron)'),
             'sleutelbord': ((0, 4.96, 1.75), (-0.6, 3.7), 'Kamers open of op slot (fase 1, 2, 3)'),
         },
         verboden={'balie': (-1.25, 3.94, 1.25, 4.6), 'bankje': (-3.35, 3.07, -1.85, 3.55), 'kapstok': (3.05, 4.15, 3.55, 4.65),
-                  'plant_l': (-1.85, 4.3, -1.35, 4.8), 'plant_r': (1.35, 4.3, 1.85, 4.8)},
+                  'plant_l': (-1.85, 4.3, -1.35, 4.8), 'plant_r': (1.35, 4.3, 1.85, 4.8), 'leestafel': (-1.75, 3.05, -1.15, 3.65)},
     ),
     'onderhoud': dict(
         plekken={
@@ -2087,9 +2104,10 @@ KAMER_V2 = {
             'scherm':    ((-0.4, 4.62, 1.28), (-0.4, 3.75), 'Foto\'s bewerken (Beeldbewerker)'),
             'cameratas': ((0.35, 4.45, 0.95), (0.4, 3.75), 'Beelden op de site nakijken (Sitewachter)'),
             'statief':   ((1.75, 4.25, 1.1), (1.75, 3.75), 'Nieuwe opnames'),
-            'moodboard': ((2.75, 4.97, 1.7), (2.75, 4.3), 'Contentplanning (Contentplanner)'),
+            'moodboard': ((2.75, 4.97, 1.7), (2.75, 4.1), 'Contentplanning (Contentplanner)'),
         },
-        verboden={'bewerktafel': (-1.45, 4.0, 0.65, 4.8), 'statief': (1.45, 3.95, 2.05, 4.55)},
+        verboden={'bewerktafel': (-1.45, 4.0, 0.65, 4.8), 'statief': (1.45, 3.95, 2.05, 4.55),
+                  'plant': (-2.6, 4.35, -2.2, 4.75), 'lenzenkast': (2.38, 4.4, 3.32, 4.9)},
     ),
     'klant': dict(
         plekken={

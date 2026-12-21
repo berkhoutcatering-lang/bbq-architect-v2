@@ -6,7 +6,7 @@ Plaatjes en spritesheets voor het hotel in BBQ Architect. Blender draait niet li
 
 - `.blend` op de Mac van Mathijs: `/Users/mathi/Documents/HopBites-Kantoor/hopbites_kantoor.blend`
 - Bouwscript (de bron van alles): `docs/kantoor/blender/kantoor_bouw.py`
-- Nabewerking: `docs/kantoor/blender/post.py` (kamers: 160 kleuren + 2× pixel-vergroting, lagen met hetzelfde palet; sheets: harde rand, donkere omlijning, 48 kleuren, 2×)
+- Nabewerking: `docs/kantoor/blender/post.py` (kamers: 160 kleuren + 2× pixel-vergroting, lagen met hetzelfde palet; sheets: direct op 256 gerenderd, harde rand, donkere omlijning van 2 px, 64 kleuren)
 - Overzicht: `docs/kantoor/blender/voorbeeld.py` → `public/beeld/blender/voorbeeld.png`
 - Blender-versie: 5.3. Alles zelf gemodelleerd, geen externe modellen (zie `blender-bronnen.md`).
 
@@ -32,7 +32,7 @@ python3 -c "import post; post.kamer_v2('/tmp/kr', 'secretariaat', 'public/beeld/
 python3 -c "import post; post.sheet('/tmp/pf', 'noor', 'noor.png', 'noor.json')"
 ```
 
-Tijd: een kamer met alle lagen (dag + avond) ~2 min, een poppetje met hesje ~50 s.
+Tijd: een kamer met alle lagen (dag + avond) ~40 s, een poppetje met hesje ~75 s. Het script sluit alle andere collecties uit de render uit (`exclude`), anders duurt elke laag 4× zo lang.
 
 ## Vaste stijl (niet veranderen)
 
@@ -103,7 +103,7 @@ Capsule: `kamers/sprites/capsule.png` (+ `_avond`), `kamers/sprites/sprites.json
 
 `public/beeld/blender/poppetjes/<naam>.png` + `.json`, hesje in `poppetjes/hesje/<naam>.png`, schaduw `poppetjes/schaduw.png`.
 
-- Sheet 1024×2560: 4 beelden × 10 rijen van 256×256. Anker: voeten op (128, 244). Doorzichtige achtergrond.
+- Sheet 1024×2560: 4 beelden × 10 rijen van 256×256, direct op 256 gerenderd (geen vergroting: scherp gezicht met oogwit, pupil en mond). Even groot als in de kamer. Anker: voeten op (128, 244). Doorzichtige achtergrond.
 - Rijen: `typen` (zit, rug naar ons; Mathijs kijkt naar ons), `lopen` (naar rechts; links = spiegelen), `staan` (met eigen spullen), `slapen`, `hand-op`, `vast`, `overleggen`, `stempel`, `koffie`, `bladeren`.
 - Types:
   - personage (AI-agent): `noor`, `bram`, `teun`, `bente`, `mats`, `roos`, `lou`, `job`, `tess`, `niek`, `koen`, `isa`, `fleur`, `bas`
@@ -113,7 +113,7 @@ Capsule: `kamers/sprites/capsule.png` (+ `_avond`), `kamers/sprites/sprites.json
   - monteur (overall, gereedschapskist): `monteur-1/2/3`
   - postbode (schoudertas met enveloppen): `postbode-1/2/3`
   - `mathijs` met kroontje
-- Testfase: geen apart type. Leg `hesje/<naam>.png` over het poppetje (zelfde cel en anker). Goedgekeurd = hesje weg.
+- Testfase: geen apart type. Leg `hesje/<naam>.png` over het poppetje (zelfde cel en anker; de omlijning van het hesje valt nooit over het poppetje). Goedgekeurd = hesje weg.
 - Schaduw: `schaduw.png`, zacht ovaal, zelfde cel en anker; onder het poppetje tekenen (niet bij zitten).
 
 ### Regels voor de app

@@ -23,14 +23,15 @@ def voorgrond(src, dst, kleuren=48):
     out = np.dstack([np.array(rgb), np.where(alpha, 255, 0).astype(np.uint8)])
     Image.fromarray(out, 'RGBA').resize((im.width * 2, im.height * 2), Image.NEAREST).save(dst)
 
-def _frame(path):
+def _frame(path, rand_px=1, masker=None):
+    # harde alfa, kleur terug uit de premultiplied rand, donkere omlijning van rand_px pixels
     a = np.array(Image.open(path).convert('RGBA'))
     alpha = a[..., 3] > 100
-    # kleur terug uit premultiplied rand halen
     af = np.maximum(a[..., 3:4].astype(np.float32), 1.0) / 255.0
     rgb = np.clip(a[..., :3].astype(np.float32) / np.where(af > 0.3, af, 1.0), 0, 255).astype(np.uint8)
-    m = np.array(Image.fromarray((alpha * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))) > 0
+    m = np.array(Image.fromarray((alpha * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(2*rand_px + 1))) > 0
     rand = m & ~alpha
+    if masker is not None: rand &= ~masker      # hesje: geen lijn over het poppetje heen
     out = np.zeros_like(a)
     out[..., :3] = rgb
     out[..., 3] = np.where(alpha, 255, 0)
@@ -39,21 +40,23 @@ def _frame(path):
 
 RIJEN_V2 = ['typen', 'lopen', 'staan', 'slapen', 'hand-op', 'vast', 'overleggen', 'stempel', 'koffie', 'bladeren']
 
-def sheet(frames_dir, naam, dst_png, dst_json, kleuren=48, rijen=None, prefix='', extra=None):
-    # 4 beelden per rij, cellen van 128 -> 2x = 256; anker (128, 244)
+def sheet(frames_dir, naam, dst_png, dst_json, kleuren=64, rijen=None, prefix='', extra=None, masker_png=None):
+    # 4 beelden per rij, cellen van 256 (direct gerenderd, geen vergroting); anker (128, 244)
     rijen = rijen or RIJEN_V2
-    C = 128; R = len(rijen)
+    C = 256; R = len(rijen)
+    masker = np.array(Image.open(masker_png))[..., 3] > 0 if masker_png else None
     big = np.zeros((C * R, C * 4, 4), np.uint8)
     for r in range(R):
         for f in range(4):
-            big[r*C:(r+1)*C, f*C:(f+1)*C] = _frame(os.path.join(frames_dir, '%s%s_%d_%d.png' % (prefix, naam, r, f)))
+            mk = masker[r*C:(r+1)*C, f*C:(f+1)*C] if masker is not None else None
+            big[r*C:(r+1)*C, f*C:(f+1)*C] = _frame(os.path.join(frames_dir, '%s%s_%d_%d.png' % (prefix, naam, r, f)), rand_px=2, masker=mk)
     alpha = big[..., 3] > 0
     rgb = Image.fromarray(big[..., :3]).quantize(colors=kleuren, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
     rgb = np.array(rgb)
     rgb[big[..., 3] == 0] = 0
     rgb[(big[..., :3] == RAND).all(-1) & alpha] = RAND
     out = np.dstack([rgb, np.where(alpha, 255, 0).astype(np.uint8)])
-    Image.fromarray(out, 'RGBA').resize((C * 4 * 2, C * R * 2), Image.NEAREST).save(dst_png)
+    Image.fromarray(out, 'RGBA').save(dst_png)
     if dst_json:
         d = {'cel': 256, 'anker': [128, 244], 'rijen': rijen, 'beelden': 4}
         if extra: d.update(extra)

@@ -7,8 +7,9 @@
  *  2. Buizenpost: een capsule van het Secretariaat naar de Ontvangst, klik = dossierkaart.
  *  3. Bierlevering: een nep-dossier door zeven kamers, terug als gouden dossier in het penthouse.
  *
- * Tekenen gebeurt op een canvas van 768 breed: de PNG's zijn 2× vergroot, dus op de
- * helft schalen verliest geen pixel. Coördinaten in de JSON zijn op 1536-schaal.
+ * Tekenen gebeurt op een canvas van 1536 breed (scherm met genoeg pixels, zoals een
+ * telefoon) of 768 (kleiner scherm). Coördinaten in de JSON zijn op 1536-schaal.
+ * Alleen kamers die in beeld zijn worden getekend.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './blender.module.css';
@@ -21,10 +22,16 @@ import {
     type DossierStap, type ProefPop, type StapStand,
 } from '@/lib/kantoor/hotel/blenderProef';
 
-const S = 0.5;
-const KH = 512;
-const KB = 768;
-const GAP = 80;
+// schaal van het canvas t.o.v. de 1536-beelden; wordt bij het laden gekozen
+let S = 0.5;
+let KH = 512;
+let KB = 768;
+let GAP = 80;
+function kiesSchaal(breedCss: number) {
+    const px = breedCss * (window.devicePixelRatio || 1);
+    S = px >= 1000 ? 1 : 0.5;
+    KB = 1536 * S; KH = 1024 * S; GAP = 160 * S;
+}
 const LOOP = 150; // pixels per seconde (1536-schaal)
 const CAPSULE_SNEL = 420;
 
@@ -145,7 +152,7 @@ function tussenBuis(a: KamerTeken, b: KamerTeken): Pt[] {
     const u = absPt(a, a.j.buizenpost!.uit);
     const i = absPt(b, b.j.buizenpost!.in);
     const midY = b.oy - GAP / 2;
-    return [u, { x: KB - 14, y: u.y }, { x: KB - 14, y: midY }, { x: i.x - 18, y: midY }, { x: i.x - 18, y: i.y }, i];
+    return [u, { x: KB - 28 * S, y: u.y }, { x: KB - 28 * S, y: midY }, { x: i.x - 36 * S, y: midY }, { x: i.x - 36 * S, y: i.y }, i];
 }
 
 export default function BlenderProef() {
@@ -160,6 +167,8 @@ export default function BlenderProef() {
     const canvas = useRef<HTMLCanvasElement>(null);
     const wereld = useRef<Wereld | null>(null);
     const [ronde, setRonde] = useState(0);
+    const [zoom, setZoom] = useState(false);
+    const omhul = useRef<HTMLDivElement>(null);
     const instel = useRef({ avond, snel, volg });
     instel.current = { avond, snel, volg };
 
@@ -170,6 +179,7 @@ export default function BlenderProef() {
         setKaart(null);
         setDossier(null);
         setVolg(false);
+        kiesSchaal(omhul.current?.clientWidth ?? window.innerWidth);
         const slugs = proef === 'secretariaat' ? ['secretariaat'] : proef === 'buizenpost' ? ['secretariaat', 'ontvangst'] : BIERLEVERING.stappen.map((s) => s.kamer);
         (async () => {
             const kamers: KamerTeken[] = await Promise.all(slugs.map(async (slug, i) => {
@@ -269,13 +279,19 @@ export default function BlenderProef() {
             if (weg) return;
             w.sheets = sheets;
             wereld.current = { ...w, schaduw, capsule };
-            if (canvas.current) canvas.current.height = kamers.length * KH + (kamers.length - 1) * GAP;
+            if (canvas.current) { canvas.current.width = KB; canvas.current.height = kamers.length * KH + (kamers.length - 1) * GAP; }
             setLaden(false);
             if (proef !== 'secretariaat') startKetting();
         })().catch((e: unknown) => setFout(String(e)));
         return () => { weg = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [proef, ronde]);
+
+    // inzoomen: begin in het midden van de kamer
+    useEffect(() => {
+        const o = omhul.current;
+        if (o) requestAnimationFrame(() => { o.scrollLeft = (o.scrollWidth - o.clientWidth) / 2; });
+    }, [zoom]);
 
     // ---------- de ketting: capsule van kamer naar kamer ----------
     const startKetting = useCallback(() => {
@@ -345,12 +361,17 @@ export default function BlenderProef() {
             vorige = nu;
             tijd += dt;
             beweeg(w, dt);
-            teken(c, w, tijd, instel.current.avond);
+            const r = c.getBoundingClientRect();
+            const sc = c.height / r.height;
+            // alleen tekenen wat in beeld is (plus een halve kamer marge)
+            const van = (-r.top) * sc - KH / 2;
+            const tot = (window.innerHeight - r.top) * sc + KH / 2;
+            teken(c, w, tijd, instel.current.avond, van, tot);
             if (instel.current.volg && w.cap) {
-                const r = c.getBoundingClientRect();
-                const sc = r.height / c.height;
-                const y = window.scrollY + r.top + w.cap.pos.y * sc - window.innerHeight / 2;
+                const y = window.scrollY + r.top + w.cap.pos.y / sc - window.innerHeight / 2;
                 window.scrollTo({ top: Math.max(0, y) });
+                const o = omhul.current;
+                if (o && o.scrollWidth > o.clientWidth) o.scrollLeft = (w.cap.pos.x / c.width) * o.scrollWidth - o.clientWidth / 2;
             }
         };
         raf = requestAnimationFrame(stap);
@@ -364,7 +385,7 @@ export default function BlenderProef() {
         const r = c.getBoundingClientRect();
         const x = ((e.clientX - r.left) / r.width) * c.width;
         const y = ((e.clientY - r.top) / r.height) * c.height;
-        if (w.cap && Math.hypot(w.cap.pos.x - x, w.cap.pos.y - y) < 26) {
+        if (w.cap && Math.hypot(w.cap.pos.x - x, w.cap.pos.y - y) < 52 * S) {
             setKaart(null);
             setDossier({ stappen: w.stappen, standen: dossierStanden(w.stappen, w.dossierNu.stap, w.dossierNu.klaar) });
             document.getElementById('dossierkaart')?.scrollIntoView({ block: 'nearest' });
@@ -372,7 +393,7 @@ export default function BlenderProef() {
         }
         const geraakt = [...w.acteurs].sort((a, b) => b.y + w.kamers[b.kamer].oy * 2 - (a.y + w.kamers[a.kamer].oy * 2)).find((a) => {
             const p = absPt(w.kamers[a.kamer], a);
-            return Math.abs(p.x - x) < 24 && y < p.y + 4 && y > p.y - 100;
+            return Math.abs(p.x - x) < 48 * S && y < p.y + 8 * S && y > p.y - 200 * S;
         });
         setKaart(geraakt ? geraakt.info : null);
     };
@@ -393,11 +414,14 @@ export default function BlenderProef() {
                 <button className={styles.knop} onClick={() => setAvond((a) => !a)}>{avond ? 'Dag' : 'Avond'}</button>
                 {proef === 'secretariaat' && <button className={styles.goudknop} onClick={() => wereld.current?.event?.()}>Envelop komt binnen</button>}
                 {proef !== 'secretariaat' && <button className={styles.knop} onClick={() => setSnel((s) => (s >= 4 ? 1 : s * 2))}>Snelheid {snel}×</button>}
+                <button className={styles.knop} onClick={() => setZoom((z) => !z)}>{zoom ? 'Uitzoomen' : 'Inzoomen'}</button>
                 <button className={styles.knop} onClick={() => setRonde((r) => r + 1)}>Opnieuw</button>
             </div>
             {fout && <p className={styles.melding}>Laden mislukt: {fout}</p>}
             {laden && !fout && <p className={styles.zin}>Laden…</p>}
-            <canvas ref={canvas} width={KB} height={KH} className={styles.canvas} onClick={klik} data-testid="blender-canvas" />
+            <div ref={omhul} className={styles.omhul}>
+                <canvas ref={canvas} width={KB} height={KH} className={zoom ? styles.canvasZoom : styles.canvas} onClick={klik} data-testid="blender-canvas" />
+            </div>
             {kaart && (
                 <div className={styles.kaartje} data-testid="popkaartje">
                     <button className={styles.sluit} onClick={() => setKaart(null)} aria-label="Sluiten">×</button>
@@ -475,7 +499,7 @@ function beweeg(w: Wereld, dt: number) {
 }
 
 // ---------- tekenen ----------
-function teken(c: HTMLCanvasElement, w: Wereld, tijd: number, avond: boolean) {
+function teken(c: HTMLCanvasElement, w: Wereld, tijd: number, avond: boolean, van = 0, tot = Infinity) {
     const ctx = c.getContext('2d');
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
@@ -484,7 +508,7 @@ function teken(c: HTMLCanvasElement, w: Wereld, tijd: number, avond: boolean) {
     // buizen tussen de kamers
     for (const pad of w.buizen) {
         for (const [kl, br] of [['#3e2412', 7], ['#a47b2c', 5], ['#d3ae62', 2]] as const) {
-            ctx.strokeStyle = kl; ctx.lineWidth = br; ctx.lineJoin = 'round';
+            ctx.strokeStyle = kl; ctx.lineWidth = br * 2 * S; ctx.lineJoin = 'round';
             ctx.beginPath();
             pad.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
             ctx.stroke();
@@ -492,6 +516,7 @@ function teken(c: HTMLCanvasElement, w: Wereld, tijd: number, avond: boolean) {
     }
     for (let ki = 0; ki < w.kamers.length; ki++) {
         const k = w.kamers[ki];
+        if (k.oy + KH < van || k.oy > tot) continue;
         ctx.drawImage(avond ? k.avond : k.dag, 0, k.oy, KB, KH);
         type Stuk = { z: number; pop: boolean; teken: () => void };
         const stukken: Stuk[] = [];
@@ -512,8 +537,8 @@ function teken(c: HTMLCanvasElement, w: Wereld, tijd: number, avond: boolean) {
         const p = w.cap.pos;
         if (w.capsule) ctx.drawImage(w.capsule, Math.round(p.x - w.capsule.width * S / 2), Math.round(p.y - w.capsule.height * S / 2), w.capsule.width * S, w.capsule.height * S);
         else { ctx.fillStyle = '#d3ae62'; ctx.fillRect(p.x - 8, p.y - 4, 16, 8); }
-        ctx.strokeStyle = 'rgba(245,241,231,0.8)'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(p.x, p.y, 13 + Math.sin(tijd * 6) * 2, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(245,241,231,0.8)'; ctx.lineWidth = 3 * S;
+        ctx.beginPath(); ctx.arc(p.x, p.y, (26 + Math.sin(tijd * 6) * 4) * S, 0, Math.PI * 2); ctx.stroke();
     }
 }
 
