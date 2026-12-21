@@ -10,11 +10,11 @@ $P -d postgres -c "drop database if exists kantoor_proef" -c "create database ka
 $P -d kantoor_proef -f supabase/tests/lokaal/00_supabase_stub.sql -f supabase/tests/lokaal/01_basis_stub.sql -f supabase/tests/lokaal/02_winkel_stub.sql >/dev/null
 for m in 20260527020000_inkoop_orders 20260928120000_winkelvoorraad_logboek 20260928140000_voorraad_invoer \
          20260928140100_voorraad_invoer_btw 20261220120000_kantoor_ketens 20261220150000_kantoor_ontvangst \
-         20261220190000_kantoor_receptie 20261221010000_kantoor_opdrachten 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond; do
+         20261220190000_kantoor_receptie 20261221010000_kantoor_opdrachten 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond 20261228090000_leveranciers_identiteit; do
   $P -d kantoor_proef -1 -f "supabase/migrations/$m.sql" >/dev/null 2>&1 || { echo "migratie $m faalt"; exit 1; }
 done
 # Tweede keer: de nieuwe migratie moet herhaalbaar zijn.
-for m in 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond; do $P -d kantoor_proef -1 -f supabase/migrations/$m.sql >/dev/null 2>&1 || { echo "migratie $m niet herhaalbaar"; exit 1; }; done
+for m in 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond 20261228090000_leveranciers_identiteit; do $P -d kantoor_proef -1 -f supabase/migrations/$m.sql >/dev/null 2>&1 || { echo "migratie $m niet herhaalbaar"; exit 1; }; done
 for t in supabase/tests/lokaal/*.test.sql; do
   $P -d kantoor_proef -f "$t" 2>&1 | grep -E "GESLAAGD|MISLUKT|ERROR" | sed 's/^.*NOTICE:  //'
 done

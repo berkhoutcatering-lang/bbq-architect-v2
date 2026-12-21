@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bedragVormen, genummerdInBlokken, heelWoord, keurPlek, koppel, leesBlokken, normId } from './plek';
+import { bedragVormen, genummerdInBlokken, heelWoord, keurPlek, koppel, leesBlokken, normId, zoekId } from './plek';
 
 /* Verzonnen factuur in dezelfde vorm als een echte groothandelsfactuur (geen echte gegevens). */
 const DOC = [
@@ -34,9 +34,11 @@ describe('LEES-05 v2: plek in plaats van bewijstekst', () => {
         expect(k.som).toEqual({ regels: 6860, totaalExcl: 6860, sluit: true, verschil: 0 });
         expect(k.regels[0].inhoud).toBe(24);
         expect(k.kop.kvk).toBe('12345678');
-        /* Het btw-tarief van de kosten staat niet op die regel, dus telt niet mee: de 21%-basis klopt dan niet (gemeld, niet gegokt). */
-        expect(k.btwControle).toEqual([{ pct: 21, basisGelezen: 4300, basisRegels: 4000, klopt: false }, { pct: 9, basisGelezen: 2000, basisRegels: 2000, klopt: true }]);
+        /* Het tarief van de kosten staat niet op die regel; het wordt afgeleid uit de btw-som omdat die dan precies sluit. */
         expect(k.velden).toContainEqual(expect.objectContaining({ veld: 'regel4.btw', status: 'afgekeurd' }));
+        expect(k.regels[3]).toMatchObject({ soort: 'kosten', btw: 21, btwAfgeleid: true });
+        expect(k.velden).toContainEqual(expect.objectContaining({ veld: 'regel4.btw', waarde: 21, status: 'ok', reden: 'afgeleid uit de btw-som' }));
+        expect(k.btwControle.every((c) => c.klopt)).toBe(true);
     });
     it('LEES-05 faalt: een verkeerde plek = dat veld afgekeurd, niet gegokt', () => {
         const k = keurPlek(DOC, kopBlok1.replace('"factuurnummer":{"w":"VF-TEST-77","p":1,"r":1}', '"factuurnummer":{"w":"VF-TEST-77","p":1,"r":2}'));
@@ -82,9 +84,10 @@ describe('Fix 4: bedrag op de regel eronder', () => {
 
 describe('Leverancier via KvK, btw of IBAN', () => {
     const eigen = { kvk: '80189458', btw: 'NL003401176870', iban: null };
-    const lijst = [{ id: 'L1', naam: 'Testgroothandel', btw: 'NL999999999B01' }, { id: 'L2', naam: 'Andere', kvk: '55555555' }];
-    it('btw-nummer van de factuur koppelt aan het bestand, ook met spatie en zonder NL', () => {
-        expect(normId('999999999 B01')).toBe(normId('NL999999999B01'));
+    const lijst = [{ id: 'L1', naam: 'Testgroothandel', btw: '999999999b01', iban: 'NL00TEST0123456789' }, { id: 'L2', naam: 'Andere', kvk: '55555555' }];
+    it('btw-nummer van de factuur koppelt aan het bestand, zonder spaties en hoofdletters mee te tellen', () => {
+        expect(normId('999999999 B01')).toBe(normId('999999999b01'));
+        expect(normId('999999999 B01')).not.toBe(normId('NL999999999B01'));
         expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: null }, lijst, eigen)).toEqual({ soort: 'gekoppeld', id: 'L1', naam: 'Testgroothandel', via: 'btw' });
     });
     it('ons eigen bedrijf wordt altijd geweigerd', () => {
@@ -96,5 +99,26 @@ describe('Leverancier via KvK, btw of IBAN', () => {
     });
     it('twee leveranciers met dezelfde gegevens = botsing, geen keuze', () => {
         expect(koppel({ kvk: '55555555', btwNummer: '999999999B01', iban: null }, lijst, eigen).soort).toBe('botsing');
+    });
+});
+
+describe('Besluiten Mathijs 21-12', () => {
+    it('nummers: zonder spaties en hoofdletters, als hele woorden, en bewaard zoals gedrukt', () => {
+        expect(zoekId('Bank: IBAN NL24 RABO 0111 3907 37 - BTW nr. 808565928 B01', '808565928B01')).toBe('808565928 B01');
+        expect(zoekId('Bank: IBAN NL24 RABO 0111 3907 37', 'nl24rabo0111390737')).toBe('NL24 RABO 0111 3907 37');
+        expect(zoekId('BTW NL808565928B01', '808565928')).toBeNull();
+        expect(zoekId('Factuurnummer: VFA26-14101', 'vfa26-14101')).toBe('VFA26-14101');
+        expect(zoekId('hr. Tilburg: 18056441, BTW', '18056441')).toBe('18056441');
+    });
+    it('btw afleiden mag niet als de btw daarna niet precies sluit: leeg en gemeld', () => {
+        const k = keurPlek(DOC, kopBlok1.replace('"basis":4300', '"basis":4300').replace('{"pct":21,"basis":4300,"btw":903,"p":1,"r":10}', '{"pct":9,"basis":2000,"btw":180,"p":1,"r":11}'));
+        expect(k.regels[3]).toMatchObject({ soort: 'kosten', btw: null });
+        expect(k.velden).toContainEqual(expect.objectContaining({ veld: 'regel4.btw', status: 'leeg', reden: 'geen tarief op de regel en niet sluitend af te leiden' }));
+    });
+    it('IBAN wijkt af van het bestand = waarschuwing, niet gekoppeld', () => {
+        const lijst = [{ id: 'L1', naam: 'Testgroothandel', btw: '999999999 B01', iban: 'NL00TEST0123456789' }];
+        expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: 'NL99ANDR0000000001' }, lijst, { kvk: '80189458', btw: null, iban: null }))
+            .toEqual({ soort: 'iban_afwijkend', id: 'L1', naam: 'Testgroothandel', via: 'btw', gelezen: 'NL99ANDR0000000001', bekend: 'NL00TEST0123456789' });
+        expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: 'nl00 test 0123 4567 89' }, lijst, { kvk: '80189458', btw: null, iban: null }).soort).toBe('gekoppeld');
     });
 });

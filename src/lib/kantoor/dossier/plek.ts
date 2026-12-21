@@ -57,8 +57,33 @@ export function leesBlokken(antwoord: string): { blokken: PlekBlok[]; kapot: str
 /* ---------- leverancier: alleen via KvK, btw of IBAN; nooit de naam; nooit wijzelf ---------- */
 
 export interface Identiteit { id: string; naam: string; kvk?: string | null; btw?: string | null; iban?: string | null }
-export const normId = (s?: string | null) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^NL(?=\d{9}B\d{2}$)/, '');
-export type Koppeling = { soort: 'gekoppeld'; id: string; naam: string; via: 'kvk' | 'btw' | 'iban' } | { soort: 'eigen_bedrijf' } | { soort: 'geen'; reden: string } | { soort: 'botsing'; ids: string[] };
+/** Besluit Mathijs 21-12: nummers en codes vergelijken zonder spaties en zonder verschil in hoofdletters. Verder niets. */
+export const normId = (s?: string | null) => (s ?? '').replace(/\s+/g, '').toUpperCase();
+
+export const ID_VELDEN = ['factuurnummer', 'orderref', 'btwNummer', 'kvk', 'iban'] as const;
+/**
+ * Zoek een nummer of code op de regel, zonder spaties en hoofdletters mee te tellen, maar wel als heel woord:
+ * het moet een aaneengesloten reeks hele woorden op de regel zijn. Geeft de tekst zoals gedrukt terug.
+ */
+export function zoekId(regelTekst: string, waarde: string): string | null {
+    const doel = normId(waarde);
+    if (!doel) return null;
+    const woorden = [...regelTekst.matchAll(/\S+/g)];
+    for (let i = 0; i < woorden.length; i++) {
+        let samen = '';
+        for (let j = i; j < woorden.length && samen.length < doel.length; j++) {
+            samen += woorden[j][0].toUpperCase();
+            if (samen === doel) return regelTekst.slice(woorden[i].index!, woorden[j].index! + woorden[j][0].length);
+            /* Leestekens aan de rand van een woord ("18056441," of "nr.") mogen eraf, verder niets. */
+            const kaal = samen.replace(/[.,;:)]+$/, '');
+            if (kaal === doel) return regelTekst.slice(woorden[i].index!, woorden[j].index! + woorden[j][0].replace(/[.,;:)]+$/, '').length);
+        }
+    }
+    return null;
+}
+export type Koppeling = { soort: 'gekoppeld'; id: string; naam: string; via: 'kvk' | 'btw' | 'iban' }
+    | { soort: 'iban_afwijkend'; id: string; naam: string; via: 'kvk' | 'btw'; gelezen: string; bekend: string }
+    | { soort: 'eigen_bedrijf' } | { soort: 'geen'; reden: string } | { soort: 'botsing'; ids: string[] };
 
 export function koppel(kop: { kvk: string | null; btwNummer: string | null; iban: string | null }, lijst: Identiteit[], eigen: Omit<Identiteit, 'id' | 'naam'>): Koppeling {
     const gelezen = { kvk: normId(kop.kvk), btw: normId(kop.btwNummer), iban: normId(kop.iban) };
@@ -70,7 +95,14 @@ export function koppel(kop: { kvk: string | null; btwNummer: string | null; iban
         for (const l of lijst) if (normId(l[via]) && normId(l[via]) === gelezen[via] && !treffers.has(l.id)) treffers.set(l.id, { l, via });
     }
     if (treffers.size > 1) return { soort: 'botsing', ids: [...treffers.keys()] };
-    if (treffers.size === 1) { const [{ l, via }] = treffers.values(); return { soort: 'gekoppeld', id: l.id, naam: l.naam, via }; }
+    if (treffers.size === 1) {
+        const [{ l, via }] = treffers.values();
+        /* Besluit Mathijs 21-12: wijkt de IBAN af van wat er bekend is, dan een waarschuwing en gaat er niets vanzelf door. */
+        if (via !== 'iban' && gelezen.iban && normId(l.iban) && gelezen.iban !== normId(l.iban)) {
+            return { soort: 'iban_afwijkend', id: l.id, naam: l.naam, via, gelezen: kop.iban ?? '', bekend: l.iban ?? '' };
+        }
+        return { soort: 'gekoppeld', id: l.id, naam: l.naam, via };
+    }
     const metIds = lijst.filter((l) => l.kvk || l.btw || l.iban).length;
     return { soort: 'geen', reden: metIds === 0 ? 'het leveranciersbestand heeft geen KvK, btw-nummer of IBAN' : 'geen leverancier met deze KvK, btw of IBAN' };
 }
@@ -78,7 +110,7 @@ export function koppel(kop: { kvk: string | null; btwNummer: string | null; iban
 /* ---------- keuren ---------- */
 
 export interface Veld { veld: string; waarde: unknown; plek: string; status: 'ok' | 'leeg' | 'afgekeurd'; reden?: string }
-export interface Rij { p: number; r: number; soort: Soort; code: string | null; oms: string | null; aantal: number | null; eenheid: string | null; inhoud: number | null; prijs: number | null; totaal: number | null; btw: number | null; totaalPlek: string; volgendeRegel: boolean }
+export interface Rij { p: number; r: number; soort: Soort; code: string | null; oms: string | null; aantal: number | null; eenheid: string | null; inhoud: number | null; prijs: number | null; totaal: number | null; btw: number | null; totaalPlek: string; volgendeRegel: boolean; btwAfgeleid?: boolean }
 export interface Afgekeurd { plek: string; soort: Soort | '?'; reden: string; tekst: string | null }
 export interface Keuring {
     kop: Record<KopVeld, string | number | null>; velden: Veld[]; btw: PlekBtw[];
@@ -95,8 +127,11 @@ function keurKop(doc: string, blokken: PlekBlok[]) {
         if (!v) { velden.push({ veld: `kop.${k}`, waarde: null, plek: '—', status: 'leeg', reden: 'niet gevonden' }); continue; }
         const t = regel(doc, v.p, v.r); const plek = `p${v.p} r${v.r}`;
         if (t === null) { velden.push({ veld: `kop.${k}`, waarde: v.w, plek, status: 'afgekeurd', reden: 'die regel bestaat niet' }); continue; }
-        const ok = typeof v.w === 'number' && (k === 'totaalExcl' || k === 'totaalIncl') ? bedragOp(t, v.w) : heelWoord(t, String(v.w));
-        if (ok) { kop[k] = v.w; velden.push({ veld: `kop.${k}`, waarde: v.w, plek, status: 'ok' }); }
+        let gevonden: string | number | null = null;
+        if (k === 'totaalExcl' || k === 'totaalIncl') gevonden = typeof v.w === 'number' && bedragOp(t, v.w) ? v.w : null;
+        else if ((ID_VELDEN as readonly string[]).includes(k)) gevonden = zoekId(t, String(v.w));
+        else gevonden = heelWoord(t, String(v.w)) ? String(v.w) : null;
+        if (gevonden !== null) { kop[k] = gevonden; velden.push({ veld: `kop.${k}`, waarde: gevonden, plek, status: 'ok' }); }
         else velden.push({ veld: `kop.${k}`, waarde: v.w, plek, status: 'afgekeurd', reden: 'staat niet als heel woord op die regel' });
     }
     return { kop, velden };
@@ -167,10 +202,23 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
         regels.splice(0, regels.length, ...regels.filter((y) => !y.volgendeRegel));
         sluit = totaalExcl !== null && somVan(regels) === totaalExcl;
     }
-    const btwControle = btw.map((b) => {
-        const basisRegels = regels.filter((x) => x.btw === b.pct).reduce((s, x) => s + (x.totaal ?? 0), 0);
+    const controle = (rs: Rij[]) => btw.map((b) => {
+        const basisRegels = rs.filter((x) => x.btw === b.pct).reduce((s, x) => s + (x.totaal ?? 0), 0);
         return { pct: b.pct, basisGelezen: b.basis, basisRegels, klopt: basisRegels === b.basis };
     });
+    /* Besluit Mathijs 21-12: kostenregel zonder tarief krijgt het tarief uit het btw-overzicht, alleen als de som klopt
+       en de btw daarna precies sluit; dan staat erbij dat het is afgeleid. Anders leeg en gemeld. */
+    for (const x of regels.filter((y) => y.soort === 'kosten' && y.btw === null)) {
+        const nr = regels.indexOf(x) + 1;
+        const passend = sluit ? btw.map((b) => b.pct).filter((pct) => { x.btw = pct; const ok = controle(regels).every((c) => c.klopt); x.btw = null; return ok; }) : [];
+        if (passend.length === 1) {
+            x.btw = passend[0]; x.btwAfgeleid = true;
+            velden.push({ veld: `regel${nr}.btw`, waarde: passend[0], plek: `p${x.p} r${x.r}`, status: 'ok', reden: 'afgeleid uit de btw-som' });
+        } else {
+            velden.push({ veld: `regel${nr}.btw`, waarde: null, plek: `p${x.p} r${x.r}`, status: 'leeg', reden: 'geen tarief op de regel en niet sluitend af te leiden' });
+        }
+    }
+    const btwControle = controle(regels);
     return { kop, velden, btw, regels, afgekeurd, kapot, som: { regels: somVan(regels), totaalExcl, sluit, verschil: totaalExcl === null ? null : totaalExcl - somVan(regels) }, btwControle };
 }
 
