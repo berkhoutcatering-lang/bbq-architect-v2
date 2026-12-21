@@ -33,6 +33,11 @@ export async function laadModi(sb: SupabaseClient): Promise<Map<string, Modus>> 
     return new Map((data ?? []).map((r) => [r.soort as string, r.modus === 'echt' ? 'echt' : 'schaduw']));
 }
 
+/** De stand van één ketting: schaduw tenzij Mathijs hem op echt zette. De enige plek waar die keuze valt. */
+export function modusVan(modi: Map<string, Modus>, soort: string): Modus {
+    return modi.get(soort) ?? 'schaduw';
+}
+
 export async function laadAfzenders(sb: SupabaseClient, orgId: string): Promise<Afzenderregel[]> {
     const { data, error } = await sb.from('kantoor_afzenders').select('afzender, ketting').eq('organization_id', orgId);
     if (error) throw new Error(`afzenders lezen: ${error.message}`);
@@ -41,7 +46,7 @@ export async function laadAfzenders(sb: SupabaseClient, orgId: string): Promise<
 
 /** Start een ketting. Bestaat hij al voor deze bron, dan gebeurt er niets. */
 export async function startKetting(sb: SupabaseClient, k: NieuweKetting, modi: Map<string, Modus>): Promise<Start> {
-    const modus = modi.get(k.soort) ?? 'schaduw';
+    const modus = modusVan(modi, k.soort);
     const { data, error } = await sb
         .from('kantoor_ketens')
         .upsert(
