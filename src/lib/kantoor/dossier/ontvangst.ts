@@ -77,18 +77,23 @@ export function schade(r: { aanwezig: number; kapot: number; geweigerd: number; 
 
 /* ---------- ONTV-06 Ontvangstvergelijker ---------- */
 
-export interface Voorstel { telling: string; boek: number; open: number; naarMathijs: boolean }
+export interface Voorstel { telling: string; boek: number; open: number; overschot: number; naarMathijs: boolean }
 
 /**
- * Accepteer wat heel is; de rest blijft open. Klopt alles, dan mag een
- * ingewerkte medewerker afronden; elk verschil is één tik voor Mathijs (B1).
- * Dezelfde telling opnieuw (zelfde telling-ID) voegt niets toe.
+ * H4: voorstel = het kleinste van geteld heel en nog te ontvangen; open = de rest;
+ * meer geteld dan verwacht = overschot apart, met een vraag. Kapot telt niet als
+ * niet geleverd. Klopt alles, dan mag een ingewerkte medewerker afronden; elk
+ * verschil is één tik voor Mathijs (B1). Dezelfde telling opnieuw voegt niets toe.
  */
-export function vergelijkOntvangst(r: { tellingId: string; verwacht: number; heel: number }, alGedaan: Set<string>): Voorstel & { extra: number } {
-    const open = Math.max(0, r.verwacht - r.heel);
-    if (alGedaan.has(r.tellingId)) return { telling: r.tellingId, boek: r.heel, open, naarMathijs: open > 0, extra: 0 };
+export function vergelijkOntvangst(r: { tellingId: string; verwacht: number; heel: number; eerderGeaccepteerd?: number }, alGedaan: Set<string>): Voorstel & { extra: number } {
+    const nog = Math.max(0, r.verwacht - (r.eerderGeaccepteerd ?? 0));
+    const boek = Math.min(r.heel, nog);
+    const open = nog - boek;
+    const overschot = Math.max(0, r.heel - nog);
+    const naarMathijs = open > 0 || overschot > 0;
+    if (alGedaan.has(r.tellingId)) return { telling: r.tellingId, boek, open, overschot, naarMathijs, extra: 0 };
     alGedaan.add(r.tellingId);
-    return { telling: r.tellingId, boek: r.heel, open, naarMathijs: r.heel !== r.verwacht, extra: r.heel };
+    return { telling: r.tellingId, boek, open, overschot, naarMathijs, extra: boek };
 }
 
 /* ---------- ONTV-51 Barcode koppelen bij de scan ---------- */
