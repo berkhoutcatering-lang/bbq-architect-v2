@@ -54,7 +54,11 @@ describe('Proef 2: van telling tot schap (schaduw)', () => {
         expect(JSON.stringify(p.lijst())).toBe(eerste);
         expect(p.kiesPrijs(495, 1)).toBe(true);
         expect(p.kiesPrijs(525, 1)).toBe(false);
+        const naTik = JSON.stringify([p.besluiten, p.lijst()]);
         expect(p.start()).toEqual({ nieuweTaken: 0, voorstellen: 4 });
+        // Het besluit gaat niet weer open: opnieuw starten geeft geen tweede tik.
+        expect(JSON.stringify([p.besluiten, p.lijst()])).toBe(naTik);
+        expect(p.kiesPrijs(525, 1)).toBe(false);
         expect(p.gekozen!.prijsCents).toBe(495);
         const twee = new Proef2(geteld(), inv); twee.start();
         expect(JSON.stringify(twee.lijst())).toBe(eerste);
