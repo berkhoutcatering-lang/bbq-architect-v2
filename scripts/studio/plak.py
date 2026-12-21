@@ -58,7 +58,7 @@ eh, ew = et.shape[:2]
 mapx = (u * ew - 0.5).astype(np.float32)
 mapy = ((1 - v) * eh - 0.5).astype(np.float32)
 geplakt = cv2.remap(et, mapx, mapy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).astype(np.float32) / 255
-papier = np.percentile(et.reshape(-1, 3), 97, axis=0) / 255          # het wit van het etiket = 1
+papier = float(np.clip(np.percentile(et.max(2), 99.5) / 255, 0.85, 1.0))   # het wit van het etiket = 1, één getal (kleur blijft kloppen)
 geplakt = np.clip(geplakt / papier, 0, 1)
 
 # 3. Licht van de basisfoto: schaduw vermenigvuldigen, glans erbovenop.
