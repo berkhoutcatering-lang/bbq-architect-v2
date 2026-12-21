@@ -30,6 +30,19 @@ const ETIKET_PROMPT = [
     'Make the text crisp and sharp. Keep the edges of the image exactly where they are. Do not add anything.',
 ].join(' ');
 
+const BLIK_NAAM: Record<string, string> = { '33': '33 cl standard', sleek: '33 cl sleek (slim and tall)', '44': '44 cl', '50': '50 cl' };
+function basisPrompt(bestand: string): string {
+    const [, blik = '44', afw = 'papier'] = bestand.replace(/\.jpg$/, '').split('-');
+    let p = BASIS_PROMPT.replace('a real 44 cl aluminium beer can', `a real ${BLIK_NAAM[blik] ?? '44 cl'} aluminium beer can`);
+    if (afw === 'bedrukt') {
+        p = p.replace(/The body has a blank paper label:[^.]*\./, 'The whole body is printed aluminium: a plain white print with no text, no logo, no pattern, slightly glossy, with a faint metallic sheen in the highlights, exactly like a real printed craft beer can before the design is applied.')
+            .replace(/The paper label has a real thin edge[^.]*\./, 'The white print stops cleanly where the neck starts and just above the bottom rim.')
+            .replace('The white label band starts and ends at exactly the same height.', 'The white printed body starts and ends at exactly the same height.')
+            .replace(/The label clearly shows that it is round:[^.]*\./, 'The body clearly shows that it is round: a soft vertical glossy highlight left of the centre, and it falls off to grey towards both sides, darkest on the right.');
+    }
+    return p;
+}
+
 /** Proef 21 dec: het kale basisblik één keer echt laten ogen. De vorm en plek komen uit Blender. */
 const BASIS_PROMPT = [
     'Transform Image 1 into a real professional studio product photograph. Image 1 is an exact 3D layout: keep the exact geometry.',
@@ -66,7 +79,7 @@ export async function GET(req: NextRequest) {
         if (!/^[a-z0-9-]+\.jpg$/.test(etiket)) return Response.json({ error: 'etiket: bestandsnaam' }, { status: 400 });
         const bron = await readFile(join(process.cwd(), 'public', 'studio', 'bron', etiket));
         const basis = etiket.startsWith('basis-');
-        const png = await maakMetBeelden([{ data: bron, mime: 'image/jpeg' }], basis ? BASIS_PROMPT : ETIKET_PROMPT, { verhouding: basis ? '2:3' : '3:4', grootte: '2K', temperatuur: basis ? 0.25 : 0.2 });
+        const png = await maakMetBeelden([{ data: bron, mime: 'image/jpeg' }], basis ? basisPrompt(etiket) : ETIKET_PROMPT, { verhouding: basis ? '2:3' : '3:4', grootte: '2K', temperatuur: basis ? 0.25 : 0.2 });
         const pad = `studio/etiket/${etiket.replace(/\.jpg$/, '')}-${Date.now()}.png`;
         const { error: fout } = await createServiceSupabase().storage.from('brand-assets').upload(pad, png, { contentType: 'image/png' });
         if (fout) return Response.json({ error: `opslaan mislukt: ${fout.message}` }, { status: 500 });
