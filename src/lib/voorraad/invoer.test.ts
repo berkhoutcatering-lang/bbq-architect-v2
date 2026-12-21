@@ -90,4 +90,10 @@ describe('barcode alleen uit een scan (huisregel)', () => {
     it('bij foto, pdf, UBL, mail en inkooporder wordt geen barcode opgeslagen', () => {
         for (const bron of ['foto', 'pdf', 'ubl', 'mail', 'inkooporder', 'document']) expect(eanOpslaan(bron, '8712000000017')).toBeNull();
     });
+    it('bij een mail valt de barcode weg', () => {
+        expect(eanOpslaan('mail', '8712000000017')).toBeNull();
+    });
+    it('bij een inkooporder valt de barcode weg', () => {
+        expect(eanOpslaan('inkooporder', '8712000000017')).toBeNull();
+    });
 });
