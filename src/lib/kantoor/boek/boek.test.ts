@@ -86,3 +86,57 @@ describe('versiebewaker', () => {
         expect(geraakt(b, { objectId: 'variant:sb', versie: 2 }).sort()).toEqual(['foto', 'prijs']);
     });
 });
+
+import { draaitDoor, takken } from './takken';
+import { afgehandeldZin, dagstart } from './dagstart';
+
+describe('doorwerken: alleen de telling wacht', () => {
+    const basis = { variantBevestigd: true, gefactureerd: 48, geteld: 46, hergeteld: false, beeldGoedgekeurd: false, webEistBeeld: true };
+
+    it('48 op de bon, 46 geteld: foto, bierkenner en prijs werken door', () => {
+        const t = takken(basis);
+        expect(draaitDoor(t.foto)).toBe(true);
+        expect(draaitDoor(t.bier)).toBe(true);
+        expect(draaitDoor(t.prijs)).toBe(true);
+        expect(draaitDoor(t.kassa)).toBe(true);
+        expect(t.ontvangst).toBe('mens_nodig');
+    });
+    it('na hertelling vraagt de ontvangst om akkoord', () => {
+        expect(takken({ ...basis, hergeteld: true }).ontvangst).toBe('akkoord_nodig');
+    });
+    it('gemiste foto: kassa door, webkaart wacht als het kanaal beeld eist', () => {
+        const t = takken(basis);
+        expect(t.kassa).toBe('gereed');
+        expect(t.web).toBe('wacht_op_bron');
+    });
+    it('bekende herhaallevering: foto overgeslagen', () => {
+        expect(takken({ ...basis, beeldGoedgekeurd: true }).foto).toBe('overgeslagen');
+    });
+    it('onbekende variant: niets start behalve de vraag aan de mens', () => {
+        const t = takken({ ...basis, variantBevestigd: false });
+        expect(t.ontvangst).toBe('mens_nodig');
+        expect(draaitDoor(t.foto)).toBe(false);
+    });
+});
+
+describe('dagstart', () => {
+    it('één keuze per dossier, plus wat verder is afgehandeld', () => {
+        const d = dagstart(
+            [
+                { taakCode: 'BON-06', dossierId: 'a', boekstatus: 'bevestigd', soort: 'factuur', afgerondOp: '2026-12-21' },
+                { taakCode: 'BON-06', dossierId: 'b', boekstatus: 'bevestigd', soort: 'factuur', afgerondOp: '2026-12-21' },
+                { taakCode: 'FOTO-07', dossierId: 'a', boekstatus: 'bevestigd', soort: 'foto', afgerondOp: '2026-12-21' },
+                { taakCode: 'WEB-05', dossierId: 'c', boekstatus: 'uitvoering_onzeker', soort: 'webkaart' },
+            ],
+            [
+                { dossierId: 'a', soort: 'ontvangst_boeken', open: true },
+                { dossierId: 'a', soort: 'prijs', open: true },
+                { dossierId: 'b', soort: 'archief', open: false },
+            ],
+            '2026-12-20',
+        );
+        expect(d.keuzes).toEqual([{ dossierId: 'a', openBesluiten: ['ontvangst_boeken', 'prijs'] }]);
+        expect(afgehandeldZin(d.afgehandeld)).toBe('Verder afgehandeld: 2 × factuur, 1 × foto.');
+        expect(d.aandacht.map((t) => t.taakCode)).toEqual(['WEB-05']);
+    });
+});
