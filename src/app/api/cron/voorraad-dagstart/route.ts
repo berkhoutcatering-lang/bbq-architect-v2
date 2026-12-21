@@ -15,6 +15,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { evalueerKeukenMeldingen, evalueerWinkelMeldingen, stuurDagoverzicht } from '@/lib/voorraad/meldingen';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
@@ -40,5 +41,6 @@ async function run(req: NextRequest) {
     return NextResponse.json({ ok: true, resultaten });
 }
 
-export const GET = run;
-export const POST = run;
+const gelogd = metLogboek('voorraad-dagstart', run);
+export const GET = gelogd;
+export const POST = gelogd;

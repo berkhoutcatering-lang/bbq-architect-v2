@@ -14,12 +14,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
 import { handleBatchResultItem, type PendingUploadRow } from '@/lib/ai/pricelistBatchProcessing';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest): Promise<Response> {
+async function verwerk(req: NextRequest): Promise<Response> {
     /* Auth: alleen cron of admin met secret */
     const secret = req.headers.get('x-cron-secret') ?? req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
     if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
@@ -102,6 +103,8 @@ export async function POST(req: NextRequest): Promise<Response> {
         errors: batchErrors,
     });
 }
+
+export const POST = metLogboek('prijslijsten-poll', verwerk);
 
 /* GET — manual debug-call. */
 export async function GET(req: NextRequest): Promise<Response> {

@@ -9,6 +9,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
+import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -34,5 +35,6 @@ async function run(req: NextRequest) {
     return NextResponse.json({ ok: true, anonymized: affected });
 }
 
-export async function GET(req: NextRequest) { return run(req); }
-export async function POST(req: NextRequest) { return run(req); }
+const gelogd = metLogboek('anonymize-floor-plan-guests', run);
+export async function GET(req: NextRequest) { return gelogd(req); }
+export async function POST(req: NextRequest) { return gelogd(req); }

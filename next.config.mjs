@@ -58,7 +58,7 @@ const nextConfig = {
   /* pdfjs-dist (legacy build) leest server-side de tekstlaag van prijslijst-PDFs.
      Ongebundeld laten voorkomt dat Turbopack z'n dynamische font/worker-imports
      probeert te resolven. */
-  serverExternalPackages: ['archiver', 'pdfjs-dist'],
+  serverExternalPackages: ['archiver', 'pdfjs-dist', '@napi-rs/canvas'],
   /**
    * pdfjs wordt via een dynamische `import()` van een diep pad geladen; die
    * ziet de file-tracer niet, waardoor de bestanden buiten de deploy vielen en
@@ -66,7 +66,7 @@ const nextConfig = {
    * expliciet meenemen zodat de API-routes 'm echt bij zich hebben.
    */
   outputFileTracingIncludes: {
-    '/api/**': ['./node_modules/pdfjs-dist/legacy/build/**'],
+    '/api/**': ['./node_modules/pdfjs-dist/legacy/build/**', './public/studio/**', './public/fonts/kaartjes/**', './public/logo.png'],
   },
   /**
    * Barrel-imports van grote pakketten omzetten naar directe imports, zodat

@@ -18,6 +18,20 @@ export function estimateAiCostCents(params: {
     tokens_cache_read?: number;
     tokens_cache_creation?: number;
 }): number {
+    return Math.round(estimateAiCostEur(params) * 100); // eur cents
+}
+
+/**
+ * Hetzelfde, maar in euro's zonder afronding: een kleine aanroep kost minder
+ * dan een cent en zou anders als 0 geboekt worden (Kostenteller, 20 dec 2026).
+ */
+export function estimateAiCostEur(params: {
+    model?: string;
+    tokens_input?: number;
+    tokens_output?: number;
+    tokens_cache_read?: number;
+    tokens_cache_creation?: number;
+}): number {
     const USD_TO_EUR = 0.93;
 
     /* Dollars per miljoen tokens. Bijgewerkt 8 september 2026 tegen de
@@ -67,5 +81,5 @@ export function estimateAiCostCents(params: {
             (params.tokens_cache_read || 0) * prices.cache_read +
             (params.tokens_cache_creation || 0) * prices.cache_write) / 1_000_000;
 
-    return Math.round(usd * USD_TO_EUR * 100); // eur cents
+    return usd * USD_TO_EUR;
 }

@@ -1,0 +1,154 @@
+import { describe, expect, it, vi } from 'vitest';
+import { nepSupabase } from './nepSupabase.test-helper';
+import { draaiReceptie } from './receptie';
+import { draaiDrankketen } from './drankketenServer';
+import { kies, maakOchtendlijsten } from './ochtendlijst';
+import { magPushen, stuurOpenMeldingen } from './pusher';
+
+const UNIEK = {
+    kantoor_ketens: [['soort', 'bron_type', 'bron_id']],
+    kantoor_lijsten: [['organization_id', 'datum']],
+    kantoor_keuzes: [['organization_id', 'datum', 'keten_id'], ['organization_id', 'datum', 'positie']],
+    kantoor_afzenders: [['organization_id', 'afzender']],
+};
+
+/* 20 december 2026, 07:00 in Amsterdam (wintertijd = 06:00 UTC). */
+const ZEVEN_UUR = new Date('2026-12-20T06:00:00Z');
+
+const elingsFactuur = {
+    id: 'mail-elings', organization_id: 'org', van_naam: 'Elings Drankenhandel', van_email: 'facturen@elings.nl',
+    onderwerp: 'TEST factuur 90001', stukje: '', map: 'facturen', heeft_bijlage: true, van_mij: false,
+    created_at: '2026-12-20T05:30:00Z',
+    factuur_uitlezing: { items_with_suggestions: [
+        { naam: 'Tank 7 (Saison 8,5%) 35,5cl fles doos van 12 stuks', unit: 'stuks', prijs: 38.4, aantal: 1, totaal: 38.4, btw_pct: 21 },
+        { naam: 'Statiegeld fles', unit: 'stuks', prijs: 0.1, aantal: 12, totaal: 1.2, btw_pct: 0 },
+    ], bon_preview: { totaal_bedrag: 47.66 } },
+};
+
+/** Elings niet echt bellen in een test. */
+const geenElings = { haal: async () => null };
+
+function kantoor(extra: Record<string, Record<string, unknown>[]> = {}) {
+    return nepSupabase({
+        mail_berichten: [elingsFactuur],
+        winkel_producten: [],
+        kantoor_kettingsoorten: [{ soort: 'drank', modus: 'schaduw' }, { soort: 'twijfel', modus: 'schaduw' }],
+        ...extra,
+    }, UNIEK);
+}
+
+const stuurder = () => {
+    const verstuurd: string[] = [];
+    return { verstuurd, stuur: vi.fn(async (_a: unknown, p: string) => { verstuurd.push(p); return { statusCode: 201 }; }) };
+};
+
+describe('Klaar-test: een factuur van Elings start precies één ketting', () => {
+    it('drankketen + receptie, twee keer gedraaid: één ketting, geen AI', async () => {
+        const { client, db } = kantoor();
+        const rechter = vi.fn();
+        await draaiDrankketen(client, geenElings);
+        await draaiDrankketen(client, geenElings);
+        await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
+        await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
+        expect(db.kantoor_ketens).toHaveLength(1);
+        expect(db.kantoor_ketens[0]).toMatchObject({ soort: 'drank', bron_id: 'mail-elings', modus: 'schaduw', status: 'wacht_op_jou' });
+        expect(rechter).not.toHaveBeenCalled();
+    });
+    it('twee rondes tegelijk geven ook maar één ketting', async () => {
+        const { client, db } = kantoor();
+        await Promise.all([draaiDrankketen(client, geenElings), draaiDrankketen(client, geenElings), draaiDrankketen(client, geenElings)]);
+        expect(db.kantoor_ketens).toHaveLength(1);
+    });
+});
+
+describe('Receptie en Twijfelrechter', () => {
+    const hanos = (id: string) => ({ id, organization_id: 'org', van_naam: 'Hanos', van_email: 'factuur@hanos.nl', onderwerp: `Factuur ${id}`, stukje: '', map: 'facturen', heeft_bijlage: true, van_mij: false, created_at: '2026-12-19T05:00:00Z' });
+
+    it('vraagt per onbekende afzender één keer, en daarna nooit meer', async () => {
+        const { client, db } = kantoor({ mail_berichten: [elingsFactuur, hanos('h1'), hanos('h2')] });
+        const rechter = vi.fn(async (_o: string, mails: { id: string }[]) => ({
+            costCents: 0, voorstellen: mails.map((m) => ({ mail_id: m.id, ketting: 'inkoopbon', zekerheid: 'hoog' as const, reden: 'Groothandel.' })),
+        }));
+        const u = await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
+        expect(u).toMatchObject({ twijfel: 2, voorgesteld: 1, herkend: { drank: 1 } });
+        expect(rechter).toHaveBeenCalledTimes(1);
+        expect(rechter.mock.calls[0][1]).toHaveLength(1);
+        await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
+        expect(rechter).toHaveBeenCalledTimes(2);           // h2 is nog niet voorgelegd
+        expect(db.kantoor_ketens.filter((k) => k.soort === 'twijfel')).toHaveLength(2);
+        await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
+        expect(rechter).toHaveBeenCalledTimes(2);           // niets nieuws: geen aanroep
+    });
+    it('na jouw keuze kent de Poortwachter de afzender', async () => {
+        const { client, db } = kantoor({
+            mail_berichten: [hanos('h1')],
+            kantoor_kettingsoorten: [{ soort: 'twijfel', modus: 'echt' }],
+        });
+        const rechter = vi.fn(async (_o: string, mails: { id: string }[]) => ({
+            costCents: 0, voorstellen: mails.map((m) => ({ mail_id: m.id, ketting: 'inkoopbon', zekerheid: 'hoog' as const, reden: '' })),
+        }));
+        await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
+        await maakOchtendlijsten(client, null, ZEVEN_UUR);
+        const keuze = db.kantoor_keuzes[0];
+        expect(await kies(client, 'org', keuze.id as string, 'A')).toEqual({ ok: true, ketting: 'klaar' });
+        expect(db.kantoor_afzenders).toEqual([expect.objectContaining({ afzender: '@hanos.nl', ketting: 'inkoopbon' })]);
+        db.mail_berichten.push(hanos('h3'));
+        await draaiReceptie(client, rechter, { nu: ZEVEN_UUR });
+        expect(rechter).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Ochtendlijst en Pusher', () => {
+    const wachtend = (id: string, p: Record<string, unknown> = {}) => ({
+        id, organization_id: 'org', soort: 'drank', bron_type: 'test', bron_id: id, titel: id, status: 'wacht_op_jou', modus: 'echt',
+        akkoord_niveau: 1, plan: { leverancier: 'Elings', nieuw: 1, bekend: 0 }, created_at: `2026-12-1${id.slice(-1)}T05:00:00Z`, gepusht_at: null, ...p,
+    });
+
+    it('om 07:00 drie keuzes en één melding; twee keer draaien verandert niets', async () => {
+        const { client, db } = nepSupabase({
+            kantoor_ketens: [wachtend('k1'), wachtend('k2'), wachtend('k3'), wachtend('k4'), wachtend('k5', { modus: 'schaduw' })],
+            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
+        }, UNIEK);
+        const { stuur, verstuurd } = stuurder();
+        const a = await maakOchtendlijsten(client, stuur, ZEVEN_UUR);
+        const b = await maakOchtendlijsten(client, stuur, ZEVEN_UUR);
+        expect(a).toMatchObject({ lijsten: 1, keuzes: 3, doorgeschoven: 1, gepusht: 1 });
+        expect(b).toMatchObject({ lijsten: 0, al_gemaakt: 1, gepusht: 0 });
+        expect(db.kantoor_keuzes).toHaveLength(3);
+        expect(verstuurd).toHaveLength(1);
+        expect(JSON.parse(verstuurd[0])).toMatchObject({ title: 'Vandaag 3 keuzes voor jou', data: { url: '/kantoor/vandaag' } });
+    });
+    it('C schuift door: morgen staat hij er weer', async () => {
+        const { client, db } = nepSupabase({ kantoor_ketens: [wachtend('k1')] }, UNIEK);
+        await maakOchtendlijsten(client, null, ZEVEN_UUR);
+        await kies(client, 'org', db.kantoor_keuzes[0].id as string, 'C');
+        await maakOchtendlijsten(client, null, new Date('2026-12-21T06:00:00Z'));
+        expect(db.kantoor_keuzes.map((k) => [k.datum, k.keten_id])).toEqual([['2026-12-20', 'k1'], ['2026-12-21', 'k1']]);
+    });
+    it('geen melding voor schaduw, wel voor niveau 2 (één keer), nooit \'s nachts', async () => {
+        const { client } = nepSupabase({
+            kantoor_ketens: [wachtend('k1', { akkoord_niveau: 2 }), wachtend('k2', { akkoord_niveau: 2, modus: 'schaduw' }), wachtend('k3')],
+            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
+        }, UNIEK);
+        const { stuur, verstuurd } = stuurder();
+        expect(await stuurOpenMeldingen(client, stuur, new Date('2026-12-20T23:00:00Z'))).toMatchObject({ rust: true, verstuurd: 0 });
+        expect(await stuurOpenMeldingen(client, stuur, new Date('2026-12-20T10:00:00Z'))).toMatchObject({ kettingen: 1, verstuurd: 1 });
+        expect(await stuurOpenMeldingen(client, stuur, new Date('2026-12-20T11:00:00Z'))).toMatchObject({ kettingen: 0 });
+        expect(verstuurd).toHaveLength(1);
+    });
+    it('verlopen telefoon wordt opgeruimd', async () => {
+        const { client, db } = nepSupabase({
+            kantoor_ketens: [wachtend('k1')],
+            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
+        }, UNIEK);
+        const stuur = vi.fn(async () => { throw Object.assign(new Error('gone'), { statusCode: 410 }); });
+        await maakOchtendlijsten(client, stuur, ZEVEN_UUR);
+        expect(db.kantoor_push_abonnementen).toHaveLength(0);
+    });
+    it('rusttijden', () => {
+        expect(magPushen(new Date('2026-12-20T05:59:00Z'))).toBe(false); // 06:59
+        expect(magPushen(new Date('2026-12-20T06:00:00Z'))).toBe(true);  // 07:00
+        expect(magPushen(new Date('2026-12-20T20:00:00Z'))).toBe(false); // 21:00
+        expect(magPushen(new Date('2026-07-01T05:00:00Z'))).toBe(true);  // zomer 07:00
+    });
+});
