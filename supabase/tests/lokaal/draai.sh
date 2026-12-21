@@ -1,0 +1,20 @@
+#!/bin/bash
+# Lokale databasetest voor het kantoor. Alleen op een eigen, lege Postgres 16
+# (nooit op live, nooit op dev). Bouwt een testdatabase uit stubs + de echte
+# migraties van de ontvangst, en draait daarna de tests.
+#   PGHOST=/tmp PGPORT=5499 supabase/tests/lokaal/draai.sh
+set -e
+cd "$(dirname "$0")/../../.."
+P="psql -U ${PGUSER:-postgres} -q -v ON_ERROR_STOP=1"
+$P -d postgres -c "drop database if exists kantoor_proef" -c "create database kantoor_proef" >/dev/null
+$P -d kantoor_proef -f supabase/tests/lokaal/00_supabase_stub.sql -f supabase/tests/lokaal/01_basis_stub.sql -f supabase/tests/lokaal/02_winkel_stub.sql >/dev/null
+for m in 20260527020000_inkoop_orders 20260928120000_winkelvoorraad_logboek 20260928140000_voorraad_invoer \
+         20260928140100_voorraad_invoer_btw 20261220120000_kantoor_ketens 20261220150000_kantoor_ontvangst \
+         20261220190000_kantoor_receptie 20261221010000_kantoor_opdrachten 20261221200000_kantoor_dossiers; do
+  $P -d kantoor_proef -1 -f "supabase/migrations/$m.sql" >/dev/null 2>&1 || { echo "migratie $m faalt"; exit 1; }
+done
+# Tweede keer: de nieuwe migratie moet herhaalbaar zijn.
+$P -d kantoor_proef -1 -f supabase/migrations/20261221200000_kantoor_dossiers.sql >/dev/null 2>&1 || { echo "migratie niet herhaalbaar"; exit 1; }
+for t in supabase/tests/lokaal/*.test.sql; do
+  $P -d kantoor_proef -f "$t" 2>&1 | grep -E "GESLAAGD|MISLUKT|ERROR" | sed 's/^.*NOTICE:  //'
+done
