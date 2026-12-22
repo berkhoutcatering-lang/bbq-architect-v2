@@ -12,6 +12,8 @@
  * Alleen kamers die in beeld zijn worden getekend.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Button from '@/components/Button';
+import { PIX } from '@/app/kantoor/_hotel/palet';
 import styles from './blender.module.css';
 import {
     ANKER, BLENDER_PAD, CEL, kortstePad, opPad, RIJEN, rijVoorStatus, voorgronden,
@@ -407,15 +409,15 @@ export default function BlenderProef() {
             </header>
             <nav className={styles.tabs}>
                 {(['secretariaat', 'buizenpost', 'bierlevering'] as const).map((p) => (
-                    <button key={p} className={p === proef ? styles.tabAan : styles.tab} onClick={() => setProef(p)}>{p}</button>
+                    <Button type="button" variant="ghost" key={p} className={p === proef ? styles.tabAan : styles.tab} onClick={() => setProef(p)}>{p}</Button>
                 ))}
             </nav>
             <div className={styles.knoppen}>
-                <button className={styles.knop} onClick={() => setAvond((a) => !a)}>{avond ? 'Dag' : 'Avond'}</button>
-                {proef === 'secretariaat' && <button className={styles.goudknop} onClick={() => wereld.current?.event?.()}>Envelop komt binnen</button>}
-                {proef !== 'secretariaat' && <button className={styles.knop} onClick={() => setSnel((s) => (s >= 4 ? 1 : s * 2))}>Snelheid {snel}×</button>}
-                <button className={styles.knop} onClick={() => setZoom((z) => !z)}>{zoom ? 'Uitzoomen' : 'Inzoomen'}</button>
-                <button className={styles.knop} onClick={() => setRonde((r) => r + 1)}>Opnieuw</button>
+                <Button type="button" variant="ghost" className={styles.knop} onClick={() => setAvond((a) => !a)}>{avond ? 'Dag' : 'Avond'}</Button>
+                {proef === 'secretariaat' && <Button type="button" variant="ghost" className={styles.goudknop} onClick={() => wereld.current?.event?.()}>Envelop komt binnen</Button>}
+                {proef !== 'secretariaat' && <Button type="button" variant="ghost" className={styles.knop} onClick={() => setSnel((s) => (s >= 4 ? 1 : s * 2))}>Snelheid {snel}×</Button>}
+                <Button type="button" variant="ghost" className={styles.knop} onClick={() => setZoom((z) => !z)}>{zoom ? 'Uitzoomen' : 'Inzoomen'}</Button>
+                <Button type="button" variant="ghost" className={styles.knop} onClick={() => setRonde((r) => r + 1)}>Opnieuw</Button>
             </div>
             {fout && <p className={styles.melding}>Laden mislukt: {fout}</p>}
             {laden && !fout && <p className={styles.zin}>Laden…</p>}
@@ -424,7 +426,7 @@ export default function BlenderProef() {
             </div>
             {kaart && (
                 <div className={styles.kaartje} data-testid="popkaartje">
-                    <button className={styles.sluit} onClick={() => setKaart(null)} aria-label="Sluiten">×</button>
+                    <Button type="button" variant="ghost" className={styles.sluit} onClick={() => setKaart(null)} aria-label="Sluiten">×</Button>
                     <p className={styles.kaartnaam}>{kaart.naam}</p>
                     <p className={styles.kaartsoort}>{kaart.type} · {kaart.rol}</p>
                     <p className={styles.kaartregel}><span>Bezig met</span> {kaart.opdracht}</p>
@@ -442,7 +444,7 @@ export default function BlenderProef() {
                             </li>
                         ))}
                     </ol>
-                    <button className={styles.goudknop} onClick={() => setVolg((v) => !v)}>{volg ? 'Stop met volgen' : 'Volg dit dossier'}</button>
+                    <Button type="button" variant="ghost" className={styles.goudknop} onClick={() => setVolg((v) => !v)}>{volg ? 'Stop met volgen' : 'Volg dit dossier'}</Button>
                 </div>
             )}
         </div>
@@ -503,11 +505,11 @@ function teken(c: HTMLCanvasElement, w: Wereld, tijd: number, avond: boolean, va
     const ctx = c.getContext('2d');
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#141311';
+    ctx.fillStyle = PIX.rand;
     ctx.fillRect(0, 0, c.width, c.height);
     // buizen tussen de kamers
     for (const pad of w.buizen) {
-        for (const [kl, br] of [['#3e2412', 7], ['#a47b2c', 5], ['#d3ae62', 2]] as const) {
+        for (const [kl, br] of [[PIX.houtDonker, 7], [PIX.goudDonker, 5], [PIX.goud, 2]] as const) {
             ctx.strokeStyle = kl; ctx.lineWidth = br * 2 * S; ctx.lineJoin = 'round';
             ctx.beginPath();
             pad.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -536,7 +538,7 @@ function teken(c: HTMLCanvasElement, w: Wereld, tijd: number, avond: boolean, va
     if (w.cap && w.cap.zichtbaar) {
         const p = w.cap.pos;
         if (w.capsule) ctx.drawImage(w.capsule, Math.round(p.x - w.capsule.width * S / 2), Math.round(p.y - w.capsule.height * S / 2), w.capsule.width * S, w.capsule.height * S);
-        else { ctx.fillStyle = '#d3ae62'; ctx.fillRect(p.x - 8, p.y - 4, 16, 8); }
+        else { ctx.fillStyle = PIX.goud; ctx.fillRect(p.x - 8, p.y - 4, 16, 8); }
         ctx.strokeStyle = 'rgba(245,241,231,0.8)'; ctx.lineWidth = 3 * S;
         ctx.beginPath(); ctx.arc(p.x, p.y, (26 + Math.sin(tijd * 6) * 4) * S, 0, Math.PI * 2); ctx.stroke();
     }

@@ -63,7 +63,7 @@ export function plaatsen(k: AppKamer, poppen: { id: string; rol: string; soort: 
     return uit;
 }
 
-/** Avond van 18:00 tot 07:00, Nederlandse tijd. */
+/** Avond van 18:00 tot 07:00, Nederlandse tijd (besluit Mathijs, 22 december 2026). */
 export function isAvond(nu: Date): boolean {
     const u = Number(new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', hour: '2-digit', hourCycle: 'h23' }).format(nu));
     return u >= 18 || u < 7;

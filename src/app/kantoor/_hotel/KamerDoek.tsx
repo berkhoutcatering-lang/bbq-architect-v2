@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ANKER, CEL, KAMER_B, KAMER_H, RIJEN, kortstePad, opPad, type OpdrachtStatus, type Pt, type Rij } from '@/lib/kantoor/hotel/blender';
 import { isAvond, plaatsen, type AppKamer, type Plaats } from '@/lib/kantoor/hotel/plaatsen';
 import type { KamerView } from '@/lib/kantoor/hotel/bezetting';
+import Button from '@/components/Button';
 import { PIX } from './palet';
 import s from './gebouw.module.css';
 
@@ -143,7 +144,7 @@ export default function KamerDoek({ view, kies, avond }: { view: KamerView; kies
                 const p = view.poppen.find((x) => x.id === q.id);
                 if (!p) return null;
                 return (
-                    <button key={q.id} type="button" className={s.tik} onClick={() => kies(q.id)} aria-label={`${p.naam}: ${WOORD[p.status]}`}
+                    <Button key={q.id} type="button" variant="ghost" className={s.tik} onClick={() => kies(q.id)} aria-label={`${p.naam}: ${WOORD[p.status]}`}
                         style={{ left: `${((q.x - 78) / KAMER_B) * 100}%`, top: `${((q.y - 200) / KAMER_H) * 100}%`, width: `${(156 / KAMER_B) * 100}%`, height: `${(215 / KAMER_H) * 100}%` }} />
                 );
             })}

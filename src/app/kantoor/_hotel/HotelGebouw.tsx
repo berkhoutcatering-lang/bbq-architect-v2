@@ -91,11 +91,11 @@ export default function HotelGebouw({ views, voorbeeld, vers = true, avond }: { 
             {verder && <Link href={verder.href} className={`${h.knop} ${s.verder}`}>{verder.tekst}</Link>}
             <nav className={s.lift} aria-label="Lift: kies een kamer">
                 {views.map((v) => (
-                    <button key={v.slug} type="button" className={s.etage} aria-pressed={v.slug === view.slug} onClick={() => ga(v.slug)}>
+                    <Button key={v.slug} type="button" variant="ghost" className={s.etage} aria-pressed={v.slug === view.slug} onClick={() => ga(v.slug)}>
                         <span className={s.lamp} data-status={v.lampje ?? 'leeg'} />
                         <span className={s.naam}>{v.naam}</span>
                         <span className={s.zin}>{v.zin}</span>
-                    </button>
+                    </Button>
                 ))}
             </nav>
         </section>

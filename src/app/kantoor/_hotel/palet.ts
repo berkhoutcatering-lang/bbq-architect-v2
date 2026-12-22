@@ -102,6 +102,7 @@ export const PIX = {
     oog: '#d9f2b4',
     goud: '#d3ae62',
     goudDonker: '#a47b2c',
+    houtDonker: '#3e2412',
     papier: '#f5f1e7',
     bubbel: '#f5f1e7',
     rand: '#141311',

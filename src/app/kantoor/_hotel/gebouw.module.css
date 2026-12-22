@@ -2,8 +2,8 @@
 .doek { position: relative; width: 100%; aspect-ratio: 3 / 2; background: var(--grond, #141311); }
 .canvas { display: block; width: 100%; height: 100%; font-family: var(--font-oswald), sans-serif; }
 .laden { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 24px; text-align: center; color: #d8d2c4; font-size: 0.9rem; }
-.tik { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 2px; -webkit-tap-highlight-color: transparent; }
-.tik:focus-visible { outline: 2px solid var(--goud, #d3ae62); }
+.tik.tik { position: absolute; display: block; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 2px; -webkit-tap-highlight-color: transparent; }
+.tik.tik:focus-visible { outline: 2px solid var(--goud, #d3ae62); }
 
 .tel { list-style: none; margin: 8px 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.9rem; color: #d8d2c4; min-height: 24px; }
 .tel b { color: var(--creme, #f5f1e7); }
@@ -11,11 +11,13 @@
 .rustig { margin: 8px 0 14px; font-size: 0.9rem; color: #d8d2c4; min-height: 24px; }
 
 .lift { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--lijn, #3a352c); border: 1px solid var(--goud-antiek, #a47b2c); border-radius: 2px; }
-.etage { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 9px; align-content: center; align-items: center; min-height: 52px; padding: 5px 8px 5px 9px; border: 0; border-left: 3px solid transparent; background: var(--grond, #141311); color: var(--creme, #f5f1e7); text-align: left; cursor: pointer; font: inherit; }
+.etage.etage { display: block; min-height: 52px; padding: 5px 8px 5px 9px; border: 0; border-left: 3px solid transparent; border-radius: 0; background: var(--grond, #141311); color: var(--creme, #f5f1e7); text-align: left; cursor: pointer; font: inherit; }
+/* Button zet de inhoud in een eigen span */
+.etage > span { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 9px; align-items: center; }
 /* het penthouse bovenop en Onderhoud als kelder: over de hele breedte */
 .etage:first-child, .etage:last-child { grid-column: 1 / -1; }
-.etage[aria-pressed='true'] { background: #2b271f; border-left-color: var(--goud, #d3ae62); }
-.etage:focus-visible { outline: 2px solid var(--goud, #d3ae62); outline-offset: -2px; }
+.etage.etage[aria-pressed='true'] { background: #2b271f; border-left-color: var(--goud, #d3ae62); }
+.etage.etage:focus-visible { outline: 2px solid var(--goud, #d3ae62); outline-offset: -2px; }
 .naam { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.9rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zin { grid-column: 2; font-size: 0.78rem; line-height: 1.25; color: #b9b2a4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lamp { width: 10px; height: 10px; border-radius: 50%; background: #55504a; }
