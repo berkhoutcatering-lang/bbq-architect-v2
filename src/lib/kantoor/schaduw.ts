@@ -12,8 +12,8 @@
  * live staat. Zonder die migratie wordt een ketting die ooit echt was, bij uit en
  * weer aan opnieuw echt.
  *
- * Buiten deze regel: "Klaar" op het uitpakscherm (kantoor_ontvangst_klaar) boekt
- * voorraad na een tik van Mathijs, ook in schaduw. Of dat zo blijft, moet hij nog kiezen.
+ * "Klaar" op het uitpakscherm boekt alleen als uitpakStand echt is (besluit
+ * Mathijs, 22-12-2026). De database houdt het zelf ook tegen (kantoor_uitpak_slot).
  *
  * De kolom modus op een ketting zegt dus alleen hoe hij begon. Lees hem nooit
  * los; ga altijd langs standVan of alleenEcht.
@@ -35,6 +35,10 @@ export const modusVan = (modi: Modi, soort: string): Modus => modi.get(soort) ??
 /** De stand die nu geldt voor iets dat al loopt. */
 export const standVan = (modi: Modi, k: { soort: string; modus?: string | null }): Modus =>
     k.modus === 'echt' && modusVan(modi, k.soort) === 'echt' ? 'echt' : 'schaduw';
+
+/** Mag "Klaar" op het uitpakscherm boeken? Alleen als leveringen én deze ketting echt zijn. */
+export const uitpakStand = (modi: Modi, ketting: { soort: string; modus?: string | null } | null | undefined): Modus =>
+    ketting && modusVan(modi, 'levering') === 'echt' ? standVan(modi, ketting) : 'schaduw';
 
 /** Dezelfde regel als filter op kantoor_ketens. */
 export function alleenEcht<Q>(vraag: Q, modi: Modi): Q {

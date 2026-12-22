@@ -3,14 +3,15 @@
 /**
  * Uitpakscherm (telefoon). Scan een product, tik af wat er goed binnen is,
  * meld wat er mis is (te weinig, kapot). Pas bij "Klaar" gaat het de
- * voorraad in, alles in één keer.
+ * voorraad in, alles in één keer. In schaduw kun je scannen en tellen, maar
+ * niet boeken.
  *
  * Een handscanner werkt als toetsenbord: hij typt de code en drukt Enter.
  */
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Minus, Plus, ScanBarcode, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Eye, Minus, Plus, ScanBarcode, Undo2 } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import Button from '@/components/Button';
 import BarcodeScanner from '@/components/BarcodeScanner';
@@ -33,14 +34,14 @@ export interface UitpakRegel {
     afgetikt: boolean;
 }
 
-interface Props { invoerId: string; leverancier: string; datum: string | null; geboekt: boolean; regels: UitpakRegel[] }
+interface Props { invoerId: string; leverancier: string; datum: string | null; geboekt: boolean; schaduw: boolean; regels: UitpakRegel[] }
 
 const kaart: React.CSSProperties = { background: 'var(--color-bg-elevated)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)' };
 const rond: React.CSSProperties = { flex: '0 0 52px', width: 52, height: 52, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text)', display: 'grid', placeItems: 'center' };
 
 type Melding = { soort: 'fout' | 'let_op' | 'goed'; tekst: string } | null;
 
-export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, regels }: Props) {
+export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels }: Props) {
     const router = useRouter();
     const [code, setCode] = useState('');
     const [camera, setCamera] = useState(false);
@@ -116,6 +117,13 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, re
                 <span style={{ color: 'var(--muted)', fontSize: 14, whiteSpace: 'nowrap' }}>{afgetikt}/{regels.length} afgetikt{datum ? ` · ${new Date(`${datum}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}` : ''}</span>
             </div>
 
+            {schaduw && (
+                <div className="kf-banner" style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                    <Eye size={16} style={{ marginTop: 2, flex: '0 0 16px' }} />
+                    <span style={{ fontSize: 14 }}><strong>Alleen meekijken.</strong> Scannen en tellen kan gewoon en blijft bewaard. De voorraad verandert niet.</span>
+                </div>
+            )}
+
             {/* Scannen */}
             <form onSubmit={(e) => { e.preventDefault(); void doeScan(code); }} style={{ ...kaart, display: 'flex', alignItems: 'center', gap: 8, padding: '0 6px 0 12px', height: 52, position: 'sticky', top: 8, zIndex: 5 }}>
                 <ScanBarcode size={18} style={{ color: 'var(--muted)' }} />
@@ -159,8 +167,8 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, re
             {/* Klaar */}
             <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '12px var(--space-mobile-edge, 16px) calc(12px + env(safe-area-inset-bottom))', background: 'var(--color-bg-primary, var(--bg))', borderTop: '1px solid var(--border)', zIndex: 10 }}>
                 <div style={{ maxWidth: 560, margin: '0 auto' }}>
-                    <Button style={{ width: '100%', minHeight: 52 }} disabled={!stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeKlaar()}>
-                        {stand.ok ? 'Klaar · in de voorraad' : `Nog ${stand.open} af te tikken`}
+                    <Button style={{ width: '100%', minHeight: 52 }} disabled={schaduw || !stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeKlaar()}>
+                        {stand.ok ? (schaduw ? 'Alles geteld. Er wordt niets geboekt.' : 'Klaar · in de voorraad') : `Nog ${stand.open} af te tikken`}
                     </Button>
                 </div>
             </div>
