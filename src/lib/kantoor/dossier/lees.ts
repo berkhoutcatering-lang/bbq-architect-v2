@@ -196,24 +196,27 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
 /* ---------- LEES-04 Leverancierszoeker ---------- */
 
 export interface Leverancier { id: string; naam: string; btwNummer?: string | null; kvk?: string | null; iban?: string | null }
-export type LeverancierUitslag = { soort: 'gekoppeld'; id: string; via: 'btw' | 'kvk' | 'iban' | 'naam' } | { soort: 'kies'; kandidaten: string[] } | { soort: 'geen' };
+export type LeverancierUitslag = { soort: 'gekoppeld'; id: string; via: 'btw' | 'kvk' | 'iban' } | { soort: 'kies'; kandidaten: string[] } | { soort: 'geen' };
 
 const schoon = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const naamSleutel = (s: string) => s.toLowerCase().replace(/\b(b\.?v\.?|v\.?o\.?f\.?|brouwerij|bierhandel)\b/g, '').replace(/[^a-z0-9]/g, '');
 
+/** Koppelt alleen op nummer. Wijzen nummers naar verschillende leveranciers, of is er alleen een naam: kiezen.
+ *  Kent geen eigen bedrijf en geen IBAN-waarschuwing: voor echte post is `koppel` in plek.ts. */
 export function zoekLeverancier(kop: Pick<Factuurkop, 'btwNummer' | 'kvk' | 'iban' | 'leverancierNaam'>, lijst: Leverancier[]): LeverancierUitslag {
+    const treffers = new Map<string, 'btw' | 'kvk' | 'iban'>();
     for (const via of ['btw', 'kvk', 'iban'] as const) {
-        const w = schoon(via === 'btw' ? kop.btwNummer : kop[via]);
+        const nr = (s: string | null | undefined) => (via === 'btw' ? schoon(s).replace(/^NL/, '') : schoon(s));
+        const w = nr(via === 'btw' ? kop.btwNummer : kop[via]);
         if (!w) continue;
-        const hit = lijst.filter((l) => schoon(via === 'btw' ? l.btwNummer : l[via]) === w);
-        if (hit.length === 1) return { soort: 'gekoppeld', id: hit[0].id, via };
+        for (const l of lijst) if (nr(via === 'btw' ? l.btwNummer : l[via]) === w && !treffers.has(l.id)) treffers.set(l.id, via);
     }
-    if (!kop.leverancierNaam) return { soort: 'geen' };
-    const s = naamSleutel(kop.leverancierNaam);
-    const hit = lijst.filter((l) => { const n = naamSleutel(l.naam); return n.length > 2 && (n.includes(s) || s.includes(n)); });
-    if (hit.length === 1) return { soort: 'gekoppeld', id: hit[0].id, via: 'naam' };
-    if (hit.length > 1) return { soort: 'kies', kandidaten: hit.map((h) => h.id) };
-    return { soort: 'geen' };
+    if (treffers.size === 1) { const [[id, via]] = treffers; return { soort: 'gekoppeld', id, via }; }
+    if (treffers.size > 1) return { soort: 'kies', kandidaten: [...treffers.keys()] };
+    const s = naamSleutel(kop.leverancierNaam ?? '');
+    if (!s) return { soort: 'geen' };
+    const lijkt = lijst.filter((l) => { const n = naamSleutel(l.naam); return n.length > 2 && (n.includes(s) || s.includes(n)); });
+    return lijkt.length ? { soort: 'kies', kandidaten: lijkt.map((h) => h.id) } : { soort: 'geen' };
 }
 
 /* ---------- LEES-07 Bedragcontroleur ---------- */

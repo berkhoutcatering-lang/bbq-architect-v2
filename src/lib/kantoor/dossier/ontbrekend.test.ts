@@ -66,6 +66,16 @@ describe('LEES-04 Leverancierszoeker', () => {
         expect(zoekLeverancier({ btwNummer: 'NL 0012.34567 B01', kvk: null, iban: null, leverancierNaam: 'iets anders' }, lijst))
             .toEqual({ soort: 'gekoppeld', id: 'L1', via: 'btw' });
     });
+    it('LEES-04: een naam alleen koppelt nooit, ook niet als er maar één op lijkt (regel Mathijs 21-12)', () => {
+        expect(zoekLeverancier({ btwNummer: null, kvk: null, iban: null, leverancierNaam: 'De Meteoor' }, lijst)).toEqual({ soort: 'kies', kandidaten: ['L3'] });
+    });
+    it('LEES-04: btw-nummer met en zonder NL is hetzelfde', () => {
+        expect(zoekLeverancier({ btwNummer: '001234567B01', kvk: null, iban: null, leverancierNaam: null }, lijst)).toEqual({ soort: 'gekoppeld', id: 'L1', via: 'btw' });
+    });
+    it('LEES-04: KvK van de één en btw-nummer van de ander is een vraag, geen koppeling', () => {
+        const u = zoekLeverancier({ btwNummer: 'NL001234567B01', kvk: '12345678', iban: null, leverancierNaam: null }, [...lijst, { id: 'L4', naam: 'Ander', kvk: '12345678' }]);
+        expect(u).toEqual({ soort: 'kies', kandidaten: ['L1', 'L4'] });
+    });
     it('LEES-04 faalt: een naam die op twee leveranciers lijkt = geen koppeling, wel een keuzelijst', () => {
         const u = zoekLeverancier({ btwNummer: null, kvk: null, iban: null, leverancierNaam: 'Test' }, lijst);
         expect(u.soort).toBe('kies');

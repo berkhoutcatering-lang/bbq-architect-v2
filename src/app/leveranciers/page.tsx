@@ -18,10 +18,11 @@ import { RequireTier } from '@/components/PaywallPrompt';
 import Link from 'next/link';
 import {
     Plus, Search, Store, AlertTriangle, Loader2, Trash2, RefreshCw, X, History,
-    Globe, Mail, Upload, PenTool, ChevronRight, Sparkles, ExternalLink, Chrome, FileText, Clock, Package,
+    Globe, Mail, Upload, PenTool, ChevronRight, Sparkles, ExternalLink, Chrome, FileText, Clock, Package, Fingerprint,
 } from 'lucide-react';
 import ExtensionConnectPanel from './_components/ExtensionConnectPanel';
 import LeverancierReviewSheet from './_components/LeverancierReviewSheet';
+import NummersLade from './_components/NummersLade';
 import MargeAlertBanner from '@/components/voorraad/MargeAlertBanner';
 import Button from '@/components/Button';
 import { Werkblad, WerkbladKop, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type MeerItem } from '@/components/werkblad/Werkblad';
@@ -81,6 +82,7 @@ export default function LeveranciersPage() {
     const [wizardOpen, setWizardOpen] = useState(false);
     const [extPanelOpen, setExtPanelOpen] = useState(false);
     const [reviewOpen, setReviewOpen] = useState<{ id: number; naam: string } | null>(null);
+    const [nummersOpen, setNummersOpen] = useState<{ id: number; naam: string } | null>(null);
     /* Zoeken en filteren gebeurt in de lijst die al geladen is. */
     const [zoek, setZoek] = useState('');
     const [soort, setSoort] = useState<string>('alle');
@@ -223,6 +225,7 @@ export default function LeveranciersPage() {
                                 onArchive={() => archive(lev.id, lev.naam)}
                                 onRefresh={load}
                                 onReview={() => setReviewOpen({ id: lev.id, naam: lev.naam })}
+                                onNummers={() => setNummersOpen({ id: lev.id, naam: lev.naam })}
                             />
                         ))}
                     </Lijst>
@@ -236,6 +239,14 @@ export default function LeveranciersPage() {
                 )}
                 {extPanelOpen && (
                     <ExtensionConnectPanel onClose={() => setExtPanelOpen(false)} />
+                )}
+                {nummersOpen && (
+                    <NummersLade
+                        leverancierId={nummersOpen.id}
+                        naam={nummersOpen.naam}
+                        onClose={() => setNummersOpen(null)}
+                        onBewaard={() => { showToast(`Nummers van ${nummersOpen.naam} bewaard`, 'success'); setNummersOpen(null); }}
+                    />
                 )}
                 {reviewOpen && (
                     <LeverancierReviewSheet
@@ -261,7 +272,7 @@ function safeHostname(url: string | null | undefined): string | null {
     }
 }
 
-function LeverancierCard({ lev, onArchive, onRefresh, onReview }: { lev: Leverancier; onArchive: () => void; onRefresh: () => void; onReview: () => void }) {
+function LeverancierCard({ lev, onArchive, onRefresh, onReview, onNummers }: { lev: Leverancier; onArchive: () => void; onRefresh: () => void; onReview: () => void; onNummers: () => void }) {
     const showToast = useToast();
     const router = useRouter();
     /* Levertijd (fix #3): stuurt de 'bestel vóór'-datum per leverancier op /inkoop.
@@ -323,6 +334,7 @@ function LeverancierCard({ lev, onArchive, onRefresh, onReview }: { lev: Leveran
     ].filter(Boolean).join(' · ');
 
     const meer: MeerItem[] = [
+        { label: 'KvK, btw en IBAN', icon: <Fingerprint size={15} />, onClick: onNummers },
         { label: 'Prijslijsten (pdf)', icon: <FileText size={15} />, href: prijslijsten },
         { label: 'Winkelproducten', icon: <Store size={15} />, href: `/leveranciers/${lev.id}/winkel` },
         { label: 'Historie', icon: <History size={15} />, href: `/leveranciers/historie/${lev.id}` },

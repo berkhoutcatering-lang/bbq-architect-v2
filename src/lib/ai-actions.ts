@@ -1015,7 +1015,7 @@ export async function loadPageContextData(pathname: string, supabase: SupabaseCl
         }
 
         if (pathname === '/inkoop') {
-            const levRes = await supabase.from('leveranciers').select('*').order('naam');
+            const levRes = await supabase.from('leveranciers').select('id, naam, type').order('naam');
             const inkRes = await supabase.from('inkooplijsten').select('id,event_id,items').order('id', { ascending: false }).limit(5);
             ctx.leveranciers = levRes.data || [];
             ctx.inkooplijsten = inkRes.data || [];
