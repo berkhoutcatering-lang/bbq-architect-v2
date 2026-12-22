@@ -65,6 +65,9 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.boek(o) IS NULL AND pg_temp.boek(o2) = 'WV030' AND pg_temp.stand(p) = 48, 'Inbraak 1: eerst allebei geplaatst, dan geboekt = tweede stopt, 48');
     PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b)) IS NULL AND pg_temp.boek(o2) = 'WV025', 'Inbraak 1: na koppelen boekt de factuur nooit zelf');
     -- Ja, een andere levering: de factuur mag open, en de vraag komt niet terug.
+    b2 := pg_temp.plaats('i1ce', 'pdf', 1002, 'I1X');
+    PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = b2) = 'voorlopig', 'Slotkeuring: kent de gekoppelde factuur het product niet, dan blijft de volgende een vraag');
+    PERFORM kantoor_plafond_zet('00000000-0000-0000-0000-00000000001d', f, 1, 'factuur', 48, p);
     f := pg_temp.plaats('i1cf', 'pdf', 1002, 'I1C');
     PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = f) = 'open', 'Inbraak 1: is de pakbon gekoppeld, dan geen vraag bij de volgende factuur');
 
@@ -286,6 +289,7 @@ BEGIN
     g := pg_temp.plaats('k1b', 'pdf', 1031, 'K-200');
     PERFORM pg_temp.eis((SELECT status = 'voorlopig' AND vraag LIKE 'hoort factuur%' FROM kantoor_dossiers WHERE id = g)
         AND pg_temp.boek(pg_temp.lever(g, p, 24, 24)) = 'WV020' AND pg_temp.stand(p) = 48, 'Derde keuring 1: dekt de eerste factuur maar 24 van de 48, dan is de tweede factuur een vraag');
+    PERFORM kantoor_plafond_zet(org, g, 1, 'factuur', 24, p);
     PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', g, b));
     h := pg_temp.plaats('k1c', 'pdf', 1031, 'K-300');
     PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = h) = 'open', 'Derde keuring 1: dekken twee facturen samen alles, dan is de volgende gewoon open');
@@ -314,4 +318,34 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', g, f)) = '22023', 'Derde keuring 3: koppelen aan een factuur die zelf gekoppeld is kan niet');
     PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', h, g)) IS NULL
         AND pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', g, b)) = '22023', 'Derde keuring 3: ook niet in de andere volgorde');
+END $$;
+
+-- Slotkeuring: een medewerker kan niet doen alsof een factuur de hele levering dekt.
+DO $$
+DECLARE org CONSTANT UUID := '00000000-0000-0000-0000-00000000001d'; a UUID := pg_temp.prod('W3a'); c UUID := pg_temp.prod('W3b'); b UUID; f UUID; g UUID; o UUID; r INTEGER;
+BEGIN
+    b := pg_temp.plaats('w3p', 'pakbon', 1036, NULL); PERFORM kantoor_plafond_zet(org, b, 2, 'pakbon', 24, c);
+    o := pg_temp.lever(b, a, 24, 24, 'pakbon');
+    INSERT INTO voorraad_invoer_regels (organization_id, invoer_id, volgorde, bron_naam, winkel_product_id, omrekening, ontvangen_aantal, afgetikt_at) VALUES (org, o, 2, 'Regel 2', c, 1, 24, now());
+    PERFORM pg_temp.boek(o);
+    f := pg_temp.plaats('w3f', 'pdf', 1036, 'W-100'); PERFORM kantoor_plafond_zet(org, f, 1, 'factuur', 24, a); PERFORM kantoor_plafond_zet(org, f, 2, 'factuur', 24);
+    INSERT INTO voorraad_invoer (organization_id, bron, dossier_id) VALUES (org, 'pdf', f) RETURNING id INTO o;
+    INSERT INTO voorraad_invoer_regels (organization_id, invoer_id, volgorde, bron_naam) VALUES (org, o, 2, 'Iets anders');
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET winkel_product_id = %L WHERE invoer_id = %L', c, o));
+    g := pg_temp.plaats('w3g', 'pdf', 1036, 'W-200');
+    PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = g) = 'voorlopig' AND pg_temp.boek(pg_temp.lever(g, c, 24, 24)) = 'WV020' AND pg_temp.stand(c) = 24,
+        'Slotkeuring: een product invullen op de leveringsregel dekt niets, stand blijft 24');
+END $$;
+
+-- Een onbekend product mag later worden aangevuld, maar niet gewisseld, en niet na het boeken.
+DO $$
+DECLARE org CONSTANT UUID := '00000000-0000-0000-0000-00000000001d'; a UUID := pg_temp.prod('AV1'); c UUID := pg_temp.prod('AV2'); d UUID; o UUID; t TEXT;
+BEGIN
+    INSERT INTO leveranciers (id, organization_id, naam) VALUES (1040, org, 'Lev 40');
+    d := pg_temp.plaats('av1', 'pdf', 1040, 'AV-1'); PERFORM kantoor_plafond_zet(org, d, 1, 'factuur', 10);
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_plafond_zet(%L, %L, 1, ''factuur'', 12, %L)', org, d, a)) = 'WV028', 'Aanvullen: het aantal gaat niet mee omhoog');
+    PERFORM kantoor_plafond_zet(org, d, 1, 'factuur', 10, a);
+    PERFORM pg_temp.eis((SELECT winkel_product_id = a AND aantal = 10 FROM kantoor_plafonds WHERE dossier_id = d), 'Aanvullen: een onbekend product wordt ingevuld, het aantal blijft 10');
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_plafond_zet(%L, %L, 1, ''factuur'', 10, %L)', org, d, c)) = 'WV028', 'Aanvullen: een bekend product wisselen kan niet');
 END $$;

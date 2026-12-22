@@ -97,6 +97,7 @@ $$;
 
 -- Dekken de gekoppelde facturen deze levering, per product? Eén levering kan twee facturen
 -- hebben: tot alles gedekt is, kan de volgende factuur er ook bij horen.
+-- Alleen vaste plafonds tellen; een onbekend product is nooit gedekt, dan blijft het een vraag.
 --   p_verwacht = false: vergeleken met wat er geboekt is; true: met wat er verwacht wordt.
 CREATE OR REPLACE FUNCTION public.kantoor_levering_gedekt(p_org UUID, p_levering UUID, p_verwacht BOOLEAN) RETURNS BOOLEAN
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -105,11 +106,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
                          FROM public.kantoor_plafonds p WHERE p.organization_id = p_org AND p.dossier_id = p_levering GROUP BY 1) l
          WHERE l.nodig > (SELECT COALESCE(sum(p.aantal), 0) FROM public.kantoor_dossiers f
                             JOIN public.kantoor_plafonds p ON p.dossier_id = f.id
-                            LEFT JOIN LATERAL (SELECT r.winkel_product_id AS product FROM public.voorraad_invoer i
-                                                 JOIN public.voorraad_invoer_regels r ON r.invoer_id = i.id AND r.volgorde = p.regel
-                                                WHERE i.dossier_id = f.id AND r.winkel_product_id IS NOT NULL ORDER BY i.created_at DESC LIMIT 1) x ON true
                            WHERE f.organization_id = p_org AND f.hoort_bij = p_levering
-                             AND COALESCE(p.winkel_product_id, x.product) IS NOT DISTINCT FROM l.product))
+                             AND p.winkel_product_id = l.product))
 $$;
 
 -- Welke andere dossiers van deze leverancier kunnen dezelfde levering zijn?
@@ -591,7 +589,9 @@ BEGIN
         RETURN jsonb_build_object('ok', true, 'plafond', v_pl.aantal, 'bron', v_pl.bron, 'bestond', true);
     END IF;
     IF v_pl.geboekt > 0
-       OR (array_position(v_rang, p_bron) <= array_position(v_rang, v_pl.bron) AND NOT (p_bron = 'mathijs' AND v_pl.bron = 'mathijs')) THEN
+       OR (array_position(v_rang, p_bron) <= array_position(v_rang, v_pl.bron) AND NOT (p_bron = 'mathijs' AND v_pl.bron = 'mathijs')
+           -- Zelfde bron, zelfde aantal: een nog onbekend product mag worden aangevuld.
+           AND NOT (p_bron = v_pl.bron AND p_aantal = v_pl.aantal AND v_pl.winkel_product_id IS NULL)) THEN
         RAISE EXCEPTION 'het plafond van regel % ligt vast: % uit %', p_regel, v_pl.aantal, v_pl.bron USING ERRCODE = 'WV028';
     END IF;
     UPDATE public.kantoor_plafonds SET bron = p_bron, aantal = p_aantal, winkel_product_id = COALESCE(p_product, winkel_product_id),
