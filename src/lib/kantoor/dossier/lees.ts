@@ -130,16 +130,18 @@ const pctVormen = (p: number) => [String(p), p.toFixed(1), p.toFixed(2)].flatMap
 function btwUitBron(v: { waarde: unknown; bron?: string } | undefined, doc: string): { btw: { pct: number; cents: number }[]; onbewezen: boolean } {
     if (!Array.isArray(v?.waarde) || !v.waarde.length) return { btw: [], onbewezen: false };
     const bron = v.bron && doc.includes(v.bron) ? v.bron.replace(/\s+/g, ' ') : '';
+    const opPapier = [...bron.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map((m) => Number(m[1].replace(',', '.')));
     const zonderPct = bron.replace(/\d+(?:[.,]\d+)?\s*%/g, ' ');
     const rijen = v.waarde as ({ pct?: unknown; cents?: unknown } | null)[];
     const btw = rijen.flatMap((b) => {
         const pct = getal(b?.pct), cents = getal(b?.cents);
         if (pct === null || !pctVormen(pct).some((f) => losGetal(bron, f))) return [];
         // 0% van een bedrag is altijd nul: dat bedrag hoeft er niet bij te staan.
-        if (pct === 0 && !cents) return [{ pct, cents: 0 }];
+        if (pct === 0) return opPapier.includes(0) && (b?.cents === 0 || b?.cents == null) ? [{ pct, cents: 0 }] : [];
         return cents !== null && euroVormen(cents).some((f) => losGetal(zonderPct, f)) ? [{ pct, cents }] : [];
     });
-    return btw.length === rijen.length ? { btw, onbewezen: false } : { btw: [], onbewezen: true };
+    const compleet = btw.length === rijen.length && opPapier.every((p) => btw.some((b) => b.pct === p));
+    return compleet ? { btw, onbewezen: false } : { btw: [], onbewezen: true };
 }
 
 export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezing['herkomst'] = 'ai'): Lezing {

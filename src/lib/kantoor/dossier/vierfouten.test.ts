@@ -60,6 +60,18 @@ describe('Fout 1: ontbrekende btw is geen kloppende factuur', () => {
         expect(lees(bron, { pct: 0, cents: 361 })).toEqual([]);
         expect(lees(bron, { pct: 9, cents: null })).toEqual([]);
     });
+    it('elk percentage in de bron moet terugkomen, en 0 telt alleen als er 0% staat', () => {
+        const lees = (bron: string, waarde: unknown) => keurLezing({ kop: { btwCents: { waarde, bron } }, regels: [] }, bron);
+        for (const cents of [0, null]) {
+            const l = lees('Btw 21% 2,62 Btw 0% over 3,60', [{ pct: 0, cents }]);
+            expect(l.kop.btwCents).toEqual([]);
+            expect(l.btwOnbewezen).toBe(true);
+        }
+        expect(lees('Btw 2,62 korting 0', [{ pct: 0, cents: 0 }]).btwOnbewezen).toBe(true);
+        expect(lees('Btw 0% 3,61', [{ pct: 0, cents: '361' }]).btwOnbewezen).toBe(true);
+        for (const nul of ['Btw 0%', 'Btw 0,00 %']) expect(lees(nul, [{ pct: 0, cents: null }]).kop.btwCents).toEqual([{ pct: 0, cents: 0 }]);
+        expect(lees('Btw 21,00% 26,21 en 9.0 % 4,50', [{ pct: 21, cents: 2621 }, { pct: 9, cents: 450 }]).kop.btwCents).toHaveLength(2);
+    });
     it('een harde spatie uit een pdf maakt niet uit', () => {
         const tekst = 'Btw 21% -€\u00a026,21';
         expect(keurLezing({ kop: { btwCents: { waarde: [{ pct: 21, cents: -2621 }], bron: tekst } }, regels: [] }, tekst).kop.btwCents).toEqual([{ pct: 21, cents: -2621 }]);
