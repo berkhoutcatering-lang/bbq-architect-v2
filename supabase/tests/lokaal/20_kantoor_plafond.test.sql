@@ -40,6 +40,13 @@ BEGIN
 END $$;
 CREATE OR REPLACE FUNCTION pg_temp.plaats(p_id TEXT, p_soort TEXT, p_nr TEXT) RETURNS JSONB LANGUAGE sql AS $$
     SELECT kantoor_dossier_plaats('00000000-0000-0000-0000-00000000000b', 'upload', p_id, p_soort, 911, p_nr) $$;
+-- Mathijs: dit is een andere levering dan wat er al geboekt is.
+CREATE OR REPLACE FUNCTION pg_temp.los(d UUID) RETURNS VOID LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+    PERFORM kantoor_dossier_los('00000000-0000-0000-0000-00000000000b', d);
+    PERFORM set_config('request.jwt.claim.sub', '', true);
+END $$;
 CREATE OR REPLACE FUNCTION pg_temp.stand(p UUID) RETURNS NUMERIC LANGUAGE sql AS $$ SELECT voorraad FROM winkel_producten WHERE id = p $$;
 CREATE OR REPLACE FUNCTION pg_temp.boek(o UUID) RETURNS TEXT LANGUAGE sql AS $$
     SELECT pg_temp.fout(format('SELECT kantoor_ontvangst_boek_v2(%L, %L)', '00000000-0000-0000-0000-00000000000b', o)) $$;
@@ -83,6 +90,7 @@ DO $$
 DECLARE d UUID; o UUID;
 BEGIN
     d := (pg_temp.plaats('pakbon-11', 'pakbon', NULL)->>'dossier_id')::uuid;
+    PERFORM pg_temp.los(d);
     o := pg_temp.concept(d, '00000000-0000-0000-0000-0000000000b2', NULL, 13, 12, 'bestelling');
     PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV022' AND pg_temp.stand('00000000-0000-0000-0000-0000000000b2') IS NULL,
         'Plafond: bestelling van 12, geteld 13 = boven het plafond, stop, niets geboekt');
@@ -96,6 +104,7 @@ DO $$
 DECLARE d UUID; o UUID; r UUID;
 BEGIN
     d := (pg_temp.plaats('foto-12', 'foto', NULL)->>'dossier_id')::uuid;
+    PERFORM pg_temp.los(d);
     o := pg_temp.concept(d, '00000000-0000-0000-0000-0000000000b3', NULL, 24, NULL, NULL);
     PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV020' AND pg_temp.stand('00000000-0000-0000-0000-0000000000b3') IS NULL,
         'Plafond: geen factuur, pakbon of bestelling = niet boeken, eerst jouw tik');

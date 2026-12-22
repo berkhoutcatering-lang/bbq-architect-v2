@@ -2,6 +2,17 @@
 -- Zet de functies terug naar de versie van 20261221200000 en haalt weg wat
 -- deze migratie toevoegde. Alleen na akkoord van Mathijs, in één transactie.
 BEGIN;
+-- Zijn er al leveringen geboekt of facturen gekoppeld, dan zou de oude boekfunctie
+-- ze nog een keer kunnen boeken. Dan niet terug maar vooruit repareren.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.kantoor_dossiers WHERE hoort_bij IS NOT NULL) OR EXISTS (SELECT 1 FROM public.kantoor_plafonds WHERE geboekt > 0) THEN
+        RAISE EXCEPTION 'terugweg gestopt: er is al geboekt of gekoppeld, teruggaan kan dubbel boeken';
+    END IF;
+END $$;
+DROP TRIGGER IF EXISTS kantoor_invoer_slot ON public.voorraad_invoer;
+DROP FUNCTION IF EXISTS public.kantoor_invoer_slot();
+DROP FUNCTION IF EXISTS public.kantoor_dossier_los(UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_verschil_akkoord(UUID, UUID, INTEGER, NUMERIC);
 DROP FUNCTION IF EXISTS public.kantoor_plafond_zet(UUID, UUID, INTEGER, TEXT, NUMERIC, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_dossier_koppel(UUID, UUID, UUID);
@@ -282,9 +293,11 @@ BEGIN
                               'dubbele_sleutels', v_dubbel, 'stand_wijkt_af', v_stand);
 END $$;
 
-DROP FUNCTION IF EXISTS public.kantoor_dossier_vraag(UUID, INTEGER, TEXT, UUID);
-DROP FUNCTION IF EXISTS public.kantoor_regel_geboekt(UUID, UUID, INTEGER);
+DROP FUNCTION IF EXISTS public.kantoor_dossier_twijfel(UUID, INTEGER, TEXT, UUID, BOOLEAN);
+DROP FUNCTION IF EXISTS public.kantoor_nummer_lijkt(TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.kantoor_regel_logboek(UUID, UUID, INTEGER);
+DROP FUNCTION IF EXISTS public.kantoor_is_eigenaar(UUID);
 DROP TABLE IF EXISTS public.kantoor_plafonds;
 ALTER TABLE public.kantoor_dossiers DROP CONSTRAINT IF EXISTS kantoor_dossier_niet_bij_zichzelf;
-ALTER TABLE public.kantoor_dossiers DROP COLUMN IF EXISTS hoort_bij;
+ALTER TABLE public.kantoor_dossiers DROP COLUMN IF EXISTS hoort_bij, DROP COLUMN IF EXISTS los_van;
 COMMIT;
