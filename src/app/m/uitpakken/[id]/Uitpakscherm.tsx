@@ -11,13 +11,14 @@
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Eye, Minus, Plus, ScanBarcode, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Eye, ScanBarcode, Undo2 } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import Button from '@/components/Button';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import { AFWIJKING_TEKST, klaarOmTeBoeken, type Afwijking } from '@/lib/kantoor/ontvangst/aftik';
 import type { ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
-import { klaar, koppel, scan, tikAf, tikTerug } from '../actions';
+import { verkleinFoto } from '@/app/souschef/_lib/useSouschef';
+import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zoekProduct, type Productkeuze } from '../actions';
 
 export interface UitpakRegel {
     id: string;
@@ -26,7 +27,18 @@ export interface UitpakRegel {
     nieuw: boolean;
     foto: string | null;
     maat: string;
+    /** In stuks. Null: dat staat niet op de factuur. */
     gefactureerd: number | null;
+    opFactuur: number | null;
+    eenheid: string | null;
+    /** Stuks per eenheid: van de factuur of uit de koppeling. */
+    inhoud: number | null;
+    dozen: number | null;
+    telInhoud: number | null;
+    los: number | null;
+    kapot: number;
+    kapotFoto: string | null;
+    gekoppeld: boolean;
     ontvangen: number | null;
     afwijking: Afwijking | null;
     notitie: string | null;
@@ -34,14 +46,15 @@ export interface UitpakRegel {
     afgetikt: boolean;
 }
 
-interface Props { invoerId: string; leverancier: string; datum: string | null; geboekt: boolean; schaduw: boolean; regels: UitpakRegel[] }
+interface Props { invoerId: string; leverancier: string; datum: string | null; geboekt: boolean; schaduw: boolean; regels: UitpakRegel[];
+    /** Van een gelezen factuur: verschillen gaan naar de besluitenlijst, en boeken doet dit scherm niet. */
+    kantoor: boolean; magTellen: boolean; eigenaar: boolean }
 
 const kaart: React.CSSProperties = { background: 'var(--color-bg-elevated)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)' };
-const rond: React.CSSProperties = { flex: '0 0 52px', width: 52, height: 52, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text)', display: 'grid', placeItems: 'center' };
 
 type Melding = { soort: 'fout' | 'let_op' | 'goed'; tekst: string } | null;
 
-export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels }: Props) {
+export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels, kantoor, magTellen, eigenaar }: Props) {
     const router = useRouter();
     const [code, setCode] = useState('');
     const [camera, setCamera] = useState(false);
@@ -83,6 +96,16 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
         router.refresh();
     }
 
+    async function doeGeteld() {
+        setBezig('klaar');
+        const r = await geteld({ invoerId }).catch(() => ({ error: 'Geen verbinding. Je telling is bewaard, probeer het zo nog eens.' }));
+        setBezig(null);
+        if ('error' in r) { setMelding({ soort: 'fout', tekst: r.error }); return; }
+        const n = r.data.verschillen;
+        setMelding({ soort: 'goed', tekst: n === 0 ? 'Geteld. Alles klopt met de factuur.' : `Geteld. ${n} ${n === 1 ? 'verschil staat' : 'verschillen staan'} op de besluitenlijst.` });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     async function doeKlaar() {
         setBezig('klaar');
         const r = await klaar({ invoerId });
@@ -114,7 +137,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
             <Link href="/m/uitpakken" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--muted)', fontSize: 14, textDecoration: 'none' }}><ArrowLeft size={16} /> Uitpakken</Link>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', margin: '6px 0 12px', gap: 12 }}>
                 <h1 className="chassis-titel" style={{ margin: 0 }}>{leverancier}</h1>
-                <span style={{ color: 'var(--muted)', fontSize: 14, whiteSpace: 'nowrap' }}>{afgetikt}/{regels.length} afgetikt{datum ? ` · ${new Date(`${datum}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}` : ''}</span>
+                <span style={{ color: 'var(--muted)', fontSize: 14, whiteSpace: 'nowrap' }}>{afgetikt}/{regels.length} geteld{datum ? ` · ${new Date(`${datum}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}` : ''}</span>
             </div>
 
             {schaduw && (
@@ -123,6 +146,8 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
                     <span style={{ fontSize: 14 }}><strong>Alleen meekijken.</strong> Scannen en tellen kan gewoon en blijft bewaard. De voorraad verandert niet.</span>
                 </div>
             )}
+
+            {!magTellen && <div className="kf-banner" style={{ marginBottom: 12 }}>Je kunt hier alleen kijken. De eigenaar bepaalt wie mag tellen.</div>}
 
             {/* Scannen */}
             <form onSubmit={(e) => { e.preventDefault(); void doeScan(code); }} style={{ ...kaart, display: 'flex', alignItems: 'center', gap: 8, padding: '0 6px 0 12px', height: 52, position: 'sticky', top: 8, zIndex: 5 }}>
@@ -158,7 +183,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
             {/* De regels */}
             <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
                 {regels.map((r) => (
-                    <RegelKaart key={r.id} invoerId={invoerId} r={r} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)}
+                    <RegelKaart key={r.id} invoerId={invoerId} r={r} magTellen={magTellen} koppelen={kantoor && eigenaar} kantoor={kantoor} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)}
                         onKlaar={(volgende) => { setOpen(volgende ? regels.find((x) => !x.afgetikt && x.id !== r.id)?.id ?? null : null); router.refresh(); invoerRef.current?.focus(); }}
                         onFout={(t) => setMelding({ soort: 'fout', tekst: t })} />
                 ))}
@@ -167,30 +192,98 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
             {/* Klaar */}
             <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '12px var(--space-mobile-edge, 16px) calc(12px + env(safe-area-inset-bottom))', background: 'var(--color-bg-primary, var(--bg))', borderTop: '1px solid var(--border)', zIndex: 10 }}>
                 <div style={{ maxWidth: 560, margin: '0 auto' }}>
-                    <Button style={{ width: '100%', minHeight: 52 }} disabled={schaduw || !stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeKlaar()}>
+                    {kantoor ? <Button style={{ width: '100%', justifyContent: 'center', minHeight: 52 }} disabled={!magTellen || !stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeGeteld()}>
+                        {stand.ok ? 'Klaar met tellen' : `Nog ${stand.open} te tellen`}
+                    </Button> : <Button style={{ width: '100%', justifyContent: 'center', minHeight: 52 }} disabled={schaduw || !stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeKlaar()}>
                         {stand.ok ? (schaduw ? 'Alles geteld. Er wordt niets geboekt.' : 'Klaar · in de voorraad') : `Nog ${stand.open} af te tikken`}
-                    </Button>
+                    </Button>}
                 </div>
             </div>
         </div>
     );
 }
 
-function RegelKaart({ invoerId, r, open, onOpen, onKlaar, onFout }: {
-    invoerId: string; r: UitpakRegel; open: boolean; onOpen: () => void; onKlaar: (volgende: boolean) => void; onFout: (t: string) => void;
+const veld: React.CSSProperties = { width: '100%', minWidth: 0, height: 52, textAlign: 'center', fontSize: 20, fontWeight: 600, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text)' };
+
+function Getal({ label, waarde, zet }: { label: string; waarde: string; zet: (v: string) => void }) {
+    return <label style={{ display: 'grid', gap: 4, fontSize: 13, color: 'var(--muted)', minWidth: 0 }}>{label}
+        <input value={waarde} placeholder="0" inputMode="numeric" onChange={(e) => zet(e.target.value.replace(/\D/g, ''))} style={veld} />
+    </label>;
+}
+
+/** De eigenaar zegt één keer welk product dit is. Daarna weet het kantoor het. */
+function Productkoppeling({ invoerId, r, onKlaar, onFout }: { invoerId: string; r: UitpakRegel; onKlaar: () => void; onFout: (t: string) => void }) {
+    const [open, setOpen] = useState(false);
+    const [tekst, setTekst] = useState(r.bron);
+    const [keuzes, setKeuzes] = useState<Productkeuze[] | null>(null);
+    const [gekozen, setGekozen] = useState<Productkeuze | null>(null);
+    const [per, setPer] = useState(r.inhoud === null ? '' : String(r.inhoud));
+    const [bezig, setBezig] = useState(false);
+    const los = r.eenheid ?? 'eenheid';
+
+    async function zoek(t: string) {
+        setBezig(true);
+        const u = await zoekProduct({ tekst: t }).catch(() => ({ error: 'Geen verbinding.' }));
+        setBezig(false);
+        if ('error' in u) { onFout(u.error); return; }
+        setGekozen(null); setKeuzes(u.data);
+    }
+    async function bewaar() {
+        if (!gekozen) return;
+        setBezig(true);
+        const u = await koppelProduct({ invoerId, regelId: r.id, productId: gekozen.id, perEenheid: Number(per) }).catch(() => ({ error: 'Geen verbinding.' }));
+        setBezig(false);
+        if ('error' in u) { onFout(u.error); return; }
+        setOpen(false); onKlaar();
+    }
+
+    if (!open) return <Button type="button" variant="ghost" style={{ width: '100%', justifyContent: 'center', minHeight: 44, marginTop: 10 }} onClick={() => { setOpen(true); void zoek(tekst); }}>{r.gekoppeld ? 'Ander product of aantal' : 'Welk product is dit?'}</Button>;
+    return (
+        <div style={{ display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+            <span style={{ fontSize: 13, color: 'var(--muted)' }}>Op de factuur: {r.bron}</span>
+            <form onSubmit={(e) => { e.preventDefault(); void zoek(tekst); }} style={{ display: 'flex', gap: 8 }}>
+                <input value={tekst} onChange={(e) => setTekst(e.target.value)} aria-label="Zoek een product" className="kf-input" style={{ flex: 1, minWidth: 0, fontSize: 16 }} />
+                <Button type="submit" variant="ghost" loading={bezig && !gekozen}>Zoek</Button>
+            </form>
+            {keuzes?.length === 0 && <span style={{ fontSize: 14, color: 'var(--muted)' }}>Niets gevonden. Staat het bier nog niet in de winkel, dan kun je wel gewoon tellen.</span>}
+            {keuzes?.map((k) => <Button key={k.id} type="button" variant={gekozen?.id === k.id ? 'brand' : 'ghost'} aria-pressed={gekozen?.id === k.id} onClick={() => setGekozen(k)} style={{ justifyContent: 'flex-start', minHeight: 44, textAlign: 'left' }}>{k.naam}</Button>)}
+            {gekozen && <>
+                <Getal label={`Hoeveel stuks zitten er in één ${los}?`} waarde={per} zet={setPer} />
+                <Button type="button" style={{ justifyContent: 'center', minHeight: 48 }} disabled={Number(per) <= 0} loading={bezig} onClick={() => void bewaar()}>Bewaar</Button>
+            </>}
+            <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Annuleer</Button>
+        </div>
+    );
+}
+
+function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, onKlaar, onFout }: {
+    invoerId: string; r: UitpakRegel; open: boolean; magTellen: boolean; koppelen: boolean; kantoor: boolean; onOpen: () => void; onKlaar: (volgende: boolean) => void; onFout: (t: string) => void;
 }) {
-    const g = r.gefactureerd ?? 0;
-    const [n, setN] = useState<number>(r.ontvangen ?? g);
-    const [kapot, setKapot] = useState(r.afwijking === 'kapot');
+    const g = r.gefactureerd;
+    /* Zonder dozen op de factuur tel je los. */
+    const perDoos = r.inhoud !== null && r.inhoud > 1;
+    const tekst = (n: number | null) => (n === null ? '' : String(n));
+    const [dozen, setDozen] = useState(tekst(r.dozen));
+    const [inhoud, setInhoud] = useState<string | null>(r.telInhoud === null ? null : String(r.telInhoud));
+    const [los, setLos] = useState(tekst(r.los));
+    const [kapot, setKapot] = useState(r.kapot ? String(r.kapot) : '');
+    const [foto, setFoto] = useState<string | null>(null);
     const [notitie, setNotitie] = useState(r.notitie ?? '');
     const [bezig, setBezig] = useState(false);
+    const inh = inhoud ?? (perDoos ? String(r.inhoud) : '');
+    const heel = Number(dozen) * Number(inh) + Number(los) - Number(kapot);
+    const ingevuld = dozen !== '' || los !== '';
 
-    async function tik(aantal: number, metKapot: boolean) {
+    async function tik(v: { dozen: number; inhoud: number; los: number; kapot: number }) {
         setBezig(true);
-        const u = await tikAf({ invoerId, regelId: r.id, ontvangen: aantal, kapot: metKapot, notitie: notitie.trim() || null });
+        const u = await tikAf({ invoerId, regelId: r.id, ...v, foto: v.kapot > 0 ? foto : null, notitie: notitie.trim() || null }).catch(() => ({ error: 'Geen verbinding. Deze regel is niet bewaard.' }));
         setBezig(false);
         if ('error' in u) { onFout(u.error); return; }
         onKlaar(true);
+    }
+    async function kiesFoto(bestand: File | undefined) {
+        if (!bestand) return;
+        try { setFoto((await verkleinFoto(bestand, 1200, 0.7)).url); } catch { onFout('Deze foto kan ik niet openen. Maak een nieuwe.'); }
     }
     async function terug() {
         setBezig(true);
@@ -202,7 +295,7 @@ function RegelKaart({ invoerId, r, open, onOpen, onKlaar, onFout }: {
 
     const status = r.afgetikt
         ? (r.afwijking ? `${r.ontvangen} binnen · ${AFWIJKING_TEKST[r.afwijking]}` : `${r.ontvangen} binnen`)
-        : `${g} op de factuur`;
+        : g === null ? `${r.opFactuur ?? '?'} ${r.eenheid ?? ''} op de factuur, aantal stuks onbekend` : `${g} op de factuur`;
 
     return (
         <div style={{ ...kaart, padding: 0, overflow: 'hidden', borderColor: open ? 'var(--brand)' : r.afgetikt ? 'rgba(34,197,94,.35)' : 'var(--border)' }}>
@@ -216,7 +309,7 @@ function RegelKaart({ invoerId, r, open, onOpen, onKlaar, onFout }: {
                         : <ScanBarcode size={18} style={{ color: '#999' }} />}
                 </span>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'block', fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.naam}</span>
+                    <span style={{ display: 'block', fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: open ? 'normal' : 'nowrap' }}>{r.naam}</span>
                     <span style={{ fontSize: 13, color: 'var(--muted)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <span>{status}</span>
                         {r.maat && <span>· {r.maat}</span>}
@@ -232,35 +325,50 @@ function RegelKaart({ invoerId, r, open, onOpen, onKlaar, onFout }: {
                 <div style={{ padding: '0 12px 14px', borderTop: '1px solid var(--border)' }}>
                     {r.afgetikt ? (
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, gap: 8 }}>
-                            <span style={{ fontSize: 14, color: 'var(--muted)' }}>{r.notitie ?? 'Afgetikt.'}</span>
-                            <Button type="button" variant="ghost" size="sm" disabled={bezig} icon={<Undo2 size={14} />} onClick={() => void terug()}>Wijzig</Button>
+                            <span style={{ fontSize: 14, color: 'var(--muted)' }}>
+                                {r.notitie ?? 'Geteld.'}{r.kapotFoto && <> <a href={r.kapotFoto} target="_blank" rel="noreferrer">Foto</a></>}
+                            </span>
+                            {magTellen && <Button type="button" variant="ghost" size="sm" disabled={bezig} icon={<Undo2 size={14} />} onClick={() => void terug()}>Wijzig</Button>}
                         </div>
-                    ) : (
+                    ) : magTellen && (
                         <>
-                            <Button style={{ width: '100%', minHeight: 52, marginTop: 12 }} loading={bezig} onClick={() => void tik(g, false)} disabled={g <= 0}>
-                                Alles binnen ({g})
-                            </Button>
-                            <div style={{ fontSize: 13, color: 'var(--muted)', margin: '14px 0 6px' }}>Klopt het niet? Tel wat er goed binnen is.</div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <Button type="button" variant="ghost" size="icon" aria-label="Eén minder" style={rond} icon={<Minus size={20} />} onClick={() => setN((x) => Math.max(0, x - 1))} />
-                                <input value={n} inputMode="numeric" aria-label="Aantal goed binnen" onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, '')); setN(Number.isFinite(v) ? v : 0); }}
-                                    size={1} style={{ flex: 1, minWidth: 0, width: '100%', height: 52, textAlign: 'center', fontSize: 22, fontWeight: 600, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text)' }} />
-                                <Button type="button" variant="ghost" size="icon" aria-label="Eén meer" style={rond} icon={<Plus size={20} />} onClick={() => setN((x) => x + 1)} />
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10 }}>
-                                <span style={{ fontSize: 14, color: n === g && !kapot ? 'var(--muted)' : 'var(--warning)' }}>
-                                    {kapot ? `kapot: ${Math.max(0, g - n)}` : n < g ? `te weinig: ${g - n}` : n > g ? `te veel: ${n - g}` : 'klopt met de factuur'}
-                                </span>
-                                <Button type="button" variant={kapot ? 'red' : 'ghost'} size="sm" aria-pressed={kapot} onClick={() => setKapot((k) => !k)}>Kapot</Button>
-                            </div>
-                            {(kapot || n !== g) && (
-                                <input value={notitie} onChange={(e) => setNotitie(e.target.value)} placeholder={kapot ? 'Wat is er kapot? (bijv. 2 blikken lek)' : 'Notitie (optioneel)'} className="kf-input" style={{ marginTop: 10, width: '100%' }} />
+                            {g !== null && g > 0 && Number.isInteger(g) && (
+                                <Button style={{ width: '100%', justifyContent: 'center', minHeight: 52, marginTop: 12 }} loading={bezig} disabled={ingevuld || kapot !== ''} onClick={() => void tik(perDoos && r.opFactuur !== null && Number.isInteger(r.opFactuur) && r.opFactuur * r.inhoud! === g ? { dozen: r.opFactuur, inhoud: r.inhoud!, los: 0, kapot: 0 } : { dozen: 0, inhoud: 0, los: g, kapot: 0 })}>
+                                    Geteld: alle {g} heel binnen
+                                </Button>
                             )}
-                            <Button variant="ghost" style={{ width: '100%', minHeight: 48, marginTop: 10 }} loading={bezig} onClick={() => void tik(n, kapot)}>
-                                Aftikken: {n} goed binnen
+                            <div style={{ fontSize: 13, color: 'var(--muted)', margin: '14px 0 6px' }}>{g === null ? 'Tel wat er binnen is.' : 'Klopt het niet? Vul in wat je telt.'}</div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                                <Getal label="Dozen" waarde={dozen} zet={setDozen} />
+                                <Getal label="Stuks per doos" waarde={inh} zet={setInhoud} />
+                                <Getal label="Los" waarde={los} zet={setLos} />
+                                <Getal label="Waarvan kapot" waarde={kapot} zet={setKapot} />
+                            </div>
+                            {Number(kapot) > 0 && (
+                                <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                                    <label className="btn btn-ghost" style={{ minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                                        {foto || r.kapotFoto ? 'Foto gemaakt. Nieuwe maken' : 'Maak een foto van wat kapot is'}
+                                        <input type="file" accept="image/*" capture="environment" onChange={(e) => void kiesFoto(e.target.files?.[0])} style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }} />
+                                    </label>
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    {foto && <img src={foto} alt="Wat er kapot is" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 12 }} />}
+                                </div>
+                            )}
+                            {ingevuld && (Number(kapot) > 0 || heel !== g) && (
+                                <input value={notitie} onChange={(e) => setNotitie(e.target.value)} placeholder="Notitie (hoeft niet)" aria-label="Notitie" className="kf-input" style={{ marginTop: 10, width: '100%', fontSize: 16 }} />
+                            )}
+                            {ingevuld && (
+                                <div style={{ fontSize: 14, marginTop: 10, color: heel === g && !Number(kapot) ? 'var(--muted)' : 'var(--warning)' }}>
+                                    {heel} heel binnen{g === null ? '' : heel < g ? `, ${g - heel} minder dan op de factuur` : heel > g ? `, ${heel - g} meer dan op de factuur` : ', klopt met de factuur'}
+                                </div>
+                            )}
+                            <Button variant="ghost" style={{ width: '100%', justifyContent: 'center', minHeight: 48, marginTop: 10 }} disabled={!ingevuld || heel < 0} loading={bezig} onClick={() => void tik({ dozen: Number(dozen), inhoud: Number(inh), los: Number(los), kapot: Number(kapot) })}>
+                                Bewaar deze telling
                             </Button>
                         </>
                     )}
+                    {koppelen && <Productkoppeling key={String(r.gekoppeld)} invoerId={invoerId} r={r} onFout={onFout} onKlaar={() => onKlaar(false)} />}
+                    {kantoor && !koppelen && !r.gekoppeld && <p style={{ fontSize: 13, color: 'var(--muted)', margin: '10px 0 0' }}>De eigenaar koppelt dit nog aan een product.</p>}
                 </div>
             )}
         </div>

@@ -11,6 +11,8 @@ export interface Kaart extends Factuurkaart {
     keuzes: { dossier: string; vraag: string }[];
     /** Staat op de factuur en is bij deze leverancier nog leeg. */
     nieuweNummers: Nummers | null;
+    /** De levering op het uitpakscherm. */
+    telling: string | null;
 }
 export interface BesluitRegel { id: string; versie: number; vraag: string; waarschuwing: string | null }
 export interface DossierBesluiten { dossierId: string; titel: string; besluiten: BesluitRegel[]; ineens: Lijstvoorstel[] }
@@ -54,13 +56,15 @@ export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijs
     /* In groepjes: honderden codes in één vraag wordt een te lang adres. */
     const groepen = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
     const dossiers = (await Promise.all(groepen.map(async (g) =>
-        eis<(DossierRij & { factuurnummer: string | null })[]>(await sb.from('kantoor_dossiers').select('id, status, soort, vraag, leverancier_id, factuurnummer').eq('organization_id', orgId).in('id', g), 'dossiers lezen')))).flat();
+        eis<(DossierRij & { factuurnummer: string | null })[]>(await sb.from('kantoor_dossiers').select('id, status, soort, vraag, leverancier_id, factuurnummer, hoort_bij').eq('organization_id', orgId).in('id', g), 'dossiers lezen')))).flat();
+    const tellingen = new Map((await Promise.all(groepen.map(async (g) =>
+        eis<{ id: string; dossier_id: string }[]>(await sb.from('voorraad_invoer').select('id, dossier_id').eq('organization_id', orgId).in('dossier_id', g), 'leveringen lezen')))).flat().map((t) => [t.dossier_id, t.id]));
     const dossierOp = new Map(dossiers.map((d) => [d.id, d]));
     const levOp = new Map(alle.map((l) => [l.id, l]));
     const kaarten = await Promise.all(maakKaarten(rijen, dossiers, new Map(alle.map((l) => [l.id, l.naam]))).map(async (k): Promise<Kaart> => {
         const l = levOp.get(dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? -1);
         const keuzes = k.vraag === 'dubbel' ? eis<Kaart['keuzes']>(await sb.rpc('kantoor_dossier_vragen', { p_org: orgId, p_dossier: k.dossierId }), 'vragen lezen') : [];
-        return { ...k, keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
+        return { ...k, telling: tellingen.get(k.dossierId ?? '') ?? null, keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
     }));
     return {
         kaarten,

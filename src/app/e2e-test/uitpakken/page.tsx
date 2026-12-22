@@ -1,9 +1,9 @@
 /**
  * Test-only render-page voor het uitpakscherm (agentenkantoor, ontvangst).
  *
- * Een levering van Elings met vier bieren: één al afgetikt, één met te weinig,
- * één nieuw zonder barcode en één nog open. Geen auth, geen database (de
- * knoppen doen hier niets nuttigs). ?stand=echt toont de boekknop, ?geteld=1
+ * Een verzonnen levering met vier bieren: één geteld, één met kapot, één nog open en
+ * één zonder aantal op de factuur. ?kijk=1: iemand zonder recht om te tellen. Geen auth, geen database (de
+ * knoppen doen hier niets nuttigs). ?geteld=1
  * alles afgetikt. Gated achter NEXT_PUBLIC_E2E=1.
  */
 import { notFound } from 'next/navigation';
@@ -13,16 +13,17 @@ export const dynamic = 'force-dynamic';
 
 const id = (i: number) => `00000000-0000-4000-8000-00000000000${i}`;
 
+const leeg = { nieuw: false, foto: null, maat: '', ontvangen: null, afwijking: null, notitie: null, barcode: null, afgetikt: false, dozen: null, telInhoud: null, los: null, kapot: 0, kapotFoto: null, gekoppeld: true };
 const REGELS: UitpakRegel[] = [
-    { id: id(1), naam: 'Outer Range · In The Steep - DDH Strata', bron: 'In The Steep - DDH Strata', nieuw: false, foto: null, maat: '44 cl blik', gefactureerd: 12, ontvangen: 12, afwijking: null, notitie: null, barcode: '0850074928430', afgetikt: true },
-    { id: id(2), naam: 'Kessemus', bron: 'Kessemus (Quadrupel 9,4%) 33cl blik doos van 24 stuks', nieuw: false, foto: null, maat: '33 cl blik', gefactureerd: 12, ontvangen: 10, afwijking: 'te_weinig', notitie: 'Doos was open', barcode: '8712345678906', afgetikt: true },
-    { id: id(3), naam: "Shepard's Haze", bron: "Shepard's Haze (Triple NEIPA 10%) 44cl blik", nieuw: true, foto: null, maat: '44 cl blik', gefactureerd: 12, ontvangen: null, afwijking: null, notitie: null, barcode: null, afgetikt: false },
-    { id: id(4), naam: 'Zwoel Blondje', bron: 'Zwoel Blondje (Blond 7,2%) 33cl fles', nieuw: false, foto: null, maat: '33 cl fles', gefactureerd: 12, ontvangen: null, afwijking: null, notitie: null, barcode: '8719326100012', afgetikt: false },
+    { ...leeg, id: id(1), naam: 'Testblond', bron: 'Testblond BLIK 24x33CL', gefactureerd: 48, opFactuur: 2, eenheid: 'Tray', inhoud: 24, ontvangen: 48, dozen: 2, telInhoud: 24, los: 0, barcode: '0850074928430', afgetikt: true },
+    { ...leeg, id: id(2), naam: 'Testquadrupel', bron: 'Testquadrupel BLIK 24x33CL', gefactureerd: 24, opFactuur: 1, eenheid: 'Doos', inhoud: 24, ontvangen: 22, dozen: 1, telInhoud: 24, los: 0, kapot: 2, afwijking: 'kapot', notitie: 'Doos was open', barcode: '8712345678906', afgetikt: true },
+    { ...leeg, id: id(3), naam: 'Test Brewing Co. triple fruited mango sleek BLIK 12x44CL', bron: 'Test Brewing Co. triple fruited mango sleek BLIK 12x44CL', gefactureerd: 12, opFactuur: 1, eenheid: 'Tray', inhoud: 12, gekoppeld: false },
+    { ...leeg, id: id(4), naam: 'Testtripel', bron: 'Testtripel', gefactureerd: null, opFactuur: 4, eenheid: 'Krat', inhoud: null, gekoppeld: false },
 ];
 
-export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string }> }) {
-    const { stand, geteld } = await searchParams;
+export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string; kijk?: string }> }) {
+    const { stand, geteld, kijk } = await searchParams;
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
-    return <Uitpakscherm invoerId={id(9)} leverancier="Elings" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'}
-        regels={geteld ? REGELS.map((r) => ({ ...r, afgetikt: true, ontvangen: r.ontvangen ?? r.gefactureerd })) : REGELS} />;
+    return <Uitpakscherm invoerId={id(9)} leverancier="Groothandel Test" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'} kantoor magTellen={!kijk} eigenaar={!kijk}
+        regels={geteld ? REGELS.map((r) => ({ ...r, afgetikt: true, ontvangen: r.ontvangen ?? r.gefactureerd ?? 96 })) : REGELS} />;
 }

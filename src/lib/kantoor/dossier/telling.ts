@@ -1,0 +1,179 @@
+/**
+ * Van gelezen factuur naar telling, en van telling naar verschil.
+ *
+ * zetTellingKlaar maakt van een kloppende factuur een levering op het uitpakscherm.
+ * legVerschillenVoor maakt van elk verschil één besluit voor Mathijs. Hier wordt
+ * niets geboekt: de voorraad verandert niet.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { naamGelijkenis } from '@/lib/voorraad/invoer';
+import { rekenOm } from './artikel';
+import { leesDatum, type Lezing, type Natelling } from './lees';
+import { maakTaken, vraagBesluit, wijzigBesluit, zetTaak, type Voorstel } from './opslag';
+import type { Status } from './register';
+
+export interface Telregel { nr: number; naam: string; code: string | null; aantal: number | null; eenheid: string | null; inhoud: number | null; prijs_cents: number | null; btw_pct: number | null }
+
+/** Retour of niet geleverd: er valt niets uit te pakken. De kaart op de besluitenlijst meldt het. */
+export const nietGeleverd = (r: { aantal: number | null; bijkomend?: boolean }) => !r.bijkomend && r.aantal !== null && r.aantal <= 0;
+
+/** Alleen wat je kunt tellen. Een regel valt weg als de software zelf ziet dat het geen product is, nooit alleen omdat de AI dat zegt. */
+export function telregels(l: Lezing): Telregel[] {
+    return l.regels.filter((r) => !r.bijkomend && !nietGeleverd(r)).map((r) => {
+        const om = rekenOm(1, r.eenheid, { koppeling: null, factuurInhoud: r.inhoud });
+        return {
+            nr: r.nr,
+            /* Het factuurnummer erbij: anders zou een koppeling op "Regel 3" ook op een andere factuur slaan. */
+            naam: r.omschrijving.trim() || `Regel ${r.nr} van factuur ${l.kop.factuurnummer ?? 'zonder nummer'} (naam niet gelezen)`,
+            code: r.leverancierscode, aantal: r.aantal, eenheid: r.eenheid,
+            inhoud: 'factor' in om ? om.factor : null, prijs_cents: r.prijsCents, btw_pct: r.btwPct,
+        };
+    });
+}
+
+function eis<T>(r: { data: unknown; error: { message: string } | null }, wat: string): T {
+    if (r.error) throw new Error(`${wat}: ${r.error.message}`);
+    return r.data as T;
+}
+
+/** Zet één gelezen factuur op het uitpakscherm. Nog eens aanroepen geeft dezelfde levering terug. */
+export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId: string): Promise<{ invoerId: string; nieuw: boolean } | { reden: string }> {
+    const k = eis<{ plan: { dossier_id?: string; dubbel?: unknown; lezing?: Lezing; natelling?: Natelling } } | null>(
+        await sb.from('kantoor_ketens').select('plan').eq('id', ketenId).eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').maybeSingle(), 'ketting lezen');
+    const { dossier_id: dossierId, lezing, natelling, dubbel } = k?.plan ?? {};
+    if (!dossierId || !lezing) return { reden: 'Deze factuur is nog niet gelezen.' };
+    if (dubbel) return { reden: 'Deze factuur staat er al.' };
+    if (lezing.credit) return { reden: 'Een creditnota pak je niet uit.' };
+    if (!natelling?.sluit) return { reden: 'Deze factuur telt niet op. Die zet ik niet klaar.' };
+    const d = eis<{ status: string; leverancier_id: number | null } | null>(await sb.from('kantoor_dossiers').select('status, leverancier_id').eq('id', dossierId).eq('organization_id', orgId).maybeSingle(), 'dossier lezen');
+    if (d?.status !== 'open') return { reden: 'Beantwoord eerst de vraag bij deze factuur.' };
+    const lev = eis<{ naam: string } | null>(await sb.from('leveranciers').select('naam').eq('id', d.leverancier_id).eq('organization_id', orgId).maybeSingle(), 'leverancier lezen');
+    await maakTaken(sb, orgId, dossierId);
+    const { data, error } = await sb.rpc('kantoor_telling_klaarzetten', {
+        p_org: orgId, p_dossier: dossierId, p_ketting: ketenId, p_leverancier_naam: lev?.naam ?? null, p_datum: leesDatum(lezing.kop.datum),
+        p_totaal_cents: lezing.kop.totaalInclCents, p_regels: telregels(lezing),
+    });
+    if (error) throw error;
+    const r = data as { ok: boolean; invoer_id: string; nieuw: boolean };
+    return r.ok ? { invoerId: r.invoer_id, nieuw: r.nieuw } : { reden: 'Deze factuur kan niet geteld worden.' };
+}
+
+/** Hooguit acht: eerst waar elk getypt woord in zit, dan wat het meest lijkt. Niets lijkt erop: een lege lijst. */
+export function besteProducten<P extends { naam: string }>(tekst: string, producten: P[]): P[] {
+    const woorden = tekst.toLowerCase().split(/\s+/).filter(Boolean);
+    return producten.map((p) => ({ p, score: naamGelijkenis(tekst, p.naam) + (woorden.every((w) => p.naam.toLowerCase().includes(w)) ? 1 : 0) }))
+        .filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.p.naam.localeCompare(b.p.naam)).slice(0, 8).map((x) => x.p);
+}
+
+/* ---------- Verschillen ---------- */
+
+export interface Getelderegel { regel: number; naam: string; /** Null: we weten niet hoeveel stuks het zijn. */ gefactureerd: number | null; ontvangen: number; kapot: number }
+
+/** Null: alles is heel binnen, er valt niets te beslissen. */
+export function verschilVraag(r: Getelderegel, invoerId: string): Voorstel | null {
+    if (r.ontvangen === r.gefactureerd && r.kapot === 0) return null;
+    const kapot = r.kapot > 0 ? ` ${r.kapot} kapot.` : '';
+    return {
+        vraag: `${r.naam}: ${r.gefactureerd === null ? '' : `${r.gefactureerd} op de factuur, `}${r.ontvangen} heel binnen.${kapot} Klopt deze telling?`,
+        waarschuwing: r.gefactureerd === null ? 'Hoeveel stuks er op de factuur staan is niet bekend. Koppel het product bij het uitpakken, dan rekent het kantoor het na.'
+            : r.ontvangen > r.gefactureerd ? 'Er is meer binnen dan op de factuur staat.' : null,
+        voorstel: { invoer_id: invoerId, regel: r.regel, geteld: r.ontvangen, gefactureerd: r.gefactureerd, kapot: r.kapot },
+    };
+}
+
+interface Taak { id: string; object: string; taakstatus: Status; voorstel: Record<string, unknown> | null }
+const DOOD: Status[] = ['verouderd', 'afgewezen', 'overgeslagen'];
+const gelijk = (a: Record<string, unknown> | null, b: Record<string, unknown>) => a !== null && Object.keys(b).every((k) => a[k] === b[k]);
+
+async function leesTaken(sb: SupabaseClient, orgId: string, dossierId: string): Promise<Taak[]> {
+    const taken = eis<{ id: string; object: string; versie: number; taakstatus: Status }[]>(await sb.from('kantoor_opdrachten').select('id, object, versie, taakstatus')
+        .eq('organization_id', orgId).eq('dossier_id', dossierId).eq('taak_id', 'VERSCHIL-01').order('versie', { ascending: true }).limit(1000), 'verschillen lezen');
+    /* Per object telt alleen de nieuwste versie. */
+    const nieuwste = [...new Map(taken.map((t) => [t.object, t])).values()];
+    const keuzes = nieuwste.length ? eis<{ opdracht_id: string; voorstel: Record<string, unknown> }[]>(await sb.from('kantoor_keuzes').select('opdracht_id, voorstel').eq('organization_id', orgId).in('opdracht_id', nieuwste.map((t) => t.id)), 'besluiten lezen') : [];
+    return nieuwste.map((t) => ({ ...t, voorstel: keuzes.find((k) => k.opdracht_id === t.id)?.voorstel ?? null }));
+}
+
+/**
+ * Eén besluit per regel met een verschil. Opnieuw geteld: het oude voorstel vervalt, ook
+ * een akkoord daarop. Geeft hoeveel vragen er nu open liggen. Gaat het bij één regel mis,
+ * dan gaan de andere gewoon door en komt de fout er aan het eind uit.
+ */
+export async function legVerschillenVoor(sb: SupabaseClient, orgId: string, dossierId: string, invoerId: string, regels: Getelderegel[]): Promise<number> {
+    const rondeVan = (t: Taak) => Number(t.object.split('#')[1]);
+    let taken = await leesTaken(sb, orgId, dossierId);
+    const laatste = (regel: number) => taken.filter((t) => t.object.startsWith(`regel:${regel}#`)).sort((a, b) => rondeVan(b) - rondeVan(a))[0];
+
+    /* Teruggestuurd: een nieuwe ronde. Dezelfde taak mag maar een paar keer terug. */
+    for (const t of regels.map((r) => laatste(r.regel))) {
+        if (t?.taakstatus === 'teruggestuurd') t.taakstatus = await zetTaak(sb, orgId, t.id, 'teruggestuurd', 'verouderd', 'registerbeheerder');
+    }
+
+    const metVerschil = regels.map((r) => ({ r, v: verschilVraag(r, invoerId) }));
+    const nodig = metVerschil.flatMap(({ r, v }) => {
+        const t = laatste(r.regel);
+        /* Afgewezen met precies deze telling is beslist. Een vervallen taak begint opnieuw onder een nieuw nummer. */
+        const opnieuw = !t || (DOOD.includes(t.taakstatus) && !(t.taakstatus === 'afgewezen' && v && gelijk(t.voorstel, v.voorstel)));
+        return v && opnieuw ? [{ taak_id: 'VERSCHIL-01', team: 'T04', object: `regel:${r.regel}#${t ? rondeVan(t) + 1 : 1}`, voorgangers: [] }] : [];
+    });
+    if (nodig.length) {
+        const { error } = await sb.rpc('kantoor_taken_maak', { p_org: orgId, p_dossier: dossierId, p_taken: nodig });
+        if (error) throw error;
+        taken = await leesTaken(sb, orgId, dossierId);
+    }
+    let n = 0;
+    const fouten: unknown[] = [];
+    for (const { r, v } of metVerschil) {
+        try {
+            if (await legEen(sb, orgId, laatste(r.regel), v)) n++;
+        } catch (e) { fouten.push(e); }
+    }
+    if (fouten.length) throw fouten[0];
+    return n;
+}
+
+const GEDAAN: Status[] = ['uitgevoerd', 'uitvoering_onzeker', 'bevestigd'];
+
+/** Waar: er ligt nu een open vraag. */
+async function legEen(sb: SupabaseClient, orgId: string, t: Taak | undefined, v: Voorstel | null): Promise<boolean> {
+    if (!t) return false;
+    if (!v) {
+        if (!DOOD.includes(t.taakstatus) && !GEDAAN.includes(t.taakstatus)) await zetTaak(sb, orgId, t.id, t.taakstatus, 'verouderd', 'registerbeheerder');
+        return false;
+    }
+    if (t.taakstatus === 'akkoord_nodig' || t.taakstatus === 'goedgekeurd') {
+        if (gelijk(t.voorstel, v.voorstel)) return t.taakstatus === 'akkoord_nodig';
+        await wijzigBesluit(sb, orgId, t.id, v);
+        return true;
+    }
+    if (!['gereed', 'bezig', 'controle_nodig'].includes(t.taakstatus)) return false;
+    let nu: Status = t.taakstatus;
+    if (nu === 'gereed') nu = await zetTaak(sb, orgId, t.id, nu, 'bezig', 'rol');
+    if (nu === 'bezig') await zetTaak(sb, orgId, t.id, 'bezig', 'controle_nodig', 'rol', { uitkomst: v.voorstel });
+    await vraagBesluit(sb, orgId, t.id, { ...v, actie: 'verschil_akkoord', bestemming: 'kantoor_verschil_akkoord', urgentie: 'vandaag' });
+    return true;
+}
+
+/**
+ * Na opnieuw tellen of anders koppelen: een vraag of akkoord met een oud aantal blijft niet staan.
+ * Niet meer geteld: de vraag vervalt, en komt terug na "Klaar met tellen". Wel geteld: hij krijgt het nieuwe aantal.
+ */
+export async function werkVragenBij(sb: SupabaseClient, orgId: string): Promise<void> {
+    const taken = eis<{ id: string; taakstatus: Status }[]>(await sb.from('kantoor_opdrachten').select('id, taakstatus').eq('organization_id', orgId)
+        .eq('taak_id', 'VERSCHIL-01').in('taakstatus', ['akkoord_nodig', 'goedgekeurd']).limit(200), 'verschillen lezen');
+    if (!taken.length) return;
+    const keuzes = eis<{ opdracht_id: string; voorstel: { invoer_id: string; regel: number } }[]>(await sb.from('kantoor_keuzes').select('opdracht_id, voorstel').eq('organization_id', orgId).in('opdracht_id', taken.map((t) => t.id)), 'besluiten lezen');
+    const rijen = eis<{ invoer_id: string; volgorde: number; bron_naam: string; gefactureerd_aantal: number | null; ontvangen_aantal: number | null; geteld_kapot: number | null }[]>(
+        await sb.from('voorraad_invoer_regels').select('invoer_id, volgorde, bron_naam, gefactureerd_aantal, ontvangen_aantal, geteld_kapot').eq('organization_id', orgId).in('invoer_id', [...new Set(keuzes.map((k) => k.voorstel.invoer_id))]), 'telling lezen');
+    const fouten: unknown[] = [];
+    for (const t of taken) {
+        const k = keuzes.find((x) => x.opdracht_id === t.id);
+        const r = rijen.find((x) => x.invoer_id === k?.voorstel.invoer_id && x.volgorde === k.voorstel.regel);
+        if (!k || !r) continue;
+        const v = r.ontvangen_aantal === null ? null : verschilVraag({
+            regel: r.volgorde, naam: r.bron_naam, gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
+        }, r.invoer_id);
+        try { await legEen(sb, orgId, { ...t, object: '', voorstel: k.voorstel }, v); } catch (e) { fouten.push(e); }
+    }
+    if (fouten.length) throw fouten[0];
+}

@@ -15,6 +15,7 @@ import { ontvangstkeurder, type OntvangstRegel } from '@/lib/kantoor/hotel/revie
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { besteProducten, legVerschillenVoor, werkVragenBij } from '@/lib/kantoor/dossier/telling';
 import { aftikken } from '@/lib/kantoor/ontvangst/aftik';
 import { magKoppelen, verwerkScan, type BekendProduct, type ScanRegel, type ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
 
@@ -80,35 +81,118 @@ export async function koppel(input: unknown): Promise<Uit<{ regelId: string; cod
     if ('melding' in mag) return { error: mag.melding };
     const { error } = await s.supabase.from('voorraad_invoer_regels').update({ ean: mag.code, ean_gescand: true })
         .eq('id', p.data.regelId).eq('invoer_id', p.data.invoerId);
-    if (error) return { error: error.message };
+    if (error) return { error: schrijffout(error) };
     revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
     return { data: { regelId: p.data.regelId, code: mag.code } };
 }
 
+const NIET_TELLEN = 'Je mag deze levering niet tellen. Vraag het aan de eigenaar.';
+const schrijffout = (e: { code?: string; message: string }) => (e.code === '42501' ? NIET_TELLEN : e.code === 'WV008' ? 'Deze levering is al geboekt.' : e.message);
+
+/** De telling is al bewaard. Lukt dit niet, dan zet "Klaar met tellen" het alsnog recht. */
+async function vragenBij(orgId: string) {
+    try {
+        await werkVragenBij(createServiceSupabase(), orgId);
+        revalidatePath('/kantoor/besluiten');
+    } catch (e) { console.error('[uitpakken] vragen bijwerken', e instanceof Error ? e.message : (e as { message?: string }).message); }
+}
+
+const Aantal = z.number().int().min(0).max(10000);
+/** Foto als data-URL, in de browser al verkleind. */
+const Foto = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
+
 export async function tikAf(input: unknown): Promise<Uit<{ regelId: string }>> {
     const p = z.object({
-        invoerId: Id, regelId: Id,
-        ontvangen: z.number().int().min(0).max(10000),
-        kapot: z.boolean().optional(),
-        notitie: z.string().max(500).nullable().optional(),
+        invoerId: Id, regelId: Id, dozen: Aantal, inhoud: Aantal, los: Aantal, kapot: Aantal,
+        foto: Foto.nullable().optional(), notitie: z.string().max(500).nullable().optional(),
     }).safeParse(input);
-    if (!p.success) return { error: 'Vul een heel aantal in.' };
+    if (!p.success) return { error: 'Vul hele aantallen in.' };
     const s = await sessie();
     if (!s) return { error: 'Log opnieuw in.' };
-    const { data: regel } = await s.supabase.from('voorraad_invoer_regels').select('id, gefactureerd_aantal, voorraad_invoer!inner(status, ketting_id, organization_id)')
+    const { data: regel } = await s.supabase.from('voorraad_invoer_regels').select('id, gefactureerd_aantal, kapot_foto, voorraad_invoer!inner(status, ketting_id, organization_id)')
         .eq('id', p.data.regelId).eq('invoer_id', p.data.invoerId).maybeSingle();
     const kop = regel?.voorraad_invoer as unknown as { status: string; ketting_id: string | null; organization_id: string } | undefined;
     if (!regel || !kop?.ketting_id || kop.organization_id !== s.orgId) return { error: 'Deze regel is niet gevonden.' };
     if (kop.status !== 'concept') return { error: 'Deze levering is al geboekt.' };
-    const a = aftikken(regel.gefactureerd_aantal === null ? null : Number(regel.gefactureerd_aantal), p.data);
-    if ('melding' in a) return { error: a.melding };
+    const { dozen, inhoud, los, kapot, foto } = p.data;
+    let kapotFoto = kapot > 0 ? (regel.kapot_foto as string | null) : null;
+    const a = aftikken(regel.gefactureerd_aantal === null ? null : Number(regel.gefactureerd_aantal), { dozen, inhoud, los, kapot, foto: Boolean(foto || kapotFoto), notitie: p.data.notitie });
+    if (a.ok === false) return { error: a.melding };
+    if (kapot > 0 && foto) {
+        const pad = `${s.orgId}/kantoor/${crypto.randomUUID()}.jpg`;
+        const { error } = await s.supabase.storage.from('voorraad-fotos').upload(pad, Buffer.from(foto.slice(foto.indexOf(',') + 1), 'base64'), { contentType: 'image/jpeg' });
+        if (error) return { error: 'De foto is niet bewaard. Probeer het nog eens.' };
+        kapotFoto = pad;
+    }
     const { error } = await s.supabase.from('voorraad_invoer_regels').update({
+        geteld_dozen: dozen, geteld_inhoud: inhoud || null, geteld_los: los, geteld_kapot: kapot, kapot_foto: kapotFoto,
         ontvangen_aantal: a.aftik.ontvangen, afwijking: a.aftik.afwijking, afwijking_notitie: a.aftik.notitie,
         afgetikt_at: new Date().toISOString(), afgetikt_door: s.user.id,
     }).eq('id', p.data.regelId);
-    if (error) return { error: error.message };
+    if (error) return { error: schrijffout(error) };
+    await vragenBij(s.orgId);
     revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
     return { data: { regelId: p.data.regelId } };
+}
+
+/* ---------- Koppelen: welk product is dit? Alleen de eigenaar, de database controleert dat. ---------- */
+
+export interface Productkeuze { id: string; naam: string }
+
+/** De producten die het meest lijken op de naam of zoekwoorden. */
+export async function zoekProduct(input: unknown): Promise<Uit<Productkeuze[]>> {
+    const p = z.object({ tekst: z.string().trim().min(1).max(200) }).safeParse(input);
+    if (!p.success) return { error: 'Typ een naam.' };
+    const s = await sessie();
+    if (!s) return { error: 'Log opnieuw in.' };
+    const alle: Productkeuze[] = [];
+    for (let van = 0; ; van += 1000) {
+        const { data, error } = await s.supabase.from('winkel_producten').select('id, naam').eq('organization_id', s.orgId).order('id').range(van, van + 999);
+        if (error) return { error: 'De producten zijn nu niet te lezen.' };
+        alle.push(...((data ?? []) as Productkeuze[]));
+        if ((data ?? []).length < 1000) break;
+    }
+    return { data: besteProducten(p.data.tekst, alle) };
+}
+
+export async function koppelProduct(input: unknown): Promise<Uit<{ regels: number }>> {
+    const p = z.object({ invoerId: Id, regelId: Id, productId: Id, perEenheid: z.number().positive().max(10000) }).safeParse(input);
+    if (!p.success) return { error: 'Kies een product en vul in hoeveel stuks er in één zitten.' };
+    const s = await sessie();
+    if (!s) return { error: 'Log opnieuw in.' };
+    const { data, error } = await s.supabase.rpc('kantoor_koppeling_zet', { p_org: s.orgId, p_regel: p.data.regelId, p_product: p.data.productId, p_factor: p.data.perEenheid });
+    if (error) return { error: error.code === '42501' ? 'Alleen de eigenaar koppelt een product.' : 'Dit is niet bewaard. Ververs de pagina en probeer het nog eens.' };
+    await vragenBij(s.orgId);
+    revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
+    return { data: { regels: Number(data) } };
+}
+
+/** Alles geteld: elk verschil wordt één vraag op de besluitenlijst. Er wordt niets geboekt. */
+export async function geteld(input: unknown): Promise<Uit<{ verschillen: number }>> {
+    const p = z.object({ invoerId: Id }).safeParse(input);
+    if (!p.success) return { error: 'validation' };
+    const s = await sessie();
+    if (!s) return { error: 'Log opnieuw in.' };
+    const { data: mag } = await s.supabase.rpc('kantoor_mag_tellen', { p_org: s.orgId });
+    if (mag !== true) return { error: NIET_TELLEN };
+    const svc = createServiceSupabase();
+    const { data: kop, error } = await svc.from('voorraad_invoer').select('status, dossier_id').eq('id', p.data.invoerId).eq('organization_id', s.orgId).maybeSingle();
+    if (error || !kop?.dossier_id) return { error: 'Deze levering is niet gevonden.' };
+    if (kop.status !== 'concept') return { error: 'Deze levering is al geboekt.' };
+    const { data: rijen, error: e2 } = await svc.from('voorraad_invoer_regels').select('volgorde, bron_naam, gefactureerd_aantal, ontvangen_aantal, geteld_kapot, afgetikt_at, overslaan').eq('invoer_id', p.data.invoerId);
+    if (e2 || !rijen) return { error: 'De telling is nu niet te lezen.' };
+    const regels = rijen.filter((r) => !r.overslaan);
+    if (!regels.length || regels.some((r) => !r.afgetikt_at || r.ontvangen_aantal === null)) return { error: 'Nog niet alles is geteld.' };
+    try {
+        const n = await legVerschillenVoor(svc, s.orgId, kop.dossier_id as string, p.data.invoerId, regels.map((r) => ({
+            regel: Number(r.volgorde), naam: String(r.bron_naam), gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
+        })));
+        revalidatePath('/kantoor/besluiten');
+        return { data: { verschillen: n } };
+    } catch (e) {
+        console.error('[uitpakken] verschillen', e instanceof Error ? e.message : (e as { message?: string }).message);
+        return { error: 'Je telling is bewaard, maar de verschillen staan nog niet allemaal op de lijst. Probeer het zo nog eens.' };
+    }
 }
 
 /** Zet een regel terug op open (verkeerd afgetikt). */
@@ -118,9 +202,10 @@ export async function tikTerug(input: unknown): Promise<Uit<{ regelId: string }>
     const s = await sessie();
     if (!s) return { error: 'Log opnieuw in.' };
     const { error } = await s.supabase.from('voorraad_invoer_regels').update({
-        ontvangen_aantal: null, afwijking: null, afwijking_notitie: null, afgetikt_at: null, afgetikt_door: null,
+        ontvangen_aantal: null, geteld_dozen: null, geteld_inhoud: null, geteld_los: null, geteld_kapot: null, afwijking: null, afwijking_notitie: null, afgetikt_at: null, afgetikt_door: null,
     }).eq('id', p.data.regelId).eq('invoer_id', p.data.invoerId).eq('organization_id', s.orgId);
-    if (error) return { error: error.message };
+    if (error) return { error: schrijffout(error) };
+    await vragenBij(s.orgId);
     revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
     return { data: { regelId: p.data.regelId } };
 }
@@ -161,13 +246,13 @@ async function boekOntvangst(s: Sessie, invoerId: string): Promise<void> {
     const { data: kop } = await svc.from('voorraad_invoer').select('ketting_id, leverancier_naam').eq('id', invoerId).eq('organization_id', s.orgId).maybeSingle();
     if (!kop?.ketting_id) return;
     const { data: rijen } = await svc.from('voorraad_invoer_regels')
-        .select('bron_naam, winkel_product_id, ean, afgetikt_at, ontvangen_aantal, gefactureerd_aantal, afwijking, afwijking_notitie, overslaan')
+        .select('bron_naam, winkel_product_id, ean, afgetikt_at, ontvangen_aantal, geteld_kapot, gefactureerd_aantal, afwijking, afwijking_notitie, overslaan')
         .eq('invoer_id', invoerId);
     const regels: OntvangstRegel[] = (rijen ?? []).filter((r) => !r.overslaan).map((r) => {
         const ontvangen = Number(r.ontvangen_aantal ?? 0);
         return {
             naam: String(r.bron_naam ?? 'regel'), productId: (r.winkel_product_id as string | null) ?? null, barcode: (r.ean as string | null) ?? null,
-            afgetikt: Boolean(r.afgetikt_at), ontvangen, kapot: 0, gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal),
+            afgetikt: Boolean(r.afgetikt_at), ontvangen, kapot: Number(r.geteld_kapot ?? 0), gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal),
             afwijkingNotitie: (r.afwijking_notitie as string | null) ?? (r.afwijking ? String(r.afwijking) : null),
             voorraadMutatie: ontvangen, mutatieBron: 'aftik', verkoopbaar: false,
         };

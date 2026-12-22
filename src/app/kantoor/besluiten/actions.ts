@@ -10,6 +10,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { bewaarNummers, leesNummers } from '@/app/leveranciers/nummers';
 import { allesZoalsGetoond, kiesBesluit, maakTaken } from '@/lib/kantoor/dossier/opslag';
+import { zetTellingKlaar } from '@/lib/kantoor/dossier/telling';
 import type { KetenRij } from '@/lib/kantoor/dossier/kaart';
 import { leesLeveranciers, nieuweNummers } from './laad';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
@@ -140,6 +141,15 @@ export async function bewaarFactuurnummers(invoer: unknown): Promise<Uit> {
         if ('error' in r) return { fout: r.error };
         if ('fouten' in r) return { fout: Object.values(r.fouten).join(' ') };
         return { fout: VERANDERD };
+    });
+}
+
+/** Van gelezen factuur naar het uitpakscherm. De voorraad verandert niet. */
+export async function zetKlaar(invoer: unknown): Promise<Uit> {
+    return tik(z.object({ ketenId: z.uuid() }), invoer, async (s, v) => {
+        const r = await zetTellingKlaar(createServiceSupabase(), s.orgId, v.ketenId);
+        revalidatePath('/m/uitpakken');
+        return 'reden' in r ? { fout: r.reden } : { ok: r.nieuw ? 'Staat klaar bij Uitpakken.' : 'Stond al klaar bij Uitpakken.' };
     });
 }
 
