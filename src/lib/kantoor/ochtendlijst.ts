@@ -72,10 +72,10 @@ export async function maakOchtendlijsten(sb: SupabaseClient, stuur: Verstuurder 
             if (!stand || stand.gepusht_at || !stuur || !magPushen(nu)) continue;
             /* Alleen melden wat nu nog echt op jou wacht: niet wat al gekozen is of intussen op schaduw staat. */
             const open = new Set(wachtend.filter((k) => k.modus === 'echt').map((k) => k.id));
-            const { data: keuzes } = await sb.from('kantoor_keuzes').select('keten_id, positie, vraag, opties')
+            const { data: keuzes } = await sb.from('kantoor_keuzes').select('keten_id, positie, vraag, opties, gekozen')
                 .eq('organization_id', orgId).eq('datum', datum).order('positie');
             const melding = lijstMelding({
-                keuzes: (keuzes ?? []).filter((k) => open.has(k.keten_id as string)) as never,
+                keuzes: (keuzes ?? []).filter((k) => !k.gekozen && open.has(k.keten_id as string)) as never,
                 doorgeschoven: Array.from({ length: Number(stand.doorgeschoven) || 0 }, () => ''),
                 schaduw: [],
             });

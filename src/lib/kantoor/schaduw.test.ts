@@ -79,6 +79,15 @@ describe('De schakelaar gaat om terwijl er al een lijst ligt', () => {
     });
 });
 
+it('wat je al koos, ook "later", komt niet meer in de melding', async () => {
+    const { client, db } = kantoor('echt');
+    await maakOchtendlijsten(client, null, ZEVEN_UUR);
+    await kies(client, 'org', db.kantoor_keuzes[0].id as string, 'C');
+    const stuur = vi.fn(async () => ({ statusCode: 201 }));
+    await maakOchtendlijsten(client, stuur, ZEVEN_UUR);
+    expect(stuur).not.toHaveBeenCalled();
+});
+
 describe('De schakelaar is even niet te lezen', () => {
     const hapert = (client: unknown, keer: number) => {
         const echt = client as { from(t: string): unknown };
