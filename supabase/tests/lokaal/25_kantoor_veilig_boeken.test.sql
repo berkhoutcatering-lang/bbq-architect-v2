@@ -215,7 +215,7 @@ END $$;
 -- ── Bevinding 8: op slot, ook na migratie 2 ────────────────────────────────
 SELECT pg_temp.eis(NOT has_function_privilege('authenticated', 'public.kantoor_ontvangst_boek_v2(uuid, uuid)', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.kantoor_ontvangst_boek_v2(uuid, uuid)', 'EXECUTE'), 'Bevinding 8: de boekfunctie zit ook na migratie 2 op slot');
-SELECT pg_temp.eis(NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('kantoor_plafond_zet', 'kantoor_verschil_akkoord', 'kantoor_regel_plafond_tik', 'kantoor_dossier_vergelijk', 'kantoor_dossier_koppel', 'kantoor_dossier_twijfel', 'kantoor_regel_logboek', 'kantoor_is_eigenaar', 'kantoor_nummer_lijkt', 'kantoor_invoer_slot', 'kantoor_dossier_plaats', 'kantoor_dossier_leverancier', 'kantoor_ontvangst_controleer')
+SELECT pg_temp.eis(NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('kantoor_plafond_zet', 'kantoor_verschil_akkoord', 'kantoor_regel_plafond_tik', 'kantoor_dossier_vragen', 'kantoor_dossier_los', 'kantoor_dossier_vergelijk', 'kantoor_dossier_koppel', 'kantoor_dossier_twijfel', 'kantoor_regel_logboek', 'kantoor_is_eigenaar', 'kantoor_nummer_lijkt', 'kantoor_invoer_slot', 'kantoor_dossier_plaats', 'kantoor_dossier_leverancier', 'kantoor_ontvangst_controleer')
     AND has_function_privilege('anon', p.oid, 'EXECUTE')), 'Bevinding 8: een bezoeker kan geen enkele functie van dit onderdeel uitvoeren');
 SELECT pg_temp.eis(NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('kantoor_plafond_zet', 'kantoor_dossier_twijfel', 'kantoor_regel_logboek', 'kantoor_is_eigenaar', 'kantoor_nummer_lijkt', 'kantoor_invoer_slot')
     AND has_function_privilege('authenticated', p.oid, 'EXECUTE')), 'Bevinding 8: hulpfuncties zijn alleen voor de server');
@@ -339,7 +339,7 @@ BEGIN
 
     -- Na een boeking vervangt ook een betere bron het plafond niet meer.
     x := (kantoor_dossier_plaats(org::uuid, 'upload', 'rand-bestel', 'pakbon', 951, NULL)->>'dossier_id')::uuid; UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = x;
-    PERFORM pg_temp.fout_als(baas, format('SELECT kantoor_dossier_los(%L, %L)', org, x));
+    PERFORM pg_temp.fout_als(baas, format('SELECT kantoor_dossier_los(%1$L, %2$L, ARRAY(SELECT (v->>''dossier'')::uuid FROM jsonb_array_elements(kantoor_dossier_vragen(%1$L, %2$L)) v))', org, x));
     PERFORM pg_temp.plafond(x, 1, 4, 'bestelling'); o := pg_temp.lever(x); PERFORM pg_temp.regel(o, 1, p, 4, 4); t := pg_temp.boek(o);
     PERFORM pg_temp.eis(t IS NULL AND pg_temp.plafond(x, 1, 400, 'factuur') = 'WV028', 'Rand: na de boeking verandert ook een factuur het plafond niet meer');
 

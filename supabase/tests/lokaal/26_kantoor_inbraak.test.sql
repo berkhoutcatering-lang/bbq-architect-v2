@@ -43,7 +43,7 @@ BEGIN
     RETURN o;
 END $$;
 CREATE OR REPLACE FUNCTION pg_temp.boek(o UUID, wie TEXT DEFAULT '') RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als(wie, format('SELECT kantoor_ontvangst_boek_v2(ORG, %L)', o)) $$;
-CREATE OR REPLACE FUNCTION pg_temp.los(d UUID, wie TEXT DEFAULT 'baas') RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als(wie, format('SELECT kantoor_dossier_los(ORG, %L)', d)) $$;
+CREATE OR REPLACE FUNCTION pg_temp.los(d UUID, wie TEXT DEFAULT 'baas') RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als(wie, format('SELECT kantoor_dossier_los(ORG, %1$L, ARRAY(SELECT (v->>''dossier'')::uuid FROM jsonb_array_elements(kantoor_dossier_vragen(ORG, %1$L)) v))', d)) $$;
 CREATE OR REPLACE FUNCTION pg_temp.stand(p UUID) RETURNS NUMERIC LANGUAGE sql AS $$ SELECT voorraad FROM winkel_producten WHERE id = p $$;
 
 -- 1. Dezelfde levering via pakbon én factuur.
@@ -171,7 +171,7 @@ BEGIN
     d := pg_temp.plaats('i11', 'pdf', 1013, 'I11'); o := pg_temp.lever(d, p, 48, 48, NULL); UPDATE voorraad_invoer_regels SET overslaan = true WHERE invoer_id = o;
     PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV021', 'Inbraak 11: zonder plafonds gaat een lege levering niet op geboekt');
 END $$;
-SELECT pg_temp.eis(NOT has_function_privilege('anon', 'public.kantoor_dossier_los(uuid, uuid)', 'EXECUTE'), 'Inbraak: een bezoeker kan geen vraag beantwoorden');
+SELECT pg_temp.eis(NOT has_function_privilege('anon', 'public.kantoor_dossier_los(uuid, uuid, uuid[])', 'EXECUTE'), 'Inbraak: een bezoeker kan geen vraag beantwoorden');
 
 -- Het antwoord van Mathijs geldt naar twee kanten, en alleen een actieve eigenaar telt.
 DO $$
@@ -186,4 +186,90 @@ BEGIN
     PERFORM pg_temp.los(f); t := pg_temp.boek(pg_temp.lever(f, p, 5, 5));
     PERFORM pg_temp.eis(t IS NULL, 'Inbraak 15: na "andere levering" boekt de factuur');
     PERFORM pg_temp.eis(pg_temp.boek(pg_temp.lever(b, p, 10, 2, 'pakbon')) IS NULL AND pg_temp.stand(p) = 15, 'Inbraak 15: de nalevering op de pakbon stelt die vraag niet nog eens');
+END $$;
+
+-- ── Tweede keuring ─────────────────────────────────────────────────────────
+DO $$
+DECLARE p UUID := pg_temp.prod('J1'); b UUID; f UUID; f1 UUID; x UUID; o UUID; t TEXT;
+BEGIN
+    -- Tweede foto van een pakbon die al aan een factuur hangt.
+    b := pg_temp.plaats('j1p', 'pakbon', 1016, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 48, 46 + 2, 'pakbon'));
+    f1 := pg_temp.plaats('j1voor', 'pdf', 1017, 'los');
+    f := pg_temp.plaats('j1f', 'pdf', 1016, 'F-1');
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    x := pg_temp.plaats('j1p2', 'foto', 1016, NULL);
+    PERFORM pg_temp.eis(pg_temp.boek(pg_temp.lever(x, p, 48, 48, 'pakbon')) = 'WV030' AND pg_temp.stand(p) = 48, 'Tweede keuring 1: een tweede foto van een gekoppelde pakbon blijft een vraag, 48');
+    f1 := pg_temp.plaats('j1f1', 'pdf', 1016, 'F1');
+    PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = f1) = 'voorlopig', 'Tweede keuring 2: F1 lijkt op de gekoppelde F-1 = vraag');
+
+    -- F1 stond al open voordat F-1 aan de pakbon werd gekoppeld.
+    p := pg_temp.prod('J2');
+    f1 := pg_temp.plaats('j2f1', 'pdf', 1018, 'G1'); b := pg_temp.plaats('j2p', 'pakbon', 1018, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 48, 48, 'pakbon'));
+    f := pg_temp.plaats('j2f', 'pdf', 1018, 'G-1'); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    PERFORM pg_temp.eis(pg_temp.boek(pg_temp.lever(f1, p, 48, 48)) = 'WV030' AND pg_temp.stand(p) = 48, 'Tweede keuring 2: G1 boekt niet nadat G-1 aan de pakbon is gekoppeld');
+END $$;
+DO $$
+DECLARE p UUID := pg_temp.prod('J3'); a UUID; b UUID; f UUID; n JSONB; o UUID; t TEXT;
+BEGIN
+    -- Antwoorden geldt alleen voor wat Mathijs zag.
+    a := pg_temp.plaats('j3a', 'pdf', 1019, 'A-7'); b := pg_temp.plaats('j3p', 'pakbon', 1019, NULL); f := pg_temp.plaats('j3b', 'pdf', 1019, 'A7');
+    PERFORM pg_temp.boek(pg_temp.lever(b, p, 48, 48, 'pakbon'));
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_los(ORG, %L, ARRAY[%L]::uuid[])', f, a));
+    PERFORM pg_temp.eis((SELECT status = 'voorlopig' AND vraag LIKE 'hoort factuur%' FROM kantoor_dossiers WHERE id = f)
+        AND pg_temp.boek(pg_temp.lever(f, p, 48, 48)) = 'WV020' AND pg_temp.stand(p) = 48, 'Tweede keuring 3: "anders dan A-7" beantwoordt niet ook de vraag over de pakbon');
+    PERFORM pg_temp.eis(jsonb_array_length(kantoor_dossier_vragen('00000000-0000-0000-0000-00000000001d', f)) = 1, 'Tweede keuring 3: het scherm krijgt alle vragen die nog openstaan');
+    PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_dossier_los(ORG, %L, ARRAY[%L]::uuid[])', f, gen_random_uuid())) = '22023'
+        AND pg_temp.als('baas', format('SELECT kantoor_dossier_los(ORG, %L, NULL)', f)) = '22023', 'Tweede keuring 3: een antwoord op een vraag die er niet is wordt geweigerd');
+END $$;
+DO $$
+DECLARE p UUID := pg_temp.prod('J4'); d UUID; o UUID; l UUID; f UUID; b UUID; t TEXT; i INTEGER;
+BEGIN
+    d := pg_temp.plaats('j4', 'pdf', 1020, 'J4');
+    PERFORM pg_temp.eis(pg_temp.als('mede', format('INSERT INTO voorraad_invoer (organization_id, bron, status, dossier_id) VALUES (ORG, ''pdf'', ''geboekt'', %L)', d)) = 'WV031', 'Tweede keuring 4: ook niet als geboekt invoegen');
+    INSERT INTO voorraad_invoer (organization_id, bron, leverancier_id, factuurnummer) VALUES ('00000000-0000-0000-0000-00000000001d', 'pdf', 1020, 'J-4') RETURNING id INTO l;
+    PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer SET status = ''geboekt'', dossier_id = %L WHERE id = %L', d, l)) = 'WV031'
+        AND pg_temp.als('mede', format('UPDATE voorraad_invoer SET dossier_id = %L WHERE id = %L', d, l)) = 'WV031', 'Tweede keuring 4: een gewone levering aan een dossier hangen kan niet');
+    INSERT INTO voorraad_invoer_regels (organization_id, invoer_id, bron_naam, plek, winkel_product_id, aantal) VALUES ('00000000-0000-0000-0000-00000000001d', l, 'J4', 'winkel', p, 48);
+    PERFORM pg_temp.als('mede', format('SELECT voorraad_invoer_boeken(ORG, %L)', l));
+    o := pg_temp.lever(d, p, 48, 48);
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV030' AND pg_temp.stand(p) = 48, 'Tweede keuring 5: al geboekt langs de oude weg met hetzelfde nummer = vraag');
+    PERFORM pg_temp.los(d); t := pg_temp.boek(o);
+    PERFORM pg_temp.eis(t IS NULL AND pg_temp.stand(p) = 96, 'Tweede keuring 5: "andere factuur" werkt daar ook');
+    -- Gewone weken: facturen achter elkaar, en een nalevering op een gekoppelde pakbon.
+    PERFORM pg_temp.eis(pg_temp.boek(pg_temp.lever(pg_temp.plaats('j6a', 'pdf', 1007, '2026-101'), p, 5, 5)) IS NULL
+        AND pg_temp.boek(pg_temp.lever(pg_temp.plaats('j6b', 'pdf', 1007, '2026-102'), p, 5, 5)) IS NULL, 'Tweede keuring 6: wekelijkse facturen boeken zonder extra vraag');
+    INSERT INTO leveranciers (id, organization_id, naam) VALUES (1021, '00000000-0000-0000-0000-00000000001d', 'Lev 21');
+    b := pg_temp.plaats('j6p', 'pakbon', 1021, NULL); o := pg_temp.lever(b, p, 10, 8, 'pakbon');
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_verschil_akkoord(ORG, %L, 1, 8)', o)); PERFORM pg_temp.boek(o);
+    f := pg_temp.plaats('j6f', 'pdf', 1021, '2026-201'); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    t := pg_temp.boek(pg_temp.lever(pg_temp.plaats('j6g', 'pdf', 1021, '2026-202'), p, 5, 5));
+    PERFORM pg_temp.eis(t IS NULL AND pg_temp.boek(pg_temp.lever(b, p, 10, 2, 'pakbon')) IS NULL, 'Tweede keuring 6: nalevering op een gekoppelde pakbon, na de volgende factuur, geeft geen extra vraag');
+    -- Precies hetzelfde nummer: nette weigering.
+    b := pg_temp.plaats('j7p', 'pakbon', 1021, NULL); d := (SELECT id FROM kantoor_dossiers WHERE factuurnummer = '2026-202');
+    INSERT INTO kantoor_dossiers (organization_id, status, leverancier_id, factuurnummer) VALUES ('00000000-0000-0000-0000-00000000001d', 'voorlopig', 1021, '2026-202') RETURNING id INTO f;
+    PERFORM pg_temp.eis(pg_temp.los(f) = 'WV024' AND pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b)) = 'WV024', 'Tweede keuring 7: precies hetzelfde nummer geeft een nette weigering');
+END $$;
+SELECT pg_temp.eis(NOT has_table_privilege('service_role', 'public.kantoor_plafonds', 'INSERT,UPDATE,DELETE,TRUNCATE'), 'Tweede keuring 8: ook de server kan geen akkoord in de tabel schrijven');
+
+DO $$
+DECLARE a UUID; f UUID; b UUID; q TEXT; p UUID := pg_temp.prod('J9');
+BEGIN
+    INSERT INTO leveranciers (id, organization_id, naam) VALUES (1022, '00000000-0000-0000-0000-00000000001d', 'Lev 22');
+    a := pg_temp.plaats('j9a', 'pdf', 1022, 'S-1'); f := pg_temp.plaats('j9b', 'pdf', 1022, 'S1');
+    INSERT INTO auth.users (id) VALUES ('00000000-0000-0000-0000-0000000001f9'); INSERT INTO organization_members (organization_id, user_id, role, status) VALUES ('00000000-0000-0000-0000-00000000001e', '00000000-0000-0000-0000-0000000001f9', 'Admin', 'active');
+    PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000001f9', false);
+    q := pg_temp.fout(format('SELECT kantoor_dossier_vragen(%L, %L)', '00000000-0000-0000-0000-00000000001d', f));
+    PERFORM set_config('request.jwt.claim.sub', '', false);
+    PERFORM pg_temp.eis(q = '42501', 'Rand: een ander bedrijf leest de vragen niet');
+    q := format('SELECT kantoor_dossier_los(ORG, %L, ARRAY[%L]::uuid[])', f, a);
+    UPDATE kantoor_dossiers SET status = 'gestopt' WHERE id = f;
+    PERFORM pg_temp.eis(pg_temp.als('baas', q) = '22023', 'Rand: een gestopt dossier gaat met een antwoord niet weer open');
+    UPDATE kantoor_dossiers SET status = 'voorlopig' WHERE id = f;
+    UPDATE organization_members SET status = 'inactive' WHERE user_id = '00000000-0000-0000-0000-0000000001f1';
+    PERFORM pg_temp.eis(pg_temp.als('baas', q) = '42501', 'Rand: een eigenaar die niet meer actief is beantwoordt geen vraag');
+    UPDATE organization_members SET status = 'active' WHERE user_id = '00000000-0000-0000-0000-0000000001f1';
+    INSERT INTO leveranciers (id, organization_id, naam) VALUES (1023, '00000000-0000-0000-0000-00000000001d', 'Lev 23');
+    b := pg_temp.plaats('j9p', 'pakbon', 1023, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 5, 5, 'pakbon'));
+    f := pg_temp.plaats('j9f', 'pdf', 1023, 'S-9'); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    PERFORM pg_temp.eis(kantoor_dossier_vragen('00000000-0000-0000-0000-00000000001d', b) = '[]'::jsonb, 'Rand: een pakbon stelt geen vraag over zijn eigen factuur');
 END $$;

@@ -64,9 +64,9 @@ ALTER TABLE public.kantoor_plafonds ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS kantoor_plafonds_select ON public.kantoor_plafonds;
 CREATE POLICY kantoor_plafonds_select ON public.kantoor_plafonds FOR SELECT TO authenticated
     USING (organization_id IN (SELECT private.user_org_ids()));
-REVOKE ALL ON TABLE public.kantoor_plafonds FROM anon, authenticated;
-GRANT SELECT ON TABLE public.kantoor_plafonds TO authenticated;
-GRANT ALL ON TABLE public.kantoor_plafonds TO service_role;
+-- Ook de server schrijft alleen via de functies: anders kan hij een akkoord invullen.
+REVOKE ALL ON TABLE public.kantoor_plafonds FROM anon, authenticated, service_role;
+GRANT SELECT ON TABLE public.kantoor_plafonds TO authenticated, service_role;
 
 ALTER TABLE public.kantoor_dossiers
     ADD COLUMN IF NOT EXISTS hoort_bij UUID REFERENCES public.kantoor_dossiers(id) ON DELETE RESTRICT,
@@ -103,46 +103,66 @@ CREATE OR REPLACE FUNCTION public.kantoor_dossier_twijfel(p_org UUID, p_leveranc
 RETURNS TABLE (dossier UUID, vraag TEXT)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
-    v_nr  TEXT := NULLIF(btrim(p_factuurnummer), '');
+    v_nrs TEXT[];
     v_los UUID[] := '{}';
 BEGIN
     -- Twee dossiers van dezelfde leverancier worden nooit tegelijk beoordeeld.
     PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_dossier:' || p_org || ':' || p_leverancier_id, 0));
     SELECT los_van INTO v_los FROM public.kantoor_dossiers WHERE id = p_zelf;
+    -- Een levering zonder nummer krijgt het nummer van de factuur die eraan gekoppeld is.
+    SELECT COALESCE(array_agg(x.nr), '{}') INTO v_nrs FROM (
+        SELECT NULLIF(btrim(p_factuurnummer), '') AS nr
+        UNION ALL SELECT f.factuurnummer FROM public.kantoor_dossiers f WHERE f.hoort_bij = p_zelf) x WHERE x.nr IS NOT NULL;
     RETURN QUERY
     SELECT d.id, CASE
-             WHEN v_nr IS NOT NULL AND d.factuurnummer_norm IS NOT NULL THEN format('factuurnummer %s lijkt op %s: is dit dezelfde factuur?', v_nr, d.factuurnummer)
-             WHEN v_nr IS NOT NULL THEN format('hoort factuur %s bij de levering die al geboekt is (dossier %s)?', v_nr, d.id)
-             WHEN d.factuurnummer_norm IS NOT NULL THEN format('is deze levering al geboekt met factuur %s?', d.factuurnummer)
+             WHEN v_nrs <> '{}' AND n.nrs <> '{}' THEN format('factuurnummer %s lijkt op %s: is dit dezelfde factuur?', v_nrs[1], n.nrs[1])
+             WHEN v_nrs <> '{}' THEN format('hoort factuur %s bij de levering die al geboekt is (dossier %s)?', v_nrs[1], d.id)
+             WHEN n.nrs <> '{}' THEN format('is deze levering al geboekt met factuur %s?', n.nrs[1])
              ELSE format('is deze levering al geboekt (dossier %s)?', d.id) END
       FROM public.kantoor_dossiers d
-      CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM public.voorraad_invoer i WHERE i.dossier_id = d.id AND i.status = 'geboekt') AS al) g
+      CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM public.kantoor_plafonds p WHERE p.dossier_id = d.id AND p.geboekt > 0) AS al) g
+      CROSS JOIN LATERAL (SELECT COALESCE(array_agg(x.nr), '{}') AS nrs FROM (
+                              SELECT d.factuurnummer AS nr WHERE d.factuurnummer_norm IS NOT NULL
+                              UNION ALL SELECT f.factuurnummer FROM public.kantoor_dossiers f WHERE f.hoort_bij = d.id AND f.id IS DISTINCT FROM p_zelf) x) n
      WHERE d.organization_id = p_org AND d.leverancier_id = p_leverancier_id AND d.id IS DISTINCT FROM p_zelf
        AND d.id <> ALL (COALESCE(v_los, '{}')) AND (p_zelf IS NULL OR p_zelf <> ALL (d.los_van))
-       AND CASE WHEN v_nr IS NOT NULL AND d.factuurnummer_norm IS NOT NULL
-                THEN public.kantoor_nummer_lijkt(v_nr, d.factuurnummer) AND (g.al OR NOT p_boeken)
-                WHEN d.factuurnummer_norm IS NOT NULL THEN g.al
-                -- Een levering zonder nummer telt mee tot haar factuur eraan hangt.
-                ELSE g.al AND NOT EXISTS (SELECT 1 FROM public.kantoor_dossiers f WHERE f.hoort_bij = d.id) END
+       -- Een factuur die aan deze levering hangt, is geen andere levering.
+       AND (p_zelf IS NULL OR d.hoort_bij IS DISTINCT FROM p_zelf)
+       AND CASE WHEN v_nrs <> '{}' AND n.nrs <> '{}'
+                THEN (g.al OR (NOT p_boeken AND d.factuurnummer_norm IS NOT NULL))
+                     AND EXISTS (SELECT 1 FROM unnest(v_nrs) a, unnest(n.nrs) b WHERE public.kantoor_nummer_lijkt(a, b))
+                ELSE g.al END
      ORDER BY (d.factuurnummer_norm IS NULL), d.created_at, d.id;
+    -- Wat vóór het kantoor met de oude boekfunctie is geboekt, onder hetzelfde nummer.
+    RETURN QUERY
+    SELECT i.id, format('factuur %s is al geboekt zonder dossier op %s: is dit dezelfde?', i.factuurnummer, to_char(i.geboekt_at, 'DD-MM-YYYY'))
+      FROM public.voorraad_invoer i
+     WHERE i.organization_id = p_org AND i.dossier_id IS NULL AND i.status = 'geboekt'
+       AND (i.leverancier_id IS NULL OR i.leverancier_id = p_leverancier_id) AND i.id <> ALL (COALESCE(v_los, '{}'))
+       AND EXISTS (SELECT 1 FROM unnest(v_nrs) a WHERE public.kantoor_nummer_lijkt(a, i.factuurnummer))
+     ORDER BY i.created_at;
 END $$;
 
 -- Een levering met een dossier gaat alleen via kantoor_ontvangst_boek_v2 op geboekt,
 -- en een ingelogde gebruiker haalt het dossier er niet af. Zonder dossier: niets anders.
 CREATE OR REPLACE FUNCTION public.kantoor_invoer_slot() RETURNS TRIGGER
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+    v_oud UUID; v_was TEXT;
 BEGIN
-    IF OLD.dossier_id IS NULL THEN RETURN NEW; END IF;
-    IF NEW.status = 'geboekt' AND OLD.status <> 'geboekt' AND COALESCE(current_setting('app.kantoor_boekt', true), '') <> OLD.id::TEXT THEN
+    IF TG_OP = 'UPDATE' THEN v_oud := OLD.dossier_id; v_was := OLD.status; END IF;
+    IF NEW.dossier_id IS NULL AND v_oud IS NULL THEN RETURN NEW; END IF;
+    IF NEW.status = 'geboekt' AND (v_was IS DISTINCT FROM 'geboekt' OR NEW.dossier_id IS DISTINCT FROM v_oud)
+       AND COALESCE(current_setting('app.kantoor_boekt', true), '') <> NEW.id::TEXT THEN
         RAISE EXCEPTION 'deze levering hoort bij een dossier en wordt alleen door het kantoor geboekt' USING ERRCODE = 'WV031';
     END IF;
-    IF NEW.dossier_id IS DISTINCT FROM OLD.dossier_id AND auth.uid() IS NOT NULL THEN
+    IF TG_OP = 'UPDATE' AND NEW.dossier_id IS DISTINCT FROM v_oud AND auth.uid() IS NOT NULL THEN
         RAISE EXCEPTION 'een levering blijft bij haar dossier' USING ERRCODE = 'WV031';
     END IF;
     RETURN NEW;
 END $$;
 DROP TRIGGER IF EXISTS kantoor_invoer_slot ON public.voorraad_invoer;
-CREATE TRIGGER kantoor_invoer_slot BEFORE UPDATE ON public.voorraad_invoer
+CREATE TRIGGER kantoor_invoer_slot BEFORE INSERT OR UPDATE ON public.voorraad_invoer
     FOR EACH ROW EXECUTE FUNCTION public.kantoor_invoer_slot();
 
 -- Wat er volgens het logboek op deze factuurregel geboekt is. Alleen voor de nacontrole.
@@ -332,6 +352,10 @@ BEGIN
     END IF;
     -- De regels op slot vóór elke controle: wat hieronder gekeurd wordt, wordt ook geboekt.
     PERFORM 1 FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer_id ORDER BY id FOR UPDATE;
+    -- Alle producten in vaste volgorde op slot, zodat twee leveringen elkaar niet vastzetten.
+    PERFORM 1 FROM public.winkel_producten WHERE organization_id = p_org AND id IN (
+        SELECT winkel_product_id FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer_id
+        UNION SELECT winkel_product_id FROM public.kantoor_plafonds WHERE dossier_id = v_d.id) ORDER BY id FOR UPDATE;
     IF NOT EXISTS (SELECT 1 FROM public.kantoor_plafonds WHERE dossier_id = v_d.id)
        AND NOT EXISTS (SELECT 1 FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer_id AND NOT overslaan) THEN
         RAISE EXCEPTION 'er is niets om te boeken: geen plafond en geen regels' USING ERRCODE = 'WV021';
@@ -644,14 +668,30 @@ BEGIN
     RETURN jsonb_build_object('verschillen', v_uit);
 END $$;
 
--- Mathijs tikt: dit is een andere levering of factuur dan waar de vraag over gaat.
--- Geldt alleen voor de dossiers die er nu zijn; komt er een bij, dan is dat een nieuwe vraag.
-CREATE OR REPLACE FUNCTION public.kantoor_dossier_los(p_org UUID, p_dossier UUID)
+-- Alle open vragen van een dossier, voor het scherm: met welk dossier, en wat de vraag is.
+CREATE OR REPLACE FUNCTION public.kantoor_dossier_vragen(p_org UUID, p_dossier UUID)
 RETURNS JSONB
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
-    v_d   public.kantoor_dossiers%ROWTYPE;
-    v_los UUID[];
+    v_d public.kantoor_dossiers%ROWTYPE;
+BEGIN
+    IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT private.user_org_ids()) THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_d FROM public.kantoor_dossiers WHERE id = p_dossier AND organization_id = p_org;
+    IF NOT FOUND THEN RAISE EXCEPTION 'dossier niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    RETURN (SELECT COALESCE(jsonb_agg(jsonb_build_object('dossier', t.dossier, 'vraag', t.vraag)), '[]')
+              FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false) t);
+END $$;
+
+-- Mathijs tikt: dit is een andere levering of factuur dan deze (p_van: wat hij op zijn
+-- scherm zag, uit kantoor_dossier_vragen). Wat hij niet zag, blijft een vraag.
+CREATE OR REPLACE FUNCTION public.kantoor_dossier_los(p_org UUID, p_dossier UUID, p_van UUID[])
+RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_d    public.kantoor_dossiers%ROWTYPE;
+    v_nog  TEXT;
 BEGIN
     IF NOT public.kantoor_is_eigenaar(p_org) THEN
         RAISE EXCEPTION 'alleen de eigenaar beantwoordt deze vraag' USING ERRCODE = '42501';
@@ -661,11 +701,22 @@ BEGIN
     IF v_d.leverancier_id IS NULL OR v_d.hoort_bij IS NOT NULL OR v_d.status NOT IN ('open', 'voorlopig') THEN
         RAISE EXCEPTION 'eerst een bevestigde leverancier; een gekoppelde factuur blijft gekoppeld' USING ERRCODE = '22023';
     END IF;
-    SELECT array_agg(t.dossier) INTO v_los FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false) t;
-    UPDATE public.kantoor_dossiers SET los_van = los_van || COALESCE(v_los, '{}'), vraag = NULL, updated_at = now(),
-           status = CASE WHEN factuurnummer_norm IS NOT NULL THEN 'open' ELSE status END
+    IF COALESCE(array_length(p_van, 1), 0) = 0 OR EXISTS (
+        SELECT 1 FROM unnest(p_van) v WHERE v IS NULL OR v NOT IN (
+            SELECT t.dossier FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false) t)) THEN
+        RAISE EXCEPTION 'deze vraag staat niet (meer) open' USING ERRCODE = '22023';
+    END IF;
+    IF v_d.status = 'voorlopig' AND EXISTS (SELECT 1 FROM public.kantoor_dossiers
+         WHERE organization_id = p_org AND leverancier_id = v_d.leverancier_id AND factuurnummer_norm = v_d.factuurnummer_norm
+           AND status <> 'voorlopig' AND id <> v_d.id) THEN
+        RAISE EXCEPTION 'precies hetzelfde factuurnummer staat al open: dit kan geen andere factuur zijn' USING ERRCODE = 'WV024';
+    END IF;
+    UPDATE public.kantoor_dossiers SET los_van = los_van || p_van WHERE id = p_dossier;
+    SELECT t.vraag INTO v_nog FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false) t LIMIT 1;
+    UPDATE public.kantoor_dossiers SET vraag = v_nog, updated_at = now(),
+           status = CASE WHEN factuurnummer_norm IS NOT NULL AND v_nog IS NULL THEN 'open' ELSE status END
      WHERE id = p_dossier;
-    RETURN jsonb_build_object('ok', true, 'los_van', COALESCE(array_length(v_los, 1), 0));
+    RETURN jsonb_build_object('ok', v_nog IS NULL, 'vraag', v_nog);
 END $$;
 
 -- Mathijs tikt: deze factuur hoort bij die levering. Er wordt niets geboekt;
@@ -689,8 +740,12 @@ BEGIN
     IF l.leverancier_id IS DISTINCT FROM f.leverancier_id THEN
         RAISE EXCEPTION 'andere leverancier: niet koppelen' USING ERRCODE = '22023';
     END IF;
-    IF EXISTS (SELECT 1 FROM public.voorraad_invoer WHERE dossier_id = f.id AND status = 'geboekt') THEN
+    IF EXISTS (SELECT 1 FROM public.kantoor_plafonds WHERE dossier_id = f.id AND geboekt > 0) THEN
         RAISE EXCEPTION 'op deze factuur is al geboekt: eerst uitzoeken' USING ERRCODE = '22023';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.kantoor_dossiers WHERE organization_id = p_org AND leverancier_id = f.leverancier_id
+                AND factuurnummer_norm = f.factuurnummer_norm AND status <> 'voorlopig' AND id <> f.id) THEN
+        RAISE EXCEPTION 'precies hetzelfde factuurnummer staat al open: koppel die factuur' USING ERRCODE = 'WV024';
     END IF;
     UPDATE public.kantoor_dossiers SET hoort_bij = l.id, status = 'open', vraag = NULL, updated_at = now() WHERE id = f.id;
     RETURN public.kantoor_dossier_vergelijk(p_org, l.id);
@@ -702,8 +757,10 @@ REVOKE ALL ON FUNCTION public.kantoor_dossier_koppel(UUID, UUID, UUID) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.kantoor_regel_plafond_tik(UUID, UUID, NUMERIC) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.kantoor_dossier_vergelijk(UUID, UUID) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.kantoor_dossier_koppel(UUID, UUID, UUID) TO authenticated, service_role;
-REVOKE ALL ON FUNCTION public.kantoor_dossier_los(UUID, UUID) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.kantoor_dossier_los(UUID, UUID) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.kantoor_dossier_vragen(UUID, UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.kantoor_dossier_vragen(UUID, UUID) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.kantoor_dossier_los(UUID, UUID, UUID[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.kantoor_dossier_los(UUID, UUID, UUID[]) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.kantoor_verschil_akkoord(UUID, UUID, INTEGER, NUMERIC) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.kantoor_verschil_akkoord(UUID, UUID, INTEGER, NUMERIC) TO authenticated, service_role;
 -- Alleen de server.

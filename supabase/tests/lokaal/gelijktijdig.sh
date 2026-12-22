@@ -7,7 +7,7 @@ $P -v ON_ERROR_STOP=1 >/dev/null <<SQL
 insert into organizations(id,name) values ('$ORG','Gelijktijdig');
 insert into voorraad_plekken(organization_id,soort,naam) values ('$ORG','winkel','Winkel');
 insert into leveranciers(id,organization_id,naam) values (1201,'$ORG','G1'),(1202,'$ORG','G2');
-insert into winkel_producten(id,organization_id,naam) values ('00000000-0000-0000-0000-0000000002a1','$ORG','G1'),('00000000-0000-0000-0000-0000000002a2','$ORG','G2');
+insert into winkel_producten(id,organization_id,naam) values ('00000000-0000-0000-0000-0000000002a1','$ORG','G1'),('00000000-0000-0000-0000-0000000002a2','$ORG','G2'),('00000000-0000-0000-0000-0000000002a3','$ORG','G2 anders gekozen');
 create or replace function public.proef_zet(b text, l int, nr text, p uuid, bron text, regels int, inv uuid) returns void language plpgsql as \$\$
 declare d uuid; begin
   d := (kantoor_dossier_plaats('$ORG','upload',b,'pdf',l,nr)->>'dossier_id')::uuid; update kantoor_dossiers set modus='echt' where id=d;
@@ -19,7 +19,7 @@ declare d uuid; begin
   end loop; end \$\$;
 select proef_zet('g1',1201,'G1','00000000-0000-0000-0000-0000000002a1','factuur',2,'00000000-0000-0000-0000-0000000002b1');
 select proef_zet('g2p',1202,null,'00000000-0000-0000-0000-0000000002a2','pakbon',1,'00000000-0000-0000-0000-0000000002b2');
-select proef_zet('g2f',1202,'G2','00000000-0000-0000-0000-0000000002a2','factuur',1,'00000000-0000-0000-0000-0000000002b3');
+select proef_zet('g2f',1202,'G2','00000000-0000-0000-0000-0000000002a3','factuur',1,'00000000-0000-0000-0000-0000000002b3');
 drop function public.proef_zet(text,int,text,uuid,text,int,uuid);
 SQL
 boek() { $P -c "begin" -c "select kantoor_ontvangst_boek_v2('$ORG','$1')" -c "select pg_sleep(${2:-0})" -c "commit" 2>&1 || true; }
@@ -32,4 +32,4 @@ sleep 0.4; boek 00000000-0000-0000-0000-0000000002b1 >/dev/null; wait
 eis "$(stand a1)" 0 "Gelijktijdig: een regel overslaan tijdens het boeken verstopt het verschil niet"
 # Pakbon en factuur van dezelfde levering op hetzelfde moment.
 boek 00000000-0000-0000-0000-0000000002b2 1 >/dev/null & sleep 0.4; boek 00000000-0000-0000-0000-0000000002b3 >/dev/null; wait
-eis "$(stand a2)" 24 "Gelijktijdig: pakbon en factuur tegelijk geboekt = één keer 24"
+eis "$(stand a2)+$(stand a3)" 24+0 "Gelijktijdig: pakbon en factuur tegelijk geboekt = één keer 24"

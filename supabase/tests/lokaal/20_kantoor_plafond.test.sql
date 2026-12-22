@@ -44,7 +44,7 @@ CREATE OR REPLACE FUNCTION pg_temp.plaats(p_id TEXT, p_soort TEXT, p_nr TEXT) RE
 CREATE OR REPLACE FUNCTION pg_temp.los(d UUID) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
-    PERFORM kantoor_dossier_los('00000000-0000-0000-0000-00000000000b', d);
+    PERFORM kantoor_dossier_los('00000000-0000-0000-0000-00000000000b', d, ARRAY(SELECT (x->>'dossier')::uuid FROM jsonb_array_elements(kantoor_dossier_vragen('00000000-0000-0000-0000-00000000000b', d)) x));
     PERFORM set_config('request.jwt.claim.sub', '', true);
 END $$;
 CREATE OR REPLACE FUNCTION pg_temp.stand(p UUID) RETURNS NUMERIC LANGUAGE sql AS $$ SELECT voorraad FROM winkel_producten WHERE id = p $$;

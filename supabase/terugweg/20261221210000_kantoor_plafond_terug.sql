@@ -12,7 +12,8 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS kantoor_invoer_slot ON public.voorraad_invoer;
 DROP FUNCTION IF EXISTS public.kantoor_invoer_slot();
-DROP FUNCTION IF EXISTS public.kantoor_dossier_los(UUID, UUID);
+DROP FUNCTION IF EXISTS public.kantoor_dossier_los(UUID, UUID, UUID[]);
+DROP FUNCTION IF EXISTS public.kantoor_dossier_vragen(UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_verschil_akkoord(UUID, UUID, INTEGER, NUMERIC);
 DROP FUNCTION IF EXISTS public.kantoor_plafond_zet(UUID, UUID, INTEGER, TEXT, NUMERIC, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_dossier_koppel(UUID, UUID, UUID);
