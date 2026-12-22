@@ -22,6 +22,7 @@ export function factuurbord(kaarten: Bordkaart[]): OpdrachtRij[] {
             rij('factuur-prijs', 'manager', lezen, punt),
             rij('factuur-prijs', k.stand === 'klopt_niet' ? 'factuurkeurder' : 'factuurlezer', lezen, punt),
         ];
+        if (k.magKlaar && k.telling === null) uit.push(rij('ontvangst', 'manager', 'wacht_op_jou', 'Klaarzetten om te tellen? Dat doe je op de besluitenlijst'));
         if (k.telling === 'geboekt') uit.push(rij('ontvangst', 'manager', 'klaar'));
         if (k.telling === 'open') uit.push(rij('ontvangst', 'manager', 'wacht_op_jou', k.verschillen ? `${k.verschillen} ${k.verschillen === 1 ? 'verschil wacht' : 'verschillen wachten'} op jouw besluit` : 'Wacht op uitpakken en tellen'));
         return uit;

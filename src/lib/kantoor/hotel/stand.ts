@@ -172,6 +172,8 @@ function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, Bolle
     return leeg(id);
 }
 
+const voorop = (s: Status) => (s === 'wacht_op_jou' ? 2 : s === 'vast' ? 1 : 0);
+
 export function bouwStand(b: Bronnen): HotelStand {
     const bolOp = new Map(b.bolletjes.map((x) => [x.taak, x]));
     const ops = b.opdrachten ?? [];
@@ -217,10 +219,10 @@ export function bouwStand(b: Bronnen): HotelStand {
                 : [];
         }
 
-        /* Wat op jou wacht staat bovenaan: dat mag niet van het bord vallen. */
+        /* Wat op jou wacht of vastzit staat bovenaan: dat mag niet van het bord vallen. */
         if (open && facturen.length) {
             bord = [...bord, ...facturen.filter((o) => o.wie === 'manager').map((o) => ({ id: o.id, onderwerp: o.fout ? `${o.onderwerp}: ${o.fout}` : o.onderwerp ?? 'Factuur', wie: 'manager', status: vanOpdracht(o.status), wanneer: o.created_at }))]
-                .sort((x, y) => Number(y.status === 'wacht_op_jou') - Number(x.status === 'wacht_op_jou') || y.wanneer.localeCompare(x.wanneer)).slice(0, 8);
+                .sort((x, y) => voorop(y.status) - voorop(x.status) || y.wanneer.localeCompare(x.wanneer)).slice(0, 8);
         }
 
         /* De reviewer van Factuur & prijs: zijn oordeel staat in het plan van de ketting. */

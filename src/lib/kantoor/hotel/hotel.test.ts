@@ -54,8 +54,9 @@ describe('gelezen facturen op het bord', () => {
         expect(k.reviewer).toMatchObject({ status: 'vast', zin: '1 cent verschil' });
         expect(kamer('factuur-prijs', kaart({ stand: 'niet_gelezen' })).agents.find((a) => a.id === 'factuurlezer')!.status).toBe('vast');
     });
-    it('Ontvangst: pas op het bord als er geteld mag worden, daarna met het aantal verschillen', () => {
-        expect(kamer('ontvangst', kaart()).bord).toEqual([]);
+    it('Ontvangst: van klaarzetten tot het aantal verschillen', () => {
+        expect(kamer('ontvangst', kaart({ magKlaar: false })).bord).toEqual([]);
+        expect(kamer('ontvangst', kaart()).bord).toMatchObject([{ status: 'wacht_op_jou', onderwerp: expect.stringContaining('Klaarzetten om te tellen?') }]);
         expect(kamer('ontvangst', kaart({ telling: 'open' })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Wacht op uitpakken en tellen' });
         expect(kamer('ontvangst', kaart({ telling: 'open', verschillen: 2 })).bord[0].onderwerp).toContain('2 verschillen wachten');
         expect(kamer('ontvangst', kaart({ telling: 'geboekt' })).bord[0].status).toBe('klaar');
@@ -63,6 +64,8 @@ describe('gelezen facturen op het bord', () => {
     it('wat op jou wacht valt niet van een vol bord, en andere kettingen blijven staan', () => {
         const vol = Array.from({ length: 9 }, (_, i) => kaart({ id: `n${i}`, sinds: '2026-12-21T10:00:00Z' }));
         expect(kamer('secretariaat', ...vol, kaart({ vraag: 'dubbel' })).bord[0].status).toBe('wacht_op_jou');
+        const vast = kamer('factuur-prijs', ...vol, kaart({ stand: 'niet_gelezen', punten: ['een scan'] }));
+        expect([vast.bord[0].status, vast.lampje]).toEqual(['vast', 'vast']);
         const s = bouwStand(leeg({ facturen: factuurbord([kaart()]), ketens: [{ id: 'dk', soort: 'drank', titel: 'Drank', status: 'klaar', created_at: '2026-12-19T10:00:00Z' }] }));
         expect(s.kamers.find((x) => x.slug === 'factuur-prijs')!.bord.map((r) => r.id)).toEqual(['k:factuur-prijs:manager', 'dk']);
     });
