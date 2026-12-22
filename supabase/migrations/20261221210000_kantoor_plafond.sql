@@ -724,7 +724,13 @@ BEGIN
     IF v_d.leverancier_id IS NULL OR v_d.hoort_bij IS NOT NULL OR v_d.status NOT IN ('open', 'voorlopig') THEN
         RAISE EXCEPTION 'eerst een bevestigde leverancier; een gekoppelde factuur blijft gekoppeld' USING ERRCODE = '22023';
     END IF;
-    IF COALESCE(array_length(p_van, 1), 0) = 0 OR EXISTS (
+    IF COALESCE(array_length(p_van, 1), 0) = 0 THEN
+        -- Geen antwoord nodig: de vraag is vervallen, bijvoorbeeld omdat een andere factuur de levering dekt.
+        IF v_d.status <> 'voorlopig' OR EXISTS (
+            SELECT 1 FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false)) THEN
+            RAISE EXCEPTION 'zeg eerst over welke vraag dit gaat' USING ERRCODE = '22023';
+        END IF;
+    ELSIF EXISTS (
         SELECT 1 FROM unnest(p_van) v WHERE v IS NULL OR v NOT IN (
             SELECT t.dossier FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false) t)) THEN
         RAISE EXCEPTION 'deze vraag staat niet (meer) open' USING ERRCODE = '22023';
@@ -734,7 +740,7 @@ BEGIN
            AND status <> 'voorlopig' AND id <> v_d.id) THEN
         RAISE EXCEPTION 'precies hetzelfde factuurnummer staat al open: dit kan geen andere factuur zijn' USING ERRCODE = 'WV024';
     END IF;
-    UPDATE public.kantoor_dossiers SET los_van = los_van || p_van WHERE id = p_dossier;
+    UPDATE public.kantoor_dossiers SET los_van = los_van || COALESCE(p_van, '{}') WHERE id = p_dossier;
     SELECT t.vraag INTO v_nog FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false) t LIMIT 1;
     UPDATE public.kantoor_dossiers SET vraag = v_nog, updated_at = now(),
            status = CASE WHEN factuurnummer_norm IS NOT NULL AND v_nog IS NULL THEN 'open' ELSE status END

@@ -349,3 +349,22 @@ BEGIN
     PERFORM pg_temp.eis((SELECT winkel_product_id = a AND aantal = 10 FROM kantoor_plafonds WHERE dossier_id = d), 'Aanvullen: een onbekend product wordt ingevuld, het aantal blijft 10');
     PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_plafond_zet(%L, %L, 1, ''factuur'', 10, %L)', org, d, c)) = 'WV028', 'Aanvullen: een bekend product wisselen kan niet');
 END $$;
+
+-- Een factuur waarvan de vraag vanzelf vervalt, blijft niet eeuwig wachten.
+DO $$
+DECLARE org CONSTANT UUID := '00000000-0000-0000-0000-00000000001d'; p UUID := pg_temp.prod('VW'); b UUID; u1 UUID; u2 UUID; q TEXT; t TEXT;
+BEGIN
+    INSERT INTO leveranciers (id, organization_id, naam) VALUES (1041, org, 'Lev 41');
+    b := pg_temp.plaats('vwp', 'pakbon', 1041, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 48, 48, 'pakbon'));
+    u1 := pg_temp.plaats('vw1', 'pdf', 1041, 'VW-100'); PERFORM kantoor_plafond_zet(org, u1, 1, 'factuur', 48, p);
+    u2 := pg_temp.plaats('vw2', 'pdf', 1041, 'VW-200');
+    q := format('SELECT kantoor_dossier_los(ORG, %L, ARRAY[]::uuid[])', u2);
+    PERFORM pg_temp.eis(pg_temp.als('baas', q) = '22023', 'Vastzitten: staat er nog een vraag open, dan opent een leeg antwoord niets');
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', u1, b));
+    PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = u2) = 'voorlopig' AND kantoor_dossier_vragen(org, u2) = '[]'::jsonb
+        AND pg_temp.als('mede', q) = '42501', 'Vastzitten: een medewerker opent de wachtende factuur niet');
+    t := pg_temp.als('baas', q);
+    PERFORM pg_temp.eis(t IS NULL AND (SELECT status = 'open' AND vraag IS NULL FROM kantoor_dossiers WHERE id = u2), 'Vastzitten: is er geen vraag meer, dan opent Mathijs de factuur');
+    t := pg_temp.boek(pg_temp.lever(u2, p, 10, 10));
+    PERFORM pg_temp.eis(t IS NULL AND pg_temp.stand(p) = 58, 'Vastzitten: daarna boekt die factuur gewoon');
+END $$;
