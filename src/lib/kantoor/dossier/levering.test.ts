@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { nepSupabase } from '../nepSupabase.test-helper';
-import { draaiLevering, magDraaien, MAX_PER_RONDE, MAX_TEKENS, type Hulp } from './levering';
+import { draaiLevering, magDraaien, MailWeg, MAX_PER_RONDE, MAX_TEKENS, type Hulp } from './levering';
 
 /* Verzonnen factuur. */
 const PAPIER = [['Factuur VF-9', 'KvK 12345678', 'Testbier 24x33cl 2 50,00 100,00 21%', 'Totaal excl 100,00', '21% 100,00 21,00', 'Totaal incl 121,00']];
@@ -255,7 +255,11 @@ describe('Uit de keuring van 22 december', () => {
         const t = opzet({ hulp: { magLezen: async () => 'dagstop' } });
         await t.draai();
         const hash = t.db.kantoor_post[0].hash;
-        t.db.kantoor_ketens.push({ id: 'c', soort: 'levering', bron_type: 'kantoor_hash', bron_id: `org:${hash}`, plan: { stap: 'bezet', keten: stukken(t.db)[0].id }, updated_at: '2026-12-22T05:00:00Z' });
+        const proef = opzet();
+        await proef.draai();
+        const claim = proef.db.kantoor_ketens.find((k) => k.bron_type === 'kantoor_hash')!;
+        expect([hash, String(claim.bron_id)]).toEqual([proef.db.kantoor_post[0].hash, expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/)]);
+        t.db.kantoor_ketens.push({ ...claim, id: 'c', plan: { stap: 'bezet', keten: stukken(t.db)[0].id }, updated_at: '2026-12-22T05:00:00Z' });
         t.hulp.magLezen = async () => null;
         expect(await t.draai()).toMatchObject({ mislukt: 1 });
         expect([t.plan().stap, t.geteld.ai]).toEqual(['fout', 0]);
@@ -273,6 +277,46 @@ describe('Uit de keuring van 22 december', () => {
         expect(await t.draai()).toMatchObject({ niet_gelezen: 1, overgeslagen: 1, zonder_stuk: 0 });
         const leeg = opzet({ hulp: { haalBijlagen: async () => [logo] } });
         expect(await leeg.draai()).toMatchObject({ overgeslagen: 1, zonder_stuk: 1 });
+    });
+    it('een tweede ronde wist nooit wat de eerste intussen las', async () => {
+        const t = opzet({ hulp: { magLezen: async () => 'dagstop' } });
+        await t.draai();
+        let eerste = true;
+        t.hulp.magLezen = async () => { if (!eerste) return null; eerste = false; await t.draai(); return 'dagstop'; };
+        await t.draai();
+        expect([t.geteld.ai, t.plan().stap, t.plan().lezing.kop.factuurnummer]).toEqual([1, 'geplaatst', 'VF-9']);
+    });
+    it('is de mail weg, dan één keer melden en afsluiten', async () => {
+        const uitGmail = opzet({ hulp: { magLezen: async () => 'dagstop' } });
+        await uitGmail.draai();
+        uitGmail.hulp.haalBijlagen = async () => { throw new MailWeg(); };
+        const uitDb = opzet({ hulp: { magLezen: async () => 'dagstop' } });
+        await uitDb.draai();
+        uitDb.db.mail_berichten.length = 0;
+        for (const t of [uitGmail, uitDb]) {
+            expect(await t.draai()).toMatchObject({ mislukt: 1 });
+            expect(t.plan().stap).toBe('fout');
+            expect(await t.draai()).toMatchObject({ mislukt: 0 });
+        }
+    });
+    it('dezelfde mail bij een andere organisatie telt niet mee', async () => {
+        const t = opzet({ hulp: { magLezen: async () => 'dagstop' } });
+        await t.draai();
+        t.db.mail_berichten.push(mail(1, { id: 'vreemd', organization_id: 'ander', van_naam: 'Energie BV', van_email: 'a@energie.test', map: 'overig' }));
+        expect(await t.draai()).toMatchObject({ mails: 1 });
+    });
+    it('een bestand dat steeds misgaat sluit achteraan en houdt de rest niet op', async () => {
+        const t = opzet({ mails: [mail(1), mail(2)], hulp: { haalBijlagen: async (m) => [PDF(m.gmail_id)], leesPaginas: async (b) => [[...PAPIER[0], String(b)]] } });
+        const goed = t.hulp.leesAi;
+        t.hulp.leesAi = async (o, doc) => (doc.includes('g1') ? { fout: 'fout 500', gratis: true } : goed(o, doc));
+        await t.draai();
+        expect(await t.draai()).toMatchObject({ gelezen: 1, mislukt: 1 });
+        expect(t.plan(1).stap).toBe('geplaatst');
+    });
+    it('Word en Excel heten geen e-factuur', async () => {
+        const t = opzet({ hulp: { haalBijlagen: async () => [{ naam: 'lijst.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: Buffer.alloc(30_000) }] } });
+        await t.draai();
+        expect(t.plan().reden).toContain('ander bestand');
     });
     it('is de tijd op, dan gaat ook Gmail niet meer open', async () => {
         const t = opzet();

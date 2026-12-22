@@ -10,7 +10,7 @@ import { maakGmail, type Gmail } from '@/lib/mail/gmailApi';
 import { boekKosten, controleerNoodrem, NoodremFout, prijsClaude } from '@/lib/onderhoud/kosten';
 import { extractPdfPageLines } from '@/lib/server/pdfTextLayer';
 import { gmailToegang } from '@/lib/souschef/gmailServer';
-import type { Bestand, Hulp } from './levering';
+import { MailWeg, type Bestand, type Hulp } from './levering';
 import { plekOpdracht } from './plek';
 
 /** Het model waarmee de lezer is getest. Een ander model is een nieuwe proef. */
@@ -24,7 +24,7 @@ export const MAAND_EUR = 5;
 /** Alle bijlagen van een mail. Een bestand dat te groot of weg is komt terug zonder inhoud, zodat het opvalt. */
 export async function mailBijlagen(gmail: Gmail, gmailId: string): Promise<Bestand[]> {
     const bericht = await gmail.haalVol(gmailId);
-    if (!bericht) throw new Error('de mail is niet meer te vinden');
+    if (!bericht) throw new MailWeg();
     const lijst = leesFeiten(bericht).bijlagen;
     if (lijst.length > MAX_BIJLAGEN) throw new Error('te veel bijlagen in één mail');
     const uit: Bestand[] = [];
@@ -55,9 +55,9 @@ export async function leesMetAi(svc: SupabaseClient, orgId: string, doc: string)
     let r: Anthropic.Message;
     try { r = await client.messages.create({ model: LEVERING_MODEL, max_tokens: MAX_TOKENS, messages: [{ role: 'user', content: plekOpdracht(doc) }] }); }
     catch (e) {
-        /* Een antwoord met een foutcode is niet berekend. Zonder code (tijd op, verbinding weg) weten we het niet. */
+        /* Een antwoord met een foutcode is niet berekend (400 is ook: het tegoed is op). Zonder code (tijd op, verbinding weg) weten we het niet. */
         const status = (e as { status?: number }).status;
-        return { fout: status ? `de AI gaf fout ${status}` : 'geen antwoord van de AI', gratis: status !== undefined && status !== 400 && status !== 413 };
+        return { fout: status ? `de AI gaf fout ${status}` : 'geen antwoord van de AI', gratis: status !== undefined };
     }
     const u = r.usage;
     const eur = prijsClaude(r.model, u);

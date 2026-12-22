@@ -55,10 +55,13 @@ export function grofNummer(nr: string | null | undefined): string | null {
 
 export const KLEIN_PLAATJE = 20 * 1024; // voorstel 20 kB, bij te stellen
 
+/** Word en Excel heten "openxmlformats", maar zijn geen e-factuur. */
+export const isXml = (mime: string) => /xml/i.test(mime) && !/openxml/i.test(mime);
+
 export function bronSoort(b: Bijlage): BronSoort {
     const m = b.mime.toLowerCase();
     if (m.includes('pdf')) return 'pdf';
-    if (m.includes('xml')) return 'ubl';
+    if (isXml(m)) return 'ubl';
     if (m.startsWith('image/')) return 'foto';
     return 'overig';
 }

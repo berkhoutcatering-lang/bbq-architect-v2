@@ -20,7 +20,7 @@ import { laadModi, type Modi } from '../schaduw';
 import { natel, tekstPerPagina, type Lezing, type Natelling } from './lees';
 import { bewaarPost, plaatsPost } from './opslag';
 import { keurPlek, koppel, plekNaarLezing, type Identiteit } from './plek';
-import { bijlagenlijst, type Bijlage } from './post';
+import { bijlagenlijst, isXml, type Bijlage } from './post';
 
 /** Betaalde lezingen per ronde. */
 export const MAX_PER_RONDE = 5;
@@ -68,9 +68,12 @@ const zetPlan = async (sb: SupabaseClient, id: string, plan: Plan) => {
     eis(await sb.from('kantoor_ketens').update({ plan, status: plan.stap === 'fout' ? 'fout' : 'schaduw', updated_at: new Date().toISOString() }).eq('id', id), 'ketting bewaren');
 };
 
+/** bron_id is in de database een uuid: dezelfde inhoud geeft altijd dezelfde. */
+const claimId = (orgId: string, hash: string) => createHash('sha256').update(`${orgId}:${hash}`).digest('hex').replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, '$1-$2-5$3-8$4-$5');
+
 /** Wie dit bestand mag laten lezen: precies één ketting. Geeft terug welke ketting hem heeft. */
 async function claim(sb: SupabaseClient, orgId: string, hash: string, ketenId: string, modi: Modi): Promise<{ gelukt: boolean; keten: string; sinds: string }> {
-    const bron_id = `${orgId}:${hash}`;
+    const bron_id = claimId(orgId, hash);
     const plan = { stap: 'bezet', keten: ketenId };
     const nu = new Date().toISOString();
     if ((await startKetting(sb, { organization_id: orgId, soort: 'levering', bron_type: 'kantoor_hash', bron_id, titel: 'Bestand', status: 'schaduw', plan }, modi)).gestart) return { gelukt: true, keten: ketenId, sinds: nu };
@@ -81,22 +84,40 @@ async function claim(sb: SupabaseClient, orgId: string, hash: string, ketenId: s
     return { gelukt: mijn.length === 1, keten: ketenId, sinds: nu };
 }
 async function geefVrij(sb: SupabaseClient, orgId: string, hash: string, ketenId: string) {
-    eis(await sb.from('kantoor_ketens').update({ plan: { stap: 'vrij', keten: ketenId }, updated_at: new Date().toISOString() }).eq('soort', 'levering').eq('bron_type', 'kantoor_hash').eq('bron_id', `${orgId}:${hash}`), 'claim vrijgeven');
+    eis(await sb.from('kantoor_ketens').update({ plan: { stap: 'vrij', keten: ketenId }, updated_at: new Date().toISOString() }).eq('soort', 'levering').eq('bron_type', 'kantoor_hash').eq('bron_id', claimId(orgId, hash)), 'claim vrijgeven');
 }
 
-/** Mails met een stuk dat nog niet klaar is, hoe oud ook. */
-async function openMails(sb: SupabaseClient): Promise<LeveringMail[]> {
-    const open = eis<{ bron_id: string }[]>(await sb.from('kantoor_ketens').select('bron_id').eq('soort', 'levering').eq('bron_type', 'kantoor_post').in('plan->>stap', ['wacht', 'lezen', 'gelezen']).order('created_at', { ascending: true }).limit(100), 'open kettingen lezen');
-    if (!open.length) return [];
-    const post = eis<{ bericht_id: string }[]>(await sb.from('kantoor_post').select('bericht_id').in('id', open.map((k) => k.bron_id)), 'post lezen');
-    return eis(await sb.from('mail_berichten').select(MAILVELDEN).in('gmail_id', [...new Set(post.map((p) => p.bericht_id.replace(/^gmail:/, '')))]), 'mail lezen');
+/** De mail staat niet meer in Gmail: wat nog moest, komt niet meer. */
+export class MailWeg extends Error { constructor() { super('de mail is niet meer te vinden'); this.name = 'MailWeg'; } }
+const geefOp = (sb: SupabaseClient, k: Keten, reden: string) => zetPlan(sb, k.id, { ...k.plan, stap: 'fout', reden, ...(k.plan.stap === 'lezen' ? { kosten_cents: null } : {}) });
+
+/** Mails met een stuk dat nog niet klaar is, hoe oud ook. laat: wat al eens misging sluit achteraan. */
+async function openMails(sb: SupabaseClient, mis: Ronde['mis']): Promise<{ mails: LeveringMail[]; laat: Set<string> }> {
+    const open = eis<Keten[]>(await sb.from('kantoor_ketens').select('id, bron_id, plan, created_at').eq('soort', 'levering').eq('bron_type', 'kantoor_post').in('plan->>stap', ['wacht', 'lezen', 'gelezen']).order('created_at', { ascending: true }).limit(100), 'open kettingen lezen');
+    if (!open.length) return { mails: [], laat: new Set() };
+    const post = new Map(eis<{ id: string; organization_id: string; bericht_id: string }[]>(await sb.from('kantoor_post').select('id, organization_id, bericht_id').in('id', open.map((k) => k.bron_id)), 'post lezen')
+        .map((p) => [p.id, `${p.organization_id}|${p.bericht_id.replace(/^gmail:/, '')}`]));
+    const sleutel = (m: LeveringMail) => `${m.organization_id}|${m.gmail_id}`;
+    const nodig = new Set(post.values());
+    const mails = eis<LeveringMail[]>(await sb.from('mail_berichten').select(MAILVELDEN).in('gmail_id', [...nodig].map((x) => x.split('|')[1])), 'mail lezen').filter((m) => nodig.has(sleutel(m)));
+    const er = new Set(mails.map(sleutel));
+    const laat = new Set<string>();
+    for (const k of open) {
+        const s = post.get(k.bron_id) ?? '';
+        if (k.plan.pogingen) laat.add(s);
+        if (er.has(s)) continue;
+        /* Zonder mail komt hij nooit meer aan de beurt: één keer melden en afsluiten. */
+        await geefOp(sb, k, 'de mail bij dit stuk is weg');
+        mis(`stuk ${k.bron_id}`, 'de mail bij dit stuk is weg');
+    }
+    return { mails, laat: new Set(mails.filter((m) => laat.has(sleutel(m))).map((m) => m.id)) };
 }
 const MAILVELDEN = 'id, organization_id, user_id, gmail_id, van_naam, van_email, onderwerp, ontvangen_at, map, heeft_bijlage, van_mij';
 
 /** Leest de tekst uit de pdf. Alles wat hier stopt, kost niets. */
 async function tekstVan(b: Bestand, leesbaar: boolean, hulp: Hulp): Promise<{ doc: string } | { reden: string }> {
     if (!leesbaar) return { reden: 'het bestand is niet te openen' };
-    if (b.mime.includes('xml')) return { reden: 'e-factuur: lezen we nog niet' };
+    if (isXml(b.mime)) return { reden: 'e-factuur: lezen we nog niet' };
     if (!b.mime.includes('pdf')) return { reden: 'foto of ander bestand: lezen we nog niet' };
     const paginas = await hulp.leesPaginas(b.bytes!);
     if (!paginas || tekstPerPagina(paginas.map((p) => p.join('\n'))).soort !== 'tekst') return { reden: 'geen tekst in de pdf: waarschijnlijk een scan' };
@@ -125,9 +146,9 @@ export async function draaiLevering(sb: SupabaseClient, hulp: Hulp, opties: { nu
         .eq('map', 'facturen').eq('heeft_bijlage', true).gte('ontvangen_at', new Date(nu.getTime() - DAGEN * 24 * UUR).toISOString())
         .order('ontvangen_at', { ascending: true }).limit(500), 'mail lezen');
     /* Wat al wacht gaat altijd mee, ook als de mail intussen verplaatst of ouder is. */
-    const open = await openMails(sb);
+    const { mails: open, laat } = await openMails(sb, ronde.mis);
     const bekend = new Set(open.map((m) => m.id));
-    const rijen = [...open, ...vers.filter((m) => !bekend.has(m.id))].sort((a, b) => Date.parse(a.ontvangen_at) - Date.parse(b.ontvangen_at));
+    const rijen = [...open, ...vers.filter((m) => !bekend.has(m.id))].sort((a, b) => Number(laat.has(a.id)) - Number(laat.has(b.id)) || Date.parse(a.ontvangen_at) - Date.parse(b.ontvangen_at));
     for (const orgId of new Set(rijen.map((m) => m.organization_id).filter((o): o is string => Boolean(o)))) {
         const afzenders = await laadAfzenders(sb, orgId);
         const mails = rijen.filter((m) => m.organization_id === orgId && (bekend.has(m.id) || isDrankfactuur(m, afzenders)));
@@ -143,7 +164,7 @@ export async function draaiLevering(sb: SupabaseClient, hulp: Hulp, opties: { nu
 /** Een mailprogramma noemt een bijlage soms alleen "bestand". De naam zegt dan wat het is. */
 function soortVan(b: Bestand): string {
     const m = b.mime.toLowerCase();
-    if (m.includes('pdf') || m.includes('xml') || m.startsWith('image/')) return b.mime;
+    if (m.includes('pdf') || isXml(m) || m.startsWith('image/')) return b.mime;
     if (/\.pdf$/i.test(b.naam)) return 'application/pdf';
     return /\.(xml|ubl)$/i.test(b.naam) ? 'application/xml' : b.mime;
 }
@@ -168,7 +189,12 @@ async function eenMail(sb: SupabaseClient, hulp: Hulp, orgId: string, m: Leverin
     if (stukken.length > 0 && af.length >= stukken.length) return;
     if (ronde.tijdOp()) { uit.wacht++; uit.reden_wacht = TIJD_OP; return; }
 
-    const bestanden = await hulp.haalBijlagen(m);
+    const bestanden = await hulp.haalBijlagen(m).catch((e) => { if (e instanceof MailWeg) return null; throw e; });
+    if (!bestanden) {
+        if (!stukken.length) uit.zonder_stuk++;
+        for (const k of ketens.filter((x) => x.plan.stap === 'wacht')) { await geefOp(sb, k, 'de mail staat niet meer in Gmail'); mis(`stuk ${k.bron_id}`, 'de mail staat niet meer in Gmail'); }
+        return;
+    }
     if (bestanden.some((b) => !b.bytes)) throw new Error('een bijlage is te groot of niet op te halen');
     const lijst: (Bijlage & { bestand: Bestand })[] = bestanden.map((b0) => { const b = { ...b0, mime: soortVan(b0) }; return {
         naam: b.naam, mime: b.mime, grootte: b.bytes!.length, hash: createHash('sha256').update(b.bytes!).digest('hex'),
@@ -198,11 +224,15 @@ async function eenStuk(sb: SupabaseClient, hulp: Hulp, orgId: string, m: Leverin
     const basis = { afzender: m.van_naam || m.van_email || 'onbekend', kosten_cents: 0, ...(wachtend?.plan.pogingen ? { pogingen: wachtend.plan.pogingen } : {}) };
     /** De ketting van dit stuk: die er al lag, of een nieuwe. null: een andere ronde is hem net voor. */
     const keten = async (plan: Plan): Promise<string | null> => {
-        if (wachtend) { await zetPlan(sb, wachtend.id, plan); return wachtend.id; }
+        if (wachtend) {
+            /* Alleen als hij nog wacht: een andere ronde kan hem intussen gelezen hebben. */
+            const mijn = eis<{ id: string }[]>(await sb.from('kantoor_ketens').update({ plan, updated_at: new Date().toISOString() }).eq('id', wachtend.id).eq('plan->>stap', 'wacht').select('id'), 'ketting bewaren');
+            return mijn[0]?.id ?? null;
+        }
         return (await startKetting(sb, { organization_id: orgId, soort: 'levering', bron_type: 'kantoor_post', bron_id: stuk.id, titel: `${basis.afzender} · ${stuk.naam}`, status: 'schaduw', plan }, ronde.modi)).id;
     };
     const nietGelezen = async (reden: string) => { if (await keten({ ...basis, stap: 'niet_gelezen', reden })) uit.niet_gelezen++; };
-    const wacht = async (reden: string) => { await keten({ ...basis, stap: 'wacht', reden }); uit.wacht++; uit.reden_wacht = reden; };
+    const wacht = async (reden: string) => { if (!(await keten({ ...basis, stap: 'wacht', reden }))) return; uit.wacht++; uit.reden_wacht = reden; };
 
     const t = await tekstVan(b.bestand, stuk.leesbaar, hulp);
     if ('reden' in t) return nietGelezen(t.reden);
@@ -222,12 +252,12 @@ async function eenStuk(sb: SupabaseClient, hulp: Hulp, orgId: string, m: Leverin
     const reden = ronde.stop ?? (ronde.betaald >= MAX_PER_RONDE ? 'genoeg voor deze ronde' : ronde.tijdOp() ? TIJD_OP : await hulp.magLezen(orgId));
     if (reden) return wacht(reden);
 
-    const id = wachtend?.id ?? await keten({ ...basis, stap: 'wacht', reden: 'aan de beurt' });
+    const id = await keten({ ...basis, stap: 'wacht', reden: 'aan de beurt' });
     if (!id) return;
     const c = await claim(sb, orgId, b.hash, id, ronde.modi);
     if (!c.gelukt) {
         /* Een andere ronde leest dit bestand nu. Is dat al lang geleden, dan viel die weg vlak voor of tijdens het lezen. */
-        if (c.keten !== id || ronde.nu.getTime() - Date.parse(c.sinds) <= UUR) return;
+        if (c.keten !== id || ronde.nu.getTime() - Date.parse(c.sinds) <= UUR) { uit.wacht++; uit.reden_wacht = 'hetzelfde bestand wordt al gelezen'; return; }
         await zetPlan(sb, id, { ...basis, stap: 'fout', reden: WEG, kosten_cents: null });
         throw new Error(WEG);
     }

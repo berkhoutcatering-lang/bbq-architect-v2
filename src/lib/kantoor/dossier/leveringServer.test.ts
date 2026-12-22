@@ -78,9 +78,9 @@ describe('Eén AI-aanroep', () => {
 });
 
 describe('Als de AI niet antwoordt', () => {
-    it('een foutcode is gratis, behalve als de vraag zelf fout is; zonder code weten we het niet', async () => {
+    it('een foutcode is gratis, ook als het tegoed op is; zonder code weten we het niet', async () => {
         vi.stubEnv('ANTHROPIC_API_KEY', 'test');
-        for (const [status, gratis] of [[429, true], [529, true], [401, true], [400, false], [undefined, false]] as const) {
+        for (const [status, gratis] of [[429, true], [529, true], [401, true], [400, true], [undefined, false]] as const) {
             ai.maak.mockRejectedValue(Object.assign(new Error('geheim'), { status }));
             const r = await leesMetAi(nepSupabase().client, 'org', 'x');
             expect(r).toMatchObject({ gratis });
