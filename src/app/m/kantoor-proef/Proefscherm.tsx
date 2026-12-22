@@ -11,10 +11,10 @@ import Button from '@/components/Button';
 import { Proef1, type Besliskaart, type Kamerstand } from '@/lib/kantoor/dossier/proef1';
 
 const kaart: React.CSSProperties = { background: 'var(--color-bg-elevated, #fff)', border: '1px solid var(--border, #ddd)', borderRadius: 12, padding: 14, color: 'var(--text, #111)' };
-const knop: React.CSSProperties = { minHeight: 48, padding: '0 16px', borderRadius: 10, border: '1px solid var(--border, #ccc)', background: 'var(--color-bg-primary, #f6f6f6)', color: 'var(--text, #111)', fontSize: 16, fontWeight: 600 };
+const knop: React.CSSProperties = { minHeight: 48, padding: '0 16px', borderRadius: 10, border: '1px solid var(--border, #ccc)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text, #111)', fontSize: 16, fontWeight: 600 };
 const klein: React.CSSProperties = { fontSize: 13, color: 'var(--muted, #666)' };
 const STAND: Record<Kamerstand, { tekst: string; kleur: string }> = {
-    klaar: { tekst: 'klaar', kleur: '#2e7d4f' }, let_op: { tekst: 'let op', kleur: '#b26a00' }, bezig: { tekst: 'bezig', kleur: '#2f5fa8' },
+    klaar: { tekst: 'klaar', kleur: 'var(--success)' }, let_op: { tekst: 'let op', kleur: 'var(--warning)' }, bezig: { tekst: 'bezig', kleur: 'var(--info)' },
     wacht: { tekst: 'wacht', kleur: '#777' }, nog_niet: { tekst: 'nog niet', kleur: '#aaa' },
 };
 
@@ -29,7 +29,7 @@ export default function Proefscherm() {
 
     return (
         <main style={{ maxWidth: 480, margin: '0 auto', padding: '12px 12px 40px', display: 'grid', gap: 12, fontFamily: 'system-ui, sans-serif' }}>
-            <div role="status" style={{ ...kaart, background: '#fff8e1', borderColor: '#f0c36d', color: '#4a3800', fontSize: 14 }}>
+            <div role="status" className="kf-banner" style={{ display: 'block', fontSize: 14 }}>
                 <b>Schaduw · testfactuur F-TEST-001.</b> Er gaat niets naar buiten en de echte voorraad verandert niet.
             </div>
 
@@ -37,11 +37,13 @@ export default function Proefscherm() {
                 <section style={{ display: 'grid', gap: 12 }}>
                     <h1 style={{ fontSize: 22, margin: '4px 0' }}>Penthouse</h1>
                     <Kop>Vraagt nu je aandacht ({regel.open > 0 || !geteld ? 1 : 0})</Kop>
-                    <button type="button" onClick={() => setScherm(geteld ? 'dossier' : 'tellen')} style={{ ...kaart, textAlign: 'left', display: 'grid', gap: 4, cursor: 'pointer' }}>
+                    <Button type="button" variant="ghost" onClick={() => setScherm(geteld ? 'dossier' : 'tellen')} style={{ ...kaart, justifyContent: 'flex-start', textAlign: 'left', whiteSpace: 'normal', height: 'auto' }}>
+                        <span style={{ display: 'grid', gap: 4 }}>
                         <span style={{ fontSize: 17, fontWeight: 700 }}>{regel.titel}</span>
                         <span style={klein}>{geteld ? `${regel.open} van ${regel.besluiten} besluiten open` : 'wacht op de telling bij het uitpakken'}</span>
-                        <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--brand, #c8a24a)' }}>{geteld ? 'Open dossier →' : 'Tellen →'}</span>
-                    </button>
+                        <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--brand)' }}>{geteld ? 'Open dossier →' : 'Tellen →'}</span>
+                        </span>
+                    </Button>
                     <Kop>Klaar</Kop>
                     <div style={kaart}><span style={klein}>Factuur gelezen, som klopt op de cent (€ 124,80). Bon in het archief.</span></div>
                     <Kop>Als je niets doet</Kop>
@@ -140,7 +142,7 @@ function Telscherm({ proef, klaar, terug }: { proef: Proef1; klaar: () => void; 
                 <Getal label="Hoeveel losse flessen?" waarde={los} zet={setLos} />
                 <div style={{ fontSize: 18 }}>Samen: <b>{samen}</b> flessen</div>
                 <Getal label="Kapot of beschadigd?" waarde={kapot} zet={setKapot} />
-                {melding && <div role="alert" style={{ background: '#fff3e0', color: '#4a2c00', borderRadius: 8, padding: 10 }}>{hertel ? '↻ ' : ''}{melding}</div>}
+                {melding && <div role="alert" className="kf-banner" style={{ display: 'block' }}>{hertel ? '↻ ' : ''}{melding}</div>}
                 <div style={{ display: 'grid', gap: 8 }}>
                     <Button type="button" style={{ minHeight: 52 }} onClick={opslaan}>{hertel ? 'Hertelling opslaan' : 'Klopt, opslaan'}</Button>
                     <Button type="button" variant="ghost" style={{ minHeight: 48 }} onClick={() => { proef.telIn({ weetIkNiet: true, door: 'Jan' }); setMelding('Er verandert niets. Mathijs krijgt één melding.'); }}>Weet ik niet</Button>
@@ -156,10 +158,10 @@ function Getal({ label, waarde, zet }: { label: string; waarde: number; zet: (n:
         <label style={{ display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center', gap: 8 }}>
             <span>{label}</span>
             <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <button type="button" aria-label={`${label} min`} style={{ ...knop, width: 48, padding: 0 }} onClick={() => zet(Math.max(0, waarde - 1))}>−</button>
+                <Button type="button" variant="ghost" aria-label={`${label} min`} style={{ ...knop, width: 48, padding: 0, justifyContent: 'center' }} onClick={() => zet(Math.max(0, waarde - 1))}>−</Button>
                 <input className="kf-input" inputMode="numeric" value={waarde} onChange={(e) => zet(Math.max(0, Number(e.target.value.replace(/\D/g, '')) || 0))}
                     style={{ width: 56, height: 48, textAlign: 'center', fontSize: 18, borderRadius: 10, border: '1px solid var(--border, #ccc)' }} />
-                <button type="button" aria-label={`${label} plus`} style={{ ...knop, width: 48, padding: 0 }} onClick={() => zet(waarde + 1)}>+</button>
+                <Button type="button" variant="ghost" aria-label={`${label} plus`} style={{ ...knop, width: 48, padding: 0, justifyContent: 'center' }} onClick={() => zet(waarde + 1)}>+</Button>
             </span>
         </label>
     );
