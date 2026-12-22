@@ -95,6 +95,23 @@ LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
                   = regexp_replace(regexp_replace(upper(b), '(^|[^0-9])0+(?=[0-9])', '\1', 'g'), '[^A-Z0-9]', '', 'g'), false)
 $$;
 
+-- Dekken de gekoppelde facturen deze levering, per product? Eén levering kan twee facturen
+-- hebben: tot alles gedekt is, kan de volgende factuur er ook bij horen.
+--   p_verwacht = false: vergeleken met wat er geboekt is; true: met wat er verwacht wordt.
+CREATE OR REPLACE FUNCTION public.kantoor_levering_gedekt(p_org UUID, p_levering UUID, p_verwacht BOOLEAN) RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT NOT EXISTS (
+        SELECT 1 FROM (SELECT p.winkel_product_id AS product, sum(CASE WHEN p_verwacht THEN p.aantal ELSE p.geboekt END) AS nodig
+                         FROM public.kantoor_plafonds p WHERE p.organization_id = p_org AND p.dossier_id = p_levering GROUP BY 1) l
+         WHERE l.nodig > (SELECT COALESCE(sum(p.aantal), 0) FROM public.kantoor_dossiers f
+                            JOIN public.kantoor_plafonds p ON p.dossier_id = f.id
+                            LEFT JOIN LATERAL (SELECT r.winkel_product_id AS product FROM public.voorraad_invoer i
+                                                 JOIN public.voorraad_invoer_regels r ON r.invoer_id = i.id AND r.volgorde = p.regel
+                                                WHERE i.dossier_id = f.id AND r.winkel_product_id IS NOT NULL ORDER BY i.created_at DESC LIMIT 1) x ON true
+                           WHERE f.organization_id = p_org AND f.hoort_bij = p_levering
+                             AND COALESCE(p.winkel_product_id, x.product) IS NOT DISTINCT FROM l.product))
+$$;
+
 -- Welke andere dossiers van deze leverancier kunnen dezelfde levering zijn?
 -- Eén plek voor plaatsen, leverancier bevestigen, boeken en het antwoord van Mathijs.
 --   p_boeken = false: ook nummers die lijken op een factuur die nog niet geboekt is.
@@ -109,10 +126,11 @@ BEGIN
     -- Twee dossiers van dezelfde leverancier worden nooit tegelijk beoordeeld.
     PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_dossier:' || p_org || ':' || p_leverancier_id, 0));
     SELECT los_van INTO v_los FROM public.kantoor_dossiers WHERE id = p_zelf;
-    -- Een levering zonder nummer krijgt het nummer van de factuur die eraan gekoppeld is.
+    -- Een levering zonder nummer krijgt het nummer van de facturen die eraan gekoppeld zijn,
+    -- zodra die de hele levering dekken.
     SELECT COALESCE(array_agg(x.nr), '{}') INTO v_nrs FROM (
         SELECT NULLIF(btrim(p_factuurnummer), '') AS nr
-        UNION ALL SELECT f.factuurnummer FROM public.kantoor_dossiers f WHERE f.hoort_bij = p_zelf) x WHERE x.nr IS NOT NULL;
+        UNION ALL SELECT f.factuurnummer FROM public.kantoor_dossiers f WHERE f.hoort_bij = p_zelf AND public.kantoor_levering_gedekt(p_org, p_zelf, true)) x WHERE x.nr IS NOT NULL;
     RETURN QUERY
     SELECT d.id, CASE
              WHEN v_nrs <> '{}' AND n.nrs <> '{}' THEN format('factuurnummer %s lijkt op %s: is dit dezelfde factuur?', v_nrs[1], n.nrs[1])
@@ -123,7 +141,8 @@ BEGIN
       CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM public.kantoor_plafonds p WHERE p.dossier_id = d.id AND p.geboekt > 0) AS al) g
       CROSS JOIN LATERAL (SELECT COALESCE(array_agg(x.nr), '{}') AS nrs FROM (
                               SELECT d.factuurnummer AS nr WHERE d.factuurnummer_norm IS NOT NULL
-                              UNION ALL SELECT f.factuurnummer FROM public.kantoor_dossiers f WHERE f.hoort_bij = d.id AND f.id IS DISTINCT FROM p_zelf) x) n
+                              UNION ALL SELECT f.factuurnummer FROM public.kantoor_dossiers f WHERE f.hoort_bij = d.id AND f.id IS DISTINCT FROM p_zelf
+                                           AND public.kantoor_levering_gedekt(p_org, d.id, false)) x) n
      WHERE d.organization_id = p_org AND d.leverancier_id = p_leverancier_id AND d.id IS DISTINCT FROM p_zelf
        AND d.id <> ALL (COALESCE(v_los, '{}')) AND (p_zelf IS NULL OR p_zelf <> ALL (d.los_van))
        -- Een factuur die aan deze levering hangt, is geen andere levering.
@@ -133,13 +152,15 @@ BEGIN
                      AND EXISTS (SELECT 1 FROM unnest(v_nrs) a, unnest(n.nrs) b WHERE public.kantoor_nummer_lijkt(a, b))
                 ELSE g.al END
      ORDER BY (d.factuurnummer_norm IS NULL), d.created_at, d.id;
-    -- Wat vóór het kantoor met de oude boekfunctie is geboekt, onder hetzelfde nummer.
+    -- Wat buiten het kantoor om met de oude boekfunctie is geboekt.
     RETURN QUERY
-    SELECT i.id, format('factuur %s is al geboekt zonder dossier op %s: is dit dezelfde?', i.factuurnummer, to_char(i.geboekt_at, 'DD-MM-YYYY'))
+    SELECT i.id, format('%s is al geboekt zonder dossier op %s: is dit dezelfde levering?', COALESCE('factuur ' || i.factuurnummer, 'een levering'), to_char(i.geboekt_at, 'DD-MM-YYYY'))
       FROM public.voorraad_invoer i
-     WHERE i.organization_id = p_org AND i.dossier_id IS NULL AND i.status = 'geboekt'
-       AND (i.leverancier_id IS NULL OR i.leverancier_id = p_leverancier_id) AND i.id <> ALL (COALESCE(v_los, '{}'))
-       AND EXISTS (SELECT 1 FROM unnest(v_nrs) a WHERE public.kantoor_nummer_lijkt(a, i.factuurnummer))
+     WHERE i.organization_id = p_org AND i.dossier_id IS NULL AND i.status = 'geboekt' AND i.id <> ALL (COALESCE(v_los, '{}'))
+       AND (((i.leverancier_id IS NULL OR i.leverancier_id = p_leverancier_id)
+             AND EXISTS (SELECT 1 FROM unnest(v_nrs) a WHERE public.kantoor_nummer_lijkt(a, i.factuurnummer)))
+            -- Aan één van beide kanten geen nummer: dan zegt alleen de leverancier iets.
+            OR (i.leverancier_id = p_leverancier_id AND (v_nrs = '{}' OR NULLIF(btrim(i.factuurnummer), '') IS NULL)))
      ORDER BY i.created_at;
 END $$;
 
@@ -352,6 +373,8 @@ BEGIN
     END IF;
     -- De regels op slot vóór elke controle: wat hieronder gekeurd wordt, wordt ook geboekt.
     PERFORM 1 FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer_id ORDER BY id FOR UPDATE;
+    -- Eerst de leverancier op slot, dan pas de producten: overal dezelfde volgorde.
+    PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_dossier:' || p_org || ':' || v_d.leverancier_id, 0));
     -- Alle producten in vaste volgorde op slot, zodat twee leveringen elkaar niet vastzetten.
     PERFORM 1 FROM public.winkel_producten WHERE organization_id = p_org AND id IN (
         SELECT winkel_product_id FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer_id
@@ -737,6 +760,9 @@ BEGIN
     IF f.factuurnummer_norm IS NULL OR f.leverancier_id IS NULL THEN
         RAISE EXCEPTION 'dit is geen factuur met nummer en bevestigde leverancier' USING ERRCODE = '22023';
     END IF;
+    IF l.hoort_bij IS NOT NULL OR EXISTS (SELECT 1 FROM public.kantoor_dossiers WHERE hoort_bij = f.id) THEN
+        RAISE EXCEPTION 'geen ketting van koppelingen: koppel direct aan de levering die geboekt is' USING ERRCODE = '22023';
+    END IF;
     IF l.leverancier_id IS DISTINCT FROM f.leverancier_id THEN
         RAISE EXCEPTION 'andere leverancier: niet koppelen' USING ERRCODE = '22023';
     END IF;
@@ -766,6 +792,7 @@ GRANT EXECUTE ON FUNCTION public.kantoor_verschil_akkoord(UUID, UUID, INTEGER, N
 -- Alleen de server.
 REVOKE ALL ON FUNCTION public.kantoor_plafond_zet(UUID, UUID, INTEGER, TEXT, NUMERIC, UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_dossier_twijfel(UUID, INTEGER, TEXT, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kantoor_levering_gedekt(UUID, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_regel_logboek(UUID, UUID, INTEGER) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_is_eigenaar(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_nummer_lijkt(TEXT, TEXT) FROM PUBLIC, anon, authenticated;

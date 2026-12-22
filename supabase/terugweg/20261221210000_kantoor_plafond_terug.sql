@@ -295,6 +295,7 @@ BEGIN
 END $$;
 
 DROP FUNCTION IF EXISTS public.kantoor_dossier_twijfel(UUID, INTEGER, TEXT, UUID, BOOLEAN);
+DROP FUNCTION IF EXISTS public.kantoor_levering_gedekt(UUID, UUID, BOOLEAN);
 DROP FUNCTION IF EXISTS public.kantoor_nummer_lijkt(TEXT, TEXT);
 DROP FUNCTION IF EXISTS public.kantoor_regel_logboek(UUID, UUID, INTEGER);
 DROP FUNCTION IF EXISTS public.kantoor_is_eigenaar(UUID);

@@ -195,7 +195,7 @@ BEGIN
     -- Tweede foto van een pakbon die al aan een factuur hangt.
     b := pg_temp.plaats('j1p', 'pakbon', 1016, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 48, 46 + 2, 'pakbon'));
     f1 := pg_temp.plaats('j1voor', 'pdf', 1017, 'los');
-    f := pg_temp.plaats('j1f', 'pdf', 1016, 'F-1');
+    f := pg_temp.plaats('j1f', 'pdf', 1016, 'F-1'); PERFORM kantoor_plafond_zet('00000000-0000-0000-0000-00000000001d', f, 1, 'factuur', 48, p);
     PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
     x := pg_temp.plaats('j1p2', 'foto', 1016, NULL);
     PERFORM pg_temp.eis(pg_temp.boek(pg_temp.lever(x, p, 48, 48, 'pakbon')) = 'WV030' AND pg_temp.stand(p) = 48, 'Tweede keuring 1: een tweede foto van een gekoppelde pakbon blijft een vraag, 48');
@@ -205,7 +205,7 @@ BEGIN
     -- F1 stond al open voordat F-1 aan de pakbon werd gekoppeld.
     p := pg_temp.prod('J2');
     f1 := pg_temp.plaats('j2f1', 'pdf', 1018, 'G1'); b := pg_temp.plaats('j2p', 'pakbon', 1018, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 48, 48, 'pakbon'));
-    f := pg_temp.plaats('j2f', 'pdf', 1018, 'G-1'); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    f := pg_temp.plaats('j2f', 'pdf', 1018, 'G-1'); PERFORM kantoor_plafond_zet('00000000-0000-0000-0000-00000000001d', f, 1, 'factuur', 48, p); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
     PERFORM pg_temp.eis(pg_temp.boek(pg_temp.lever(f1, p, 48, 48)) = 'WV030' AND pg_temp.stand(p) = 48, 'Tweede keuring 2: G1 boekt niet nadat G-1 aan de pakbon is gekoppeld');
 END $$;
 DO $$
@@ -241,7 +241,7 @@ BEGIN
     INSERT INTO leveranciers (id, organization_id, naam) VALUES (1021, '00000000-0000-0000-0000-00000000001d', 'Lev 21');
     b := pg_temp.plaats('j6p', 'pakbon', 1021, NULL); o := pg_temp.lever(b, p, 10, 8, 'pakbon');
     PERFORM pg_temp.als('baas', format('SELECT kantoor_verschil_akkoord(ORG, %L, 1, 8)', o)); PERFORM pg_temp.boek(o);
-    f := pg_temp.plaats('j6f', 'pdf', 1021, '2026-201'); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    f := pg_temp.plaats('j6f', 'pdf', 1021, '2026-201'); PERFORM kantoor_plafond_zet('00000000-0000-0000-0000-00000000001d', f, 1, 'factuur', 10, p); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
     t := pg_temp.boek(pg_temp.lever(pg_temp.plaats('j6g', 'pdf', 1021, '2026-202'), p, 5, 5));
     PERFORM pg_temp.eis(t IS NULL AND pg_temp.boek(pg_temp.lever(b, p, 10, 2, 'pakbon')) IS NULL, 'Tweede keuring 6: nalevering op een gekoppelde pakbon, na de volgende factuur, geeft geen extra vraag');
     -- Precies hetzelfde nummer: nette weigering.
@@ -270,6 +270,48 @@ BEGIN
     UPDATE organization_members SET status = 'active' WHERE user_id = '00000000-0000-0000-0000-0000000001f1';
     INSERT INTO leveranciers (id, organization_id, naam) VALUES (1023, '00000000-0000-0000-0000-00000000001d', 'Lev 23');
     b := pg_temp.plaats('j9p', 'pakbon', 1023, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 5, 5, 'pakbon'));
-    f := pg_temp.plaats('j9f', 'pdf', 1023, 'S-9'); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    f := pg_temp.plaats('j9f', 'pdf', 1023, 'S-9'); PERFORM kantoor_plafond_zet('00000000-0000-0000-0000-00000000001d', f, 1, 'factuur', 5, p); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
     PERFORM pg_temp.eis(kantoor_dossier_vragen('00000000-0000-0000-0000-00000000001d', b) = '[]'::jsonb, 'Rand: een pakbon stelt geen vraag over zijn eigen factuur');
+END $$;
+
+-- ── Derde keuring ──────────────────────────────────────────────────────────
+DO $$
+DECLARE org CONSTANT UUID := '00000000-0000-0000-0000-00000000001d'; p UUID := pg_temp.prod('K1'); q UUID := pg_temp.prod('K1b'); b UUID; f UUID; g UUID; h UUID; o UUID; t TEXT;
+BEGIN
+    INSERT INTO leveranciers (id, organization_id, naam) SELECT 1030 + n, org, 'Lev ' || (30 + n) FROM generate_series(1, 6) n;
+    -- Eén levering, twee facturen.
+    b := pg_temp.plaats('k1p', 'pakbon', 1031, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 48, 48, 'pakbon'));
+    f := pg_temp.plaats('k1a', 'pdf', 1031, 'K-100'); PERFORM kantoor_plafond_zet(org, f, 1, 'factuur', 24, p); PERFORM kantoor_plafond_zet(org, f, 2, 'factuur', 24, q);
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    g := pg_temp.plaats('k1b', 'pdf', 1031, 'K-200');
+    PERFORM pg_temp.eis((SELECT status = 'voorlopig' AND vraag LIKE 'hoort factuur%' FROM kantoor_dossiers WHERE id = g)
+        AND pg_temp.boek(pg_temp.lever(g, p, 24, 24)) = 'WV020' AND pg_temp.stand(p) = 48, 'Derde keuring 1: dekt de eerste factuur maar 24 van de 48, dan is de tweede factuur een vraag');
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', g, b));
+    h := pg_temp.plaats('k1c', 'pdf', 1031, 'K-300');
+    PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = h) = 'open', 'Derde keuring 1: dekken twee facturen samen alles, dan is de volgende gewoon open');
+    -- Eerst gekoppeld, dan pas de pakbon boeken; de tweede factuur is al geboekt.
+    b := pg_temp.plaats('k2p', 'pakbon', 1032, NULL); o := pg_temp.lever(b, p, 48, 48, 'pakbon');
+    f := pg_temp.plaats('k2a', 'pdf', 1032, 'L-100'); PERFORM kantoor_plafond_zet(org, f, 1, 'factuur', 24, p);
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    t := pg_temp.boek(pg_temp.lever(pg_temp.plaats('k2b', 'pdf', 1032, 'L-200'), p, 24, 24));
+    PERFORM pg_temp.eis(t IS NULL AND pg_temp.boek(o) = 'WV030', 'Derde keuring 1: andersom, een half gedekte pakbon na een geboekte factuur, is ook een vraag');
+    -- Oude weg met nummer, daarna de pakbon zonder nummer; en andersom.
+    INSERT INTO voorraad_invoer (organization_id, bron, leverancier_id, factuurnummer) VALUES (org, 'pdf', 1033, 'OUD-1') RETURNING id INTO o;
+    INSERT INTO voorraad_invoer_regels (organization_id, invoer_id, bron_naam, plek, winkel_product_id, aantal) VALUES (org, o, 'Oud', 'winkel', p, 1);
+    PERFORM voorraad_invoer_boeken(org, o);
+    INSERT INTO voorraad_invoer (organization_id, bron, leverancier_id) VALUES (org, 'handmatig', 1034) RETURNING id INTO o;
+    INSERT INTO voorraad_invoer_regels (organization_id, invoer_id, bron_naam, plek, winkel_product_id, aantal) VALUES (org, o, 'Oud', 'winkel', p, 1);
+    PERFORM voorraad_invoer_boeken(org, o);
+    PERFORM pg_temp.eis(pg_temp.boek(pg_temp.lever(pg_temp.plaats('k3p', 'pakbon', 1033, NULL), p, 1, 1, 'pakbon')) = 'WV030', 'Derde keuring 2: de pakbon van een langs de oude weg geboekte factuur is een vraag');
+    h := pg_temp.plaats('k3f', 'pdf', 1034, 'NIEUW-1');
+    PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = h) = 'voorlopig', 'Derde keuring 2: een met de hand geboekte levering zonder nummer ook');
+    h := pg_temp.plaats('k3g', 'pdf', 1033, 'NIEUW-2');
+    PERFORM pg_temp.eis((SELECT status FROM kantoor_dossiers WHERE id = h) = 'open', 'Derde keuring 2: een ander nummer dan de oude boeking is geen vraag');
+    -- Geen ketting van koppelingen.
+    b := pg_temp.plaats('k5p', 'pakbon', 1035, NULL); PERFORM pg_temp.boek(pg_temp.lever(b, p, 1, 1, 'pakbon'));
+    f := pg_temp.plaats('k5a', 'pdf', 1035, 'BB9'); g := pg_temp.plaats('k5b', 'pdf', 1035, 'AA1'); h := pg_temp.plaats('k5c', 'pdf', 1035, 'CC3');
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', f, b));
+    PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', g, f)) = '22023', 'Derde keuring 3: koppelen aan een factuur die zelf gekoppeld is kan niet');
+    PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', h, g)) IS NULL
+        AND pg_temp.als('baas', format('SELECT kantoor_dossier_koppel(ORG, %L, %L)', g, b)) = '22023', 'Derde keuring 3: ook niet in de andere volgorde');
 END $$;
