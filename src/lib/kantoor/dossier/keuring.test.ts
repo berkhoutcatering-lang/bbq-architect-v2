@@ -30,16 +30,16 @@ describe('Taakregister: wie mag wat', () => {
         expect(wegenNaar('afgewezen')).toEqual(['akkoord_nodig door mathijs']);
     });
     it('uitgevoerd komt alleen na goedkeuring, van de uitvoerder of de herstelbewaker', () => {
-        expect(wegenNaar('uitgevoerd')).toEqual(['goedgekeurd door uitvoerder', 'uitvoering_onzeker door herstelbewaker']);
+        expect(wegenNaar('uitgevoerd')).toEqual(['goedgekeurd door uitvoerder', 'uitvoering_onzeker door herstelbewaker', 'uitvoering_onzeker door uitvoerder']);
     });
     it('bevestigen en om akkoord vragen doet nooit degene die het werk deed', () => {
         expect(wegenNaar('bevestigd')).toEqual(['controle_nodig door reviewer', 'uitgevoerd door reviewer', 'uitgevoerd door standlezer']);
         expect(wegenNaar('akkoord_nodig')).toEqual(['controle_nodig door reviewer']);
     });
-    it('verouderd maken kan alleen de registerbeheerder, en nooit wat al klaar is', () => {
+    it('verouderd maken kan alleen de registerbeheerder, en nooit wat al klaar, uitgevoerd of onzeker is', () => {
         const wegen = wegenNaar('verouderd');
         expect(wegen.every((w) => w.endsWith(' door registerbeheerder'))).toBe(true);
-        for (const klaar of ['bevestigd', 'afgewezen', 'overgeslagen']) expect(wegen).not.toContain(`${klaar} door registerbeheerder`);
+        for (const klaar of ['bevestigd', 'afgewezen', 'overgeslagen', 'uitgevoerd', 'uitvoering_onzeker']) expect(wegen).not.toContain(`${klaar} door registerbeheerder`);
     });
     it('het register houdt zich bij elke stap aan de tabel: van elke status, naar elke status, door iedereen', () => {
         for (const van of STATUSSEN) for (const naar of STATUSSEN) for (const wie of IEDEREEN) {

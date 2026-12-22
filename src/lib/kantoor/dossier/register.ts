@@ -45,10 +45,11 @@ export const OVERGANGEN: { van: Status | 'nieuw'; naar: Status; wie: Wie[] }[] =
     { van: 'akkoord_nodig', naar: 'teruggestuurd', wie: ['mathijs'] },
     { van: 'goedgekeurd', naar: 'uitgevoerd', wie: ['uitvoerder'] },
     { van: 'goedgekeurd', naar: 'uitvoering_onzeker', wie: ['uitvoerder'] },
-    { van: 'uitvoering_onzeker', naar: 'uitgevoerd', wie: ['herstelbewaker'] },
+    { van: 'uitvoering_onzeker', naar: 'uitgevoerd', wie: ['uitvoerder', 'herstelbewaker'] },
     { van: 'uitvoering_onzeker', naar: 'goedgekeurd', wie: ['herstelbewaker'] },
     { van: 'uitgevoerd', naar: 'bevestigd', wie: ['reviewer', 'standlezer'] },
-    ...OPEN.map((van) => ({ van, naar: 'verouderd' as Status, wie: ['registerbeheerder'] as Wie[] })),
+    // Onzeker eerst teruglezen; uitgevoerd krijgt een correctie. Die twee verouderen dus nooit.
+    ...OPEN.filter((s) => s !== 'uitvoering_onzeker' && s !== 'uitgevoerd').map((van) => ({ van, naar: 'verouderd' as Status, wie: ['registerbeheerder'] as Wie[] })),
 ];
 
 export function magOvergang(van: Status | 'nieuw', naar: Status, wie: Wie): boolean {
@@ -153,18 +154,18 @@ export function uitvoerbaar(t: Pick<Taak, 'status' | 'voorgangers'>, statusVan: 
 
 /**
  * Een bronveld wijzigt. Alleen taken die van dat veld zijn afgeleid en nog
- * open zijn, worden verouderd. Uitgevoerde taken blijven staan en krijgen een
- * correctietaak.
+ * open zijn, worden verouderd. Taken die uitgevoerd zijn, of misschien uitgevoerd
+ * zijn, blijven staan en krijgen een correctietaak.
  */
 export function verouder(reg: Register, dossierId: string, afgeleid: (t: Taak) => boolean): { verouderd: string[]; correctie: string[] } {
     const verouderd: string[] = [];
     const correctie: string[] = [];
     for (const t of reg.vanDossier(dossierId)) {
         if (!afgeleid(t)) continue;
-        if (OPEN.includes(t.status) && t.status !== 'uitgevoerd') {
+        if (magOvergang(t.status, 'verouderd', 'registerbeheerder')) {
             reg.zet(t.sleutel, 'verouderd', 'registerbeheerder');
             verouderd.push(t.sleutel);
-        } else if (t.status === 'uitgevoerd' || t.status === 'bevestigd') {
+        } else if (t.status === 'uitvoering_onzeker' || t.status === 'uitgevoerd' || t.status === 'bevestigd') {
             correctie.push(t.sleutel);
         }
     }

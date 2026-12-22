@@ -11,14 +11,14 @@ vingerafdruk() {
   $P -d "$1" -At -c "select md5(string_agg(x, '|' order by x)) from (
     select pg_get_functiondef(oid) || coalesce(proacl::text, '') x from pg_proc where pronamespace = 'public'::regnamespace and proname like 'kantoor%'
     union all select pg_get_triggerdef(t.oid) from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal and (c.relname like 'kantoor%' or c.relname like 'voorraad_invoer%')
-    union all select table_name || '.' || column_name || data_type from information_schema.columns where table_schema = 'public' and (table_name like 'kantoor%' or table_name like 'voorraad_invoer%')) s"
+    union all select table_name || '.' || column_name || data_type || is_nullable from information_schema.columns where table_schema = 'public' and (table_name like 'kantoor%' or table_name like 'voorraad_invoer%')) s"
 }
 bouw() {
 $P -d postgres -c "set client_min_messages = warning" -c "drop database if exists $1" -c "create database $1" >/dev/null
 $P -d $1 -f supabase/tests/lokaal/00_supabase_stub.sql -f supabase/tests/lokaal/01_basis_stub.sql -f supabase/tests/lokaal/02_winkel_stub.sql >/dev/null
 for m in 20260527020000_inkoop_orders 20260928120000_winkelvoorraad_logboek 20260928140000_voorraad_invoer \
          20260928140100_voorraad_invoer_btw 20261220120000_kantoor_ketens 20261220150000_kantoor_ontvangst \
-         20261220190000_kantoor_receptie 20261221010000_kantoor_opdrachten 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond 20261228090000_leveranciers_identiteit 20261229090000_kantoor_een_stand 20261230090000_kantoor_uitpakken_schaduw; do
+         20261220190000_kantoor_receptie 20261221010000_kantoor_opdrachten 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond 20261228090000_leveranciers_identiteit 20261229090000_kantoor_een_stand 20261230090000_kantoor_uitpakken_schaduw 20261231090000_kantoor_opslag; do
   if [ "$m" = 20261229090000_kantoor_een_stand ]; then
     voorstand=$(vingerafdruk "$1")
     # Net als live: een testketting die nog op echt staat terwijl drank op schaduw staat.
@@ -26,11 +26,12 @@ for m in 20260527020000_inkoop_orders 20260928120000_winkelvoorraad_logboek 2026
       -c "insert into organizations (id, name) values ('00000000-0000-0000-0000-00000000005e','Stand')" -c "insert into kantoor_dossiers (organization_id, modus) values ('00000000-0000-0000-0000-00000000005e','echt')"
   fi
   if [ "$m" = 20261230090000_kantoor_uitpakken_schaduw ]; then vooruitpak=$(vingerafdruk "$1"); fi
+  if [ "$m" = 20261231090000_kantoor_opslag ]; then vooropslag=$(vingerafdruk "$1"); fi
   $P -d $1 -1 -f "supabase/migrations/$m.sql" >/dev/null 2>&1 || { echo "migratie $m faalt"; exit 1; }
   if [ "$m" = 20261221200000_kantoor_dossiers ]; then voor=$(vingerafdruk "$1"); fi
 done
 # Tweede keer: de nieuwe migratie moet herhaalbaar zijn.
-for m in 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond 20261228090000_leveranciers_identiteit 20261229090000_kantoor_een_stand 20261230090000_kantoor_uitpakken_schaduw; do $P -d $1 -1 -f supabase/migrations/$m.sql >/dev/null 2>&1 || { echo "migratie $m niet herhaalbaar"; exit 1; }; done
+for m in 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond 20261228090000_leveranciers_identiteit 20261229090000_kantoor_een_stand 20261230090000_kantoor_uitpakken_schaduw 20261231090000_kantoor_opslag; do $P -d $1 -1 -f supabase/migrations/$m.sql >/dev/null 2>&1 || { echo "migratie $m niet herhaalbaar"; exit 1; }; done
 }
 bouw kantoor_proef
 if [ "$($P -d kantoor_proef -At -c "select (select modus from kantoor_ketens where titel = 'oud-echt') || (select modus from kantoor_dossiers) || (select modus from kantoor_kettingsoorten where soort = 'levering')")" = schaduwschaduwschaduw ]; then echo "GESLAAGD: Stand: de migratie zet een achtergebleven ketting en dossier op schaduw, en levering begint op schaduw"; else echo "MISLUKT: na de migratie staat er nog iets op echt"; exit 1; fi
@@ -70,6 +71,10 @@ terug=supabase/terugweg/20261221210000_kantoor_plafond_terug.sql
 if $P -d kantoor_proef -f $terug >/dev/null 2>&1; then echo "MISLUKT: terugweg draait terwijl er al geboekt is"; fout=1; else echo "GESLAAGD: Terugweg: weigert zolang er al geboekt of gekoppeld is"; fi
 bouw kantoor_proef_terug
 $P -d kantoor_proef_terug -c "update kantoor_kettingsoorten set modus = 'echt' where soort = 'levering'" -c "update kantoor_dossiers set modus = 'echt'"
+opslagterug=supabase/terugweg/20261231090000_kantoor_opslag_terug.sql
+if $P -d kantoor_proef -f $opslagterug >/dev/null 2>&1; then echo "MISLUKT: terugweg opslag draait terwijl er al post of besluiten zijn"; fout=1; else echo "GESLAAGD: Terugweg opslag: weigert zolang er post, taken of besluiten zijn"; fi
+$P -d kantoor_proef_terug -f $opslagterug >/dev/null 2>"$uit" || { cat "$uit"; echo "MISLUKT: terugweg opslag draait niet"; fout=1; }
+if [ "$(vingerafdruk kantoor_proef_terug)" = "$vooropslag" ]; then echo "GESLAAGD: Terugweg opslag: alles weer als ervoor"; else echo "MISLUKT: terugweg opslag laat verschil achter"; fout=1; fi
 $P -d kantoor_proef_terug -f supabase/terugweg/20261230090000_kantoor_uitpakken_schaduw_terug.sql >/dev/null 2>"$uit" || { cat "$uit"; echo "MISLUKT: terugweg uitpakken draait niet"; fout=1; }
 if [ "$(vingerafdruk kantoor_proef_terug)" = "$vooruitpak" ]; then echo "GESLAAGD: Terugweg uitpakken: alles weer als ervoor"; else echo "MISLUKT: terugweg uitpakken laat verschil achter"; fout=1; fi
 $P -d kantoor_proef_terug -f supabase/terugweg/20261229090000_kantoor_een_stand_terug.sql >/dev/null 2>"$uit" || { cat "$uit"; echo "MISLUKT: terugweg stand draait niet"; fout=1; }

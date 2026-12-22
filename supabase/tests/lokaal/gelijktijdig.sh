@@ -33,3 +33,45 @@ eis "$(stand a1)" 0 "Gelijktijdig: een regel overslaan tijdens het boeken versto
 # Pakbon en factuur van dezelfde levering op hetzelfde moment.
 boek 00000000-0000-0000-0000-0000000002b2 1 >/dev/null & sleep 0.4; boek 00000000-0000-0000-0000-0000000002b3 >/dev/null; wait
 eis "$(stand a2)+$(stand a3)" 24+0 "Gelijktijdig: pakbon en factuur tegelijk geboekt = één keer 24"
+
+# Opslag: twee servers starten hetzelfde besluit; Mathijs tikt terwijl het voorstel wijzigt; de schakelaar gaat uit tijdens een start.
+ps_taak() { $P -c "select kantoor_taken_maak('$ORG',(select id from kantoor_dossiers where organization_id='$ORG' and status='open' limit 1),'[{\"taak_id\":\"$1\",\"team\":\"T03\"}]')" >/dev/null
+  id=$($P -c "select id from kantoor_opdrachten where organization_id='$ORG' and taak_id='$1'")
+  $P -c "select kantoor_taak_zet('$ORG','$id','gereed','bezig','rol')" -c "select kantoor_taak_zet('$ORG','$id','bezig','controle_nodig','rol')" >/dev/null
+  $P -c "select kantoor_besluit_vraag('$ORG','$id','boek','voorraad','Boek?','{\"aantal\":1}',null,'vandaag')" >/dev/null; echo "$id"; }
+BAAS=00000000-0000-0000-0000-0000000002f9
+$P -c "insert into organization_members (organization_id,user_id,role,status) values ('$ORG','$BAAS','Admin','active')" -c "update kantoor_dossiers set modus='echt' where organization_id='$ORG'"
+tik() { $P -c "set request.jwt.claim.sub='$BAAS'" -c "select kantoor_besluit_kies('$ORG',(select id from kantoor_keuzes where opdracht_id='$1' order by versie desc limit 1),1,'goedkeuren')"; }
+A=$(ps_taak PROEF-01); tik $A >/dev/null
+$P -c "begin" -c "select kantoor_besluit_start('$ORG','$A')" -c "select pg_sleep(1)" -c "commit" >/dev/null &
+sleep 0.4; uit=$($P -c "select kantoor_besluit_start('$ORG','$A')" 2>&1 || true); wait
+eis "$(echo "$uit" | grep -c 'geen geldig akkoord')+$($P -c "select count(*) from kantoor_logboek where opdracht_id='$A' and naar='uitvoering_onzeker'")" "1+1" "Gelijktijdig: twee starts van hetzelfde besluit = één uitvoering"
+B=$(ps_taak PROEF-02)
+$P -c "begin" -c "select kantoor_besluit_wijzig('$ORG','$B','Boek 2?','{\"aantal\":2}')" -c "select pg_sleep(1)" -c "commit" >/dev/null &
+sleep 0.4; uit=$(tik $B); wait
+eis "$(echo "$uit" | grep -c veranderd)+$($P -c "select count(*) from kantoor_opdrachten where organization_id='$ORG' and taak_id='PROEF-02' and taakstatus='goedgekeurd'")" "1+0" "Gelijktijdig: een tik terwijl het voorstel wijzigt telt niet"
+# Dezelfde stap twee keer tegelijk: precies één telt. race <taak> <aanroep> telt de stappen in het logboek.
+race() { $P -c "begin" -c "$2" -c "select pg_sleep(0.6)" -c "commit" >/dev/null & sleep 0.25; $P -c "${3:-$2}" >/dev/null 2>&1 || true; wait; }
+stappen() { $P -c "select count(*) from kantoor_logboek l join kantoor_opdrachten o on o.id=l.opdracht_id where o.organization_id='$ORG' and o.taak_id='$1' and l.naar='$2'"; }
+D=$(ps_taak PROEF-04)
+race $D "select kantoor_besluit_wijzig('$ORG','$D','Boek 2?','{}')"
+eis "$(stappen PROEF-04 verouderd)" 1 "Gelijktijdig: twee wijzigingen tegelijk geven één nieuw voorstel"
+E=$(ps_taak PROEF-05); tik $E >/dev/null; U=$($P -c "select kantoor_besluit_start('$ORG','$E')->>'uitvoering'")
+$P -c "update kantoor_opdrachten set uitvoering_at=now()-interval '1 hour' where id='$E'"
+race $E "select kantoor_besluit_klaar('$ORG','$E','$U','{\"na\":1}')" "select kantoor_besluit_teruggelezen('$ORG','$E',false,'{\"na\":0}')"
+eis "$($P -c "select taakstatus from kantoor_opdrachten where id='$E'")" uitgevoerd "Gelijktijdig: klaar melden wint van een late 'niet gebeurd'"
+G=$(ps_taak PROEF-06); tik $G >/dev/null; U=$($P -c "select kantoor_besluit_start('$ORG','$G')->>'uitvoering'")
+$P -c "update kantoor_opdrachten set uitvoering_at=now()-interval '1 hour' where id='$G'"
+race $G "select kantoor_besluit_teruggelezen('$ORG','$G',false,'{\"na\":0}')" "select kantoor_besluit_klaar('$ORG','$G','$U','{\"na\":1}')"
+eis "$($P -c "select taakstatus from kantoor_opdrachten where id='$G'")" goedgekeurd "Gelijktijdig: na 'niet gebeurd' telt een oude klaarmelding niet meer"
+$P -c "select kantoor_taken_maak('$ORG',(select dossier_id from kantoor_opdrachten where id='$G'),'[{\"taak_id\":\"PROEF-07\",\"team\":\"T03\"}]')" >/dev/null
+H=$($P -c "select id from kantoor_opdrachten where organization_id='$ORG' and taak_id='PROEF-07'")
+race $H "select kantoor_taak_zet('$ORG','$H','gereed','bezig','rol')"
+eis "$(stappen PROEF-07 bezig)" 1 "Gelijktijdig: twee starters van één taak, één begint"
+$P -c "select kantoor_taak_zet('$ORG','$H','bezig','controle_nodig','rol')" >/dev/null
+race $H "select kantoor_besluit_vraag('$ORG','$H','boek','voorraad','Boek?','{}',null,'later')"
+eis "$($P -c "select count(*) from kantoor_keuzes where opdracht_id='$H'")" 1 "Gelijktijdig: twee keer akkoord vragen geeft één vraag"
+C=$(ps_taak PROEF-03); tik $C >/dev/null
+$P -c "begin" -c "update kantoor_dossiers set modus='schaduw' where organization_id='$ORG'" -c "select pg_sleep(1)" -c "commit" >/dev/null &
+sleep 0.4; uit=$($P -c "select kantoor_besluit_start('$ORG','$C')" 2>&1 || true); wait
+eis "$(echo "$uit" | grep -c schaduw)+$($P -c "select taakstatus from kantoor_opdrachten where id='$C'")" "1+goedgekeurd" "Gelijktijdig: naar schaduw tijdens een start voert niets uit"
