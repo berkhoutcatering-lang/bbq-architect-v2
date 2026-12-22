@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nepSupabase } from './nepSupabase.test-helper';
 import { draaiReceptie } from './receptie';
 import { draaiDrankketen } from './drankketenServer';
@@ -43,6 +43,10 @@ const stuurder = () => {
 };
 
 describe('Klaar-test: een factuur van Elings start precies één ketting', () => {
+    // De drankketen kijkt 60 dagen terug vanaf nu; zonder vaste klok valt de testmail daar ooit buiten.
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: ZEVEN_UUR }); });
+    afterEach(() => { vi.useRealTimers(); });
+
     it('drankketen + receptie, twee keer gedraaid: één ketting, geen AI', async () => {
         const { client, db } = kantoor();
         const rechter = vi.fn();
