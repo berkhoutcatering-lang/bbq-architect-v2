@@ -21,7 +21,7 @@ export function useBestellingSeintje(nu: Date): { rijen: ZelfIngevoerdeRij[]; ge
         let levend = true;
         void supabase
             .from('winkel_orders')
-            .select('id, nummer, contact_naam, bron, wensen, winkel_order_regels!inner(naam, aantal, klaar_op, prijs_volgt)')
+            .select('id, nummer, contact_naam, bron, wensen, winkel_order_regels!inner(naam, aantal, klaar_op, prijs_volgt, opgehaald_at)')
             .in('bron', [...BRONNEN])
             .eq('status', 'betaald')
             .gte('winkel_order_regels.klaar_op', van)

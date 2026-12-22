@@ -73,7 +73,7 @@ describe('planDagen', () => {
 
     it('bundelt de regels van één bestelling op één dag', () => {
         const d = planDagen([regel('2026-12-12', 1, 'Proef A', 'Rollade', 2), regel('2026-12-12', 1, 'Proef A', 'Paté')], [], vandaag);
-        expect(d[1]).toEqual({ dag: '2026-12-12', afhalen: [{ orderId: 1, naam: 'Proef A', wat: '2× Rollade, 1× Paté', opgehaald: false }], klussen: [] });
+        expect(d[1]).toEqual({ dag: '2026-12-12', afhalen: [{ orderId: 1, nummer: 'HB-1', naam: 'Proef A', wat: '2× Rollade, 1× Paté', opgehaald: false }], klussen: [] });
     });
 
     it('zet vandaag altijd bovenaan, ook als er niets staat', () => {

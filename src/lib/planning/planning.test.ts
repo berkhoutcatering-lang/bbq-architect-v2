@@ -46,6 +46,7 @@ describe('bouwPlanning', () => {
         expect(dag.regels.map((r) => [r.soort, r.tijd])).toEqual([['afspraak', '09:30'], ['notitie', '14:00'], ['klus', '18:00'], ['maken', ''], ['afhalen', ''], ['afhalen', '']]);
         expect(dag.regels[3].detail).toBe('nog 20 van 35 stuks');
         expect(dag.regels[2].href).toBe('/events/7');
+        expect(dag.regels.find((r) => r.soort === 'afhalen')?.href).toMatch(/^\/verkoop\/webshop#order=HB-\d+$/);
         expect(dag.regels.at(-1)).toMatchObject({ titel: 'Proef 1', klaar: true });
         expect(dag.afhalen).toBe(1);
     });

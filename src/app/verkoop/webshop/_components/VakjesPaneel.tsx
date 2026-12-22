@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { CalendarDays, Check, ChevronDown, ChevronUp, CircleAlert, ClipboardList, Flame, IdCard, Loader2, MailWarning, MapPin, RotateCcw, Search, Send, ShoppingCart, Sparkles, TriangleAlert, Truck, AlertTriangle, Mail, ScanLine, Wallet } from 'lucide-react';
 import Button from '@/components/Button';
 import { formatEur } from '@/lib/format';
+import { leesWebshopHash, zonderPrijs } from '@/lib/winkel/bestellingLink';
 import { wensenSamenvatting } from '@/lib/winkel/plaatsing';
 import { BRON_LABEL, BTW_TARIEVEN, isZelfIngevoerd, letOpPunten, OP_MAAT_SLUG, type BtwTarief } from '@/lib/winkel/handmatig';
 import { vulRegelPrijsIn, zetRegelBtw } from '../invoeren';
@@ -50,6 +51,17 @@ export default function VakjesPaneel({ orders, artikelen, momenten, componenten,
     const [bezig, setBezig] = useState<string | null>(null);
     const [zoek, setZoek] = useState('');
     const [productieSleutel, setProductieSleutel] = useState<string | null>(null);
+    /* Via een link (Mijn lijstje, de planning): één bestelling open, of de lijst zonder prijs. */
+    const [link, setLink] = useState(() => leesWebshopHash(typeof window === 'undefined' ? '' : window.location.hash));
+    useEffect(() => {
+        const volg = () => setLink(leesWebshopHash(window.location.hash));
+        window.addEventListener('hashchange', volg);
+        return () => window.removeEventListener('hashchange', volg);
+    }, []);
+    function zetLink(nieuw: { order: string | null; prijs: boolean }) {
+        setLink(nieuw);
+        if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
+    }
 
     const vakjes = useMemo(() => bouwVakjes(orders, artikelen, momenten, vandaag), [orders, artikelen, momenten, vandaag]);
     const betaald = useMemo(() => orders.filter((o) => o.status === 'betaald'), [orders]);
@@ -75,6 +87,8 @@ export default function VakjesPaneel({ orders, artikelen, momenten, componenten,
         if (q.length < 2) return [];
         return orders.filter((o) => o.nummer.toLowerCase().includes(q) || o.contact_naam.toLowerCase().includes(q)).slice(0, 8);
     }, [zoek, orders]);
+    const prijsloos = useMemo(() => zonderPrijs(orders, vandaag), [orders, vandaag]);
+    const gelinkt = link.order ? orders.find((o) => o.nummer === link.order) ?? null : null;
     const vakjeVanOrder = (o: OrderRij) => vakjes.find((v) => v.orders.some((x) => x.id === o.id)) ?? null;
 
     async function opnieuw(o: OrderRij) {
@@ -103,7 +117,25 @@ export default function VakjesPaneel({ orders, artikelen, momenten, componenten,
                         <b>{tel.nietGelezen}</b> {tel.nietGelezen === 1 ? 'opmerking' : 'opmerkingen'} niet gelezen
                     </button>
                 )}
+                {(prijsloos.length > 0 || link.prijs) && (
+                    <Button variant="ghost" className="ws-teller ws-teller-warn" aria-pressed={link.prijs} onClick={() => zetLink({ order: null, prijs: !link.prijs })}>
+                        <b>{prijsloos.length}</b> prijs volgt
+                    </Button>
+                )}
             </div>
+
+            {link.order && !gelinkt && <div className="ws-leeg" role="status">Bestelling {link.order} staat niet in de webshop.</div>}
+            {link.prijs && (
+                <section className="panel" style={{ padding: 0 }} aria-label="Bestellingen zonder prijs">
+                    {prijsloos.length === 0 && <div className="ws-leeg" style={{ padding: 16 }}>Alle bestellingen hebben een prijs.</div>}
+                    {prijsloos.map((o) => (
+                        <Button key={o.id} variant="ghost" className="ws-prijsregel" onClick={() => setLink({ ...link, order: o.nummer })}>
+                            <span><b>{o.contact_naam}</b><small className="ws-mono">{o.nummer} · {datumKort(o.winkel_order_regels.map((r) => r.klaar_op).sort()[0]!)}</small></span>
+                            <span>{o.winkel_order_regels.filter((r) => r.prijs_volgt).map((r) => `${r.aantal}× ${r.naam}`).join(', ')}</span>
+                        </Button>
+                    ))}
+                </section>
+            )}
 
             {zoek.trim().length >= 2 && (
                 <div className="panel" style={{ padding: 0 }}>
@@ -150,6 +182,7 @@ export default function VakjesPaneel({ orders, artikelen, momenten, componenten,
                 ))}
             </div>
 
+            {gelinkt && !open && <OrderDrawer order={gelinkt} vakje={vakjeVanOrder(gelinkt)} artikelen={artikelen} onClose={() => zetLink({ ...link, order: null })} onDag={(sleutel) => { zetLink({ ...link, order: null }); setOpenSleutel(sleutel); }} herlaad={herlaad} melding={melding} />}
             {open && !productie && (
                 open.soort === 'vaste_bak'
                     ? <VandaagDrawer v={open} vandaag={vandaag} onClose={() => setOpenSleutel(null)} herlaad={herlaad} melding={melding} />
@@ -350,24 +383,43 @@ function VakjeDrawer({ v, artikelen, vandaag, onClose, herlaad, melding, onOpnie
                 </div>
                 <div style={{ marginTop: -10 }}>
                     {v.orders.map((o) => (
-                        <div key={o.id} className="ws-order">
-                            <div className="ws-order-kop">
-                                <div className="ws-order-naam">{o.contact_naam}<span className="ws-order-nummer">{o.nummer}</span>{isZelfIngevoerd(o.bron) && <span className="ws-merk" style={{ marginLeft: 8, height: 22 }}>{BRON_LABEL[o.bron]}</span>}{o.winkel_order_regels.some((r) => r.alcohol) && <span className="ws-merk ws-merk-warn" style={{ marginLeft: 8, height: 22 }}>18+</span>}</div>
-                                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                    {o.status === 'betaald' && <EtiketKnop orderId={o.id} printerId={printerId} aantal={o.winkel_order_regels.reduce((s, r) => s + (artikelOpId.get(r.artikel_id)?.schaal_verdeling ? Math.max(1, Math.ceil(r.aantal / 5)) : r.aantal), 0)} melding={melding} />}
-                                    <div className="ws-mono" style={{ fontSize: 13 }}>{eur(o.totaal_cents)}</div>
-                                </div>
-                            </div>
-                            <div className="ws-order-wat">{regelsKort(o)} · {datumKort(v.datum)}{dozenTekst(v.regels.filter((x) => x.order.id === o.id))}</div>
-                            <RestBetaling order={o} herlaad={herlaad} melding={melding} />
-                            <Opgehaald order={o} herlaad={herlaad} melding={melding} />
-                            <div className="ws-order-wat"><a href={`mailto:${o.contact_email}`} style={{ color: 'var(--brand-gold)' }}>{o.contact_email}</a>{o.contact_telefoon && <> · <a href={`tel:${o.contact_telefoon}`} style={{ color: 'var(--brand-gold)' }}>{o.contact_telefoon}</a></>}</div>
-                            {o.plaatsing_status === 'mislukt' && <span className="ws-merk ws-merk-vuur" style={{ alignSelf: 'flex-start' }}><CircleAlert size={13} />niet geplaatst — {o.plaatsing_fout}</span>}
-                            {isZelfIngevoerd(o.bron) ? <ZelfIngevoerd order={o} herlaad={herlaad} melding={melding} /> : <WensenBlok order={o} herlaad={herlaad} melding={melding} />}
-                        </div>
+                        <OrderBlok key={o.id} order={o} regels={v.regels.filter((x) => x.order.id === o.id)} datum={v.datum} printerId={printerId} artikelOpId={artikelOpId} herlaad={herlaad} melding={melding} />
                     ))}
                 </div>
             </div>
+        </Drawer>
+    );
+}
+
+/** Eén bestelling: ophalen, betalen, prijs, wensen. Zelfde blok in de lade van de dag en in de lade van één bestelling. */
+function OrderBlok({ order: o, regels, datum, printerId, artikelOpId, herlaad, melding }: { order: OrderRij; regels: VakjeRegel[]; datum: string; printerId: ReturnType<typeof useEtiketPrinter>['printerId']; artikelOpId: Map<string, ArtikelRij>; herlaad: () => Promise<void>; melding: Melding }) {
+    return (
+        <div className="ws-order">
+            <div className="ws-order-kop">
+                <div className="ws-order-naam">{o.contact_naam}<span className="ws-order-nummer">{o.nummer}</span>{isZelfIngevoerd(o.bron) && <span className="ws-merk" style={{ marginLeft: 8, height: 22 }}>{BRON_LABEL[o.bron]}</span>}{o.winkel_order_regels.some((r) => r.alcohol) && <span className="ws-merk ws-merk-warn" style={{ marginLeft: 8, height: 22 }}>18+</span>}</div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    {o.status === 'betaald' && <EtiketKnop orderId={o.id} printerId={printerId} aantal={o.winkel_order_regels.reduce((s, r) => s + (artikelOpId.get(r.artikel_id)?.schaal_verdeling ? Math.max(1, Math.ceil(r.aantal / 5)) : r.aantal), 0)} melding={melding} />}
+                    <div className="ws-mono" style={{ fontSize: 13 }}>{eur(o.totaal_cents)}</div>
+                </div>
+            </div>
+            <div className="ws-order-wat">{regelsKort(o)} · {datumKort(datum)}{dozenTekst(regels)}</div>
+            <RestBetaling order={o} herlaad={herlaad} melding={melding} />
+            <Opgehaald order={o} herlaad={herlaad} melding={melding} />
+            <div className="ws-order-wat"><a href={`mailto:${o.contact_email}`} style={{ color: 'var(--brand-gold)' }}>{o.contact_email}</a>{o.contact_telefoon && <> · <a href={`tel:${o.contact_telefoon}`} style={{ color: 'var(--brand-gold)' }}>{o.contact_telefoon}</a></>}</div>
+            {o.plaatsing_status === 'mislukt' && <span className="ws-merk ws-merk-vuur" style={{ alignSelf: 'flex-start' }}><CircleAlert size={13} />niet geplaatst — {o.plaatsing_fout}</span>}
+            {isZelfIngevoerd(o.bron) ? <ZelfIngevoerd order={o} herlaad={herlaad} melding={melding} /> : <WensenBlok order={o} herlaad={herlaad} melding={melding} />}
+        </div>
+    );
+}
+
+/** Eén bestelling, geopend vanaf Mijn lijstje, de planning of de lijst zonder prijs. */
+function OrderDrawer({ order: o, vakje, artikelen, onClose, onDag, herlaad, melding }: { order: OrderRij; vakje: Vakje | null; artikelen: ArtikelRij[]; onClose: () => void; onDag: (sleutel: string) => void; herlaad: () => Promise<void>; melding: Melding }) {
+    const { printerId } = useEtiketPrinter();
+    const datum = o.winkel_order_regels.map((r) => r.klaar_op).sort()[0] ?? vakje?.datum ?? null;
+    return (
+        <Drawer title={o.contact_naam} subtitle={[o.nummer, datum && datumLang(datum), o.status !== 'betaald' && o.status].filter(Boolean).join(' · ')} onClose={onClose} width={600}
+            footer={vakje && <Button variant="ghost" icon={<CalendarDays size={14} />} onClick={() => onDag(vakje.sleutel)}>Alles van deze dag</Button>}>
+            <OrderBlok order={o} regels={vakje?.regels.filter((x) => x.order.id === o.id) ?? []} datum={datum ?? ''} printerId={printerId} artikelOpId={new Map(artikelen.map((a) => [a.id, a]))} herlaad={herlaad} melding={melding} />
         </Drawer>
     );
 }

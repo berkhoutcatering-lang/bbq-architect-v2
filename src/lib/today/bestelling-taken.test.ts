@@ -18,6 +18,7 @@ function rij(p: Partial<ZelfIngevoerdeRij> & { klaar_op: string }): ZelfIngevoer
 describe('bestellingTaken', () => {
     it('een week van tevoren: met !, prijs volgt en de bron', () => {
         const [t] = bestellingTaken([rij({ klaar_op: '2026-12-23' })], NU);
+        /* Een allergie of andere let-op blijft de hele week een eigen regel. */
         expect(t).toMatchObject({
             id: 'bestelling-6',
             urgentie: 'deze-week',
@@ -41,9 +42,30 @@ describe('bestellingTaken', () => {
         expect(bestellingTaken([rij({ klaar_op: '2026-12-20', bron: 'website' })], NU)).toEqual([]);
     });
 
+    it('zonder let-op: alleen vandaag en morgen een eigen regel, de rest staat in de planning', () => {
+        const zonder = (id: number, klaar_op: string, prijs_volgt = false) => rij({ id, klaar_op, wensen: null, winkel_order_regels: [{ naam: 'Schaal', aantal: 1, klaar_op, prijs_volgt }] });
+        const t = bestellingTaken([zonder(1, '2026-12-19'), zonder(2, '2026-12-20'), zonder(3, '2026-12-18')], NU);
+        expect(t.map((x) => x.id)).toEqual(['bestelling-3', 'bestelling-1']);
+        expect(t[0]!.href).toBe('/verkoop/webshop#order=HB-2026-0006');
+    });
+
+    it('zonder prijs: samen één regel, ook die van morgen telt mee', () => {
+        const zonder = (id: number, klaar_op: string) => rij({ id, klaar_op, wensen: null, winkel_order_regels: [{ naam: 'Schaal', aantal: 1, klaar_op, prijs_volgt: true }] });
+        const t = bestellingTaken([zonder(1, '2026-12-19'), zonder(2, '2026-12-20'), zonder(3, '2026-12-24')], NU);
+        expect(t.map((x) => x.titel)).toEqual(['Morgen: Nienke — 1× Schaal', '3 bestellingen hebben nog geen prijs']);
+        expect(t[1]).toMatchObject({ urgentie: 'vandaag', actie: 'Prijzen invullen', href: '/verkoop/webshop#prijs', detail: 'Ophalen tot en met donderdag 24 december' });
+        expect(bestellingTaken([zonder(3, '2026-12-24')], NU)).toMatchObject([{ urgentie: 'deze-week', titel: '1 bestelling heeft nog geen prijs' }]);
+    });
+
+    it('al opgehaald: van de lijst, maar een open prijs telt nog mee', () => {
+        const weg = (prijs_volgt: boolean) => rij({ klaar_op: '2026-12-18', winkel_order_regels: [{ naam: 'Schaal', aantal: 1, klaar_op: '2026-12-18', prijs_volgt, opgehaald_at: '2026-12-18T08:00:00Z' }] });
+        expect(bestellingTaken([weg(false)], NU)).toEqual([]);
+        expect(bestellingTaken([weg(true)], NU).map((x) => x.id)).toEqual(['bestellingen-zonder-prijs']);
+    });
+
     it('de vroegste eerst', () => {
         const t = bestellingTaken([rij({ id: 1, klaar_op: '2026-12-24' }), rij({ id: 2, klaar_op: '2026-12-20' })], NU);
-        expect(t.map((x) => x.id)).toEqual(['bestelling-2', 'bestelling-1']);
+        expect(t.map((x) => x.id)).toEqual(['bestelling-2', 'bestelling-1', 'bestellingen-zonder-prijs']);
     });
 });
 

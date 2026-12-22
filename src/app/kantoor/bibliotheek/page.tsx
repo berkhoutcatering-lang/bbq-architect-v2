@@ -10,15 +10,15 @@ export default async function Bibliotheek({ searchParams }: { searchParams: Prom
     const voorbeeld = (await searchParams).voorbeeld === '1';
     await hotelStand('/kantoor/bibliotheek', true); // alleen voor de inlogcontrole; de regels zelf staan in de code
     return (
-        <main className={s.pagina}>
+        <main className={`${s.pagina} ${s.breed} ${s.boekvlak}`} data-kantoor>
             <header className={s.kop}>
                 <Link href={`/kantoor${voorbeeld ? '?voorbeeld=1' : ''}`} className={s.terug}>← HET HOTEL</Link>
-                <h1 className={s.titel}>DE BIBLIOTHEEK</h1>
+                <h1 className={s.titel}>De bibliotheek</h1>
                 <p className={s.zin}>Jouw regels, op één plek. Elke kamer werkt hiernaar. Verandert er een regel, dan verandert hij hier.</p>
             </header>
             {BIBLIOTHEEK.map((p) => (
                 <section key={p.titel} className={s.blok}>
-                    <h2 className={s.sub}>{p.titel.toUpperCase()}</h2>
+                    <h2 className={s.sub}>{p.titel}</h2>
                     <ul className={s.regels}>{p.regels.map((r) => <li key={r}>{r}</li>)}</ul>
                 </section>
             ))}
