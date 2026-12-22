@@ -9,7 +9,7 @@
  *   - Previews bouwen altijd; de poort geldt alleen voor productie.
  *   - Productie alleen op maandag, dinsdag en woensdag (Europe/Amsterdam):
  *     de winkel is open van donderdag t/m zaterdag en dan gaat er niets live.
- *   - Nooit in een bevriezing (14 november 2026 t/m 3 januari 2027).
+ *   - Nooit in een bevriezing (lijst hieronder; nu leeg).
  *   - Noodgeval: zet `[noodfix]` in het commitbericht, dan bouwt hij toch.
  *
  * `magDeployen()` is zuiver en wordt getest in src/lib/deploypoort.test.ts.
@@ -20,9 +20,9 @@ import { pathToFileURL } from 'node:url';
 export const DEPLOY_DAGEN = [1, 2, 3];
 
 /** Bevriezingen: van en tot en met, als datum in Europe/Amsterdam. */
-export const BEVRIEZINGEN = [
-    { van: '2026-11-14', tot: '2027-01-03', reden: 'drukke periode Sinterklaas, kerst en jaarwisseling' },
-];
+// De bevriezing van 14-11-2026 t/m 3-1-2027 is op 21-12-2026 vervallen (besluit Mathijs).
+// Maandag t/m woensdag blijft gelden. Een nieuwe bevriezing: een regel { van, tot, reden }.
+export const BEVRIEZINGEN = [];
 
 const WEEKDAG = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 const DAGNAAM = ['', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag'];
