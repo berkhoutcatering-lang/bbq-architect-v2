@@ -84,8 +84,8 @@ export function zoekOpdrachten(tekst: string): string[] {
  * (Mathijs kan hem met `pasToe` uitzetten). Een al verrekende of eerdere creditnota telt niet, en een zin óver creditnota's ook niet.
  */
 export function isCreditfactuur(tekst: string): boolean {
-    const woord = /\b(?:credit(?![ -]?card|eur|or|\w*['’]s)|(?:krediet|retour)[ -]?(?:nota|factuur))/gi;
-    return [...tekst.matchAll(woord)].some((m) => !/(?:verrekend(?: met)?|\bgeen|\bvoor een|\beerdere)\s*:?\s*$/i.test(tekst.slice(0, m.index)));
+    const woord = /\b(?:credit(?![ -]?card|eur|ors?\b|\w*['’]s)|(?:krediet|retour)[ -]?(?:nota|factu))/gi;
+    return [...tekst.matchAll(woord)].some((m) => !/(?:verrekend(?::| met)|\b(?:verrekende|geen|voor een|eerdere)) ?$/i.test(tekst.slice(0, m.index)));
 }
 
 /* ---------- LEES-03 en LEES-05: het AI-antwoord keuren ---------- */

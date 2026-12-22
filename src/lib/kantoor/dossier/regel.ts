@@ -5,21 +5,27 @@ import type { Factuurregel } from './lees';
 
 export type Regelsoort = 'handelswaar' | 'ingredient' | 'verpakking' | 'dienst' | 'transport' | 'korting' | 'emballage' | 'apparatuur';
 
-/** Alleen aan het begin van de regel, eventueel na een code: "Testbier fust 20L, statiegeld 30,00" is bier. */
-const BEGIN = String.raw`^\W*(?:\S*\d\S*\s+)?(?:(?:geleverde|retour)\s+)?`;
-const EMBALLAGE = String.raw`(?:statiegeld|emballage|leeggoed|krat(?:ten)?\s*(?:statiegeld|leeg)|(?:leeg|lege)\s+(?:fust|krat)(?:t?en)?|fust(?:en)?\s+leeg)\b`;
-
-/** Vracht, kosten, korting of statiegeld: geen product, dus een aantal of prijs per stuk hoeft er niet te staan. */
-export function isBijkomend(regeltekst: string): boolean {
-    return new RegExp(`${BEGIN}(?:${EMBALLAGE}|(?:vracht|verzend|transport|bezorg)(?:ing|kosten)?\\b|\\p{L}*kosten\\b|\\p{L}*toeslag\\b|\\p{L}*korting\\b)`, 'iu').test(regeltekst);
-}
-
-/** Vaste woorden voor de soorten die je aan de omschrijving herkent. Software vóór AI (H5). */
+/** Vaste woorden per soort. Software vóór AI (H5). */
 const WOORDEN: { soort: Regelsoort; woord: RegExp }[] = [
-    { soort: 'emballage', woord: new RegExp(BEGIN + EMBALLAGE, 'i') },
-    { soort: 'transport', woord: /\b(vracht|verzend|transport|bezorg|levering ?kosten)\w*/i },
-    { soort: 'korting', woord: /\b(korting|discount)\b/i },
+    { soort: 'emballage', woord: /^(statiegeld|emballage|leeggoed|leeg|lege)$/ },
+    { soort: 'transport', woord: /^((vracht|verzend|transport|bezorg|leverings?|lever)(kosten)?|verzending|bezorging)$/ },
+    { soort: 'korting', woord: /^(\p{L}*korting(en)?|discount)$/u },
 ];
+const KOSTEN = /^(\p{L}+kosten|\p{L}*toeslag|milieubijdrage)$/u;
+/** Woorden die niets over een product zeggen. Verpakking hoort alleen bij statiegeld: "transport krat 40L" is iets wat je koopt. */
+const VULWOORD = /^(art|nr|st|stuks?|per|op|van|voor|totaal|saldo|diverse|geleverde?|retour|order|factuur|excl|incl|btw|eur|euro|x)$/;
+const VERPAKKING = /^(fust|fusten|krat|kratten|fles|flessen|doos|dozen|tray|trays|pallet|pallets|cl|ml|l|liter)$/;
+
+/** Vracht, kosten, korting of statiegeld, en verder geen enkel onbekend woord: "10% korting Testbier" is bier. */
+function bijregel(tekst: string): { bijkomend: boolean; soorten: Regelsoort[] } {
+    const woorden = tekst.toLowerCase().replace(/\d+\s*x\s*\d+/g, ' cl ').split(/[^\p{L}\d.,%]+/u).filter((w) => !/\d/.test(w)).map((w) => w.replace(/[.,%]/g, '')).filter(Boolean);
+    const soorten = WOORDEN.filter((s) => woorden.some((w) => s.woord.test(w))).map((s) => s.soort);
+    const bekend = (w: string) => WOORDEN.some((s) => s.woord.test(w)) || KOSTEN.test(w) || VULWOORD.test(w) || (soorten.includes('emballage') && VERPAKKING.test(w));
+    const bijkomend = woorden.every(bekend) && (soorten.length > 0 || woorden.some((w) => KOSTEN.test(w)));
+    return { bijkomend, soorten: bijkomend ? soorten : [] };
+}
+/** Geen product, dus een aantal of prijs per stuk hoeft er niet te staan. */
+export const isBijkomend = (regeltekst: string): boolean => bijregel(regeltekst).bijkomend;
 
 export type Soortuitslag = { soort: Regelsoort; herkomst: 'bevestigd' | 'regel' | 'ai_voorstel' } | { soort: null; vraag: string };
 
@@ -30,15 +36,15 @@ export function regelsoort(
     ai: ((o: string) => Regelsoort[]) | null,
 ): Soortuitslag {
     if (r.leverancierscode && bevestigd.has(r.leverancierscode)) return { soort: bevestigd.get(r.leverancierscode)!, herkomst: 'bevestigd' };
-    const hits = WOORDEN.filter((w) => w.woord.test(r.omschrijving)).map((w) => w.soort);
+    const hits = bijregel(r.omschrijving).soorten;
     // Een vol fust is bier dat geteld moet worden, een leeg fust is statiegeld. Dat raden we niet, ook de AI niet.
     if (/\bfust(en)?\b/i.test(r.omschrijving) && !hits.includes('emballage')) return { soort: null, vraag: `is "${r.omschrijving}" een vol fust of statiegeld?` };
     if (hits.length === 1) return { soort: hits[0], herkomst: 'regel' };
     if (hits.length > 1) return { soort: null, vraag: `is "${r.omschrijving}" ${hits.join(' of ')}?` };
     if (!ai) return { soort: null, vraag: `welke soort is "${r.omschrijving}"?` };
     const v = ai(r.omschrijving);
-    // Emballage wordt nooit geteld. Dat zet de AI niet alleen vast.
-    if (v.length === 1 && v[0] === 'emballage') return { soort: null, vraag: `is "${r.omschrijving}" emballage (dan wordt het niet geteld)?` };
+    // Wat niet geteld wordt verdwijnt uit beeld. Dat zet de AI niet alleen vast.
+    if (v.length === 1 && !WORDT_GETELD.includes(v[0])) return { soort: null, vraag: `is "${r.omschrijving}" ${v[0]} (dan wordt het niet geteld)?` };
     if (v.length === 1) return { soort: v[0], herkomst: 'ai_voorstel' };
     return { soort: null, vraag: `is "${r.omschrijving}" ${v.join(' of ')}?` };
 }

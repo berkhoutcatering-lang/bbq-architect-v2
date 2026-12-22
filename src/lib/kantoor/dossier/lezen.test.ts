@@ -8,7 +8,7 @@ import { aantalStaat, bedragStaat, btwOpPapier, isCreditfactuur, keurLezing, nat
 import { keurPlek, koppel, plekNaarLezing } from './plek';
 import { herkenSoort } from './post';
 import { geefToegang } from './onderhoud';
-import { regelsoort, WORDT_GETELD } from './regel';
+import { isBijkomend, regelsoort, WORDT_GETELD } from './regel';
 
 const regel = (p: Partial<Factuurregel> = {}): Factuurregel => ({
     nr: 1, omschrijving: 'Testbier', leverancierscode: null, aantal: 2, eenheid: 'doos', inhoud: 24, prijsCents: 260, regeltotaalCents: 12480, btwPct: 0, vindplaats: null, ...p,
@@ -132,8 +132,8 @@ describe('Bevinding 12: credit is geen gewone inkoopfactuur', () => {
     it('credit herkennen in de tekst', () => {
         for (const t of ['Creditnota', 'CREDITFACTUUR 2026-1', 'Credit nota nr. 5', 'Credit note: 5', 'Brouwerij Test  Creditnota']) expect(isCreditfactuur(t), t).toBe(true);
         for (const t of ['Creditnota bij factuur F-1', 'CREDITNOTA Pagina 1 van 1', 'Creditnota voor factuur F-1', 'Creditnota - F-1', 'Creditnota no. 5', 'Creditnota d.d. 1-1-2026', 'Creditnota (kopie)',
-            'CREDIT 2026-7', 'Kredietnota 5', 'Creditnota 5 wordt verrekend', 'Dit is een creditnota', 'Retourfactuur 12', 'Brouwerij Test   CREDITNOTA   te verrekenen met factuur 12', 'Factuurtype: Credit', 'Brouwerij Test   CREDIT', 'Factuur (credit)', 'Creditering factuur 12', 'Creditfacturen 12']) expect(isCreditfactuur(t), t).toBe(true);
-        for (const t of ['Reeds verrekend: creditnota 2026-12', 'Geen creditnota', 'Accreditatie 12', 'Creditcard 12', 'Reeds verrekend met creditnota 12', 'Crediteurnummer 123', 'Credit card', 'Kredietbeperking 2%', "Creditnota's verrekenen wij", 'Betaald per creditcard', 'Voor een creditnota kunt u mailen', 'Factuur 5']) expect(isCreditfactuur(t), t).toBe(false);
+            'CREDIT 2026-7', 'Kredietnota 5', 'Creditnota 5 wordt verrekend', 'Dit is een creditnota', 'Retourfactuur 12', 'Brouwerij Test   CREDITNOTA   te verrekenen met factuur 12', 'Factuurtype: Credit', 'Brouwerij Test   CREDIT', 'Factuur (credit)', 'Creditering factuur 12', 'Creditfacturen 12', 'Opmerking: geen\nCREDITNOTA 5', 'Statiegeld wordt verrekend\nCREDITNOTA 5', 'Vorige factuur is verrekend CREDITNOTA 5', 'Opmerking: geen   CREDITNOTA 5', 'Creditorder 5', 'Retourfacturen 5']) expect(isCreditfactuur(t), t).toBe(true);
+        for (const t of ['Reeds verrekend: creditnota 2026-12', 'Geen creditnota', 'Accreditatie 12', 'Creditcard 12', 'Reeds verrekend met creditnota 12', 'Crediteurnummer 123', 'Creditor 5', 'Reeds verrekende creditnota 12', 'Credit card', 'Kredietbeperking 2%', "Creditnota's verrekenen wij", 'Betaald per creditcard', 'Voor een creditnota kunt u mailen', 'Factuur 5']) expect(isCreditfactuur(t), t).toBe(false);
     });
 });
 
@@ -180,6 +180,24 @@ describe('Bevinding 14: een fust bier is geen emballage', () => {
             expect(soort(o, () => ['emballage']).soort, o).toBeNull();
         }
         expect(soort('Testbier 24x33cl', () => ['handelswaar'])).toEqual({ soort: 'handelswaar', herkomst: 'ai_voorstel' });
+    });
+    it('een product met korting, vracht of statiegeld in de naam blijft een product', () => {
+        for (const o of ['Testbier 24x33cl 10% korting', 'Testham met korting', 'Testbier discount', 'Testbier vrachtvrij', 'Testbier gratis bezorgd', 'Transportkrat 40L', 'Transport krat 40L',
+            '10% korting Testbier 24x33cl', 'Actiekorting Testbier', 'Statiegeld-vrij Testbier', 'Emballage + Testbier']) {
+            expect(isBijkomend(o), o).toBe(false);
+            expect(soort(o).soort, o).toBeNull();
+            expect(soort(o, () => ['handelswaar']).soort, o).toBe('handelswaar');
+            for (const s of ['korting', 'transport', 'dienst'] as const) expect(soort(o, () => [s]).soort, o).toBeNull();
+        }
+    });
+    it('gewone bijregels herkent de software zelf', () => {
+        for (const [o, s] of [['Vrachtkosten', 'transport'], ['Vracht | 1 | st | 10,00 | 21%', 'transport'], ['Verzending', 'transport'], ['Art. 99 Bezorgkosten', 'transport'], ['Actiekorting 10%', 'korting'], ['Korting 2,5% € 3,00', 'korting'],
+            ['Statiegeld krat 24x33cl', 'emballage'], ['Totaal emballage € 5,60', 'emballage'], ['000999 Statiegeld 24 3,60 21%', 'emballage']] as const) {
+            expect(soort(o), o).toEqual({ soort: s, herkomst: 'regel' });
+            expect(isBijkomend(o), o).toBe(true);
+        }
+        for (const o of ['Verwerkingskosten € 3,00', 'Brandstoftoeslag', 'Milieubijdrage 1,00']) expect([isBijkomend(o), soort(o).soort], o).toEqual([true, null]);
+        for (const o of ['', '10,00 21%', 'Krat', 'Fust 20L', 'Korting 24x33cl 50,00']) expect(isBijkomend(o), o).toBe(false);
     });
     it('"bonus" is geen vaste korting: vragen', () => {
         expect(soort('Bonus Testbier').soort).toBeNull();
