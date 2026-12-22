@@ -4,7 +4,7 @@
  * winkel voorgesteld (en pas na bevestigen geboekt — dat bewaakt de database).
  */
 import { describe, expect, it } from 'vitest';
-import { klaarOmTeBoeken, koppelSleutel, naamGelijkenis, omrekeningVoor, stelVoor, stuksPerVerpakking, type KeukenKandidaat, type WinkelKandidaat } from './invoer';
+import { eanOpslaan, klaarOmTeBoeken, koppelSleutel, naamGelijkenis, omrekeningVoor, stelVoor, stuksPerVerpakking, type KeukenKandidaat, type WinkelKandidaat } from './invoer';
 
 const winkel: WinkelKandidaat[] = [
     { id: 'w-bier', naam: 'Hertog Jan pils 30 cl', eenheid: 'stuk', ean: '8712000000017' },
@@ -50,9 +50,13 @@ describe('voorstel per regel', () => {
         const v = stelVoor({ naam: 'Hertog Jan pils krat 24 x 30 cl', aantal: 2, eenheid: 'krat', prijs_cents: null, btw_pct: 21 }, basis);
         expect(v).toMatchObject({ plek: 'winkel', winkel_product_id: 'w-bier', omrekening: 24, aantal: 48, voorstel: 'naam' });
     });
-    it('op EAN', () => {
-        expect(stelVoor({ naam: 'onleesbaar', aantal: 1, eenheid: null, prijs_cents: null, btw_pct: null, ean: '8712000000017' }, basis))
+    it('op EAN, alleen als die uit een scan komt', () => {
+        expect(stelVoor({ naam: 'onleesbaar', aantal: 1, eenheid: null, prijs_cents: null, btw_pct: null, ean: '8712000000017' }, { ...basis, eanUitScan: true }))
             .toMatchObject({ plek: 'winkel', winkel_product_id: 'w-bier', voorstel: 'ean' });
+    });
+    it('een barcode van de factuur wordt niet gebruikt (huisregel)', () => {
+        expect(stelVoor({ naam: 'onleesbaar', aantal: 1, eenheid: null, prijs_cents: null, btw_pct: null, ean: '8712000000017' }, basis))
+            .toMatchObject({ voorstel: 'geen', winkel_product_id: null });
     });
     it('keukenproduct: pekelzout 5 kg', () => {
         expect(stelVoor({ naam: 'Pekelzout', aantal: 5, eenheid: 'kg', prijs_cents: 180, btw_pct: 9 }, basis))
@@ -75,5 +79,21 @@ describe('klaar om te boeken', () => {
     it('naamgelijkenis is woorden, geen gok', () => {
         expect(naamGelijkenis('BBQ-amandelen', 'bbq amandelen')).toBe(1);
         expect(naamGelijkenis('Pekelzout', 'Truffelolie')).toBe(0);
+    });
+});
+
+describe('barcode alleen uit een scan (huisregel)', () => {
+    it('een barcode uit een echte scan wordt opgeslagen', () => {
+        expect(eanOpslaan('barcode', '8712000000017')).toBe('8712000000017');
+        expect(eanOpslaan('handmatig', '8712000000017')).toBe('8712000000017');
+    });
+    it('bij foto, pdf, UBL, mail en inkooporder wordt geen barcode opgeslagen', () => {
+        for (const bron of ['foto', 'pdf', 'ubl', 'mail', 'inkooporder', 'document']) expect(eanOpslaan(bron, '8712000000017')).toBeNull();
+    });
+    it('bij een mail valt de barcode weg', () => {
+        expect(eanOpslaan('mail', '8712000000017')).toBeNull();
+    });
+    it('bij een inkooporder valt de barcode weg', () => {
+        expect(eanOpslaan('inkooporder', '8712000000017')).toBeNull();
     });
 });
