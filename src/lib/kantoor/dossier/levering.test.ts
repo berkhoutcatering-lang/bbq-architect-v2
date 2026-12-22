@@ -313,6 +313,14 @@ describe('Uit de keuring van 22 december', () => {
         expect(await t.draai()).toMatchObject({ gelezen: 1, mislukt: 1 });
         expect(t.plan(1).stap).toBe('geplaatst');
     });
+    it('een nulteken in de pdf gaat niet mee', async () => {
+        let gezien = '';
+        const t = opzet({ hulp: { leesPaginas: async () => [[...PAPIER[0], 'raar\0teken']] } });
+        const goed = t.hulp.leesAi;
+        t.hulp.leesAi = async (o, doc) => { gezien = doc; return goed(o, doc); };
+        await t.draai();
+        expect(gezien).toContain('raarteken');
+    });
     it('Word en Excel heten geen e-factuur', async () => {
         const t = opzet({ hulp: { haalBijlagen: async () => [{ naam: 'lijst.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: Buffer.alloc(30_000) }] } });
         await t.draai();
