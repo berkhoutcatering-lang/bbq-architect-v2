@@ -25,7 +25,7 @@ const ORDERS = [
 export default function Proef() {
     return (
         <div className="ws-root" style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh', padding: 16, display: 'grid', gap: 16, alignContent: 'start' }}>
-            <VakjesPaneel orders={ORDERS} artikelen={[]} momenten={[]} componenten={[]} vandaag="2026-12-22" herlaad={async () => {}} melding={() => {}} />
+            <VakjesPaneel gelezen orders={ORDERS} artikelen={[]} momenten={[]} componenten={[]} vandaag="2026-12-22" herlaad={async () => {}} melding={() => {}} />
         </div>
     );
 }

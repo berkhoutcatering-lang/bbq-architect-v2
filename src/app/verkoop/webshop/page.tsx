@@ -103,6 +103,7 @@ export default function WebshopPagina() {
     const toast = useToast();
     const [paneel, setPaneel] = useState<Paneel>('vakjes');
     const [laden, setLaden] = useState(true);
+    const [gelezen, setGelezen] = useState(false);
     const [orders, setOrders] = useState<OrderRij[]>([]);
     const [artikelen, setArtikelen] = useState<ArtikelRij[]>([]);
     const [momenten, setMomenten] = useState<MomentRij[]>([]);
@@ -147,6 +148,7 @@ export default function WebshopPagina() {
         /* De componenten van de regels (S7) komen mee met de orders: wat er precies in elk pakket en op elke plank ligt. */
         const fout = o.fout ?? [a, m, i, g, v, p, sl].find((r) => r.error)?.error?.message;
         if (fout) { melding(fout, 'error'); return; }
+        setGelezen(true);
         setProducten(((p.data ?? []) as ProductRij[]).map((x) => ({ ...x, prijs_per: Number(x.prijs_per), voorraad: x.voorraad == null ? null : Number(x.voorraad) })));
         setSlots(((sl.data ?? []) as SlotRij[]).map((x) => ({ ...x, hoeveelheid: Number(x.hoeveelheid), alternatieven: x.alternatieven ?? [] })));
         setComponenten(o.componenten.map((x) => ({ ...x, hoeveelheid: Number(x.hoeveelheid) })));
@@ -196,7 +198,7 @@ export default function WebshopPagina() {
                 {laden ? (
                     <div className="ws-leeg" style={{ padding: 24 }}>Laden…</div>
                 ) : paneel === 'vakjes' ? (
-                    <VakjesPaneel orders={orders} artikelen={artikelen} momenten={momenten} componenten={componenten} vandaag={vandaag} herlaad={laad} melding={melding} />
+                    <VakjesPaneel gelezen={gelezen} orders={orders} artikelen={artikelen} momenten={momenten} componenten={componenten} vandaag={vandaag} herlaad={laad} melding={melding} />
                 ) : paneel === 'apartzetten' ? (
                     <ApartZettenPaneel taken={wegzetTaken} orders={orders} artikelen={artikelen} herlaad={laad} melding={melding} />
                 ) : paneel === 'artikelen' ? (

@@ -49,6 +49,8 @@ const SEGMENT_LABELS: Record<string, string> = {
     view: 'Bekijken',
     hub: 'Overzicht',
     codes: 'Streepjescodes',
+    'factuur-prijs': 'Factuur & prijs',
+    ideeen: 'Ideeën',
 };
 
 /* Detail-routes hebben niet altijd een geregistreerde active-resource, en dan

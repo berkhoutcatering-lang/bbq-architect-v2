@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { prioTaken } from './vandaagBlokken';
 import { bestellingTaken, dagenTot, seintjeVenster, type ZelfIngevoerdeRij } from './bestelling-taken';
 
 const NU = new Date(2026, 11, 18, 9, 30); // 18 december, ochtend
@@ -21,7 +22,7 @@ describe('bestellingTaken', () => {
         /* Een allergie of andere let-op blijft de hele week een eigen regel. */
         expect(t).toMatchObject({
             id: 'bestelling-6',
-            urgentie: 'deze-week',
+            urgentie: 'vandaag',
             titel: 'Over 5 dagen: Nienke — 2× Kerst-Box, 2× Kerstavonddiner',
             detail: '! geen olijven · prijs volgt (1) · Mail · HB-2026-0006',
             bron: 'winkel',
@@ -54,7 +55,25 @@ describe('bestellingTaken', () => {
         const t = bestellingTaken([zonder(1, '2026-12-19'), zonder(2, '2026-12-20'), zonder(3, '2026-12-24')], NU);
         expect(t.map((x) => x.titel)).toEqual(['Morgen: Nienke — 1× Schaal', '3 bestellingen hebben nog geen prijs']);
         expect(t[1]).toMatchObject({ urgentie: 'vandaag', actie: 'Prijzen invullen', href: '/verkoop/webshop#prijs', detail: 'Ophalen tot en met donderdag 24 december' });
-        expect(bestellingTaken([zonder(3, '2026-12-24')], NU)).toMatchObject([{ urgentie: 'deze-week', titel: '1 bestelling heeft nog geen prijs' }]);
+        expect(bestellingTaken([zonder(3, '2026-12-24')], NU)).toMatchObject([{ urgentie: 'vandaag', titel: '1 bestelling heeft nog geen prijs' }]);
+    });
+
+    it('een let-op over zes dagen komt ook echt door het filter van Mijn lijstje', () => {
+        const { taken } = prioTaken({ winkel: bestellingTaken([rij({ klaar_op: '2026-12-24' })], NU), notitie: [], overig: [] }, 50);
+        expect(taken.map((t) => t.id)).toEqual(['bestelling-6', 'bestellingen-zonder-prijs']);
+    });
+
+    it('een allergie die alleen in de tekst staat telt ook als let-op', () => {
+        const regel = (toelichting: string | null) => [{ naam: 'Schaal', aantal: 1, klaar_op: '2026-12-23', toelichting }];
+        const [a] = bestellingTaken([rij({ klaar_op: '2026-12-23', wensen: null, winkel_order_regels: regel('1 persoon notenallergie') })], NU);
+        expect(a!.detail).toMatch(/^! lees de opmerking/);
+        expect(bestellingTaken([rij({ klaar_op: '2026-12-23', wensen: null, opmerking: 'Graag glutenvrij', winkel_order_regels: regel(null) })], NU)).toHaveLength(1);
+        expect(bestellingTaken([rij({ klaar_op: '2026-12-23', wensen: null, opmerking: 'Belt nog even', winkel_order_regels: regel(null) })], NU)).toEqual([]);
+    });
+
+    it('al afgerekend: de prijs kan niet meer, dus die vraag staat er niet', () => {
+        const r = rij({ klaar_op: '2026-12-21', wensen: null, rest_betaald_at: '2026-12-18T08:00:00Z' });
+        expect(bestellingTaken([r], NU)).toEqual([]);
     });
 
     it('al opgehaald: van de lijst, maar een open prijs telt nog mee', () => {

@@ -30,6 +30,8 @@ import { leesEuro } from '../_lib/vakjes';
 type Melding = (tekst: string, soort?: 'success' | 'error' | 'info') => void;
 
 interface Props {
+    /** false = het laden mislukte: dan weten we niet of iets ontbreekt. */
+    gelezen: boolean;
     orders: OrderRij[];
     artikelen: ArtikelRij[];
     momenten: MomentRij[];
@@ -45,7 +47,7 @@ type Filter = 'alles' | 'nietGeplaatst' | 'nietGelezen';
 const eur = (c: number) => formatEur(c / 100);
 const refundOpen = (o: OrderRij) => o.refund_status === 'mislukt' || o.refund_status === 'nodig';
 
-export default function VakjesPaneel({ orders, artikelen, momenten, componenten, vandaag, herlaad, melding }: Props) {
+export default function VakjesPaneel({ gelezen, orders, artikelen, momenten, componenten, vandaag, herlaad, melding }: Props) {
     const [filter, setFilter] = useState<Filter>('alles');
     const [openSleutel, setOpenSleutel] = useState<string | null>(null);
     const [bezig, setBezig] = useState<string | null>(null);
@@ -124,8 +126,9 @@ export default function VakjesPaneel({ orders, artikelen, momenten, componenten,
                 )}
             </div>
 
-            {link.order && !gelinkt && <div className="ws-leeg" role="status">Bestelling {link.order} staat niet in de webshop.</div>}
-            {link.prijs && (
+            {!gelezen && <div className="ws-leeg" role="alert">De bestellingen konden niet geladen worden. Ververs de pagina.</div>}
+            {gelezen && link.order && !gelinkt && <div className="ws-leeg" role="status">Bestelling {link.order} staat niet in de webshop.</div>}
+            {gelezen && link.prijs && (
                 <section className="panel" style={{ padding: 0 }} aria-label="Bestellingen zonder prijs">
                     {prijsloos.length === 0 && <div className="ws-leeg" style={{ padding: 16 }}>Alle bestellingen hebben een prijs.</div>}
                     {prijsloos.map((o) => (

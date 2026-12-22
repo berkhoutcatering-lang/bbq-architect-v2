@@ -8,13 +8,16 @@
  * een let-op-punt (!, zoals een allergie) staat er de hele week, zodat niets
  * verrast. Wat nog geen prijs heeft komt samen in één regel.
  *
- * Urgentie volgt de afhaaldag: vandaag of morgen = nu, binnen 3 dagen =
- * vandaag, binnen een week = deze week. Puur: de klok komt van buiten.
+ * Urgentie volgt de afhaaldag: vandaag of morgen = nu, anders vandaag. Nooit
+ * 'deze-week': die regels laat Mijn lijstje weg (prioTaken). Puur: de klok komt van buiten.
  */
 import { BRON_LABEL, isZelfIngevoerd, letOpPunten } from '@/lib/winkel/handmatig';
 import { bestellingHref, PRIJS_HREF } from '@/lib/winkel/bestellingLink';
 import type { Wensen } from '@/lib/winkel/store';
 import type { Taak, TaakUrgentie } from './taken-samenvoegen';
+
+/** Een allergie die alleen in vrije tekst staat; liever een keer te veel dan te weinig. */
+const TEKST_LETOP = /allerg|intoler|gluten|lactose|noten|pinda|coeliak/i;
 
 /** Hoeveel dagen vooruit het seintje komt. */
 export const SEINTJE_DAGEN = 7;
@@ -25,7 +28,10 @@ export interface ZelfIngevoerdeRij {
     contact_naam: string;
     bron: string | null;
     wensen: Wensen | null;
-    winkel_order_regels: { naam: string; aantal: number; klaar_op: string; prijs_volgt?: boolean | null; opgehaald_at?: string | null }[];
+    opmerking?: string | null;
+    /** Afgerekend in de kassa: de prijs ligt vast. */
+    rest_betaald_at?: string | null;
+    winkel_order_regels: { naam: string; aantal: number; klaar_op: string; prijs_volgt?: boolean | null; opgehaald_at?: string | null; toelichting?: string | null }[];
 }
 
 function dagISO(d: Date): string {
@@ -41,9 +47,7 @@ export function dagenTot(datum: string, nu: Date): number {
 }
 
 export function seintjeUrgentie(dagen: number): TaakUrgentie {
-    if (dagen <= 1) return 'nu';
-    if (dagen <= 3) return 'vandaag';
-    return 'deze-week';
+    return dagen <= 1 ? 'nu' : 'vandaag';
 }
 
 function wanneer(dagen: number): string {
@@ -64,17 +68,18 @@ const DAG = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'long',
 /** Orders → taken, de vroegste afhaaldag eerst, de regel over prijzen als laatste. Alleen zelf ingevoerd en binnen de week. */
 export function bestellingTaken(rijen: readonly ZelfIngevoerdeRij[], nu: Date): Taak[] {
     const uit: { dagen: number; taak: Taak }[] = [];
-    const prijsloos: { dag: string; dagen: number }[] = [];
+    const prijsloos: string[] = [];
     for (const o of rijen) {
         if (!isZelfIngevoerd(o.bron) || !o.winkel_order_regels.length) continue;
         const dag = o.winkel_order_regels.map((r) => r.klaar_op).sort()[0]!;
         const dagen = dagenTot(dag, nu);
         if (dagen < 0 || dagen > SEINTJE_DAGEN) continue;
         const volgt = o.winkel_order_regels.filter((r) => r.prijs_volgt).length;
-        if (volgt) prijsloos.push({ dag, dagen });
+        if (volgt && !o.rest_betaald_at) prijsloos.push(dag);
         /* Al meegegeven: niets meer aan te doen, behalve misschien de prijs. */
         if (o.winkel_order_regels.every((r) => r.opgehaald_at)) continue;
         const letOp = letOpPunten(o.wensen);
+        if (!letOp.length && [o.opmerking, ...o.winkel_order_regels.map((r) => r.toelichting)].some((t) => t && TEKST_LETOP.test(t))) letOp.push('! lees de opmerking');
         if (dagen > 1 && !letOp.length) continue;
         const wat = o.winkel_order_regels.map((r) => `${r.aantal}× ${r.naam}`).join(', ');
         const detail = [
@@ -99,11 +104,10 @@ export function bestellingTaken(rijen: readonly ZelfIngevoerdeRij[], nu: Date): 
     }
     const taken = uit.sort((a, b) => a.dagen - b.dagen).map((x) => x.taak);
     if (prijsloos.length) {
-        const laatste = prijsloos.map((p) => p.dag).sort().at(-1)!;
+        const laatste = [...prijsloos].sort().at(-1)!;
         /* Nooit 'nu': wat morgen weggaat staat hierboven al apart, met "prijs volgt" erbij. */
-        const urgentie = prijsloos.some((p) => p.dagen <= 3) ? 'vandaag' : 'deze-week';
         taken.push({
-            id: 'bestellingen-zonder-prijs', urgentie, tijd: '',
+            id: 'bestellingen-zonder-prijs', urgentie: 'vandaag', tijd: '',
             titel: prijsloos.length === 1 ? '1 bestelling heeft nog geen prijs' : `${prijsloos.length} bestellingen hebben nog geen prijs`,
             detail: `Ophalen tot en met ${DAG.format(new Date(`${laatste}T12:00:00Z`))}`,
             actie: 'Prijzen invullen', href: PRIJS_HREF, bron: 'winkel', onderwerp: 'bestellingen:prijs',
