@@ -91,7 +91,8 @@ describe('bevestig', () => {
         const doe = nepUitvoerders();
         doe.klus.mockRejectedValueOnce(new Error('boem'));
         const opslag = nepOpslag({ id: 'v1', soort: 'klus', velden: { naam: 'Buffet', datum: '2026-12-17' } });
-        expect(await bevestig('v1', undefined, { orgId, opslag, doe })).toEqual({ ok: false, fout: 'Er ging iets mis. Probeer het opnieuw.' });
+        expect(await bevestig('v1', undefined, { orgId, opslag, doe, nu: new Date('2026-12-03T10:00:00Z') })).toEqual({ ok: false, fout: 'Er ging iets mis. Probeer het opnieuw.' });
+        expect(doe.klus).toHaveBeenCalledTimes(1);
         expect(opslag.rij.status).toBe('mislukt');
     });
 });
