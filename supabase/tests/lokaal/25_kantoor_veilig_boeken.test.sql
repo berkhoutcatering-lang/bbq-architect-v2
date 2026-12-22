@@ -266,3 +266,96 @@ SELECT pg_temp.als('');
 SELECT pg_temp.eis(:ander = 0 AND :eigen > 0, 'Gat 3: een ander bedrijf ziet niets, het eigen bedrijf wel');
 SELECT pg_temp.eis(NOT has_function_privilege('anon', 'public.kantoor_ontvangst_boek_v2(uuid, uuid)', 'EXECUTE'), 'Gat 8: niet-ingelogden mogen niet boeken');
 SELECT pg_temp.eis((SELECT count(*) FROM winkel_orders) = 0 AND (SELECT count(*) FROM winkel_order_regels) = 0, 'Veilig boeken: geen ordertabel geraakt');
+
+-- ── Randen: elke controle die bij het kapotmaken eerst door geen test werd gemist ─
+-- Voert sql uit als een bepaalde gebruiker en geeft de foutcode.
+CREATE OR REPLACE FUNCTION pg_temp.fout_als(wie TEXT, q TEXT) RETURNS TEXT LANGUAGE plpgsql AS $$
+DECLARE v TEXT;
+BEGIN PERFORM pg_temp.als(wie); v := pg_temp.fout(q); PERFORM pg_temp.als(''); RETURN v; END $$;
+
+DO $$
+DECLARE
+    org CONSTANT TEXT := '00000000-0000-0000-0000-00000000000d'; vreemd CONSTANT TEXT := '00000000-0000-0000-0000-00000000000e';
+    baas CONSTANT TEXT := '00000000-0000-0000-0000-0000000000f1'; mede CONSTANT TEXT := '00000000-0000-0000-0000-0000000000f2'; ander CONSTANT TEXT := '00000000-0000-0000-0000-0000000000f3';
+    d UUID; x UUID; o UUID; o2 UUID; r UUID; p UUID := pg_temp.prod('Rand'); vp UUID; vo UUID; t TEXT;
+BEGIN
+    -- Ander bedrijf: elke functie weigert.
+    d := pg_temp.dossier('RAND-1');
+    PERFORM pg_temp.eis(pg_temp.fout_als(ander, format('SELECT kantoor_dossier_plaats(%L, ''upload'', ''vreemd'', ''pdf'', 951, ''V-1'')', org)) = '42501'
+        AND pg_temp.fout_als(ander, format('SELECT kantoor_dossier_leverancier(%L, %L, 951)', org, d)) = '42501'
+        AND pg_temp.fout_als(ander, format('SELECT kantoor_ontvangst_controleer(%L, %L)', org, d)) = '42501'
+        AND pg_temp.fout_als(ander, format('SELECT kantoor_dossier_vergelijk(%L, %L)', org, d)) = '42501',
+        'Rand: iemand van een ander bedrijf wordt bij elke dossierfunctie geweigerd');
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_plafond_zet(%L, %L, 1, ''factuur'', 5)', vreemd, d)) = 'P0002', 'Rand: een plafond op een dossier van een ander bedrijf kan niet');
+    INSERT INTO winkel_producten (organization_id, naam) VALUES (vreemd::uuid, 'Vreemd') RETURNING id INTO vp;
+    PERFORM pg_temp.eis(pg_temp.plafond(d, 1, 5, 'factuur', vp) = 'P0002', 'Rand: een product van een ander bedrijf kan niet op een plafond');
+    PERFORM pg_temp.eis(pg_temp.plafond(d, 1, -1) = '22023' AND pg_temp.plafond(d, 1, 5, 'gok') = '22023', 'Rand: een negatief aantal of een onbekende bron wordt geweigerd');
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_dossier_leverancier(%L, %L, 951)', org, d)) = '22023', 'Rand: een dossier dat al open is krijgt geen andere leverancier');
+
+    -- Levering van dit bedrijf, aangeroepen onder de naam van het andere.
+    PERFORM pg_temp.plafond(d, 1, 10); o := pg_temp.lever(d); r := pg_temp.regel(o, 1, p, 10, 8);
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_ontvangst_boek_v2(%L, %L)', vreemd, o)) = 'P0002'
+        AND pg_temp.fout_als(ander, format('SELECT kantoor_verschil_akkoord(%L, %L, 1, 8)', vreemd, o)) = 'P0002'
+        AND pg_temp.fout_als(ander, format('SELECT kantoor_regel_plafond_tik(%L, %L, 8)', vreemd, r)) = 'P0002',
+        'Rand: boeken, akkoord en tik zien geen levering van een ander bedrijf');
+    UPDATE voorraad_invoer_regels SET afgetikt_at = NULL WHERE id = r;
+    PERFORM pg_temp.eis(pg_temp.akkoord(o, 1, 8) = 'WV010', 'Rand: geen akkoord op een regel die nog niet is afgetikt');
+    UPDATE voorraad_invoer_regels SET afgetikt_at = now() WHERE id = r;
+    PERFORM pg_temp.eis(pg_temp.akkoord(o, 7, 0) = 'WV021', 'Rand: geen akkoord op een regel zonder plafond');
+
+    -- Akkoord op 8, dan de regel weg: dat akkoord geldt niet voor "ontbreekt".
+    PERFORM pg_temp.akkoord(o, 1, 8);
+    UPDATE voorraad_invoer_regels SET overslaan = true WHERE id = r;
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV027', 'Rand: akkoord op 8 is geen akkoord op niets');
+    -- Akkoord op niets bij de ene levering geldt niet voor de volgende.
+    PERFORM pg_temp.akkoord(o, 1, 0);
+    UPDATE voorraad_invoer SET status = 'verworpen' WHERE id = o;
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV008' AND pg_temp.akkoord(o, 1, 0) = 'WV008', 'Rand: een verworpen levering boekt niet en krijgt geen akkoord');
+    PERFORM pg_temp.eis(pg_temp.fout_als(baas, format('SELECT kantoor_regel_plafond_tik(%L, %L, 8)', org, r)) = 'P0002', 'Rand: geen tik op een verworpen levering');
+    o2 := pg_temp.lever(d);
+    PERFORM pg_temp.eis(pg_temp.boek(o2) = 'WV027', 'Rand: akkoord op niets geldt alleen voor die ene levering');
+    -- Zelfde aantal, andere levering.
+    r := pg_temp.regel(o2, 1, p, 10, 8);
+    PERFORM pg_temp.akkoord(o2, 1, 8);
+    UPDATE voorraad_invoer SET status = 'verworpen' WHERE id = o2;
+    o := pg_temp.lever(d); PERFORM pg_temp.regel(o, 1, p, 10, 8);
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV027', 'Rand: akkoord op 8 geldt niet voor een andere levering met 8');
+    -- Het akkoord hoort bij de rest van dat moment.
+    PERFORM pg_temp.akkoord(o, 1, 8);
+    PERFORM winkel_muteer_voorraad(org::uuid, p, 'telling', 0);
+    PERFORM winkel_muteer_voorraad(org::uuid, p, 'ontvangst', 1, p_idempotency_key => 'kantoor:' || d || ':r1:p' || p || ':oelders');
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV027', 'Rand: is er intussen iets geboekt, dan geldt het oude akkoord niet meer');
+
+    -- Regel zonder product, levering zonder dossier.
+    d := pg_temp.dossier('RAND-2'); PERFORM pg_temp.plafond(d, 1, 3);
+    o := pg_temp.lever(d); r := pg_temp.regel(o, 1, NULL, 3, 3); UPDATE voorraad_invoer_regels SET concept = '{}' WHERE id = r;
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV009', 'Rand: een regel zonder product die geen nieuw bier is wordt geweigerd');
+    INSERT INTO voorraad_invoer (organization_id, bron, status) VALUES (org::uuid, 'pdf', 'concept') RETURNING id INTO vo;
+    PERFORM pg_temp.eis(pg_temp.boek(vo) = '22023', 'Rand: een levering zonder dossier boekt niet');
+
+    -- Zonder factuurnummer telt een plafond met bron factuur niet.
+    x := (kantoor_dossier_plaats(org::uuid, 'upload', 'rand-pakbon', 'pakbon', 951, NULL)->>'dossier_id')::uuid; UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = x;
+    PERFORM pg_temp.plafond(x, 1, 4, 'factuur'); o := pg_temp.lever(x); PERFORM pg_temp.regel(o, 1, p, 4, 4);
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV020', 'Rand: een voorlopig dossier boekt niet op een plafond uit een factuur');
+
+    -- Na een boeking vervangt ook een betere bron het plafond niet meer.
+    x := (kantoor_dossier_plaats(org::uuid, 'upload', 'rand-bestel', 'pakbon', 951, NULL)->>'dossier_id')::uuid; UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = x;
+    PERFORM pg_temp.plafond(x, 1, 4, 'bestelling'); o := pg_temp.lever(x); PERFORM pg_temp.regel(o, 1, p, 4, 4); t := pg_temp.boek(o);
+    PERFORM pg_temp.eis(t IS NULL AND pg_temp.plafond(x, 1, 400, 'factuur') = 'WV028', 'Rand: na de boeking verandert ook een factuur het plafond niet meer');
+
+    -- Koppelen.
+    d := pg_temp.dossier('RAND-3');
+    PERFORM pg_temp.eis(pg_temp.fout_als(mede, format('SELECT kantoor_dossier_koppel(%L, %L, %L)', org, d, x)) = '42501', 'Rand: een medewerker kan niet koppelen');
+    PERFORM pg_temp.eis(pg_temp.fout_als(baas, format('SELECT kantoor_dossier_koppel(%L, %L, gen_random_uuid())', org, d)) = 'P0002', 'Rand: koppelen aan een dossier dat niet bestaat kan niet');
+    PERFORM pg_temp.eis(pg_temp.fout_als(ander, format('SELECT kantoor_ontvangst_boek_v2(%L, %L)', org, o)) = '42501', 'Rand: een ander bedrijf krijgt ook het bewijs van een geboekte levering niet te zien');
+    r := (kantoor_dossier_plaats(org::uuid, 'upload', 'rand-leeg', 'pakbon', 951, NULL)->>'dossier_id')::uuid;
+    PERFORM pg_temp.eis(pg_temp.fout_als(baas, format('SELECT kantoor_dossier_koppel(%L, %L, %L)', org, r, x)) = '22023', 'Rand: een pakbon zonder nummer koppel je niet als factuur');
+    vo := (kantoor_dossier_plaats(org::uuid, 'upload', 'rand-952', 'pdf', 952, 'R-952')->>'dossier_id')::uuid;
+    PERFORM pg_temp.eis(pg_temp.fout_als(baas, format('SELECT kantoor_dossier_koppel(%L, %L, %L)', org, vo, x)) = '22023', 'Rand: een andere leverancier koppel je niet');
+    PERFORM pg_temp.eis(pg_temp.fout_als(baas, format('SELECT kantoor_dossier_koppel(%L, %L, %L)', org, (SELECT id FROM kantoor_dossiers WHERE factuurnummer = 'F-B-3'), x)) = '22023', 'Rand: een factuur waarop al geboekt is koppel je niet');
+
+    -- De server tikt nooit namens Mathijs.
+    x := (kantoor_dossier_plaats(org::uuid, 'upload', 'rand-tik', 'foto', 951, NULL)->>'dossier_id')::uuid;
+    o := pg_temp.lever(x); r := pg_temp.regel(o, 1, p, NULL, 4);
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_regel_plafond_tik(%L, %L, 4)', org, r)) = '42501', 'Rand: de server kan geen plafond tikken namens Mathijs');
+END $$;
