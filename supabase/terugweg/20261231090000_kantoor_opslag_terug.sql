@@ -19,11 +19,13 @@ DROP FUNCTION public.kantoor_besluit_kies(UUID, UUID, INTEGER, TEXT, TEXT), publ
     public.kantoor_post_ontvang(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TEXT, TEXT, TEXT, BOOLEAN, TEXT),
     public.kantoor_besluit_rij(public.kantoor_opdrachten, TEXT, TEXT, TEXT, JSONB, TEXT, TEXT, TIMESTAMPTZ),
     public.kantoor_taak_stap(public.kantoor_opdrachten, TEXT, TEXT, JSONB, JSONB, TEXT, UUID),
+    public.kantoor_taken_startbaar(UUID), public.kantoor_taak_pak(UUID, UUID), public.kantoor_taak_mag_starten(public.kantoor_opdrachten),
     public.kantoor_overgang_mag(TEXT, TEXT, TEXT), public.kantoor_alleen_functie();
 DROP TABLE public.kantoor_post, public.kantoor_logboek;
+-- Het recht om dossiers en bronnen te wissen komt niet terug: dat is de veilige kant.
 ALTER TABLE public.kantoor_keuzes DROP CONSTRAINT kantoor_keuze_soort,
     DROP COLUMN opdracht_id, DROP COLUMN versie, DROP COLUMN actie, DROP COLUMN bestemming, DROP COLUMN voorstel, DROP COLUMN waarschuwing,
-    DROP COLUMN urgentie, DROP COLUMN uiterlijk, DROP COLUMN reden, DROP COLUMN gekozen_door,
+    DROP COLUMN urgentie, DROP COLUMN uiterlijk, DROP COLUMN reden, DROP COLUMN gekozen_door, DROP COLUMN echt_periode,
     ALTER COLUMN datum SET NOT NULL, ALTER COLUMN positie SET NOT NULL, ALTER COLUMN keten_id SET NOT NULL;
 ALTER TABLE public.kantoor_opdrachten DROP COLUMN voorgangers, DROP COLUMN uitvoering, DROP COLUMN uitvoering_at;
 COMMIT;

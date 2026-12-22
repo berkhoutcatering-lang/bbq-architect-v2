@@ -61,7 +61,7 @@ it('wat misschien al uitgevoerd is, veroudert niet maar krijgt een correctie', (
 
 describe('post', () => {
     it('bewaart elke bijlage, slaat een logo over en meldt wat niet opent', async () => {
-        const { sb, aanroepen } = namaak((_f, a) => ({ data: { id: `p-${a.p_hash}`, nieuw: a.p_hash === 'h1' } }));
+        const { sb, aanroepen } = namaak((_f, a) => ({ data: { id: `p-${a.p_hash}`, nieuw: a.p_hash === 'h1', leesbaar: a.p_hash === 'h1' } }));
         const uit = await bewaarPost(sb, 'org', mail, (b) => `opslag/${b.hash}`);
         expect(uit).toEqual([
             { id: 'p-h1', nieuw: true, naam: 'f.pdf', leesbaar: true },
@@ -85,6 +85,19 @@ describe('post', () => {
         await plaatsPost(sb, 'org', 'p1', { leverancierId: 7, factuurnummer: null }, 'pakbon');
         expect(aanroepen[0].a).toMatchObject({ p_dossiersoort: 'pakbon', p_taken: [] });
     });
+    it('een bekend stuk houdt de status die bewaard is', async () => {
+        const { sb } = namaak(() => ({ data: { id: 'p', nieuw: false, leesbaar: false } }));
+        expect((await bewaarPost(sb, 'org', mail, () => null))[0]).toMatchObject({ naam: 'f.pdf', leesbaar: false });
+    });
+    it('plaatst een ander hetzelfde stuk net tegelijk, dan nog precies één poging', async () => {
+        let n = 0;
+        const { sb } = namaak(() => (++n === 1 ? { error: { code: '23505', message: 'dubbel' } } : { data: { dossier_id: 'd1', nieuw: false, status: 'open', taken: 0 } }));
+        expect(await plaatsPost(sb, 'org', 'p1', { leverancierId: 7, factuurnummer: 'F1' })).toMatchObject({ dossierId: 'd1', nieuw: false });
+        let m = 0;
+        const { sb: vast } = namaak(() => { m++; return { error: { code: '23505', message: 'dubbel' } }; });
+        await expect(plaatsPost(vast, 'org', 'p1', { leverancierId: 7, factuurnummer: 'F1' })).rejects.toMatchObject({ code: '23505' });
+        expect(m).toBe(2);
+    });
     it('een databasefout is nooit stil', async () => {
         const { sb } = namaak(() => ({ error: { code: 'WV040', message: 'niet te openen' } }));
         await expect(plaatsPost(sb, 'org', 'p1', { leverancierId: 7, factuurnummer: 'F1' })).rejects.toMatchObject({ code: 'WV040' });
@@ -99,15 +112,10 @@ describe('taken', () => {
         expect(await zetTaak(sb, 'org', 't1', 'bezig', 'controle_nodig', 'rol', { uitkomst: { regels: 3 } })).toBe('controle_nodig');
         expect(aanroepen[0].a).toMatchObject({ p_opdracht: 't1', p_van: 'bezig', p_naar: 'controle_nodig', p_wie: 'rol', p_uitkomst: { regels: 3 } });
     });
-    it('geeft alleen taken waarvan elke voorganger klaar is', async () => {
-        const rij = (id: string, taak_id: string, taakstatus: string, voorgangers: string[], dossier_id = 'd1') => ({ id, taak_id, taakstatus, voorgangers, dossier_id, object: 'f', versie: 1, kamer: 'T03' });
-        const { sb } = namaak(() => {}, { kantoor_opdrachten: [
-            rij('1', 'LEES-02', 'bevestigd', []), rij('2', 'LEES-05', 'gereed', ['LEES-02']), rij('3', 'LEES-07', 'gereed', ['LEES-05']),
-            rij('4', 'LEES-02', 'gereed', [], 'd2'), rij('5', 'LEES-05', 'gereed', ['LEES-02'], 'd2'), rij('6', 'BON-02', 'gereed', ['ART-99']),
-            rij('7', 'ART-02', 'bevestigd', []), rij('8', 'ART-02', 'bezig', []), rij('9', 'ART-03', 'gereed', ['ART-02']),
-            rij('10', 'BON-05', 'verouderd', []), rij('11', 'BON-05', 'bevestigd', []), rij('12', 'BON-06', 'gereed', ['BON-05']),
-        ] });
-        expect((await leesUitvoerbaar(sb, 'org')).map((t) => t.id)).toEqual(['2', '4', '12']);
+    it('de database kiest wat kan starten', async () => {
+        const { sb, aanroepen } = namaak(() => ({ data: [{ id: '1' }] }));
+        expect(await leesUitvoerbaar(sb, 'org')).toEqual([{ id: '1' }]);
+        expect(aanroepen).toEqual([{ f: 'kantoor_taken_startbaar', a: { p_org: 'org' } }]);
     });
 });
 
@@ -193,7 +201,6 @@ describe('uitvoeren', () => {
 
 it('een lijst die misschien is afgekapt, is een fout en geen halve lijst', async () => {
     const vol = Array.from({ length: 1000 }, (_, i) => besluitRij(String(i)));
-    const { sb } = namaak(() => {}, { kantoor_keuzes: vol, kantoor_opdrachten: vol.map((k) => ({ ...k.taak, taakstatus: 'gereed', voorgangers: [] })) });
+    const { sb } = namaak(() => {}, { kantoor_keuzes: vol });
     await expect(leesBesluiten(sb, 'org')).rejects.toThrow('niet compleet');
-    await expect(leesUitvoerbaar(sb, 'org')).rejects.toThrow('niet compleet');
 });

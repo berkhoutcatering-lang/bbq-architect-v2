@@ -75,3 +75,9 @@ C=$(ps_taak PROEF-03); tik $C >/dev/null
 $P -c "begin" -c "update kantoor_dossiers set modus='schaduw' where organization_id='$ORG'" -c "select pg_sleep(1)" -c "commit" >/dev/null &
 sleep 0.4; uit=$($P -c "select kantoor_besluit_start('$ORG','$C')" 2>&1 || true); wait
 eis "$(echo "$uit" | grep -c schaduw)+$($P -c "select taakstatus from kantoor_opdrachten where id='$C'")" "1+goedgekeurd" "Gelijktijdig: naar schaduw tijdens een start voert niets uit"
+# Een tweede stuk post terwijl het voorstel wijzigt: geen van beide loopt vast.
+I=$(ps_taak PROEF-08); DOS=$($P -c "select dossier_id from kantoor_opdrachten where id='$I'"); read -r L N < <($P -F' ' -c "select leverancier_id, factuurnummer from kantoor_dossiers where id='$DOS'")
+$P -c "select kantoor_post_ontvang('$ORG','gm','mail','a@b.test',now(),'x','ubl','gh',true,null)" >/dev/null
+$P -c "begin" -c "select 1 from kantoor_dossiers where id='$DOS' for update" -c "select pg_sleep(0.8)" -c "select kantoor_post_plaats('$ORG',(select id from kantoor_post where bericht_id='gm'),$L,'$N',null,'inkoopfactuur','[{\"taak_id\":\"PROEF-08\",\"team\":\"T03\"}]')" -c "commit" >"${TMPDIR:-/tmp}/$DB.uit" 2>&1 &
+sleep 0.3; uit=$($P -c "select kantoor_besluit_wijzig('$ORG','$I','Boek 3?','{}')" 2>&1 || true); wait; uit="$uit$(cat "${TMPDIR:-/tmp}/$DB.uit")"; rm -f "${TMPDIR:-/tmp}/$DB.uit"
+eis "$(echo "$uit" | grep -c ERROR)" 0 "Gelijktijdig: post plaatsen en een voorstel wijzigen lopen elkaar niet vast"

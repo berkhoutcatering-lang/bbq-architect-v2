@@ -28,6 +28,8 @@ CREATE OR REPLACE FUNCTION pg_temp.taak(dossier TEXT, t TEXT) RETURNS UUID LANGU
 CREATE OR REPLACE FUNCTION pg_temp.st(id UUID) RETURNS TEXT LANGUAGE sql AS $$ SELECT taakstatus FROM kantoor_opdrachten o WHERE o.id = st.id $$;
 CREATE OR REPLACE FUNCTION pg_temp.zet(id UUID, van TEXT, naar TEXT, wie TEXT, extra TEXT DEFAULT '') RETURNS TEXT LANGUAGE sql AS $$
     SELECT pg_temp.als('server', format('SELECT kantoor_taak_zet(%L, %L, %L, %L, %L%s)', pg_temp.o(), id, van, naar, wie, extra)) $$;
+-- Zoals live: de server mag alles op de bestaande tabellen, behalve wat de migratie afneemt.
+GRANT SELECT, INSERT, UPDATE, DELETE ON kantoor_opdrachten, kantoor_keuzes TO service_role; GRANT SELECT, INSERT, UPDATE ON kantoor_dossiers, kantoor_dossier_bronnen TO service_role;
 -- Een taak tot aan controle brengen en er een besluit van maken.
 CREATE OR REPLACE FUNCTION pg_temp.vraag(id UUID, voorstel TEXT DEFAULT '{"aantal":24}', waarschuwing TEXT DEFAULT NULL) RETURNS TEXT LANGUAGE plpgsql AS $$
 BEGIN
@@ -44,7 +46,7 @@ INSERT INTO organization_members (organization_id, user_id, role, status) VALUES
     (pg_temp.o(), '00000000-0000-0000-0000-0000000004f1', 'Admin', 'active'), (pg_temp.o(), '00000000-0000-0000-0000-0000000004f2', 'Medewerker', 'active'),
     ('00000000-0000-0000-0000-0000000004b0', '00000000-0000-0000-0000-0000000004f3', 'Admin', 'active');
 INSERT INTO leveranciers (id, organization_id, naam) VALUES (1401, pg_temp.o(), 'Opslag Brouwerij');
-GRANT ALL ON kantoor_opdrachten, kantoor_keuzes, kantoor_dossiers TO service_role;
+
 
 -- ── Post ──
 INSERT INTO w SELECT 'p1', pg_temp.post('m1', 'h1')->>'id';
@@ -53,7 +55,7 @@ INSERT INTO w SELECT 'p1b', pg_temp.post('m1', 'h1')::text;
 SELECT pg_temp.eis((SELECT v::jsonb->>'id' = (SELECT v FROM w WHERE k = 'p1') AND v::jsonb->>'nieuw' = 'false' FROM w WHERE k = 'p1b') AND (SELECT count(*) = 1 FROM kantoor_post WHERE bericht_id = 'm1'), 'Post: dezelfde mail opnieuw geeft niets nieuws');
 SELECT pg_temp.eis(pg_temp.post('m1', 'h2')->>'nieuw' = 'true', 'Post: een ander bestand in dezelfde mail is een nieuw stuk');
 INSERT INTO w SELECT 'kapot', pg_temp.post('m2', 'h3', false)->>'id';
-SELECT pg_temp.eis((SELECT status = 'onleesbaar' FROM kantoor_post WHERE id = (SELECT v::uuid FROM w WHERE k = 'kapot')) AND pg_temp.plaats((SELECT v FROM w WHERE k = 'kapot'), 1401, 'X') = 'fout:WV040', 'Post: een onleesbaar stuk blijft staan en komt in geen dossier');
+SELECT pg_temp.eis((SELECT status = 'onleesbaar' FROM kantoor_post WHERE id = (SELECT v::uuid FROM w WHERE k = 'kapot')) AND pg_temp.post('m2', 'h3', true)->>'leesbaar' = 'false' AND pg_temp.plaats((SELECT v FROM w WHERE k = 'kapot'), 1401, 'X') = 'fout:WV040', 'Post: een onleesbaar stuk blijft staan en komt in geen dossier');
 SELECT pg_temp.eis(pg_temp.als('server', 'UPDATE kantoor_post SET naam = ''x''') LIKE 'fout:%' AND pg_temp.als('server', 'DELETE FROM kantoor_post') LIKE 'fout:%', 'Post: de server wijzigt of wist geen post');
 SELECT pg_temp.eis(pg_temp.als('mede', 'SELECT count(*) FROM kantoor_post') = 'fout:42501' AND pg_temp.als('mede', 'SELECT count(*) FROM kantoor_logboek') = 'fout:42501', 'Post: een medewerker leest geen post en geen logboek');
 SELECT pg_temp.eis(pg_temp.als('server', format('SELECT kantoor_post_ontvang(%L, ''m3'', ''mail'', ''a@b.test'', now(), ''x.pdf'', ''pdf'', '' '', true, NULL)', pg_temp.o())) LIKE 'fout:%', 'Post: zonder bestandskenmerk wordt niets bewaard');
@@ -109,6 +111,7 @@ SELECT pg_temp.eis(pg_temp.als('server', format('UPDATE kantoor_opdrachten SET t
 -- ── Besluiten ──
 SELECT pg_temp.eis(pg_temp.zet(pg_temp.u('t2'), 'gereed', 'bezig', 'rol') = 'bezig' AND pg_temp.zet(pg_temp.u('t2'), 'bezig', 'controle_nodig', 'rol') = 'controle_nodig', 'Taken: na de voorganger mag de volgende');
 SELECT pg_temp.eis(pg_temp.zet(pg_temp.u('t2'), 'controle_nodig', 'akkoord_nodig', 'reviewer') = 'fout:WV041', 'Besluit: akkoord vragen kan alleen met een voorstel erbij');
+SELECT pg_temp.eis(pg_temp.vraag(pg_temp.u('t2'), 'null') = 'fout:23514' AND pg_temp.als('server', format('SELECT kantoor_besluit_vraag(%L, %L, ''boek'', ''voorraad'', '' '', ''{}'', NULL, ''later'')', pg_temp.o(), pg_temp.u('t2'))) = 'fout:23514', 'Besluit: een leeg voorstel of een lege vraag komt niet op de lijst');
 INSERT INTO w SELECT 'b1', pg_temp.vraag(pg_temp.u('t2'));
 SELECT pg_temp.eis((SELECT vraag = 'Boek 24?' AND versie = 1 AND gekozen IS NULL AND datum IS NULL AND urgentie = 'vandaag' FROM kantoor_keuzes WHERE id = pg_temp.u('b1')) AND pg_temp.st(pg_temp.u('t2')) = 'akkoord_nodig', 'Besluit: het voorstel staat op de ene lijst');
 SELECT pg_temp.eis(pg_temp.kies('mede', (SELECT v FROM w WHERE k = 'b1'), 1, 'goedkeuren') = 'fout:42501' AND pg_temp.kies('vreemd', (SELECT v FROM w WHERE k = 'b1'), 1, 'goedkeuren') = 'fout:42501' AND pg_temp.kies('server', (SELECT v FROM w WHERE k = 'b1'), 1, 'goedkeuren') = 'fout:42501', 'Besluit: medewerker, vreemde en server kunnen niet voor Mathijs beslissen');
@@ -135,6 +138,31 @@ UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = pg_temp.u('d1');
 UPDATE kantoor_dossiers SET status = 'gestopt' WHERE id = pg_temp.u('d1');
 SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b')) = 'fout:WV020', 'Uitvoeren: een gestopt dossier voert niets uit');
 UPDATE kantoor_dossiers SET status = 'open' WHERE id = pg_temp.u('d1');
+SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b')) = 'fout:WV026', 'Uitvoeren: ook met het dossier op echt telt een akkoord uit de schaduwtijd niet');
+-- Opnieuw vragen, akkoord in echt, dan de schakelaar uit en weer aan: weer niet.
+CREATE OR REPLACE FUNCTION pg_temp.opnieuw() RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE r JSONB;
+BEGIN
+    r := pg_temp.srv('kantoor_besluit_wijzig', pg_temp.u('t2b'), ', ''Boek 20?'', ''{"aantal":20}''')::jsonb;
+    UPDATE w SET v = r->>'opdracht_id' WHERE k = 't2b'; UPDATE w SET v = r->>'besluit_id' WHERE k = 'b2';
+    PERFORM pg_temp.kies('baas', r->>'besluit_id', (SELECT versie FROM kantoor_keuzes WHERE id = (r->>'besluit_id')::uuid), 'goedkeuren');
+END $$;
+SELECT pg_temp.opnieuw();
+UPDATE kantoor_kettingsoorten SET modus = 'schaduw' WHERE soort = 'levering'; UPDATE kantoor_kettingsoorten SET modus = 'echt' WHERE soort = 'levering';
+UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = pg_temp.u('d1');
+SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b')) = 'fout:WV026' AND pg_temp.st(pg_temp.u('t2b')) = 'goedgekeurd', 'Uitvoeren: na uit en weer aan telt een oud akkoord niet meer');
+-- De schakelaar staat op echt, maar dit ene dossier nog op schaduw: ook dat akkoord telt later niet.
+UPDATE kantoor_dossiers SET modus = 'schaduw' WHERE id = pg_temp.u('d1');
+SELECT pg_temp.opnieuw();
+UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = pg_temp.u('d1');
+SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b')) = 'fout:WV026', 'Uitvoeren: akkoord op een schaduwdossier telt niet, ook niet met de schakelaar op echt');
+SELECT pg_temp.opnieuw();
+UPDATE kantoor_dossiers SET modus = 'schaduw' WHERE id = pg_temp.u('d1');
+SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b')) = 'fout:WV026', 'Uitvoeren: een dossier dat terug naar schaduw ging voert niets uit');
+UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = pg_temp.u('d1');
+UPDATE kantoor_dossiers SET hoort_bij = (SELECT (v::jsonb->>'dossier_id')::uuid FROM w WHERE k = 'r2') WHERE id = pg_temp.u('d1');
+SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b')) = 'fout:WV025', 'Uitvoeren: een factuur die aan een levering hangt boekt niet zelf');
+UPDATE kantoor_dossiers SET hoort_bij = NULL WHERE id = pg_temp.u('d1');
 INSERT INTO w SELECT 's1', pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b'));
 SELECT pg_temp.eis((SELECT v::jsonb->'voorstel' = '{"aantal":20}' AND v::jsonb->>'besluit_id' = (SELECT v FROM w WHERE k = 'b2') FROM w WHERE k = 's1') AND pg_temp.st(pg_temp.u('t2b')) = 'uitvoering_onzeker', 'Uitvoeren: krijgt precies het goedgekeurde voorstel en staat meteen op onzeker');
 SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b')) = 'fout:WV046', 'Uitvoeren: een tweede start krijgt nee');
@@ -148,12 +176,16 @@ SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_klaar', pg_temp.u('t2b'), format
 INSERT INTO w SELECT 's2', pg_temp.srv('kantoor_besluit_start', pg_temp.u('t2b'));
 SELECT pg_temp.eis((SELECT a.v::jsonb->>'besluit_id' = b.v::jsonb->>'besluit_id' AND a.v::jsonb->>'uitvoering' <> b.v::jsonb->>'uitvoering' FROM w a, w b WHERE a.k = 's1' AND b.k = 's2'), 'Uitvoeren: opnieuw starten houdt dezelfde vaste sleutel');
 SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_klaar', pg_temp.u('t2b'), format(', %L, NULL', (SELECT v::jsonb->>'uitvoering' FROM w WHERE k = 's2'))) = 'fout:WV043', 'Uitvoeren: klaar zonder bewijs telt niet');
+SELECT pg_temp.eis(pg_temp.als('server', format('SELECT kantoor_taken_maak(%L, %L, ''[{"taak_id":"LEES-05","team":"T03","versie":9}]'')', pg_temp.o(), pg_temp.u('d1'))) = '0', 'Taken: een tweede versie naast de eerste maken kan niet');
+SELECT pg_temp.eis(pg_temp.als('server', format('DELETE FROM kantoor_dossiers WHERE id = %L', pg_temp.u('d1'))) = 'fout:42501' AND pg_temp.als('server', 'DELETE FROM kantoor_dossier_bronnen') = 'fout:42501'
+    AND pg_temp.als('server', 'TRUNCATE kantoor_keuzes') = 'fout:42501' AND pg_temp.als('server', 'TRUNCATE kantoor_opdrachten CASCADE') = 'fout:42501', 'Historie: de server wist geen dossier, bron, taak of besluit');
+DO $$ BEGIN DELETE FROM kantoor_opdrachten WHERE id = pg_temp.u('t1'); RAISE EXCEPTION 'MISLUKT: Historie: een taak met logboek is te wissen'; EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'GESLAAGD: Historie: een taak met een logboek kan niet weg, ook niet voor de beheerder'; END $$;
 SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_klaar', pg_temp.u('t2b'), format(', %L, ''{}''', (SELECT v::jsonb->>'uitvoering' FROM w WHERE k = 's2'))) = 'fout:WV043', 'Uitvoeren: leeg bewijs is geen bewijs');
 -- Een andere organisatie komt nergens bij.
 CREATE OR REPLACE FUNCTION pg_temp.ander(f TEXT, extra TEXT) RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als('server', format('SELECT %s(''00000000-0000-0000-0000-0000000004b0'', %L%s)', f, pg_temp.u('t2b'), extra)) $$;
 SELECT pg_temp.eis(pg_temp.ander('kantoor_besluit_vraag', ', ''a'', ''b'', ''c'', ''{}'', NULL, ''later''') = 'fout:P0002' AND pg_temp.ander('kantoor_besluit_wijzig', ', ''c'', ''{}''') = 'fout:P0002' AND pg_temp.ander('kantoor_besluit_start', '') = 'fout:P0002'
     AND pg_temp.ander('kantoor_besluit_klaar', ', gen_random_uuid(), ''{"a":1}''') = 'fout:P0002' AND pg_temp.ander('kantoor_besluit_teruggelezen', ', true, ''{"a":1}''') = 'fout:P0002', 'Uitvoeren: een andere organisatie komt bij geen enkele stap');
-SELECT pg_temp.eis(pg_temp.als('vreemd', format('SELECT kantoor_besluit_kies(''00000000-0000-0000-0000-0000000004b0'', %L, 2, ''goedkeuren'')', pg_temp.u('b2'))) = 'fout:P0002' AND pg_temp.als('server', format('SELECT kantoor_post_plaats(''00000000-0000-0000-0000-0000000004b0'', %L, NULL, ''X'', NULL, ''inkoopfactuur'', ''[]'')', pg_temp.u('p1'))) = 'fout:P0002', 'Besluit en post: ook niet met de eigen organisatie als dekmantel');
+SELECT pg_temp.eis(pg_temp.als('vreemd', format('SELECT kantoor_besluit_kies(''00000000-0000-0000-0000-0000000004b0'', %L, 5, ''goedkeuren'')', pg_temp.u('b2'))) = 'fout:P0002' AND pg_temp.als('server', format('SELECT kantoor_post_plaats(''00000000-0000-0000-0000-0000000004b0'', %L, NULL, ''X'', NULL, ''inkoopfactuur'', ''[]'')', pg_temp.u('p1'))) = 'fout:P0002', 'Besluit en post: ook niet met de eigen organisatie als dekmantel');
 SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_klaar', pg_temp.u('t2b'), format(', %L, ''{"na":20}''', (SELECT v::jsonb->>'uitvoering' FROM w WHERE k = 's2'))) = 'uitgevoerd', 'Uitvoeren: klaar met bewijs');
 SELECT pg_temp.eis(pg_temp.srv('kantoor_besluit_wijzig', pg_temp.u('t2b'), ', ''Boek 10?'', ''{}''') = 'fout:WV047' AND pg_temp.zet(pg_temp.u('t2b'), 'uitgevoerd', 'verouderd', 'registerbeheerder') = 'fout:WV041', 'Uitvoeren: wat gebeurd is wordt niet meer gewijzigd of verouderd');
 SELECT pg_temp.eis(pg_temp.zet(pg_temp.u('t2b'), 'uitgevoerd', 'bevestigd', 'standlezer') = 'fout:WV043' AND pg_temp.zet(pg_temp.u('t2b'), 'uitgevoerd', 'bevestigd', 'standlezer', ', NULL, ''{"gelezen":20}''') = 'bevestigd', 'Uitvoeren: dicht pas na teruglezen met bewijs');
@@ -190,16 +222,21 @@ SELECT pg_temp.eis(pg_temp.als('server', format('INSERT INTO kantoor_keuzes (org
 SELECT pg_temp.eis(pg_temp.als('server', format('INSERT INTO kantoor_keuzes (organization_id, vraag, opties) VALUES (%L, ''half'', ''[]'')', pg_temp.o())) = 'fout:23514', 'Ochtendlijst: een halve regel wordt nog steeds geweigerd');
 SELECT pg_temp.eis(pg_temp.als('server', format('INSERT INTO kantoor_keuzes (organization_id, opdracht_id, vraag, opties, actie, bestemming, voorstel, versie, urgentie, gekozen) VALUES (%L, %L, ''nep'', ''[]'', ''boek'', ''voorraad'', ''{}'', 9, ''later'', ''A'')', pg_temp.o(), pg_temp.u('t4'))) = 'fout:42501', 'Besluit: de server maakt geen besluit buiten de functie om');
 SELECT pg_temp.eis((SELECT bool_and(CASE WHEN p.proname IN ('kantoor_besluit_kies') THEN has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE')
-        WHEN p.proname IN ('kantoor_taak_stap', 'kantoor_overgang_mag', 'kantoor_alleen_functie', 'kantoor_besluit_rij') THEN NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE')
-        ELSE has_function_privilege('service_role', p.oid, 'EXECUTE') AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') END AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')) AND count(*) = 14
+        WHEN p.proname IN ('kantoor_taak_pak', 'kantoor_taak_mag_starten', 'kantoor_taak_stap', 'kantoor_overgang_mag', 'kantoor_alleen_functie', 'kantoor_besluit_rij') THEN NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE')
+        ELSE has_function_privilege('service_role', p.oid, 'EXECUTE') AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') END AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')) AND count(*) = 17
     FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^kantoor_(post_|taken_|taak_|besluit_|overgang_|alleen_functie|logboek_)'), 'Rechten: elke functie alleen voor wie hem nodig heeft');
 
 -- Voorgangers: ontbreekt er een, is er een nog bezig, of is een oude versie vervallen.
 SELECT pg_temp.als('server', format('SELECT kantoor_taken_maak(%L, %L, ''[{"taak_id":"REGEL-01","team":"T03","voorgangers":["REGEL-99"]},{"taak_id":"REGEL-02","team":"T03","voorgangers":["LEES-02","BON-01"]},{"taak_id":"REGEL-03","team":"T03","voorgangers":["LEES-05"]},{"taak_id":"REGEL-04","team":"T03","voorgangers":["REGEL-05"]},{"taak_id":"REGEL-05","team":"T03","object":"a"},{"taak_id":"REGEL-05","team":"T03","object":"b"}]'')', pg_temp.o(), pg_temp.u('d1')));
 CREATE OR REPLACE FUNCTION pg_temp.begin(t TEXT) RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.zet(pg_temp.taak((SELECT v FROM w WHERE k = 'd1'), t), 'gereed', 'bezig', 'rol') $$;
-SELECT pg_temp.eis((SELECT object = 'factuur:F100' FROM kantoor_opdrachten WHERE id = pg_temp.taak((SELECT v FROM w WHERE k = 'd1'), 'REGEL-01')), 'Taken: het object volgt het gelijkgetrokken factuurnummer');
+SELECT pg_temp.eis((SELECT object = 'factuur' FROM kantoor_opdrachten WHERE id = pg_temp.taak((SELECT v FROM w WHERE k = 'd1'), 'REGEL-01')), 'Taken: het object hangt niet aan het factuurnummer, zodat een ander nummer geen dubbele taken geeft');
 SELECT pg_temp.eis(pg_temp.begin('REGEL-01') = 'fout:WV042', 'Voorganger: bestaat hij niet, dan start de taak niet');
 SELECT pg_temp.eis(pg_temp.begin('REGEL-02') = 'fout:WV042', 'Voorganger: allemaal klaar, niet een van de twee');
+SELECT pg_temp.eis((SELECT array_agg(taak_id ORDER BY taak_id) = ARRAY['REGEL-03', 'REGEL-05', 'REGEL-05'] FROM kantoor_taken_startbaar(pg_temp.o())), 'Startbaar: alleen taken waarvan elke voorganger klaar is');
+SELECT pg_temp.eis((SELECT count(*) = 0 FROM kantoor_taken_startbaar('00000000-0000-0000-0000-0000000004b0')), 'Startbaar: niets van een andere organisatie');
+UPDATE kantoor_dossiers SET status = 'gestopt' WHERE id = pg_temp.u('d1');
+SELECT pg_temp.eis((SELECT count(*) = 0 FROM kantoor_taken_startbaar(pg_temp.o())), 'Startbaar: een gestopt dossier levert geen werk');
+UPDATE kantoor_dossiers SET status = 'open' WHERE id = pg_temp.u('d1');
 SELECT pg_temp.eis(pg_temp.begin('REGEL-03') = 'bezig', 'Voorganger: een vervallen oude versie houdt niets tegen');
 SELECT pg_temp.zet((SELECT id FROM kantoor_opdrachten WHERE dossier_id = pg_temp.u('d1') AND object = 'a'), 'gereed', 'overgeslagen', 'manager', ', NULL, NULL, ''niet nodig''');
 SELECT pg_temp.eis(pg_temp.begin('REGEL-04') = 'fout:WV042', 'Voorganger: per regel, dan moeten alle regels klaar zijn');

@@ -2,7 +2,7 @@
 -- Agentenkantoor: opslag voor post, taken en besluiten (masterplan H5, POST-01
 -- t/m 06, SYNC-02 t/m 08, BESLUIT-01 t/m 07). Dossiers bestaan al.
 --
--- Alleen draaien na akkoord van Mathijs, in één transactie. Terugweg:
+-- Alleen draaien na akkoord van Mathijs, in één transactie met lock_timeout 3s. Terugweg:
 -- supabase/terugweg/20261231090000_kantoor_opslag_terug.sql
 --
 --  1. kantoor_post       elk binnengekomen bestand, één keer, ook als er nog geen
@@ -67,7 +67,8 @@ ALTER TABLE public.kantoor_opdrachten
 CREATE TABLE IF NOT EXISTS public.kantoor_logboek (
     id              BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     organization_id UUID        NOT NULL,
-    opdracht_id     UUID        NOT NULL,
+    -- Met RESTRICT: een taak (en zijn dossier) waar iets mee gebeurd is, kan niet weg.
+    opdracht_id     UUID        NOT NULL REFERENCES public.kantoor_opdrachten(id) ON DELETE RESTRICT,
     dossier_id      UUID        NOT NULL,
     taak_id         TEXT        NOT NULL,
     versie          INTEGER     NOT NULL,
@@ -97,13 +98,15 @@ ALTER TABLE public.kantoor_keuzes
     ADD COLUMN IF NOT EXISTS uiterlijk    TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS reden        TEXT,
     ADD COLUMN IF NOT EXISTS gekozen_door UUID,
+    -- De echt-periode waarin het akkoord gegeven is; leeg = in schaduw. Buiten die periode telt het niet.
+    ADD COLUMN IF NOT EXISTS echt_periode TIMESTAMPTZ,
     ALTER COLUMN datum DROP NOT NULL, ALTER COLUMN positie DROP NOT NULL, ALTER COLUMN keten_id DROP NOT NULL;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'kantoor_keuze_soort') THEN
         ALTER TABLE public.kantoor_keuzes ADD CONSTRAINT kantoor_keuze_soort CHECK (CASE WHEN opdracht_id IS NULL
             THEN datum IS NOT NULL AND positie IS NOT NULL AND keten_id IS NOT NULL
-            ELSE datum IS NULL AND positie IS NULL AND keten_id IS NULL AND versie IS NOT NULL AND actie IS NOT NULL
-                 AND bestemming IS NOT NULL AND voorstel IS NOT NULL AND urgentie IS NOT NULL END);
+            ELSE datum IS NULL AND positie IS NULL AND keten_id IS NULL AND versie IS NOT NULL AND urgentie IS NOT NULL
+                 AND COALESCE(btrim(vraag) <> '' AND btrim(actie) <> '' AND btrim(bestemming) <> '' AND jsonb_typeof(voorstel) = 'object', false) END);
     END IF;
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS kantoor_keuzes_besluit ON public.kantoor_keuzes (opdracht_id, versie) WHERE opdracht_id IS NOT NULL;
@@ -168,6 +171,27 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
     ) AS o(van, naar, wie) WHERE o.van = p_van AND o.naar = p_naar AND o.wie = p_wie)
 $$;
 
+-- Zijn alle voorgangers klaar? Een ontbrekende voorganger is niet klaar; een vervallen versie telt niet.
+CREATE OR REPLACE FUNCTION public.kantoor_taak_mag_starten(t public.kantoor_opdrachten) RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT NOT EXISTS (SELECT 1 FROM unnest(t.voorgangers) v WHERE NOT COALESCE((
+        SELECT bool_and(o.taakstatus IN ('bevestigd', 'overgeslagen')) FROM public.kantoor_opdrachten o
+         WHERE o.organization_id = t.organization_id AND o.dossier_id = t.dossier_id AND o.taak_id = v AND o.taakstatus <> 'verouderd'), false))
+$$;
+
+-- Pakt een taak op slot. Altijd eerst het dossier en dan de taak, in dezelfde volgorde als
+-- kantoor_post_plaats; anders lopen twee aanroepen elkaar vast. Het slot op het dossier laat
+-- ook de schakelaar naar schaduw wachten, of is er al na.
+CREATE OR REPLACE FUNCTION public.kantoor_taak_pak(p_org UUID, p_opdracht UUID) RETURNS public.kantoor_opdrachten
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE t public.kantoor_opdrachten%ROWTYPE;
+BEGIN
+    PERFORM 1 FROM public.kantoor_dossiers WHERE id = (SELECT dossier_id FROM public.kantoor_opdrachten WHERE id = p_opdracht) FOR SHARE;
+    SELECT * INTO t FROM public.kantoor_opdrachten WHERE id = p_opdracht AND organization_id = p_org AND taak_id IS NOT NULL FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'taak niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    RETURN t;
+END $$;
+
 -- De enige plek die de status van een taak verandert: overgang nakijken, eisen
 -- nakijken, wegschrijven, logboek. De aanroeper heeft de taak al op slot.
 CREATE OR REPLACE FUNCTION public.kantoor_taak_stap(
@@ -190,10 +214,7 @@ BEGIN
     IF p_wie = 'mens' AND p_door IS NULL THEN
         RAISE EXCEPTION 'zeg wie dit deed' USING ERRCODE = 'WV043';
     END IF;
-    IF t.taakstatus = 'gereed' AND p_naar = 'bezig' AND EXISTS (
-        SELECT 1 FROM unnest(t.voorgangers) v WHERE NOT COALESCE((
-            SELECT bool_and(o.taakstatus IN ('bevestigd', 'overgeslagen')) FROM public.kantoor_opdrachten o
-             WHERE o.organization_id = t.organization_id AND o.dossier_id = t.dossier_id AND o.taak_id = v AND o.taakstatus <> 'verouderd'), false)) THEN
+    IF t.taakstatus = 'gereed' AND p_naar = 'bezig' AND NOT public.kantoor_taak_mag_starten(t) THEN
         RAISE EXCEPTION 'een voorganger is nog niet klaar' USING ERRCODE = 'WV042';
     END IF;
     IF t.taakstatus = 'teruggestuurd' AND p_naar = 'bezig' AND t.poging >= 3 THEN
@@ -241,18 +262,22 @@ CREATE OR REPLACE FUNCTION public.kantoor_post_ontvang(
     p_org UUID, p_bericht_id TEXT, p_kanaal TEXT, p_afzender TEXT, p_aankomst TIMESTAMPTZ, p_naam TEXT, p_soort TEXT, p_hash TEXT, p_leesbaar BOOLEAN, p_vindplaats TEXT
 ) RETURNS JSONB
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE v_id UUID;
+DECLARE
+    v_id     UUID;
+    v_status TEXT;
 BEGIN
     INSERT INTO public.kantoor_post (organization_id, bericht_id, kanaal, afzender, aankomst, naam, soort, hash, status, vindplaats)
     VALUES (p_org, p_bericht_id, p_kanaal, p_afzender, p_aankomst, p_naam, p_soort, p_hash, CASE WHEN p_leesbaar THEN 'ok' ELSE 'onleesbaar' END, p_vindplaats)
-    ON CONFLICT (organization_id, bericht_id, hash) DO NOTHING RETURNING id INTO v_id;
-    IF v_id IS NOT NULL THEN RETURN jsonb_build_object('id', v_id, 'nieuw', true); END IF;
-    SELECT id INTO v_id FROM public.kantoor_post WHERE organization_id = p_org AND bericht_id = p_bericht_id AND hash = p_hash;
-    RETURN jsonb_build_object('id', v_id, 'nieuw', false);
+    ON CONFLICT (organization_id, bericht_id, hash) DO NOTHING RETURNING id, status INTO v_id, v_status;
+    IF v_id IS NOT NULL THEN RETURN jsonb_build_object('id', v_id, 'nieuw', true, 'leesbaar', v_status = 'ok'); END IF;
+    SELECT id, status INTO v_id, v_status FROM public.kantoor_post WHERE organization_id = p_org AND bericht_id = p_bericht_id AND hash = p_hash;
+    RETURN jsonb_build_object('id', v_id, 'nieuw', false, 'leesbaar', v_status = 'ok');
 END $$;
 
 -- POST-06 en SYNC-02: de taken van een open dossier. Bestaat een taak al, dan blijft die staan.
---   p_taken: [{"taak_id", "team", "voorgangers"?, "object"?, "versie"?, "gereed"?}]
+--   p_taken: [{"taak_id", "team", "voorgangers"?, "object"?, "gereed"?}]
+-- Altijd versie 1: een volgende versie komt alleen van kantoor_besluit_wijzig, die de vorige laat vervallen.
+-- Aanroepen zodra een dossier open gaat: na plaatsen, leverancier bevestigen, losmaken of koppelen.
 CREATE OR REPLACE FUNCTION public.kantoor_taken_maak(p_org UUID, p_dossier UUID, p_taken JSONB) RETURNS INTEGER
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -267,8 +292,8 @@ BEGIN
     END IF;
     WITH nieuw AS (
         INSERT INTO public.kantoor_opdrachten (organization_id, dossier_id, kamer, wie, taak_id, object, versie, taakstatus, voorgangers, status, modus)
-        SELECT p_org, p_dossier, e ->> 'team', e ->> 'taak_id', e ->> 'taak_id', COALESCE(e ->> 'object', 'factuur:' || v_d.factuurnummer_norm),
-               COALESCE((e ->> 'versie')::INTEGER, 1), CASE WHEN (e ->> 'gereed')::BOOLEAN IS FALSE THEN 'wacht_op_bron' ELSE 'gereed' END,
+        SELECT p_org, p_dossier, e ->> 'team', e ->> 'taak_id', e ->> 'taak_id', COALESCE(e ->> 'object', 'factuur'),
+               1, CASE WHEN (e ->> 'gereed')::BOOLEAN IS FALSE THEN 'wacht_op_bron' ELSE 'gereed' END,
                ARRAY(SELECT jsonb_array_elements_text(COALESCE(e -> 'voorgangers', '[]'))), 'wacht', v_d.modus
           FROM jsonb_array_elements(p_taken) e
         ON CONFLICT (organization_id, dossier_id, object, taak_id, versie) WHERE taak_id IS NOT NULL DO NOTHING
@@ -279,6 +304,16 @@ BEGIN
     ) SELECT count(*) INTO v_n FROM log;
     RETURN v_n;
 END $$;
+
+-- SYNC-03: taken die nu kunnen beginnen, oudste eerst, hooguit 200 per keer.
+CREATE OR REPLACE FUNCTION public.kantoor_taken_startbaar(p_org UUID)
+RETURNS TABLE (id UUID, dossier_id UUID, taak_id TEXT, object TEXT, versie INTEGER, kamer TEXT)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT o.id, o.dossier_id, o.taak_id, o.object, o.versie, o.kamer
+      FROM public.kantoor_opdrachten o JOIN public.kantoor_dossiers d ON d.id = o.dossier_id
+     WHERE o.organization_id = p_org AND o.taakstatus = 'gereed' AND d.status = 'open' AND public.kantoor_taak_mag_starten(o)
+     ORDER BY o.created_at, o.taak_id LIMIT 200
+$$;
 
 -- POST-05 en 06 samen: een stuk post in het juiste dossier, met de eerste taken.
 CREATE OR REPLACE FUNCTION public.kantoor_post_plaats(
@@ -307,8 +342,7 @@ CREATE OR REPLACE FUNCTION public.kantoor_taak_zet(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE t public.kantoor_opdrachten%ROWTYPE;
 BEGIN
-    SELECT * INTO t FROM public.kantoor_opdrachten WHERE id = p_opdracht AND organization_id = p_org AND taak_id IS NOT NULL FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'taak niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    t := public.kantoor_taak_pak(p_org, p_opdracht);
     IF t.taakstatus IS DISTINCT FROM p_van THEN
         RAISE EXCEPTION 'de taak is intussen %', t.taakstatus USING ERRCODE = 'WV044';
     END IF;
@@ -325,8 +359,7 @@ CREATE OR REPLACE FUNCTION public.kantoor_besluit_vraag(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE t public.kantoor_opdrachten%ROWTYPE;
 BEGIN
-    SELECT * INTO t FROM public.kantoor_opdrachten WHERE id = p_opdracht AND organization_id = p_org AND taak_id IS NOT NULL FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'taak niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    t := public.kantoor_taak_pak(p_org, p_opdracht);
     PERFORM public.kantoor_taak_stap(t, 'akkoord_nodig', 'reviewer', NULL, NULL, NULL, NULL);
     RETURN public.kantoor_besluit_rij(t, p_actie, p_bestemming, p_vraag, p_voorstel, p_waarschuwing, p_urgentie, p_uiterlijk);
 END $$;
@@ -341,8 +374,7 @@ DECLARE
     n   public.kantoor_opdrachten%ROWTYPE;
     oud public.kantoor_keuzes%ROWTYPE;
 BEGIN
-    SELECT * INTO t FROM public.kantoor_opdrachten WHERE id = p_opdracht AND organization_id = p_org AND taak_id IS NOT NULL FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'taak niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    t := public.kantoor_taak_pak(p_org, p_opdracht);
     IF t.taakstatus NOT IN ('akkoord_nodig', 'goedgekeurd') THEN
         RAISE EXCEPTION 'dit voorstel is %', t.taakstatus USING ERRCODE = 'WV047';
     END IF;
@@ -369,16 +401,21 @@ DECLARE
     d public.kantoor_dossiers%ROWTYPE;
     k public.kantoor_keuzes%ROWTYPE;
 BEGIN
-    SELECT * INTO t FROM public.kantoor_opdrachten WHERE id = p_opdracht AND organization_id = p_org AND taak_id IS NOT NULL FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'taak niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    t := public.kantoor_taak_pak(p_org, p_opdracht);
     SELECT * INTO k FROM public.kantoor_keuzes WHERE opdracht_id = t.id ORDER BY versie DESC LIMIT 1;
     IF t.taakstatus <> 'goedgekeurd' OR k.gekozen IS DISTINCT FROM 'A' THEN
         RAISE EXCEPTION 'geen geldig akkoord (taak is %)', t.taakstatus USING ERRCODE = 'WV046';
     END IF;
-    -- Op slot: de schakelaar naar schaduw wacht hierop, of is al voor.
-    SELECT * INTO d FROM public.kantoor_dossiers WHERE id = t.dossier_id FOR SHARE;
-    IF d.modus IS DISTINCT FROM 'echt' THEN RAISE EXCEPTION 'dit dossier staat op schaduw: er wordt niets uitgevoerd' USING ERRCODE = 'WV026'; END IF;
+    SELECT * INTO d FROM public.kantoor_dossiers WHERE id = t.dossier_id;
     IF d.status <> 'open' THEN RAISE EXCEPTION 'dossier is %', d.status USING ERRCODE = 'WV020'; END IF;
+    IF d.modus IS DISTINCT FROM 'echt' THEN RAISE EXCEPTION 'dit dossier staat op schaduw: er wordt niets uitgevoerd' USING ERRCODE = 'WV026'; END IF;
+    -- Alleen een akkoord uit deze echt-periode telt. In schaduw gegeven, of vóór uit en weer aan: opnieuw vragen.
+    IF NOT EXISTS (SELECT 1 FROM public.kantoor_kettingsoorten WHERE soort = 'levering' AND modus = 'echt' AND echt_periode = k.echt_periode) THEN
+        RAISE EXCEPTION 'dit akkoord is niet in deze echt-periode gegeven: vraag het opnieuw' USING ERRCODE = 'WV026';
+    END IF;
+    IF k.actie = 'boek' AND d.hoort_bij IS NOT NULL THEN
+        RAISE EXCEPTION 'deze factuur hoort bij een levering en boekt niet zelf' USING ERRCODE = 'WV025';
+    END IF;
     PERFORM public.kantoor_taak_stap(t, 'uitvoering_onzeker', 'uitvoerder', NULL, NULL, NULL, NULL);
     RETURN jsonb_build_object('besluit_id', k.id, 'versie', k.versie, 'actie', k.actie, 'bestemming', k.bestemming, 'voorstel', k.voorstel,
         'uitvoering', (SELECT uitvoering FROM public.kantoor_opdrachten WHERE id = t.id));
@@ -389,8 +426,7 @@ CREATE OR REPLACE FUNCTION public.kantoor_besluit_klaar(p_org UUID, p_opdracht U
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE t public.kantoor_opdrachten%ROWTYPE;
 BEGIN
-    SELECT * INTO t FROM public.kantoor_opdrachten WHERE id = p_opdracht AND organization_id = p_org AND taak_id IS NOT NULL FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'taak niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    t := public.kantoor_taak_pak(p_org, p_opdracht);
     IF t.taakstatus <> 'uitvoering_onzeker' OR t.uitvoering IS DISTINCT FROM p_uitvoering THEN
         RAISE EXCEPTION 'deze uitvoering loopt niet meer (taak is %)', t.taakstatus USING ERRCODE = 'WV046';
     END IF;
@@ -403,8 +439,7 @@ CREATE OR REPLACE FUNCTION public.kantoor_besluit_teruggelezen(p_org UUID, p_opd
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE t public.kantoor_opdrachten%ROWTYPE;
 BEGIN
-    SELECT * INTO t FROM public.kantoor_opdrachten WHERE id = p_opdracht AND organization_id = p_org AND taak_id IS NOT NULL FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'taak niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    t := public.kantoor_taak_pak(p_org, p_opdracht);
     IF t.taakstatus <> 'uitvoering_onzeker' THEN RAISE EXCEPTION 'de taak is %', t.taakstatus USING ERRCODE = 'WV044'; END IF;
     IF p_gebeurd IS NULL THEN RAISE EXCEPTION 'zeg wat er teruggelezen is' USING ERRCODE = 'WV043'; END IF;
     -- Een servertaak leeft hooguit 800 seconden. Daarvoor kan hij nog bezig zijn.
@@ -427,7 +462,7 @@ BEGIN
     IF p_keuze IS NULL OR p_keuze NOT IN ('goedkeuren', 'terugsturen', 'afwijzen') THEN RAISE EXCEPTION 'onbekende keuze' USING ERRCODE = '22023'; END IF;
     SELECT * INTO k FROM public.kantoor_keuzes WHERE id = p_besluit AND organization_id = p_org AND opdracht_id IS NOT NULL;
     IF NOT FOUND THEN RAISE EXCEPTION 'besluit niet gevonden' USING ERRCODE = 'P0002'; END IF;
-    SELECT * INTO t FROM public.kantoor_opdrachten WHERE id = k.opdracht_id FOR UPDATE;
+    t := public.kantoor_taak_pak(p_org, k.opdracht_id);
     IF t.taakstatus = 'verouderd' OR k.versie IS DISTINCT FROM p_versie
        OR EXISTS (SELECT 1 FROM public.kantoor_keuzes WHERE opdracht_id = t.id AND versie > k.versie) THEN
         RETURN jsonb_build_object('ok', false, 'reden', 'veranderd');
@@ -437,7 +472,10 @@ BEGIN
     PERFORM public.kantoor_taak_stap(t, CASE p_keuze WHEN 'goedkeuren' THEN 'goedgekeurd' WHEN 'afwijzen' THEN 'afgewezen' ELSE 'teruggestuurd' END,
         'mathijs', NULL, NULL, CASE WHEN p_keuze <> 'goedkeuren' THEN v_reden END, auth.uid());
     UPDATE public.kantoor_keuzes SET gekozen = CASE p_keuze WHEN 'goedkeuren' THEN 'A' WHEN 'terugsturen' THEN 'B' ELSE 'C' END,
-        gekozen_at = now(), gekozen_door = auth.uid(), reden = v_reden WHERE id = k.id;
+        gekozen_at = now(), gekozen_door = auth.uid(), reden = v_reden,
+        echt_periode = (SELECT s.echt_periode FROM public.kantoor_kettingsoorten s, public.kantoor_dossiers d
+                         WHERE s.soort = 'levering' AND s.modus = 'echt' AND d.id = t.dossier_id AND d.modus = 'echt')
+     WHERE id = k.id;
     RETURN jsonb_build_object('ok', true);
 END $$;
 
@@ -446,7 +484,13 @@ ALTER TABLE public.kantoor_post ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.kantoor_logboek ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.kantoor_post, public.kantoor_logboek FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.kantoor_post, public.kantoor_logboek TO service_role;
+-- Aan deze tabellen hangt nu historie: niemand wist ze nog, ook de server niet.
+REVOKE DELETE, TRUNCATE ON TABLE public.kantoor_dossiers, public.kantoor_dossier_bronnen FROM anon, authenticated, service_role;
+REVOKE TRUNCATE ON TABLE public.kantoor_opdrachten, public.kantoor_keuzes FROM anon, authenticated, service_role;
 
+REVOKE ALL ON FUNCTION public.kantoor_taak_mag_starten(public.kantoor_opdrachten) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.kantoor_taak_pak(UUID, UUID) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.kantoor_taken_startbaar(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_alleen_functie() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.kantoor_overgang_mag(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.kantoor_taak_stap(public.kantoor_opdrachten, TEXT, TEXT, JSONB, JSONB, TEXT, UUID) FROM PUBLIC, anon, authenticated, service_role;
@@ -462,7 +506,7 @@ REVOKE ALL ON FUNCTION public.kantoor_besluit_klaar(UUID, UUID, UUID, JSONB) FRO
 REVOKE ALL ON FUNCTION public.kantoor_besluit_teruggelezen(UUID, UUID, BOOLEAN, JSONB) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_besluit_kies(UUID, UUID, INTEGER, TEXT, TEXT) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.kantoor_post_ontvang(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TEXT, TEXT, TEXT, BOOLEAN, TEXT),
-    public.kantoor_taken_maak(UUID, UUID, JSONB), public.kantoor_post_plaats(UUID, UUID, INTEGER, TEXT, TEXT, TEXT, JSONB),
+    public.kantoor_taken_startbaar(UUID), public.kantoor_taken_maak(UUID, UUID, JSONB), public.kantoor_post_plaats(UUID, UUID, INTEGER, TEXT, TEXT, TEXT, JSONB),
     public.kantoor_taak_zet(UUID, UUID, TEXT, TEXT, TEXT, JSONB, JSONB, TEXT, UUID),
     public.kantoor_besluit_vraag(UUID, UUID, TEXT, TEXT, TEXT, JSONB, TEXT, TEXT, TIMESTAMPTZ), public.kantoor_besluit_wijzig(UUID, UUID, TEXT, JSONB, TEXT),
     public.kantoor_besluit_start(UUID, UUID), public.kantoor_besluit_klaar(UUID, UUID, UUID, JSONB),

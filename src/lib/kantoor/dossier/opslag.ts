@@ -14,7 +14,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Besluit, Besluitstatus, Lijstvoorstel, Urgentie } from './besluit';
 import { bijlagenlijst, bronSoort, RECEPT_INKOOPFACTUUR, type Bericht, type Bijlage, type Docsoort } from './post';
-import { uitvoerbaar, type Status, type Wie } from './register';
+import type { Status, Wie } from './register';
 
 type Json = Record<string, unknown>;
 
@@ -45,12 +45,11 @@ export interface BewaardStuk { id: string; nieuw: boolean; naam: string; leesbaa
 export async function bewaarPost(sb: SupabaseClient, orgId: string, m: Bericht, vindplaats: (b: Bijlage) => string | null): Promise<BewaardStuk[]> {
     const uit: BewaardStuk[] = [];
     for (const b of bijlagenlijst(m.bijlagen).bestanden) {
-        const leesbaar = b.leesbaar !== false;
-        const r = await roep<{ id: string; nieuw: boolean }>(sb, 'kantoor_post_ontvang', {
+        const r = await roep<{ id: string; nieuw: boolean; leesbaar: boolean }>(sb, 'kantoor_post_ontvang', {
             p_org: orgId, p_bericht_id: m.berichtId, p_kanaal: m.kanaal, p_afzender: m.afzender, p_aankomst: m.aankomst,
-            p_naam: b.naam, p_soort: bronSoort(b), p_hash: b.hash, p_leesbaar: leesbaar, p_vindplaats: vindplaats(b),
+            p_naam: b.naam, p_soort: bronSoort(b), p_hash: b.hash, p_leesbaar: b.leesbaar !== false, p_vindplaats: vindplaats(b),
         });
-        uit.push({ ...r, naam: b.naam, leesbaar });
+        uit.push({ ...r, naam: b.naam });
     }
     return uit;
 }
@@ -64,14 +63,16 @@ export async function plaatsPost(
     sb: SupabaseClient, orgId: string, postId: string,
     kop: { leverancierId: number | null; factuurnummer: string | null; gelezen?: string | null }, soort: Exclude<Docsoort, 'prijslijst'> = 'inkoopfactuur',
 ): Promise<Geplaatst> {
-    const r = await roep<{ dossier_id: string; nieuw: boolean; status: string; taken: number; vraag?: string | null }>(sb, 'kantoor_post_plaats', {
+    const plaats = () => roep<{ dossier_id: string; nieuw: boolean; status: string; taken: number; vraag?: string | null }>(sb, 'kantoor_post_plaats', {
         p_org: orgId, p_post: postId, p_leverancier_id: kop.leverancierId, p_factuurnummer: kop.factuurnummer,
         p_leverancier_gelezen: kop.gelezen ?? null, p_dossiersoort: soort, p_taken: soort === 'inkoopfactuur' ? recept() : [],
     });
+    /* Plaatste een ander hetzelfde stuk net tegelijk, dan geeft nog één keer proberen diens dossier. */
+    const r = await plaats().catch((e) => { if (e instanceof OpslagFout && e.code === '23505') return plaats(); throw e; });
     return { dossierId: r.dossier_id, nieuw: r.nieuw, status: r.status, taken: r.taken, vraag: r.vraag ?? null };
 }
 
-/** Voor een dossier dat pas later open gaat (leverancier bevestigd). Opnieuw aanroepen maakt niets dubbel. */
+/** Aanroepen zodra een dossier later open gaat: na leverancier bevestigen, losmaken of koppelen. Opnieuw aanroepen maakt niets dubbel. */
 export function maakTaken(sb: SupabaseClient, orgId: string, dossierId: string): Promise<number> {
     return roep(sb, 'kantoor_taken_maak', { p_org: orgId, p_dossier: dossierId, p_taken: recept() });
 }
@@ -87,20 +88,11 @@ export function zetTaak(sb: SupabaseClient, orgId: string, opdrachtId: string, v
     });
 }
 
-export interface Taakrij { id: string; dossier_id: string; taak_id: string; object: string; versie: number; kamer: string; taakstatus: Status; voorgangers: string[] }
-const TAAK = 'id, dossier_id, taak_id, object, versie, kamer, taakstatus, voorgangers';
+export interface Taakrij { id: string; dossier_id: string; taak_id: string; object: string; versie: number; kamer: string }
 
-/** Taken die nu kunnen starten, oudste eerst. De database controleert het bij de start nog eens. */
-export async function leesUitvoerbaar(sb: SupabaseClient, orgId: string): Promise<Taakrij[]> {
-    const gereed = rijen<Taakrij>(await sb.from('kantoor_opdrachten').select(TAAK).eq('organization_id', orgId).eq('taakstatus', 'gereed').order('created_at').limit(MAX_RIJEN), 'taken')
-        .filter((t) => t.taakstatus === 'gereed');
-    if (gereed.length === 0) return [];
-    const alles = rijen<Taakrij>(await sb.from('kantoor_opdrachten').select(TAAK).eq('organization_id', orgId)
-        .in('dossier_id', [...new Set(gereed.map((t) => t.dossier_id))]).not('taak_id', 'is', null).limit(MAX_RIJEN), 'taken');
-    return gereed.filter((t) => t.voorgangers.every((v) => {
-        const mijn = alles.filter((x) => x.dossier_id === t.dossier_id && x.taak_id === v && x.taakstatus !== 'verouderd');
-        return mijn.length > 0 && mijn.every((x) => uitvoerbaar({ status: 'gereed', voorgangers: [v] }, () => x.taakstatus));
-    }));
+/** Taken die nu kunnen starten, oudste eerst, hooguit 200 per keer. */
+export function leesUitvoerbaar(sb: SupabaseClient, orgId: string): Promise<Taakrij[]> {
+    return roep(sb, 'kantoor_taken_startbaar', { p_org: orgId });
 }
 
 /* ---------- Besluiten (BESLUIT-01 t/m 07, 51) ---------- */
