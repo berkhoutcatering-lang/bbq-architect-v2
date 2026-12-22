@@ -1,8 +1,9 @@
 /** Wat er op de besluitenlijst staat: gelezen facturen en open besluiten. Lezen met de server-verbinding, altijd binnen één organisatie. */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { bundel, stelLijstSamen, type Lijstvoorstel } from '@/lib/kantoor/dossier/besluit';
-import { maakKaarten, type DossierRij, type Factuurkaart, type KetenRij } from '@/lib/kantoor/dossier/kaart';
+import { maakKaarten, zonderCode, type DossierRij, type Factuurkaart, type KetenRij } from '@/lib/kantoor/dossier/kaart';
 import { leesBesluiten } from '@/lib/kantoor/dossier/opslag';
+import { keurNummers } from '@/lib/kantoor/leverancier';
 
 export type Nummers = Factuurkaart['nummers'];
 export interface Kaart extends Factuurkaart {
@@ -21,20 +22,33 @@ function eis<T>(r: { data: unknown; error: { message: string } | null }, wat: st
 }
 
 type Lev = { id: number; naam: string; kvk: string | null; btw_nummer: string | null; iban: string | null; archived_at: string | null };
+type Eigen = { kvk?: string | null; btw?: string | null; btw_nummer?: string | null; iban?: string | null } | null;
 
-export function nieuweNummers(van: Nummers, l: Pick<Lev, 'kvk' | 'btw_nummer' | 'iban'>): Nummers | null {
+/** Wat er op de factuur staat, bij deze leverancier nog leeg is en bewaard mag worden: goed van vorm, niet van ons, niet van een ander. */
+export function nieuweNummers(van: Nummers, l: Lev, alle: Lev[], eigen: Eigen): Nummers | null {
+    if (l.archived_at) return null;
     const n = { kvk: l.kvk ? null : van.kvk, btw: l.btw_nummer ? null : van.btw, iban: l.iban ? null : van.iban };
+    const fout = keurNummers(n, alle.filter((x) => x.id !== l.id).map((x) => ({ id: String(x.id), naam: x.naam, kvk: x.kvk, btw: x.btw_nummer, iban: x.iban })), [{ kvk: eigen?.kvk, btw: eigen?.btw, iban: eigen?.iban }, { btw: eigen?.btw_nummer }]);
+    for (const k of ['kvk', 'btw', 'iban'] as const) if (fout[k]) n[k] = null;
     return n.kvk || n.btw || n.iban ? n : null;
 }
 
-export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijst> {
-    const [ketens, levs, open] = await Promise.all([
-        sb.from('kantoor_ketens').select('id, titel, created_at, plan').eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').order('created_at', { ascending: false }).limit(100),
+export async function leesLeveranciers(sb: SupabaseClient, orgId: string): Promise<{ alle: Lev[]; eigen: Eigen }> {
+    const [levs, eigen] = await Promise.all([
         sb.from('leveranciers').select('id, naam, kvk, btw_nummer, iban, archived_at').eq('organization_id', orgId).order('naam'),
+        sb.from('settings').select('kvk, btw, btw_nummer, iban').eq('organization_id', orgId).limit(1).maybeSingle(),
+    ]);
+    if (eigen.error) throw new Error(`instellingen lezen: ${eigen.error.message}`);
+    return { alle: eis<Lev[]>(levs, 'leveranciers lezen'), eigen: eigen.data as Eigen };
+}
+
+export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijst> {
+    const [ketens, { alle, eigen }, open] = await Promise.all([
+        sb.from('kantoor_ketens').select('id, titel, created_at, plan').eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').order('created_at', { ascending: false }).limit(500),
+        leesLeveranciers(sb, orgId),
         leesBesluiten(sb, orgId),
     ]);
     const rijen = eis<KetenRij[]>(ketens, 'facturen lezen');
-    const alle = eis<Lev[]>(levs, 'leveranciers lezen');
     const besluiten = open.filter((b) => b.status === 'open');
     const ids = [...new Set([...rijen.map((k) => k.plan.dossier_id), ...besluiten.map((b) => b.dossierId)].filter((x): x is string => Boolean(x)))];
     const dossiers = ids.length
@@ -45,7 +59,7 @@ export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijs
     const kaarten = await Promise.all(maakKaarten(rijen, dossiers, new Map(alle.map((l) => [l.id, l.naam]))).map(async (k): Promise<Kaart> => {
         const l = levOp.get(dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? -1);
         const keuzes = k.vraag === 'dubbel' ? eis<Kaart['keuzes']>(await sb.rpc('kantoor_dossier_vragen', { p_org: orgId, p_dossier: k.dossierId }), 'vragen lezen') : [];
-        return { ...k, keuzes, nieuweNummers: l ? nieuweNummers(k.nummers, l) : null };
+        return { ...k, keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
     }));
     return {
         kaarten,

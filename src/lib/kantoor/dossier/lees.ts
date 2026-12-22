@@ -337,6 +337,10 @@ export function prijsBasis(r: Factuurregel): 'eenheid' | 'stuk' | null {
     return r.inhoud !== null && verwacht(r, r.aantal * r.inhoud) === r.regeltotaalCents ? 'stuk' : null;
 }
 
+/** Zoals Mathijs het leest: € 1.027,02. */
+const euro = (c: number) => `${c < 0 ? '-' : ''}€ ${(Math.abs(c) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.')}`;
+const getalNl = (n: number) => String(n).replace('.', ',');
+
 const som = (xs: (number | null | undefined)[]) => xs.reduce<number>((s, x) => s + (x ?? 0), 0);
 
 /**
@@ -363,7 +367,7 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen' | 'credi
         const mist = [r.aantal === null && 'aantal', r.prijsCents === null && 'prijs'].filter(Boolean);
         if (mist.length && !r.bijkomend) waar.push(`regel ${r.nr}: ${mist.join(' en ')} ${mist.length > 1 ? 'ontbreken' : 'ontbreekt'}`);
         else if (!mist.length && prijsBasis(r) === null) {
-            waar.push(`regel ${r.nr}: ${r.aantal} × ${r.prijsCents} is niet ${r.regeltotaalCents}`);
+            waar.push(`regel ${r.nr}: ${getalNl(r.aantal!)} × ${euro(r.prijsCents!)} is niet ${euro(r.regeltotaalCents)}`);
         }
         // Onbekend is niet nul: zonder tarief is de btw van deze regel niet na te rekenen.
         if (r.btwPct === null && r.regeltotaalCents !== 0 && !zonderBtw.includes(r.nr)) waar.push(`regel ${r.nr}: btw-tarief onbekend`);
@@ -371,13 +375,13 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen' | 'credi
     const regelsSamen = som(l.regels.map((r) => r.regeltotaalCents));
     const { totaalExclCents: totaal, totaalInclCents: incl, btwCents: btw } = l.kop;
     if (totaal === null) return { sluit: false, verschilCents: 0, waar: [...waar, 'geen totaal zonder btw gevonden'] };
-    if (regelsSamen !== totaal) waar.push(`regels samen ${regelsSamen}, totaal ${totaal}`);
+    if (regelsSamen !== totaal) waar.push(`regels samen ${euro(regelsSamen)}, totaal ${euro(totaal)}`);
     const grondslag = (pct: number) => som(l.regels.filter((r) => r.btwPct === pct).map((r) => r.regeltotaalCents));
     const btwVan = (pct: number) => rond(Math.round(grondslag(pct) * pct * 100), 10_000);
     for (const b of btw) {
         if (btw.find((x) => x.pct === b.pct) !== b) waar.push(`btw ${b.pct}%: staat dubbel in het btw-overzicht`);
-        if (b.basis !== undefined && b.basis !== grondslag(b.pct)) waar.push(`btw ${b.pct}%: gerekend over ${b.basis}, de regels samen ${grondslag(b.pct)}`);
-        if (btwVan(b.pct) !== b.cents) waar.push(`btw ${b.pct}%: verwacht ${btwVan(b.pct)}, staat ${b.cents}`);
+        if (b.basis !== undefined && b.basis !== grondslag(b.pct)) waar.push(`btw ${b.pct}%: gerekend over ${euro(b.basis)}, de regels samen ${euro(grondslag(b.pct))}`);
+        if (btwVan(b.pct) !== b.cents) waar.push(`btw ${b.pct}%: verwacht ${euro(btwVan(b.pct))}, staat ${euro(b.cents)}`);
     }
     // Andersom ook: een tarief dat wel op een regel staat moet in het btw-overzicht staan.
     for (const pct of new Set(l.regels.map((r) => r.btwPct))) {
@@ -386,7 +390,7 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen' | 'credi
     const metBtw = totaal + som(btw.map((b) => b.cents));
     // null: gezocht en niet gevonden. undefined: deze bron (UBL) kent het veld niet.
     if (incl === null) waar.push('geen totaal met btw gevonden');
-    if (incl != null && incl !== metBtw) waar.push(`totaal met btw: verwacht ${metBtw}, staat ${incl}`);
+    if (incl != null && incl !== metBtw) waar.push(`totaal met btw: verwacht ${euro(metBtw)}, staat ${euro(incl)}`);
     if (waar.length) return { sluit: false, verschilCents: Math.abs(totaal - regelsSamen), waar };
     return { sluit: true, totaalCents: totaal, ...(zonderBtw.length ? { zonderBtw } : {}) };
 }

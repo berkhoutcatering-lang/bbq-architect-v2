@@ -14,6 +14,7 @@ import { F_TEST_001_AI, F_TEST_001_PDF_TEKST } from './proef';
 import { verdeelVracht } from './regel';
 import { magOvergang, OngeldigeOvergang, Register, STATUSSEN, type LogInvoer, type Status, type Wie } from './register';
 
+const eur = (c: number) => `€ ${(c / 100).toFixed(2).replace('.', ',')}`;
 describe('Taakregister: wie mag wat', () => {
     /* Als tabel, zodat een nieuwe rol in register.ts hier een typefout geeft tot hij is toegevoegd. */
     const ROLLEN: Record<Wie, true> = { manager: true, rol: true, mens: true, reviewer: true, mathijs: true, regel: true, uitvoerder: true, herstelbewaker: true, standlezer: true, registerbeheerder: true };
@@ -103,18 +104,18 @@ describe('Natellen: elke fout stopt de keten', () => {
         // Te laag, te hoog, en één cent naar beide kanten.
         for (const [aantal, prijsCents] of [[3, 5000], [1, 5000], [1, 10001], [1, 9999]]) {
             expect(natel({ kop: kop(), regels: [regel(1, { aantal, prijsCents })] }))
-                .toEqual({ sluit: false, verschilCents: 0, waar: [`regel 1: ${aantal} × ${prijsCents} is niet 10000`] });
+                .toEqual({ sluit: false, verschilCents: 0, waar: [`regel 1: ${aantal} × ${eur(prijsCents)} is niet € 100,00`] });
         }
     });
     it('de btw klopt niet: gemeld en niet sluitend, ook als het bedrag zonder btw wel klopt', () => {
         for (const cents of [2101, 2099, 0]) {
             expect(natel({ kop: kop({ btwCents: [{ pct: 21, cents }] }), regels: [regel(1)] }))
-                .toEqual({ sluit: false, verschilCents: 0, waar: [`btw 21%: verwacht 2100, staat ${cents}`] });
+                .toEqual({ sluit: false, verschilCents: 0, waar: [`btw 21%: verwacht € 21,00, staat ${eur(cents)}`] });
         }
     });
     it('ook het tweede btw-tarief wordt nagerekend', () => {
         expect(natel({ kop: kop({ totaalExclCents: 15000, btwCents: [{ pct: 21, cents: 2100 }, { pct: 9, cents: 449 }] }),
-            regels: [regel(1), regel(2, { aantal: 1, regeltotaalCents: 5000, btwPct: 9 })] })).toMatchObject({ sluit: false, waar: ['btw 9%: verwacht 450, staat 449'] });
+            regels: [regel(1), regel(2, { aantal: 1, regeltotaalCents: 5000, btwPct: 9 })] })).toMatchObject({ sluit: false, waar: ['btw 9%: verwacht € 4,50, staat € 4,49'] });
     });
     it('btw rondt af op de dichtstbijzijnde cent, naar beneden en naar boven', () => {
         // 21% van 100,01 = 21,0021 en van 100,03 = 21,0063.

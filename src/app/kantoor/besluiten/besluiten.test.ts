@@ -48,6 +48,20 @@ describe('laadLijst', () => {
         Object.assign(nep.db.leveranciers[0], { btw_nummer: 'x', iban: 'y' });
         expect((await laad()).kaarten[0].nieuweNummers).toBeNull();
     });
+    it('ons eigen nummer, een nummer van een ander of een nummer dat niet klopt wordt niet voorgesteld; de rest wel', async () => {
+        nep.db.settings = [{ organization_id: 'org', kvk: null, btw: null, btw_nummer: '999999999 B01', iban: null }];
+        expect((await laad()).kaarten[0].nieuweNummers).toEqual({ kvk: null, btw: null, iban: kop.iban });
+        nep.db.leveranciers[1].iban = kop.iban;
+        expect((await laad()).kaarten[0].nieuweNummers).toBeNull();
+        nep.db.leveranciers[1].iban = null;
+        nep.db.leveranciers[0].archived_at = '2026-12-01';
+        expect((await laad()).kaarten[0].nieuweNummers).toBeNull();
+    });
+    it('de lange code van een dossier staat nooit op het scherm', async () => {
+        Object.assign(nep.db.kantoor_dossiers[0], { status: 'voorlopig', vraag: 'x' });
+        antwoord.kantoor_dossier_vragen = { data: [{ dossier: D2, vraag: `hoort factuur VF-9 bij de levering die al geboekt is (dossier ${D2})?` }] };
+        expect((await laad()).kaarten[0].keuzes[0].vraag).toBe('hoort factuur VF-9 bij de levering die al geboekt is?');
+    });
     it('een dubbel-vraag krijgt zijn keuzes uit de database; een leesfout daar stopt', async () => {
         Object.assign(nep.db.kantoor_dossiers[0], { status: 'voorlopig', vraag: 'dezelfde?' });
         antwoord.kantoor_dossier_vragen = { data: [{ dossier: D2, vraag: 'dezelfde?' }] };
@@ -61,7 +75,7 @@ describe('tikken', () => {
     it('alleen de eigenaar', async () => {
         nep.db.organization_members[0].role = 'Medewerker';
         for (const f of [() => a.kiesLeverancier({ dossierId: D1, leverancierId: 1 }), () => a.isAndere({ dossierId: D1, van: [D2] }), () => a.hoortBij({ dossierId: D1, levering: D2 }),
-            () => a.bewaarFactuurnummers({ ketenId: K1 }), () => a.beslis({ id: B1, versie: 1, keuze: 'goedkeuren' }), () => a.allesGoed([{ id: B1, versie: 1 }])]) {
+            () => a.isDubbel({ ketenId: K1 }), () => a.bewaarFactuurnummers({ ketenId: K1 }), () => a.beslis({ id: B1, versie: 1, keuze: 'goedkeuren' }), () => a.allesGoed([{ id: B1, versie: 1 }])]) {
             expect(await f()).toEqual({ fout: 'Alleen de eigenaar kan dit beslissen.' });
         }
         expect([roepen, bewaard]).toEqual([[], []]);
@@ -69,6 +83,7 @@ describe('tikken', () => {
     it('leverancier kiezen gaat met de eigen login; daarna maakt de server de taken', async () => {
         antwoord.kantoor_dossier_leverancier = { data: { ok: true } };
         expect(await a.kiesLeverancier({ dossierId: D1, leverancierId: 1 })).toEqual({ ok: 'Leverancier bewaard.' });
+        expect(roepen).toHaveLength(2);
         expect(roepen.map((r) => [r.wie, r.f])).toEqual([['eigen', 'kantoor_dossier_leverancier'], ['server', 'kantoor_taken_maak']]);
     });
     it('is er nog een vraag of staat hij er al, dan komen er geen taken', async () => {
@@ -83,9 +98,29 @@ describe('tikken', () => {
         antwoord = { kantoor_dossier_los: { data: { ok: true } }, kantoor_taken_maak: { error: { code: 'X', message: 'weg' } } };
         expect(await a.isAndere({ dossierId: D1, van: [D2] })).toHaveProperty('ok');
     });
+    it('een factuur zonder nummer blijft wachten: dat staat erbij, en er komen geen taken', async () => {
+        nep.db.kantoor_dossiers[0].status = 'voorlopig';
+        antwoord = { kantoor_dossier_leverancier: { data: { ok: true } }, kantoor_dossier_los: { data: { ok: true } } };
+        for (const r of [await a.kiesLeverancier({ dossierId: D1, leverancierId: 1 }), await a.isAndere({ dossierId: D1, van: [D2] })]) expect(r).toEqual({ ok: expect.stringContaining('Zonder factuurnummer') });
+        expect(roepen.filter((r) => r.wie === 'server')).toEqual([]);
+    });
+    it('koppelen gaat naar de levering zelf, ook als de andere factuur daar al aan hangt, en maakt daarna de taken', async () => {
+        nep.db.kantoor_dossiers.push({ id: D2, organization_id: 'org', hoort_bij: B1 });
+        expect(await a.hoortBij({ dossierId: D1, levering: D2 })).toHaveProperty('ok');
+        expect(roepen.map((r) => [r.wie, r.f, r.v.p_levering])).toEqual([['eigen', 'kantoor_dossier_koppel', B1], ['server', 'kantoor_taken_maak', undefined]]);
+    });
+    it('dubbel gemaild: na een tik van de lijst, het stuk blijft bewaard', async () => {
+        expect(await a.isDubbel({ ketenId: K1 })).toHaveProperty('fout');
+        Object.assign(nep.db.kantoor_dossiers[0], { status: 'wacht_op_leverancier', leverancier_id: null, vraag: 'zelfde factuur' });
+        expect(await a.isDubbel({ ketenId: K1 })).toHaveProperty('ok');
+        expect(nep.db.kantoor_ketens[0].plan).toMatchObject({ dossier_id: D1, lezing: { kop }, dubbel: { door: 'u' } });
+        expect((await laadLijst(metRpc('server') as never, 'org')).kaarten[0]).toMatchObject({ stand: 'dubbel', vraag: null, nieuweNummers: null });
+    });
     it('fouten uit de database in gewone taal, nooit de technische tekst', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
-        for (const [code, stuk] of [['WV024', 'staat er al'], ['P0002', 'geen dossier'], ['22023', 'intussen veranderd'], ['99999', 'niet gelukt']]) {
+        expect(await a.hoortBij({ dossierId: D1, levering: D2 })).toEqual({ fout: expect.stringContaining('buiten het kantoor om') });
+        nep.db.kantoor_dossiers.push({ id: D2, organization_id: 'org', hoort_bij: null });
+        for (const [code, stuk] of [['WV024', 'staat er al'], ['P0002', 'intussen veranderd'], ['22023', 'intussen veranderd'], ['99999', 'niet gelukt']]) {
             antwoord.kantoor_dossier_koppel = { error: { code, message: 'geheime sql' } };
             const r = await a.hoortBij({ dossierId: D1, levering: D2 });
             expect(r).toEqual({ fout: expect.stringContaining(stuk) });

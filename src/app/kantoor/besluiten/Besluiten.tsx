@@ -8,11 +8,11 @@ import type { BesluitRegel, DossierBesluiten, Kaart, Lijst } from './laad';
 import s from './besluiten.module.css';
 
 type Actie = (invoer: unknown) => Promise<Uit>;
-export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed', Actie>;
+export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed', Actie>;
 type Doe = (actie: Actie, invoer: unknown) => void;
 
 const STAND: Record<Kaart['stand'], string> = {
-    klopt: 'Telt op', klopt_niet: 'Telt niet op', niet_gelezen: 'Niet gelezen', fout: 'Mislukt', bezig: 'Wacht op lezen',
+    klopt: 'Telt op', klopt_niet: 'Telt niet op', niet_gelezen: 'Niet gelezen', fout: 'Mislukt', bezig: 'Wacht op lezen', dubbel: 'Stond er al',
 };
 const datum = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -37,14 +37,18 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
             </div>
             <p className={s.klein}>
                 {[k.credit ? 'Creditfactuur' : 'Factuur', k.factuurnummer, k.datum && datum(k.datum)].filter(Boolean).join(' · ')}
-                {' · '}<span className={k.stand === 'klopt' ? s.goed : k.stand === 'bezig' ? undefined : s.letop}>{STAND[k.stand]}</span>
+                {' · '}<span className={k.stand === 'klopt' ? s.goed : k.stand === 'bezig' || k.stand === 'dubbel' ? undefined : s.letop}>{STAND[k.stand]}</span>
             </p>
             {k.punten.map((p) => <p key={p} className={s.letop}>{p}</p>)}
 
             {k.vraag === 'leverancier' && (
                 <div className={s.vraag}>
                     <p className={s.vraagtekst}>Van welke leverancier is deze factuur?</p>
-                    {k.vraagtekst && <p className={s.letop}>Deze factuur lijkt er al te staan. Kies een andere leverancier als dat niet klopt.</p>}
+                    {k.vraagtekst && <>
+                        <p className={s.letop}>Een factuur met dit nummer van de gekozen leverancier staat er al. Is dit dezelfde?</p>
+                        <Button type="button" disabled={bezig} onClick={() => doe(acties.isDubbel, { ketenId: k.id })}>Ja, dubbel</Button>
+                        <p className={s.klein}>Nee? Kies dan hieronder de goede leverancier.</p>
+                    </>}
                     <p className={s.klein}>Afzender van de mail: {k.afzender}</p>
                     {heeftNummers && <Nummerlijst n={k.nummers} />}
                     <label className={s.veld}>Leverancier
@@ -63,7 +67,7 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
                         <div key={v.dossier} className={s.keuze}>
                             <p className={s.vraagtekst}>{v.vraag.charAt(0).toUpperCase() + v.vraag.slice(1)}</p>
                             <div className={s.knoppen}>
-                                <Button type="button" disabled={bezig} onClick={() => doe(acties.hoortBij, { dossierId: k.dossierId, levering: v.dossier })}>Ja, hoort erbij</Button>
+                                {k.factuurnummer && <Button type="button" disabled={bezig} onClick={() => doe(acties.hoortBij, { dossierId: k.dossierId, levering: v.dossier })}>Ja, hoort erbij</Button>}
                                 <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.isAndere, { dossierId: k.dossierId, van: [v.dossier] })}>Nee, een andere</Button>
                             </div>
                         </div>
@@ -147,7 +151,7 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
         <main className={s.pagina} aria-busy={bezig}>
             <h1 className={s.titel}>Besluiten</h1>
             <p className={s.klein}>{n === 0 ? 'Er wacht niets op jou.' : n === 1 ? 'Er wacht 1 ding op jou.' : `Er wachten ${n} dingen op jou.`} Het kantoor kijkt alleen mee: de voorraad verandert hier niet.</p>
-            <div aria-live="polite">{uit && ('fout' in uit ? <p className={s.fout}>{uit.fout}</p> : <p className={s.gelukt}>{uit.ok}</p>)}</div>
+            <div aria-live="polite" className={s.melding}>{uit && ('fout' in uit ? <p className={s.fout}>{uit.fout}</p> : <p className={s.gelukt}>{uit.ok}</p>)}</div>
             {n > 0 && <ul className={s.lijst}>
                 {lijst.besluiten.map((d) => <Dossier key={d.dossierId} d={d} {...deel} />)}
                 {voorJou.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} {...deel} />)}

@@ -18,6 +18,11 @@ describe('Eén kaart per gelezen factuur', () => {
         expect(maakKaarten([keten(goed)], [d({ status: 'voorlopig', leverancier_id: 7, vraag: 'is deze al geboekt?' })], lev)[0]).toMatchObject({ vraag: 'dubbel', vraagtekst: 'is deze al geboekt?' });
         expect(maakKaarten([keten(goed)], [d({ vraag: 'zelfde factuur als dossier x' })], lev)[0]).toMatchObject({ vraag: 'leverancier', vraagtekst: 'zelfde factuur als dossier x' });
     });
+    it('een factuur zonder nummer: eerst de leverancier, daarna staat erbij waarom hij wacht', () => {
+        const zonder = keten({ ...goed, lezing: { ...lezing, kop: { ...lezing.kop, factuurnummer: null } } });
+        expect(maakKaarten([zonder], [d({ status: 'voorlopig', vraag: 'geen nummer' })], lev)[0]).toMatchObject({ vraag: 'leverancier' });
+        expect(maakKaarten([zonder], [d({ status: 'voorlopig', leverancier_id: 7 })], lev)[0]).toMatchObject({ vraag: null, punten: [expect.stringContaining('geen factuurnummer')] });
+    });
     it('zegt waarom iets niet klopt, niet gelezen is of misging', () => {
         expect(maakKaarten([keten({ ...goed, natelling: { sluit: false, waar: ['som wijkt af'] } })], [d()], lev)[0]).toMatchObject({ stand: 'klopt_niet', punten: ['som wijkt af'] });
         expect(maakKaarten([keten({ stap: 'niet_gelezen', reden: 'een scan' })], [], lev)[0]).toMatchObject({ stand: 'niet_gelezen', punten: ['een scan'], vraag: null, totaalCents: null });

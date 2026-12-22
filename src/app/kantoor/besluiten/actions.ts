@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { bewaarNummers, leesNummers } from '@/app/leveranciers/nummers';
 import { allesZoalsGetoond, kiesBesluit, maakTaken } from '@/lib/kantoor/dossier/opslag';
 import type { KetenRij } from '@/lib/kantoor/dossier/kaart';
+import { leesLeveranciers, nieuweNummers } from './laad';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 
 export type Uit = { ok: string } | { fout: string };
@@ -20,7 +21,7 @@ const VERANDERD = 'Dit is intussen veranderd. Ververs de lijst.';
 /** Fouten uit de database, in gewone taal. De rest komt in het logboek. */
 const TEKST: Record<string, string> = {
     WV024: 'Precies deze factuur staat er al. Dit kan geen andere factuur zijn.',
-    P0002: 'Dit kan hier nog niet: de andere levering heeft geen dossier. Er is niets veranderd.',
+    P0002: VERANDERD,
     22023: VERANDERD,
     42501: 'Alleen de eigenaar kan dit beslissen.',
 };
@@ -30,7 +31,7 @@ async function eigenaar() {
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return null;
     const { data } = await sb.from('organization_members').select('organization_id, role').eq('user_id', user.id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
-    return data?.role === 'Admin' ? { sb, orgId: data.organization_id as string } : null;
+    return data?.role === 'Admin' ? { sb, orgId: data.organization_id as string, wie: user.id } : null;
 }
 type Eigenaar = NonNullable<Awaited<ReturnType<typeof eigenaar>>>;
 
@@ -56,9 +57,16 @@ async function roep<T>(s: Eigenaar, functie: string, invoer: Record<string, unkn
     return data as T;
 }
 
-/** Een open dossier krijgt zijn taken. Mislukt dat, dan blijft het antwoord van Mathijs gewoon staan. */
-async function naOpen(orgId: string, dossierId: string): Promise<void> {
-    try { await maakTaken(createServiceSupabase(), orgId, dossierId); } catch (e) { console.error('[besluiten] taken', e instanceof Error ? e.message : e); }
+/** Een open dossier krijgt zijn taken. Mislukt dat, dan blijft het antwoord van Mathijs gewoon staan. Onwaar: het dossier is nog niet open. */
+async function naOpen(orgId: string, dossierId: string): Promise<boolean> {
+    try {
+        const sb = createServiceSupabase();
+        const { data, error } = await sb.from('kantoor_dossiers').select('status').eq('id', dossierId).eq('organization_id', orgId).maybeSingle();
+        if (error) throw error;
+        if (data?.status !== 'open') return false;
+        await maakTaken(sb, orgId, dossierId);
+    } catch (e) { console.error('[besluiten] taken', e instanceof Error ? e.message : (e as { message?: string }).message); }
+    return true;
 }
 
 export async function kiesLeverancier(invoer: unknown): Promise<Uit> {
@@ -66,8 +74,7 @@ export async function kiesLeverancier(invoer: unknown): Promise<Uit> {
         const r = await roep<{ ok: boolean; botst_met?: string; vraag?: string }>(s, 'kantoor_dossier_leverancier', { p_dossier_id: v.dossierId, p_leverancier_id: v.leverancierId });
         if (r.botst_met) return { fout: 'Deze factuur van deze leverancier staat er al. Er is niets dubbel gemaakt.' };
         if (r.vraag) return { ok: 'Leverancier bewaard. Er is nog één vraag.' };
-        await naOpen(s.orgId, v.dossierId);
-        return { ok: 'Leverancier bewaard.' };
+        return { ok: (await naOpen(s.orgId, v.dossierId)) ? 'Leverancier bewaard.' : 'Leverancier bewaard. Zonder factuurnummer gaat deze factuur nog niet verder.' };
     });
 }
 
@@ -76,15 +83,35 @@ export async function isAndere(invoer: unknown): Promise<Uit> {
     return tik(z.object({ dossierId: z.uuid(), van: z.array(z.uuid()).max(50) }), invoer, async (s, v) => {
         const r = await roep<{ ok: boolean }>(s, 'kantoor_dossier_los', { p_dossier: v.dossierId, p_van: v.van });
         if (!r.ok) return { ok: 'Bewaard. Er is nog een vraag.' };
-        await naOpen(s.orgId, v.dossierId);
-        return { ok: 'Bewaard als een aparte levering.' };
+        return { ok: (await naOpen(s.orgId, v.dossierId)) ? 'Bewaard als een aparte levering.' : 'Bewaard. Zonder factuurnummer gaat deze factuur nog niet verder.' };
     });
 }
 
 export async function hoortBij(invoer: unknown): Promise<Uit> {
     return tik(z.object({ dossierId: z.uuid(), levering: z.uuid() }), invoer, async (s, v) => {
-        await roep(s, 'kantoor_dossier_koppel', { p_factuur: v.dossierId, p_levering: v.levering });
+        /* Lijkt hij op een factuur die zelf al aan een levering hangt, dan hoort hij bij diezelfde levering. */
+        const { data, error } = await createServiceSupabase().from('kantoor_dossiers').select('id, hoort_bij').eq('id', v.levering).eq('organization_id', s.orgId).maybeSingle();
+        if (error) throw error;
+        if (!data) return { fout: 'Dit kan hier nog niet: die levering is buiten het kantoor om geboekt. Er is niets veranderd.' };
+        await roep(s, 'kantoor_dossier_koppel', { p_factuur: v.dossierId, p_levering: data.hoort_bij ?? v.levering });
+        await naOpen(s.orgId, v.dossierId);
         return { ok: 'Factuur aan de levering gekoppeld. De voorraad verandert niet.' };
+    });
+}
+
+/** Dezelfde factuur kwam nog een keer binnen. Het stuk blijft bewaard, er komt geen tweede dossier uit. */
+export async function isDubbel(invoer: unknown): Promise<Uit> {
+    return tik(z.object({ ketenId: z.uuid() }), invoer, async (s, v) => {
+        const sb = createServiceSupabase();
+        const { data: k, error } = await sb.from('kantoor_ketens').select('plan').eq('id', v.ketenId).eq('organization_id', s.orgId).eq('soort', 'levering').maybeSingle();
+        if (error) throw error;
+        const plan = k?.plan as KetenRij['plan'] | undefined;
+        const { data: d, error: e2 } = await sb.from('kantoor_dossiers').select('status, vraag').eq('id', plan?.dossier_id ?? v.ketenId).eq('organization_id', s.orgId).maybeSingle();
+        if (e2) throw e2;
+        if (d?.status !== 'wacht_op_leverancier' || !d.vraag) return { fout: VERANDERD };
+        const { error: e3 } = await sb.from('kantoor_ketens').update({ plan: { ...plan, dubbel: { door: s.wie, op: new Date().toISOString() } } }).eq('id', v.ketenId).eq('organization_id', s.orgId);
+        if (e3) throw e3;
+        return { ok: 'Klaar. Deze telt niet dubbel mee.' };
     });
 }
 
@@ -99,10 +126,14 @@ export async function bewaarFactuurnummers(invoer: unknown): Promise<Uit> {
         if (e2) throw e2;
         const kop = plan?.lezing?.kop;
         if (!kop || !d?.leverancier_id) return { fout: VERANDERD };
+        const { alle, eigen } = await leesLeveranciers(sb, s.orgId);
+        const l = alle.find((x) => x.id === d.leverancier_id);
+        const nieuw = l && nieuweNummers({ kvk: kop.kvk ?? null, btw: kop.btwNummer ?? null, iban: kop.iban ?? null }, l, alle, eigen);
+        if (!nieuw) return { fout: VERANDERD };
         const nu = await leesNummers(d.leverancier_id as number);
         if ('error' in nu) return { fout: nu.error };
         const r = await bewaarNummers({
-            id: d.leverancier_id, kvk: nu.data.kvk || (kop.kvk ?? ''), btw: nu.data.btw || (kop.btwNummer ?? ''), iban: nu.data.iban || (kop.iban ?? ''),
+            id: d.leverancier_id, kvk: nu.data.kvk || (nieuw.kvk ?? ''), btw: nu.data.btw || (nieuw.btw ?? ''), iban: nu.data.iban || (nieuw.iban ?? ''),
         });
         if ('data' in r) return { ok: 'Nummers bewaard bij de leverancier.' };
         if ('error' in r) return { fout: r.error };
