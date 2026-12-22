@@ -30,8 +30,12 @@ BEGIN
     INSERT INTO voorraad_invoer (organization_id, bron, status, leverancier_id, dossier_id)
     VALUES ('00000000-0000-0000-0000-00000000000b', 'pdf', 'concept', 911, p_dossier) RETURNING id INTO v;
     INSERT INTO voorraad_invoer_regels (organization_id, invoer_id, volgorde, bron_naam, winkel_product_id, omrekening,
-                                        gefactureerd_aantal, ontvangen_aantal, afgetikt_at, plafond_aantal, plafond_bron)
-    VALUES ('00000000-0000-0000-0000-00000000000b', v, 1, 'Schoonoorder', p_product, 1, p_gefact, p_ontvangen, now(), p_plafond, p_bron);
+                                        gefactureerd_aantal, ontvangen_aantal, afgetikt_at)
+    VALUES ('00000000-0000-0000-0000-00000000000b', v, 1, 'Schoonoorder', p_product, 1, p_gefact, p_ontvangen, now());
+    UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = p_dossier;
+    IF COALESCE(p_plafond, p_gefact) IS NOT NULL THEN
+        PERFORM kantoor_plafond_zet('00000000-0000-0000-0000-00000000000b', p_dossier, 1, COALESCE(p_bron, 'factuur'), COALESCE(p_plafond, p_gefact));
+    END IF;
     RETURN v;
 END $$;
 CREATE OR REPLACE FUNCTION pg_temp.plaats(p_id TEXT, p_soort TEXT, p_nr TEXT) RETURNS JSONB LANGUAGE sql AS $$
@@ -46,6 +50,9 @@ DECLARE lev UUID; fac JSONB; o UUID; v JSONB;
 BEGIN
     lev := (pg_temp.plaats('pakbon-10', 'pakbon', NULL)->>'dossier_id')::uuid;
     o := pg_temp.concept(lev, '00000000-0000-0000-0000-0000000000b1', NULL, 46, 48, 'pakbon');
+    PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+    PERFORM kantoor_verschil_akkoord('00000000-0000-0000-0000-00000000000b', o, 1, 46);
+    PERFORM set_config('request.jwt.claim.sub', '', true);
     PERFORM pg_temp.eis(pg_temp.boek(o) IS NULL AND pg_temp.stand('00000000-0000-0000-0000-0000000000b1') = 46,
         'Plafond: levering vóór de factuur boekt op de pakbon (48), 46 geteld = stand 46');
 

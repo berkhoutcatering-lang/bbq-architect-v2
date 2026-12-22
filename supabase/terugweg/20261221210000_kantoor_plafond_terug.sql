@@ -2,6 +2,8 @@
 -- Zet de functies terug naar de versie van 20261221200000 en haalt weg wat
 -- deze migratie toevoegde. Alleen na akkoord van Mathijs, in één transactie.
 BEGIN;
+DROP FUNCTION IF EXISTS public.kantoor_verschil_akkoord(UUID, UUID, INTEGER, NUMERIC);
+DROP FUNCTION IF EXISTS public.kantoor_plafond_zet(UUID, UUID, INTEGER, TEXT, NUMERIC, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_dossier_koppel(UUID, UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_dossier_vergelijk(UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_regel_plafond_tik(UUID, UUID, NUMERIC);
@@ -225,7 +227,64 @@ BEGIN
     RETURN jsonb_build_object('al_geboekt', false, 'nieuwe_producten', v_nieuw, 'barcodes', v_codes, 'bewijs', v_bewijs);
 END $$;
 
+CREATE OR REPLACE FUNCTION public.kantoor_dossier_leverancier(p_org UUID, p_dossier_id UUID, p_leverancier_id INTEGER)
+RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_d   public.kantoor_dossiers%ROWTYPE;
+    v_ander UUID;
+BEGIN
+    IF v_uid IS NOT NULL AND p_org NOT IN (SELECT private.user_org_ids()) THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_d FROM public.kantoor_dossiers WHERE id = p_dossier_id AND organization_id = p_org FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'dossier niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    IF v_d.status <> 'wacht_op_leverancier' THEN
+        RAISE EXCEPTION 'dossier wacht niet op een leverancier (%)', v_d.status USING ERRCODE = '22023';
+    END IF;
+    SELECT id INTO v_ander FROM public.kantoor_dossiers
+     WHERE organization_id = p_org AND leverancier_id = p_leverancier_id AND factuurnummer_norm = v_d.factuurnummer_norm
+       AND status <> 'voorlopig' AND id <> v_d.id;
+    IF FOUND THEN
+        UPDATE public.kantoor_dossiers SET vraag = format('zelfde factuur als dossier %s: samenvoegen beslist Mathijs', v_ander), updated_at = now()
+         WHERE id = v_d.id;
+        RETURN jsonb_build_object('ok', false, 'botst_met', v_ander);
+    END IF;
+    UPDATE public.kantoor_dossiers SET leverancier_id = p_leverancier_id, status = 'open', updated_at = now() WHERE id = v_d.id;
+    RETURN jsonb_build_object('ok', true);
+END $$;
+
+CREATE OR REPLACE FUNCTION public.kantoor_ontvangst_controleer(p_org UUID, p_dossier_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_uid   UUID := auth.uid();
+    v_dubbel JSONB;
+    v_stand  JSONB;
+BEGIN
+    IF v_uid IS NOT NULL AND p_org NOT IN (SELECT private.user_org_ids()) THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+    END IF;
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('sleutel', idempotency_key, 'keer', n)), '[]') INTO v_dubbel
+      FROM (SELECT idempotency_key, count(*) AS n FROM public.winkel_voorraad_mutaties
+             WHERE organization_id = p_org AND idempotency_key LIKE 'kantoor:' || p_dossier_id || ':%'
+             GROUP BY idempotency_key HAVING count(*) <> 1) d;
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('product', p.id, 'stand', p.voorraad, 'som_logboek', s.som)), '[]') INTO v_stand
+      FROM public.winkel_producten p
+      JOIN LATERAL (SELECT COALESCE(sum(hoeveelheid), 0) AS som FROM public.winkel_voorraad_mutaties m
+                     WHERE m.organization_id = p_org AND m.winkel_product_id = p.id) s ON true
+     WHERE p.organization_id = p_org
+       AND p.id IN (SELECT winkel_product_id FROM public.winkel_voorraad_mutaties
+                     WHERE organization_id = p_org AND idempotency_key LIKE 'kantoor:' || p_dossier_id || ':%')
+       AND p.voorraad IS DISTINCT FROM s.som;
+    RETURN jsonb_build_object('ok', jsonb_array_length(v_dubbel) = 0 AND jsonb_array_length(v_stand) = 0,
+                              'dubbele_sleutels', v_dubbel, 'stand_wijkt_af', v_stand);
+END $$;
+
+DROP FUNCTION IF EXISTS public.kantoor_dossier_vraag(UUID, INTEGER, TEXT, UUID);
+DROP FUNCTION IF EXISTS public.kantoor_regel_geboekt(UUID, UUID, INTEGER);
+DROP TABLE IF EXISTS public.kantoor_plafonds;
 ALTER TABLE public.kantoor_dossiers DROP CONSTRAINT IF EXISTS kantoor_dossier_niet_bij_zichzelf;
 ALTER TABLE public.kantoor_dossiers DROP COLUMN IF EXISTS hoort_bij;
-ALTER TABLE public.voorraad_invoer_regels DROP COLUMN IF EXISTS plafond_bron, DROP COLUMN IF EXISTS plafond_aantal;
 COMMIT;

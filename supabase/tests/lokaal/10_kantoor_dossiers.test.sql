@@ -32,6 +32,9 @@ INSERT INTO winkel_producten (id, organization_id, naam, type, btw_pct, alcohol)
     ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'Schoonoorder Dubbel', 'bier', 21, true),
     ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-00000000000a', 'Schoonoorder Tripel', 'bier', 21, true);
 
+INSERT INTO auth.users (id) VALUES ('00000000-0000-0000-0000-0000000000e1');
+INSERT INTO organization_members (organization_id, user_id, role, status) VALUES ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000e1', 'Admin', 'active');
+
 -- Een concept-ontvangst met één afgetikte regel.
 CREATE OR REPLACE FUNCTION pg_temp.concept(p_dossier UUID, p_product UUID, p_gefact NUMERIC, p_ontvangen NUMERIC) RETURNS UUID LANGUAGE plpgsql AS $$
 DECLARE v UUID;
@@ -42,6 +45,8 @@ BEGIN
                                         winkel_product_id, omrekening, gefactureerd_aantal, ontvangen_aantal, afgetikt_at)
     VALUES ('00000000-0000-0000-0000-00000000000a', v, 1, 'Schoonoorder Blond 24x33cl', 2, 'doos', 6240, 21,
             p_product, 24, p_gefact, p_ontvangen, now());
+    UPDATE kantoor_dossiers SET modus = 'echt' WHERE id = p_dossier;
+    IF p_gefact IS NOT NULL THEN PERFORM kantoor_plafond_zet('00000000-0000-0000-0000-00000000000a', p_dossier, 1, 'factuur', p_gefact); END IF;
     RETURN v;
 END $$;
 
@@ -117,6 +122,9 @@ BEGIN
     o1 := pg_temp.concept(d, '00000000-0000-0000-0000-0000000000a1', 48, 46);
     PERFORM pg_temp.eis(pg_temp.fout(format('SELECT pg_temp.concept(%L, %L, 48, 48)', d, '00000000-0000-0000-0000-0000000000a1')) = '23505',
         'ONTV-07: per dossier hooguit één open concept');
+    PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', true);
+    PERFORM kantoor_verschil_akkoord('00000000-0000-0000-0000-00000000000a', o1, 1, 46);
+    PERFORM set_config('request.jwt.claim.sub', '', true);
     r := kantoor_ontvangst_boek_v2('00000000-0000-0000-0000-00000000000a', o1);
     PERFORM pg_temp.eis(pg_temp.stand('00000000-0000-0000-0000-0000000000a1') = 46
         AND (SELECT count(*) FROM winkel_voorraad_mutaties WHERE type = 'ontvangst' AND winkel_product_id = '00000000-0000-0000-0000-0000000000a1') = 1
