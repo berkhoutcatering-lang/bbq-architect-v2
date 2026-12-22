@@ -8,19 +8,24 @@ export type Regelsoort = 'handelswaar' | 'ingredient' | 'verpakking' | 'dienst' 
 /** Vaste woorden per soort. Software vóór AI (H5). */
 const WOORDEN: { soort: Regelsoort; woord: RegExp }[] = [
     { soort: 'emballage', woord: /^(statiegeld|emballage|leeggoed|leeg|lege)$/ },
-    { soort: 'transport', woord: /^((vracht|verzend|transport|bezorg|leverings?|lever)(kosten)?|verzending|bezorging)$/ },
+    { soort: 'transport', woord: /^((vracht|verzend|transport|bezorg|levering)(kosten)?|leveringskosten|leverkosten|verzending|bezorging)$/ },
     { soort: 'korting', woord: /^(\p{L}*korting(en)?|discount)$/u },
 ];
 const KOSTEN = /^(\p{L}+kosten|\p{L}*toeslag|milieubijdrage)$/u;
 /** Woorden die niets over een product zeggen. Verpakking hoort alleen bij statiegeld: "transport krat 40L" is iets wat je koopt. */
-const VULWOORD = /^(art|nr|st|stuks?|per|op|van|voor|totaal|saldo|diverse|geleverde?|retour|order|factuur|excl|incl|btw|eur|euro|x)$/;
+const VULWOORD = /^(art|nr|st|stuks?|per|op|van|voor|totaal|saldo|diverse|geleverde?|retour|order|factuur|btw|eur|euro|x)$/;
 const VERPAKKING = /^(fust|fusten|krat|kratten|fles|flessen|doos|dozen|tray|trays|pallet|pallets|cl|ml|l|liter)$/;
+
+/** Een los getal, percentage of maat. "7UP" en "V8" zijn namen. */
+const GETAL = /^[\d.,%]+(cl|ml|l|kg|gr?|st|x)?[.,]*$/;
 
 /** Vracht, kosten, korting of statiegeld, en verder geen enkel onbekend woord: "10% korting Testbier" is bier. */
 function bijregel(tekst: string): { bijkomend: boolean; soorten: Regelsoort[] } {
-    const woorden = tekst.toLowerCase().replace(/\d+\s*x\s*\d+/g, ' cl ').split(/[^\p{L}\d.,%]+/u).filter((w) => !/\d/.test(w)).map((w) => w.replace(/[.,%]/g, '')).filter(Boolean);
+    const woorden = tekst.toLowerCase().replace(/\d+\s*x\s*\d+/g, ' cl ').split(/[^\p{L}\d.,%]+/u).filter((w) => !GETAL.test(w)).map((w) => w.replace(/[.,%]/g, '')).filter(Boolean);
     const soorten = WOORDEN.filter((s) => woorden.some((w) => s.woord.test(w))).map((s) => s.soort);
-    const bekend = (w: string) => WOORDEN.some((s) => s.woord.test(w)) || KOSTEN.test(w) || VULWOORD.test(w) || (soorten.includes('emballage') && VERPAKKING.test(w));
+    const bekend = (w: string) => WOORDEN.some((s) => s.woord.test(w)) || KOSTEN.test(w) || VULWOORD.test(w)
+        // "Fust 20L incl. statiegeld" is een vol fust; "vracht excl. btw" blijft vracht.
+        || (soorten.includes('emballage') ? VERPAKKING : /^(incl|excl)$/).test(w);
     const bijkomend = woorden.every(bekend) && (soorten.length > 0 || woorden.some((w) => KOSTEN.test(w)));
     return { bijkomend, soorten: bijkomend ? soorten : [] };
 }

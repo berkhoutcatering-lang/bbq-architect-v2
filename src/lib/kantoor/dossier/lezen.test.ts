@@ -183,15 +183,17 @@ describe('Bevinding 14: een fust bier is geen emballage', () => {
     });
     it('een product met korting, vracht of statiegeld in de naam blijft een product', () => {
         for (const o of ['Testbier 24x33cl 10% korting', 'Testham met korting', 'Testbier discount', 'Testbier vrachtvrij', 'Testbier gratis bezorgd', 'Transportkrat 40L', 'Transport krat 40L',
-            '10% korting Testbier 24x33cl', 'Actiekorting Testbier', 'Statiegeld-vrij Testbier', 'Emballage + Testbier']) {
+            '10% korting Testbier 24x33cl', 'Actiekorting Testbier', 'Statiegeld-vrij Testbier', 'Emballage + Testbier',
+            'Lever', 'Lever per stuk', 'Lever 1,255', 'Fust 20L incl. statiegeld', 'Fust 20L excl. emballage', 'Krat 24 flessen incl. statiegeld', 'Fust 20L inclusief statiegeld', 'Statiegeld V8 fles', 'Korting 7UP']) {
             expect(isBijkomend(o), o).toBe(false);
             expect(soort(o).soort, o).toBeNull();
-            expect(soort(o, () => ['handelswaar']).soort, o).toBe('handelswaar');
+            // Een fust is altijd een vraag: vol of leeg?
+            expect(soort(o, () => ['handelswaar']).soort, o).toBe(/^Fust/.test(o) ? null : 'handelswaar');
             for (const s of ['korting', 'transport', 'dienst'] as const) expect(soort(o, () => [s]).soort, o).toBeNull();
         }
     });
     it('gewone bijregels herkent de software zelf', () => {
-        for (const [o, s] of [['Vrachtkosten', 'transport'], ['Vracht | 1 | st | 10,00 | 21%', 'transport'], ['Verzending', 'transport'], ['Art. 99 Bezorgkosten', 'transport'], ['Actiekorting 10%', 'korting'], ['Korting 2,5% € 3,00', 'korting'],
+        for (const [o, s] of [['Vrachtkosten', 'transport'], ['Leverkosten', 'transport'], ['Levering', 'transport'], ['Vracht excl. btw', 'transport'], ['Lege fusten retour', 'emballage'], ['Statiegeld fust 20L', 'emballage'], ['Statiegeld fles 330ml', 'emballage'], ['Vracht | 1 | st | 10,00 | 21%', 'transport'], ['Verzending', 'transport'], ['Art. 99 Bezorgkosten', 'transport'], ['Actiekorting 10%', 'korting'], ['Korting 2,5% € 3,00', 'korting'],
             ['Statiegeld krat 24x33cl', 'emballage'], ['Totaal emballage € 5,60', 'emballage'], ['000999 Statiegeld 24 3,60 21%', 'emballage']] as const) {
             expect(soort(o), o).toEqual({ soort: s, herkomst: 'regel' });
             expect(isBijkomend(o), o).toBe(true);
