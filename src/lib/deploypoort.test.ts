@@ -24,11 +24,11 @@ describe('deploypoort', () => {
         }
     });
 
-    it('slaat productie over tijdens de bevriezing, grenzen inbegrepen', () => {
-        expect(magDeployen({ nu: op('2026-11-16'), omgeving: 'production' }).bouwen).toBe(false); // ma, bevroren
-        expect(magDeployen({ nu: op('2026-11-14'), omgeving: 'production' }).reden).toContain('bevriezing');
-        expect(magDeployen({ nu: op('2027-01-03'), omgeving: 'production' }).reden).toContain('bevriezing');
-        expect(magDeployen({ nu: op('2027-01-04'), omgeving: 'production' }).bouwen).toBe(true); // ma na de bevriezing
+    it('de bevriezing is vervallen (21-12-2026): dinsdag bouwt, donderdag niet', () => {
+        expect(magDeployen({ nu: op('2026-12-22'), omgeving: 'production' }).bouwen).toBe(true); // di
+        expect(magDeployen({ nu: op('2026-12-23'), omgeving: 'production' }).bouwen).toBe(true); // wo
+        expect(magDeployen({ nu: op('2026-12-24'), omgeving: 'production' }).bouwen).toBe(false); // do
+        expect(magDeployen({ nu: op('2026-12-24'), omgeving: 'production' }).reden).not.toContain('bevriezing');
     });
 
     it('laat een noodfix altijd door', () => {

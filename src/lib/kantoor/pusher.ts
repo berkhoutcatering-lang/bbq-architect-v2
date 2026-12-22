@@ -12,6 +12,7 @@
  * Sleutels: VAPID_PUBLIC_KEY en VAPID_PRIVATE_KEY (alleen server). De pagina
  * /kantoor/vandaag geeft de publieke sleutel zelf door aan de telefoon.
  */
+import { alleenEcht, laadModi } from './schaduw';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export interface Melding { title: string; body: string; url: string; tag: string }
@@ -80,10 +81,10 @@ interface Open { id: string; organization_id: string; soort: string; titel: stri
 export async function stuurOpenMeldingen(sb: SupabaseClient, stuur: Verstuurder, nu = new Date()): Promise<PushUitslag & { kettingen: number; rust: boolean }> {
     const uit = { verstuurd: 0, mislukt: 0, opgeruimd: 0, kettingen: 0, rust: !magPushen(nu) };
     if (uit.rust) return uit;
-    const { data, error } = await sb
+    const modi = await laadModi(sb);
+    const { data, error } = await alleenEcht(sb
         .from('kantoor_ketens')
-        .select('id, organization_id, soort, titel, akkoord_niveau, plan')
-        .eq('modus', 'echt')
+        .select('id, organization_id, soort, titel, akkoord_niveau, plan'), modi)
         .eq('status', 'wacht_op_jou')
         .is('gepusht_at', null)
         .limit(50);

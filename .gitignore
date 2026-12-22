@@ -62,3 +62,4 @@ docs/claude-design/
 
 # myPOS configuratiepakket (eenmalig uit myPOS gekopieerd, bevat de private key)
 .mypos/
+/proef-*.txt

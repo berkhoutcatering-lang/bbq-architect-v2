@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nepSupabase } from './nepSupabase.test-helper';
 import { draaiReceptie } from './receptie';
 import { draaiDrankketen } from './drankketenServer';
@@ -43,6 +43,10 @@ const stuurder = () => {
 };
 
 describe('Klaar-test: een factuur van Elings start precies één ketting', () => {
+    // De drankketen kijkt 60 dagen terug vanaf nu; zonder vaste klok valt de testmail daar ooit buiten.
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: ZEVEN_UUR }); });
+    afterEach(() => { vi.useRealTimers(); });
+
     it('drankketen + receptie, twee keer gedraaid: één ketting, geen AI', async () => {
         const { client, db } = kantoor();
         const rechter = vi.fn();
@@ -98,6 +102,8 @@ describe('Receptie en Twijfelrechter', () => {
     });
 });
 
+const AAN = [{ soort: 'drank', modus: 'echt' }];
+
 describe('Ochtendlijst en Pusher', () => {
     const wachtend = (id: string, p: Record<string, unknown> = {}) => ({
         id, organization_id: 'org', soort: 'drank', bron_type: 'test', bron_id: id, titel: id, status: 'wacht_op_jou', modus: 'echt',
@@ -106,6 +112,7 @@ describe('Ochtendlijst en Pusher', () => {
 
     it('om 07:00 drie keuzes en één melding; twee keer draaien verandert niets', async () => {
         const { client, db } = nepSupabase({
+            kantoor_kettingsoorten: AAN,
             kantoor_ketens: [wachtend('k1'), wachtend('k2'), wachtend('k3'), wachtend('k4'), wachtend('k5', { modus: 'schaduw' })],
             kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
         }, UNIEK);
@@ -119,7 +126,9 @@ describe('Ochtendlijst en Pusher', () => {
         expect(JSON.parse(verstuurd[0])).toMatchObject({ title: 'Vandaag 3 keuzes voor jou', data: { url: '/kantoor/vandaag' } });
     });
     it('C schuift door: morgen staat hij er weer', async () => {
-        const { client, db } = nepSupabase({ kantoor_ketens: [wachtend('k1')] }, UNIEK);
+        const { client, db } = nepSupabase({
+            kantoor_kettingsoorten: AAN,
+            kantoor_ketens: [wachtend('k1')] }, UNIEK);
         await maakOchtendlijsten(client, null, ZEVEN_UUR);
         await kies(client, 'org', db.kantoor_keuzes[0].id as string, 'C');
         await maakOchtendlijsten(client, null, new Date('2026-12-21T06:00:00Z'));
@@ -127,6 +136,7 @@ describe('Ochtendlijst en Pusher', () => {
     });
     it('geen melding voor schaduw, wel voor niveau 2 (één keer), nooit \'s nachts', async () => {
         const { client } = nepSupabase({
+            kantoor_kettingsoorten: AAN,
             kantoor_ketens: [wachtend('k1', { akkoord_niveau: 2 }), wachtend('k2', { akkoord_niveau: 2, modus: 'schaduw' }), wachtend('k3')],
             kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
         }, UNIEK);
@@ -138,6 +148,7 @@ describe('Ochtendlijst en Pusher', () => {
     });
     it('verlopen telefoon wordt opgeruimd', async () => {
         const { client, db } = nepSupabase({
+            kantoor_kettingsoorten: AAN,
             kantoor_ketens: [wachtend('k1')],
             kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
         }, UNIEK);

@@ -32,7 +32,9 @@ export default async function KantoorVandaag() {
         : { data: [] };
     const ketenOp = new Map((ketens ?? []).map((k) => [k.id as string, k]));
 
-    const kaarten: KeuzeKaart[] = (keuzes ?? []).map((k) => {
+    /* Staat de soort intussen op schaduw, dan is het geen keuze meer: hij staat dan onderaan, ter info. */
+    const opSchaduw = wachtend.filter((k) => k.modus !== 'echt');
+    const kaarten: KeuzeKaart[] = (keuzes ?? []).filter((k) => !opSchaduw.some((w) => w.id === k.keten_id)).map((k) => {
         const keten = ketenOp.get(k.keten_id as string);
         const plan = (keten?.plan ?? {}) as Record<string, unknown>;
         const regels = Array.isArray(plan.regels)
@@ -58,7 +60,7 @@ export default async function KantoorVandaag() {
         };
     });
 
-    const schaduw: SchaduwRegel[] = wachtend.filter((k) => k.modus !== 'echt').slice(0, 20)
+    const schaduw: SchaduwRegel[] = opSchaduw.slice(0, 20)
         .map((k) => ({ id: k.id, soort: k.soort, vraag: zin(k).vraag }));
 
     return (

@@ -5,13 +5,11 @@
  * "on conflict do nothing": lopen twee taken tegelijk, of komt dezelfde
  * factuur nog eens langs, dan start er geen tweede ketting.
  *
- * De modus (schaduw of echt) komt uit kantoor_kettingsoorten. Een soort die
- * daar niet staat, draait in schaduw.
+ * De modus (schaduw of echt) komt uit schaduw.ts.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Afzenderregel } from './poortwachter';
-
-export type Modus = 'schaduw' | 'echt';
+import { modusVan, type Modi, type Modus } from './schaduw';
 
 export interface NieuweKetting {
     organization_id: string;
@@ -26,13 +24,6 @@ export interface NieuweKetting {
 
 export interface Start { gestart: boolean; id: string | null; modus: Modus }
 
-/** Per soort: schaduw of echt. Onbekend = schaduw. */
-export async function laadModi(sb: SupabaseClient): Promise<Map<string, Modus>> {
-    const { data, error } = await sb.from('kantoor_kettingsoorten').select('soort, modus');
-    if (error) throw new Error(`kettingsoorten lezen: ${error.message}`);
-    return new Map((data ?? []).map((r) => [r.soort as string, r.modus === 'echt' ? 'echt' : 'schaduw']));
-}
-
 export async function laadAfzenders(sb: SupabaseClient, orgId: string): Promise<Afzenderregel[]> {
     const { data, error } = await sb.from('kantoor_afzenders').select('afzender, ketting').eq('organization_id', orgId);
     if (error) throw new Error(`afzenders lezen: ${error.message}`);
@@ -40,8 +31,8 @@ export async function laadAfzenders(sb: SupabaseClient, orgId: string): Promise<
 }
 
 /** Start een ketting. Bestaat hij al voor deze bron, dan gebeurt er niets. */
-export async function startKetting(sb: SupabaseClient, k: NieuweKetting, modi: Map<string, Modus>): Promise<Start> {
-    const modus = modi.get(k.soort) ?? 'schaduw';
+export async function startKetting(sb: SupabaseClient, k: NieuweKetting, modi: Modi): Promise<Start> {
+    const modus = modusVan(modi, k.soort);
     const { data, error } = await sb
         .from('kantoor_ketens')
         .upsert(

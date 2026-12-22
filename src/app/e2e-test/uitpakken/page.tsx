@@ -3,7 +3,8 @@
  *
  * Een levering van Elings met vier bieren: één al afgetikt, één met te weinig,
  * één nieuw zonder barcode en één nog open. Geen auth, geen database (de
- * knoppen doen hier niets nuttigs). Gated achter NEXT_PUBLIC_E2E=1.
+ * knoppen doen hier niets nuttigs). ?stand=echt toont de boekknop, ?geteld=1
+ * alles afgetikt. Gated achter NEXT_PUBLIC_E2E=1.
  */
 import { notFound } from 'next/navigation';
 import Uitpakscherm, { type UitpakRegel } from '@/app/m/uitpakken/[id]/Uitpakscherm';
@@ -19,7 +20,9 @@ const REGELS: UitpakRegel[] = [
     { id: id(4), naam: 'Zwoel Blondje', bron: 'Zwoel Blondje (Blond 7,2%) 33cl fles', nieuw: false, foto: null, maat: '33 cl fles', gefactureerd: 12, ontvangen: null, afwijking: null, notitie: null, barcode: '8719326100012', afgetikt: false },
 ];
 
-export default function UitpakkenTest() {
+export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string }> }) {
+    const { stand, geteld } = await searchParams;
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
-    return <Uitpakscherm invoerId={id(9)} leverancier="Elings" datum="2026-12-20" geboekt={false} regels={REGELS} />;
+    return <Uitpakscherm invoerId={id(9)} leverancier="Elings" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'}
+        regels={geteld ? REGELS.map((r) => ({ ...r, afgetikt: true, ontvangen: r.ontvangen ?? r.gefactureerd })) : REGELS} />;
 }
