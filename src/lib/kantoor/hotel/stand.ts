@@ -43,6 +43,8 @@ export interface BolletjeRij { taak: string; kleur: 'groen' | 'oranje' | 'rood';
 export interface Bronnen {
     nu: Date;
     opdrachten: OpdrachtRij[] | null;
+    /** Gelezen facturen, als regels op het bord (factuurbord.ts). */
+    facturen?: OpdrachtRij[];
     ketens: KetenRij[];
     bolletjes: BolletjeRij[];
     keuzes: { vraag: string; gekozen: string | null }[];
@@ -170,17 +172,22 @@ function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, Bolle
     return leeg(id);
 }
 
+const voorop = (s: Status) => (s === 'wacht_op_jou' ? 2 : s === 'vast' ? 1 : 0);
+
 export function bouwStand(b: Bronnen): HotelStand {
     const bolOp = new Map(b.bolletjes.map((x) => [x.taak, x]));
     const ops = b.opdrachten ?? [];
     const kamers: KamerStand[] = KAMERS.map((kamer) => {
-        const vanBord = ops.filter((o) => o.kamer === kamer.slug).sort((x, y) => (y.updated_at ?? y.created_at).localeCompare(x.updated_at ?? x.created_at));
+        const nieuwst = (x: OpdrachtRij, y: OpdrachtRij) => (y.updated_at ?? y.created_at).localeCompare(x.updated_at ?? x.created_at);
+        const vanBord = ops.filter((o) => o.kamer === kamer.slug).sort(nieuwst);
+        const facturen = (b.facturen ?? []).filter((o) => o.kamer === kamer.slug);
+        const klussen = [...vanBord, ...facturen].sort(nieuwst);
         /* Fase 1 is open. Een gebouwde kamer gaat open zodra jij er een klus in liet draaien. */
         const open = kamer.fase === 1 || (kamer.slug in GEBOUWD && vanBord.length > 0);
         const gebouwd = kamer.fase === 1 || kamer.slug in GEBOUWD;
         const poppetje = (id: string, taken: string[] = []): PoppetjeStand => {
             if (!open) return leeg(id);
-            const mijn = vanBord.filter((o) => o.wie === id);
+            const mijn = klussen.filter((o) => o.wie === id);
             if (mijn.length) {
                 const o = mijn[0];
                 return {
@@ -210,6 +217,12 @@ export function bouwStand(b: Bronnen): HotelStand {
                 ? b.ketens.filter((k) => soorten.has(k.soort)).sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 8)
                     .map((k) => ({ id: k.id, onderwerp: k.titel ?? k.soort, wie: 'manager', status: vanKeten(k, kamer.slug), wanneer: k.updated_at ?? k.created_at }))
                 : [];
+        }
+
+        /* Wat op jou wacht of vastzit staat bovenaan: dat mag niet van het bord vallen. */
+        if (open && facturen.length) {
+            bord = [...bord, ...facturen.filter((o) => o.wie === 'manager').map((o) => ({ id: o.id, onderwerp: o.fout ? `${o.onderwerp}: ${o.fout}` : o.onderwerp ?? 'Factuur', wie: 'manager', status: vanOpdracht(o.status), wanneer: o.created_at }))]
+                .sort((x, y) => voorop(y.status) - voorop(x.status) || y.wanneer.localeCompare(x.wanneer)).slice(0, 8);
         }
 
         /* De reviewer van Factuur & prijs: zijn oordeel staat in het plan van de ketting. */

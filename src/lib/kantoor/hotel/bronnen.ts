@@ -8,6 +8,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
 import { amsterdamDag } from '@/lib/onderhoud/kosten';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
+import { maakKaarten, type DossierRij, type KetenRij as FactuurRij } from '../dossier/kaart';
+import { factuurbord } from './factuurbord';
 import type { Bronnen, KetenRij, OpdrachtRij } from './stand';
 
 async function veilig<T>(f: () => Promise<T>, terug: T): Promise<T> {
@@ -18,11 +20,35 @@ async function veilig<T>(f: () => Promise<T>, terug: T): Promise<T> {
     }
 }
 
+function eis<T>(r: { data: unknown; error: unknown }): T[] {
+    if (r.error) throw r.error;
+    return (r.data ?? []) as T[];
+}
+
+/** De gelezen facturen van de laatste dertig dagen, hooguit honderd. */
+async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): Promise<OpdrachtRij[]> {
+    const ketens = eis<FactuurRij>(await svc.from('kantoor_ketens').select('id, titel, created_at, plan')
+        .eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').gte('created_at', sinds).order('created_at', { ascending: false }).limit(100));
+    const ids = ketens.map((k) => k.plan?.dossier_id).filter((x): x is string => Boolean(x));
+    if (!ketens.length) return [];
+    const [dossiers, tellingen, verschillen, leveranciers] = await Promise.all([
+        svc.from('kantoor_dossiers').select('id, status, soort, vraag, leverancier_id, hoort_bij').eq('organization_id', orgId).in('id', ids).then((r) => eis<DossierRij>(r)),
+        svc.from('voorraad_invoer').select('dossier_id, status').eq('organization_id', orgId).in('dossier_id', ids).then((r) => eis<{ dossier_id: string; status: string }>(r)),
+        svc.from('kantoor_opdrachten').select('dossier_id').eq('organization_id', orgId).eq('taak_id', 'VERSCHIL-01').eq('taakstatus', 'akkoord_nodig').in('dossier_id', ids).then((r) => eis<{ dossier_id: string }>(r)),
+        svc.from('leveranciers').select('id, naam').eq('organization_id', orgId).then((r) => eis<{ id: number; naam: string }>(r)),
+    ]);
+    const sindsOp = new Map(ketens.map((k) => [k.id, k.created_at]));
+    return factuurbord(maakKaarten(ketens, dossiers, new Map(leveranciers.map((l) => [l.id, l.naam]))).map((k) => {
+        const t = tellingen.find((x) => x.dossier_id === k.dossierId);
+        return { ...k, sinds: sindsOp.get(k.id)!, telling: !t ? null : t.status === 'concept' ? 'open' : 'geboekt', verschillen: verschillen.filter((v) => v.dossier_id === k.dossierId).length };
+    }));
+}
+
 export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new Date()): Promise<Bronnen> {
     const sinds = new Date(nu.getTime() - 30 * 86_400_000).toISOString();
     const datum = amsterdamDatum(nu);
 
-    const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten] = await Promise.all([
+    const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen] = await Promise.all([
         veilig<OpdrachtRij[] | null>(async () => {
             /* Taken van een dossier (taak_id) horen niet op dit bord en zouden het vullen. */
             const { data, error } = await svc.from('kantoor_opdrachten')
@@ -99,7 +125,8 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
                 opmerkingen: Array.isArray(c.opmerkingen) ? c.opmerkingen.length : 0, created_at: c.created_at as string,
             }));
         }, []),
+        veilig(() => laadFacturen(svc, orgId, sinds), []),
     ]);
 
-    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, bron: 'live' };
+    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, bron: 'live' };
 }

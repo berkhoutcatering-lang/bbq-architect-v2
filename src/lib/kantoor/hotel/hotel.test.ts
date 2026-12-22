@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KAMERS, KETTINGEN, kamerVan } from './register';
 import { bouwStand, zwaarste, type Bronnen } from './stand';
+import { factuurbord, type Bordkaart } from './factuurbord';
 import { voorbeeldBronnen } from './voorbeeld';
 import { dbBoek, geenBoek, metKlus, verdeel, type Boek, type NieuweOpdracht } from './opdrachten';
 import { factuurkeurder, isMooiePrijs, lijstkeurder, ontvangstkeurder, paspoortkeurder, reparatiekeurder } from './reviewers';
@@ -35,6 +36,40 @@ describe('register', () => {
     it('elke ketting wijst naar kamers die bestaan', () => {
         for (const k of KETTINGEN) for (const s of [...k.kamers, ...(k.los ?? [])]) expect(kamerVan(s), `${k.soort} → ${s}`).toBeTruthy();
     });
+});
+
+describe('gelezen facturen op het bord', () => {
+    const kaart = (o: Partial<Bordkaart> = {}): Bordkaart => ({
+        id: 'k', dossierId: 'd', afzender: 'a@b.test', factuurnummer: 'VF-1', datum: null, totaalCents: null, credit: false, stand: 'klopt', punten: [], leverancier: 'Brouwerij Test',
+        vraag: null, vraagtekst: null, magKlaar: true, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '2026-12-20T10:00:00Z', telling: null, verschillen: 0, ...o,
+    });
+    const kamer = (slug: string, ...k: Bordkaart[]) => bouwStand(leeg({ facturen: factuurbord(k) })).kamers.find((x) => x.slug === slug)!;
+    it('een open vraag wacht op jou bij het Secretariaat', () => {
+        const k = kamer('secretariaat', kaart({ vraag: 'leverancier' }));
+        expect(k.lampje).toBe('wacht_op_jou');
+        expect(k.bord[0].onderwerp).toBe('Brouwerij Test VF-1: Van welke leverancier is deze factuur?');
+    });
+    it('klopt de factuur niet, dan staat Factuur & prijs vast bij de juiste agent', () => {
+        const k = kamer('factuur-prijs', kaart({ stand: 'klopt_niet', punten: ['1 cent verschil'] }));
+        expect(k.reviewer).toMatchObject({ status: 'vast', zin: '1 cent verschil' });
+        expect(kamer('factuur-prijs', kaart({ stand: 'niet_gelezen' })).agents.find((a) => a.id === 'factuurlezer')!.status).toBe('vast');
+    });
+    it('Ontvangst: van klaarzetten tot het aantal verschillen', () => {
+        expect(kamer('ontvangst', kaart({ magKlaar: false })).bord).toEqual([]);
+        expect(kamer('ontvangst', kaart()).bord).toMatchObject([{ status: 'wacht_op_jou', onderwerp: expect.stringContaining('Klaarzetten om te tellen?') }]);
+        expect(kamer('ontvangst', kaart({ telling: 'open' })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Wacht op uitpakken en tellen' });
+        expect(kamer('ontvangst', kaart({ telling: 'open', verschillen: 2 })).bord[0].onderwerp).toContain('2 verschillen wachten');
+        expect(kamer('ontvangst', kaart({ telling: 'geboekt' })).bord[0].status).toBe('klaar');
+    });
+    it('wat op jou wacht valt niet van een vol bord, en andere kettingen blijven staan', () => {
+        const vol = Array.from({ length: 9 }, (_, i) => kaart({ id: `n${i}`, sinds: '2026-12-21T10:00:00Z' }));
+        expect(kamer('secretariaat', ...vol, kaart({ vraag: 'dubbel' })).bord[0].status).toBe('wacht_op_jou');
+        const vast = kamer('factuur-prijs', ...vol, kaart({ stand: 'niet_gelezen', punten: ['een scan'] }));
+        expect([vast.bord[0].status, vast.lampje]).toEqual(['vast', 'vast']);
+        const s = bouwStand(leeg({ facturen: factuurbord([kaart()]), ketens: [{ id: 'dk', soort: 'drank', titel: 'Drank', status: 'klaar', created_at: '2026-12-19T10:00:00Z' }] }));
+        expect(s.kamers.find((x) => x.slug === 'factuur-prijs')!.bord.map((r) => r.id)).toEqual(['k:factuur-prijs:manager', 'dk']);
+    });
+    it('dubbel: alleen klaar bij het Secretariaat', () => { expect(factuurbord([kaart({ stand: 'dubbel' })]).map((r) => r.kamer)).toEqual(['secretariaat']); });
 });
 
 describe('stand van het hotel', () => {

@@ -2,7 +2,13 @@
  * Voorbeelddata voor het hotel (?voorbeeld=1), zolang er nog weinig echte
  * opdrachten zijn. Alles hier is verzonnen; het scherm zegt dat ook.
  */
+import { factuurbord, type Bordkaart } from './factuurbord';
 import type { Bronnen, OpdrachtRij } from './stand';
+
+const kaart: Bordkaart = {
+    id: '', dossierId: null, afzender: 'facturen@voorbeeld.test', factuurnummer: null, datum: null, totaalCents: null, credit: false, stand: 'klopt', punten: [], leverancier: 'Voorbeeldbrouwer',
+    vraag: null, vraagtekst: null, magKlaar: false, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '', telling: null, verschillen: 0,
+};
 
 export function voorbeeldBronnen(nu = new Date()): Bronnen {
     const t = (min: number) => new Date(nu.getTime() - min * 60_000).toISOString();
@@ -53,6 +59,11 @@ export function voorbeeldBronnen(nu = new Date()): Bronnen {
         ],
         wachtendOpJou: 4,
         kosten: { vandaagEur: 0.42, veertienEur: 3.18, perKetting: [{ ketting: 'drank', eur: 2.1 }, { ketting: 'studio', eur: 0.74 }, { ketting: 'receptie', eur: 0.34 }] },
+        facturen: factuurbord([
+            { ...kaart, id: 'f1', factuurnummer: 'VB-101', vraag: 'leverancier', leverancier: null, sinds: t(12) },
+            { ...kaart, id: 'f2', factuurnummer: 'VB-102', telling: 'open', verschillen: 2, sinds: t(40) },
+            { ...kaart, id: 'f3', factuurnummer: 'VB-103', stand: 'klopt_niet', punten: ['De regels tellen op tot € 96,00, het document zegt € 97,00.'], sinds: t(75) },
+        ]),
         teUitpakken: 1,
         paspoorten: [],
         studioFotos: [],
