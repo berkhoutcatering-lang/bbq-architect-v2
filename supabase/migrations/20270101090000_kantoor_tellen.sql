@@ -114,6 +114,13 @@ BEGIN
     IF NEW.ontvangen_aantal IS NOT NULL AND NOT (NEW.ontvangen_aantal >= 0 AND NEW.ontvangen_aantal < 'Infinity') THEN
         RAISE EXCEPTION 'dit is geen aantal' USING ERRCODE = '22023';
     END IF;
+    IF NEW.geteld_kapot > 0 AND (NEW.kapot_foto IS NULL OR NEW.kapot_foto NOT LIKE OLD.organization_id || '/%') THEN
+        RAISE EXCEPTION 'bij kapot hoort een foto' USING ERRCODE = '22023';
+    END IF;
+    IF NEW.ontvangen_aantal IS NOT NULL AND COALESCE(NEW.geteld_dozen, NEW.geteld_los, NEW.geteld_kapot) IS NOT NULL
+       AND NEW.ontvangen_aantal IS DISTINCT FROM COALESCE(NEW.geteld_dozen, 0) * COALESCE(NEW.geteld_inhoud, 0) + COALESCE(NEW.geteld_los, 0) - COALESCE(NEW.geteld_kapot, 0) THEN
+        RAISE EXCEPTION 'de telling telt niet op' USING ERRCODE = '22023';
+    END IF;
     -- Wie telt en wanneer vult de database zelf in. Alleen een barcode scannen is niet tellen.
     IF (to_jsonb(NEW) - ARRAY['ean', 'ean_gescand']) IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['ean', 'ean_gescand']) THEN
         NEW.afgetikt_door := CASE WHEN NEW.ontvangen_aantal IS NOT NULL THEN auth.uid() END;
@@ -166,6 +173,11 @@ BEGIN
     IF jsonb_typeof(p_regels) IS DISTINCT FROM 'array' OR jsonb_array_length(p_regels) = 0 THEN
         RETURN jsonb_build_object('ok', false, 'reden', 'er staat niets op om te tellen');
     END IF;
+    -- Een regel met product houdt dat product even vast. In dezelfde volgorde als de kassa, anders kunnen ze op elkaar blijven wachten.
+    PERFORM 1 FROM public.winkel_producten w WHERE w.id IN (
+        SELECT k.winkel_product_id FROM jsonb_to_recordset(p_regels) AS x(naam TEXT, code TEXT, eenheid TEXT)
+          JOIN public.kantoor_artikelkoppelingen k ON k.organization_id = p_org AND k.leverancier_id = v_d.leverancier_id AND k.actief
+           AND k.sleutel = public.kantoor_artikelsleutel(x.code, x.naam, x.eenheid)) ORDER BY w.id FOR KEY SHARE;
     INSERT INTO public.voorraad_invoer (organization_id, bron, status, leverancier_id, leverancier_naam, factuurnummer, datum, totaal_cents, ketting_id, dossier_id, notitie)
     VALUES (p_org, 'mail', 'concept', v_d.leverancier_id, p_leverancier_naam, v_d.factuurnummer, p_datum, p_totaal_cents, p_ketting, p_dossier, 'Agentenkantoor: klaar om uit te pakken en te tellen.')
     RETURNING id INTO v_invoer;
