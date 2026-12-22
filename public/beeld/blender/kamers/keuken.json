@@ -129,8 +129,8 @@
    },
    {
     "id": "sta_rookoven",
-    "x": 645,
-    "y": 574
+    "x": 714,
+    "y": 586
    },
    {
     "id": "sta_koelcel",
@@ -250,11 +250,11 @@
    },
    {
     "van": "sta_rookoven",
-    "naar": "stoel_1"
+    "naar": "midden"
    },
    {
     "van": "sta_rookoven",
-    "naar": "midden"
+    "naar": "stoel_1"
    },
    {
     "van": "sta_snijplank",
@@ -426,20 +426,20 @@
    "id": "rookoven",
    "punten": [
     {
-     "x": 533,
-     "y": 531
+     "x": 508,
+     "y": 510
     },
     {
-     "x": 866,
-     "y": 588
+     "x": 847,
+     "y": 569
     },
     {
-     "x": 906,
-     "y": 522
+     "x": 890,
+     "y": 499
     },
     {
-     "x": 574,
-     "y": 465
+     "x": 551,
+     "y": 440
     }
    ]
   },
@@ -517,8 +517,8 @@
   },
   {
    "id": "keuken.rookoven",
-   "x": 678,
-   "y": 396,
+   "x": 713,
+   "y": 377,
    "sta": "sta_rookoven",
    "functie": "Productie van de dag"
   },
@@ -624,6 +624,14 @@
    "z": 712,
    "bestand": "keuken/plant_voor.png",
    "bestand_avond": "keuken/plant_voor_avond.png"
+  },
+  {
+   "id": "keuken.rookkast",
+   "x": 474,
+   "y": 180,
+   "z": 598,
+   "bestand": "keuken/rookkast.png",
+   "bestand_avond": "keuken/rookkast_avond.png"
   },
   {
    "id": "keuken.stoel_1",

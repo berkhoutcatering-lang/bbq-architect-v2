@@ -98,11 +98,6 @@
     "y": 532
    },
    {
-    "id": "achter_m",
-    "x": 829,
-    "y": 573
-   },
-   {
     "id": "achter_mr",
     "x": 1067,
     "y": 614
@@ -134,28 +129,28 @@
    },
    {
     "id": "sta_papierstapel",
-    "x": 912,
-    "y": 588
+    "x": 545,
+    "y": 512
    },
    {
     "id": "sta_kasboek",
-    "x": 815,
-    "y": 571
+    "x": 614,
+    "y": 524
    },
    {
     "id": "sta_rekenmachine",
-    "x": 690,
-    "y": 550
+    "x": 864,
+    "y": 616
    },
    {
     "id": "sta_archiefkast",
-    "x": 1050,
-    "y": 612
+    "x": 1108,
+    "y": 605
    },
    {
     "id": "sta_kluis",
-    "x": 1198,
-    "y": 645
+    "x": 1246,
+    "y": 629
    }
   ],
   "verbindingen": [
@@ -200,20 +195,8 @@
     "naar": "achter_mr"
    },
    {
-    "van": "midden",
-    "naar": "achter_m"
-   },
-   {
     "van": "achter_l",
     "naar": "achter_ml"
-   },
-   {
-    "van": "achter_ml",
-    "naar": "achter_m"
-   },
-   {
-    "van": "achter_m",
-    "naar": "achter_mr"
    },
    {
     "van": "achter_mr",
@@ -263,19 +246,15 @@
    },
    {
     "van": "sta_archiefkast",
-    "naar": "sta_papierstapel"
+    "naar": "sta_kluis"
    },
    {
     "van": "sta_kasboek",
-    "naar": "achter_m"
+    "naar": "achter_ml"
    },
    {
     "van": "sta_kasboek",
     "naar": "sta_papierstapel"
-   },
-   {
-    "van": "sta_kluis",
-    "naar": "achter_mr"
    },
    {
     "van": "sta_kluis",
@@ -283,15 +262,15 @@
    },
    {
     "van": "sta_papierstapel",
-    "naar": "achter_m"
-   },
-   {
-    "van": "sta_rekenmachine",
     "naar": "achter_ml"
    },
    {
     "van": "sta_rekenmachine",
-    "naar": "sta_kasboek"
+    "naar": "midden"
+   },
+   {
+    "van": "sta_rekenmachine",
+    "naar": "stoel_2"
    }
   ]
  },
@@ -447,20 +426,41 @@
    "id": "kantoorkast",
    "punten": [
     {
-     "x": 632,
-     "y": 519
+     "x": 512,
+     "y": 491
     },
     {
-     "x": 965,
-     "y": 577
+     "x": 664,
+     "y": 517
     },
     {
-     "x": 992,
-     "y": 533
+     "x": 696,
+     "y": 465
     },
     {
-     "x": 659,
-     "y": 475
+     "x": 544,
+     "y": 439
+    }
+   ]
+  },
+  {
+   "id": "telmachine",
+   "punten": [
+    {
+     "x": 680,
+     "y": 567
+    },
+    {
+     "x": 1015,
+     "y": 624
+    },
+    {
+     "x": 1068,
+     "y": 538
+    },
+    {
+     "x": 733,
+     "y": 480
     }
    ]
   },
@@ -468,20 +468,20 @@
    "id": "archiefkast",
    "punten": [
     {
-     "x": 1027,
-     "y": 575
+     "x": 1083,
+     "y": 583
     },
     {
-     "x": 1110,
-     "y": 589
+     "x": 1166,
+     "y": 598
     },
     {
-     "x": 1137,
-     "y": 545
+     "x": 1195,
+     "y": 551
     },
     {
-     "x": 1054,
-     "y": 531
+     "x": 1111,
+     "y": 537
     }
    ]
   },
@@ -489,20 +489,20 @@
    "id": "kluis",
    "punten": [
     {
-     "x": 1147,
-     "y": 616
+     "x": 1212,
+     "y": 605
     },
     {
-     "x": 1272,
-     "y": 638
+     "x": 1301,
+     "y": 621
     },
     {
-     "x": 1308,
-     "y": 579
+     "x": 1326,
+     "y": 580
     },
     {
-     "x": 1183,
-     "y": 557
+     "x": 1237,
+     "y": 564
     }
    ]
   }
@@ -510,36 +510,36 @@
  "plekken": [
   {
    "id": "factuur-prijs.papierstapel",
-   "x": 934,
-   "y": 428,
+   "x": 567,
+   "y": 348,
    "sta": "sta_papierstapel",
    "functie": "Binnengekomen facturen (Factuurlezer)"
   },
   {
    "id": "factuur-prijs.kasboek",
-   "x": 835,
-   "y": 427,
+   "x": 634,
+   "y": 386,
    "sta": "sta_kasboek",
    "functie": "Factuurregels en artikelen (Artikelmatcher)"
   },
   {
    "id": "factuur-prijs.rekenmachine",
-   "x": 710,
-   "y": 405,
+   "x": 893,
+   "y": 445,
    "sta": "sta_rekenmachine",
    "functie": "Verkoopprijzen (Prijsrekenaar)"
   },
   {
    "id": "factuur-prijs.archiefkast",
-   "x": 1082,
-   "y": 461,
+   "x": 1140,
+   "y": 467,
    "sta": "sta_archiefkast",
    "functie": "Productpaspoorten"
   },
   {
    "id": "factuur-prijs.kluis",
-   "x": 1228,
-   "y": 511,
+   "x": 1269,
+   "y": 531,
    "sta": "sta_kluis",
    "functie": "Marges (Margebewaker)"
   },
@@ -633,6 +633,14 @@
    "z": 762,
    "bestand": "factuur-prijs/stoel_2.png",
    "bestand_avond": "factuur-prijs/stoel_2_avond.png"
+  },
+  {
+   "id": "factuur-prijs.telmachine",
+   "x": 674,
+   "y": 290,
+   "z": 589,
+   "bestand": "factuur-prijs/telmachine.png",
+   "bestand_avond": "factuur-prijs/telmachine_avond.png"
   }
  ],
  "lagen": [

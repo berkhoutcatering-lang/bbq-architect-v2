@@ -497,8 +497,8 @@
  "plekken": [
   {
    "id": "beeld.scherm",
-   "x": 808,
-   "y": 349,
+   "x": 821,
+   "y": 287,
    "sta": "sta_scherm",
    "functie": "Foto's bewerken (Beeldbewerker)"
   },

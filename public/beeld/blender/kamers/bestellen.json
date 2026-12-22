@@ -103,11 +103,6 @@
     "y": 573
    },
    {
-    "id": "achter_mr",
-    "x": 1067,
-    "y": 614
-   },
-   {
     "id": "achter_r",
     "x": 1344,
     "y": 662
@@ -134,18 +129,18 @@
    },
    {
     "id": "sta_rek",
-    "x": 734,
-    "y": 529
+    "x": 685,
+    "y": 520
    },
    {
     "id": "sta_telefoon",
-    "x": 1046,
-    "y": 595
+    "x": 926,
+    "y": 639
    },
    {
     "id": "sta_mappen",
-    "x": 962,
-    "y": 580
+    "x": 838,
+    "y": 547
    },
    {
     "id": "sta_stalen",
@@ -191,10 +186,6 @@
     "naar": "achter_ml"
    },
    {
-    "van": "stoel_2",
-    "naar": "achter_mr"
-   },
-   {
     "van": "midden",
     "naar": "achter_m"
    },
@@ -205,14 +196,6 @@
    {
     "van": "achter_ml",
     "naar": "achter_m"
-   },
-   {
-    "van": "achter_m",
-    "naar": "achter_mr"
-   },
-   {
-    "van": "achter_mr",
-    "naar": "achter_r"
    },
    {
     "van": "ingang",
@@ -253,32 +236,28 @@
     "naar": "station"
    },
    {
-    "van": "sta_mappen",
-    "naar": "sta_telefoon"
+    "van": "achter_r",
+    "naar": "sta_stalen"
    },
    {
     "van": "sta_mappen",
-    "naar": "achter_mr"
-   },
-   {
-    "van": "sta_rek",
     "naar": "achter_m"
+   },
+   {
+    "van": "sta_mappen",
+    "naar": "sta_rek"
    },
    {
     "van": "sta_rek",
     "naar": "achter_ml"
    },
    {
-    "van": "sta_stalen",
-    "naar": "achter_r"
-   },
-   {
-    "van": "sta_stalen",
-    "naar": "achter_mr"
+    "van": "sta_telefoon",
+    "naar": "midden"
    },
    {
     "van": "sta_telefoon",
-    "naar": "achter_mr"
+    "naar": "stoel_2"
    }
   ]
  },
@@ -434,41 +413,41 @@
    "id": "rek",
    "punten": [
     {
-     "x": 588,
-     "y": 479
+     "x": 539,
+     "y": 471
     },
     {
-     "x": 906,
-     "y": 534
+     "x": 858,
+     "y": 526
     },
     {
-     "x": 927,
-     "y": 501
+     "x": 878,
+     "y": 493
     },
     {
-     "x": 608,
-     "y": 446
+     "x": 560,
+     "y": 438
     }
    ]
   },
   {
-   "id": "mappenkast",
+   "id": "telefoon",
    "punten": [
     {
-     "x": 913,
-     "y": 549
+     "x": 833,
+     "y": 596
     },
     {
-     "x": 1120,
-     "y": 585
+     "x": 1119,
+     "y": 645
     },
     {
-     "x": 1145,
-     "y": 544
+     "x": 1165,
+     "y": 569
     },
     {
-     "x": 937,
-     "y": 509
+     "x": 880,
+     "y": 520
     }
    ]
   },
@@ -497,22 +476,22 @@
  "plekken": [
   {
    "id": "bestellen.rek",
-   "x": 757,
-   "y": 367,
+   "x": 709,
+   "y": 359,
    "sta": "sta_rek",
    "functie": "Voorraad laag: bijbestellen (Voorraadwachter)"
   },
   {
    "id": "bestellen.telefoon",
-   "x": 1075,
-   "y": 448,
+   "x": 990,
+   "y": 480,
    "sta": "sta_telefoon",
    "functie": "Conceptbestelling en mail (Bestelvoorsteller)"
   },
   {
    "id": "bestellen.mappen",
-   "x": 1001,
-   "y": 481,
+   "x": 1031,
+   "y": 296,
    "sta": "sta_mappen",
    "functie": "Leveranciers en minimumbedragen"
   },
@@ -613,6 +592,14 @@
    "z": 762,
    "bestand": "bestellen/stoel_2.png",
    "bestand_avond": "bestellen/stoel_2_avond.png"
+  },
+  {
+   "id": "bestellen.telefoon",
+   "x": 832,
+   "y": 344,
+   "z": 630,
+   "bestand": "bestellen/telefoon.png",
+   "bestand_avond": "bestellen/telefoon_avond.png"
   }
  ],
  "lagen": [

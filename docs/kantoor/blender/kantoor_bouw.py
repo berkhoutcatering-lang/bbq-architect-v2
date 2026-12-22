@@ -413,7 +413,34 @@ def schilderij(x, y, z, b, h, rz=0):
     return o
 
 # ---------- de 16 kamers ----------
+KAST_X = 1.4      # de postkast (en alles erop) staat zoveel meter rechts van het midden
+
+def _schuif(voor, dx):
+    # alles wat na 'voor' in deze collectie is gemaakt een stuk naar rechts
+    for o in _coll[0].objects:
+        if o not in voor and not o.parent: o.location.x += dx
+
+def _brievenbus(x, y):
+    # HERKENNING secretariaat: een manshoge ronde brievenbus met een envelop half in de gleuf
+    rd = M('bus_rood', '#9c2f1f', rough=0.38); gd = mk('goud', metal=0.75, rough=0.3)
+    cyl(0.62, 0.14, x, y, 0.07, mk('zwart', rough=0.5), v=32, naam='bus_voet')
+    cyl(0.54, 1.55, x, y, 0.9, rd, v=32, naam='bus')
+    for z in (0.18, 1.62): cyl(0.565, 0.06, x, y, z, gd, v=32, naam='bus_band')
+    cyl(0.585, 0.08, x, y, 1.69, rd, v=32, naam='bus_rand')
+    bol(0.55, x, y, 1.71, rd, s=(1, 1, 0.45), seg=32, naam='bus_kap')
+    bol(0.07, x, y, 1.99, gd)
+    # voorkant (naar de camera gedraaid): gleuf, envelop erin, deurtje met groot envelop-teken
+    v = leeg('bus_voor', (x, y, 0)); v.rotation_euler[2] = math.radians(CAM_YAW)
+    box(0.74, 0.16, 0.2, 0, -0.5, 1.42, gd, parent=v, naam='gleuf_rand')
+    box(0.62, 0.02, 0.09, 0, -0.585, 1.42, mk('zwart'), parent=v, naam='gleuf')
+    box(0.46, 0.3, 0.025, 0.02, -0.68, 1.42, mk('creme'), rx=12, parent=v, naam='brief')
+    box(0.72, 0.1, 0.86, 0, -0.5, 0.78, rd, parent=v, naam='bus_deur')
+    for sx in (-0.36, 0.36): box(0.03, 0.12, 0.88, sx, -0.5, 0.78, gd, parent=v)
+    for z in (0.35, 1.21): box(0.75, 0.12, 0.03, 0, -0.5, z, gd, parent=v)
+    e = _enveloppe(0, -0.57, 0.86, 0.6, 0.4); e.parent = v
+
 def k_secretariaat():
+    voor = set(_coll[0].objects)
     # postvakken: een vak per kamer (werkbonnen van de Verdeler)
     o, _ = plank_kast(0, 4.75, 2.2, 1.0, d=0.35, planken=1)
     o.location.z = 1.0
@@ -445,19 +472,22 @@ def k_secretariaat():
     box(0.46, 0.38, 0.03, 0.92, 4.45, 1.17, mk('zwart'))
     box(0.32, 0.2, 0.015, 0.92, 4.22, 0.93, mk('papier'))
     box(0.06, 0.02, 0.02, 1.08, 4.255, 1.1, M('lampje', '#ffb347', emit=4))
+    _schuif(voor, KAST_X)                                 # kast met postvakken naar rechts, plek voor de brievenbus
     # prikbord: het ochtendlijstje (drie kaartjes, geen tekst)
-    box(0.9, 0.04, 0.6, 2.3, 4.95, 1.7, M('kurk', '#a8794a', rough=1.0), naam='prikbord')
-    box(0.96, 0.03, 0.66, 2.3, 4.97, 1.7, mk('donkerhout'))
+    px_ = -2.05
+    box(0.9, 0.04, 0.6, px_, 4.95, 1.62, M('kurk', '#a8794a', rough=1.0), naam='prikbord')
+    box(0.96, 0.03, 0.66, px_, 4.97, 1.62, mk('donkerhout'))
     for k, (dx, c) in enumerate([(-0.27, 'papier'), (0, 'creme'), (0.27, 'papier')]):
-        box(0.2, 0.01, 0.26, 2.3 + dx, 4.925, 1.72 + (k % 2)*0.03, mk(c), naam='lijstkaart')
-        bol(0.015, 2.3 + dx, 4.915, 1.84 + (k % 2)*0.03, M('punaise', '#a47b2c', metal=0.6), naam='punaise')
-    plant(-2.0, 4.5)
+        box(0.2, 0.01, 0.26, px_ + dx, 4.925, 1.64 + (k % 2)*0.03, mk(c), naam='lijstkaart')
+        bol(0.015, px_ + dx, 4.915, 1.76 + (k % 2)*0.03, M('punaise', '#a47b2c', metal=0.6), naam='punaise')
+    with groep('vg:secretariaat.brievenbus'): _brievenbus(-0.85, 4.25)
     # wandklok zonder cijfers
-    cyl(0.17, 0.04, 1.62, 4.96, 2.12, mk('donkergoud', metal=0.7, rough=0.35), rx=90, v=24, naam='klok')
-    cyl(0.145, 0.045, 1.62, 4.955, 2.12, mk('creme'), rx=90, v=24)
-    box(0.012, 0.02, 0.1, 1.62, 4.93, 2.16, mk('zwart')); box(0.07, 0.02, 0.012, 1.65, 4.93, 2.12, mk('zwart'))
+    cyl(0.17, 0.04, 3.1, 4.96, 1.85, mk('donkergoud', metal=0.7, rough=0.35), rx=90, v=24, naam='klok')
+    cyl(0.145, 0.045, 3.1, 4.955, 1.85, mk('creme'), rx=90, v=24)
+    box(0.012, 0.02, 0.1, 3.1, 4.93, 1.89, mk('zwart')); box(0.07, 0.02, 0.012, 3.13, 4.93, 1.85, mk('zwart'))
 
 def l_secretariaat():
+    voor = set(_coll[0].objects)
     # wisselende lagen; elke groep wordt een losse doorzichtige PNG
     with groep('lg:secretariaat.envelop'):
         for k in range(3):
@@ -470,55 +500,120 @@ def l_secretariaat():
         box(0.1, 0.07, 0.035, 0.46, 4.3, 0.9, M('rubber', '#2a1f1a', rough=0.9), naam='stempel_voet')
         cyl(0.022, 0.11, 0.46, 4.3, 0.97, mk('hout'), naam='stempel_steel')
         bol(0.04, 0.46, 4.3, 1.04, mk('hout'), naam='stempel_knop')
+    _schuif(voor, KAST_X)
+
+def _telmachine(x, y):
+    # HERKENNING factuur & prijs: een reuzen-telmachine met een papierrol die over de vloer loopt (geen cijfers)
+    gn = M('tel_groen', '#46562a', rough=0.4, metal=0.25); gd = mk('goud', metal=0.75, rough=0.3); dh = mk('donkerhout')
+    g_ = groep('vg:factuur-prijs.telmachine'); g_.__enter__()     # het papier hoort er niet bij: daar loop je overheen
+    box(2.3, 0.95, 0.5, x, y, 0.25, dh, naam='tel_voet')
+    box(2.36, 1.0, 0.05, x, y, 0.5, gd, naam='tel_rand')
+    box(2.2, 0.45, 1.0, x, y + 0.24, 1.0, gn, naam='tel_kast')
+    for s in (-1, 1): box(0.05, 0.47, 1.02, x + s*1.1, y + 0.24, 1.0, gd)
+    box(2.24, 0.48, 0.05, x, y + 0.24, 1.51, gd, naam='tel_kap')
+    # schuin toetsenbord
+    k = leeg('toetsenbord', (x, y - 0.17, 0.78)); k.rotation_euler[0] = math.radians(38)
+    box(2.2, 0.82, 0.3, 0, 0, -0.1, gn, parent=k, naam='tel_blad')
+    box(1.5, 0.74, 0.02, 0.27, 0, 0.055, mk('zwart', rough=0.6), parent=k)
+    for i in range(6):
+        for j in range(4):
+            m = mk('rood', rough=0.4) if i == 5 and j < 2 else gd if i == 5 else M('toets_groen', '#93a564', rough=0.4) if i == 4 else mk('creme', rough=0.4)
+            cyl(0.082, 0.09, -0.36 + i*0.25, -0.27 + j*0.18, 0.1, m, v=18, parent=k, naam='toets')
+    # venster met schijven (blanco)
+    box(1.5, 0.04, 0.3, x + 0.27, y + 0.0, 1.27, mk('zwart'), naam='venster')
+    for i in range(6): box(0.19, 0.05, 0.22, x - 0.35 + i*0.25, y - 0.005, 1.27, M('schijf', '#f5e6bd', emit=0.35), naam='schijf')
+    # hendel rechts
+    cyl(0.1, 0.12, x + 1.18, y + 0.2, 1.0, gd, ry=90, v=20)
+    cyl(0.035, 0.75, x + 1.24, y + 0.08, 1.33, gd, rx=20, v=12, naam='hendel'); bol(0.11, x + 1.24, y - 0.05, 1.7, mk('rood', rough=0.35), naam='hendel_knop')
+    g_.__exit__()
+    # papier: grote rol bovenop, strook over de voorkant naar beneden en over de vloer
+    pp = mk('papier'); r_ = -0.78
+    for s in (-1, 1): box(0.04, 0.3, 0.42, x + r_ + s*0.3, y + 0.24, 1.72, gd)
+    cyl(0.24, 0.5, x + r_, y + 0.24, 1.78, pp, ry=90, v=28, naam='papierrol')
+    cyl(0.06, 0.56, x + r_, y + 0.24, 1.78, dh, ry=90, v=16)
+    pad = [(0.0, 1.78), (-0.03, 1.5), (-0.06, 1.2), (-0.32, 0.98), (-0.58, 0.72), (-0.62, 0.4), (-0.66, 0.12), (-0.8, 0.045), (-1.1, 0.04), (-1.45, 0.045), (-1.62, 0.09), (-1.75, 0.05), (-2.05, 0.04)]
+    st = 0
+    for (y0, z0), (y1, z1) in zip(pad, pad[1:]):
+        L = math.hypot(y1 - y0, z1 - z0); h = math.degrees(math.atan2(z1 - z0, y1 - y0))
+        box(0.5, L + 0.012, 0.014, x + r_, y + (y0 + y1)/2, (z0 + z1)/2, pp, rx=h, naam='strook')
+        n = max(1, int(L / 0.13))                      # regels als blokjes, geen cijfers
+        for q in range(n):
+            f = (q + 0.5)/n; w = (0.2, 0.28, 0.14)[st % 3]; st += 1
+            for (dx, bb, kl) in ((-0.12, 0.16, 'grijs'), (0.2 - w/2 + 0.02, w*0.7, 'groen' if st % 4 else 'rood')):
+                box(bb, 0.035, 0.02, x + r_ + dx, y + y0 + (y1 - y0)*f, z0 + (z1 - z0)*f, mk(kl), rx=h, naam='regel')
 
 def k_factuur():
-    box(2.4, 0.6, 0.85, -0.3, 4.4, 0.425, mk('hout'), naam='kantoorkast')
-    # rekenmachine
-    box(0.3, 0.38, 0.06, -1.0, 4.3, 0.88, mk('grijs'), rx=10)
-    box(0.24, 0.1, 0.01, -1.0, 4.42, 0.93, M('lcd', '#9ab07a', emit=0.4), rx=10)
-    for i in range(4):
-        for j in range(3): box(0.05, 0.04, 0.015, -1.07 + j*0.07, 4.17 + i*0.06, 0.92, mk('creme'), rx=10)
-    # open kasboek
-    for s in (-1, 1):
-        box(0.4, 0.5, 0.03, -0.1 + s*0.2, 4.3, 0.88, mk('papier'), ry=s*-6)
-    box(0.82, 0.54, 0.02, -0.1, 4.3, 0.86, mk('rood'))
-    for i in range(6): box(0.32, 0.01, 0.003, -0.3, 4.15 + i*0.06, 0.9, mk('grijs'))
-    # stapels papier
-    for k in range(8): box(0.3, 0.4, 0.02, 0.6, 4.35, 0.87 + k*0.022, mk('papier'))
+    _telmachine(0.15, 4.25)
+    # bijzettafel links: binnengekomen facturen en het open kasboek
+    box(1.0, 0.6, 0.72, -1.85, 4.55, 0.36, mk('hout'), naam='kantoorkast')
+    box(1.08, 0.66, 0.05, -1.85, 4.55, 0.745, mk('donkerhout', rough=0.4))
+    for k in range(16): box(0.3, 0.4, 0.02, -2.12, 4.55, 0.78 + k*0.022, mk('papier' if k % 3 else 'creme'), rz=(k*7) % 9 - 4)
+    box(0.56, 0.44, 0.02, -1.62, 4.5, 0.78, mk('rood'))
+    for s in (-1, 1): box(0.26, 0.4, 0.03, -1.62 + s*0.13, 4.5, 0.8, mk('papier'), ry=s*-6)
     # archiefkast
-    box(0.6, 0.6, 1.6, 1.6, 4.55, 0.8, mk('hout'), naam='archiefkast')
+    box(0.6, 0.6, 1.5, 2.0, 4.6, 0.75, mk('hout'), naam='archiefkast')
     for i in range(5):
-        box(0.5, 0.02, 0.26, 1.6, 4.24, 0.2 + i*0.3, mk('lichthout'))
-        box(0.12, 0.03, 0.03, 1.6, 4.22, 0.25 + i*0.3, mk('goud', metal=0.8, rough=0.3))
-    # kluis
-    box(0.9, 0.8, 1.4, 2.7, 4.4, 0.7, mk('donkergroen', metal=0.4, rough=0.5), naam='kluis')
-    cyl(0.14, 0.05, 2.7, 3.98, 0.85, mk('goud', metal=0.8, rough=0.3), rx=90)
-    for a in range(4): box(0.03, 0.04, 0.3, 2.7, 3.97, 0.85, mk('goud', metal=0.8, rough=0.3), ry=a*45)
-    box(0.08, 0.05, 0.25, 2.4, 3.98, 0.85, mk('goud', metal=0.8, rough=0.3))
-    o, zs = plank_kast(-0.3, 4.85, 2.0, 0.3, d=0.25, planken=1); o.location.z = 1.6
-    boeken(-1.2, 0.6, 4.85, 1.66, h=0.26)
+        box(0.5, 0.02, 0.24, 2.0, 4.29, 0.18 + i*0.285, mk('lichthout'))
+        box(0.12, 0.03, 0.03, 2.0, 4.27, 0.23 + i*0.285, mk('goud', metal=0.8, rough=0.3))
+    # kleine kluis (de grote staat bij Cijfers)
+    _kluis(2.95, 4.55, s=0.75)
+
+def _laaddeur(x=0.0):
+    # HERKENNING ontvangst: brede open roldeur met de achterkant van de bestelbus erin
+    Y = KAMER_D; st = mk('grijs', metal=0.5, rough=0.5); gd = mk('goud', metal=0.6, rough=0.35)
+    # buiten: zelfde materiaal als het raam, dus bij avond vanzelf donker
+    box(3.0, 0.03, 2.15, x, Y - 0.05, 1.08, M('raamglas', '#e9b46a', emit=1.4), naam='buiten')
+    for s in (-1, 1): box(0.14, 0.2, 2.25, x + s*1.55, Y - 0.1, 1.12, st, naam='deurgeleider')
+    box(3.3, 0.3, 0.26, x, Y - 0.15, 2.16, st, naam='rolkast')
+    for i in range(3): box(2.98, 0.07, 0.1, x, Y - 0.12, 1.99 - i*0.115, M('lamel', '#6b6860', rough=0.5, metal=0.4), naam='lamel')
+    box(2.98, 0.1, 0.05, x, Y - 0.12, 1.69, gd, naam='deurlat')
+    # bestelbus, achterdeuren open
+    bx = x - 0.45; bus = M('bus_creme', '#e9e0c8', rough=0.45); gn = M('bus_groen', '#52632c', rough=0.45)
+    box(1.5, 0.22, 1.32, bx, Y - 0.16, 0.92, bus, naam='bestelbus')
+    box(1.24, 0.03, 1.0, bx, Y - 0.275, 0.98, mk('zwart', rough=0.9), naam='laadruimte')
+    for s in (-1, 1):
+        box(0.05, 0.5, 1.12, bx + s*0.7, Y - 0.5, 0.96, bus, rz=s*14, naam='busdeur')
+        box(0.055, 0.5, 0.24, bx + s*0.7, Y - 0.5, 0.6, gn, rz=s*14)
+        box(0.09, 0.04, 0.22, bx + s*0.68, Y - 0.29, 0.42, M('achterlicht', '#c8402a', emit=1.2), naam='achterlicht')
+        cyl(0.2, 0.18, bx + s*0.52, Y - 0.2, 0.2, mk('zwart', rough=0.9), rx=90, v=20, naam='wiel')
+    box(1.56, 0.14, 0.12, bx, Y - 0.33, 0.33, st, naam='bumper')
+    for (dx, z, s) in ((-0.33, 0.5, 0.46), (0.2, 0.5, 0.46), (-0.1, 0.87, 0.42)): box(s, 0.1, s*0.8, bx + dx, Y - 0.32, z + s*0.4, mk('karton', rough=0.9), naam='busdoos')
+    # laadvak: gouden lijnen op de tegels
+    lv = M('laadvak', '#d3ae62', rough=0.8)
+    for s in (-1, 1): box(0.08, 1.75, 0.012, x + s*1.55, 3.9, 0.03, lv)
+    box(3.18, 0.08, 0.012, x, 3.03, 0.03, lv)
+
+def _pallet(x, y):
+    # volle pallet op een pompwagen
+    g_ = groep('vg:ontvangst.pallet'); g_.__enter__()
+    lh = mk('lichthout'); gl = mk('goud', metal=0.4, rough=0.4)
+    box(1.25, 0.95, 0.04, x, y, 0.06, lh, naam='pallet')
+    for dx in (-0.55, 0, 0.55): box(0.13, 0.95, 0.12, x + dx, y, 0.12, lh)
+    for i in range(5): box(1.25, 0.15, 0.04, x, y - 0.4 + i*0.2, 0.2, lh)
+    for lz in range(3):
+        for ix in range(2):
+            for iy in range(2):
+                if lz == 2 and ix == 1: continue
+                doos(x - 0.29 + ix*0.58, y - 0.23 + iy*0.46, 0.22 + lz*0.37, s=0.455)
+    krat(x + 0.29, y - 0.2, 0.96)
+    g_.__exit__(); g_ = groep('vg:ontvangst.pompwagen'); g_.__enter__()
+    # pompwagen: vorken en trekstang naar voren
+    for dx in (-0.28, 0.28): box(0.16, 0.5, 0.06, x + dx, y - 0.55, 0.08, gl, naam='vork')
+    box(0.74, 0.16, 0.2, x, y - 0.75, 0.16, gl, naam='pompwagen')
+    cyl(0.03, 0.95, x, y - 0.93, 0.62, gl, rx=24, v=12, naam='trekstang'); cyl(0.035, 0.36, x, y - 1.12, 1.05, mk('zwart'), ry=90, v=12, naam='handgreep')
+    g_.__exit__()
 
 def k_ontvangst():
-    for i, (x, y) in enumerate([(-1.6, 4.5), (-1.0, 4.5), (-1.6, 4.5), (-1.0, 4.5)]):
-        krat(x, y, 0 if i < 2 else 0.3)
-    krat(-0.4, 4.5, 0)
-    # pallet met dozen
-    box(1.2, 0.9, 0.04, 0.8, 4.3, 0.02, mk('lichthout'))
-    for x in (-0.5, 0, 0.5): box(0.12, 0.9, 0.1, 0.8 + x, 4.3, 0.09, mk('lichthout'))
-    box(1.2, 0.9, 0.04, 0.8, 4.3, 0.16, mk('lichthout'))
-    for (dx, dy, dz) in [(-0.28, 0, 0.18), (0.28, 0, 0.18), (0, 0, 0.5)]:
-        doos(0.8 + dx, 4.3 + dy, dz, s=0.48)
-    # roldeur rechts achter
-    box(1.8, 0.05, 2.2, 2.5, 4.97, 1.1, mk('grijs', metal=0.5, rough=0.5), naam='roldeur')
-    for i in range(16): box(1.8, 0.07, 0.02, 2.5, 4.93, 0.1 + i*0.135, mk('zwart', metal=0.4))
-    box(2.0, 0.15, 0.25, 2.5, 4.9, 2.3, mk('grijs', metal=0.5))
-    for i in range(8):
-        box(0.2, 0.06, 0.08, 1.65 + i*0.24, 4.85, 0.04, M('geel', '#d3ae62') if i % 2 else mk('zwart'))
+    _laaddeur(0.0)
+    _pallet(0.95, 4.0)
+    # wat binnen is: kratten langs de muur
+    for i in range(2):
+        for z in range(3 - i): krat(2.3 + i*0.62, 4.62, z*0.3)
     # handscanner op tafeltje
-    box(0.6, 0.4, 0.04, -2.6, 4.6, 0.7, mk('hout'))
-    box(0.05, 0.05, 0.68, -2.6, 4.6, 0.34, mk('donkerhout'))
-    box(0.08, 0.16, 0.06, -2.6, 4.55, 0.76, mk('grijs'), rx=20)
-    box(0.05, 0.05, 0.14, -2.6, 4.62, 0.72, mk('grijs'), rx=-20)
+    box(0.6, 0.4, 0.04, -2.45, 4.6, 0.7, mk('hout'))
+    box(0.05, 0.05, 0.68, -2.45, 4.6, 0.34, mk('donkerhout'))
+    box(0.08, 0.16, 0.06, -2.45, 4.55, 0.76, mk('grijs'), rx=20)
+    box(0.05, 0.05, 0.14, -2.45, 4.62, 0.72, mk('grijs'), rx=-20)
 
 def k_bierkenner():
     # lange bar
@@ -526,16 +621,15 @@ def k_bierkenner():
     box(4.4, 0.8, 0.06, 0, 4.0, 0.98, mk('hout', rough=0.3), naam='barblad')
     for i in range(7): box(0.5, 0.02, 0.6, -1.8 + i*0.6, 3.64, 0.48, mk('hout'))
     kl = ['#5a2e0c', '#2f3a1a', '#6a4a1a']
-    for i in range(6): fles(-1.9 + i*0.22, 4.15, 1.01, kleur=kl[i % 3])
-    for i in range(5): blik(-0.4 + i*0.15, 4.1, 1.01, kleur=['#6e7f3a', '#a47b2c', '#3a3a34'][i % 3])
+    for i in range(6): fles(-2.0 + i*0.2, 4.2, 1.01, kleur=kl[i % 3])
     for i in range(4):   # proefglazen met bier
-        cyl(0.045, 0.14, 0.6 + i*0.18, 3.95, 1.08, M('bierglas', '#e0a040', rough=0.1, emit=0.15), r2=0.035)
-        cyl(0.046, 0.03, 0.6 + i*0.18, 3.95, 1.16, mk('creme'))
-    # boekenplank boven
-    o, zs = plank_kast(0, 4.85, 4.0, 0.9, d=0.25, planken=2); o.location.z = 1.35
-    boeken(-1.9, -0.2, 4.85, 1.41, h=0.3)
-    for i in range(8): fles(0.1 + i*0.22, 4.85, 1.41 + (0.9 - 0.1)/2, kleur=kl[i % 3])
-    boeken(-1.9, 1.9, 4.85, 1.81, h=0.28, seed=4)
+        cyl(0.045, 0.14, -0.72 - i*0.16, 3.8, 1.08, M('bierglas', '#e0a040', rough=0.1, emit=0.15), r2=0.035)
+        cyl(0.046, 0.03, -0.72 - i*0.16, 3.8, 1.16, mk('creme'))
+    # boekenplank links boven, tap in het midden van de bar
+    o, zs = plank_kast(-1.35, 4.85, 1.5, 0.9, d=0.25, planken=2); o.location.z = 1.35
+    boeken(-2.0, -0.7, 4.85, 1.41, h=0.3)
+    for i in range(5): fles(-1.95 + i*0.28, 4.85, 1.81, kleur=kl[i % 3])
+    _biertap(0.55, 4.05, 1.01)
     # kamado
     kx, ky = 2.9, 4.3
     bol(0.38, kx, ky, 0.85, M('kamado', '#2f4a22', rough=0.35), s=(1, 1, 1.15))
@@ -747,6 +841,186 @@ def _prikbord(x, y, z, b=1.0, h=0.7, kaartjes=6):
         box(0.16, 0.01, 0.2, cx, y - 0.025, cz, mk(kl[i % 8]), ry=(i*7) % 9 - 4, naam='kaartje')
         bol(0.014, cx, y - 0.035, cz + 0.08, M('punaise', '#a47b2c', metal=0.6))
 
+def _enveloppe(x, y, z, b, h, d=0.02, ry=0, rx=0, rz=0, zegel=True, kleur='creme'):
+    # grote envelop (rechtop, klep naar ons) zonder tekst: vel, twee vouwlijnen en een lakzegel
+    o = leeg('envelop', (x, y, z)); o.rotation_euler = _rad(rx, ry, rz)
+    box(b, d, h, 0, 0, 0, mk(kleur), parent=o, naam='envelop')
+    hoek = math.degrees(math.atan2(h*0.52, b/2)); lang = math.hypot(b/2, h*0.52)
+    for s in (-1, 1):
+        box(lang, 0.012, max(0.014, h*0.045), s*b/4, -d/2 - 0.004, h*0.24, mk('donkergoud'), ry=-s*hoek, parent=o, naam='vouw')
+    if zegel: cyl(h*0.12, 0.03, 0, -d/2 - 0.012, -h*0.02, mk('rood', rough=0.4), rx=90, v=16, parent=o, naam='zegel')
+    return o
+
+# ---------- grote herkenbare voorwerpen (een per kamer) ----------
+def _biertap(x, y, z):
+    # bierkenner: grote messing taptoren met vijf kranen en een vol glas
+    ms = M('messing', '#d3ae62', metal=0.9, rough=0.28)
+    for s in (-0.62, 0.62):
+        cyl(0.17, 0.05, x + s, y, z + 0.025, ms, v=24); cyl(0.09, 0.85, x + s, y, z + 0.45, ms, v=20, naam='tapzuil')
+    cyl(0.15, 2.0, x, y, z + 0.92, ms, ry=90, v=24, naam='tapbalk')
+    for s in (-1, 1): bol(0.17, x + s*1.0, y, z + 0.92, ms, naam='tapknop')
+    kl = ['#8a2b1e', '#f5f1e7', '#52632c', '#f5f1e7', '#8a2b1e']
+    for i in range(5):
+        kx = x - 0.72 + i*0.36
+        cyl(0.045, 0.24, kx, y - 0.22, z + 0.9, ms, rx=90, v=14); cyl(0.04, 0.16, kx, y - 0.32, z + 0.82, ms, v=14, naam='kraan')
+        cyl(0.045, 0.42, kx, y - 0.3, z + 1.18, M('hendel_' + kl[i], kl[i], rough=0.35), r2=0.085, v=16, naam='taphendel'); bol(0.085, kx, y - 0.3, z + 1.4, M('hendel_' + kl[i], kl[i], rough=0.35))
+    box(1.7, 0.36, 0.05, x, y - 0.3, z + 0.02, mk('rvs', metal=0.8, rough=0.3), naam='lekbak')
+    for i in (1, 3):
+        kx = x - 0.72 + i*0.36
+        cyl(0.13, 0.46, kx, y - 0.32, z + 0.28, M('bierglas_groot', '#e0962a', rough=0.12, emit=0.35), v=20, naam='glas'); cyl(0.14, 0.12, kx, y - 0.32, z + 0.56, mk('creme'), v=20, naam='schuim')
+
+def _ketel(x, y):
+    # onderhoud: koperen stoomketel met een grote meter erop (vlakken, geen cijfers)
+    km = mk('koper', metal=0.85, rough=0.3); ms = M('messing', '#d3ae62', metal=0.9, rough=0.28); zw = mk('zwart', rough=0.5)
+    cyl(0.92, 0.18, x, y, 0.09, zw, v=32); cyl(0.85, 1.55, x, y, 0.95, km, v=36, naam='ketel'); bol(0.85, x, y, 1.72, km, s=(1, 1, 0.45), seg=32, naam='ketelkop')
+    for z in (0.3, 1.66): cyl(0.88, 0.07, x, y, z, ms, v=36, naam='ketelband')
+    cyl(0.1, 0.5, x, y, 2.2, ms, v=16)
+    v = leeg('ketel_voor', (x, y, 0)); v.rotation_euler[2] = math.radians(CAM_YAW)
+    cyl(0.6, 0.14, 0, -0.86, 1.08, ms, rx=90, v=40, parent=v, naam='meter'); cyl(0.52, 0.16, 0, -0.865, 1.08, mk('creme'), rx=90, v=40, parent=v)
+    for i in range(9):
+        a = math.radians(210 - i*30)
+        box(0.13, 0.03, 0.12, math.cos(a)*0.4, -0.955, 1.08 + math.sin(a)*0.4, mk(['groen', 'groen', 'groen', 'lichtgroen', 'lichtgroen', 'goud', 'donkergoud', 'rood', 'rood'][i]), ry=-math.degrees(a), parent=v, naam='meterveld')
+    box(0.05, 0.03, 0.42, -0.1, -0.965, 1.22, zw, ry=-35, parent=v, naam='meternaald'); cyl(0.07, 0.05, 0, -0.965, 1.08, zw, rx=90, parent=v)
+    cyl(0.17, 0.06, 0, -0.9, 0.3, zw, rx=90, v=20, parent=v); cyl(0.11, 0.07, 0, -0.905, 0.3, M('vuur', '#ff8a2a', emit=6), rx=90, v=20, parent=v, naam='vuurluik')
+
+def _reuzenboek(x, y):
+    # bibliotheek: een groot open boek op een lessenaar (regels als streepjes)
+    dh = mk('donkerhout'); gd = mk('goud', metal=0.75, rough=0.3)
+    box(1.5, 0.75, 0.12, x, y, 0.06, dh); box(0.5, 0.4, 0.8, x, y, 0.5, mk('hout'), naam='lessenaar')
+    o = leeg('boek', (x, y, 1.1)); o.rotation_euler = _rad(42, 0, 12)
+    box(2.1, 1.24, 0.07, 0, 0, 0, M('boekband_rood', '#7a2a1a', rough=0.5), parent=o, naam='boekband')
+    for sx in (-1, 1):
+        for sy in (-1, 1): box(0.22, 0.22, 0.085, sx*0.95, sy*0.52, 0, gd, parent=o)
+        box(0.98, 1.1, 0.12, sx*0.49, 0, 0.09, mk('papier'), ry=sx*5, parent=o, naam='bladzij')
+        for r in range(6): box((0.66, 0.74, 0.5)[r % 3], 0.04, 0.02, sx*0.5 - (0.74 - (0.66, 0.74, 0.5)[r % 3])/2, 0.38 - r*0.15, 0.155, mk('grijs'), ry=sx*5, parent=o, naam='regel')
+    box(0.1, 1.5, 0.02, 0.06, -0.12, 0.17, mk('rood', rough=0.5), parent=o, naam='leeslint')
+    box(2.0, 0.1, 0.16, 0, -0.66, 0.04, dh, parent=o)
+
+def _luifel(x, b, y=4.55):
+    # etalage: winkelpui met gestreepte luifel boven het schap
+    n = 9; s = b/n
+    for i in range(n):
+        m = mk('creme', rough=0.8) if i % 2 else M('luifel_groen', '#52632c', rough=0.8)
+        kx = x - b/2 + s*(i + 0.5)
+        box(s, 1.0, 0.04, kx, y - 0.1, 2.12, m, rx=28, naam='luifel'); cyl(s/2, 0.045, kx, y - 0.54, 1.86, m, rx=90, v=20, naam='luifel_rand')
+    gd = mk('goud', metal=0.75, rough=0.3)
+    for sx in (-1, 1): box(0.12, 0.12, 2.0, x + sx*(b/2 - 0.05), y + 0.05, 1.0, mk('hout'), naam='pui'); box(0.03, 0.9, 0.03, x + sx*(b/2 - 0.05), y - 0.12, 1.9, gd)
+
+def _rookkast(x, y):
+    # keuken: hoge rookkast, deur open, met worst en ham in de gloed
+    zw = M('kast_zwart', '#262421', rough=0.45, metal=0.4); gd = mk('goud', metal=0.7, rough=0.3)
+    B, D, H = 1.9, 0.8, 2.05
+    box(B, 0.06, H, x, y + D/2, H/2, zw, naam='rookoven')
+    for s in (-1, 1): box(0.08, D, H, x + s*(B/2 - 0.04), y, H/2, zw)
+    box(B + 0.08, D + 0.06, 0.1, x, y, H, zw); box(B, D, 0.5, x, y, 0.25, zw)
+    box(B + 0.1, D + 0.08, 0.04, x, y, H + 0.06, gd)
+    box(B - 0.2, 0.02, H - 0.7, x, y + D/2 - 0.05, 1.25, M('gloed_wand', '#c2591c', emit=0.9), naam='gloed')
+    box(1.0, 0.04, 0.3, x, y - D/2 - 0.01, 0.26, mk('grijs', metal=0.5)); box(0.86, 0.05, 0.18, x, y - D/2 - 0.02, 0.26, M('vuur', '#ff8a2a', emit=6), naam='vuur')
+    for r_, yy in ((1.88, y - 0.12),): cyl(0.025, B - 0.15, x, yy, r_, mk('rvs', metal=0.9), ry=90)
+    ws = M('worst', '#8a2f1c', rough=0.4); hm = M('ham', '#a8482a', rough=0.5)
+    for i in range(7):
+        kx = x - 0.72 + i*0.24
+        if i in (1, 5):
+            cyl(0.01, 0.2, kx, y - 0.12, 1.78, mk('creme')); bol(0.17, kx, y - 0.14, 1.42, hm, s=(0.95, 0.8, 1.6), naam='ham'); cyl(0.03, 0.18, kx, y - 0.14, 1.12, mk('creme'))
+        else:
+            for q in range(3): bol(0.075, kx, y - 0.14, 1.7 - q*0.27, ws, s=(0.95, 0.95, 1.9), naam='worst')
+    # deur, open naar links
+    d = leeg('rookdeur', (x - B/2, y - D/2, 0)); d.rotation_euler[2] = math.radians(-112)
+    box(0.95, 0.06, 1.5, 0.48, 0, 1.25, zw, parent=d, naam='rookdeur'); box(0.06, 0.1, 0.4, 0.86, 0.04, 1.2, gd, parent=d)
+    cyl(0.12, 0.55, x + 0.55, y + 0.05, H + 0.25, zw, v=20, naam='pijp')
+    lamp('L_gloed', 'POINT', 45, (x, y - 0.75, 1.0), kleur='#ff7a2a')
+
+def _reuzentelefoon(x, y):
+    # bestellen: een grote ouderwetse telefoon op een lage kast (kiesschijf zonder cijfers)
+    gn = M('tel_donker', '#1f1e1b', rough=0.25); gd = mk('goud', metal=0.75, rough=0.3)
+    box(1.9, 0.9, 0.45, x, y, 0.225, mk('hout'), naam='mappenkast'); box(2.0, 1.0, 0.05, x, y, 0.47, mk('donkerhout', rough=0.4))
+    o = leeg('telefoon', (x, y, 0.5)); o.rotation_euler[2] = math.radians(8)
+    box(1.45, 0.98, 0.08, 0, 0.0, 0.04, gd, parent=o)
+    for q in range(14):                                    # schuin toestel, in dunne laagjes
+        f = q/13; y0 = -0.44 + f*0.36
+        box(1.32 - f*0.5, 0.42 - y0, 0.05, 0, (0.42 + y0)/2, 0.1 + q*0.047, gn, parent=o, naam='telefoon')
+    s_ = leeg('schijf', (0, -0.36, 0.46), parent=o); s_.rotation_euler[0] = math.radians(60)
+    cyl(0.42, 0.06, 0, 0, 0, gd, v=36, parent=s_, naam='kiesschijf'); cyl(0.37, 0.08, 0, 0, 0, mk('creme', rough=0.4), v=36, parent=s_)
+    for i in range(10):
+        a = math.radians(-50 + i*30); cyl(0.058, 0.09, math.cos(a)*0.265, math.sin(a)*0.265, 0, gn, v=16, parent=s_, naam='gat')
+    cyl(0.13, 0.1, 0, 0, 0, mk('rood', rough=0.4), v=20, parent=s_)
+    for sx in (-1, 1): box(0.1, 0.3, 0.25, sx*0.33, 0.12, 0.8, gd, parent=o)
+    cyl(0.1, 1.35, 0, 0.12, 1.02, gn, ry=90, v=20, parent=o, naam='hoorn')
+    for sx in (-1, 1): cyl(0.24, 0.3, sx*0.72, 0.12, 0.9, gn, r2=0.13, v=24, parent=o, naam='schelp'); cyl(0.245, 0.04, sx*0.72, 0.12, 0.76, gd, v=24, parent=o)
+
+def _reuzenkluis(x, y):
+    # cijfers: grote kluis met open ronde deur, goud en het kasboek erin
+    gn = M('kluis_groen', '#34421f', rough=0.45, metal=0.35); gd = mk('goud', metal=0.75, rough=0.28); st = mk('rvs', metal=0.7, rough=0.3)
+    box(2.0, 0.75, 2.1, x, y, 1.05, gn, naam='kluis'); box(2.08, 0.8, 0.07, x, y, 2.1, gd); box(2.08, 0.8, 0.08, x, y, 0.04, mk('zwart'))
+    F_ = y - 0.375
+    cyl(0.84, 0.08, x, F_ - 0.02, 1.08, st, rx=90, v=48, naam='kluisring'); cyl(0.73, 0.1, x, F_ - 0.02, 1.08, M('kluis_binnen', '#1a1712', rough=0.9), rx=90, v=48)
+    box(1.36, 0.05, 0.05, x, F_ - 0.09, 0.98, gd)
+    for r in range(3):
+        for i in range(5 - r): box(0.2, 0.12, 0.1, x - 0.42 + r*0.11 + i*0.22, F_ - 0.12, 0.57 + r*0.115, M('goudstaaf', '#e8b84a', rough=0.3, metal=0.5, emit=0.25), naam='goudstaaf')
+    box(0.42, 0.14, 0.5, x - 0.22, F_ - 0.1, 1.27, mk('rood', rough=0.5), naam='kasboek'); box(0.05, 0.15, 0.5, x + 0.0, F_ - 0.1, 1.27, mk('papier')); box(0.42, 0.15, 0.06, x - 0.22, F_ - 0.1, 1.4, gd)
+    for i in range(3):
+        for q in range(3 + i): cyl(0.08, 0.035, x + 0.22 + i*0.18, F_ - 0.11, 1.03 + q*0.04, M('munt', '#e8b84a', rough=0.3, metal=0.5, emit=0.2), v=18, naam='munt')
+    # deur, open naar links
+    d = leeg('kluisdeur', (x - 0.86, F_ - 0.08, 1.08)); d.rotation_euler[2] = math.radians(-58)
+    cyl(0.8, 0.18, -0.0, -0.8, 0, st, ry=0, rx=0, v=48, parent=d).rotation_euler = _rad(90, 0, 90)
+    cyl(0.68, 0.2, -0.0, -0.8, 0, gn, v=48, parent=d).rotation_euler = _rad(90, 0, 90)
+    for s in (-1, 1):
+        for a in range(0, 180, 45): box(0.05, 0.9, 0.06, s*0.13, -0.8, 0, gd, rx=a, parent=d, naam='kluiswiel')
+        cyl(0.15, 0.3, 0, -0.8, 0, gd, v=20, parent=d).rotation_euler = _rad(0, 90, 0)
+    lamp('L_kluis', 'POINT', 14, (x + 0.1, F_ - 0.5, 1.2), kleur='#ffc860', size=0.2)
+
+def _reuzenfoto(x, z, b, h):
+    # beeld: een grote foto in gouden lijst (zon boven de hei)
+    Y = KAMER_D - 0.05; gd = mk('goud', metal=0.7, rough=0.35)
+    box(b, 0.1, h, x, Y, z, gd, naam='fotolijst'); box(b - 0.16, 0.11, h - 0.16, x, Y - 0.005, z, mk('creme'))
+    bi, hi = b - 0.34, h - 0.34
+    box(bi, 0.12, hi, x, Y - 0.01, z, M('fotolucht', '#e0843a', emit=0.7), naam='foto'); box(bi, 0.122, hi*0.3, x, Y - 0.012, z + hi*0.35, M('fotolucht2', '#b8522a', emit=0.55))
+    cyl(hi*0.2, 0.13, x + bi*0.2, Y - 0.012, z + hi*0.06, M('fotozon', '#ffe6a0', emit=1.6), rx=90, v=32, naam='zon')
+    for (dx, r, k_, dy) in ((-0.24, 0.5, '#5a4a26', 0.0), (0.24, 0.42, '#46562a', 0.01), (-0.02, 0.34, '#2f3a1a', 0.02)):
+        w = bi*r; n = 36
+        for q in range(n):
+            u = (q + 0.5)/n*2 - 1; hh = hi*0.42*r*1.6*(1 - abs(u))
+            box(w/n + 0.004, 0.14 + dy, hh, x + bi*dx + u*w/2, Y - 0.012, z - hi/2 + hi*0.1 + hh/2, M('heuvel_' + k_, k_, emit=0.12), naam='heuvel')
+    box(bi, 0.17, hi*0.16, x, Y - 0.012, z - hi*0.42, M('heuvel_#2f3a1a', '#2f3a1a', emit=0.12))
+
+def _cloche(x, y, z, s=1.0):
+    # klant: een grote zilveren stolp op een schaal
+    st = M('zilver', '#dcd6c6', rough=0.22, metal=0.55); gd = mk('goud', metal=0.8, rough=0.25)
+    cyl(0.8*s, 0.05, x, y, z + 0.03, st, v=40, naam='schaal'); cyl(0.68*s, 0.05, x, y, z + 0.075, gd, v=40)
+    bol(0.62*s, x, y, z + 0.09, st, s=(1, 1, 0.98), seg=40, naam='stolp'); cyl(0.625*s, 0.05, x, y, z + 0.12, gd, v=40)
+    cyl(0.05*s, 0.1, x, y, z + 0.09 + 0.63*s, gd); bol(0.11*s, x, y, z + 0.09 + 0.75*s, gd, naam='knop')
+
+def _gloeilamp(x, y):
+    # ideeen: een manshoge gloeilamp die brandt
+    gd = mk('goud', metal=0.8, rough=0.28); gl = M('gloeilamp', '#ffcf6a', emit=2.2)
+    cyl(0.5, 0.12, x, y, 0.06, mk('donkerhout'), v=32); cyl(0.3, 0.12, x, y, 0.18, mk('zwart'), v=24)
+    for i in range(5): cyl(0.31 - (i % 2)*0.03, 0.09, x, y, 0.28 + i*0.09, gd, v=28, naam='fitting')
+    cyl(0.29, 0.36, x, y, 0.88, gl, r2=0.52, v=36, naam='lamphals'); bol(0.62, x, y, 1.36, gl, seg=36, naam='lampbol')
+    gr = M('gloeidraad', '#a8501a', emit=0.5)
+    v = leeg('draad', (x, y, 0)); v.rotation_euler[2] = math.radians(CAM_YAW)
+    # de draad ligt net voor de bol, anders zie je hem niet
+    for (dx, z0, L, a) in ((-0.17, 1.08, 0.5, 8), (0.17, 1.08, 0.5, -8)): box(0.045, 0.03, L, dx, -0.6, z0, gr, ry=a, rx=-8, parent=v)
+    for i in range(4): box(0.045, 0.03, 0.2, -0.15 + i*0.1, -0.63, 1.36, gr, ry=35 if i % 2 else -35, parent=v)
+    lamp('L_idee', 'POINT', 90, (x, y - 0.9, 1.4), kleur='#ffc860', size=0.5)
+
+def _bagagekar(x, y):
+    # lobby: gouden hotelkar met koffers
+    gd = mk('goud', metal=0.8, rough=0.25); rd = mk('rood', rough=0.8)
+    box(1.6, 0.85, 0.1, x, y, 0.24, gd, naam='kar'); box(1.5, 0.76, 0.03, x, y, 0.3, rd)
+    for sx in (-1, 1):
+        for sy in (-1, 1): cyl(0.1, 0.07, x + sx*0.65, y + sy*0.32, 0.1, mk('zwart'), rx=90, v=18); cyl(0.032, 1.35, x + sx*0.74, y + sy*0.36, 0.95, gd, v=12, naam='karstang')
+        cyl(0.032, 0.72, x + sx*0.74, y, 1.62, gd, rx=90, v=12)
+    pts = [(x + math.cos(math.radians(a))*0.74, 1.62 + math.sin(math.radians(a))*0.5) for a in range(0, 181, 15)]
+    for sy in (-1, 1):
+        for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
+            L = math.hypot(x1 - x0, z1 - z0); cyl(0.032, L + 0.02, (x0 + x1)/2, y + sy*0.36, (z0 + z1)/2, gd, ry=math.degrees(math.atan2(x1 - x0, z1 - z0)), v=12, naam='karboog')
+    cyl(0.03, 0.72, x, y, 2.12, gd, rx=90, v=12); bol(0.07, x, y - 0.36, 2.16, gd)
+    for (dx, z, b, h, k_) in ((-0.28, 0.32, 0.8, 0.5, '#7a3a1c'), (0.42, 0.32, 0.5, 0.75, '#3f4f22'), (-0.28, 0.83, 0.66, 0.36, '#a47b2c')):
+        m = M('koffer_' + k_, k_, rough=0.6)
+        box(b, 0.5, h, x + dx, y, z + h/2, m, naam='koffer'); cyl(0.02, 0.2, x + dx, y - 0.1, z + h + 0.05, mk('donkerhout'), ry=90)
+        for s in (-1, 1): box(0.05, 0.515, h + 0.01, x + dx + s*b*0.3, y, z + h/2, mk('donkerhout'), naam='riem')
+
+
 def k_penthouse():
     D = KAMER_D
     box(0.85, 0.6, 0.12, 0, 4.5, 0.26, mk('leer', rough=0.4), naam='leerstoel_zit')
@@ -870,6 +1144,7 @@ def k_lobby():
             box(0.06, 0.45, 0.45, bx + s*0.66, by, 0.225, mk('donkerhout'))
             box(0.06, 0.45, 0.06, bx + s*0.66, by, 0.62, mk('donkerhout'))
         box(0.5, 0.35, 0.06, bx - 0.3, by, 0.5, mk('donkergroen', rough=0.8), naam='kussen')
+    with groep('vg:lobby.bagagekar'): _bagagekar(2.0, 3.1)
     kx, ky = 3.3, 4.4
     cyl(0.2, 0.03, kx, ky, 0.015, mk('donkerhout'))
     cyl(0.03, 1.8, kx, ky, 0.9, mk('donkerhout'), naam='kapstok')
@@ -906,6 +1181,7 @@ def k_bibliotheek():
     box(1.3, 0.05, 0.05, vx, 4.95, 1.6, mk('donkergoud', metal=0.7))
     for i in range(4): cyl(0.05, 0.08, vx - 0.45 + i*0.3, 4.9, 1.55, mk('goud', metal=0.6, rough=0.35), r2=0.07, naam='boeklampje')
     lamp('L_vitrine', 'AREA', 25, (vx, 4.3, 1.5), kleur='#ffd08a', size=1.2, rot=(0, 0, 0))
+    with groep('vg:bibliotheek.reuzenboek'): _reuzenboek(0.0, 3.35)
     # archiefkast met laden
     ax = 2.5
     box(1.1, 0.6, 1.5, ax, 4.6, 0.75, mk('hout'), naam='archiefkast')
@@ -938,17 +1214,9 @@ def k_onderhoud():
     km = mk('koper', metal=0.9, rough=0.3)
     cyl(0.07, 3.6, 0.6, 4.8, 1.9, km, ry=90, naam='leiding')
     cyl(0.07, 1.9, -1.0, 4.8, 0.95, km); cyl(0.07, 1.9, 2.2, 4.8, 0.95, km)
-    cyl(0.06, 1.4, 1.2, 4.8, 1.0, km, ry=90)
-    for x in (-1.0, 2.2, 0.6): bol(0.1, x, 4.8, 1.9, km)
-    cyl(0.12, 0.08, 1.2, 4.75, 1.0, mk('rood', metal=0.5), rx=90, naam='afsluiter')
-    # grote meter (kosten)
-    cyl(0.4, 0.1, 0.6, 4.7, 1.4, mk('koper', metal=0.9, rough=0.3), rx=90, naam='meter')
-    cyl(0.34, 0.11, 0.6, 4.69, 1.4, mk('creme'), rx=90)
-    for a in range(200, 341, 35):
-        h = math.radians(a); box(0.05, 0.02, 0.05, 0.6 + math.cos(h)*0.22, 4.625, 1.4 - math.sin(h)*0.22, mk(['groen', 'lichtgroen', 'goud', 'donkergoud', 'rood'][(a - 200)//35]))
-    box(0.02, 0.02, 0.28, 0.6, 4.62, 1.47, mk('zwart'), ry=40, naam='meternaald')
-    for a in range(0, 360, 30):
-        h = math.radians(a); box(0.015, 0.02, 0.05, 0.6 + math.cos(h)*0.28, 4.62, 1.4 + math.sin(h)*0.28, mk('zwart'), ry=-a + 90)
+    for x in (-1.0, 2.2): bol(0.1, x, 4.8, 1.9, km)
+    cyl(0.18, 0.08, 1.72, 4.7, 1.9, mk('rood', metal=0.3), rx=90, v=24, naam='afsluiter'); cyl(0.11, 0.09, 1.72, 4.7, 1.9, mk('zwart'), rx=90, v=20)
+    with groep('vg:onderhoud.ketel'): _ketel(0.6, 4.1)
     box(1.4, 0.6, 0.06, 2.6, 4.4, 0.8, mk('hout'), naam='werkbank')
     for s in (-1, 1): box(0.06, 0.55, 0.78, 2.6 + s*0.62, 4.4, 0.39, mk('donkerhout'))
     box(0.6, 0.3, 0.25, 2.6, 4.4, 0.95, mk('rood', metal=0.4, rough=0.4), naam='gereedschapskist')
@@ -957,14 +1225,7 @@ def k_onderhoud():
     box(1.3, 0.03, 0.6, 2.6, 4.98, 1.5, M('gaatjesbord', '#8a6a3a', rough=0.9))
 
 def k_keuken():
-    sx, sy = -1.2, 4.2
-    cyl(0.42, 1.6, sx, sy, 1.0, mk('zwart', metal=0.6, rough=0.45), ry=90, v=24, naam='rookoven')
-    box(0.7, 0.7, 0.7, sx + 1.15, sy, 0.85, mk('zwart', metal=0.6, rough=0.45), naam='vuurkast')
-    cyl(0.09, 1.1, sx - 0.65, sy, 1.85, mk('zwart', metal=0.6, rough=0.45))
-    for x in (-0.65, 0.65): box(0.08, 0.6, 0.6, sx + x, sy, 0.3, mk('zwart', metal=0.5))
-    for s in (-1, 1): cyl(0.16, 0.08, sx + 1.15, sy + s*0.38, 0.2, mk('zwart'), rx=90)
-    cyl(0.02, 1.0, sx, sy - 0.48, 1.15, mk('rvs', metal=0.9, rough=0.3), ry=90)
-    lamp('L_gloed', 'POINT', 25, (sx + 1.15, sy - 0.5, 0.7), kleur='#ff7a2a')
+    with groep('vg:keuken.rookkast'): _rookkast(-0.95, 4.45)
     # vriezer (kist) links achter
     box(1.0, 0.62, 0.85, -3.05, 4.55, 0.425, mk('creme', rough=0.4), naam='vriezer')
     box(1.02, 0.64, 0.06, -3.05, 4.55, 0.88, mk('rvs', metal=0.7, rough=0.3))
@@ -995,23 +1256,21 @@ def k_keuken():
 
 def k_bestellen():
     # rek met gaten: wat op is, is weg
-    o, zs = plank_kast(-0.8, 4.72, 2.2, 1.9, d=0.4, planken=4, kleur='hout')
+    o, zs = plank_kast(-1.15, 4.72, 2.2, 1.9, d=0.4, planken=4, kleur='hout')
     kl = ['#6e7f3a', '#c78a2a', '#a47b2c', '#efe6cf']
     for r, z in enumerate(zs):
         for i in range(8):
             if (i*3 + r*5) % 7 in (2, 5): continue          # gat in het rek
-            x = -0.8 - 0.95 + i*0.27
+            x = -1.15 - 0.95 + i*0.27
             if r % 2: pot(x, 4.7, z + 0.02, kleur=kl[(i + r) % 4])
             else: blik(x, 4.7, z + 0.02, kleur=kl[(i + r) % 4], h=0.16)
-    # lage kast met leveranciersmappen (ordners), telefoon erop
-    box(1.4, 0.5, 0.8, 1.2, 4.6, 0.4, mk('donkerhout'), naam='mappenkast')
-    box(1.45, 0.55, 0.04, 1.2, 4.6, 0.82, mk('hout', rough=0.4))
-    for i in range(8):
-        kl2 = ['#52632c', '#a47b2c', '#7a3a1c', '#2f3a1a', '#93a564', '#4a2a14', '#d3ae62', '#6a2a1a'][i]
-        box(0.07, 0.3, 0.32, 0.65 + i*0.08, 4.6, 0.38 + 0.05, M('ordner_' + kl2, kl2, rough=0.7), naam='leveranciersmap')
-        cyl(0.018, 0.005, 0.65 + i*0.08, 4.445, 0.5, mk('creme'), rx=90, v=10)
-    _telefoon(1.55, 4.55, 0.84, rz=-10)
-    box(0.3, 0.22, 0.01, 1.05, 4.55, 0.845, mk('papier'), rz=5, naam='bestellijst')
+    # leveranciersmappen op een wandplank, grote telefoon eronder
+    box(1.5, 0.32, 0.05, 1.15, 4.82, 1.68, mk('hout'), naam='mappenplank')
+    for i in range(9):
+        kl2 = ['#52632c', '#a47b2c', '#7a3a1c', '#2f3a1a', '#93a564', '#4a2a14', '#d3ae62', '#6a2a1a', '#52632c'][i]
+        box(0.13, 0.28, 0.4, 0.54 + i*0.15, 4.8, 1.9, M('ordner_' + kl2, kl2, rough=0.7), naam='leveranciersmap')
+        cyl(0.03, 0.005, 0.54 + i*0.15, 4.655, 1.82, mk('creme'), rx=90, v=12)
+    with groep('vg:bestellen.telefoon'): _reuzentelefoon(1.15, 4.1)
     # stalen: dozen met potjes en blikjes
     for (x, y, z, s_) in [(2.8, 4.45, 0, 0.5), (3.3, 4.5, 0, 0.42), (2.95, 4.45, 0.4, 0.4)]:
         doos(x, y, z, s=s_)
@@ -1020,11 +1279,12 @@ def k_bestellen():
 
 def k_cijfers():
     # bord met staafjes (geen cijfers)
-    box(1.4, 0.04, 0.95, -1.2, KAMER_D - 0.04, 1.75, mk('donkerhout'), naam='staafjesbord')
-    box(1.3, 0.045, 0.85, -1.2, KAMER_D - 0.045, 1.75, mk('creme'))
+    box(1.4, 0.04, 0.95, -1.75, KAMER_D - 0.04, 1.75, mk('donkerhout'), naam='staafjesbord')
+    box(1.3, 0.045, 0.85, -1.75, KAMER_D - 0.045, 1.75, mk('creme'))
     for i, h in enumerate([0.25, 0.4, 0.33, 0.52, 0.47, 0.64]):
-        box(0.13, 0.05, h, -1.7 + i*0.2, KAMER_D - 0.05, 1.4 + h/2, mk('groen' if i < 5 else 'goud'), naam='staafje')
-    box(1.2, 0.05, 0.015, -1.2, KAMER_D - 0.05, 1.39, mk('donkerhout'))
+        box(0.13, 0.05, h, -2.25 + i*0.2, KAMER_D - 0.05, 1.4 + h/2, mk('groen' if i < 5 else 'goud'), naam='staafje')
+    box(1.2, 0.05, 0.015, -1.75, KAMER_D - 0.05, 1.39, mk('donkerhout'))
+    voor = set(_coll[0].objects)
     # lage kast met kassa, rekenmachine met papierrol en kasboeken
     box(2.2, 0.6, 0.85, 0.5, 4.45, 0.425, mk('hout'), naam='cijferkast')
     box(2.3, 0.68, 0.05, 0.5, 4.45, 0.875, mk('donkerhout', rough=0.4))
@@ -1044,8 +1304,8 @@ def k_cijfers():
     box(0.12, 0.25, 0.005, rx_, 4.55, 1.13, mk('papier'), rx=-70)
     for i, kl in enumerate(['#7a3a1c', '#2f3a1a', '#4a2a14', '#a47b2c']):
         _boekje(-0.45 + i*0.09, 4.55, 0.9, 0.08, 0.3, 0.24, kl, naam='kasboek')
-    # kluis rechts
-    _kluis(2.75, 4.5)
+    _schuif(voor, 1.95)
+    with groep('vg:cijfers.kluis'): _reuzenkluis(0.35, 4.5)
     plant(-2.4, 4.55)
 
 def k_beeld():
@@ -1053,11 +1313,7 @@ def k_beeld():
     tx = -0.4
     box(2.0, 0.8, 0.06, tx, 4.4, 0.75, mk('hout', rough=0.4), naam='bewerktafel')
     for s in (-1, 1): box(0.06, 0.7, 0.72, tx + s*0.95, 4.4, 0.36, mk('donkerhout'))
-    box(1.3, 0.06, 0.75, tx, 4.62, 1.28, mk('zwart', rough=0.3), naam='scherm')
-    box(1.22, 0.065, 0.67, tx, 4.615, 1.28, M('schermbeeld', '#c8703a', emit=0.9), naam='schermbeeld')
-    box(0.5, 0.068, 0.3, tx - 0.25, 4.6, 1.2, M('schermvlak', '#93a564', emit=0.7))
-    box(0.4, 0.068, 0.4, tx + 0.3, 4.6, 1.33, M('schermvlak2', '#f5f1e7', emit=0.7))
-    box(0.1, 0.1, 0.25, tx, 4.66, 0.88, mk('zwart'))
+    _reuzenfoto(tx, 1.62, 2.6, 1.5)
     box(0.4, 0.15, 0.02, tx, 4.25, 0.79, mk('grijs'), naam='toetsenbord')
     box(0.25, 0.18, 0.01, tx + 0.45, 4.25, 0.785, mk('zwart'), naam='tekentablet')
     # cameratas op de tafel en statief met camera
@@ -1083,6 +1339,32 @@ def k_beeld():
     for i in range(7):
         box(0.28 + (i % 2)*0.06, 0.01, 0.22 + (i % 3)*0.04, 2.3 + (i % 4)*0.29, KAMER_D - 0.05, 1.88 - (i // 4)*0.33, M('foto_' + kl[i], kl[i], emit=0.12), ry=(i*5) % 7 - 3, naam='moodfoto')
 
+def k_studio():
+    # fotostudio: opnametafel met achterdoek, twee lampen en een grote camera op statief
+    gd = mk('goud', metal=0.75, rough=0.3); zw = mk('zwart', rough=0.4); wit = M('achterdoek', '#efe6cf', rough=0.9)
+    box(2.7, 0.05, 1.5, 0, 4.75, 1.4, wit, naam='achterdoek'); cyl(0.05, 2.9, 0, 4.75, 2.16, gd, ry=90)
+    box(2.7, 1.1, 0.05, 0, 4.2, 0.64, wit, naam='opnametafel'); box(2.5, 0.95, 0.62, 0, 4.2, 0.31, mk('hout'))
+    cyl(0.3, 0.09, 0, 4.2, 0.71, mk('hout'), v=32); cyl(0.17, 0.62, 0, 4.2, 1.06, M('blik_groot', '#6e7f3a', rough=0.3, metal=0.4), v=32, naam='product')
+    cyl(0.172, 0.26, 0, 4.2, 1.06, gd, v=32); cyl(0.15, 0.04, 0, 4.2, 1.39, mk('rvs', metal=0.8), v=32)
+    for s, nm in ((-1, 'lamp_l'), (1, 'lamp_r')):
+        with groep('vg:studio.' + nm):
+            o = leeg('softbox', (s*1.75, 3.9, 1.75)); o.rotation_euler = _rad(20, 0, s*-38)
+            box(0.8, 0.3, 0.8, 0, 0.1, 0, zw, parent=o); box(0.72, 0.04, 0.72, 0, -0.07, 0, M('softbox', '#fff0cc', emit=2.6), parent=o, naam='softbox')
+            cyl(0.025, 1.6, s*1.75, 4.0, 0.8, zw, naam='lampstatief')
+            for a in (0, 120, 240): box(0.4, 0.03, 0.03, s*1.75 + math.cos(math.radians(a))*0.18, 4.0 + math.sin(math.radians(a))*0.18, 0.04, zw, rz=a)
+    cx, cy = 0.45, 3.05
+    with groep('vg:studio.camera'):
+        for a in (90, 210, 330):
+            h = math.radians(a); box(0.05, 0.05, 1.0, cx + math.cos(h)*0.22, cy + math.sin(h)*0.22, 0.48, mk('donkerhout'), rx=math.sin(h)*-16, ry=math.cos(h)*16, naam='statief')
+        c = leeg('camera', (cx, cy, 1.2)); c.rotation_euler[2] = math.radians(8)
+        box(0.62, 0.34, 0.44, 0, 0, 0, zw, parent=c, naam='camera'); box(0.64, 0.36, 0.08, 0, 0, 0.12, mk('leer'), parent=c); box(0.24, 0.22, 0.14, 0, 0, 0.28, zw, parent=c)
+        cyl(0.16, 0.34, 0, 0.28, 0, gd, rx=90, v=28, parent=c); box(0.36, 0.02, 0.26, 0, -0.18, -0.02, M('schermpje', '#9ab07a', emit=0.8), parent=c); cyl(0.05, 0.05, 0.22, 0, 0.25, mk('rood'), parent=c)
+    # plank met bronfoto's rechts aan de muur (lijstjes zonder tekst)
+    box(1.3, 0.22, 0.04, 2.75, 4.86, 1.45, mk('hout'), naam='bronplank')
+    for i, k_ in enumerate(('#6e7f3a', '#c78a2a', '#7a3a1c')):
+        box(0.32, 0.03, 0.42, 2.33 + i*0.42, 4.86, 1.69, gd, rx=-6, naam='bronfoto'); box(0.25, 0.035, 0.35, 2.33 + i*0.42, 4.855, 1.69, mk('creme'), rx=-6)
+        box(0.1, 0.04, 0.2, 2.33 + i*0.42, 4.85, 1.67, M('bron_' + k_, k_, rough=0.4), rx=-6)
+
 def k_klant():
     with groep('vg:klant.offertetafel'):
         box(2.6, 1.0, 0.06, 0, 4.1, 0.72, mk('hout', rough=0.4), naam='offertetafel')
@@ -1090,11 +1372,12 @@ def k_klant():
             for sy in (-0.4, 0.4): box(0.08, 0.08, 0.7, sx, 4.1 + sy, 0.35, mk('donkerhout'))
         box(2.2, 0.45, 0.01, 0, 4.1, 0.755, mk('creme'))
         for i in range(3):                       # menukaarten (blanco, gevouwen)
-            box(0.18, 0.02, 0.25, -0.95 + i*0.3, 3.82, 0.87, mk('papier'), rx=-12, naam='menukaart')
-            box(0.16, 0.022, 0.03, -0.95 + i*0.3, 3.818, 0.93, mk('goud', metal=0.7), rx=-12)
+            box(0.18, 0.02, 0.25, -1.1 + i*0.2, 3.75, 0.87, mk('papier'), rx=-12, naam='menukaart')
+            box(0.16, 0.022, 0.03, -1.1 + i*0.2, 3.748, 0.93, mk('goud', metal=0.7), rx=-12)
         for k in range(5):                       # conceptmappen
-            box(0.28, 0.36, 0.03, 0.45, 4.15, 0.77 + k*0.032, mk(['groen', 'creme', 'donkergoud', 'lichtgroen', 'creme'][k]), rz=(k*7) % 9 - 4, naam='conceptmap')
-        _telefoon(0.95, 4.2, 0.75, rz=-15)
+            box(0.28, 0.36, 0.03, -1.0, 4.25, 0.77 + k*0.032, mk(['groen', 'creme', 'donkergoud', 'lichtgroen', 'creme'][k]), rz=(k*7) % 9 - 4, naam='conceptmap')
+        _telefoon(1.08, 4.2, 0.75, rz=-15)
+        _cloche(0.05, 4.15, 0.755, s=0.95)
     # postbak "uit" op een kastje, planbord aan de muur
     box(0.9, 0.5, 0.85, 2.5, 4.6, 0.425, mk('hout'), naam='uitkastje')
     box(0.95, 0.55, 0.04, 2.5, 4.6, 0.87, mk('donkerhout', rough=0.4))
@@ -1109,8 +1392,8 @@ def k_klant():
     plant(-2.8, 4.6)
 
 def k_ideeen():
-    _krijtbord(-1.2, KAMER_D - 0.04, 1.7, b=1.4, h=0.95)
-    _prikbord(1.15, KAMER_D - 0.03, 1.72, b=1.1, h=0.8, kaartjes=8)
+    _krijtbord(-1.45, KAMER_D - 0.04, 1.7, b=1.4, h=0.95)
+    _prikbord(1.45, KAMER_D - 0.03, 1.72, b=1.1, h=0.8, kaartjes=8)
     # hopplanten aan touwtjes
     for hx in (-2.55, 2.75):
         cyl(0.2, 0.35, hx, 4.6, 0.175, mk('creme', rough=0.6), r2=0.15, naam='hoppot')
@@ -1124,13 +1407,14 @@ def k_ideeen():
     box(1.8, 0.5, 0.8, 0, 4.6, 0.4, mk('donkerhout'), naam='receptenkast')
     box(1.85, 0.55, 0.04, 0, 4.6, 0.82, mk('hout', rough=0.4))
     for i, kl in enumerate(['#7a3a1c', '#52632c', '#a47b2c', '#4a2a14', '#93a564', '#6a2a1a']):
-        _boekje(-0.75 + i*0.075, 4.6, 0.84, 0.07, 0.28 + (i % 2)*0.04, 0.22, kl, naam='receptenboek')
-    _boekje(-0.15, 4.55, 0.84, 0.3, 0.04, 0.24, '#7a3a1c', staand=False, naam='receptenboek_open')
-    for (x, z, s_, kl) in [(0.45, 0.84, 0.22, '#52632c'), (0.7, 0.84, 0.18, '#7a3a1c'), (0.55, 1.06, 0.15, '#d3ae62')]:
+        _boekje(-0.82 + i*0.075, 4.6, 0.84, 0.07, 0.28 + (i % 2)*0.04, 0.22, kl, naam='receptenboek')
+    _boekje(-0.22, 4.55, 0.84, 0.2, 0.04, 0.24, '#7a3a1c', staand=False, naam='receptenboek_open')
+    for (x, z, s_, kl) in [(0.72, 0.84, 0.22, '#52632c'), (0.86, 1.02, 0.15, '#d3ae62')]:
         box(s_, s_, s_*0.8, x, 4.58, z + s_*0.4, M('cadeau_' + kl, kl, rough=0.6), naam='cadeaudoos')
         box(s_*0.15, s_ + 0.005, s_*0.8 + 0.005, x, 4.58, z + s_*0.4, mk('goud', metal=0.6, rough=0.4))
         box(s_ + 0.005, s_*0.15, s_*0.8 + 0.005, x, 4.58, z + s_*0.4, mk('goud', metal=0.6, rough=0.4))
         bol(0.035, x, 4.58, z + s_*0.8 + 0.02, mk('goud', metal=0.6, rough=0.4), s=(1.4, 0.8, 0.8))
+    with groep('vg:ideeen.gloeilamp'): _gloeilamp(0.15, 3.95)
     # verrekijker op statief bij het raam
     vx, vy = -3.5, 4.25
     for a in (60, 180, 300):
@@ -1147,6 +1431,7 @@ def k_etalage():
             if r % 2 == 0: blik(x, 4.72, z + 0.02, kleur=kl[(i//3) % 4], h=0.14)
             else: pot(x, 4.72, z + 0.02, kleur=kl[(i//3 + 1) % 4])
             if i % 3 == 0: box(0.18, 0.01, 0.06, x + 0.1, 4.53, z + 0.0, mk('creme'), rx=-20, naam='schapkaartje')
+    _luifel(-0.6, 3.5)
     _krijtbord(2.3, 4.96, 1.75, b=1.2, h=0.9)
     box(1.2, 0.6, 0.85, 2.3, 4.5, 0.425, mk('hout'), naam='toonbankje')
     kx, ky = 2.0, 4.45
@@ -1166,15 +1451,15 @@ def l_etalage():
 
 def l_ontvangst():
     with groep('lg:ontvangst.nieuwe_kratten'):
-        for i in range(2): krat(-0.1 + i*0.6, 3.95, 0)
-        krat(0.2, 3.95, 0.3)
+        for i in range(2): krat(-1.15 + i*0.6, 3.55, 0)
+        krat(-0.85, 3.55, 0.3)
 
 KAMERS = [
     ('penthouse', k_penthouse), ('secretariaat', k_secretariaat), ('lobby', k_lobby), ('onderhoud', k_onderhoud),
     ('bibliotheek', k_bibliotheek), ('factuur-prijs', k_factuur), ('ontvangst', k_ontvangst),
     ('bierkenner', k_bierkenner), ('etalage', k_etalage), ('keuken', k_keuken),
-    ('bestellen', k_bestellen), ('cijfers', k_cijfers), ('beeld', k_beeld), ('klant', k_klant), ('ideeen', k_ideeen),
-    # blijven in het .blend-bestand, niet in gebruik (de Studio komt uit een andere chat)
+    ('bestellen', k_bestellen), ('cijfers', k_cijfers), ('studio', k_studio), ('beeld', k_beeld), ('klant', k_klant), ('ideeen', k_ideeen),
+    # blijven in het .blend-bestand, niet in gebruik
     ('toonbank', k_toonbank), ('kwaliteit', k_kwaliteit), ('logistiek', k_logistiek), ('vergaderzaal', k_vergaderzaal),
     ('inkoop', k_inkoop), ('makerij', k_makerij), ('catering', k_catering),
 ]
@@ -1182,13 +1467,19 @@ KAMERS = [
 # tegelvloer in deze kamers
 TEGELVLOER = {'onderhoud', 'makerij', 'logistiek', 'kwaliteit', 'ontvangst', 'keuken'}
 
+KLEED_ROND = {'secretariaat', 'klant', 'ideeen', 'bibliotheek', 'bierkenner'}     # niet elke kamer hetzelfde kleed
+
 def bouw_kamer(slug, fn):
     zet_coll('Kamer_' + slug)
     if KAMER_V2.get(slug, {}).get('bureaus', True): werkplekken(slug)
     fn()
     zet_coll('Kamer_' + slug)
     aankleding(slug)
-    if slug not in TEGELVLOER:
+    if slug in KLEED_ROND:
+        # rond kleed, zelfde kleuren
+        for r_, h_, n_, k_ in ((1.05, 0.012, 'kleedrand', '#a47b2c'), (0.95, 0.016, 'kleed', '#3f4f22'), (0.8, 0.02, 'kleedrand', '#a47b2c'), (0.76, 0.024, 'kleed', '#3f4f22')):
+            cyl(r_, h_, -0.3, 1.5, 0.022 + h_/2, M(n_, k_, rough=1.0), v=48, naam='kleed')
+    elif slug not in TEGELVLOER:
         # groen kleed met gouden rand in het midden
         box(3.6, 1.9, 0.012, 0, 1.45, 0.026, M('kleedrand', '#a47b2c', rough=1.0), naam='kleed_rand')
         box(3.3, 1.6, 0.014, 0, 1.45, 0.028, M('kleed', '#3f4f22', rough=1.0), naam='kleed')
@@ -1303,6 +1594,11 @@ POPPEN = {
     'fleur': dict(type='personage', huid='#c98e66', haar='#6a3a1a', stijl='staart', outfit='vest', item='dienblad', vrouw=True),
     'bas':   dict(type='personage', huid='#e8b896', haar='#c99a4a', stijl='kort', outfit='bretels', item='rolkar'),
     'mathijs': dict(type='baas', huid='#e8b896', haar='#5a3820', stijl='kort', baard=True, outfit='vest', item=None, kroon=True),
+    # de medewerker in de winkel (mensenwerk, naast Mathijs)
+    'medewerker': dict(type='mens', huid='#efc2a0', haar='#c99a4a', stijl='pet', outfit='schort', item='doos'),
+    # AI van Beeld en Ideeen: nog zonder naam (Mathijs kiest)
+    'gezicht-beeld':  dict(type='personage', huid='#c98e66', haar='#16120e', stijl='krul', outfit='bretels', item='camera', vrouw=True),
+    'gezicht-ideeen': dict(type='personage', huid='#efc2a0', haar='#c99a4a', stijl='knot', bril=True, outfit='schortgroen', item='boek', vrouw=True),
     # robots (software-agents): drie kleuren
     'robot-koper':   dict(type='robot', metaal='#c07a3a', accent='#3e2412', item=None),
     'robot-messing': dict(type='robot', metaal='#d3ae62', accent='#52632c', item=None),
@@ -1958,15 +2254,16 @@ KAMER_V2 = {
     'secretariaat': dict(
         lagen=l_secretariaat,
         plekken={
-            'postbak':       ((-0.8, 4.3, 0.95), (-0.8, 3.85), 'Binnengekomen opdrachten (Poortwachter)'),
-            'postvakken':    ((0.0, 4.75, 1.5), 'achter_m', 'Werkbonnen per kamer (Verdeler)'),
-            'stempel':       ((0.35, 4.3, 0.95), (0.35, 3.85), 'Akkoorden van Mathijs, A/B/C (Lijstkeurder)'),
-            'gouden_dossier':((-0.2, 4.3, 0.92), 'achter_m', 'Klare kettingen, op weg naar het penthouse'),
-            'printer':       ((0.92, 4.45, 1.05), 'achter_mr', 'Pushmeldingen (Pusher)'),
-            'prikbord':      ((2.3, 4.95, 1.7), (2.3, 4.35), 'Ochtendlijst van 07:00 (Lijstmaker)'),
-            'klok':          ((1.62, 4.96, 2.12), 'achter_mr', 'Geplande taken (cron)'),
+            'postbak':       ((0.6, 4.3, 0.95), (0.6, 3.75), 'Binnengekomen opdrachten (Poortwachter)'),
+            'postvakken':    ((1.4, 4.75, 1.5), (1.4, 3.75), 'Werkbonnen per kamer (Verdeler)'),
+            'stempel':       ((1.75, 4.3, 0.95), (1.75, 3.75), 'Akkoorden van Mathijs, A/B/C (Lijstkeurder)'),
+            'gouden_dossier':((1.2, 4.3, 0.92), (1.2, 3.75), 'Klare kettingen, op weg naar het penthouse'),
+            'printer':       ((2.32, 4.45, 1.05), (2.32, 3.8), 'Pushmeldingen (Pusher)'),
+            'prikbord':      ((-2.05, 4.95, 1.62), (-2.05, 4.3), 'Ochtendlijst van 07:00 (Lijstmaker)'),
+            'klok':          ((3.1, 4.96, 1.85), (3.1, 4.3), 'Geplande taken (cron)'),
+            'brievenbus':    ((-0.85, 3.9, 1.2), (-0.85, 3.4), 'Nieuwe post die binnenkomt (Poortwachter)'),
         },
-        verboden={'postkast': (-1.25, 4.06, 1.25, 4.74), 'plant_achter': (-2.22, 4.28, -1.78, 4.72)},
+        verboden={'postkast': (0.15, 4.06, 2.65, 4.74), 'brievenbus': (-1.47, 3.6, -0.23, 4.87)},
     ),
     'penthouse': dict(
         lagen=l_penthouse,
@@ -1995,22 +2292,23 @@ KAMER_V2 = {
             'bankje':      ((-2.6, 3.3, 0.5), (-2.4, 2.75), 'Opdrachten die wachten'),
             'kapstok':     ((3.3, 4.4, 1.3), (3.3, 3.85), 'Wie er is: agents aan en uit'),
             'deurmat':     ((3.2, 1.5, 0.03), 'ingang', 'Ingang van het hotel'),
+            'bagagekar':   ((2.0, 2.9, 1.0), (1.6, 2.2), 'Wat onderweg is naar een kamer'),
             'leestafel':   ((-1.45, 3.35, 0.55), (-1.45, 2.8), 'Nieuws: wat er vannacht binnenkwam'),
             'klok':        ((1.5, 4.96, 2.05), (1.5, 3.7), 'Geplande taken (cron)'),
             'sleutelbord': ((0, 4.96, 1.75), (-0.6, 3.7), 'Kamers open of op slot (fase 1, 2, 3)'),
         },
-        verboden={'balie': (-1.25, 3.94, 1.25, 4.6), 'bankje': (-3.35, 3.07, -1.85, 3.55), 'kapstok': (3.05, 4.15, 3.55, 4.65),
+        verboden={'bagagekar': (1.15, 2.65, 2.85, 3.55), 'balie': (-1.25, 3.94, 1.25, 4.6), 'bankje': (-3.35, 3.07, -1.85, 3.55), 'kapstok': (3.05, 4.15, 3.55, 4.65),
                   'plant_l': (-1.85, 4.3, -1.35, 4.8), 'plant_r': (1.35, 4.3, 1.85, 4.8), 'leestafel': (-1.75, 3.05, -1.15, 3.65)},
     ),
     'onderhoud': dict(
         plekken={
-            'meter':      ((0.6, 4.7, 1.4), (0.6, 4.2), 'AI-kosten vandaag en deze maand (Kostenteller)'),
+            'meter':      ((0.4, 3.3, 1.1), (0.2, 2.9), 'AI-kosten vandaag en deze maand (Kostenteller)'),
             'serverkast': ((-1.8, 4.1, 1.0), 'achter_ml', 'Bolletje per geplande taak (Logboeklezer)'),
-            'leidingen':  ((-1.0, 4.8, 1.2), (-0.6, 4.2), 'Koppelingen (Koppelingwachter)'),
-            'afsluiter':  ((1.2, 4.75, 1.0), (1.2, 4.3), 'Kantoor stilzetten bij te hoge kosten'),
+            'leidingen':  ((-1.0, 4.8, 1.2), (-0.7, 4.2), 'Koppelingen (Koppelingwachter)'),
+            'afsluiter':  ((1.72, 4.7, 1.9), (1.72, 4.0), 'Kantoor stilzetten bij te hoge kosten'),
             'werkbank':   ((2.6, 4.4, 0.9), (2.6, 3.85), 'Reparaties als testversie (Reparatiebouwer)'),
         },
-        verboden={'serverkast': (-2.2, 4.1, -1.4, 4.9), 'leiding_l': (-1.08, 4.72, -0.92, 4.88), 'leiding_r': (2.12, 4.72, 2.28, 4.88),
+        verboden={'serverkast': (-2.2, 4.1, -1.4, 4.9), 'ketel': (-0.35, 3.15, 1.52, 5.0), 'leiding_l': (-1.08, 4.72, -0.92, 4.88), 'leiding_r': (2.12, 4.72, 2.28, 4.88),
                   'werkbank': (1.9, 4.1, 3.3, 4.7)},
     ),
     'bibliotheek': dict(
@@ -2020,40 +2318,41 @@ KAMER_V2 = {
             'ervaringenboek': ((1.0, 4.55, 1.15), (1.0, 3.95), 'Geleerde lessen en voorbeelden van goed werk'),
             'personeelsboek': ((1.3, 4.55, 1.15), (1.3, 3.95), 'Agentkaarten: wie doet wat'),
             'archiefkast':    ((2.5, 4.6, 0.8), (2.5, 3.95), 'Archief van kettingen en dossiers'),
+            'reuzenboek':     ((0.0, 3.2, 1.1), (0.0, 2.35), 'De vaste regels waar elke kamer naar werkt'),
             'boekenkast':     ((-1.1, 4.75, 1.2), (-1.1, 4.25), 'Smaak, leveranciersafspraken, prijsregels, recepten'),
             'leesplek':       ((-3.15, 4.4, 0.4), 'achter_l', 'Een agent leest hier na'),
         },
-        verboden={'kasten': (-2.4, 4.55, 0.15, 4.95), 'vitrine': (0.15, 4.31, 1.55, 4.89), 'archiefkast': (1.95, 4.3, 3.05, 4.9),
+        verboden={'reuzenboek': (-1.05, 2.75, 1.05, 3.8), 'kasten': (-2.4, 4.55, 0.15, 4.95), 'vitrine': (0.15, 4.31, 1.55, 4.89), 'archiefkast': (1.95, 4.3, 3.05, 4.9),
                   'fauteuil': (-3.6, 4.05, -2.7, 4.85), 'leeslamp': (-2.75, 3.95, -2.35, 4.35)},
     ),
     'factuur-prijs': dict(
         plekken={
-            'papierstapel': ((0.6, 4.35, 1.0), (0.6, 3.85), 'Binnengekomen facturen (Factuurlezer)'),
-            'kasboek':      ((-0.1, 4.3, 0.9), (-0.1, 3.85), 'Factuurregels en artikelen (Artikelmatcher)'),
-            'rekenmachine': ((-1.0, 4.3, 0.9), (-1.0, 3.85), 'Verkoopprijzen (Prijsrekenaar)'),
-            'archiefkast':  ((1.6, 4.55, 0.8), (1.6, 3.85), 'Productpaspoorten'),
-            'kluis':        ((2.7, 4.4, 0.7), (2.7, 3.75), 'Marges (Margebewaker)'),
+            'papierstapel': ((-2.12, 4.55, 1.0), (-2.1, 4.0), 'Binnengekomen facturen (Factuurlezer)'),
+            'kasboek':      ((-1.62, 4.5, 0.82), (-1.6, 4.0), 'Factuurregels en artikelen (Artikelmatcher)'),
+            'rekenmachine': ((0.4, 4.05, 1.0), (0.4, 3.4), 'Verkoopprijzen (Prijsrekenaar)'),
+            'archiefkast':  ((2.0, 4.6, 0.8), (1.95, 4.05), 'Productpaspoorten'),
+            'kluis':        ((2.95, 4.55, 0.5), (2.95, 4.05), 'Marges (Margebewaker)'),
         },
-        verboden={'kantoorkast': (-1.5, 4.1, 0.9, 4.7), 'archiefkast': (1.3, 4.25, 1.9, 4.85), 'kluis': (2.25, 4.0, 3.15, 4.8)},
+        verboden={'kantoorkast': (-2.4, 4.2, -1.3, 4.9), 'telmachine': (-1.0, 3.62, 1.42, 4.8), 'archiefkast': (1.7, 4.27, 2.3, 4.9), 'kluis': (2.63, 4.27, 3.27, 4.83)},
     ),
     'ontvangst': dict(
         lagen=l_ontvangst,
         plekken={
-            'pallet':   ((0.8, 4.3, 0.5), (0.8, 3.6), 'Binnengekomen leveringen (Uitpaklijst)'),
-            'scanner':  ((-2.6, 4.55, 0.75), (-2.6, 4.1), 'Barcode koppelen: jij scant (Barcodekoppelaar)'),
-            'kratten':  ((-1.0, 4.5, 0.4), 'achter_ml', 'Wat binnen is: voorraad omhoog (Ontvangstboeker)'),
-            'roldeur':  ((2.5, 4.97, 1.1), (2.5, 3.9), 'Leveringen onderweg (Statuswachter)'),
+            'pallet':   ((0.95, 4.0, 0.7), (0.2, 3.3), 'Binnengekomen leveringen (Uitpaklijst)'),
+            'scanner':  ((-2.45, 4.55, 0.75), (-2.45, 4.1), 'Barcode koppelen: jij scant (Barcodekoppelaar)'),
+            'kratten':  ((2.55, 4.6, 0.6), (2.5, 4.1), 'Wat binnen is: voorraad omhoog (Ontvangstboeker)'),
+            'roldeur':  ((-0.45, 4.8, 1.1), (-0.4, 4.15), 'Leveringen onderweg (Statuswachter)'),
         },
-        verboden={'kratten': (-1.9, 4.3, -0.1, 4.7), 'pallet': (0.2, 3.85, 1.4, 4.75), 'roldeur': (1.6, 4.8, 3.4, 5.0),
-                  'scannertafel': (-2.9, 4.4, -2.3, 4.8), 'nieuwe_kratten': (1.75, 4.15, 3.3, 4.7)},
+        verboden={'kratten': (2.0, 4.4, 3.2, 4.85), 'pallet': (0.3, 3.5, 1.6, 4.5), 'pompwagen': (0.55, 2.8, 1.35, 3.5), 'roldeur': (-1.65, 4.45, 1.65, 5.0),
+                  'scannertafel': (-2.75, 4.4, -2.15, 4.8), 'nieuwe_kratten': (-1.45, 3.35, -0.25, 3.75)},
     ),
     'bierkenner': dict(
         plekken={
-            'flessen':     ((-1.35, 4.15, 1.15), (-1.35, 3.3), 'Bieren met paspoort (Feitenzoeker)'),
-            'proefglazen': ((0.87, 3.95, 1.1), (0.9, 3.3), 'Smaakprofiel (Smaakschrijver)'),
-            'boekenplank': ((-1.0, 4.85, 1.6), (-0.4, 3.3), 'Bronnen bij elk feit'),
+            'flessen':     ((-1.6, 4.2, 1.15), (-1.35, 3.3), 'Bieren met paspoort (Feitenzoeker)'),
+            'proefglazen': ((-0.96, 3.8, 1.1), (-0.75, 3.3), 'Smaakprofiel (Smaakschrijver)'),
+            'boekenplank': ((-1.35, 4.85, 1.7), (-1.1, 3.3), 'Bronnen bij elk feit'),
             'kamado':      ((2.9, 4.3, 0.9), 'achter_r', 'Vleescombinatie (Combinatiemaker)'),
-            'bar':         ((0, 4.0, 1.0), (0.3, 3.3), 'Hop & Bites-cijfer, jij zet het vast (Cijfervoorsteller)'),
+            'bar':         ((0.55, 3.9, 1.7), (0.55, 3.3), 'Hop & Bites-cijfer, jij zet het vast (Cijfervoorsteller)'),
         },
         verboden={'bar': (-2.2, 3.6, 2.2, 4.4), 'kamado': (2.45, 3.85, 3.35, 4.75)},
     ),
@@ -2071,37 +2370,47 @@ KAMER_V2 = {
     'keuken': dict(
         plekken={
             'vriezer':      ((-3.05, 4.55, 0.9), (-3.05, 3.95), 'Speedy-voorraad (Speedy-planner)'),
-            'rookoven':     ((-1.2, 4.2, 1.0), (-1.2, 3.45), 'Productie van de dag'),
+            'rookoven':     ((-0.95, 4.2, 1.2), (-0.7, 3.45), 'Productie van de dag'),
             'koelcel':      ((3.05, 4.7, 1.1), (3.0, 4.2), 'Koelvoorraad en houdbaarheid'),
             'snijplank':    ((1.0, 4.4, 0.9), (1.0, 3.85), 'Snijlijst (Snijlijstmaker)'),
             'labelprinter': ((1.75, 4.45, 1.0), (1.6, 3.85), 'Labels uit jouw recept (Labelmaker)'),
             'thermometer':  ((2.3, 4.96, 1.55), (2.3, 4.25), 'HACCP-taken (HACCP-herinnering)'),
         },
-        verboden={'rookoven': (-2.1, 3.75, 0.3, 4.65), 'vriezer': (-3.55, 4.24, -2.55, 4.86), 'werkbank': (0.4, 4.1, 2.1, 4.8),
+        verboden={'rookoven': (-2.35, 3.95, 0.1, 4.9), 'vriezer': (-3.55, 4.24, -2.55, 4.86), 'werkbank': (0.4, 4.1, 2.1, 4.8),
                   'koelcel': (2.45, 4.7, 3.65, 5.0)},
     ),
     'bestellen': dict(
         plekken={
-            'rek':      ((-0.8, 4.72, 1.0), (-0.8, 4.2), 'Voorraad laag: bijbestellen (Voorraadwachter)'),
-            'telefoon': ((1.55, 4.55, 0.9), (1.5, 4.05), 'Conceptbestelling en mail (Bestelvoorsteller)'),
-            'mappen':   ((1.0, 4.6, 0.5), (0.9, 4.05), 'Leveranciers en minimumbedragen'),
+            'rek':      ((-1.15, 4.72, 1.0), (-1.15, 4.2), 'Voorraad laag: bijbestellen (Voorraadwachter)'),
+            'telefoon': ((1.15, 3.9, 0.95), (0.9, 3.25), 'Conceptbestelling en mail (Bestelvoorsteller)'),
+            'mappen':   ((1.15, 4.8, 1.9), (-0.05, 4.2), 'Leveranciers en minimumbedragen'),
             'stalen':   ((2.95, 4.45, 0.4), (3.0, 3.9), 'Nieuwe releases en assortiment (Assortimentschecker)'),
         },
-        verboden={'rek': (-1.95, 4.5, 0.35, 4.95), 'mappenkast': (0.45, 4.33, 1.95, 4.88), 'stalen': (2.5, 4.15, 3.55, 4.75)},
+        verboden={'rek': (-2.3, 4.5, 0.0, 4.95), 'telefoon': (0.12, 3.58, 2.18, 4.62), 'stalen': (2.5, 4.15, 3.55, 4.75)},
     ),
     'cijfers': dict(
         plekken={
-            'kassa':         ((1.2, 4.45, 1.1), (1.2, 3.85), 'Verkoopresultaten (Omzetteller)'),
-            'kasboeken':     ((-0.3, 4.55, 1.0), (-0.3, 3.85), 'Weekrapport (Weekrapporteur)'),
-            'rekenmachine':  ((0.25, 4.35, 0.95), (0.25, 3.85), 'Btw-concept (Btw-klaarzetter)'),
-            'staafjesbord':  ((-1.2, 4.96, 1.75), (-1.4, 4.3), 'Omzet per week'),
-            'kluis':         ((2.75, 4.5, 0.6), (2.75, 3.85), 'Marges en kasgeld'),
+            'kassa':         ((3.15, 4.45, 1.1), (3.15, 3.85), 'Verkoopresultaten (Omzetteller)'),
+            'kasboeken':     ((1.65, 4.55, 1.0), (1.65, 3.85), 'Weekrapport (Weekrapporteur)'),
+            'rekenmachine':  ((2.2, 4.35, 0.95), (2.2, 3.85), 'Btw-concept (Btw-klaarzetter)'),
+            'staafjesbord':  ((-1.35, 4.96, 1.75), (-1.9, 4.1), 'Omzet per week'),
+            'kluis':         ((0.35, 4.1, 1.1), (0.5, 3.5), 'Marges en kasgeld'),
         },
-        verboden={'cijferkast': (-0.65, 4.1, 1.65, 4.8), 'kluis': (2.35, 4.1, 3.15, 4.9), 'plant': (-2.6, 4.35, -2.2, 4.75)},
+        verboden={'cijferkast': (1.4, 4.1, 3.6, 4.8), 'kluis': (-0.7, 4.05, 1.4, 4.95), 'kluisdeur': (-1.7, 3.1, -0.4, 4.1), 'plant': (-2.6, 4.35, -2.2, 4.75)},
+    ),
+    'studio': dict(
+        plekken={
+            'opnametafel': ((0, 4.2, 1.1), (-0.5, 3.35), 'Product op maat in de vaste set (Opzetter)'),
+            'camera':      ((0.45, 3.05, 1.2), (1.0, 2.75), 'Echte foto zoeken (Fotozoeker)'),
+            'lampen':      ((-1.75, 3.9, 1.75), (-1.45, 3.35), 'Licht en glans (Belichter)'),
+            'bronfotos':   ((2.75, 4.86, 1.7), (2.75, 4.35), 'Vaste bronfoto per bier (Bronvastlegger)'),
+            'achterdoek':  ((0, 4.75, 1.6), (1.4, 3.2), 'Recht zetten en uitsnijden (Rechtzetter)'),
+        },
+        verboden={'opnametafel': (-1.35, 3.62, 1.35, 4.8), 'camera': (0.2, 2.8, 0.7, 3.3), 'lamp_l': (-1.97, 3.78, -1.53, 4.22), 'lamp_r': (1.53, 3.78, 1.97, 4.22)},
     ),
     'beeld': dict(
         plekken={
-            'scherm':    ((-0.4, 4.62, 1.28), (-0.4, 3.75), 'Foto\'s bewerken (Beeldbewerker)'),
+            'scherm':    ((-0.4, 4.9, 1.62), (-0.4, 3.75), 'Foto\'s bewerken (Beeldbewerker)'),
             'cameratas': ((0.35, 4.45, 0.95), (0.4, 3.75), 'Beelden op de site nakijken (Sitewachter)'),
             'statief':   ((1.75, 4.25, 1.1), (1.75, 3.75), 'Nieuwe opnames'),
             'moodboard': ((2.75, 4.97, 1.7), (2.75, 4.1), 'Contentplanning (Contentplanner)'),
@@ -2112,23 +2421,24 @@ KAMER_V2 = {
     'klant': dict(
         plekken={
             'offertetafel':  ((0, 4.1, 0.75), (0, 3.3), 'Offertes (concept)'),
-            'menukaarten':   ((-0.65, 3.82, 0.87), (-0.65, 3.3), 'Menuvoorstellen'),
-            'conceptmappen': ((0.45, 4.15, 0.85), (0.45, 3.3), 'Aanvragen en conceptmails (Aanvraaglezer)'),
-            'telefoon':      ((0.95, 4.2, 0.8), (1.0, 3.3), 'Klantcontact'),
+            'menukaarten':   ((-0.9, 3.75, 0.87), (-0.75, 3.3), 'Menuvoorstellen'),
+            'conceptmappen': ((-1.0, 4.25, 0.85), (-1.1, 3.3), 'Aanvragen en conceptmails (Aanvraaglezer)'),
+            'telefoon':      ((1.08, 4.2, 0.8), (1.0, 3.3), 'Klantcontact'),
             'postbak_uit':   ((2.5, 4.55, 0.95), (2.5, 3.95), 'Klaar om te versturen: jij verstuurt'),
         },
         verboden={'offertetafel': (-1.35, 3.55, 1.35, 4.65), 'uitkastje': (2.0, 4.3, 3.0, 4.9), 'plant': (-3.0, 4.4, -2.6, 4.8)},
     ),
     'ideeen': dict(
         plekken={
-            'krijtbord':      ((-1.2, 4.96, 1.7), (-1.2, 4.15), 'Dagpitch (leeg bord tot er een idee is)'),
-            'prikbord':       ((1.15, 4.97, 1.72), (1.25, 4.15), 'Productconcepten'),
+            'krijtbord':      ((-1.45, 4.96, 1.7), (-1.45, 4.15), 'Dagpitch (leeg bord tot er een idee is)'),
+            'prikbord':       ((1.45, 4.97, 1.72), (1.45, 4.15), 'Productconcepten'),
+            'gloeilamp':      ((0.15, 3.6, 1.3), (0.15, 3.15), 'Idee van vandaag'),
             'verrekijker':    ((-3.5, 4.25, 1.08), (-2.9, 3.85), 'Trends'),
             'hopplanten':     ((2.75, 4.6, 1.2), (2.7, 4.05), 'Seizoen en nieuwe bieren'),
-            'receptenboeken': ((-0.5, 4.6, 1.0), (-0.5, 4.1), 'Recepten'),
-            'cadeaudozen':    ((0.55, 4.58, 1.0), (0.55, 4.1), 'Cadeaumomenten'),
+            'receptenboeken': ((-0.6, 4.6, 1.0), (-0.7, 4.1), 'Recepten'),
+            'cadeaudozen':    ((0.78, 4.58, 1.0), (0.98, 4.1), 'Cadeaumomenten'),
         },
-        verboden={'hop_l': (-2.8, 4.35, -2.3, 4.85), 'hop_r': (2.5, 4.35, 3.0, 4.85), 'receptenkast': (-0.95, 4.33, 0.95, 4.88),
+        verboden={'gloeilamp': (-0.4, 3.4, 0.7, 4.5), 'hop_l': (-2.8, 4.35, -2.3, 4.85), 'hop_r': (2.5, 4.35, 3.0, 4.85), 'receptenkast': (-0.95, 4.33, 0.95, 4.88),
                   'verrekijker': (-3.75, 4.0, -3.25, 4.5)},
     ),
 }

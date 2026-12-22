@@ -134,13 +134,13 @@
    },
    {
     "id": "sta_menukaarten",
-    "x": 714,
-    "y": 598
+    "x": 700,
+    "y": 596
    },
    {
     "id": "sta_conceptmappen",
-    "x": 866,
-    "y": 625
+    "x": 652,
+    "y": 588
    },
    {
     "id": "sta_telefoon",
@@ -242,18 +242,18 @@
    },
    {
     "van": "sta_conceptmappen",
-    "naar": "sta_offertetafel"
+    "naar": "sta_menukaarten"
    },
    {
     "van": "sta_conceptmappen",
-    "naar": "sta_telefoon"
+    "naar": "stoel_1"
    },
    {
     "van": "sta_menukaarten",
     "naar": "sta_offertetafel"
    },
    {
-    "van": "sta_menukaarten",
+    "van": "sta_offertetafel",
     "naar": "midden"
    },
    {
@@ -267,6 +267,10 @@
    {
     "van": "sta_telefoon",
     "naar": "sta_offertetafel"
+   },
+   {
+    "van": "sta_telefoon",
+    "naar": "stoel_2"
    }
   ]
  },
@@ -492,22 +496,22 @@
   },
   {
    "id": "klant.menukaarten",
-   "x": 737,
-   "y": 453,
+   "x": 700,
+   "y": 452,
    "sta": "sta_menukaarten",
    "functie": "Menuvoorstellen"
   },
   {
    "id": "klant.conceptmappen",
-   "x": 905,
-   "y": 457,
+   "x": 708,
+   "y": 415,
    "sta": "sta_conceptmappen",
    "functie": "Aanvragen en conceptmails (Aanvraaglezer)"
   },
   {
    "id": "klant.telefoon",
-   "x": 976,
-   "y": 472,
+   "x": 994,
+   "y": 475,
    "sta": "sta_telefoon",
    "functie": "Klantcontact"
   },
@@ -588,8 +592,8 @@
   {
    "id": "klant.offertetafel",
    "x": 630,
-   "y": 388,
-   "z": 592,
+   "y": 312,
+   "z": 607,
    "bestand": "klant/offertetafel.png",
    "bestand_avond": "klant/offertetafel_avond.png"
   },

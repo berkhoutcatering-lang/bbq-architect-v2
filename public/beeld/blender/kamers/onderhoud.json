@@ -98,11 +98,6 @@
     "y": 532
    },
    {
-    "id": "achter_m",
-    "x": 829,
-    "y": 573
-   },
-   {
     "id": "achter_mr",
     "x": 1067,
     "y": 614
@@ -134,18 +129,18 @@
    },
    {
     "id": "sta_meter",
-    "x": 928,
-    "y": 562
+    "x": 814,
+    "y": 648
    },
    {
     "id": "sta_leidingen",
-    "x": 761,
-    "y": 533
+    "x": 748,
+    "y": 531
    },
    {
     "id": "sta_afsluiter",
-    "x": 1015,
-    "y": 569
+    "x": 1074,
+    "y": 603
    },
    {
     "id": "sta_werkbank",
@@ -195,20 +190,8 @@
     "naar": "achter_mr"
    },
    {
-    "van": "midden",
-    "naar": "achter_m"
-   },
-   {
     "van": "achter_l",
     "naar": "achter_ml"
-   },
-   {
-    "van": "achter_ml",
-    "naar": "achter_m"
-   },
-   {
-    "van": "achter_m",
-    "naar": "achter_mr"
    },
    {
     "van": "achter_mr",
@@ -254,23 +237,23 @@
    },
    {
     "van": "sta_afsluiter",
-    "naar": "sta_meter"
-   },
-   {
-    "van": "sta_afsluiter",
     "naar": "achter_mr"
    },
    {
-    "van": "sta_leidingen",
-    "naar": "achter_m"
+    "van": "sta_afsluiter",
+    "naar": "stoel_2"
    },
    {
     "van": "sta_leidingen",
-    "naar": "sta_meter"
+    "naar": "stoel_1"
    },
    {
     "van": "sta_meter",
-    "naar": "achter_m"
+    "naar": "midden"
+   },
+   {
+    "van": "sta_meter",
+    "naar": "stoel_2"
    },
    {
     "van": "sta_werkbank",
@@ -452,6 +435,27 @@
    ]
   },
   {
+   "id": "ketel",
+   "punten": [
+    {
+     "x": 749,
+     "y": 617
+    },
+    {
+     "x": 1008,
+     "y": 661
+    },
+    {
+     "x": 1091,
+     "y": 525
+    },
+    {
+     "x": 832,
+     "y": 481
+    }
+   ]
+  },
+  {
    "id": "leiding_l",
    "punten": [
     {
@@ -518,8 +522,8 @@
  "plekken": [
   {
    "id": "onderhoud.meter",
-   "x": 950,
-   "y": 352,
+   "x": 859,
+   "y": 488,
    "sta": "sta_meter",
    "functie": "AI-kosten vandaag en deze maand (Kostenteller)"
   },
@@ -539,8 +543,8 @@
   },
   {
    "id": "onderhoud.afsluiter",
-   "x": 1035,
-   "y": 413,
+   "x": 1105,
+   "y": 317,
    "sta": "sta_afsluiter",
    "functie": "Kantoor stilzetten bij te hoge kosten"
   },
@@ -617,6 +621,14 @@
    "z": 718,
    "bestand": "onderhoud/bureau_2.png",
    "bestand_avond": "onderhoud/bureau_2_avond.png"
+  },
+  {
+   "id": "onderhoud.ketel",
+   "x": 748,
+   "y": 220,
+   "z": 648,
+   "bestand": "onderhoud/ketel.png",
+   "bestand_avond": "onderhoud/ketel_avond.png"
   },
   {
    "id": "onderhoud.stoel_1",
