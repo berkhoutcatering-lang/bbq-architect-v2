@@ -133,6 +133,18 @@ Capsule: `kamers/sprites/capsule.png` (+ `_avond`), `kamers/sprites/sprites.json
 
 - Een voorwerp zonder data is gewoon decor; met data wordt het klikbaar (koppeling naar een bestaand scherm).
 
+## Eén groot voorwerp per kamer
+
+Elke kamer krijgt één groot voorwerp dat je op een telefoon meteen herkent. Klaar (22 december 2026):
+
+| Kamer | Voorwerp | In het script |
+|---|---|---|
+| `secretariaat` | manshoge rode brievenbus met envelop | `_brievenbus` |
+| `factuur-prijs` | reuzen-telmachine, papierrol loopt over de vloer | `_telmachine` |
+| `ontvangst` | open laaddeur met bestelbus, volle pallet op pompwagen | `_laaddeur`, `_pallet` |
+
+De andere kamers volgen na akkoord van Mathijs. Grote voorwerpen zijn ook een voorgrond (`vg:`), zodat een poppetje erachter langs kan. Papier en lijnen op de vloer niet: daar loopt een poppetje overheen. Het licht buiten de laaddeur gebruikt het materiaal `raamglas` en wordt dus 's avonds vanzelf donker.
+
 ## Voorwerpen per kamer (id → functie)
 
 ### penthouse
@@ -167,11 +179,12 @@ Voorgronden: `bureau_1`, `bureau_2`, `groot_bureau`, `plant_voor`, `stoel_1`, `s
 | `secretariaat.printer` | Pushmeldingen (Pusher) |
 | `secretariaat.prikbord` | Ochtendlijst van 07:00 (Lijstmaker) |
 | `secretariaat.klok` | Geplande taken (cron) |
+| `secretariaat.brievenbus` | Nieuwe post die binnenkomt (Poortwachter) |
 | `secretariaat.buizenpost` | Dossiers van en naar andere kamers |
 | `secretariaat.bureau_1` | Werkplek agent 1 |
 | `secretariaat.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `envelop`, `gouden_dossier`, `koffie_1`, `koffie_2`, `stempel`.
+Voorgronden: `bureau_1`, `bureau_2`, `brievenbus`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `envelop`, `gouden_dossier`, `koffie_1`, `koffie_2`, `stempel`.
 
 ### lobby
 
@@ -233,7 +246,7 @@ Voorgronden: `bureau_1`, `bureau_2`, `fauteuil`, `plant_voor`, `stoel_1`, `stoel
 | `factuur-prijs.bureau_1` | Werkplek agent 1 |
 | `factuur-prijs.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
+Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`, `telmachine`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
 
 ### ontvangst
 
@@ -247,7 +260,7 @@ Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: 
 | `ontvangst.bureau_1` | Werkplek agent 1 |
 | `ontvangst.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`, `nieuwe_kratten`.
+Voorgronden: `bureau_1`, `bureau_2`, `pallet`, `plant_voor`, `pompwagen`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`, `nieuwe_kratten`.
 
 ### bierkenner
 

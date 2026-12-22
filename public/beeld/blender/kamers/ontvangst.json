@@ -103,11 +103,6 @@
     "y": 573
    },
    {
-    "id": "achter_mr",
-    "x": 1067,
-    "y": 614
-   },
-   {
     "id": "achter_r",
     "x": 1344,
     "y": 662
@@ -134,18 +129,23 @@
    },
    {
     "id": "sta_pallet",
-    "x": 928,
-    "y": 611
+    "x": 832,
+    "y": 619
    },
    {
     "id": "sta_scanner",
-    "x": 480,
-    "y": 493
+    "x": 501,
+    "y": 497
+   },
+   {
+    "id": "sta_kratten",
+    "x": 1186,
+    "y": 615
    },
    {
     "id": "sta_roldeur",
-    "x": 1177,
-    "y": 629
+    "x": 787,
+    "y": 542
    }
   ],
   "verbindingen": [
@@ -186,24 +186,12 @@
     "naar": "achter_ml"
    },
    {
-    "van": "stoel_2",
-    "naar": "achter_mr"
-   },
-   {
     "van": "midden",
     "naar": "achter_m"
    },
    {
     "van": "achter_l",
     "naar": "achter_ml"
-   },
-   {
-    "van": "achter_ml",
-    "naar": "achter_m"
-   },
-   {
-    "van": "achter_mr",
-    "naar": "achter_r"
    },
    {
     "van": "ingang",
@@ -244,20 +232,24 @@
     "naar": "station"
    },
    {
+    "van": "achter_m",
+    "naar": "sta_roldeur"
+   },
+   {
+    "van": "achter_m",
+    "naar": "sta_pallet"
+   },
+   {
+    "van": "achter_r",
+    "naar": "sta_kratten"
+   },
+   {
     "van": "sta_pallet",
     "naar": "midden"
    },
    {
-    "van": "sta_pallet",
-    "naar": "stoel_2"
-   },
-   {
     "van": "sta_roldeur",
-    "naar": "achter_mr"
-   },
-   {
-    "van": "sta_roldeur",
-    "naar": "achter_r"
+    "naar": "achter_ml"
    },
    {
     "van": "sta_scanner",
@@ -265,7 +257,7 @@
    },
    {
     "van": "sta_scanner",
-    "naar": "achter_l"
+    "naar": "achter_ml"
    }
   ]
  },
@@ -421,20 +413,20 @@
    "id": "kratten",
    "punten": [
     {
-     "x": 586,
-     "y": 495
+     "x": 1131,
+     "y": 581
     },
     {
-     "x": 835,
-     "y": 538
+     "x": 1297,
+     "y": 609
     },
     {
-     "x": 853,
-     "y": 509
+     "x": 1317,
+     "y": 576
     },
     {
-     "x": 604,
-     "y": 466
+     "x": 1151,
+     "y": 548
     }
    ]
   },
@@ -442,20 +434,41 @@
    "id": "pallet",
    "punten": [
     {
-     "x": 856,
-     "y": 578
+     "x": 855,
+     "y": 606
     },
     {
-     "x": 1023,
-     "y": 607
+     "x": 1035,
+     "y": 637
     },
     {
-     "x": 1063,
-     "y": 541
+     "x": 1080,
+     "y": 564
     },
     {
-     "x": 897,
-     "y": 512
+     "x": 900,
+     "y": 533
+    }
+   ]
+  },
+  {
+   "id": "pompwagen",
+   "punten": [
+    {
+     "x": 858,
+     "y": 664
+    },
+    {
+     "x": 968,
+     "y": 683
+    },
+    {
+     "x": 1000,
+     "y": 631
+    },
+    {
+     "x": 889,
+     "y": 612
     }
    ]
   },
@@ -463,20 +476,20 @@
    "id": "roldeur",
    "punten": [
     {
-     "x": 1093,
-     "y": 542
+     "x": 627,
+     "y": 490
     },
     {
-     "x": 1342,
-     "y": 585
+     "x": 1084,
+     "y": 569
     },
     {
-     "x": 1351,
-     "y": 570
+     "x": 1109,
+     "y": 528
     },
     {
-     "x": 1102,
-     "y": 527
+     "x": 652,
+     "y": 450
     }
    ]
   },
@@ -484,20 +497,20 @@
    "id": "scannertafel",
    "punten": [
     {
-     "x": 452,
-     "y": 464
+     "x": 473,
+     "y": 468
     },
     {
-     "x": 535,
-     "y": 478
+     "x": 556,
+     "y": 482
     },
     {
-     "x": 553,
-     "y": 449
+     "x": 574,
+     "y": 452
     },
     {
-     "x": 470,
-     "y": 435
+     "x": 491,
+     "y": 438
     }
    ]
   },
@@ -505,20 +518,20 @@
    "id": "nieuwe_kratten",
    "punten": [
     {
-     "x": 1085,
-     "y": 593
+     "x": 605,
+     "y": 576
     },
     {
-     "x": 1299,
-     "y": 630
+     "x": 772,
+     "y": 604
     },
     {
-     "x": 1324,
-     "y": 590
+     "x": 790,
+     "y": 575
     },
     {
-     "x": 1109,
-     "y": 553
+     "x": 623,
+     "y": 546
     }
    ]
   }
@@ -526,29 +539,29 @@
  "plekken": [
   {
    "id": "ontvangst.pallet",
-   "x": 960,
-   "y": 498,
+   "x": 967,
+   "y": 499,
    "sta": "sta_pallet",
    "functie": "Binnengekomen leveringen (Uitpaklijst)"
   },
   {
    "id": "ontvangst.scanner",
-   "x": 500,
-   "y": 367,
+   "x": 521,
+   "y": 371,
    "sta": "sta_scanner",
    "functie": "Barcode koppelen: jij scant (Barcodekoppelaar)"
   },
   {
    "id": "ontvangst.kratten",
-   "x": 719,
-   "y": 453,
-   "sta": "achter_ml",
+   "x": 1216,
+   "y": 505,
+   "sta": "sta_kratten",
    "functie": "Wat binnen is: voorraad omhoog (Ontvangstboeker)"
   },
   {
    "id": "ontvangst.roldeur",
-   "x": 1225,
-   "y": 415,
+   "x": 809,
+   "y": 357,
    "sta": "sta_roldeur",
    "functie": "Leveringen onderweg (Statuswachter)"
   },
@@ -620,12 +633,28 @@
    "bestand_avond": "ontvangst/bureau_2_avond.png"
   },
   {
+   "id": "ontvangst.pallet",
+   "x": 852,
+   "y": 368,
+   "z": 620,
+   "bestand": "ontvangst/pallet.png",
+   "bestand_avond": "ontvangst/pallet_avond.png"
+  },
+  {
    "id": "ontvangst.plant_voor",
    "x": 164,
    "y": 578,
    "z": 712,
    "bestand": "ontvangst/plant_voor.png",
    "bestand_avond": "ontvangst/plant_voor_avond.png"
+  },
+  {
+   "id": "ontvangst.pompwagen",
+   "x": 872,
+   "y": 520,
+   "z": 670,
+   "bestand": "ontvangst/pompwagen.png",
+   "bestand_avond": "ontvangst/pompwagen_avond.png"
   },
   {
    "id": "ontvangst.stoel_1",
@@ -691,9 +720,9 @@
   },
   {
    "id": "ontvangst.nieuwe_kratten",
-   "x": 766,
-   "y": 468,
-   "z": 585,
+   "x": 602,
+   "y": 472,
+   "z": 589,
    "bestand": "ontvangst/nieuwe_kratten.png",
    "bestand_avond": "ontvangst/nieuwe_kratten_avond.png"
   }
