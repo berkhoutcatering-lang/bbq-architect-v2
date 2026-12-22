@@ -11,9 +11,11 @@ import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import type { NotitieRij } from './notitie-taken';
 
-export function useOpenNotities(): { rijen: NotitieRij[]; afvinken: (id: string) => void } {
+/** `gelezen`: null = nog bezig, false = het lukte niet. */
+export function useOpenNotities(): { rijen: NotitieRij[]; gelezen: boolean | null; afvinken: (id: string) => void } {
     const { orgId } = useOrg();
     const [rijen, setRijen] = useState<NotitieRij[]>([]);
+    const [gelezen, setGelezen] = useState<boolean | null>(null);
 
     const verversen = useCallback(() => {
         if (!orgId) return;
@@ -24,7 +26,7 @@ export function useOpenNotities(): { rijen: NotitieRij[]; afvinken: (id: string)
             .eq('status', 'open')
             .order('herinner_at', { ascending: true, nullsFirst: false })
             .limit(100)
-            .then(({ data, error }) => setRijen(error ? [] : ((data ?? []) as NotitieRij[])));
+            .then(({ data, error }) => { setRijen(error ? [] : ((data ?? []) as NotitieRij[])); setGelezen(!error); });
     }, [orgId]);
 
     useEffect(() => {
@@ -45,5 +47,5 @@ export function useOpenNotities(): { rijen: NotitieRij[]; afvinken: (id: string)
             .then(() => verversen());
     }, [orgId, verversen]);
 
-    return { rijen, afvinken };
+    return { rijen, gelezen, afvinken };
 }

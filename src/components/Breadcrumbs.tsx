@@ -29,6 +29,7 @@ const LABELS: Record<string, string> = {
     '/systeem': 'Overzicht',
     '/systeem/onderhoud': 'Onderhoud',
     '/kantoor': 'Kantoor',
+    '/kantoor/planning': 'Planning',
     '/kantoor/vandaag': 'Mijn lijstje',
     '/kantoor/besluiten': 'Besluiten',
     '/kantoor/bibliotheek': 'Bibliotheek',

@@ -5,8 +5,9 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { Flame, LayoutGrid, Search } from 'lucide-react';
-import { MAIL, VANDAAG, isMailPad, isTabZichtbaar, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
+import { KANTOOR, MAIL, VANDAAG, kantoorTab, isMailPad, isTabZichtbaar, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
 import { useOnderdelen } from '@/lib/useOnderdelen';
+import { usePc } from '@/lib/usePc';
 import { useOrg } from '@/lib/OrgContext';
 import { useApp } from '@/lib/AppContext';
 import ActiveResourcePill from '@/components/ActiveResourcePill';
@@ -28,18 +29,24 @@ const Changelog = dynamic(() => import('@/components/Changelog'), { ssr: false }
  */
 export default function WerkruimteBalk() {
     const pathname = usePathname();
-    const { organization } = useOrg();
+    const { organization, isAdmin } = useOrg();
     const { badges } = useApp();
     const { opties } = useOnderdelen();
     const match = vindWerkruimte(pathname);
     const tabsRef = useRef<HTMLElement>(null);
 
-    const section = match?.section ?? null;
+    /* Het kantoor is op de pc een eigen onderdeel met eigen tabbladen; op de telefoon hoort het bij Systeem. */
+    const pc = usePc();
+    const kTab = pc && isAdmin && !opties.verborgen.includes('/kantoor') ? kantoorTab(pathname) : undefined;
+    const opKantoor = kTab !== undefined;
+    const actieveTab = opKantoor ? kTab : match?.tab;
+
+    const section = opKantoor ? null : match?.section ?? null;
     /* Een uitgezet tabblad blijft zichtbaar zolang je er via een directe link
        op staat — anders weet je niet waar je bent. */
     const tabs = section
         ? section.children.filter(function (c) { return isTabZichtbaar(c, opties) || c === match?.tab; })
-        : [];
+        : opKantoor ? KANTOOR.tabs : [];
 
     /* Actieve tab in beeld schuiven (telefoon, of veel tabbladen). */
     useEffect(function () {
@@ -51,9 +58,9 @@ export default function WerkruimteBalk() {
 
     /* Mail is een eigen tegel zonder tabbladen, net als Vandaag. */
     const opMail = !section && isMailPad(pathname);
-    const titel = section ? section.title : opMail ? MAIL.title : pathname === '/' ? VANDAAG.title : 'BBQ Architect';
-    const kleur = section ? section.kleur : opMail ? MAIL.kleur : VANDAAG.kleur;
-    const icoon = section ? section.icon : opMail ? MAIL.icon : pathname === '/' ? VANDAAG.icon : <Flame size={18} />;
+    const titel = section ? section.title : opKantoor ? KANTOOR.title : opMail ? MAIL.title : pathname === '/' || pathname === '/vandaag' ? VANDAAG.title : 'BBQ Architect';
+    const kleur = section ? section.kleur : opKantoor ? KANTOOR.kleur : opMail ? MAIL.kleur : VANDAAG.kleur;
+    const icoon = section ? section.icon : opKantoor ? KANTOOR.icon : opMail ? MAIL.icon : pathname === '/' || pathname === '/vandaag' ? VANDAAG.icon : <Flame size={18} />;
     const start = section ? werkruimteStart({ ...section, children: tabs }) : opMail ? MAIL.href : '/';
 
     return (
@@ -80,9 +87,9 @@ export default function WerkruimteBalk() {
                 </span>
             </Link>
 
-            <nav ref={tabsRef} className="wr-tabs" aria-label={section ? 'Tabbladen ' + section.title : 'Tabbladen'}>
+            <nav ref={tabsRef} className="wr-tabs" aria-label={section || opKantoor ? 'Tabbladen ' + titel : 'Tabbladen'}>
                 {tabs.map(function (tab) {
-                    const actief = match?.tab?.href === tab.href;
+                    const actief = actieveTab?.href === tab.href;
                     const badge = badges[tab.href];
                     return (
                         <Link

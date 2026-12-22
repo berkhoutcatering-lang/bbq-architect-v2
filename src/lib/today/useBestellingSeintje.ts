@@ -11,8 +11,10 @@ import { supabase } from '@/lib/supabase';
 import { BRONNEN } from '@/lib/winkel/handmatig';
 import { seintjeVenster, type ZelfIngevoerdeRij } from './bestelling-taken';
 
-export function useBestellingSeintje(nu: Date): ZelfIngevoerdeRij[] {
+/** `gelezen`: null = nog bezig, false = het lukte niet. */
+export function useBestellingSeintje(nu: Date): { rijen: ZelfIngevoerdeRij[]; gelezen: boolean | null } {
     const [rijen, setRijen] = useState<ZelfIngevoerdeRij[]>([]);
+    const [gelezen, setGelezen] = useState<boolean | null>(null);
     const { van, tot } = seintjeVenster(nu);
 
     useEffect(() => {
@@ -26,10 +28,12 @@ export function useBestellingSeintje(nu: Date): ZelfIngevoerdeRij[] {
             .lte('winkel_order_regels.klaar_op', tot)
             .limit(200)
             .then(({ data, error }) => {
-                if (levend) setRijen(error ? [] : ((data ?? []) as unknown as ZelfIngevoerdeRij[]));
+                if (!levend) return;
+                setRijen(error ? [] : ((data ?? []) as unknown as ZelfIngevoerdeRij[]));
+                setGelezen(!error);
             });
         return () => { levend = false; };
     }, [van, tot]);
 
-    return rijen;
+    return { rijen, gelezen };
 }

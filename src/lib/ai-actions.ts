@@ -506,7 +506,7 @@ export const ACTION_TYPES: Record<string, ActionTypeDef> = {
 // ─── Geef beschikbare acties terug voor een pagina ────────────────────────────
 export function getActionsForPage(pathname: string): (ActionTypeDef & { key: string })[] {
     return Object.entries(ACTION_TYPES)
-        .filter(function (entry) { return entry[1].pages.includes(pathname); })
+        .filter(function (entry) { return entry[1].pages.includes(pathname === '/vandaag' ? '/' : pathname); })
         .map(function (entry) { return { key: entry[0], ...entry[1] }; });
 }
 
@@ -832,7 +832,7 @@ export async function loadPageContextData(pathname: string, supabase: SupabaseCl
         const settRes = await supabase.from('settings').select('bedrijfsnaam,ondertitel,default_btw,betaaltermijn,offerte_geldig,factuur_prefix,offerte_prefix').limit(1);
         if (settRes.data && settRes.data[0]) ctx.settings = settRes.data[0];
 
-        if (pathname === '/' || pathname === '/dashboard') {
+        if (pathname === '/' || pathname === '/vandaag' || pathname === '/dashboard') {
             const evs = await supabase.from('events').select('id,name,date,guests,status,location,ppp').order('date', { ascending: true }).limit(10);
             ctx.events = evs.data || [];
             const invAll = await supabase.from('inventory').select('id,naam,current_stock,min_stock,unit');

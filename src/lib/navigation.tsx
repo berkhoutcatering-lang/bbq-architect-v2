@@ -63,6 +63,30 @@ export const VANDAAG = {
     kleur: "#C4A35A",
 };
 
+/* Het kantoor is op de pc het beginscherm en krijgt daar zijn eigen tabbladen
+   in de balk (WerkruimteBalk). Op de telefoon blijft het een tabblad van
+   Systeem. Uitzetten gaat met het adres als sleutel: /kantoor. */
+export const KANTOOR = {
+    title: "Kantoor",
+    href: "/",
+    icon: <Building2 size={18} />,
+    kleur: VANDAAG.kleur,
+    tabs: [
+        { label: "Kantoor", icon: <Building2 size={16} />, href: "/", description: "Alle kamers, je lijstje en de planning" },
+        { label: "Planning", icon: <CalendarClock size={16} />, href: "/kantoor/planning", description: "Vandaag, twee dagen, een week of een periode" },
+        { label: "Besluiten", icon: <FileText size={16} />, href: "/kantoor/besluiten", description: "Facturen en vragen die op jou wachten" },
+        { label: "Penthouse", icon: <LayoutDashboard size={16} />, href: "/vandaag", description: "Omzet, prio en de souschef" },
+    ] satisfies NavChild[],
+};
+
+/** Het tabblad van het kantoor bij dit pad; undefined = je bent niet in het kantoor, null = wel, maar zonder eigen tabblad. */
+export function kantoorTab(pathname: string | null | undefined): NavChild | null | undefined {
+    if (!pathname) return undefined;
+    if (pathname === "/kantoor") return KANTOOR.tabs[0];
+    const tab = KANTOOR.tabs.find((t) => pathname === t.href);
+    return tab ?? (pathname.startsWith("/kantoor/") ? null : undefined);
+}
+
 /* Mail is, net als Vandaag, een eigen tegel zonder tabbladen: je opent hem
    elke ochtend, dus hij hoort niet drie klikken diep onder Systeem. De
    sleutel om hem uit te zetten blijft het adres (/mailbox), zodat een

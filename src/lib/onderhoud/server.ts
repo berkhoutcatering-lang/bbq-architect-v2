@@ -70,13 +70,18 @@ export async function leesKoppelingen(svc: SupabaseClient): Promise<{ koppelinge
     return { koppelingen: rij?.uitslag?.koppelingen ?? [], op: rij?.gestart_at ?? null };
 }
 
-export async function leesKosten(svc: SupabaseClient, nu = new Date()): Promise<{ dagen: KettingDag[]; pieken: Piek[]; vandaagEur: number }> {
+/** Zonder `orgId` alles samen (het onderhoudsscherm); met `orgId` alleen dat bedrijf. */
+export async function leesKosten(svc: SupabaseClient, nu = new Date(), orgId?: string): Promise<{ dagen: KettingDag[]; pieken: Piek[]; vandaagEur: number }> {
     const sinds = new Date(nu.getTime() - 16 * 86_400_000).toISOString();
-    const { data, error } = await svc.from('ai_usage').select('ketting, created_at, cost_eur_cents, metadata').gte('created_at', sinds).limit(50_000);
+    const vraag = (kolommen: string) => {
+        const q = svc.from('ai_usage').select(kolommen).gte('created_at', sinds);
+        return (orgId ? q.eq('organization_id', orgId) : q).limit(50_000);
+    };
+    const { data, error } = await vraag('ketting, created_at, cost_eur_cents, metadata');
     /* Kolom ketting bestaat nog niet (migratie niet gedraaid): alles als "overig (app)". */
     const rijen = error
-        ? (((await svc.from('ai_usage').select('created_at, cost_eur_cents, metadata').gte('created_at', sinds).limit(50_000)).data ?? []) as Omit<KostenRij, 'ketting'>[]).map((r) => ({ ...r, ketting: null }))
-        : ((data ?? []) as KostenRij[]);
+        ? (((await vraag('created_at, cost_eur_cents, metadata')).data ?? []) as unknown as Omit<KostenRij, 'ketting'>[]).map((r) => ({ ...r, ketting: null }))
+        : ((data ?? []) as unknown as KostenRij[]);
     const dagen = perKettingPerDag(rijen);
     const vandaag = amsterdamDag(nu);
     return { dagen, pieken: pieken(dagen, vandaag), vandaagEur: dagen.filter((d) => d.dag === vandaag).reduce((s, d) => s + d.eur, 0) };

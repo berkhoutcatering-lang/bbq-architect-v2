@@ -48,7 +48,7 @@ import { computeCandidates, type BriefingInput } from '@/lib/today-briefing-rule
 import { formatEur, formatEurInt, formatPercent } from '@/lib/format';
 
 /* De uitgebreide Vandaag van vóór 11 december 2026: de hele takenlijst uit alle
-   bronnen. De startpagina (src/app/page.tsx) toont alleen omzet, prio, planning
+   bronnen. Vandaag (VandaagScherm.tsx) toont alleen omzet, prio, planning
    en de souschef en vraagt daarom veel minder op; dit scherm is de plek voor
    wie alles onder elkaar wil zien. */
 export default function VandaagUitgebreid() {
@@ -115,7 +115,7 @@ export default function VandaagUitgebreid() {
 
   const [currentTime, setCurrentTime] = useState(new Date());
   /* Zelf ingevoerde bestellingen (mail, telefoon) een week van tevoren op Vandaag. */
-  const seintjeRijen = useBestellingSeintje(currentTime);
+  const { rijen: seintjeRijen } = useBestellingSeintje(currentTime);
   const [greeting, setGreeting] = useState('Welkom');
   const [isMounted, setIsMounted] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);

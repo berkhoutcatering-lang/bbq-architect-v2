@@ -515,3 +515,20 @@
 @media (min-width: 768px) {
   .pagina-rand { padding: 24px 32px 0; }
 }
+
+/* ── Het kantoor op de pc ────────────────────────────────────────────────
+   De balk, het kruimelpad en de grond worden donker zolang er een scherm met
+   data-kantoor staat (het beginscherm en de planning). Schermen die het thema
+   volgen, zoals Besluiten, krijgen dat dus niet. Alleen vanaf pc-breedte. */
+@media (min-width: 1024px) {
+  .wr-app:has([data-kantoor]) { background: #12110f; }
+  .wr-app:has([data-kantoor]) :is(.wr-balk, .wr-kruimels) {
+    --card-solid: #191714;
+    --card: #1e1b17;
+    --border: #4a3e2d;
+    --text: #f9f1e2;
+    --muted: #c7bcaa;
+    --bg: #12110f;
+    --brand: #eab750;
+  }
+}

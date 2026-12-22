@@ -10,6 +10,7 @@
  * De status hoort bij de opdracht, niet bij het poppetje. Een poppetje toont
  * de status van zijn nieuwste opdracht; het bord van de kamer toont ze allemaal.
  */
+import { kantoorTaken, type KantoorTaak } from './lijst';
 import { GEBOUWD, KAMERS, KETTINGEN, receptVan, type Kamer } from './register';
 
 /** proef: werk dat in schaduw meeliep. Er is niets mee te doen, dus het wacht niet op jou. */
@@ -58,6 +59,8 @@ export interface Bronnen {
     paspoorten: { naam: string; vakjes: Record<string, { status: string; melding?: string | null }> ; updated_at: string }[];
     studioFotos: { sleutel: string; goed: boolean; created_at: string }[];
     concepten: { soort: string; titel: string; status: string; opmerkingen: number; created_at: string }[];
+    /** Bronnen met werk voor jou die niet gelezen konden worden. */
+    mist?: string[];
     bron: 'live' | 'voorbeeld';
 }
 
@@ -92,6 +95,10 @@ export interface HotelStand {
     bijgewerkt: string;
     kamers: KamerStand[];
     penthouse: Penthouse;
+    /** Alles wat het kantoor van jou nodig heeft, met waar je het afhandelt. */
+    taken: KantoorTaak[];
+    /** Wat niet gelezen kon worden; dan is het lijstje misschien niet compleet. */
+    mist: string[];
     kelder: {
         vandaagEur: number;
         veertienEur: number;
@@ -296,6 +303,8 @@ export function bouwStand(b: Bronnen): HotelStand {
         bijgewerkt: b.nu.toISOString(),
         kamers,
         penthouse: { keuzes: b.keuzes.slice(0, 3), wachtendOpJou: b.wachtendOpJou, facturen: new Set((b.facturen ?? []).filter((o) => o.status === 'wacht_op_jou').map((o) => o.keten_id)).size },
+        taken: kantoorTaken(b),
+        mist: b.mist ?? [],
         kelder: {
             vandaagEur: b.kosten.vandaagEur,
             veertienEur: b.kosten.veertienEur,
