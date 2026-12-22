@@ -423,3 +423,9 @@ GRANT EXECUTE ON FUNCTION public.kantoor_dossier_plaats(UUID, TEXT, TEXT, TEXT, 
 GRANT EXECUTE ON FUNCTION public.kantoor_dossier_leverancier(UUID, UUID, INTEGER) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.kantoor_ontvangst_boek_v2(UUID, UUID) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.kantoor_ontvangst_controleer(UUID, UUID) TO authenticated, service_role;
+
+-- Keuring 22-12-2026, voorwaarde 2 (akkoord Mathijs): de boekfunctie op slot tot bevinding 2 t/m 8 gerepareerd zijn.
+-- Alleen de server (service_role) houdt het recht; ingelogde gebruikers worden geweigerd.
+REVOKE EXECUTE ON FUNCTION public.kantoor_ontvangst_boek_v2(UUID, UUID) FROM authenticated;
+-- Keuring 22-12-2026, bevinding 23: geen standaardrechten voor niet-ingelogde bezoekers op de nieuwe tabellen.
+REVOKE ALL ON TABLE public.kantoor_dossiers, public.kantoor_dossier_bronnen FROM anon;
