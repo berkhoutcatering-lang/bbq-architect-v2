@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { bereik, bouwPlanning, type PlanningRijen } from './planning';
+
+const D = '2026-12-22';
+const leeg: PlanningRijen = { afhaal: [], klussen: [], afspraken: [], notities: [], vlees: [] };
+const order = (id: number, dag: string, opgehaald: string | null = null) => ({ naam: 'Rollade', aantal: 2, klaar_op: dag, opgehaald_at: opgehaald, winkel_orders: { id, nummer: `HB-${id}`, contact_naam: `Proef ${id}` } });
+
+describe('bereik', () => {
+    it('dag, twee dagen en week beginnen vandaag', () => {
+        expect(bereik('dag', D)).toEqual({ van: D, tot: D });
+        expect(bereik('twee', D)).toEqual({ van: D, tot: '2026-12-23' });
+        expect(bereik('week', D)).toEqual({ van: D, tot: '2026-12-28' });
+    });
+    it('periode is zonder keuze vier weken', () => expect(bereik('periode', D)).toEqual({ van: D, tot: '2027-01-18' }));
+    it('periode volgt de gekozen dagen, ook andersom ingevuld', () => {
+        expect(bereik('periode', D, { van: '2027-01-10', tot: '2027-01-02' })).toEqual({ van: '2027-01-02', tot: '2027-01-10' });
+    });
+    it('onzin of een te lange periode wordt begrensd', () => {
+        expect(bereik('periode', D, { van: 'x', tot: '2026-02-31' })).toEqual({ van: D, tot: '2027-01-18' });
+        expect(bereik('periode', D, { van: '2026-01-01', tot: '2030-01-01' })).toEqual({ van: '2026-01-01', tot: '2026-04-02' });
+    });
+});
+
+describe('bouwPlanning', () => {
+    it('toont bij een week ook lege dagen, bij een periode alleen dagen met werk', () => {
+        const rijen = { ...leeg, afhaal: [order(1, '2026-12-24')] };
+        expect(bouwPlanning(rijen, { van: D, tot: '2026-12-28' }, true).map((d) => d.dag)).toHaveLength(7);
+        expect(bouwPlanning(rijen, { van: D, tot: '2026-12-28' }, false).map((d) => d.dag)).toEqual(['2026-12-24']);
+    });
+    it('zet alles van een dag bij elkaar: tijd eerst, klaar achteraan', () => {
+        const [dag] = bouwPlanning({
+            afhaal: [order(1, D, '2026-12-22T09:00:00Z'), order(2, D)],
+            klussen: [{ id: 7, name: 'Borrel', date: D, guests: 40, location: 'Schoonoord', start_time: '18:00:00', client_naam: null }],
+            afspraken: [{ id: 'a', title: 'Tandarts', date: D, start_time: '09:30:00' }],
+            notities: [{ id: 'n', tekst: 'Bellen', herinner_at: '2026-12-22T13:00:00Z' }],
+            vlees: [{ datum: D, stuks: 30, gemaakt: 10 }, { datum: D, stuks: 5, gemaakt: 5 }],
+        }, { van: D, tot: D }, true);
+        expect(dag.regels.map((r) => [r.soort, r.tijd])).toEqual([['afspraak', '09:30'], ['notitie', '14:00'], ['klus', '18:00'], ['maken', ''], ['afhalen', ''], ['afhalen', '']]);
+        expect(dag.regels[3].detail).toBe('nog 20 van 35 stuks');
+        expect(dag.regels[2].href).toBe('/events/7');
+        expect(dag.regels.at(-1)).toMatchObject({ titel: 'Proef 1', klaar: true });
+        expect(dag.afhalen).toBe(1);
+    });
+    it('laat weg wat buiten de periode valt, op Nederlandse tijd', () => {
+        const uit = bouwPlanning({ ...leeg, afhaal: [order(1, '2026-12-23')], notities: [{ id: 'n', tekst: 'Net na middernacht', herinner_at: '2026-12-22T23:30:00Z' }] }, { van: D, tot: D }, true);
+        expect(uit).toEqual([{ dag: D, regels: [], afhalen: 0 }]);
+    });
+});

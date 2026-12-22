@@ -9,11 +9,13 @@
  * ?voorbeeld=1 toont verzonnen data, zolang er nog weinig echt werk is.
  */
 import HotelScherm from './_hotel/HotelScherm';
+import Wissel from './_hotel/pc/Wissel';
 import { hotelStand } from './_hotel/toegang';
 
 export const dynamic = 'force-dynamic';
 
 export default async function KantoorHotel({ searchParams }: { searchParams: Promise<{ voorbeeld?: string }> }) {
     const voorbeeld = (await searchParams).voorbeeld === '1';
-    return <HotelScherm stand={await hotelStand('/kantoor', voorbeeld)} voorbeeld={voorbeeld} />;
+    const stand = await hotelStand('/kantoor', voorbeeld);
+    return <Wissel mobiel={<HotelScherm stand={stand} voorbeeld={voorbeeld} />} voorbeeld={voorbeeld ? stand : undefined} />;
 }

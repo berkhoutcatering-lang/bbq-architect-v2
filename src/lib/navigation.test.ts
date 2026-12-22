@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { navSections, vindWerkruimte, zichtbareWerkruimtes, isTabZichtbaar, uitzetbareSleutels, werkruimteStart, toonbankTegel, TOONBANK, VASTE_TABS, MAIL, isMailZichtbaar, SOUSCHEF, isSouschefZichtbaar, isSouschefPad } from './navigation';
+import { kantoorTab, navSections, vindWerkruimte, zichtbareWerkruimtes, isTabZichtbaar, uitzetbareSleutels, werkruimteStart, toonbankTegel, TOONBANK, VASTE_TABS, MAIL, isMailZichtbaar, SOUSCHEF, isSouschefZichtbaar, isSouschefPad } from './navigation';
 
 const iedereen = { verborgen: [] as string[], isPlatformAdmin: false };
 
@@ -227,5 +227,17 @@ describe('Souschef als eigen tegel', () => {
         expect(isSouschefPad('/souschef-oud')).toBe(false);
         expect(isSouschefPad('/')).toBe(false);
         expect(isSouschefPad(null)).toBe(false);
+    });
+});
+
+describe('het kantoor op de pc', () => {
+    it('weet bij welk tabblad een pad hoort', () => {
+        expect(kantoorTab('/')?.label).toBe('Kantoor');
+        expect(kantoorTab('/kantoor')?.label).toBe('Kantoor');
+        expect(kantoorTab('/kantoor/planning')?.label).toBe('Planning');
+        expect(kantoorTab('/vandaag')?.label).toBe('Penthouse');
+        expect(kantoorTab('/kantoor/kamer/studio')).toBeNull();
+        expect(kantoorTab('/offertes')).toBeUndefined();
+        expect(kantoorTab('/vandaag-oud')).toBeUndefined();
     });
 });

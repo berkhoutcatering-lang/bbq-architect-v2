@@ -48,7 +48,7 @@ import { computeCandidates, type BriefingInput } from '@/lib/today-briefing-rule
 import { formatEur, formatEurInt, formatPercent } from '@/lib/format';
 
 /* De uitgebreide Vandaag van vóór 11 december 2026: de hele takenlijst uit alle
-   bronnen. De startpagina (src/app/page.tsx) toont alleen omzet, prio, planning
+   bronnen. Vandaag (VandaagScherm.tsx) toont alleen omzet, prio, planning
    en de souschef en vraagt daarom veel minder op; dit scherm is de plek voor
    wie alles onder elkaar wil zien. */
 export default function VandaagUitgebreid() {
