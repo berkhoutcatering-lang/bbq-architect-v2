@@ -188,3 +188,8 @@ label.ws-chip input { accent-color: var(--brand-gold); margin: 0; }
   .ws-apart .ws-klaar > :last-child { grid-column: 2; justify-content: flex-start !important; padding-top: 0 !important; }
   .ws-apart .ws-klaar .btn { min-height: 44px; }
 }
+
+/* De lijst "prijs volgt": een regel per bestelling, tik voor de lade. */
+.btn.ws-prijsregel { width: 100%; height: auto; min-height: 56px; padding: 10px 20px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; justify-content: flex-start; text-align: left; white-space: normal; color: var(--text); font-weight: 400; }
+.btn.ws-prijsregel:last-child { border-bottom: 0; }
+.ws-prijsregel small { display: block; font-size: 12px; color: var(--muted); }

@@ -105,7 +105,7 @@ export interface AfhaalRij {
 /** Een klus buiten de winkel (catering). Afhaalmomenten uit de webshop horen hier niet bij. */
 export interface KlusRij { id: number; name: string | null; date: string; guests: number | null; location: string | null; start_time: string | null; client_naam: string | null }
 
-export interface PlanAfhaal { orderId: number; naam: string; wat: string; opgehaald: boolean }
+export interface PlanAfhaal { orderId: number; nummer: string; naam: string; wat: string; opgehaald: boolean }
 export interface PlanDag { dag: string; afhalen: PlanAfhaal[]; klussen: KlusRij[] }
 
 /** Wat er per dag afgehaald wordt en welke klussen er staan; vandaag altijd bovenaan, daarna alleen dagen waarop iets staat. */
@@ -123,7 +123,7 @@ export function planDagen(afhaal: readonly AfhaalRij[], klussen: readonly KlusRi
         const sleutel = `${dag}:${r.winkel_orders.id}`;
         let o = perOrder.get(sleutel);
         if (!o) {
-            o = { afhaal: { orderId: r.winkel_orders.id, naam: r.winkel_orders.contact_naam?.trim() || r.winkel_orders.nummer, wat: '', opgehaald: true }, delen: [] };
+            o = { afhaal: { orderId: r.winkel_orders.id, nummer: r.winkel_orders.nummer, naam: r.winkel_orders.contact_naam?.trim() || r.winkel_orders.nummer, wat: '', opgehaald: true }, delen: [] };
             perOrder.set(sleutel, o);
             dagVan(dag).afhalen.push(o.afhaal);
         }

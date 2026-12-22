@@ -6,6 +6,7 @@ import Button from '@/components/Button';
 import { formatEurInt } from '@/lib/format';
 import { URGENTIE_KLEUR, type Taak } from '@/lib/today/taken-samenvoegen';
 import type { OmzetDeel, OmzetOverzicht, PlanDag } from '@/lib/today/vandaagBlokken';
+import { bestellingHref } from '@/lib/winkel/bestellingLink';
 import { kiloTekst, type DagOverzicht } from '@/lib/speedy/rekenen';
 
 /**
@@ -129,7 +130,7 @@ export function PlanningBlok({ dagen, vandaag, geladen }: { dagen: PlanDag[] | n
                                         </Link>
                                     ))}
                                     {d.afhalen.slice(0, MAX_AFHALERS).map((a) => (
-                                        <Link key={a.orderId} href="/verkoop/webshop" className={`vd-plan-rij${a.opgehaald ? ' vd-plan-klaar' : ''}`}>
+                                        <Link key={a.orderId} href={bestellingHref(a.nummer)} className={`vd-plan-rij${a.opgehaald ? ' vd-plan-klaar' : ''}`}>
                                             <b>{a.naam}</b>
                                             <span>{a.opgehaald ? 'opgehaald' : a.wat}</span>
                                         </Link>

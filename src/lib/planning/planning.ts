@@ -4,6 +4,7 @@
  * afhalen worden op dezelfde manier gebundeld als op Vandaag (planDagen).
  */
 import { amsterdamDag, planDagen, plusDagen, type AfhaalRij, type KlusRij } from '@/lib/today/vandaagBlokken';
+import { bestellingHref } from '@/lib/winkel/bestellingLink';
 
 export type PlanningKeuze = 'dag' | 'twee' | 'week' | 'periode';
 export const PLANNING_KEUZES: { id: PlanningKeuze; naam: string }[] = [
@@ -76,7 +77,7 @@ export function bouwPlanning(rijen: PlanningRijen, { van, tot }: Bereik, legeDag
                 detail: [k.guests ? `${k.guests} gasten` : null, k.location].filter(Boolean).join(' · '),
             });
         }
-        for (const a of d.afhalen) zet(d.dag, { id: `afhalen-${a.orderId}`, soort: 'afhalen', tijd: '', titel: a.naam, detail: a.wat, klaar: a.opgehaald, href: '/verkoop/webshop' });
+        for (const a of d.afhalen) zet(d.dag, { id: `afhalen-${a.orderId}`, soort: 'afhalen', tijd: '', titel: a.naam, detail: a.wat, klaar: a.opgehaald, href: bestellingHref(a.nummer) });
     }
     for (const a of rijen.afspraken) zet(a.date.slice(0, 10), { id: `afspraak-${a.id}`, soort: 'afspraak', tijd: a.start_time?.slice(0, 5) ?? '', titel: a.title, detail: '', klaar: false, href: '/agenda' });
     for (const n of rijen.notities) {

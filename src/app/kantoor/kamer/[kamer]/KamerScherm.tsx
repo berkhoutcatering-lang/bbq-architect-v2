@@ -56,15 +56,16 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
     const vb = voorbeeld ? '?voorbeeld=1' : '';
 
     return (
-        <main className={s.pagina}>
+        <main className={`${s.pagina} ${s.breed} ${s.kamervlak}`} data-kantoor>
             <header className={s.kop}>
                 <Link href={`/kantoor${vb}`} className={s.terug}>← HET HOTEL</Link>
-                <h1 className={s.titel}>{kamer.naam.toUpperCase()}</h1>
+                <h1 className={s.titel}>{kamer.naam}</h1>
                 <p className={s.zin}>{kamer.intro}</p>
                 {voorbeeld && <p className={s.melding}>Dit is voorbeelddata. Niets hiervan is echt gebeurd.</p>}
                 {!stand.open && <p className={s.melding}>{stand.gebouwd && GEBOUWD[kamer.slug] ? `Gebouwd, staat uit (fase ${kamer.fase}). ${GEBOUWD[kamer.slug]}` : `Deze kamer gaat open in fase ${kamer.fase}. De poppetjes staan al klaar; ze werken nog niet.`}</p>}
             </header>
 
+            <div className={s.beeldvak}>
             {heeftPandKamer(kamer.slug) ? (
                 <PandKamerBeeld slug={kamer.slug} st={stand} tik={(w) => kies(w.soort === 'agent' ? { soort: 'agent', agent: kamer.agents[w.index], stand: stand.agents[w.index] } : w)} />
             ) : (
@@ -148,9 +149,10 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                     </g>
                 </svg>
             )}
+            </div>
 
-            <section className={s.blok} aria-label="Opdrachtenbord">
-                <h2 className={s.sub}>OPDRACHTENBORD</h2>
+            <section className={`${s.blok} ${s.bordvak}`} aria-label="Opdrachtenbord">
+                <h2 className={s.sub}>Opdrachtenbord</h2>
                 {stand.bord.length === 0 ? (
                     <p className={s.klein}>{stand.open ? 'Nog geen opdrachten in deze kamer.' : (stand.gebouwd ? 'Nog geen klus gedraaid in deze kamer.' : 'Deze kamer is nog op slot.')}</p>
                 ) : (
@@ -166,8 +168,8 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                 )}
             </section>
 
-            <section className={s.blok} aria-label="Wie werkt hier">
-                <h2 className={s.sub}>WIE WERKT HIER</h2>
+            <section className={`${s.blok} ${s.wievak}`} aria-label="Wie werkt hier">
+                <h2 className={s.sub}>Wie werkt hier</h2>
                 <ul className={s.agentlijst}>
                     <li>
                         <Button type="button" variant="ghost" className={s.agentknop} onClick={() => kies({ soort: 'manager' })} aria-pressed={gekozen?.soort === 'manager'}>
@@ -251,7 +253,7 @@ function Kaart({ kamer, stand, gekozen, sluit }: { kamer: Kamer; stand: KamerSta
                 <dl className={s.velden}>
                     <dt>Soort</dt><dd>{r.soort}</dd>
                 </dl>
-                <h3 className={s.sub} style={{ marginTop: 14 }}>CONTROLEERT</h3>
+                <h3 className={s.sub} style={{ marginTop: 14 }}>Controleert</h3>
                 <ul className={s.checks}>{r.checks.map((c) => <li key={c}>{c}</li>)}</ul>
             </>
         );

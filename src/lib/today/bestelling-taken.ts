@@ -3,20 +3,24 @@
  * Ontwerp: docs/superpowers/specs/2026-11-09-bestelling-invoeren-design.md
  *
  * Een bestelling die per mail of telefoon binnenkwam staat er soms maanden
- * voor hij opgehaald wordt. Een week van tevoren komt hij op Vandaag, met de
- * let-op-punten (!) en "prijs volgt" erbij, zodat niets verrast.
+ * voor hij opgehaald wordt. Wat vandaag of morgen opgehaald wordt krijgt een eigen
+ * regel; de rest van de week staat in de planning. Alleen een bestelling met
+ * een let-op-punt (!, zoals een allergie) staat er de hele week, zodat niets
+ * verrast. Wat nog geen prijs heeft komt samen in één regel.
  *
- * Urgentie volgt de afhaaldag: vandaag of morgen = nu, binnen 3 dagen =
- * vandaag, binnen een week = deze week. Puur: de klok komt van buiten.
+ * Urgentie volgt de afhaaldag: vandaag of morgen = nu, anders vandaag. Nooit
+ * 'deze-week': die regels laat Mijn lijstje weg (prioTaken). Puur: de klok komt van buiten.
  */
 import { BRON_LABEL, isZelfIngevoerd, letOpPunten } from '@/lib/winkel/handmatig';
+import { bestellingHref, PRIJS_HREF } from '@/lib/winkel/bestellingLink';
 import type { Wensen } from '@/lib/winkel/store';
 import type { Taak, TaakUrgentie } from './taken-samenvoegen';
 
+/** Een allergie die alleen in vrije tekst staat; liever een keer te veel dan te weinig. */
+const TEKST_LETOP = /allerg|intoler|gluten|lactose|noten|noot|pinda|co[eë]liak/i;
+
 /** Hoeveel dagen vooruit het seintje komt. */
 export const SEINTJE_DAGEN = 7;
-
-export const BESTELLING_HREF = '/verkoop/webshop';
 
 export interface ZelfIngevoerdeRij {
     id: number;
@@ -24,7 +28,10 @@ export interface ZelfIngevoerdeRij {
     contact_naam: string;
     bron: string | null;
     wensen: Wensen | null;
-    winkel_order_regels: { naam: string; aantal: number; klaar_op: string; prijs_volgt?: boolean | null }[];
+    opmerking?: string | null;
+    /** Afgerekend in de kassa: de prijs ligt vast. */
+    rest_betaald_at?: string | null;
+    winkel_order_regels: { naam: string; aantal: number; klaar_op: string; prijs_volgt?: boolean | null; opgehaald_at?: string | null; toelichting?: string | null }[];
 }
 
 function dagISO(d: Date): string {
@@ -40,9 +47,7 @@ export function dagenTot(datum: string, nu: Date): number {
 }
 
 export function seintjeUrgentie(dagen: number): TaakUrgentie {
-    if (dagen <= 1) return 'nu';
-    if (dagen <= 3) return 'vandaag';
-    return 'deze-week';
+    return dagen <= 1 ? 'nu' : 'vandaag';
 }
 
 function wanneer(dagen: number): string {
@@ -58,18 +63,27 @@ export function seintjeVenster(nu: Date): { van: string; tot: string } {
     return { van: dagISO(nu), tot: dagISO(tot) };
 }
 
-/** Orders → taken, de vroegste afhaaldag eerst. Alleen zelf ingevoerd en binnen de week. */
+const DAG = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+
+/** Orders → taken, de vroegste afhaaldag eerst, de regel over prijzen als laatste. Alleen zelf ingevoerd en binnen de week. */
 export function bestellingTaken(rijen: readonly ZelfIngevoerdeRij[], nu: Date): Taak[] {
     const uit: { dagen: number; taak: Taak }[] = [];
+    const prijsloos: string[] = [];
     for (const o of rijen) {
         if (!isZelfIngevoerd(o.bron) || !o.winkel_order_regels.length) continue;
         const dag = o.winkel_order_regels.map((r) => r.klaar_op).sort()[0]!;
         const dagen = dagenTot(dag, nu);
         if (dagen < 0 || dagen > SEINTJE_DAGEN) continue;
-        const wat = o.winkel_order_regels.map((r) => `${r.aantal}× ${r.naam}`).join(', ');
         const volgt = o.winkel_order_regels.filter((r) => r.prijs_volgt).length;
+        if (volgt && !o.rest_betaald_at) prijsloos.push(dag);
+        /* Al meegegeven: niets meer aan te doen, behalve misschien de prijs. */
+        if (o.winkel_order_regels.every((r) => r.opgehaald_at)) continue;
+        const letOp = letOpPunten(o.wensen);
+        if (!o.wensen?.allergenen.length && [o.opmerking, ...o.winkel_order_regels.map((r) => r.toelichting)].some((t) => t && TEKST_LETOP.test(t))) letOp.push('! lees de opmerking');
+        if (dagen > 1 && !letOp.length) continue;
+        const wat = o.winkel_order_regels.map((r) => `${r.aantal}× ${r.naam}`).join(', ');
         const detail = [
-            ...letOpPunten(o.wensen),
+            ...letOp,
             volgt ? `prijs volgt (${volgt})` : null,
             `${BRON_LABEL[o.bron]} · ${o.nummer}`,
         ].filter(Boolean).join(' · ');
@@ -82,11 +96,22 @@ export function bestellingTaken(rijen: readonly ZelfIngevoerdeRij[], nu: Date): 
                 titel: `${wanneer(dagen)}: ${o.contact_naam} — ${wat}`,
                 detail,
                 actie: 'Bekijk',
-                href: BESTELLING_HREF,
+                href: bestellingHref(o.nummer),
                 bron: 'winkel',
                 onderwerp: `bestelling:${o.id}`,
             },
         });
     }
-    return uit.sort((a, b) => a.dagen - b.dagen).map((x) => x.taak);
+    const taken = uit.sort((a, b) => a.dagen - b.dagen).map((x) => x.taak);
+    if (prijsloos.length) {
+        const laatste = [...prijsloos].sort().at(-1)!;
+        /* Nooit 'nu': wat morgen weggaat staat hierboven al apart, met "prijs volgt" erbij. */
+        taken.push({
+            id: 'bestellingen-zonder-prijs', urgentie: 'vandaag', tijd: '',
+            titel: prijsloos.length === 1 ? '1 bestelling heeft nog geen prijs' : `${prijsloos.length} bestellingen hebben nog geen prijs`,
+            detail: `Ophalen tot en met ${DAG.format(new Date(`${laatste}T12:00:00Z`))}`,
+            actie: 'Prijzen invullen', href: PRIJS_HREF, bron: 'winkel', onderwerp: 'bestellingen:prijs',
+        });
+    }
+    return taken;
 }

@@ -19,9 +19,10 @@ export function useBestellingSeintje(nu: Date): { rijen: ZelfIngevoerdeRij[]; ge
 
     useEffect(() => {
         let levend = true;
-        void supabase
+        /* Een scherm blijft hele dagen open: wat opgehaald is moet er vanzelf af. */
+        const lees = () => void supabase
             .from('winkel_orders')
-            .select('id, nummer, contact_naam, bron, wensen, winkel_order_regels!inner(naam, aantal, klaar_op, prijs_volgt)')
+            .select('id, nummer, contact_naam, bron, wensen, opmerking, rest_betaald_at, winkel_order_regels!inner(naam, aantal, klaar_op, prijs_volgt, opgehaald_at, toelichting)')
             .in('bron', [...BRONNEN])
             .eq('status', 'betaald')
             .gte('winkel_order_regels.klaar_op', van)
@@ -29,10 +30,13 @@ export function useBestellingSeintje(nu: Date): { rijen: ZelfIngevoerdeRij[]; ge
             .limit(200)
             .then(({ data, error }) => {
                 if (!levend) return;
-                setRijen(error ? [] : ((data ?? []) as unknown as ZelfIngevoerdeRij[]));
+                if (!error) setRijen((data ?? []) as unknown as ZelfIngevoerdeRij[]);
                 setGelezen(!error);
             });
-        return () => { levend = false; };
+        lees();
+        const t = window.setInterval(lees, 5 * 60_000);
+        window.addEventListener('focus', lees);
+        return () => { levend = false; window.clearInterval(t); window.removeEventListener('focus', lees); };
     }, [van, tot]);
 
     return { rijen, gelezen };

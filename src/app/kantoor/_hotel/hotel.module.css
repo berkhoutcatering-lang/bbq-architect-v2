@@ -17,6 +17,7 @@
     min-height: 100dvh;
 }
 
+.breed :is(.titel, .sub) { text-transform: uppercase; }
 .kop { margin-bottom: 12px; }
 .boventitel { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.18em; color: var(--goud); font-size: 0.75rem; margin: 0; }
 .titel { font-family: var(--font-oswald), sans-serif; font-size: 2rem; letter-spacing: 0.04em; margin: 2px 0 6px; font-weight: 600; }
@@ -110,3 +111,45 @@
 /* het grote lampje per kamer */
 .lampgetal { font-family: var(--font-oswald), sans-serif; font-size: 15px; font-weight: 700; fill: var(--grond, #141311); }
 .lampwoord { font-family: var(--font-oswald), sans-serif; font-size: 7.5px; letter-spacing: 0.08em; fill: var(--creme); }
+
+/* ── De kamers op de pc ──────────────────────────────────────
+   Dezelfde inhoud over de hele breedte: links de kamer, rechts het bord,
+   daaronder wie er werkt. Kleuren en letters als het beginscherm. De kaart
+   van een poppetje is hier een lade rechts. */
+@media (min-width: 1024px) {
+    .breed {
+        --grond: #12110f; --goud: #eab750; --creme: #f9f1e2; --lijn: #4a3e2d; --vlak: #1e1b17; --zacht: #c7bcaa;
+        --letter: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+        max-width: 1680px; padding: clamp(14px, 2.2vh, 26px) clamp(17px, 1.9vw, 38px) 64px;
+        font: clamp(15px, 1.06vw, 18px)/1.45 var(--letter); min-height: calc(100dvh - 90px);
+    }
+    .breed .terug { display: none; } /* het kruimelpad staat erboven */
+    .breed .titel { font: 600 clamp(28px, 2.2vw, 40px)/1.12 Georgia, serif; letter-spacing: -0.03em; text-transform: none; }
+    .breed .sub { font: 700 1.08em/1.3 var(--letter); letter-spacing: 0; text-transform: none; color: var(--creme); }
+    .breed .zin { max-width: 78ch; margin: 0; color: var(--zacht); font-size: 1em; }
+    .breed .kop { margin-bottom: 18px; }
+    .breed :is(.agentnaam, .soortlabel, .kaarttitel, .velden dt) { font-family: var(--letter); letter-spacing: 0; text-transform: none; }
+    .breed .agentnaam { font-weight: 650; font-size: 0.95em; }
+    .breed .soortlabel { font-size: 0.8em; font-weight: 600; }
+    .breed .velden dt { font-size: 0.86em; font-weight: 600; }
+    .breed .kaarttitel { font-weight: 700; }
+    .breed :is(.agentzin, .bordtijd, .bordwie, .klein) { color: var(--zacht); font-size: 0.86em; }
+    .breed .blok { margin-top: 0; background: var(--vlak); border: 1px solid var(--lijn); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+
+    .kamervlak { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, 1fr); gap: clamp(14px, 1.4vw, 24px); grid-template-rows: auto auto auto; align-content: start; }
+    .kamervlak .kop, .kamervlak .wievak { grid-column: 1 / -1; }
+    .kamervlak .kop { margin-bottom: 0; }
+    .kamervlak .beeldvak { border: 1px solid var(--lijn); border-radius: 12px; overflow: hidden; align-self: start; }
+    /* Het bord is even hoog als de kamer; staat er meer op, dan schuift het. */
+    .kamervlak .bordvak { position: relative; min-height: 300px; }
+    .kamervlak .bordvak > .bord { position: absolute; inset: 52px 0 12px 18px; padding-right: 14px; overflow-y: auto; align-content: start; scrollbar-width: thin; scrollbar-color: #554935 transparent; }
+    .breed .bordregel { border: 0; border-top: 1px solid #3a3226; border-radius: 0; padding: 0.6em 0; font-size: 0.95em; overflow-wrap: anywhere; }
+    .breed .bord { gap: 0; }
+    .kamervlak .agentlijst { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+    .breed .agentknop.agentknop { height: 100%; border-radius: 9px; padding: 10px 12px; white-space: normal; }
+
+    .breed .kaart { left: auto; top: 0; width: min(480px, 40vw); max-width: none; max-height: none; margin: 0; background: var(--vlak); border: 0; border-left: 1px solid var(--lijn); border-radius: 0; padding: 22px 24px; }
+
+    .boekvlak { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: clamp(14px, 1.4vw, 24px); align-content: start; }
+    .boekvlak .kop { grid-column: 1 / -1; margin-bottom: 0; }
+}
