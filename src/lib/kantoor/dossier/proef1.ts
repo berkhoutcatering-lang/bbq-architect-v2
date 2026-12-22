@@ -15,7 +15,7 @@ import { keurLezing, natel, ublNaarLezing, vergelijkVarianten, zoekLeverancier, 
 import { Bonnenkistje } from './bon';
 import { regelsoort, werkbonnen, WORDT_GETELD } from './regel';
 import { rekenOm, vergelijkNaam } from './artikel';
-import { hertelling, kiesPlafond, koppelBarcode, tel, verschil, vergelijkOntvangst, type Telling } from './ontvangst';
+import { hertelling, isAantal, kiesPlafond, koppelBarcode, tel, verschil, vergelijkOntvangst, type Telling } from './ontvangst';
 import { allesZoalsVoorgesteld, briefing, bundel, gevolgen, registreer, stelLijstSamen, voerBesluitUit, type Besluit, type Uitvoerder } from './besluit';
 import { Logboek } from './onderhoud';
 import { F_TEST_001_AI, F_TEST_001_PDF_TEKST, F_TEST_001_UBL, LEVERANCIER_TEST, ORG_TEST } from './proef';
@@ -128,6 +128,8 @@ export class Proef1 {
             this.meldingen.push(`${t.door} weet het niet bij ${this.product().naam}: er verandert niets`);
             return { totaal: null, hertellen: false, weetIkNiet: true };
         }
+        // Een onmogelijk aantal: niets noteren, deze regel opnieuw tellen.
+        if ('fout' in uit || !isAantal(t.kapot ?? 0)) return { totaal: null, hertellen: true, weetIkNiet: false };
         this.tellingen.push({ aantal: uit.totaal, door: t.door, kapot: t.kapot ?? 0 });
         const vast = this.tellingen.length >= 2 ? hertelling(this.tellingen.slice(-2), this.verwacht()) : null;
         const hertellen = uit.hertellen && (this.tellingen.length < 2 || (vast !== null && 'derdeTelling' in vast));

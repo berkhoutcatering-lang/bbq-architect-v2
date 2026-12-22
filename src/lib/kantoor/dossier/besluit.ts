@@ -101,9 +101,14 @@ export function registreer(b: Besluit, t: Tik): Registratie {
     return { telt: true, besluit: { ...b, status, akkoordVersie: t.keuze === 'goedkeuren' ? t.versie : null, reden: t.reden?.trim() || null } };
 }
 
-/** Het voorstel verandert (nieuwe bronversie): een open besluit krijgt een nieuwe versie; een akkoord vervalt. */
+/**
+ * Het voorstel verandert (nieuwe bronversie): een open besluit krijgt een nieuwe versie; een akkoord vervalt.
+ * Is de uitvoering onzeker of al gedaan, dan wijzigt er niets: anders hoort het bewijs bij een ander voorstel.
+ */
 export function wijzigVoorstel(b: Besluit, voorstel: string): Besluit {
-    return { ...b, versie: b.versie + 1, voorstel, status: b.status === 'akkoord' ? 'open' : b.status, akkoordVersie: null };
+    if (b.status === 'onzeker') throw new Error(`besluit ${b.id} is onzeker uitgevoerd: eerst teruglezen, dan pas wijzigen`);
+    if (b.status === 'uitgevoerd' || b.status === 'dicht') throw new Error(`besluit ${b.id} is al uitgevoerd: maak een nieuw besluit`);
+    return { ...b, versie: b.versie + 1, voorstel, status: b.status === 'akkoord' ? 'open' : b.status, akkoordVersie: null, bewijs: null };
 }
 
 /* ---------- BESLUIT-06 Terugstuurder ---------- */
@@ -183,6 +188,8 @@ export interface Uitvoerder { voerUit(b: Besluit): Uitvoering; leesTerug(b: Besl
 export function voerBesluitUit(b: Besluit, u: Uitvoerder): Besluit {
     if (b.status === 'uitgevoerd' || b.status === 'dicht') return b;
     if (b.status === 'onzeker') {
+        // Hoort het akkoord bij een andere versie, dan zegt teruglezen niets over dit voorstel: het blijft onzeker.
+        if (b.akkoordVersie !== b.versie) return b;
         if (u.leesTerug(b) === 'gebeurd') return { ...b, status: 'uitgevoerd', bewijs: { teruggelezen: true } };
         b = { ...b, status: 'akkoord' };
     }

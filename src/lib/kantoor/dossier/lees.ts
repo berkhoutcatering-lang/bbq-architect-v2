@@ -110,7 +110,18 @@ export function inhoudUitRegel(regel: string): number | null {
     return gevonden.size === 1 ? [...gevonden][0] : null;
 }
 
-const euroVormen = (c: number) => [(c / 100).toFixed(2).replace('.', ','), (c / 100).toFixed(2), String(c)];
+const euroVormen = (c: number) => {
+    const komma = (c / 100).toFixed(2).replace('.', ',');
+    return [komma, komma.replace(/\B(?=(\d{3})+,)/g, '.'), (c / 100).toFixed(2), String(c)];
+};
+
+/** Btw per tarief telt alleen als het tarief én het bedrag letterlijk in de bron staan, net als elk ander getal. */
+function btwUitBron(v: { waarde: unknown; bron?: string } | undefined, doc: string): { pct: number; cents: number }[] {
+    if (!Array.isArray(v?.waarde)) return [];
+    const staatEr = (w: unknown, vorm: (w: number) => string[]) => getal(w) !== null && bewezen({ waarde: w, bron: v?.bron }, doc, vorm) !== null;
+    return (v.waarde as ({ pct?: unknown; cents?: unknown } | null)[])
+        .filter((b): b is { pct: number; cents: number } => !!b && staatEr(b.pct, (w) => [String(w), w.toFixed(1), w.toFixed(2), String(w).replace('.', ','), w.toFixed(1).replace('.', ','), w.toFixed(2).replace('.', ',')]) && staatEr(b.cents, euroVormen));
+}
 
 export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezing['herkomst'] = 'ai'): Lezing {
     const nietGevonden: string[] = [];
@@ -122,7 +133,8 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
     };
     const totaal = getal(bewezen(k.totaalExclCents, documenttekst, euroVormen));
     if (totaal === null) nietGevonden.push('kop.totaalExclCents');
-    const btw = Array.isArray(k.btwCents?.waarde) && k.btwCents?.bron && documenttekst.includes(k.btwCents.bron) ? (k.btwCents.waarde as { pct: number; cents: number }[]) : [];
+    const btw = btwUitBron(k.btwCents, documenttekst);
+    if (!btw.length) nietGevonden.push('kop.btwCents');
     const kop: Factuurkop = {
         factuurnummer: tekst('factuurnummer'), datum: tekst('datum'), valuta: tekst('valuta'), leverancierNaam: tekst('leverancierNaam'),
         btwNummer: tekst('btwNummer'), kvk: tekst('kvk'), iban: tekst('iban'), orderref: tekst('orderref'), totaalExclCents: totaal, btwCents: btw,
@@ -196,15 +208,21 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels'>): Natelling {
         if (r.aantal !== null && r.prijsCents !== null && r.aantal * r.prijsCents !== r.regeltotaalCents) {
             waar.push(`regel ${r.nr}: ${r.aantal} × ${r.prijsCents} is niet ${r.regeltotaalCents}`);
         }
+        // Onbekend is niet nul: zonder tarief is de btw van deze regel niet na te rekenen.
+        if (r.btwPct === null && r.regeltotaalCents !== 0) waar.push(`regel ${r.nr}: btw-tarief onbekend`);
         som += r.regeltotaalCents;
     }
     const totaal = l.kop.totaalExclCents;
     if (totaal === null) return { sluit: false, verschilCents: 0, waar: [...waar, 'geen totaal zonder btw gevonden'] };
     if (som !== totaal) waar.push(`regels samen ${som}, totaal ${totaal}`);
+    const btwVan = (pct: number) => Math.round((l.regels.filter((r) => r.btwPct === pct).reduce((s, r) => s + (r.regeltotaalCents ?? 0), 0) * pct) / 100);
     for (const b of l.kop.btwCents) {
-        const basis = l.regels.filter((r) => r.btwPct === b.pct).reduce((s, r) => s + (r.regeltotaalCents ?? 0), 0);
-        const verwacht = Math.round((basis * b.pct) / 100);
+        const verwacht = btwVan(b.pct);
         if (verwacht !== b.cents) waar.push(`btw ${b.pct}%: verwacht ${verwacht}, staat ${b.cents}`);
+    }
+    // Andersom ook: een tarief dat wel op een regel staat moet in het btw-overzicht staan.
+    for (const pct of new Set(l.regels.map((r) => r.btwPct))) {
+        if (pct !== null && btwVan(pct) !== 0 && !l.kop.btwCents.some((b) => b.pct === pct)) waar.push(`btw ${pct}%: staat op een regel, niet in het btw-overzicht`);
     }
     if (waar.length) return { sluit: false, verschilCents: Math.abs(totaal - som), waar };
     return { sluit: true, totaalCents: totaal };
@@ -227,7 +245,16 @@ export interface Navraag { veld: string; oud: unknown }
 export type Antwoord = { veld: string; nieuw: unknown; wie: string; reden: string } | { veld: string; weetIkNiet: true; wie: string };
 export interface Correctie { veld: string; oud: unknown; nieuw: unknown; wie: string; reden: string }
 
-/** Vraagt alleen de velden die onzeker zijn. "Weet ik niet" houdt de factuur stil. */
+/** Leeg: niets ingevuld, geen echt getal, of een lijst of vakje waar iets in ontbreekt. Nul is wel een antwoord. */
+function isLeeg(w: unknown): boolean {
+    if (w === null || w === undefined) return true;
+    if (typeof w === 'string') return !w.trim();
+    if (typeof w === 'number') return !Number.isFinite(w);
+    if (typeof w === 'object') { const in_ = Object.values(w); return in_.length === 0 || in_.some(isLeeg); }
+    return false;
+}
+
+/** Vraagt alleen de velden die onzeker zijn. "Weet ik niet" houdt de factuur stil, en een leeg antwoord is geen antwoord. */
 export function balie(open: Navraag[], antwoorden: Antwoord[]): { correcties: Correctie[]; doorgaan: boolean; nogOpen: string[] } {
     const correcties: Correctie[] = [];
     let weetNiet = false;
@@ -235,6 +262,7 @@ export function balie(open: Navraag[], antwoorden: Antwoord[]): { correcties: Co
         const n = open.find((o) => o.veld === a.veld);
         if (!n) continue;
         if ('weetIkNiet' in a) { weetNiet = true; continue; }
+        if (isLeeg(a.nieuw)) continue;
         correcties.push({ veld: a.veld, oud: n.oud, nieuw: a.nieuw, wie: a.wie, reden: a.reden });
     }
     const nogOpen = open.filter((o) => !correcties.some((c) => c.veld === o.veld)).map((o) => o.veld);
