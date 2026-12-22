@@ -115,7 +115,7 @@ export default function VandaagUitgebreid() {
 
   const [currentTime, setCurrentTime] = useState(new Date());
   /* Zelf ingevoerde bestellingen (mail, telefoon) een week van tevoren op Vandaag. */
-  const seintjeRijen = useBestellingSeintje(currentTime);
+  const { rijen: seintjeRijen } = useBestellingSeintje(currentTime);
   const [greeting, setGreeting] = useState('Welkom');
   const [isMounted, setIsMounted] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);

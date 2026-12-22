@@ -16,6 +16,32 @@ async function kamer(tabellen: Record<string, Record<string, unknown>[]>, drank 
     return { b, k: bouwStand(b).kamers.find((x) => x.slug === slug)! };
 }
 
+/** Dezelfde nepdatabase, maar één tabel geeft een fout. */
+function kapot(client: Awaited<Parameters<typeof laadBronnen>[0]>, tabel: string) {
+    const stuk: unknown = new Proxy({}, { get: (_, naam) => (naam === 'then' ? (f: (r: unknown) => void) => f({ data: null, count: null, error: { message: 'stuk' } }) : () => stuk) });
+    return new Proxy(client, { get: (c, naam) => (naam === 'from' ? (t: string) => (t === tabel ? stuk : c.from(t)) : Reflect.get(c, naam)) });
+}
+
+describe('een bron die niet leest', () => {
+    const { client } = nepSupabase({ kantoor_kettingsoorten: [{ soort: 'drank', modus: 'schaduw' }] });
+    it('alles gelezen: er ontbreekt niets', async () => expect((await laadBronnen(client, 'org', NU)).mist).toEqual([]));
+    it.each([['kantoor_ketens', 'vragen'], ['kantoor_keuzes', 'vragen'], ['kantoor_ketens', 'facturen'], ['voorraad_invoer', 'leveringen'], ['kantoor_kettingsoorten', 'vragen']])('%s stuk: het scherm hoort dat %s ontbreken', async (tabel, wat) => {
+        const b = await laadBronnen(kapot(client, tabel), 'org', NU);
+        expect(b.mist).toContain(wat);
+        expect(bouwStand(b).mist).toEqual(b.mist);
+    });
+});
+
+describe('facturen die blijven wachten', () => {
+    const f = (id: string, created_at: string, dossier: object) => ({ kantoor_ketens: [keten(id, { soort: 'levering', bron_type: 'kantoor_post', created_at, plan: { dossier_id: `d${id}` } })], kantoor_dossiers: [{ id: `d${id}`, organization_id: 'org', soort: 'factuur', status: 'bezig', vraag: null, leverancier_id: null, hoort_bij: null, ...dossier }], leveranciers: [], settings: [] });
+    it('een vraag van twee maanden oud staat er nog; een oude zonder vraag niet', async () => {
+        const oud = '2026-10-20T10:00:00Z';
+        const wacht = await kamer(f('o', oud, { vraag: 'leverancier' }), 'schaduw', 'secretariaat');
+        expect(bouwStand(wacht.b).taken.map((t) => t.kamer)).toContain('secretariaat');
+        expect((await kamer(f('o', oud, {}), 'schaduw', 'secretariaat')).b.facturen).toEqual([]);
+    });
+});
+
 describe('wat het hotel ophaalt', () => {
     it('schaduw is proef; echt is alleen echt als de schakelaar én de ketting dat zijn', async () => {
         expect((await kamer({ kantoor_ketens: [keten('a')] })).k.lampje).toBe('proef');

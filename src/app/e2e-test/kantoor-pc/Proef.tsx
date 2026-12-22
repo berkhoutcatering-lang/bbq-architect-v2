@@ -34,8 +34,8 @@ export default function Proef({ stand, leeg, planning }: { stand: HotelStand; le
     const taken = useMemo(() => (leeg ? [] : mijnLijst(stand.taken, TAKEN)), [leeg, stand]);
     const b = bereik(keuze, VANDAAG, zelf);
     const plan = { rijen: leeg ? LEEG : RIJEN, mist: leeg ? ['bestellingen'] : [], bereik: b };
-    const scherm = planning ? <div data-kantoor><PlanningBeeld keuze={keuze} kies={kies} gekozen={b} kiesDagen={setZelf} stand={plan} vandaag={VANDAAG} /></div>
-        : <KantoorPc stand={stand} voornaam="Mathijs" taken={taken} omzet={{ vandaag: 51_150, week: 184_000 }} vandaag={VANDAAG} uur={20} planning={plan} keuze={keuze} kies={kies} />;
+    const scherm = planning ? <div data-kantoor><PlanningBeeld keuze={keuze} kies={kies} gekozen={b} zelf={zelf} kiesDagen={setZelf} stand={plan} vandaag={VANDAAG} /></div>
+        : <KantoorPc stand={stand} mist={leeg ? ['facturen'] : []} voornaam="Mathijs" taken={taken} omzet={{ vandaag: 51_150, week: 184_000 }} vandaag={VANDAAG} uur={20} planning={plan} keuze={keuze} kies={kies} />;
     /* Met de echte balk erboven, zodat de hoogte klopt. */
     return <AppProvider><div className="wr-app"><WerkruimteBalk /><div className="wr-hoofd"><main className="wr-main">{scherm}</main></div></div></AppProvider>;
 }

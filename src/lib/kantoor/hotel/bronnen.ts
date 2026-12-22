@@ -11,43 +11,54 @@ import { amsterdamDag } from '@/lib/onderhoud/kosten';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 import { maakKaarten, type DossierRij, type KetenRij as FactuurRij } from '../dossier/kaart';
 import { factuurbord } from './factuurbord';
+import { leesLeveranciers, nieuweNummers } from '@/app/kantoor/besluiten/laad';
 import type { Bronnen, KetenRij, OpdrachtRij } from './stand';
-
-async function veilig<T>(f: () => Promise<T>, terug: T): Promise<T> {
-    try {
-        return await f();
-    } catch {
-        return terug;
-    }
-}
 
 function eis<T>(r: { data: unknown; error: unknown }): T[] {
     if (r.error) throw r.error;
     return (r.data ?? []) as T[];
 }
 
-/** De gelezen facturen van de laatste dertig dagen, hooguit honderd. */
+/** De gelezen facturen van de laatste dertig dagen, en oudere zolang ze op jou wachten (net als de besluitenlijst). */
 async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): Promise<OpdrachtRij[]> {
     const ketens = eis<FactuurRij>(await svc.from('kantoor_ketens').select('id, titel, created_at, plan')
-        .eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').gte('created_at', sinds).order('created_at', { ascending: false }).limit(100));
+        .eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').order('created_at', { ascending: false }).limit(500));
     const ids = ketens.map((k) => k.plan?.dossier_id).filter((x): x is string => Boolean(x));
     if (!ketens.length) return [];
-    const [dossiers, tellingen, verschillen, leveranciers] = await Promise.all([
-        svc.from('kantoor_dossiers').select('id, status, soort, vraag, leverancier_id, hoort_bij').eq('organization_id', orgId).in('id', ids).then((r) => eis<DossierRij>(r)),
-        svc.from('voorraad_invoer').select('dossier_id, status').eq('organization_id', orgId).in('dossier_id', ids).then((r) => eis<{ dossier_id: string; status: string }>(r)),
-        svc.from('kantoor_opdrachten').select('dossier_id').eq('organization_id', orgId).eq('taak_id', 'VERSCHIL-01').eq('taakstatus', 'akkoord_nodig').in('dossier_id', ids).then((r) => eis<{ dossier_id: string }>(r)),
-        svc.from('leveranciers').select('id, naam').eq('organization_id', orgId).then((r) => eis<{ id: number; naam: string }>(r)),
+    /* In groepjes: honderden codes in één vraag wordt een te lang adres. */
+    const groepen = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
+    const per = async <T,>(f: (g: string[]) => PromiseLike<{ data: unknown; error: unknown }>) => (await Promise.all(groepen.map(async (g) => eis<T>(await f(g))))).flat();
+    const [dossiers, tellingen, verschillen, { alle, eigen }] = await Promise.all([
+        per<DossierRij>((g) => svc.from('kantoor_dossiers').select('id, status, soort, vraag, leverancier_id, hoort_bij').eq('organization_id', orgId).in('id', g)),
+        per<{ dossier_id: string; status: string }>((g) => svc.from('voorraad_invoer').select('dossier_id, status').eq('organization_id', orgId).in('dossier_id', g)),
+        per<{ dossier_id: string }>((g) => svc.from('kantoor_opdrachten').select('dossier_id').eq('organization_id', orgId).eq('taak_id', 'VERSCHIL-01').eq('taakstatus', 'akkoord_nodig').in('dossier_id', g)),
+        leesLeveranciers(svc, orgId),
     ]);
+    const levOp = new Map(alle.map((l) => [l.id, l]));
+    const dossierOp = new Map(dossiers.map((d) => [d.id, d]));
     const sindsOp = new Map(ketens.map((k) => [k.id, k.created_at]));
-    return factuurbord(maakKaarten(ketens, dossiers, new Map(leveranciers.map((l) => [l.id, l.naam]))).map((k) => {
+    const bord = factuurbord(maakKaarten(ketens, dossiers, new Map(alle.map((l) => [l.id, l.naam]))).map((k) => {
+        const l = levOp.get(dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? -1);
         const t = tellingen.find((x) => x.dossier_id === k.dossierId);
-        return { ...k, sinds: sindsOp.get(k.id)!, telling: !t ? null : t.status === 'concept' ? 'open' : 'geboekt', verschillen: verschillen.filter((v) => v.dossier_id === k.dossierId).length };
+        return { ...k, sinds: sindsOp.get(k.id)!, telling: !t ? null : t.status === 'concept' ? 'open' : 'geboekt', verschillen: verschillen.filter((v) => v.dossier_id === k.dossierId).length, nieuweNummers: Boolean(l && nieuweNummers(k.nummers, l, alle, eigen)) };
     }));
+    const wacht = new Set(bord.filter((r) => r.status === 'wacht_op_jou').map((r) => r.keten_id));
+    return bord.filter((r) => r.created_at >= sinds || wacht.has(r.keten_id));
 }
 
 export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new Date()): Promise<Bronnen> {
     const sinds = new Date(nu.getTime() - 30 * 86_400_000).toISOString();
     const datum = amsterdamDatum(nu);
+    /* Wat er op jou kan wachten maar niet gelezen kon worden: "niets wacht" is dan niet te zeggen. */
+    const mist = new Set<string>();
+    const veilig = async <T,>(f: () => Promise<T>, terug: T, wat?: string): Promise<T> => {
+        try {
+            return await f();
+        } catch {
+            if (wat) mist.add(wat);
+            return terug;
+        }
+    };
 
     const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen] = await Promise.all([
         veilig<OpdrachtRij[] | null>(async () => {
@@ -59,38 +70,37 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         }, null),
         veilig<KetenRij[]>(async () => {
             /* Kunnen we de schakelaars niet lezen, dan is het proef: zonder dat akkoord wacht er niets op jou. */
-            const modi = await laadModi(svc).catch((): Modi => new Map());
+            const modi = await laadModi(svc).catch((): Modi => { mist.add('vragen'); return new Map(); });
             const { data, error } = await svc.from('kantoor_ketens')
                 .select('id, soort, titel, status, modus, created_at, updated_at, plan')
                 .eq('organization_id', orgId).neq('soort', 'levering').gte('created_at', sinds).order('created_at', { ascending: false }).limit(200);
-            if (error) return [];
+            if (error) throw error;
             /* Alleen het oordeel van de reviewer uit het plan meenemen, niet het hele plan. */
             return (data ?? []).filter((k) => !isTestwerk(k.titel)).map((k) => {
                 const review = ((k.plan ?? {}) as { review?: { goed?: boolean; punten?: string[] } }).review;
                 return { ...k, proef: standVan(modi, k) === 'schaduw', plan: review ? { review } : null } as KetenRij;
             });
-        }, []),
+        }, [], 'vragen'),
         veilig(async () => {
             const l = await leesLogboek(svc, nu);
             return maakBolletjes(l, nu).map((b) => ({ taak: b.taak, kleur: b.kleur, reden: b.reden, laatsteRun: b.laatsteRun }));
         }, []),
         veilig(async () => {
-            const { data } = await svc.from('kantoor_keuzes').select('vraag, gekozen, positie, keten_id')
-                .eq('organization_id', orgId).eq('datum', datum).order('positie');
-            const rijen = data ?? [];
+            const rijen = eis<{ vraag: string; gekozen: string | null; keten_id: string }>(await svc.from('kantoor_keuzes').select('vraag, gekozen, positie, keten_id')
+                .eq('organization_id', orgId).eq('datum', datum).order('positie'));
             if (rijen.length === 0) return [];
             /* Wat intussen op schaduw staat, is geen keuze meer. */
-            const { data: echt } = await alleenEcht(svc.from('kantoor_ketens').select('id').eq('organization_id', orgId).in('id', rijen.map((k) => k.keten_id as string)), await laadModi(svc));
-            const echtIds = new Set((echt ?? []).map((k) => k.id as string));
-            return rijen.filter((k) => k.gekozen || echtIds.has(k.keten_id as string)).map((k) => ({ vraag: k.vraag as string, gekozen: (k.gekozen as string | null) ?? null }));
-        }, []),
+            const echt = eis<{ id: string }>(await alleenEcht(svc.from('kantoor_ketens').select('id').eq('organization_id', orgId).in('id', rijen.map((k) => k.keten_id)), await laadModi(svc)));
+            const echtIds = new Set(echt.map((k) => k.id));
+            return rijen.filter((k) => k.gekozen || echtIds.has(k.keten_id)).map((k) => ({ vraag: k.vraag, gekozen: k.gekozen ?? null }));
+        }, [], 'vragen'),
         veilig(async () => {
             const { count } = await alleenEcht(svc.from('kantoor_ketens').select('id', { count: 'exact', head: true })
                 .eq('organization_id', orgId).eq('status', 'wacht_op_jou'), await laadModi(svc));
             return count ?? 0;
         }, 0),
         veilig(async () => {
-            const k = await leesKosten(svc, nu);
+            const k = await leesKosten(svc, nu, orgId);
             const vandaag = amsterdamDag(nu);
             const per = new Map<string, number>();
             for (const d of k.dagen) per.set(d.ketting, (per.get(d.ketting) ?? 0) + d.eur);
@@ -110,7 +120,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             const echt = new Set(eis<{ id: string; soort: string; modus: string }>(await svc.from('kantoor_ketens').select('id, soort, modus').eq('organization_id', orgId).in('id', vanKetting.map((r) => r.ketting_id)))
                 .filter((k) => standVan(modi, k) === 'echt').map((k) => k.id));
             return lijsten.length - vanKetting.filter((r) => !echt.has(r.ketting_id!)).length;
-        }, 0),
+        }, 0, 'leveringen'),
         veilig(async () => {
             const { data, error } = await svc.from('product_paspoort').select('vakjes, updated_at, winkel_producten(naam)')
                 .eq('organization_id', orgId).order('updated_at', { ascending: false }).limit(20);
@@ -134,8 +144,8 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
                 opmerkingen: Array.isArray(c.opmerkingen) ? c.opmerkingen.length : 0, created_at: c.created_at as string,
             }));
         }, []),
-        veilig(() => laadFacturen(svc, orgId, sinds), []),
+        veilig(() => laadFacturen(svc, orgId, sinds), [], 'facturen'),
     ]);
 
-    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, bron: 'live' };
+    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, mist: [...mist], bron: 'live' };
 }

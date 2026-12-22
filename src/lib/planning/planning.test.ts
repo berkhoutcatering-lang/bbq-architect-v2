@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bereik, bouwPlanning, type PlanningRijen } from './planning';
+import { bereik, bouwPlanning, ingekort, type PlanningRijen } from './planning';
 
 const D = '2026-12-22';
 const leeg: PlanningRijen = { afhaal: [], klussen: [], afspraken: [], notities: [], vlees: [] };
@@ -14,6 +14,14 @@ describe('bereik', () => {
     it('periode is zonder keuze vier weken', () => expect(bereik('periode', D)).toEqual({ van: D, tot: '2027-01-18' }));
     it('periode volgt de gekozen dagen, ook andersom ingevuld', () => {
         expect(bereik('periode', D, { van: '2027-01-10', tot: '2027-01-02' })).toEqual({ van: '2027-01-02', tot: '2027-01-10' });
+    });
+    it('een half ingetypt jaar telt nog niet mee', () => {
+        expect(bereik('periode', D, { van: D, tot: '0002-01-17' })).toEqual({ van: D, tot: '2027-01-18' });
+        expect(bereik('periode', D, { van: '0202-01-01' })).toEqual({ van: D, tot: '2027-01-18' });
+    });
+    it('zegt het als de periode is ingekort, ook als je alleen het einde koos', () => {
+        const kort = (g: { van?: string; tot?: string }) => ingekort(g, bereik('periode', D, g));
+        expect([kort({}), kort({ tot: '2027-01-10' }), kort({ tot: '2027-12-31' }), kort({ van: '2027-12-31', tot: D }), kort({ tot: '0002-01-01' })]).toEqual([false, false, true, true, false]);
     });
     it('onzin of een te lange periode wordt begrensd', () => {
         expect(bereik('periode', D, { van: 'x', tot: '2026-02-31' })).toEqual({ van: D, tot: '2027-01-18' });

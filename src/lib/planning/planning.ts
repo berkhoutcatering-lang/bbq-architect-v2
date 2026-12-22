@@ -16,9 +16,16 @@ export interface Bereik { van: string; tot: string }
 
 const isDag = (d: string | undefined): d is string => {
     if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    /* Een jaartal dat je nog aan het typen bent (0002) is geen dag. */
+    if (d < '2020' || d >= '2100') return false;
     const t = Date.parse(`${d}T12:00:00Z`);
     return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
 };
+
+/** Is de gekozen periode ingekort? Dan zegt het scherm tot welke dag het kijkt. */
+export function ingekort(gekozen: Partial<Bereik>, b: Bereik): boolean {
+    return [gekozen.van, gekozen.tot].some((d) => isDag(d) && d > b.tot);
+}
 
 export function bereik(keuze: PlanningKeuze, vandaag: string, gekozen?: Partial<Bereik>): Bereik {
     if (keuze === 'dag') return { van: vandaag, tot: vandaag };
@@ -39,7 +46,7 @@ export interface PlanningRijen {
     vlees: { datum: string; stuks: number; gemaakt: number }[];
 }
 export type PlanningSoort = 'klus' | 'afspraak' | 'notitie' | 'maken' | 'afhalen';
-export interface PlanningRegel { id: string; soort: PlanningSoort; tijd: string; titel: string; detail: string; klaar: boolean; href: string }
+export interface PlanningRegel { id: string; soort: PlanningSoort; tijd: string; titel: string; detail: string; klaar: boolean; /** null = er is geen scherm met alleen dit. */ href: string | null }
 /** afhalen = bestellingen die nog opgehaald moeten worden. */
 export interface PlanningDag { dag: string; regels: PlanningRegel[]; afhalen: number }
 
@@ -75,7 +82,7 @@ export function bouwPlanning(rijen: PlanningRijen, { van, tot }: Bereik, legeDag
     for (const n of rijen.notities) {
         if (!n.herinner_at) continue;
         const moment = new Date(n.herinner_at);
-        zet(amsterdamDag(moment), { id: `notitie-${n.id}`, soort: 'notitie', tijd: klok.format(moment), titel: n.tekst, detail: '', klaar: false, href: '/vandaag' });
+        zet(amsterdamDag(moment), { id: `notitie-${n.id}`, soort: 'notitie', tijd: klok.format(moment), titel: n.tekst, detail: '', klaar: false, href: null });
     }
     const vlees = new Map<string, { stuks: number; gemaakt: number }>();
     for (const v of rijen.vlees) {

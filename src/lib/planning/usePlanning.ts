@@ -38,10 +38,12 @@ export function usePlanning({ van, tot }: Bereik): PlanningStand | null {
                 sb.from('speedy_plan').select('datum, stuks, gemaakt').eq('organization_id', orgId).gte('datum', van).lte('datum', tot).gt('stuks', 0).limit(2_000),
             ]);
             if (!levend) return;
+            /* De database geeft per vraag hooguit duizend regels. */
+            const vol = (afhaal.data?.length ?? 0) >= 1_000 ? ['alle bestellingen (het zijn er te veel)'] : [];
             const bronnen = { bestellingen: afhaal, klussen, afspraken, notities, 'vlees maken': vlees };
             setStand({
                 bereik: { van, tot },
-                mist: Object.entries(bronnen).filter(([, r]) => r.error).map(([naam]) => naam),
+                mist: Object.entries(bronnen).filter(([, r]) => r.error).map(([naam]) => naam).concat(vol),
                 rijen: {
                     afhaal: (afhaal.data ?? []) as unknown as AfhaalRij[],
                     klussen: (klussen.data ?? []) as PlanningRijen['klussen'],

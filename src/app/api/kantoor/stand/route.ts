@@ -1,4 +1,4 @@
-/** GET /api/kantoor/stand — de stand van het hotel voor het beginscherm op de pc. Alleen lezen, alleen ingelogd. */
+/** GET /api/kantoor/stand — de stand van het hotel voor het beginscherm op de pc. Alleen lezen, alleen voor de eigenaar. */
 import { standVoorScherm } from '@/app/kantoor/_hotel/toegang';
 
 export const dynamic = 'force-dynamic';

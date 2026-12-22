@@ -29,12 +29,14 @@ export function PlanningDagen({ dagen, vandaag, max }: { dagen: PlanningDag[]; v
                 {d.afhalen > 0 && <small>{d.afhalen} afhalen</small>}
             </h3>
             {d.regels.length === 0 && <p className={s.leeg}>Niets gepland.</p>}
-            {d.regels.slice(0, max).map((r) => (
-                <Link key={r.id} href={r.href} className={s.planregel} data-klaar={r.klaar || undefined}>
+            {d.regels.slice(0, max).map((r) => {
+                const inhoud = <>
                     <span className={s.plansoort}>{r.tijd || SOORT_NAAM[r.soort]}</span>
                     <span className={s.plantekst}><b>{r.titel}</b>{r.klaar && r.soort === 'afhalen' ? <small>opgehaald</small> : r.detail && <small>{r.detail}</small>}</span>
-                </Link>
-            ))}
+                </>;
+                const vast = { className: s.planregel, 'data-klaar': r.klaar || undefined };
+                return r.href ? <Link key={r.id} href={r.href} {...vast}>{inhoud}</Link> : <div key={r.id} {...vast}>{inhoud}</div>;
+            })}
             {d.regels.length > max && <p className={s.leeg}>en nog {d.regels.length - max}</p>}
         </li>
     ));

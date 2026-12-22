@@ -50,6 +50,10 @@ describe('gelezen facturen op het bord', () => {
         expect(k.lampje).toBe('wacht_op_jou');
         expect(k.bord[0].onderwerp).toBe('Brouwerij Test VF-1: Van welke leverancier is deze factuur?');
     });
+    it('nieuwe nummers van een leverancier wachten ook op jou, net als op de besluitenlijst', () => {
+        expect(kamer('secretariaat', kaart({ nieuweNummers: true })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Horen deze nummers bij deze leverancier?' });
+        expect(kamer('secretariaat', kaart({ nieuweNummers: true, vraag: 'dubbel' })).bord[0].onderwerp).toContain('Stond deze factuur er al?');
+    });
     it('klopt de factuur niet, dan staat Factuur & prijs vast bij de juiste agent', () => {
         const k = kamer('factuur-prijs', kaart({ stand: 'klopt_niet', punten: ['1 cent verschil'] }));
         expect(k.reviewer).toMatchObject({ status: 'vast', zin: '1 cent verschil' });

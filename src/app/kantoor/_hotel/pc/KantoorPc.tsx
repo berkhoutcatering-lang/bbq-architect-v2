@@ -8,7 +8,7 @@
  * dezelfde levende tekening en dezelfde stand als de telefoonversie. Elke knop
  * wijst naar het scherm waar het echte werk gebeurt; hier wordt niets beslist.
  */
-import { useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronRight, ChevronDown, Crown, LayoutGrid, List, X } from 'lucide-react';
 import Button from '@/components/Button';
@@ -26,7 +26,10 @@ import s from './pc.module.css';
 export interface KantoorPcProps {
     /** null = nog aan het laden. */
     stand: HotelStand | null;
-    fout?: boolean;
+    /** Bronnen die niet gelezen konden worden; dan zegt het scherm nooit "niets wacht". */
+    mist: string[];
+    /** Startlijst voor een nieuw bedrijf, boven het kantoor. */
+    start?: ReactNode;
     voornaam: string | null;
     taken: LijstTaak[] | null;
     omzet: { vandaag: number; week: number } | null;
@@ -60,6 +63,12 @@ const FILTERS: { id: Filter; naam: string }[] = [
 ];
 const past = (f: Filter, lamp: Status) => f === 'alles' || lamp === f || (f === 'klaar' && lamp === 'vrij');
 
+/** Vast zolang de kamer niet verandert: anders beginnen de poppetjes bij elke tik opnieuw. */
+const Kamerbeeld = memo(function Kamerbeeld({ ks, slug }: { ks: KamerStand | undefined; slug: string }) {
+    const stand = useMemo(() => ({ kamers: ks ? [ks] : [] }), [ks]);
+    return <PandLeven stand={stand} modus="kamer" slug={slug} kaart className={s.doek} />;
+});
+
 function Kamers({ stand, filter, lijst, vb }: { stand: HotelStand; filter: Filter; lijst: boolean; vb: string }) {
     const st = new Map<string, KamerStand>(stand.kamers.map((k) => [k.slug, k]));
     const kamers = PAND_KAMERS.filter((k) => k.slug !== 'penthouse').map(({ slug }) => {
@@ -69,14 +78,14 @@ function Kamers({ stand, filter, lijst, vb }: { stand: HotelStand; filter: Filte
             naam: KAMERS.find((k) => k.slug === slug)?.naam ?? 'Bibliotheek',
             zin: slug === 'bibliotheek' ? 'Jouw regels' : slug === 'onderhoud' && ks?.lampje !== 'vast' ? `AI vandaag ${euro(stand.kelder.vandaagEur)}` : ks ? kamerzin(ks) : 'Rustig',
         };
-    }).filter((k) => past(filter, k.lamp));
+    }).filter((k) => past(filter, k.lamp) || (filter === 'wacht_op_jou' && k.ks?.bord.some((r) => r.status === 'wacht_op_jou')));
     if (!kamers.length) return <p className={s.leeg}>Geen kamers met deze status.</p>;
     return (
         <ul className={`${s.kamers} ${lijst ? s.alslijst : ''}`}>
             {kamers.map((k) => (
                 <li key={k.slug}>
                     <Link href={k.slug === 'bibliotheek' ? `/kantoor/bibliotheek${vb}` : `/kantoor/kamer/${k.slug}${vb}`} className={s.kamer} data-status={k.lamp}>
-                        <span className={s.beeld}><PandLeven stand={{ kamers: k.ks ? [k.ks] : [] }} modus="kamer" slug={k.slug} kaart className={s.doek} /></span>
+                        <span className={s.beeld}><Kamerbeeld ks={k.ks} slug={k.slug} /></span>
                         <span className={s.kamervoet}>
                             <span>
                                 <strong>{k.naam}</strong>
@@ -102,6 +111,7 @@ export default function KantoorPc(p: KantoorPcProps) {
     const taken = p.taken ?? [];
     const n = taken.length;
     const eerst = taken[0];
+    const onzeker = p.mist.length > 0;
     const uit = p.stand ? KAMERS.filter((k) => !PAND_KAMERS.some((x) => x.slug === k.slug)) : [];
     const activiteit = (p.stand?.kamers ?? []).flatMap((k) => k.bord.map((r) => ({ ...r, kamer: KAMERS.find((x) => x.slug === k.slug)?.naam ?? '' })))
         .sort((a, b) => b.wanneer.localeCompare(a.wanneer)).slice(0, 30);
@@ -110,6 +120,7 @@ export default function KantoorPc(p: KantoorPcProps) {
         <div className={s.pagina} data-kantoor>
             <h1 className="sr-only">Het kantoor</h1>
             {p.voorbeeld && <p className={s.voorbeeld}>Dit is voorbeelddata. Niets hiervan is echt gebeurd. <Link href="/kantoor">Echte stand</Link></p>}
+            {p.start}
             <div className={s.raster}>
                 <div className={s.links}>
                     <div className={s.boven}>
@@ -117,7 +128,7 @@ export default function KantoorPc(p: KantoorPcProps) {
                             <span className={s.penthousebeeld} aria-hidden />
                             <div className={s.eyebrow}><Crown aria-hidden />Penthouse</div>
                             <p className={s.groet}>{groet(p.uur)}{p.voornaam ? `, ${p.voornaam}` : ''}</p>
-                            <p className={s.zin}>{p.taken === null ? 'Even kijken wat er op je wacht…' : n === 0 ? 'Niets wacht op je.' : n === 1 ? '1 taak wacht op je.' : `${n} taken wachten op je.`}</p>
+                            <p className={s.zin}>{p.taken === null ? 'Even kijken wat er op je wacht…' : n === 0 ? (onzeker ? 'Niet alles kon geladen worden.' : 'Niets wacht op je.') : n === 1 ? '1 taak wacht op je.' : `${n} taken wachten op je.`}</p>
                             {p.omzet && <p className={s.omzet}>Omzet vandaag <b>{formatEurInt(p.omzet.vandaag / 100)}</b> · week <b>{formatEurInt(p.omzet.week / 100)}</b></p>}
                             <Link href="/vandaag" className={s.primair}>Open penthouse<ArrowRight aria-hidden /></Link>
                         </section>
@@ -140,13 +151,13 @@ export default function KantoorPc(p: KantoorPcProps) {
                         </div>
                     </div>
                     {p.stand ? <Kamers stand={p.stand} filter={filter} lijst={lijst} vb={vb} />
-                        : <p className={s.leeg}>{p.fout ? 'De kamers konden niet geladen worden. Ververs de pagina.' : 'Kamers laden…'}</p>}
+                        : <p className={s.leeg}>{onzeker ? 'De kamers konden niet geladen worden. Ververs de pagina.' : 'Kamers laden…'}</p>}
                 </div>
 
                 <aside className={s.zij} aria-label="Mijn lijstje">
-                    <div className={s.zijkop}><List aria-hidden /><h2>Mijn lijstje</h2>{p.taken && <span className={s.teller}>{n}</span>}</div>
-                    {p.fout && <p className={s.mist} role="alert">Het kantoor kon niet geladen worden, dus dit lijstje mist misschien iets.</p>}
-                    {p.taken === null ? <p className={s.leeg}>Laden…</p> : !eerst ? <p className={s.leeg}>Alles is klaar. Er wacht niets op je.</p> : (
+                    <div className={s.zijkop}><List aria-hidden /><h2>Mijn lijstje</h2>{p.taken && (n > 0 || !onzeker) && <span className={s.teller}>{n}</span>}</div>
+                    {onzeker && <p className={s.mist} role="alert">Kon niet laden: {p.mist.join(', ')}. Er kan meer op je wachten.</p>}
+                    {p.taken === null ? <p className={s.leeg}>Laden…</p> : !eerst ? (onzeker ? null : <p className={s.leeg}>Alles is klaar. Er wacht niets op je.</p>) : (
                         <>
                             <div className={s.eerst}>
                                 <div className={s.eyebrow}>Eerst dit</div>
@@ -181,7 +192,7 @@ export default function KantoorPc(p: KantoorPcProps) {
                     <Button variant="ghost" className={s.sluit} aria-label="Sluiten" onClick={() => dlg.current?.close()} icon={<X />} />
                 </div>
                 <div className={s.vensterinhoud}>
-                    {venster === 'taken' && (n ? taken.map((t) => <Taakregel key={t.id} t={t} />) : <p className={s.leeg}>Er wacht niets op je.</p>)}
+                    {venster === 'taken' && taken.map((t) => <Taakregel key={t.id} t={t} />)}
                     {venster === 'activiteit' && (activiteit.length ? activiteit.map((r) => (
                         <div key={`${r.kamer}-${r.id}`} className={s.log}>
                             <small>{new Date(r.wanneer).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {r.kamer}</small>

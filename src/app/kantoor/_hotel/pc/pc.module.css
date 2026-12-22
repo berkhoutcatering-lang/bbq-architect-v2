@@ -7,7 +7,7 @@
     color-scheme: dark; background: #12110f; color: var(--ivory);
     font: clamp(15px, 1.06vw, 18px)/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 }
-.pagina { max-width: 1840px; margin: 0 auto; padding: var(--vp) var(--pad) 10px; }
+.pagina { padding: var(--vp) var(--pad) 10px; }
 .pagina h2, .pagina h3, .pagina p, .planpagina h1, .planpagina h3, .planpagina p { margin: 0; font-family: inherit; color: inherit; }
 .pagina a, .planpagina a { color: inherit; text-decoration: none; }
 .pagina svg, .planpagina svg { width: 1.2em; height: 1.2em; flex: none; stroke-width: 1.9; }
@@ -137,7 +137,7 @@ a.regel:hover strong { color: var(--gold); }
 .log span { display: flex; align-items: baseline; gap: 0.55em; }
 
 /* De planning als eigen pagina */
-.planpagina { max-width: 1840px; margin: 0 auto; padding: var(--vp) var(--pad) 90px; min-height: calc(100dvh - 60px); }
+.planpagina { padding: var(--vp) var(--pad) 90px; min-height: calc(100dvh - 60px); }
 .plankop { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-bottom: 18px; }
 .planpagina h1 { font: 600 clamp(26px, 2.2vw, 40px)/1.1 Georgia, serif; letter-spacing: -0.03em; }
 .plankop .periodes { width: min(420px, 100%); margin: 0; }

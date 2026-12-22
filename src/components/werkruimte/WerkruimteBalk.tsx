@@ -29,7 +29,7 @@ const Changelog = dynamic(() => import('@/components/Changelog'), { ssr: false }
  */
 export default function WerkruimteBalk() {
     const pathname = usePathname();
-    const { organization } = useOrg();
+    const { organization, isAdmin } = useOrg();
     const { badges } = useApp();
     const { opties } = useOnderdelen();
     const match = vindWerkruimte(pathname);
@@ -37,7 +37,7 @@ export default function WerkruimteBalk() {
 
     /* Het kantoor is op de pc een eigen onderdeel met eigen tabbladen; op de telefoon hoort het bij Systeem. */
     const pc = usePc();
-    const kTab = pc && !opties.verborgen.includes('/kantoor') ? kantoorTab(pathname) : undefined;
+    const kTab = pc && isAdmin && !opties.verborgen.includes('/kantoor') ? kantoorTab(pathname) : undefined;
     const opKantoor = kTab !== undefined;
     const actieveTab = opKantoor ? kTab : match?.tab;
 
@@ -58,9 +58,9 @@ export default function WerkruimteBalk() {
 
     /* Mail is een eigen tegel zonder tabbladen, net als Vandaag. */
     const opMail = !section && isMailPad(pathname);
-    const titel = section ? section.title : opKantoor ? KANTOOR.title : opMail ? MAIL.title : pathname === '/' ? VANDAAG.title : 'BBQ Architect';
+    const titel = section ? section.title : opKantoor ? KANTOOR.title : opMail ? MAIL.title : pathname === '/' || pathname === '/vandaag' ? VANDAAG.title : 'BBQ Architect';
     const kleur = section ? section.kleur : opKantoor ? KANTOOR.kleur : opMail ? MAIL.kleur : VANDAAG.kleur;
-    const icoon = section ? section.icon : opKantoor ? KANTOOR.icon : opMail ? MAIL.icon : pathname === '/' ? VANDAAG.icon : <Flame size={18} />;
+    const icoon = section ? section.icon : opKantoor ? KANTOOR.icon : opMail ? MAIL.icon : pathname === '/' || pathname === '/vandaag' ? VANDAAG.icon : <Flame size={18} />;
     const start = section ? werkruimteStart({ ...section, children: tabs }) : opMail ? MAIL.href : '/';
 
     return (

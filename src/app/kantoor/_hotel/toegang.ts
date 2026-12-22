@@ -22,15 +22,15 @@ export async function hotelStand(terug: string, voorbeeld: boolean): Promise<Hot
     return bouwStand(await laadBronnen(createServiceSupabase(), orgId));
 }
 
-/** Voor het beginscherm op de pc: dezelfde stand, zonder doorsturen. null = niet ingelogd of geen organisatie. */
+/** Voor het beginscherm op de pc: dezelfde stand, zonder doorsturen. Alleen de eigenaar (er staan facturen op); anders null. */
 export async function standVoorScherm(): Promise<{ stand: HotelStand; voornaam: string | null } | null> {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return null;
-    const { data: lid } = await sb.from('organization_members').select('organization_id')
+    const { data: lid } = await sb.from('organization_members').select('organization_id, role')
         .eq('user_id', user.id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
     const orgId = lid?.organization_id as string | undefined;
-    if (!orgId) return null;
+    if (!orgId || lid?.role !== 'Admin') return null;
     const svc = createServiceSupabase();
     const [bronnen, profiel] = await Promise.all([
         laadBronnen(svc, orgId),
