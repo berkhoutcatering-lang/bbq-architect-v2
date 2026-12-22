@@ -35,7 +35,11 @@ export interface Factuurkop {
     btwCents: { pct: number; cents: number }[];
 }
 
-export interface Lezing { kop: Factuurkop; regels: Factuurregel[]; nietGevonden: string[]; verdacht: string[]; herkomst: 'ubl' | 'pdf_tekst' | 'ai' }
+export interface Lezing {
+    kop: Factuurkop; regels: Factuurregel[]; nietGevonden: string[]; verdacht: string[]; herkomst: 'ubl' | 'pdf_tekst' | 'ai';
+    /** De lezer noemde btw die niet letterlijk op de factuur staat. Dan sluit de factuur niet. */
+    btwOnbewezen?: boolean;
+}
 
 /* ---------- LEES-02 PDF-lezer ---------- */
 
@@ -110,17 +114,29 @@ export function inhoudUitRegel(regel: string): number | null {
     return gevonden.size === 1 ? [...gevonden][0] : null;
 }
 
-const euroVormen = (c: number) => {
-    const komma = (c / 100).toFixed(2).replace('.', ',');
-    return [komma, komma.replace(/\B(?=(\d{3})+,)/g, '.'), (c / 100).toFixed(2), String(c)];
+const euroVormen = (c: number): string[] => {
+    const punt = (Math.abs(c) / 100).toFixed(2);
+    const komma = punt.replace('.', ',');
+    const vormen = [komma, komma.replace(/\B(?=(\d{3})+,)/g, '.'), punt, String(Math.abs(c))];
+    // Een min staat op papier voor of achter het bedrag, met of zonder euroteken ertussen.
+    return c >= 0 ? vormen : vormen.flatMap((v) => ['-', '−'].flatMap((min) => [`${min}${v}`, `${min} ${v}`, `${min}€${v}`, `${min}€ ${v}`, `${min} €${v}`, `${min} € ${v}`, `${v}${min}`]));
 };
+const pctVormen = (p: number) => [String(p), p.toFixed(1), p.toFixed(2)].flatMap((v) => [v, v.replace('.', ',')]);
 
-/** Btw per tarief telt alleen als het tarief én het bedrag letterlijk in de bron staan, net als elk ander getal. */
-function btwUitBron(v: { waarde: unknown; bron?: string } | undefined, doc: string): { pct: number; cents: number }[] {
-    if (!Array.isArray(v?.waarde)) return [];
-    const staatEr = (w: unknown, vorm: (w: number) => string[]) => getal(w) !== null && bewezen({ waarde: w, bron: v?.bron }, doc, vorm) !== null;
-    return (v.waarde as ({ pct?: unknown; cents?: unknown } | null)[])
-        .filter((b): b is { pct: number; cents: number } => !!b && staatEr(b.pct, (w) => [String(w), w.toFixed(1), w.toFixed(2), String(w).replace('.', ','), w.toFixed(1).replace('.', ','), w.toFixed(2).replace('.', ',')]) && staatEr(b.cents, euroVormen));
+/**
+ * Btw per tarief telt alleen als elk tarief en elk bedrag letterlijk in de bron staat, net als ieder ander getal.
+ * Klopt er één niet, dan telt het hele overzicht niet: een half overzicht zou een verschil verbergen.
+ */
+function btwUitBron(v: { waarde: unknown; bron?: string } | undefined, doc: string): { btw: { pct: number; cents: number }[]; onbewezen: boolean } {
+    if (!Array.isArray(v?.waarde) || !v.waarde.length) return { btw: [], onbewezen: false };
+    const bron = v.bron && doc.includes(v.bron) ? v.bron : '';
+    const zonderPct = bron.replace(/\d+(?:[.,]\d+)?\s*%/g, ' ');
+    const rijen = v.waarde as ({ pct?: unknown; cents?: unknown } | null)[];
+    const btw = rijen.flatMap((b) => {
+        const pct = getal(b?.pct), cents = getal(b?.cents);
+        return pct !== null && cents !== null && pctVormen(pct).some((f) => losGetal(bron, f)) && euroVormen(cents).some((f) => losGetal(zonderPct, f)) ? [{ pct, cents }] : [];
+    });
+    return btw.length === rijen.length ? { btw, onbewezen: false } : { btw: [], onbewezen: true };
 }
 
 export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezing['herkomst'] = 'ai'): Lezing {
@@ -133,7 +149,7 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
     };
     const totaal = getal(bewezen(k.totaalExclCents, documenttekst, euroVormen));
     if (totaal === null) nietGevonden.push('kop.totaalExclCents');
-    const btw = btwUitBron(k.btwCents, documenttekst);
+    const { btw, onbewezen: btwOnbewezen } = btwUitBron(k.btwCents, documenttekst);
     if (!btw.length) nietGevonden.push('kop.btwCents');
     const kop: Factuurkop = {
         factuurnummer: tekst('factuurnummer'), datum: tekst('datum'), valuta: tekst('valuta'), leverancierNaam: tekst('leverancierNaam'),
@@ -169,7 +185,7 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
             vindplaats: dekt ? rr.vindplaats! : null,
         };
     });
-    return { kop, regels, nietGevonden, verdacht: zoekOpdrachten(documenttekst), herkomst };
+    return { kop, regels, nietGevonden, btwOnbewezen, verdacht: zoekOpdrachten(documenttekst), herkomst };
 }
 
 /* ---------- LEES-04 Leverancierszoeker ---------- */
@@ -200,8 +216,8 @@ export function zoekLeverancier(kop: Pick<Factuurkop, 'btwNummer' | 'kvk' | 'iba
 export type Natelling = { sluit: true; totaalCents: number } | { sluit: false; verschilCents: number; waar: string[] };
 
 /** Reken in centen na. Niets afronden om het passend te maken. Elk verschil stopt de keten. */
-export function natel(l: Pick<Lezing, 'kop' | 'regels'>): Natelling {
-    const waar: string[] = [];
+export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen'>): Natelling {
+    const waar: string[] = l.btwOnbewezen ? ['btw op de factuur niet bewezen'] : [];
     let som = 0;
     for (const r of l.regels) {
         if (r.regeltotaalCents === null) { waar.push(`regel ${r.nr}: geen regeltotaal`); continue; }

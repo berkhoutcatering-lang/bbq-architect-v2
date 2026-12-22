@@ -20,7 +20,7 @@ describe('Fout 1: ontbrekende btw is geen kloppende factuur', () => {
         for (const btwCents of [undefined, { waarde: null }, { waarde: [], bron: 'Btw 21% 26,21' }, { waarde: [{ pct: 21, cents: 2621 }], bron: 'staat er niet' }]) {
             const l = keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, btwCents } }, F_TEST_001_PDF_TEKST);
             expect(l.nietGevonden).toContain('kop.btwCents');
-            expect(natel(l)).toMatchObject({ sluit: false, waar: ['btw 21%: staat op een regel, niet in het btw-overzicht'] });
+            expect(natel(l)).toMatchObject({ sluit: false, waar: expect.arrayContaining(['btw 21%: staat op een regel, niet in het btw-overzicht']) });
         }
     });
     it('is de btw wel gevonden, dan staat hij niet bij "niet gevonden"', () => {
@@ -31,11 +31,36 @@ describe('Fout 1: ontbrekende btw is geen kloppende factuur', () => {
             keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, btwCents: { waarde, bron } } }, tekst).kop.btwCents;
         const zonder = F_TEST_001_PDF_TEKST.replace('Btw 21% 26,21\n', '');
         expect(lees(zonder, '21%')).toEqual([]);
+        expect(lees(zonder, 'Btw 21% 26,21')).toEqual([]);
         expect(lees(F_TEST_001_PDF_TEKST.replace('Btw 21% 26,21', 'Btw 21% 99,99'), 'Btw 21%')).toEqual([]);
         expect(lees(F_TEST_001_PDF_TEKST, 'Btw 21% 26,21', [{ pct: 9, cents: 2621 }])).toEqual([]);
         expect(lees(F_TEST_001_PDF_TEKST, 'Btw 21% 26,21', [null, { pct: 21 }, { pct: 21, cents: null }])).toEqual([]);
         expect(lees(F_TEST_001_PDF_TEKST, 'Btw 21% 26,21')).toEqual([{ pct: 21, cents: 2621 }]);
         expect(lees('Btw 21,00% € 1.026,21', 'Btw 21,00% € 1.026,21', [{ pct: 21, cents: 102621 }])).toEqual([{ pct: 21, cents: 102621 }]);
+    });
+    it('is één tarief niet bewezen, dan telt het hele overzicht niet: gemeld, en de factuur sluit niet', () => {
+        const papier = `${F_TEST_001_PDF_TEKST} Btw 9% 4,50`;
+        const alles = 'Btw 21% 26,21';
+        for (const tweede of [{ pct: 9, cents: 540 }, { pct: 9, cents: null }, { pct: 9, cents: 450 }, null]) {
+            const l = keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, btwCents: { waarde: [{ pct: 21, cents: 2621 }, tweede], bron: alles } } }, papier);
+            expect(l.kop.btwCents).toEqual([]);
+            expect(l.nietGevonden).toContain('kop.btwCents');
+            expect(natel(l)).toMatchObject({ sluit: false, waar: expect.arrayContaining(['btw op de factuur niet bewezen']) });
+        }
+    });
+    it('ook als alle regels 0% zijn houdt een onbewezen btw-bedrag de factuur tegen', () => {
+        const l = keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, btwCents: { waarde: [{ pct: 21, cents: 999 }], bron: 'Btw 21% 26,21' } } }, F_TEST_001_PDF_TEKST);
+        expect(natel({ ...l, regels: l.regels.map((r) => ({ ...r, btwPct: 0 })) })).toMatchObject({ sluit: false, waar: ['btw op de factuur niet bewezen'] });
+    });
+    it('een percentage is geen bedrag', () => {
+        for (const [bron, cents] of [['Btw 21,00%', 2100], ['Btw 21 %', 21]] as const) {
+            expect(keurLezing({ kop: { btwCents: { waarde: [{ pct: 21, cents }], bron } }, regels: [] }, bron).kop.btwCents).toEqual([]);
+        }
+    });
+    it('een min mag op elke gewone manier geschreven zijn, maar hij moet er staan', () => {
+        const lees = (bedrag: string) => keurLezing({ kop: { btwCents: { waarde: [{ pct: 21, cents: -2621 }], bron: `Btw 21% ${bedrag}` } }, regels: [] }, `Btw 21% ${bedrag}`).kop.btwCents;
+        for (const goed of ['-26,21', '- 26,21', '-€ 26,21', '- € 26,21', '€ -26,21', '26,21-', '−26,21', '−€ 26,21']) expect(lees(goed), goed).toEqual([{ pct: 21, cents: -2621 }]);
+        expect(lees('26,21')).toEqual([]);
     });
     it('ook bij een creditregel, een ander tarief, of een klein bedrag', () => {
         const credit = { prijsCents: -10000, regeltotaalCents: -10000 };
@@ -138,6 +163,7 @@ describe('Fout 3: een aantal onder nul bestaat niet', () => {
         expect(() => verwacht({ gefactureerd: 48, eerderOntvangen: -4 })).toThrow('onder nul');
         expect(() => verwacht({ gefactureerd: -2, eerderOntvangen: 0 })).toThrow('onder nul');
         for (const fout of [{ verwacht: -1 }, { aanwezig: -1 }, { kapot: -1 }]) expect(() => verschil({ verwacht: 48, aanwezig: 46, kapot: 0, ...fout })).toThrow('onder nul');
+        expect(() => hertelling([{ aantal: 46, door: 'Jan' }, { aantal: 46, door: 'Jan' }], -48)).toThrow('onder nul');
         expect(() => hertelling([{ aantal: -4, door: 'Jan' }, { aantal: -4, door: 'Jan' }], 48)).toThrow('onder nul');
     });
     it('plafond: een onmogelijk aantal wordt een vraag, ook als er een andere bron is', () => {
