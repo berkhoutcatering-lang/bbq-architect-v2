@@ -4,6 +4,7 @@
  * een afgekapt blok kost alleen dat blok. Besluiten Mathijs 21-12-2026.
  */
 import { aantalStaat, bedragStaat, btwOpPapier, inhoudUitRegel, isCreditfactuur, kortingPctStaat, kortingStaat, losGetal, zoekOpdrachten, type Lezing } from './lees';
+import { isBijkomend } from './regel';
 
 export const BLOKGROOTTE = 10;
 
@@ -236,7 +237,7 @@ export function plekNaarLezing(k: Keuring, doc: string): Lezing {
     return {
         herkomst: 'ai', verdacht: zoekOpdrachten(doc), credit: isCreditfactuur(doc),
         nietGevonden: [...new Set([...k.velden.filter((v) => v.status !== 'ok').map((v) => heet(v.veld)),
-            ...k.regels.flatMap((r, i) => (r.soort === 'artikel' ? (['aantal', 'prijs', 'btw'] as const).filter((n) => r[n] === null).map((n) => heet(`regel${i + 1}.${n}`)) : []))]), ...k.afgekeurd.map((a) => `${a.plek}: ${a.reden}`), ...k.kapot.map((x) => `kapot blok: ${x}`)],
+            ...k.regels.flatMap((r, i) => (!isBijkomend(regel(doc, r.p, r.r) ?? '') ? (['aantal', 'prijs', 'btw'] as const).filter((n) => r[n] === null).map((n) => heet(`regel${i + 1}.${n}`)) : []))]), ...k.afgekeurd.map((a) => `${a.plek}: ${a.reden}`), ...k.kapot.map((x) => `kapot blok: ${x}`)],
         btwOnbewezen: k.velden.some((v) => v.status === 'afgekeurd' && /^kop\.btw\d/.test(v.veld)) || opPapier.some((p) => !k.btw.some((b) => b.pct === p)),
         kop: {
             factuurnummer: tekst('factuurnummer'), datum: tekst('datum'), valuta: tekst('valuta'), leverancierNaam: null, btwNummer: tekst('btwNummer'), kvk: tekst('kvk'),
@@ -244,7 +245,7 @@ export function plekNaarLezing(k: Keuring, doc: string): Lezing {
             btwCents: k.btw.map((b) => ({ pct: b.pct, cents: b.btw, basis: b.basis })),
         },
         regels: k.regels.map((r, i) => ({
-            nr: i + 1, soort: r.soort, omschrijving: r.oms ?? '', leverancierscode: r.code, aantal: r.aantal, eenheid: r.eenheid, inhoud: r.inhoud, prijsCents: r.prijs,
+            nr: i + 1, soort: r.soort, bijkomend: isBijkomend(regel(doc, r.p, r.r) ?? ''), omschrijving: r.oms ?? '', leverancierscode: r.code, aantal: r.aantal, eenheid: r.eenheid, inhoud: r.inhoud, prijsCents: r.prijs,
             kortingCents: r.korting, kortingPct: r.kortingPct, regeltotaalCents: r.totaal, btwPct: r.btw, vindplaats: { pagina: r.p, regel: r.r },
         })),
     };

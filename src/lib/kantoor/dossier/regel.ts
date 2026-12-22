@@ -5,9 +5,18 @@ import type { Factuurregel } from './lees';
 
 export type Regelsoort = 'handelswaar' | 'ingredient' | 'verpakking' | 'dienst' | 'transport' | 'korting' | 'emballage' | 'apparatuur';
 
+/** Alleen aan het begin van de regel, eventueel na een code: "Testbier fust 20L, statiegeld 30,00" is bier. */
+const BEGIN = String.raw`^\W*(?:\S*\d\S*\s+)?(?:(?:geleverde|retour)\s+)?`;
+const EMBALLAGE = String.raw`(?:statiegeld|emballage|leeggoed|krat(?:ten)?\s*(?:statiegeld|leeg)|(?:leeg|lege)\s+(?:fust|krat)(?:t?en)?|fust(?:en)?\s+leeg)\b`;
+
+/** Vracht, kosten, korting of statiegeld: geen product, dus een aantal of prijs per stuk hoeft er niet te staan. */
+export function isBijkomend(regeltekst: string): boolean {
+    return new RegExp(`${BEGIN}(?:${EMBALLAGE}|(?:vracht|verzend|transport|bezorg)(?:ing|kosten)?\\b|\\p{L}*kosten\\b|\\p{L}*toeslag\\b|\\p{L}*korting\\b)`, 'iu').test(regeltekst);
+}
+
 /** Vaste woorden voor de soorten die je aan de omschrijving herkent. Software vóór AI (H5). */
 const WOORDEN: { soort: Regelsoort; woord: RegExp }[] = [
-    { soort: 'emballage', woord: /\b(statiegeld|emballage|krat(ten)?\s*(statiegeld|leeg)|leeggoed|(leeg|lege)\s+fust(en)?|fust(en)?\s+leeg)\b/i },
+    { soort: 'emballage', woord: new RegExp(BEGIN + EMBALLAGE, 'i') },
     { soort: 'transport', woord: /\b(vracht|verzend|transport|bezorg|levering ?kosten)\w*/i },
     { soort: 'korting', woord: /\b(korting|discount)\b/i },
 ];
@@ -21,9 +30,7 @@ export function regelsoort(
     ai: ((o: string) => Regelsoort[]) | null,
 ): Soortuitslag {
     if (r.leverancierscode && bevestigd.has(r.leverancierscode)) return { soort: bevestigd.get(r.leverancierscode)!, herkomst: 'bevestigd' };
-    // "Bier fust 20L incl. statiegeld" is bier: wat er alleen bij hoort telt niet als soort.
-    const kaal = r.omschrijving.replace(/\b(incl(usief)?|excl(usief)?|met|zonder|plus)\b\.?\s*(statiegeld|emballage)/gi, '');
-    const hits = WOORDEN.filter((w) => w.woord.test(kaal)).map((w) => w.soort);
+    const hits = WOORDEN.filter((w) => w.woord.test(r.omschrijving)).map((w) => w.soort);
     // Een vol fust is bier dat geteld moet worden, een leeg fust is statiegeld. Dat raden we niet, ook de AI niet.
     if (/\bfust(en)?\b/i.test(r.omschrijving) && !hits.includes('emballage')) return { soort: null, vraag: `is "${r.omschrijving}" een vol fust of statiegeld?` };
     if (hits.length === 1) return { soort: hits[0], herkomst: 'regel' };

@@ -98,7 +98,7 @@ describe('Bevinding 12: credit is geen gewone inkoopfactuur', () => {
     const regels = [{ afzenderDomein: 'test.nl', soort: 'inkoopfactuur' as const }];
     const soort = (onderwerp: string, meer = {}) => herkenSoort({ afzender: 'a@test.nl', onderwerp, ...meer }, regels, null).soort;
     it('credit gaat voor factuur, in het onderwerp, bij een e-factuur en in het document', () => {
-        for (const o of ['Creditfactuur 12', 'Uw factuur: creditnota 12', 'CREDIT INVOICE 3', 'Credit-factuur 12']) expect(soort(o), o).toBe('creditnota');
+        for (const o of ['Creditfactuur 12', 'Uw factuur: creditnota 12', 'CREDIT INVOICE 3', 'Credit-factuur 12', 'Uw creditfactuur 12 wordt verrekend', 'Creditering factuur 12']) expect(soort(o), o).toBe('creditnota');
         expect(soort('Creditnota', { bijlage: 'ubl' })).toBe('creditnota');
         expect(soort('Factuur 12', { eersteRegels: 'Brouwerij Test\nCreditnota 12' })).toBe('creditnota');
     });
@@ -132,8 +132,8 @@ describe('Bevinding 12: credit is geen gewone inkoopfactuur', () => {
     it('credit herkennen in de tekst', () => {
         for (const t of ['Creditnota', 'CREDITFACTUUR 2026-1', 'Credit nota nr. 5', 'Credit note: 5', 'Brouwerij Test  Creditnota']) expect(isCreditfactuur(t), t).toBe(true);
         for (const t of ['Creditnota bij factuur F-1', 'CREDITNOTA Pagina 1 van 1', 'Creditnota voor factuur F-1', 'Creditnota - F-1', 'Creditnota no. 5', 'Creditnota d.d. 1-1-2026', 'Creditnota (kopie)',
-            'CREDIT 2026-7', 'Kredietnota 5', 'Creditnota 5 wordt verrekend', 'Dit is een creditnota', 'Retourfactuur 12']) expect(isCreditfactuur(t), t).toBe(true);
-        for (const t of ['Reeds verrekend: creditnota 2026-12', 'Geen creditnota', 'Accreditatie 12', 'Creditcard 12', "Creditnota's verrekenen wij", 'Betaald per creditcard', 'Voor een creditnota kunt u mailen', 'Factuur 5']) expect(isCreditfactuur(t), t).toBe(false);
+            'CREDIT 2026-7', 'Kredietnota 5', 'Creditnota 5 wordt verrekend', 'Dit is een creditnota', 'Retourfactuur 12', 'Brouwerij Test   CREDITNOTA   te verrekenen met factuur 12', 'Factuurtype: Credit', 'Brouwerij Test   CREDIT', 'Factuur (credit)', 'Creditering factuur 12', 'Creditfacturen 12']) expect(isCreditfactuur(t), t).toBe(true);
+        for (const t of ['Reeds verrekend: creditnota 2026-12', 'Geen creditnota', 'Accreditatie 12', 'Creditcard 12', 'Reeds verrekend met creditnota 12', 'Crediteurnummer 123', 'Credit card', 'Kredietbeperking 2%', "Creditnota's verrekenen wij", 'Betaald per creditcard', 'Voor een creditnota kunt u mailen', 'Factuur 5']) expect(isCreditfactuur(t), t).toBe(false);
     });
 });
 
@@ -167,14 +167,15 @@ describe('Bevinding 14: een fust bier is geen emballage', () => {
         expect(soort('Fust 20L', null, 'F20')).toEqual({ soort: 'handelswaar', herkomst: 'bevestigd' });
     });
     it('statiegeld op een fust en leeg fust blijven emballage en worden niet geteld', () => {
-        for (const o of ['Statiegeld fust', 'Leeg fust', 'Lege fusten retour', 'Emballage fust 20L']) {
+        for (const o of ['Statiegeld fust', 'Krat statiegeld', 'Kratten leeg', 'Retour emballage', 'Geleverde emballage:', 'Leeg fust', 'Lege fusten retour', 'Emballage fust 20L']) {
             const s = soort(o);
             expect(s.soort, o).toBe('emballage');
             expect(WORDT_GETELD).not.toContain(s.soort);
         }
     });
     it('vol bier "incl. statiegeld" is geen emballage, en de AI zet nooit alleen iets op emballage', () => {
-        for (const o of ['Testbier fust 20L incl. statiegeld', 'Testbier fust 20L (excl. emballage)', 'Krat Testbier 24x33cl incl. statiegeld', 'Testbier keg 20L', 'Testbier 24x33cl']) {
+        for (const o of ['Testbier fust 20L incl. statiegeld', 'Testbier fust 20L (excl. emballage)', 'Krat Testbier 24x33cl incl. statiegeld', 'Testbier keg 20L', 'Testbier 24x33cl',
+            'Testbier fust 20L + statiegeld', 'Testbier fust 20L, statiegeld 30,00', 'Krat Testbier 24x33cl statiegeld 3,90', 'Testbier 20L incl. € 30 statiegeld', 'Testbier fust 20L incl. btw en statiegeld']) {
             expect(soort(o).soort, o).toBeNull();
             expect(soort(o, () => ['emballage']).soort, o).toBeNull();
         }
@@ -290,8 +291,18 @@ describe('Foute lezingen die niet mogen sluiten (tweede keuring)', () => {
             expect(l.nietGevonden).toContain(`regel1.${weg}`);
             expect(n).toMatchObject({ sluit: false, waar: [`regel 1: ${naam} ontbreekt`] });
         }
-        // Vracht heeft geen aantal en geen prijs: dat mag.
-        expect(af([r(2, { prijsCents: undefined, aantal: undefined }), r(3)]).n.sluit).toBe(true);
+        expect(af([r(2, { prijsCents: undefined, aantal: undefined }), r(3)]).n).toMatchObject({ sluit: false, waar: ['regel 1: aantal en prijs ontbreken'] });
+    });
+    it('vracht, kosten en statiegeld hoeven geen aantal of prijs te hebben; de software ziet dat aan het begin van de regel', () => {
+        const met = (tekst: string, v: R['velden'] = {}) => { const doc = [...DOC]; doc[1] = tekst; return af([r(2, { aantal: undefined, prijsCents: undefined, ...v }, doc), r(3)], k, doc).n.sluit; };
+        for (const t of ['Vracht 50,00 21%', '000999 Statiegeld 24 50,00 21%', 'Verwerkingskosten 50,00 21%', 'Retour emballage 50,00 21%', 'Korting 50,00 21%']) expect(met(t), t).toBe(true);
+        for (const t of ['Testbier 24x33cl 50,00 21%', 'Testbier incl. statiegeld 50,00 21%', 'Testbier vrachtvrij 50,00 21%']) expect(met(t), t).toBe(false);
+        expect(met('Vracht 1 50,00 21%', { aantal: { waarde: 1, bron: 'Vracht 1' } })).toBe(true);
+        expect(met('Vracht 50,00 50,00 21%', { prijsCents: { waarde: 5000, bron: '50,00' } })).toBe(true);
+        expect(met('Vracht 2 50,00 50,00 21%', { aantal: { waarde: 2, bron: 'Vracht 2' }, prijsCents: { waarde: 5000, bron: '50,00' } })).toBe(false);
+    });
+    it('korting met een min gedrukt telt, welk teken de AI ook geeft', () => {
+        for (const w of [480, -480]) expect(eenRegel('Test 2 62,40 -4,80 120,00 21%', { kortingCents: { waarde: w, bron: '-4,80' } }).kortingCents, String(w)).toBe(w);
     });
     it('de inhoud van de software gaat voor die van de AI, en 33 uit "33cl" is geen inhoud', () => {
         const inh = (t: string, w: number) => eenRegel(t, { inhoud: { waarde: w, bron: t } }).inhoud;
@@ -385,6 +396,9 @@ describe('plek.ts: dezelfde natelling voor de nieuwe lezer', () => {
             (b: Blok) => { b.btw = [b.btw[0]]; },
             (b: Blok) => { b.regels[2].soort = 'kosten'; },
         ]) { const n = natel(na(w)); expect(n.sluit === false && n.waar).toContain(stop); }
+        // Een biertje dat de AI emballage noemt, valt daar niet onder.
+        const bier = natel(na(undefined, DOC.replace('Geleverde emballage:', 'Testbier')));
+        expect(bier.sluit === false && bier.waar).toEqual(expect.arrayContaining([stop, 'regel 3: aantal en prijs ontbreken']));
         // Rekent de factuur er wel btw over, dan klopt de grondslag niet en stopt hij.
         const anders = DOC.replace('€ 40,00 € 8,40', '€ 45,60 € 9,58').replace('65,02', '66,20');
         const n = natel(na((b) => { b.btw[0] = { ...b.btw[0], basis: 4560, btw: 958 }; b.kop.totaalIncl.w = 6620; }, anders));

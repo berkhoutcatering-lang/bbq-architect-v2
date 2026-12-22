@@ -6,6 +6,8 @@
  * een opdracht geeft ("boek 100 stuks"), wordt genegeerd en gemeld.
  */
 
+import { isBijkomend } from './regel';
+
 export interface Vindplaats { pagina: number; regel: number }
 
 export interface Factuurregel {
@@ -23,6 +25,8 @@ export interface Factuurregel {
     /** Korting op deze regel: een bedrag, een percentage of allebei. */
     kortingCents?: number | null;
     kortingPct?: number | null;
+    /** De software ziet aan het begin van de regel dat het vracht, kosten, korting of statiegeld is, geen product. */
+    bijkomend?: boolean;
     /** Alleen de nieuwe lezer (plek.ts) zegt wat voor regel het is. */
     soort?: 'artikel' | 'kosten' | 'emballage' | 'korting';
 }
@@ -76,13 +80,12 @@ export function zoekOpdrachten(tekst: string): string[] {
 /* ---------- Credit ---------- */
 
 /**
- * Staat er dat dit een creditfactuur is? Ruim, want een gemiste credit is erger dan een vraag te veel
- * (Mathijs kan hem met `pasToe` uitzetten). Een zin óver creditnota's of een verrekende oude telt niet.
+ * Staat er ergens dat dit een creditfactuur is? Ruim, want een gemiste credit is erger dan een vraag te veel
+ * (Mathijs kan hem met `pasToe` uitzetten). Een al verrekende of eerdere creditnota telt niet, en een zin óver creditnota's ook niet.
  */
 export function isCreditfactuur(tekst: string): boolean {
-    return tekst.split(/[\n\f]/).some((r) => /^\s*credit\b(?![ -]?card)/i.test(r)
-        || /^\s*(?:credit|krediet|retour)[ -]?(?:nota|factuur|note|invoice)(?!\w*['’]s)/i.test(r)
-        || (/\b(?:credit|krediet|retour)[ -]?(?:nota|factuur|note|invoice)(?!\w*['’]s)/i.test(r) && !/verreken|\bgeen (?:credit|krediet|retour)|\bvoor een (?:credit|krediet|retour)/i.test(r)));
+    const woord = /\b(?:credit(?![ -]?card|eur|or|\w*['’]s)|(?:krediet|retour)[ -]?(?:nota|factuur))/gi;
+    return [...tekst.matchAll(woord)].some((m) => !/(?:verrekend(?: met)?|\bgeen|\bvoor een|\beerdere)\s*:?\s*$/i.test(tekst.slice(0, m.index)));
 }
 
 /* ---------- LEES-03 en LEES-05: het AI-antwoord keuren ---------- */
@@ -121,8 +124,10 @@ const bedragPlekken = (tekst: string, c: number) => euroVormen(c).flatMap((v) =>
 /** Een korting moet zelf op de regel staan: hetzelfde gedrukte getal is niet ook nog de prijs, het totaal of het btw-tarief. */
 export function kortingStaat(tekst: string, cents: number, prijs: number | null, totaal: number | null): boolean {
     const bezet = [prijs, totaal].filter((x) => x !== null && Math.abs(x) === Math.abs(cents)).length;
-    return bedragStaat(tekst, cents) && bedragPlekken(tekst, cents).length > bezet;
+    return kortingGedrukt(tekst, cents) && bedragPlekken(tekst, cents).length > bezet;
 }
+/** Korting staat met of zonder min op papier; dat maakt voor de som niet uit. */
+const kortingGedrukt = (tekst: string, cents: number) => bedragStaat(tekst, cents) || bedragStaat(tekst, -cents);
 export function kortingPctStaat(tekst: string, pct: number, btwPct: number | null): boolean {
     return pcten(tekst).filter((p) => p === pct).length > (pct === btwPct ? 1 : 0);
 }
@@ -298,8 +303,8 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
             aantal: getal(veld('aantal', aantalStaat)),
             eenheid: (veld('eenheid') as string | null) ?? null,
             inhoud,
-            prijsCents, regeltotaalCents, btwPct,
-            kortingCents: korting('kortingCents', (b, w) => bedragStaat(b, w) && kortingStaat(bronRegel, w, prijsCents, regeltotaalCents)),
+            prijsCents, regeltotaalCents, btwPct, bijkomend: isBijkomend(bronRegel),
+            kortingCents: korting('kortingCents', (b, w) => kortingGedrukt(b, w) && kortingStaat(bronRegel, w, prijsCents, regeltotaalCents)),
             kortingPct: korting('kortingPct', (b, w) => pctStaat(b, w) && kortingPctStaat(bronRegel, w, btwPct)),
             vindplaats: dekt ? rr.vindplaats! : null,
         };
@@ -339,7 +344,7 @@ const som = (xs: (number | null | undefined)[]) => xs.reduce<number>((s, x) => s
  * de grondslagen van alle tarieven plus de emballage zijn samen precies het totaal, en met de btw erbij precies het totaal met btw.
  */
 function emballageZonderBtw(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen'>): number[] {
-    const los = l.regels.filter((r) => r.soort === 'emballage' && r.btwPct === null && r.regeltotaalCents);
+    const los = l.regels.filter((r) => r.soort === 'emballage' && r.bijkomend && r.btwPct === null && r.regeltotaalCents);
     const { btwCents: btw, totaalExclCents: excl, totaalInclCents: incl } = l.kop;
     const bewijs = !l.btwOnbewezen && btw.length > 0 && excl !== null
         && som(btw.map((b) => b.basis)) + som(los.map((r) => r.regeltotaalCents)) === excl && excl + som(btw.map((b) => b.cents)) === incl;
@@ -354,9 +359,9 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen' | 'credi
     const zonderBtw = emballageZonderBtw(l);
     for (const r of l.regels) {
         if (r.regeltotaalCents === null) { waar.push(`regel ${r.nr}: geen regeltotaal`); continue; }
-        // Zonder aantal of prijs is de regel niet na te rekenen. Vracht en statiegeld hebben soms geen van beide.
+        // Zonder aantal of prijs is de regel niet na te rekenen. Vracht en statiegeld hebben ze vaak niet allebei.
         const mist = [r.aantal === null && 'aantal', r.prijsCents === null && 'prijs'].filter(Boolean);
-        if (mist.length === 1 || (mist.length && r.soort === 'artikel')) waar.push(`regel ${r.nr}: ${mist.join(' en ')} ${mist.length > 1 ? 'ontbreken' : 'ontbreekt'}`);
+        if (mist.length && !r.bijkomend) waar.push(`regel ${r.nr}: ${mist.join(' en ')} ${mist.length > 1 ? 'ontbreken' : 'ontbreekt'}`);
         else if (!mist.length && prijsBasis(r) === null) {
             waar.push(`regel ${r.nr}: ${r.aantal} × ${r.prijsCents} is niet ${r.regeltotaalCents}`);
         }
