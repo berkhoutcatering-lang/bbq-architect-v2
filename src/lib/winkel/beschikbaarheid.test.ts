@@ -140,6 +140,17 @@ describe('beschikbaarheid voor de website (Voorraad aan, V3)', () => {
         expect((await haal()).artikelen).toEqual([{ slug: 'naober-vier', stand: 'op' }]);
     });
 
+    it('Kerst-Box en geschenkpakketten krijgen geen stand (eigen weg), ook als ze "op" zouden zijn', async () => {
+        const pakket = { ...basis, id: 'a-pakket', slug: 'bierpakket-35', naam: 'Bierpakket', moment_groep: 'geschenkpakket' };
+        const box = { ...basis, id: 'a-box', slug: 'kerst-box', naam: 'Kerst-Box', moment_groep: 'kerst-box' };
+        store = maakGeheugenStore({ tenant, artikelen: [...artikelen, pakket, box], momenten: [], instellingen, nu, producten: [product('p-naober', 'Naober', 0, 2)], slots: [...slots, slot('s11', 'a-pakket', 1, 'p-naober'), slot('s12', 'a-box', 1, 'p-naober')] });
+        ctx = { ...ctx, store };
+        const slugs = (await haal()).artikelen.map((a) => a.slug);
+        expect(slugs).not.toContain('bierpakket-35');
+        expect(slugs).not.toContain('kerst-box');
+        expect(slugs).toContain('roeg-naober');
+    });
+
     it('onbekende winkel → 404; een storing → 503 (de website verkoopt dan gewoon)', async () => {
         expect((await haalBeschikbaarheid(ctx, 'bestaat-niet')).status).toBe(404);
         const kapot: KassaContext = { ...ctx, store: { ...store, laadBeschikbaarheid: async () => { throw new Error('db weg'); } } };
