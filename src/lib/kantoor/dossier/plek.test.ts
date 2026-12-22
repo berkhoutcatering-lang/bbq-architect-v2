@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bedragVormen, genummerdInBlokken, heelWoord, keurPlek, koppel, leesBlokken, normBtw, normId, zoekId } from './plek';
+import { natel } from './lees';
+import { bedragVormen, genummerdInBlokken, heelWoord, keurPlek, koppel, leesBlokken, normBtw, normId, plekNaarLezing, zoekId } from './plek';
 
 /* Verzonnen factuur in dezelfde vorm als een echte groothandelsfactuur (geen echte gegevens). */
 const DOC = [
@@ -126,5 +127,31 @@ describe('Besluiten Mathijs 21-12', () => {
         expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: 'NL99ANDR0000000001' }, lijst, { kvk: '11111111', btw: null, iban: null }))
             .toEqual({ soort: 'iban_afwijkend', id: 'L1', naam: 'Testgroothandel', via: 'btw', gelezen: 'NL99ANDR0000000001', bekend: 'NL00TEST0123456789' });
         expect(koppel({ kvk: null, btwNummer: '999999999 B01', iban: 'nl00 test 0123 4567 89' }, lijst, { kvk: '11111111', btw: null, iban: null }).soort).toBe('gekoppeld');
+    });
+});
+
+describe('Uit de eerste echte lezing (22-12)', () => {
+    /* Een groothandel drukt statiegeld als eigen rij in het btw-overzicht: tarief en grondslag, zonder btw-bedrag. */
+    const NUL = `${DOC}\nGEEN BTW 0 € 5,60\nTotaal incl. BTW € 79,43`;
+    const lees = (doc: string, rij = '{"pct":0,"basis":560,"btw":0,"p":1,"r":13}', btwNr = '999999999 B01') => keurPlek(doc, `${kopBlok1.replace('"totaalExcl"', '"totaalIncl":{"w":7943,"p":1,"r":14},"totaalExcl"')}\n${blok2.replace('"btw":[', `"btw":[${rij},`).replace('999999999 B01', btwNr)}`);
+    it('een rij "geen btw" zonder btw-bedrag telt mee en geeft het statiegeld 0%', () => {
+        const k = lees(NUL);
+        expect(k.btw.map((b) => b.pct).sort()).toEqual([0, 21, 9]);
+        expect(k.regels[2]).toMatchObject({ soort: 'emballage', btw: 0, btwAfgeleid: true });
+        expect(k.regels[3]).toMatchObject({ soort: 'kosten', btw: 21 });
+        expect(natel(plekNaarLezing(k, NUL))).toEqual({ sluit: true, totaalCents: 6860 });
+    });
+    it('is de rij zonder btw niet precies het statiegeld, dan blijft het onbekend', () => {
+        const k = lees(NUL.replace('GEEN BTW 0 € 5,60', 'GEEN BTW 0 € 5,00'), '{"pct":0,"basis":500,"btw":0,"p":1,"r":13}');
+        expect(k.regels[2].btw).toBeNull();
+        expect(natel(plekNaarLezing(k, NUL)).sluit).toBe(false);
+    });
+    it('een verzonnen btw-bedrag bij 0% wordt afgekeurd, en een ander tarief moet zijn bedrag tonen', () => {
+        expect(lees(NUL, '{"pct":0,"basis":560,"btw":118,"p":1,"r":13}').btw.map((b) => b.pct)).not.toContain(0);
+        expect(lees(NUL.replace('GEEN BTW 0', 'BTW6 6'), '{"pct":6,"basis":560,"btw":0,"p":1,"r":13}').btw.map((b) => b.pct)).not.toContain(6);
+    });
+    it('laat de AI B01 weg, dan komt het hele btw-nummer van het papier', () => {
+        expect(lees(NUL, undefined, '999999999').kop.btwNummer).toBe('999999999 B01');
+        expect(lees(NUL.replace('999999999 B01', '999999999 Bank'), undefined, '999999999').kop.btwNummer).toBe('999999999');
     });
 });

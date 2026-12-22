@@ -137,6 +137,8 @@ function keurKop(doc: string, blokken: PlekBlok[]) {
         if (k === 'totaalExcl' || k === 'totaalIncl') gevonden = typeof v.w === 'number' && bedragStaat(t, v.w) ? v.w : null;
         else if ((ID_VELDEN as readonly string[]).includes(k)) gevonden = zoekId(t, String(v.w), k === 'btwNummer' ? normBtw : normId);
         else gevonden = heelWoord(t, String(v.w)) ? String(v.w) : null;
+        /* De AI laat het achtervoegsel van een btw-nummer soms weg; op het papier staat het er direct achter. */
+        if (k === 'btwNummer' && typeof gevonden === 'string') gevonden = new RegExp(`${esc(gevonden)}\\s?B\\d{2}(?![A-Za-z0-9])`, 'i').exec(t)?.[0] ?? gevonden;
         if (gevonden !== null) { kop[k] = gevonden; velden.push({ veld: `kop.${k}`, waarde: gevonden, plek, status: 'ok' }); }
         else velden.push({ veld: `kop.${k}`, waarde: v.w, plek, status: 'afgekeurd', reden: 'staat niet als heel woord op die regel' });
     }
@@ -150,7 +152,7 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
     const btw: PlekBtw[] = [];
     for (const b of blokken.flatMap((x) => x.btw ?? [])) {
         const t = regel(doc, b.p, b.r);
-        if (t && losGetal(t, String(b.pct)) && bedragStaat(t, b.basis) && bedragStaat(t, b.btw)) btw.push(b);
+        if (t && losGetal(t, String(b.pct)) && bedragStaat(t, b.basis) && (b.pct === 0 ? b.btw === 0 : bedragStaat(t, b.btw))) btw.push(b); // 0% van een bedrag is altijd nul: dat drukt niet iedereen
         else velden.push({ veld: `kop.btw${b.pct}`, waarde: b, plek: `p${b.p} r${b.r}`, status: 'afgekeurd', reden: 'niet alle drie de getallen staan op die regel' });
     }
     if (!btw.length) velden.push({ veld: 'kop.btwSpecificatie', waarde: null, plek: '—', status: 'leeg', reden: 'niet gevonden' });
@@ -213,6 +215,9 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
         const basisRegels = rs.filter((x) => x.btw === b.pct).reduce((s, x) => s + (x.totaal ?? 0), 0);
         return { pct: b.pct, basisGelezen: b.basis, basisRegels, klopt: basisRegels === b.basis };
     });
+    /* Statiegeld zonder tarief: 0% als het btw-overzicht op het papier een rij van 0% heeft over precies dat bedrag. */
+    const statiegeld = regels.filter((x) => x.soort === 'emballage' && x.btw === null);
+    if (statiegeld.length && btw.some((b) => b.pct === 0 && b.basis === somVan(statiegeld))) for (const x of statiegeld) { x.btw = 0; x.btwAfgeleid = true; }
     /* Besluit Mathijs 21-12: kostenregel zonder tarief krijgt het tarief uit het btw-overzicht, alleen als de som klopt
        en de btw daarna precies sluit; dan staat erbij dat het is afgeleid. Anders leeg en gemeld. */
     for (const x of regels.filter((y) => y.soort === 'kosten' && y.btw === null)) {
