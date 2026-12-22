@@ -96,7 +96,7 @@ const afstand = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
  * met soort 'zitten' mag alleen als eerste of laatste stap (naar of van de stoel).
  * Geeft de lijst met punt-id's, of null als er geen route is.
  */
-export function kortstePad(k: KamerBeeld, van: string, naar: string): string[] | null {
+export function kortstePad(k: Pick<KamerBeeld, 'looproute'>, van: string, naar: string): string[] | null {
     const r = k.looproute;
     if (!r) return null;
     const pt = new Map(r.punten.map((p) => [p.id, p]));

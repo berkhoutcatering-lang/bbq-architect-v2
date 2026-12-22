@@ -12,6 +12,8 @@ import type { KamerStand, PoppetjeStand, Status } from '@/lib/kantoor/hotel/stan
 import { Blok, Bureau, Inrichting, KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon, iso, type Iso } from '../../_hotel/teken';
 import s from '../../_hotel/hotel.module.css';
 import { PandKamerBeeld, heeftPandKamer } from '../../_hotel/Pand';
+import { GetekendeKamer, useVerversing } from '../../_hotel/HotelGebouw';
+import type { KamerView } from '@/lib/kantoor/hotel/bezetting';
 import { naamRegels } from '@/lib/kantoor/hotel/naam';
 import Button from '@/components/Button';
 import { T } from '@/app/kantoor/_hotel/palet';
@@ -29,7 +31,8 @@ function wanneer(iso?: string | null): string {
 /* Zes bureauplekken in twee rijen; poppetje staat achter het bureau. */
 const PLEKKEN: [number, number][] = [[0.45, 1.25], [1.65, 1.25], [2.85, 1.25], [0.45, 2.55], [1.65, 2.55], [2.85, 2.55]];
 
-export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer; stand: KamerStand; voorbeeld: boolean }) {
+export default function KamerScherm({ kamer, stand, voorbeeld, view }: { kamer: Kamer; stand: KamerStand; voorbeeld: boolean; view?: KamerView }) {
+    useVerversing(Boolean(view) && !voorbeeld);
     const [gekozen, kies] = useState<Gekozen>(null);
     useEffect(() => {
         if (!gekozen) return;
@@ -65,7 +68,7 @@ export default function KamerScherm({ kamer, stand, voorbeeld }: { kamer: Kamer;
                 {!stand.open && <p className={s.melding}>{stand.gebouwd && GEBOUWD[kamer.slug] ? `Gebouwd, staat uit (fase ${kamer.fase}). ${GEBOUWD[kamer.slug]}` : `Deze kamer gaat open in fase ${kamer.fase}. De poppetjes staan al klaar; ze werken nog niet.`}</p>}
             </header>
 
-            {heeftPandKamer(kamer.slug) ? (
+            {view ? <GetekendeKamer view={view} /> : heeftPandKamer(kamer.slug) ? (
                 <PandKamerBeeld slug={kamer.slug} st={stand} tik={(w) => kies(w.soort === 'agent' ? { soort: 'agent', agent: kamer.agents[w.index], stand: stand.agents[w.index] } : w)} />
             ) : (
                 <svg viewBox="0 0 360 248" className={s.kamerbeeld} role="img" aria-label={`${kamer.naam}: kamer met ${kamer.agents.length} agents, manager en reviewer`}>

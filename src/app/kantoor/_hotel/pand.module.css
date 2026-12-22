@@ -64,32 +64,6 @@ a:focus-visible { outline: none; }
     .punt0, .punt1, .punt2 { opacity: 1; }
 }
 
-/* ── Het kantoor als kaarten ───────────────────────────────── */
-.kaarten { display: grid; gap: 12px; }
-.penthouse { position: relative; display: block; border: 1px solid var(--goud-antiek, #a47b2c); border-radius: 2px; overflow: hidden; }
-.penthousebeeld { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; }
-.penthousekop { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; background: linear-gradient(transparent, rgba(20, 19, 17, 0.92) 45%); }
-.penthousenaam { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.08em; color: var(--creme, #f5f1e7); font-size: 15px; }
-.penthouselijst { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.04em; font-size: 14px; color: var(--grond, #141311); background: var(--goud, #d3ae62); padding: 4px 10px; border-radius: 2px; }
-.penthouselijstleeg { font-size: 13px; color: var(--creme, #f5f1e7); opacity: 0.8; }
-
-.raster { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-@media (min-width: 760px) { .raster { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.kaart { display: block; border: 1px solid var(--goud-antiek, #a47b2c); border-radius: 2px; overflow: hidden; background: var(--grond, #141311); text-decoration: none; }
-.kaart:hover, .kaart:focus-visible { border-color: var(--goud, #d3ae62); outline: none; }
-.kaartwacht { border-color: #4f8fd6; box-shadow: 0 0 0 1px #4f8fd6; }
-.kaartvast { border-color: #d9534f; box-shadow: 0 0 0 1px #d9534f; }
-.kaartbeeld { display: block; width: 100%; height: auto; aspect-ratio: 512 / 341; image-rendering: auto; }
-.kaartvoet { display: grid; grid-template-columns: auto 1fr; column-gap: 7px; align-items: center; padding: 7px 8px 8px; }
-.kaartlamp { grid-row: span 2; width: 10px; height: 10px; border-radius: 50%; background: #8a857a; }
-.kaartlamp[data-status='bezig'] { background: #e2b93b; }
-.kaartlamp[data-status='klaar'] { background: #6fae5b; }
-.kaartlamp[data-status='vast'] { background: #d9534f; animation: knipper 1.2s steps(1) infinite; }
-.kaartlamp[data-status='wacht_op_jou'] { background: #4f8fd6; animation: knipper 1.2s steps(1) infinite; }
-.kaartnaam { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.06em; font-size: 13px; color: var(--creme, #f5f1e7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kaartzin { font-size: 12px; color: var(--creme, #f5f1e7); opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (prefers-reduced-motion: reduce) { .kaartlamp { animation: none !important; } }
-
 .bijgebouw { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .bijkamer { display: block; padding: 8px 8px; border: 1px solid #3a3833; border-radius: 2px; color: var(--creme, #f5f1e7); opacity: 0.75; font-family: var(--font-oswald), sans-serif; letter-spacing: 0.05em; font-size: 12px; text-transform: uppercase; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bijkamer:hover, .bijkamer:focus-visible { opacity: 1; border-color: var(--goud-antiek, #a47b2c); outline: none; }
