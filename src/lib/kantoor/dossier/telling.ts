@@ -165,6 +165,7 @@ export async function werkVragenBij(sb: SupabaseClient, orgId: string): Promise<
     const keuzes = eis<{ opdracht_id: string; voorstel: { invoer_id: string; regel: number } }[]>(await sb.from('kantoor_keuzes').select('opdracht_id, voorstel').eq('organization_id', orgId).in('opdracht_id', taken.map((t) => t.id)), 'besluiten lezen');
     const rijen = eis<{ invoer_id: string; volgorde: number; bron_naam: string; gefactureerd_aantal: number | null; ontvangen_aantal: number | null; geteld_kapot: number | null }[]>(
         await sb.from('voorraad_invoer_regels').select('invoer_id, volgorde, bron_naam, gefactureerd_aantal, ontvangen_aantal, geteld_kapot').eq('organization_id', orgId).in('invoer_id', [...new Set(keuzes.map((k) => k.voorstel.invoer_id))]), 'telling lezen');
+    const fouten: unknown[] = [];
     for (const t of taken) {
         const k = keuzes.find((x) => x.opdracht_id === t.id);
         const r = rijen.find((x) => x.invoer_id === k?.voorstel.invoer_id && x.volgorde === k.voorstel.regel);
@@ -172,6 +173,7 @@ export async function werkVragenBij(sb: SupabaseClient, orgId: string): Promise<
         const v = r.ontvangen_aantal === null ? null : verschilVraag({
             regel: r.volgorde, naam: r.bron_naam, gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
         }, r.invoer_id);
-        await legEen(sb, orgId, { ...t, object: '', voorstel: k.voorstel }, v);
+        try { await legEen(sb, orgId, { ...t, object: '', voorstel: k.voorstel }, v); } catch (e) { fouten.push(e); }
     }
+    if (fouten.length) throw fouten[0];
 }
