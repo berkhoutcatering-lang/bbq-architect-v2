@@ -1,0 +1,29 @@
+/**
+ * Gelezen facturen op het bord van Secretariaat, Factuur & prijs en Ontvangst. Zuiver.
+ * Dezelfde kaarten als de besluitenlijst, dus geen tweede administratie.
+ */
+import type { Factuurkaart } from '../dossier/kaart';
+import type { OpdrachtRij } from './stand';
+
+export interface Bordkaart extends Factuurkaart { sinds: string; telling: 'open' | 'geboekt' | null; verschillen: number }
+
+export function factuurbord(kaarten: Bordkaart[]): OpdrachtRij[] {
+    return kaarten.flatMap((k) => {
+        const onderwerp = [k.leverancier ?? 'Factuur', k.factuurnummer].filter(Boolean).join(' ');
+        const rij = (kamer: string, wie: string, status: OpdrachtRij['status'], fout: string | null = null): OpdrachtRij =>
+            ({ id: `${k.id}:${kamer}:${wie}`, keten_id: k.id, kamer, wie, onderwerp, status, kosten_cents: null, fout, created_at: k.sinds });
+        if (k.stand === 'dubbel') return [rij('secretariaat', 'manager', 'klaar')];
+
+        const vraag = k.vraag === 'leverancier' ? 'Van welke leverancier is deze factuur?' : k.vraag === 'dubbel' ? 'Stond deze factuur er al?' : null;
+        const lezen: OpdrachtRij['status'] = k.stand === 'bezig' ? 'bezig' : k.stand === 'klopt' ? 'klaar' : 'vast';
+        const punt = lezen === 'vast' ? k.punten[0] ?? 'De factuur telt niet op.' : null;
+        const uit = [
+            rij('secretariaat', 'manager', vraag ? 'wacht_op_jou' : 'klaar', vraag),
+            rij('factuur-prijs', 'manager', lezen, punt),
+            rij('factuur-prijs', k.stand === 'klopt_niet' ? 'factuurkeurder' : 'factuurlezer', lezen, punt),
+        ];
+        if (k.telling === 'geboekt') uit.push(rij('ontvangst', 'manager', 'klaar'));
+        if (k.telling === 'open') uit.push(rij('ontvangst', 'manager', 'wacht_op_jou', k.verschillen ? `${k.verschillen} ${k.verschillen === 1 ? 'verschil wacht' : 'verschillen wachten'} op jouw besluit` : 'Wacht op uitpakken en tellen'));
+        return uit;
+    });
+}
