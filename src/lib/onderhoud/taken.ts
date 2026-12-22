@@ -43,6 +43,7 @@ const WAT: Record<string, string> = {
     'voorraad-dagstart': 'Voorraad bij de dagstart',
     'kerst-mails': 'Kerstmails versturen',
     'kantoor-drankketen': 'Drankketen (schaduw)',
+    'kantoor-levering': 'Facturen meelezen (schaduw)',
     'koppelingwachter': 'Koppelingen controleren',
     'onderhoud': 'Onderhoud: bolletjes en foutuitleg',
     'souschef-bel': 'Herinneringen van de souschef',

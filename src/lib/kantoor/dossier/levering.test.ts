@@ -1,0 +1,216 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it } from 'vitest';
+import { nepSupabase } from '../nepSupabase.test-helper';
+import { draaiLevering, magDraaien, MAX_PER_RONDE, MAX_TEKENS, type Hulp } from './levering';
+
+/* Verzonnen factuur. */
+const PAPIER = [['Factuur VF-9', 'KvK 12345678', 'Testbier 24x33cl 2 50,00 100,00 21%', 'Totaal excl 100,00', '21% 100,00 21,00', 'Totaal incl 121,00']];
+const BLOK = { blok: 1, kop: { factuurnummer: { w: 'VF-9', p: 1, r: 1 }, kvk: { w: '12345678', p: 1, r: 2 }, totaalExcl: { w: 10000, p: 1, r: 4 }, totaalIncl: { w: 12100, p: 1, r: 6 } },
+    btw: [{ pct: 21, basis: 10000, btw: 2100, p: 1, r: 5 }], regels: [{ p: 1, r: 3, soort: 'artikel', oms: 'Testbier 24x33cl', aantal: 2, prijs: 5000, totaal: 10000, btw: 21 }] };
+const PDF = (t = 'a') => ({ naam: 'factuur.pdf', mime: 'application/pdf', bytes: Buffer.from(`%PDF-1.7 ${t}`) });
+const NU = new Date('2026-12-23T05:10:00Z');
+const mail = (n: number, extra = {}) => ({ id: `m${n}`, organization_id: 'org', user_id: 'u', gmail_id: `g${n}`, van_naam: 'Elings', van_email: 'factuur@elings.nl', onderwerp: 'Factuur',
+    ontvangen_at: `2026-12-22T0${n}:00:00Z`, map: 'facturen', heeft_bijlage: true, van_mij: false, ...extra });
+const LEV = { id: 7, organization_id: 'org', naam: 'Test', kvk: '12345678', btw_nummer: null, iban: null, archived_at: null };
+
+function opzet(o: { mails?: ReturnType<typeof mail>[]; tabellen?: Record<string, Record<string, unknown>[]>; hulp?: Partial<Hulp>; plaatsFout?: boolean } = {}) {
+    const { client, db } = nepSupabase({ mail_berichten: o.mails ?? [mail(1)], leveranciers: [LEV], settings: [{ organization_id: 'org', kvk: '99999999' }],
+        kantoor_kettingsoorten: [{ soort: 'levering', modus: 'schaduw' }], kantoor_post: [], kantoor_ketens: [], ...o.tabellen });
+    const geteld = { ai: 0, bijlagen: 0, rpc: [] as { f: string; a: Record<string, unknown> }[] };
+    const staat = { plaatsFout: o.plaatsFout ?? false };
+    const sb = client as unknown as SupabaseClient & { rpc: unknown };
+    sb.rpc = (async (f: string, a: Record<string, unknown>) => {
+        geteld.rpc.push({ f, a });
+        if (f === 'kantoor_post_ontvang') {
+            const er = db.kantoor_post.find((p) => p.bericht_id === a.p_bericht_id && p.hash === a.p_hash);
+            if (er) return { data: { id: er.id, nieuw: false, leesbaar: er.status === 'ok' }, error: null };
+            const id = `post${db.kantoor_post.length + 1}`;
+            db.kantoor_post.push({ id, organization_id: a.p_org, bericht_id: a.p_bericht_id, hash: a.p_hash, naam: a.p_naam, soort: a.p_soort, status: a.p_leesbaar ? 'ok' : 'onleesbaar' });
+            return { data: { id, nieuw: true, leesbaar: a.p_leesbaar }, error: null };
+        }
+        if (f === 'kantoor_post_plaats') return staat.plaatsFout ? { data: null, error: { message: 'weg', code: 'XX000' } }
+            : { data: { dossier_id: `d-${a.p_post}`, nieuw: true, status: a.p_leverancier_id ? 'open' : 'wacht_op_leverancier', taken: 0 }, error: null };
+        throw new Error(`onverwacht: ${f}`);
+    }) as never;
+    const hulp: Hulp = {
+        haalBijlagen: async () => { geteld.bijlagen++; return [PDF()]; },
+        leesPaginas: async () => PAPIER,
+        magLezen: async () => null,
+        leesAi: async () => { geteld.ai++; return { antwoord: JSON.stringify(BLOK), kostenCents: 2, afgekapt: false }; },
+        ...o.hulp,
+    };
+    const plan = (i = 0) => db.kantoor_ketens[i]?.plan as Record<string, never> & { stap: string; natelling: { sluit: boolean; waar?: string[] }; lezing: { kop: { factuurnummer: string } }; reden?: string; koppeling: { soort: string }; dossier_id: string; kosten_cents: number };
+    return { sb, db, geteld, hulp, plan, staat, draai: () => draaiLevering(sb, hulp, { nu: NU }) };
+}
+const plaatsing = (g: { rpc: { f: string; a: Record<string, unknown> }[] }) => g.rpc.filter((r) => r.f === 'kantoor_post_plaats').map((r) => r.a);
+
+describe('Mag de ronde draaien', () => {
+    it('alleen op de echte site en alleen als hij is aangezet', () => {
+        expect(magDraaien({ VERCEL_ENV: 'production', KANTOOR_LEVERING_LEZEN: 'aan' })).toBe(true);
+        for (const env of [{}, { VERCEL_ENV: 'production' }, { VERCEL_ENV: 'preview', KANTOOR_LEVERING_LEZEN: 'aan' }, { KANTOOR_LEVERING_LEZEN: 'aan' }, { VERCEL_ENV: 'production', KANTOOR_LEVERING_LEZEN: 'uit' }]) expect(magDraaien(env)).toBe(false);
+    });
+});
+
+describe('Van mail tot gelezen dossier, in schaduw', () => {
+    it('leest, rekent na, koppelt op KvK en zet in een dossier', async () => {
+        const t = opzet();
+        expect(await t.draai()).toMatchObject({ mails: 1, gelezen: 1, sluit: 1, mislukt: 0, kosten_cents: 2 });
+        expect(t.db.kantoor_ketens).toHaveLength(1);
+        expect(t.db.kantoor_ketens[0]).toMatchObject({ soort: 'levering', bron_type: 'kantoor_post', bron_id: 'post1', status: 'schaduw', modus: 'schaduw' });
+        expect(t.plan()).toMatchObject({ stap: 'geplaatst', dossier_id: 'd-post1', koppeling: { soort: 'gekoppeld', id: '7' }, natelling: { sluit: true }, kosten_cents: 2 });
+        expect(plaatsing(t.geteld)).toEqual([expect.objectContaining({ p_leverancier_id: 7, p_factuurnummer: 'VF-9', p_dossiersoort: 'inkoopfactuur' })]);
+        expect(t.geteld.rpc.map((r) => r.f)).toEqual(['kantoor_post_ontvang', 'kantoor_post_plaats']);
+    });
+    it('de volgende dag gebeurt er niets meer: geen Gmail, geen AI, geen dossier', async () => {
+        const t = opzet();
+        await t.draai();
+        const na = JSON.stringify(t.db);
+        expect(await t.draai()).toMatchObject({ gelezen: 0, mislukt: 0, kosten_cents: 0 });
+        expect([t.geteld.ai, t.geteld.bijlagen, plaatsing(t.geteld).length, JSON.stringify(t.db) === na]).toEqual([1, 1, 1, true]);
+    });
+    it('alleen facturen van een drankleverancier met bijlage, van de laatste week', async () => {
+        const t = opzet({ mails: [mail(1, { van_naam: 'Energie BV', van_email: 'factuur@energie.test' }), mail(2, { map: 'overig' }), mail(3, { heeft_bijlage: false }), mail(4, { van_mij: true }), mail(5, { ontvangen_at: '2026-12-10T08:00:00Z' })] });
+        expect(await t.draai()).toMatchObject({ mails: 0 });
+        expect([t.geteld.bijlagen, t.geteld.ai]).toEqual([0, 0]);
+    });
+    it('onbekende leverancier, ander rekeningnummer of ons eigen nummer: het dossier wacht', async () => {
+        for (const [lev, soort] of [[{ ...LEV, kvk: null }, 'geen'], [{ ...LEV, archived_at: 'x' }, 'geen'], [{ ...LEV, organization_id: 'ander' }, 'geen']] as const) {
+            const t = opzet({ tabellen: { leveranciers: [lev] } });
+            await t.draai();
+            expect(t.plan().koppeling.soort).toBe(soort);
+            expect(plaatsing(t.geteld)[0]).toMatchObject({ p_leverancier_id: null, p_leverancier_gelezen: 'Elings' });
+        }
+        const eigen = opzet({ tabellen: { settings: [{ organization_id: 'org', kvk: '12345678' }] } });
+        await eigen.draai();
+        expect([eigen.plan().koppeling.soort, plaatsing(eigen.geteld)[0].p_leverancier_id]).toEqual(['eigen_bedrijf', null]);
+        const papier = [[...PAPIER[0], 'IBAN NL00TEST0000000001']];
+        const iban = opzet({ tabellen: { leveranciers: [{ ...LEV, iban: 'NL00TEST0000000002' }] }, hulp: { leesPaginas: async () => papier,
+            leesAi: async () => ({ antwoord: JSON.stringify({ ...BLOK, kop: { ...BLOK.kop, iban: { w: 'NL00TEST0000000001', p: 1, r: 7 } } }), kostenCents: 1, afgekapt: false }) } });
+        await iban.draai();
+        expect([iban.plan().koppeling.soort, plaatsing(iban.geteld)[0].p_leverancier_id]).toEqual(['iban_afwijkend', null]);
+    });
+    it('een creditfactuur wordt een creditnota', async () => {
+        const t = opzet({ hulp: { leesPaginas: async () => [['CREDITNOTA', ...PAPIER[0].slice(1)]] } });
+        await t.draai();
+        expect(plaatsing(t.geteld)[0]).toMatchObject({ p_dossiersoort: 'creditnota', p_taken: [] });
+        expect(t.plan().natelling.sluit).toBe(false);
+    });
+    it('sluit de factuur niet, dan staat erbij waarom', async () => {
+        const t = opzet({ hulp: { leesPaginas: async () => [PAPIER[0].map((r) => r.replace('Totaal excl 100,00', 'Totaal excl 101,00'))] } });
+        expect(await t.draai()).toMatchObject({ gelezen: 1, sluit: 0 });
+        expect(t.plan().natelling.waar?.length).toBeGreaterThan(0);
+    });
+    it('een afgekapt antwoord sluit nooit', async () => {
+        const t = opzet({ hulp: { leesAi: async () => ({ antwoord: JSON.stringify(BLOK), kostenCents: 3, afgekapt: true }) } });
+        expect(await t.draai()).toMatchObject({ gelezen: 1, sluit: 0 });
+        expect(t.plan().natelling).toMatchObject({ sluit: false, waar: ['het antwoord van de AI is afgekapt'] });
+    });
+});
+
+describe('Betaald lezen: hooguit één keer', () => {
+    it('gaat het plaatsen mis, dan wordt de volgende keer alleen het plaatsen herhaald', async () => {
+        const t = opzet({ plaatsFout: true });
+        expect(await t.draai()).toMatchObject({ gelezen: 1, mislukt: 1 });
+        expect(t.plan().stap).toBe('gelezen');
+        t.staat.plaatsFout = false;
+        expect(await t.draai()).toMatchObject({ gelezen: 0, mislukt: 0 });
+        expect([t.geteld.ai, t.plan().stap, t.plan().dossier_id]).toEqual([1, 'geplaatst', 'd-post1']);
+    });
+    it('een mislukte AI-aanroep wordt gemeld en niet vanzelf herhaald', async () => {
+        for (const leesAi of [async () => ({ fout: 'niet bereikbaar' }), async () => { throw new Error('niet bereikbaar'); }]) {
+            const t = opzet({ hulp: { leesAi } });
+            expect(await t.draai()).toMatchObject({ gelezen: 0, mislukt: 1 });
+            expect(t.db.kantoor_ketens[0].status).toBe('fout');
+            expect(t.plan()).toMatchObject({ stap: 'fout', reden: 'niet bereikbaar', kosten_cents: null });
+            expect(await t.draai()).toMatchObject({ mislukt: 0 });
+            expect(plaatsing(t.geteld)).toEqual([]);
+        }
+    });
+    it('een onleesbaar antwoord is een fout, geen lege factuur', async () => {
+        const t = opzet({ hulp: { leesAi: async () => ({ antwoord: 'sorry', kostenCents: 2, afgekapt: false }) } });
+        expect(await t.draai()).toMatchObject({ gelezen: 0, mislukt: 1, kosten_cents: 2 });
+        expect(t.plan()).toMatchObject({ stap: 'fout', kosten_cents: 2 });
+        expect(plaatsing(t.geteld)).toEqual([]);
+    });
+    it('viel de vorige ronde midden in het lezen weg, dan wordt dat gemeld en niet opnieuw betaald', async () => {
+        const keten = (created_at: string) => ({ kantoor_post: [{ id: 'post1', organization_id: 'org', bericht_id: 'gmail:g1', hash: 'h', soort: 'pdf', status: 'ok', naam: 'f.pdf' }],
+            kantoor_ketens: [{ id: 'k', organization_id: 'org', soort: 'levering', bron_type: 'kantoor_post', bron_id: 'post1', status: 'schaduw', plan: { stap: 'lezen' }, created_at }] });
+        const oud = opzet({ tabellen: keten('2026-12-22T05:10:00Z') });
+        expect(await oud.draai()).toMatchObject({ mislukt: 1 });
+        expect([oud.db.kantoor_ketens[0].status, oud.plan().stap, oud.geteld.ai]).toEqual(['fout', 'fout', 0]);
+        const bezig = opzet({ tabellen: keten('2026-12-23T05:09:00Z') });
+        expect(await bezig.draai()).toMatchObject({ mislukt: 0 });
+        expect([bezig.plan().stap, bezig.geteld.ai]).toEqual(['lezen', 0]);
+    });
+    it('twee rondes tegelijk lezen samen één keer', async () => {
+        const t = opzet();
+        await Promise.all([t.draai(), t.draai()]);
+        expect([t.geteld.ai, t.db.kantoor_ketens.length]).toEqual([1, 1]);
+    });
+    it('dezelfde pdf in een tweede mail wordt niet nog eens gelezen', async () => {
+        const t = opzet({ mails: [mail(1), mail(2)] });
+        expect(await t.draai()).toMatchObject({ gelezen: 2, kosten_cents: 2 });
+        expect([t.geteld.ai, plaatsing(t.geteld).length, t.plan(1).kosten_cents, t.plan(1).lezing.kop.factuurnummer]).toEqual([1, 2, 0, 'VF-9']);
+    });
+    it('is het geld op, dan gebeurt er niets en komt hij morgen weer aan de beurt', async () => {
+        let reden: string | null = 'dagstop';
+        const t = opzet({ hulp: { magLezen: async () => reden } });
+        expect(await t.draai()).toMatchObject({ gelezen: 0, wacht: 1, reden_wacht: 'dagstop', mislukt: 0 });
+        expect([t.geteld.ai, t.db.kantoor_ketens.length]).toEqual([0, 0]);
+        reden = null;
+        expect(await t.draai()).toMatchObject({ gelezen: 1, wacht: 0 });
+    });
+    it('twee facturen in één mail en het geld raakt op na de eerste: de tweede komt morgen', async () => {
+        let mag = 1;
+        const t = opzet({ hulp: { haalBijlagen: async () => [PDF('een'), PDF('twee')], magLezen: async () => (mag-- > 0 ? null : 'dagstop') } });
+        expect(await t.draai()).toMatchObject({ gelezen: 1, wacht: 1 });
+        mag = 1;
+        expect(await t.draai()).toMatchObject({ gelezen: 1, wacht: 0 });
+        expect([t.geteld.ai, t.db.kantoor_ketens.length]).toEqual([2, 2]);
+    });
+    it('een kopie overnemen mag ook als het geld op is', async () => {
+        let mag = 1;
+        const t = opzet({ mails: [mail(1), mail(2)], hulp: { magLezen: async () => (mag-- > 0 ? null : 'dagstop') } });
+        expect(await t.draai()).toMatchObject({ gelezen: 2, wacht: 0 });
+    });
+    it('hooguit een paar per ronde, oudste eerst; en stopt als de tijd op is', async () => {
+        let n = 0;
+        const mails = Array.from({ length: MAX_PER_RONDE + 2 }, (_, i) => mail(i + 1)).reverse();
+        const t = opzet({ mails, hulp: { haalBijlagen: async (m) => { n++; return [PDF(m.gmail_id)]; } } });
+        expect(await t.draai()).toMatchObject({ gelezen: MAX_PER_RONDE, wacht: 2 });
+        expect(t.db.kantoor_post[0].bericht_id).toBe('gmail:g1');
+        expect(await t.draai()).toMatchObject({ gelezen: 2, wacht: 0 });
+        const laat = opzet();
+        expect(await draaiLevering(laat.sb, laat.hulp, { nu: NU, tijdOp: () => true })).toMatchObject({ gelezen: 0, wacht: 1 });
+        expect(n).toBeGreaterThan(0);
+    });
+});
+
+describe('Wat niet gelezen kan worden, wordt bewaard en gemeld', () => {
+    it('scan, foto, e-factuur, kapot bestand en te lange pdf kosten niets', async () => {
+        const foto = { naam: 'bon.jpg', mime: 'image/jpeg', bytes: Buffer.alloc(30_000, 1) };
+        const t = opzet({ hulp: { haalBijlagen: async () => [foto, { naam: 'f.xml', mime: 'text/xml', bytes: Buffer.from('<x/>') }, { naam: 'kapot.pdf', mime: 'application/pdf', bytes: Buffer.from('hallo') }, PDF()], leesPaginas: async () => null } });
+        expect(await t.draai()).toMatchObject({ gelezen: 0, niet_gelezen: 4, mislukt: 0 });
+        expect(t.geteld.ai).toBe(0);
+        expect(t.db.kantoor_ketens.map((k) => (k.plan as { stap: string }).stap)).toEqual(Array(4).fill('niet_gelezen'));
+        expect(t.db.kantoor_post.map((p) => p.status)).toEqual(['ok', 'ok', 'onleesbaar', 'ok']);
+        expect(new Set(t.db.kantoor_ketens.map((k) => (k.plan as { reden: string }).reden)).size).toBe(4);
+        const lang = opzet({ hulp: { leesPaginas: async () => [[`1,00 ${'x'.repeat(MAX_TEKENS)}`]] } });
+        expect(await lang.draai()).toMatchObject({ niet_gelezen: 1 });
+        const voorwaarden = opzet({ hulp: { leesPaginas: async () => [['Algemene voorwaarden', 'Artikel 1. Betalen binnen 14 dagen.']] } });
+        expect(await voorwaarden.draai()).toMatchObject({ niet_gelezen: 1 });
+        expect([lang.geteld.ai, voorwaarden.geteld.ai]).toEqual([0, 0]);
+    });
+    it('een bijlage die niet op te halen is: niets half bewaren, morgen opnieuw', async () => {
+        for (const haalBijlagen of [async () => [PDF(), { naam: 'b.pdf', mime: 'application/pdf', bytes: null }], async () => { throw new Error('Gmail weg'); }]) {
+            const t = opzet({ mails: [mail(1), mail(2)], hulp: { haalBijlagen } });
+            expect(await t.draai()).toMatchObject({ mislukt: 2, gelezen: 0 });
+            expect([t.db.kantoor_post.length, t.geteld.ai]).toEqual([0, 0]);
+        }
+    });
+    it('de uitslag voor het logboek bevat niets uit de factuur of de mail', async () => {
+        const t = opzet({ plaatsFout: true });
+        const tekst = JSON.stringify(await t.draai());
+        for (const geheim of ['VF-9', '12345678', 'Elings', 'factuur.pdf']) expect(tekst).not.toContain(geheim);
+    });
+});

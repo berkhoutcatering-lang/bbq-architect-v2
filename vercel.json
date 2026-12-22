@@ -70,6 +70,10 @@
             "schedule": "50 4 * * *"
         },
         {
+            "path": "/api/cron/kantoor-levering",
+            "schedule": "55 4 * * *"
+        },
+        {
             "path": "/api/cron/kantoor-lijst?klok=zomer",
             "schedule": "0 5 * * *"
         },
