@@ -18,5 +18,5 @@ export default async function BesluitenPagina() {
         .eq('user_id', user.id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
     if (!lid) redirect('/');
     if (lid.role !== 'Admin') return <main className={s.pagina}><h1 className={s.titel}>Besluiten</h1><p className={s.klein}>Alleen de eigenaar beslist hier.</p><Link href="/kantoor">Naar het kantoor</Link></main>;
-    return <Besluiten lijst={await laadLijst(createServiceSupabase(), lid.organization_id as string)} acties={acties} />;
+    return <Besluiten lijst={await laadLijst(createServiceSupabase(), lid.organization_id as string)} acties={{ ...acties }} />;
 }
