@@ -61,10 +61,11 @@ async function roep<T>(s: Eigenaar, functie: string, invoer: Record<string, unkn
 async function naOpen(orgId: string, dossierId: string): Promise<boolean> {
     try {
         const sb = createServiceSupabase();
-        const { data, error } = await sb.from('kantoor_dossiers').select('status').eq('id', dossierId).eq('organization_id', orgId).maybeSingle();
+        const { data, error } = await sb.from('kantoor_dossiers').select('status, soort').eq('id', dossierId).eq('organization_id', orgId).maybeSingle();
         if (error) throw error;
         if (data?.status !== 'open') return false;
-        await maakTaken(sb, orgId, dossierId);
+        /* Een creditnota wordt niet uitgepakt: net als bij plaatsPost geen taken. */
+        if (data.soort === 'inkoopfactuur') await maakTaken(sb, orgId, dossierId);
     } catch (e) { console.error('[besluiten] taken', e instanceof Error ? e.message : (e as { message?: string }).message); }
     return true;
 }

@@ -51,9 +51,10 @@ export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijs
     const rijen = eis<KetenRij[]>(ketens, 'facturen lezen');
     const besluiten = open.filter((b) => b.status === 'open');
     const ids = [...new Set([...rijen.map((k) => k.plan.dossier_id), ...besluiten.map((b) => b.dossierId)].filter((x): x is string => Boolean(x)))];
-    const dossiers = ids.length
-        ? eis<(DossierRij & { factuurnummer: string | null })[]>(await sb.from('kantoor_dossiers').select('id, status, soort, vraag, leverancier_id, factuurnummer').eq('organization_id', orgId).in('id', ids), 'dossiers lezen')
-        : [];
+    /* In groepjes: honderden codes in één vraag wordt een te lang adres. */
+    const groepen = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
+    const dossiers = (await Promise.all(groepen.map(async (g) =>
+        eis<(DossierRij & { factuurnummer: string | null })[]>(await sb.from('kantoor_dossiers').select('id, status, soort, vraag, leverancier_id, factuurnummer').eq('organization_id', orgId).in('id', g), 'dossiers lezen')))).flat();
     const dossierOp = new Map(dossiers.map((d) => [d.id, d]));
     const levOp = new Map(alle.map((l) => [l.id, l]));
     const kaarten = await Promise.all(maakKaarten(rijen, dossiers, new Map(alle.map((l) => [l.id, l.naam]))).map(async (k): Promise<Kaart> => {

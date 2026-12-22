@@ -20,7 +20,7 @@ describe('Eén kaart per gelezen factuur', () => {
     });
     it('een factuur zonder nummer: eerst de leverancier, daarna staat erbij waarom hij wacht', () => {
         const zonder = keten({ ...goed, lezing: { ...lezing, kop: { ...lezing.kop, factuurnummer: null } } });
-        expect(maakKaarten([zonder], [d({ status: 'voorlopig', vraag: 'geen nummer' })], lev)[0]).toMatchObject({ vraag: 'leverancier' });
+        expect(maakKaarten([zonder], [d({ status: 'voorlopig', vraag: 'geen nummer' })], lev)[0]).toMatchObject({ vraag: 'leverancier', vraagtekst: null });
         expect(maakKaarten([zonder], [d({ status: 'voorlopig', leverancier_id: 7 })], lev)[0]).toMatchObject({ vraag: null, punten: [expect.stringContaining('geen factuurnummer')] });
     });
     it('zegt waarom iets niet klopt, niet gelezen is of misging', () => {

@@ -57,6 +57,13 @@ describe('laadLijst', () => {
         nep.db.leveranciers[0].archived_at = '2026-12-01';
         expect((await laad()).kaarten[0].nieuweNummers).toBeNull();
     });
+    it('honderden facturen gaan in groepjes, en geen enkele mist zijn dossier', async () => {
+        const uuid = (n: number) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`;
+        nep.db.kantoor_dossiers = Array.from({ length: 250 }, (_, n) => ({ id: uuid(n), organization_id: 'org', status: 'open', soort: 'inkoopfactuur', vraag: null, leverancier_id: 1, factuurnummer: `F${n}` }));
+        nep.db.kantoor_ketens = nep.db.kantoor_dossiers.map((d, n) => ({ id: `k${n}`, organization_id: 'org', soort: 'levering', bron_type: 'kantoor_post', titel: 't', created_at: '2026-12-22', plan: { stap: 'geplaatst', dossier_id: d.id } }));
+        const l = await laad();
+        expect(l.kaarten.filter((k) => k.dossierId && k.leverancier === 'Testbrouwer')).toHaveLength(250);
+    });
     it('de lange code van een dossier staat nooit op het scherm', async () => {
         Object.assign(nep.db.kantoor_dossiers[0], { status: 'voorlopig', vraag: 'x' });
         antwoord.kantoor_dossier_vragen = { data: [{ dossier: D2, vraag: `hoort factuur VF-9 bij de levering die al geboekt is (dossier ${D2})?` }] };
@@ -85,6 +92,12 @@ describe('tikken', () => {
         expect(await a.kiesLeverancier({ dossierId: D1, leverancierId: 1 })).toEqual({ ok: 'Leverancier bewaard.' });
         expect(roepen).toHaveLength(2);
         expect(roepen.map((r) => [r.wie, r.f])).toEqual([['eigen', 'kantoor_dossier_leverancier'], ['server', 'kantoor_taken_maak']]);
+    });
+    it('een creditnota krijgt geen taken: die wordt niet uitgepakt', async () => {
+        nep.db.kantoor_dossiers[0].soort = 'creditnota';
+        antwoord.kantoor_dossier_leverancier = { data: { ok: true } };
+        expect(await a.kiesLeverancier({ dossierId: D1, leverancierId: 1 })).toEqual({ ok: 'Leverancier bewaard.' });
+        expect(roepen.filter((r) => r.wie === 'server')).toEqual([]);
     });
     it('is er nog een vraag of staat hij er al, dan komen er geen taken', async () => {
         for (const [data, uit] of [[{ ok: false, botst_met: D2 }, 'fout'], [{ ok: false, vraag: 'x' }, 'ok']] as const) {

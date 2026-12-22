@@ -69,7 +69,8 @@ export function maakKaarten(ketens: KetenRij[], dossiers: DossierRij[], leveranc
             id: k.id, sinds: k.created_at, dossierId: d?.id ?? null, afzender: plan.afzender ?? k.titel,
             factuurnummer: kop?.factuurnummer ?? null, datum: kop?.datum ?? null, totaalCents: kop?.totaalInclCents ?? null, credit: plan.lezing?.credit === true,
             stand: s, punten, leverancier: d?.leverancier_id ? leveranciers.get(d.leverancier_id) ?? null : null,
-            vraag, vraagtekst: vraag && d?.vraag ? zonderCode(d.vraag) : null,
+            vraag, /* Een factuur zonder nummer heeft ook een tekst, maar dat is geen "staat er al". */
+            vraagtekst: d?.vraag && (vraag === 'dubbel' || d.status === 'wacht_op_leverancier') ? zonderCode(d.vraag) : null,
             nummers: { kvk: kop?.kvk ?? null, btw: kop?.btwNummer ?? null, iban: kop?.iban ?? null },
             regels: (plan.lezing?.regels ?? []).map((r) => ({ omschrijving: r.omschrijving, aantal: r.aantal, eenheid: r.eenheid, totaalCents: r.regeltotaalCents })),
         };
