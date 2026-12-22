@@ -50,7 +50,7 @@ describe('Fout 1: ontbrekende btw is geen kloppende factuur', () => {
     });
     it('ook als alle regels 0% zijn houdt een onbewezen btw-bedrag de factuur tegen', () => {
         const l = keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, btwCents: { waarde: [{ pct: 21, cents: 999 }], bron: 'Btw 21% 26,21' } } }, F_TEST_001_PDF_TEKST);
-        expect(natel({ ...l, regels: l.regels.map((r) => ({ ...r, btwPct: 0 })) })).toMatchObject({ sluit: false, waar: ['btw op de factuur niet bewezen'] });
+        expect(natel({ ...l, regels: l.regels.map((r) => ({ ...r, btwPct: 0 })) })).toMatchObject({ sluit: false, waar: expect.arrayContaining(['btw op de factuur niet bewezen']) });
     });
     it('een 0%-regel zonder btw-bedrag keurt een goed overzicht niet af, maar 0% met een bedrag wel', () => {
         const bron = 'Btw 21% € 26,21 Btw 0% over 3,60';

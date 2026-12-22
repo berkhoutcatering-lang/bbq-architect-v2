@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { F_TEST_001_AI, F_TEST_001_PDF_TEKST } from './proef';
-import { bedragStaat, btwOpPapier, isCreditfactuur, keurLezing, natel, pasToe, prijsBasis, zoekOpdrachten, type Factuurkop, type Factuurregel, type RuweLezing } from './lees';
+import { aantalStaat, bedragStaat, btwOpPapier, isCreditfactuur, keurLezing, natel, pasToe, prijsBasis, zoekOpdrachten, type Factuurkop, type Factuurregel, type RuweLezing } from './lees';
 import { keurPlek, koppel, plekNaarLezing } from './plek';
 import { herkenSoort } from './post';
 import { geefToegang } from './onderhoud';
@@ -65,6 +65,12 @@ describe('Bevinding 10: prijs per stuk, korting en gewicht', () => {
         expect(eenRegel(t, { kortingCents: { waarde: 895, bron: '8,95' } }).kortingCents).toBe(895);
         expect(eenRegel(t, { kortingCents: { waarde: 896, bron: '8,95' } }).kortingCents).toBeNull();
     });
+    it('de regels samen moeten precies het totaal zijn', () => {
+        for (const t of [12479, 12481]) expect(natel({ kop: kop({ totaalExclCents: t }), regels: [regel()] })).toEqual({ sluit: false, verschilCents: 1, waar: [`regels samen 12480, totaal ${t}`] });
+    });
+    it('"2,000" kan twee zijn, "2.000" is tweeduizend', () => {
+        expect([aantalStaat('Bier 2,000', 2), aantalStaat('Bier 2.000', 2)]).toEqual([true, false]);
+    });
     it('een factuur zonder regels sluit nooit, ook niet op nul', () => {
         expect(natel({ kop: kop({ totaalExclCents: 0 }), regels: [] })).toMatchObject({ sluit: false, waar: ['geen regels gevonden'] });
     });
@@ -97,11 +103,11 @@ describe('Bevinding 12: credit is geen gewone inkoopfactuur', () => {
         expect(soort('Factuur 12', { eersteRegels: 'Brouwerij Test\nCreditnota 12' })).toBe('creditnota');
     });
     it('een gewone factuur blijft een gewone factuur', () => {
-        for (const o of ['Factuur 12', 'Factuur betaald met creditcard', 'Factuur en credit card']) expect(soort(o), o).toBe('inkoopfactuur');
+        for (const o of ['Factuur 12', 'Factuur betaald met creditcard', 'Factuur en credit card', 'Factuur 12 accreditatie', 'Factuur 12 (eerdere creditnota verrekend)']) expect(soort(o), o).toBe('inkoopfactuur');
         expect(soort('Factuur 12', { eersteRegels: "Creditnota's worden verrekend" })).toBe('inkoopfactuur');
     });
     it('een min die als plus is gelezen telt niet', () => {
-        for (const t of ['-26,21', '- 26,21', '-€ 26,21', '€ -26,21', '€ - 26,21', '26,21-', '−26,21', '– 26,21', '(26,21)', '(€ 26,21)', '€ 26,21 -']) {
+        for (const t of ['-26,21', '- 26,21', '-€ 26,21', '€ -26,21', '€ - 26,21', '26,21-', '−26,21', '– 26,21', '(26,21)', '(€ 26,21)', '€ 26,21 -', '26,21- 21%', '26,21- € 30,00', '- EUR 26,21', '26,21 CR', 'minus 26,21', '—26,21', '\u201026,21', '\u201126,21']) {
             expect(bedragStaat(t, 2621), t).toBe(false);
         }
         for (const t of ['26,21', '€ 26,21', 'F-1 26,21', 'PO-26,21', '26,21-30,00', '-26,21 | 26,21', '€ 26,21,-']) expect(bedragStaat(t, 2621), t).toBe(true);
@@ -125,7 +131,9 @@ describe('Bevinding 12: credit is geen gewone inkoopfactuur', () => {
     });
     it('credit herkennen in de tekst', () => {
         for (const t of ['Creditnota', 'CREDITFACTUUR 2026-1', 'Credit nota nr. 5', 'Credit note: 5', 'Brouwerij Test  Creditnota']) expect(isCreditfactuur(t), t).toBe(true);
-        for (const t of ["Creditnota's verrekenen wij", 'Betaald per creditcard', 'Voor een creditnota kunt u mailen', 'Factuur 5']) expect(isCreditfactuur(t), t).toBe(false);
+        for (const t of ['Creditnota bij factuur F-1', 'CREDITNOTA Pagina 1 van 1', 'Creditnota voor factuur F-1', 'Creditnota - F-1', 'Creditnota no. 5', 'Creditnota d.d. 1-1-2026', 'Creditnota (kopie)',
+            'CREDIT 2026-7', 'Kredietnota 5', 'Creditnota 5 wordt verrekend', 'Dit is een creditnota', 'Retourfactuur 12']) expect(isCreditfactuur(t), t).toBe(true);
+        for (const t of ['Reeds verrekend: creditnota 2026-12', 'Geen creditnota', 'Accreditatie 12', 'Creditcard 12', "Creditnota's verrekenen wij", 'Betaald per creditcard', 'Voor een creditnota kunt u mailen', 'Factuur 5']) expect(isCreditfactuur(t), t).toBe(false);
     });
 });
 
@@ -165,6 +173,13 @@ describe('Bevinding 14: een fust bier is geen emballage', () => {
             expect(WORDT_GETELD).not.toContain(s.soort);
         }
     });
+    it('vol bier "incl. statiegeld" is geen emballage, en de AI zet nooit alleen iets op emballage', () => {
+        for (const o of ['Testbier fust 20L incl. statiegeld', 'Testbier fust 20L (excl. emballage)', 'Krat Testbier 24x33cl incl. statiegeld', 'Testbier keg 20L', 'Testbier 24x33cl']) {
+            expect(soort(o).soort, o).toBeNull();
+            expect(soort(o, () => ['emballage']).soort, o).toBeNull();
+        }
+        expect(soort('Testbier 24x33cl', () => ['handelswaar'])).toEqual({ soort: 'handelswaar', herkomst: 'ai_voorstel' });
+    });
     it('"bonus" is geen vaste korting: vragen', () => {
         expect(soort('Bonus Testbier').soort).toBeNull();
         expect(soort('Korting').soort).toBe('korting');
@@ -201,13 +216,13 @@ describe('Btw: het papier telt, niet het stukje dat de AI aanwijst', () => {
     });
     it('welke percentages op het papier btw zijn', () => {
         const p = (t: string) => btwOpPapier(t, []);
-        expect([p('Prijzen excl. 21% btw'), p('Btw 2% korting 21% 26,21'), p('50,00 laag 9%'), p('0,00 laag 9%'), p('Nu 5% meer smaak'), p('Btw 0% 3,60')]).toEqual([[21], [21], [9], [], [], []]);
+        expect([p('Prijzen excl. 9% en 21% btw'), p('Btw-tarief 0% 9% 21%'), p('G-rekening 40% 10,00'), p('Btw 2% korting 21% 26,21'), p('50,00 laag 9%'), p('0,00 laag 9%'), p('Nu 5% meer smaak'), p('Btw 0% 3,60')]).toEqual([[], [], [], [21], [9], [], [], []]);
     });
     it('de AI leest 21% als 0% en laat het overzicht leeg: de factuur sluit niet', () => {
         const l = keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, btwCents: { waarde: [] } },
             regels: [{ ...F_TEST_001_AI.regels[0], velden: { ...F_TEST_001_AI.regels[0].velden, btwPct: { waarde: 0, bron: '| 21%' } } }] }, F_TEST_001_PDF_TEKST);
         expect(l.regels[0].btwPct).toBeNull();
-        expect(natel(l)).toMatchObject({ sluit: false, waar: ['btw op de factuur niet bewezen', 'regel 1: btw-tarief onbekend'] });
+        expect(natel(l)).toMatchObject({ sluit: false, waar: ['btw op de factuur niet bewezen', 'regel 1: btw-tarief onbekend', 'totaal met btw: verwacht 12480, staat 15101'] });
     });
     it('0% telt alleen als er 0% staat, niet bij een losse nul', () => {
         const r = (t: string) => eenRegel(t, { btwPct: { waarde: 0, bron: t } }).btwPct;
@@ -215,7 +230,8 @@ describe('Btw: het papier telt, niet het stukje dat de AI aanwijst', () => {
     });
     it('totaal met btw moet kloppen als het gelezen is', () => {
         const l = (incl: number | null) => natel({ kop: kop({ btwCents: [{ pct: 21, cents: 2621 }], totaalInclCents: incl }), regels: [regel({ btwPct: 21 })] });
-        expect([l(15101).sluit, l(null).sluit]).toEqual([true, true]);
+        expect(l(15101).sluit).toBe(true);
+        expect(l(null)).toMatchObject({ sluit: false, waar: ['geen totaal met btw gevonden'] });
         expect(l(15102)).toMatchObject({ sluit: false, waar: ['totaal met btw: verwacht 15101, staat 15102'] });
         expect(keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, totaalInclCents: { waarde: 15101, bron: 'Totaal incl. btw 151,01' } } }, F_TEST_001_PDF_TEKST).kop.totaalInclCents).toBe(15101);
     });
@@ -231,7 +247,7 @@ describe('Btw: het papier telt, niet het stukje dat de AI aanwijst', () => {
 describe('De AI knipt zijn bron te krap', () => {
     const kopVan = (doc: string, veld: string, waarde: unknown, bron: string) => (lees(doc, { kop: { [veld]: { waarde, bron } } }).kop as unknown as Record<string, unknown>)[veld];
     it('een weggelaten minteken of duizendtal telt mee', () => {
-        for (const t of ['Totaal -26,21', 'Totaal - € 26,21', 'Totaal 26,21-', 'Totaal (26,21)', 'Totaal 1.026,21', 'Totaal 26,215']) expect(kopVan(t, 'totaalExclCents', 2621, '26,21'), t).toBeNull();
+        for (const t of ['Totaal -26,21', 'Totaal - € 26,21', 'Totaal 26,21-', 'Totaal (26,21)', 'Totaal -          26,21', 'Totaal 1.026,21', 'Totaal 26,215']) expect(kopVan(t, 'totaalExclCents', 2621, '26,21'), t).toBeNull();
         expect(kopVan('Totaal -26,21\nVerder 26,21', 'totaalExclCents', 2621, '26,21')).toBe(2621);
         expect(kopVan('Kort -\n26,21', 'totaalExclCents', 2621, '26,21')).toBe(2621);
         expect(lees('Btw 21% 26,21-', { kop: { btwCents: { waarde: [{ pct: 21, cents: 2621, bron: 'Btw 21% 26,21' }] } } }).btwOnbewezen).toBe(true);
@@ -241,6 +257,67 @@ describe('De AI knipt zijn bron te krap', () => {
         expect(kopVan('KvK 12345678', 'kvk', '1234', 'KvK 1234')).toBeNull();
         expect(kopVan('KvK 12345678', 'kvk', '345678', '345678')).toBeNull();
         expect(kopVan('KvK 12345678, Testdorp', 'kvk', '12345678', '12345678')).toBe('12345678');
+    });
+});
+
+describe('Foute lezingen die niet mogen sluiten (tweede keuring)', () => {
+    const DOC = ['Factuur F-1', 'Bier A 24x33cl | 2 | 25,00 | 50,00 | 21%', 'Bier B 24x33cl | 2,00 | 25,00 | 50,00 | 21%', 'Totaal excl 100,00', 'Btw 21% 21,00', 'Totaal incl 121,00'];
+    type R = RuweLezing['regels'][number];
+    const r = (n: number, v: R['velden'] = {}, doc = DOC): R => ({ vindplaats: { pagina: 1, regel: n }, regeltekst: doc[n - 1], velden: Object.fromEntries(Object.entries({
+        aantal: 2, prijsCents: 2500, regeltotaalCents: 5000, btwPct: 21 }).map(([k, w]): [string, unknown] => [k, { waarde: w, bron: doc[n - 1] }]).concat(Object.entries(v))) as R['velden'] });
+    const k = { totaalExclCents: { waarde: 10000, bron: DOC[3] }, btwCents: { waarde: [{ pct: 21, cents: 2100, bron: DOC[4] }] }, totaalInclCents: { waarde: 12100, bron: DOC[5] } };
+    const af = (regels: R[], kop: RuweLezing['kop'] = k, doc = DOC) => { const l = keurLezing({ kop, regels }, doc.join('\n')); return { l, n: natel(l) }; };
+    it('uitgangspunt: goed gelezen sluit, ook met aantal "2,00"', () => {
+        const { l, n } = af([r(2), r(3)]);
+        expect(n).toEqual({ sluit: true, totaalCents: 10000 });
+        expect(l.regels.map((x) => [x.aantal, x.inhoud])).toEqual([[2, 24], [2, 24]]);
+    });
+    it('twee keer dezelfde regel telt niet dubbel', () => {
+        const { l, n } = af([r(2), r(2)]);
+        expect(n.sluit).toBe(false);
+        expect(l.nietGevonden).toContain('regel2.dubbel');
+    });
+    it('totaal met btw niet of verkeerd gelezen: gemeld en niet sluiten', () => {
+        for (const totaalInclCents of [undefined, { waarde: 12200, bron: DOC[5] }]) {
+            const { l, n } = af([r(2), r(3)], { ...k, totaalInclCents });
+            expect(l.nietGevonden).toContain('kop.totaalInclCents');
+            expect(n).toMatchObject({ sluit: false, waar: ['geen totaal met btw gevonden'] });
+        }
+    });
+    it('aantal zonder prijs, of prijs zonder aantal: gemeld en niet sluiten', () => {
+        for (const [weg, naam] of [['prijsCents', 'prijs'], ['aantal', 'aantal']] as const) {
+            const { l, n } = af([r(2, { [weg]: undefined }), r(3)]);
+            expect(l.nietGevonden).toContain(`regel1.${weg}`);
+            expect(n).toMatchObject({ sluit: false, waar: [`regel 1: ${naam} ontbreekt`] });
+        }
+        // Vracht heeft geen aantal en geen prijs: dat mag.
+        expect(af([r(2, { prijsCents: undefined, aantal: undefined }), r(3)]).n.sluit).toBe(true);
+    });
+    it('de inhoud van de software gaat voor die van de AI, en 33 uit "33cl" is geen inhoud', () => {
+        const inh = (t: string, w: number) => eenRegel(t, { inhoud: { waarde: w, bron: t } }).inhoud;
+        expect([inh('Bier 24x33cl', 33), inh('Bier 33cl doos', 33), inh('Bier 33 cl per 24', 24), inh('Bier 6 x 4 x 33cl', 4), inh('Bier 6 x 4 x 33cl', 6), inh('Bier 24x33cl 2 doos', 2)]).toEqual([24, null, 24, null, null, 24]);
+    });
+    it('een prijs, totaal of btw-tarief is niet ook nog eens korting', () => {
+        const doc = [...DOC]; doc[1] = 'Bier A 24x33cl | 3 | 25,00 | 50,00 | 21%';
+        const drie = { aantal: { waarde: 3, bron: doc[1] } };
+        const { l, n } = af([r(2, { ...drie, kortingCents: { waarde: 2500, bron: doc[1] } }, doc), r(3)], k, doc);
+        expect([l.regels[0].kortingCents, n.sluit]).toEqual([null, false]);
+        expect(l.nietGevonden).toContain('regel1.kortingCents');
+        expect(eenRegel('Bier 25,00 21%', { btwPct: { waarde: 21, bron: '21%' }, kortingPct: { waarde: 21, bron: '21%' } }).kortingPct).toBeNull();
+        doc[1] = 'Bier A 24x33cl | 3 | 25,00 | 25,00 korting | 50,00 | 21%';
+        expect(af([r(2, { aantal: { waarde: 3, bron: doc[1] }, kortingCents: { waarde: 2500, bron: doc[1] } }, doc), r(3)], k, doc).n.sluit).toBe(true);
+    });
+    it('hetzelfde btw-tarief twee keer sluit niet', () => {
+        const rij = k.btwCents.waarde[0];
+        const { n } = af([r(2), r(3)], { ...k, btwCents: { waarde: [rij, rij] } });
+        expect(n.sluit === false && n.waar).toContain('btw 21%: staat dubbel in het btw-overzicht');
+    });
+    it('creditnota in kolommen, gelezen als plus: sluit niet', () => {
+        const doc = ['CREDIT 2026-7', 'Bier A 2 50,00 100,00- 21%', '100,00- 21% 21,00- 121,00-'];
+        const b = (w: number) => ({ waarde: w, bron: doc[2] });
+        const { l, n } = af([r(2, { prijsCents: { waarde: 5000, bron: doc[1] }, regeltotaalCents: { waarde: 10000, bron: doc[1] } }, doc)],
+            { totaalExclCents: b(10000), totaalInclCents: b(12100), btwCents: { waarde: [{ pct: 21, cents: 2100, bron: doc[2] }] } }, doc);
+        expect([l.credit, l.kop.totaalExclCents, l.regels[0].regeltotaalCents, n.sluit]).toEqual([true, null, null, false]);
     });
 });
 
@@ -259,6 +336,10 @@ describe('Met de hand verbeteren', () => {
         expect(natel(pasToe(kapot, [c('kop.btwCents', [{ pct: 21, cents: 2620 }])])).sluit).toBe(false);
         expect(pasToe(kapot, [c('kop.datum', '2026-12-22')])).toMatchObject({ btwOnbewezen: true, kop: { datum: '2026-12-22' } });
         expect(pasToe(kapot, [c('regel1.aantal', 3)]).regels[0].aantal).toBe(3);
+    });
+    it('Mathijs kan zeggen dat het geen creditfactuur is', () => {
+        expect(pasToe({ ...kapot, credit: true }, [c('credit', false)]).credit).toBe(false);
+        expect(() => pasToe(kapot, [c('credit', 'nee')])).toThrow();
     });
     it('een onbekend veld of een halve cent wordt geweigerd', () => {
         for (const [v, w] of [['kop.iets', 1], ['regel9.aantal', 1], ['regel1.nr', 5], ['kop.totaalExclCents', 12.5], ['kop.totaalExclCents', '124,80'], ['regel1.aantal', 'twee'], ['kop.btwCents', [{ pct: 21, cents: 1.5 }]], ['kop.btwCents', 'geen'], ['kop.datum', 5], ['iban', 'x']] as const) {
@@ -319,6 +400,21 @@ describe('plek.ts: dezelfde natelling voor de nieuwe lezer', () => {
         l.kop.btwCents[0] = { ...l.kop.btwCents[0], basis: 4001 };
         const n = natel(l);
         expect(n.sluit === false && n.waar).toContain('btw 21%: gerekend over 4001, de regels samen 4000');
+    });
+    it('wat plek.ts mist heet hetzelfde als bij pasToe, zodat Mathijs het kan invullen', () => {
+        const l = na((b) => { delete (b.kop as Partial<Blok['kop']>).totaalIncl; delete (b.regels[0] as Partial<Blok['regels'][0]>).prijs; b.btw = []; });
+        expect(l.nietGevonden).toEqual(expect.arrayContaining(['kop.totaalInclCents', 'regel1.prijsCents', 'kop.btwCents']));
+        const beter = pasToe(l, [{ veld: 'kop.totaalInclCents', nieuw: 6502 }, { veld: 'regel1.prijsCents', nieuw: 4000 }]);
+        expect(beter.nietGevonden).not.toContain('kop.totaalInclCents');
+        expect(beter.nietGevonden).not.toContain('regel1.prijsCents');
+    });
+    it('dezelfde fouten sluiten ook hier niet', () => {
+        const waar = (w: (b: Blok) => void, doc = DOC) => { const n = natel(na(w, doc)); return n.sluit === false && n.waar; };
+        expect(waar((b) => { delete (b.regels[0] as Partial<Blok['regels'][0]>).prijs; })).toContain('regel 1: prijs ontbreekt');
+        expect(waar((b) => { const x = b.regels[0] as Partial<Blok['regels'][0]>; delete x.prijs; delete x.aantal; })).toContain('regel 1: aantal en prijs ontbreken');
+        expect(waar((b) => { delete (b.kop as Partial<Blok['kop']>).totaalIncl; })).toContain('geen totaal met btw gevonden');
+        expect(waar((b) => { b.btw.push(b.btw[0]); })).toContain('btw 21%: staat dubbel in het btw-overzicht');
+        expect(na((b) => { Object.assign(b.regels[0], { korting: 4000 }); }, DOC.replace('€ 40,00 € 40,00 21%', '€ 40,00 € 40,00 21%')).regels[0].kortingCents).toBeNull();
     });
     it('een min die als plus is gelezen, een afgekeurde regel en een opdracht komen mee', () => {
         const l = na((b) => { b.regels[1].totaal = 1011; }, DOC.replace('10% € 10,11', '10% € -10,11'));

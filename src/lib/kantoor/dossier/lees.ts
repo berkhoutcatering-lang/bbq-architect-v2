@@ -75,9 +75,14 @@ export function zoekOpdrachten(tekst: string): string[] {
 
 /* ---------- Credit ---------- */
 
-/** Staat er "Creditnota" of "Creditfactuur" als kop, nummer of datum? Een zin óver creditnota's telt niet. */
+/**
+ * Staat er dat dit een creditfactuur is? Ruim, want een gemiste credit is erger dan een vraag te veel
+ * (Mathijs kan hem met `pasToe` uitzetten). Een zin óver creditnota's of een verrekende oude telt niet.
+ */
 export function isCreditfactuur(tekst: string): boolean {
-    return /\bcredit[ -]?(?:nota|factuur|note|invoice)(?:nummer|nr)?\b(?!['’]s)[ \t]*(?:$|[:|#]|n(?:umme)?r\b|datum|\S*\d)/im.test(tekst);
+    return tekst.split(/[\n\f]/).some((r) => /^\s*credit\b(?![ -]?card)/i.test(r)
+        || /^\s*(?:credit|krediet|retour)[ -]?(?:nota|factuur|note|invoice)(?!\w*['’]s)/i.test(r)
+        || (/\b(?:credit|krediet|retour)[ -]?(?:nota|factuur|note|invoice)(?!\w*['’]s)/i.test(r) && !/verreken|\bgeen (?:credit|krediet|retour)|\bvoor een (?:credit|krediet|retour)/i.test(r)));
 }
 
 /* ---------- LEES-03 en LEES-05: het AI-antwoord keuren ---------- */
@@ -104,22 +109,35 @@ export function losGetal(tekst: string, vorm: string): boolean {
 const plekken = (tekst: string, vorm: string) => [...tekst.matchAll(new RegExp(`(?<![\\d.,])${vorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d|[.,]\\d)`, 'g'))]
     .map((m) => ({ voor: tekst.slice(0, m.index), na: tekst.slice(m.index! + vorm.length) }));
 
-/** Staat dit bedrag er, met het goede teken? "-26,21", "26,21-" en "(26,21)" zijn geen 26,21. Bij twijfel over een los streepje: nee. */
+const MIN = '[-−–—‐‑]';
+const MIN_ERVOOR = new RegExp(`(?:(?:^|[^\\p{L}\\d])${MIN}|\\bmin(?:us)?)\\s*(?:€|EUR)?\\s*$`, 'iu');
+/** "26,21-" ook als er een kolom achter staat; "26,21-30,00" is een reeks en "26,21 - 30,00" kan een lege kolom zijn. */
+const MIN_ERNA = new RegExp(`^(?:${MIN}(?!\\d)|\\s${MIN}(?!\\s?[\\d€])|\\s*CR\\b)`, 'i');
+/** Staat dit bedrag er, met het goede teken? "-26,21", "26,21-", "26,21 CR" en "(26,21)" zijn min. Bij twijfel over een los streepje ervoor: min. */
 export function bedragStaat(tekst: string, c: number): boolean {
-    if (c < 0) return euroVormen(c).some((v) => losGetal(tekst, v));
-    return euroVormen(c).some((v) => plekken(tekst, v).some(({ voor, na }) =>
-        !/(^|[^\p{L}\d])[-−–]\s*€?\s*$/u.test(voor) && !/^\s?[-−–](?!\s?[\d€])/.test(na) && !(/\(\s*€?\s*$/.test(voor) && /^\s*\)/.test(na))));
+    return bedragPlekken(tekst, c).some(({ voor, na }) => (MIN_ERVOOR.test(voor) || MIN_ERNA.test(na) || (/\(\s*€?\s*$/.test(voor) && /^\s*\)/.test(na))) === c < 0);
+}
+const bedragPlekken = (tekst: string, c: number) => euroVormen(c).flatMap((v) => plekken(tekst, v));
+/** Een korting moet zelf op de regel staan: hetzelfde gedrukte getal is niet ook nog de prijs, het totaal of het btw-tarief. */
+export function kortingStaat(tekst: string, cents: number, prijs: number | null, totaal: number | null): boolean {
+    const bezet = [prijs, totaal].filter((x) => x !== null && Math.abs(x) === Math.abs(cents)).length;
+    return bedragStaat(tekst, cents) && bedragPlekken(tekst, cents).length > bezet;
+}
+export function kortingPctStaat(tekst: string, pct: number, btwPct: number | null): boolean {
+    return pcten(tekst).filter((p) => p === pct).length > (pct === btwPct ? 1 : 0);
 }
 /** Een aantal, ook op gewicht: 1.255 staat op papier als "1,255". Een min die eraan vast zit hoort erbij. */
 export function aantalStaat(tekst: string, w: number): boolean {
-    const vormen = Number.isInteger(w) ? [String(w), `${w}.000`] : [String(w), w.toFixed(2), w.toFixed(3)].filter((v) => Number(v) === w);
-    return vormen.flatMap((v) => (v.includes('.000') ? [v.replace('.', ',')] : [v, v.replace('.', ',')]))
+    // "2.000" is tweeduizend, "2,000" kan twee zijn.
+    const vormen = [String(w), w.toFixed(1), w.toFixed(2), w.toFixed(3)].filter((v) => Number(v) === w);
+    return [...new Set(vormen.flatMap((v) => (Number.isInteger(w) && v.endsWith('.000') ? [v.replace('.', ',')] : [v, v.replace('.', ',')])))]
         .some((v) => plekken(tekst, v).some(({ voor }) => w < 0 || !/(^|[^\p{L}\d])[-−–]$/u.test(voor)));
 }
 /** Een percentage telt alleen met het %-teken erbij. */
 export function pctStaat(tekst: string, p: number): boolean {
-    return [...tekst.matchAll(PCT)].some((m) => Number(m[1].replace(',', '.')) === p);
+    return pcten(tekst).includes(p);
 }
+const pcten = (tekst: string) => [...tekst.matchAll(PCT)].map((m) => Number(m[1].replace(',', '.')));
 const PCT = /(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%/g;
 
 /** Een waarde telt alleen als hij letterlijk in de aangewezen bronpassage staat én die passage in het document staat. */
@@ -131,12 +149,13 @@ function bewezen(v: { waarde: unknown; bron?: string } | undefined, doc: string,
     if (typeof waarde === 'string') return plat(bron).includes(plat(waarde)) && metRand(doc, bron).some((b) => heel(plat(b), plat(waarde))) ? waarde : null;
     return null;
 }
-/** De bron met een paar tekens eromheen, voor elke plek waar hij staat: anders kan de AI een minteken of een half nummer weglaten. */
+/** De bron met de woorden eromheen, voor elke plek waar hij staat: anders kan de AI een minteken of een half nummer weglaten. */
 function metRand(doc: string, bron: string): string[] {
     const uit: string[] = [];
     for (let i = doc.indexOf(bron); i >= 0; i = doc.indexOf(bron, i + 1)) {
         const tot = i + bron.length;
-        uit.push(doc.slice(Math.max(0, i - 6), i).split(/[\n\f]/).pop()! + bron + doc.slice(tot, tot + 4).split(/[\n\f]/)[0]);
+        const voor = doc.slice(0, i).split(/[\n\f]/).pop()!, na = doc.slice(tot).split(/[\n\f]/, 1)[0];
+        uit.push(voor.match(/(?:\S+\s+){0,2}\S*$/)![0] + bron + na.match(/^\S*(?:\s+\S+)?/)![0]);
     }
     return uit;
 }
@@ -157,7 +176,10 @@ const gelijk = (a: string, b: string) => plat(a) === plat(b);
  * Inhoud per verpakking, alleen als het letterlijk op de regel staat:
  * "doos 24 stuks", "doos van 24 flessen", "24 x 33cl". Twee verschillende getallen of niets = leeg.
  */
+const DRIE_MAAL = /\d\s*[x×]\s*\d+\s*[x×]\s*\d/i;
 export function inhoudUitRegel(regel: string): number | null {
+    // "6 x 4 x 33cl": 24 stuks, of 6 trays van 4? Dat raden we niet.
+    if (DRIE_MAAL.test(regel)) return null;
     const gevonden = new Set<number>();
     const verp = /\b(?:doos|dozen|krat|kratten|tray|trays|colli|karton|kartons|pak|verpakking|fust)\b\s*(?:van\s*|à\s*|a\s*)?(\d{1,3})\s*(?:stuks|st\.?|flessen|fles|blikken|blik)\b/gi;
     const maal = /(?<![\d.,])(\d{1,3})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:cl|ml|l)\b/gi;
@@ -168,22 +190,20 @@ export function inhoudUitRegel(regel: string): number | null {
 const euroVormen = (c: number): string[] => {
     const punt = (Math.abs(c) / 100).toFixed(2);
     const komma = punt.replace('.', ',');
-    const vormen = [komma, komma.replace(/\B(?=(\d{3})+,)/g, '.'), punt];
-    // Een min staat op papier voor of achter het bedrag, met of zonder euroteken ertussen.
-    return c >= 0 ? vormen : vormen.flatMap((v) => ['-', '−', '–'].flatMap((min) => [`${min}${v}`, `${min} ${v}`, `${min}€${v}`, `${min}€ ${v}`, `${min} €${v}`, `${min} € ${v}`, `${v}${min}`]));
+    return [...new Set([komma, komma.replace(/\B(?=(\d{3})+,)/g, '.'), punt])];
 };
 
-const GEEN_BTW = '(?:korting|discount|kredietbeperking|krediettoeslag|rente)';
+const GEEN_BTW = '(?:korting|discount|kredietbeperking|krediettoeslag|rente|g-rekening)';
 /**
  * Welke btw-tarieven staan er op het papier? Los van wat de AI aanwijst.
- * Telt mee: een percentage in een regel over btw, of met een bedrag erbij. Artikelregels tellen niet (alcohol, "9%").
- * Telt niet mee: 0%, korting of rente, en een lege rij zoals "9% 0,00".
+ * Telt mee: een percentage met een bedrag erbij, buiten de artikelregels (daar kan het alcohol zijn).
+ * Telt niet mee: 0%, korting of rente, een lege rij zoals "9% 0,00", en tekst zonder bedrag ("prijzen excl. 9% en 21% btw").
+ * Ontbreekt er zo toch een tarief, dan klopt het totaal met btw niet.
  */
 export function btwOpPapier(doc: string, artikelregels: Vindplaats[]): number[] {
     const uit = new Set<number>();
     doc.split('\f').forEach((pagina, p) => pagina.split('\n').forEach((t, r) => {
         if (artikelregels.some((a) => a.pagina === p + 1 && a.regel === r + 1)) return;
-        const overBtw = /btw|b\.t\.w|\bvat\b|omzetbelasting/i.test(t);
         const pcts = [...t.matchAll(PCT), ...t.matchAll(/btw\s?(\d{1,2})(?!\d|[.,]\d|\s*%)/gi)]
             .map((m) => ({ pct: Number(m[1].replace(',', '.')), van: m.index!, tot: m.index! + m[0].length })).sort((a, b) => a.van - b.van);
         let kortingErna = false;
@@ -194,7 +214,7 @@ export function btwOpPapier(doc: string, artikelregels: Vindplaats[]): number[] 
             if (x.pct === 0 || kortingErvoor || kortingErna) return;
             const bedragen = (s: string) => (s.match(/\d[\d.]*,\d{2}(?!\d)|\d+\.\d{2}(?!\d)/g) ?? []).map((b) => /[1-9]/.test(b));
             const erbij = bedragen(na).length ? bedragen(na) : bedragen(voor);
-            if (erbij.length ? erbij.some(Boolean) : overBtw) uit.add(x.pct);
+            if (erbij.some(Boolean)) uit.add(x.pct);
         });
     }));
     return [...uit].sort((a, b) => a - b);
@@ -230,6 +250,8 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
     };
     const totaal = getal(bewezen(k.totaalExclCents, documenttekst, bedragStaat));
     if (totaal === null) nietGevonden.push('kop.totaalExclCents');
+    const incl = getal(bewezen(k.totaalInclCents, documenttekst, bedragStaat));
+    if (incl === null) nietGevonden.push('kop.totaalInclCents');
     const dektRegel = (rr: RuweLezing['regels'][number]) => {
         const regel = regelOp(documenttekst, rr.vindplaats);
         return regel !== null && typeof rr.regeltekst === 'string' && gelijk(rr.regeltekst, regel) ? regel : null;
@@ -240,27 +262,35 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
     const kop: Factuurkop = {
         factuurnummer: tekst('factuurnummer'), datum: tekst('datum'), valuta: tekst('valuta'), leverancierNaam: tekst('leverancierNaam'),
         btwNummer: tekst('btwNummer'), kvk: tekst('kvk'), iban: tekst('iban'), orderref: tekst('orderref'), totaalExclCents: totaal, btwCents: btw,
-        totaalInclCents: getal(bewezen(k.totaalInclCents, documenttekst, bedragStaat)),
+        totaalInclCents: incl,
     };
+    const gelezen = new Set<string>();
     const regels: Factuurregel[] = r.regels.map((rr, i) => {
         const v = rr.velden;
         /* Strenge vindplaats: de aangewezen regel moet bestaan en de opgegeven regeltekst moet die hele regel dekken.
            Klopt dat niet, dan telt niets van deze regel (alles leeg, gemeld). */
         const regel = dektRegel(rr);
-        const dekt = regel !== null;
-        if (!dekt) nietGevonden.push(`regel${i + 1}.vindplaats`);
+        const plek = `${rr.vindplaats?.pagina}-${rr.vindplaats?.regel}`;
+        const dubbel = regel !== null && gelezen.has(plek);
+        gelezen.add(plek);
+        if (dubbel) nietGevonden.push(`regel${i + 1}.dubbel`);
+        const dekt = regel !== null && !dubbel;
+        if (regel === null) nietGevonden.push(`regel${i + 1}.vindplaats`);
         const bronRegel = dekt ? regel! : '';
         const veld = (f: keyof Factuurregel, staat?: (bron: string, w: number) => boolean) => {
             const w = !dekt || rr.zeker === false ? null : bewezen(v[f], bronRegel, staat);
-            if (w === null && v[f] !== undefined && dekt) nietGevonden.push(`regel${i + 1}.${f}`);
+            if (w === null && dekt) nietGevonden.push(`regel${i + 1}.${f}`);
             return w;
         };
         // De meeste regels hebben geen korting: alleen melden als de AI er wel een noemt.
         const korting = (f: 'kortingCents' | 'kortingPct', staat: (bron: string, w: number) => boolean) => (v[f]?.waarde == null ? null : getal(veld(f, staat)));
-        let inhoud = getal(veld('inhoud'));
-        if (inhoud === null && dekt) inhoud = inhoudUitRegel(bronRegel);
-        if (inhoud === null && dekt && v.inhoud === undefined) nietGevonden.push(`regel${i + 1}.inhoud`);
+        // De software gaat voor: 33 uit "33cl" is geen inhoud. De AI vult alleen aan waar de regel geen "x" of maat heeft.
+        const zelf = dekt ? inhoudUitRegel(bronRegel) : null;
+        const vanAi = getal(veld('inhoud', (b, w) => losGetal(b, String(w)) && !DRIE_MAAL.test(bronRegel) && !new RegExp(`(?<![\\d.,])${w}\\s*(?:cl|ml|l|liter|kg|gr?|gram)\\b`, 'i').test(bronRegel)));
+        const inhoud = zelf ?? vanAi;
         if (inhoud !== null) { const k = nietGevonden.indexOf(`regel${i + 1}.inhoud`); if (k >= 0) nietGevonden.splice(k, 1); }
+        const prijsCents = getal(veld('prijsCents', bedragStaat)), regeltotaalCents = getal(veld('regeltotaalCents', bedragStaat));
+        const btwPct = getal(veld('btwPct', (b, w) => (w === 0 ? pctStaat(b, 0) : pctStaat(b, w) || losGetal(b, String(w)))));
         return {
             nr: i + 1,
             omschrijving: dekt ? String(bewezen(v.omschrijving, bronRegel) ?? '') : '',
@@ -268,10 +298,9 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
             aantal: getal(veld('aantal', aantalStaat)),
             eenheid: (veld('eenheid') as string | null) ?? null,
             inhoud,
-            prijsCents: getal(veld('prijsCents', bedragStaat)),
-            regeltotaalCents: getal(veld('regeltotaalCents', bedragStaat)),
-            kortingCents: korting('kortingCents', bedragStaat), kortingPct: korting('kortingPct', pctStaat),
-            btwPct: getal(veld('btwPct', (b, w) => (w === 0 ? pctStaat(b, 0) : pctStaat(b, w) || losGetal(b, String(w))))),
+            prijsCents, regeltotaalCents, btwPct,
+            kortingCents: korting('kortingCents', (b, w) => bedragStaat(b, w) && kortingStaat(bronRegel, w, prijsCents, regeltotaalCents)),
+            kortingPct: korting('kortingPct', (b, w) => pctStaat(b, w) && kortingPctStaat(bronRegel, w, btwPct)),
             vindplaats: dekt ? rr.vindplaats! : null,
         };
     });
@@ -325,7 +354,10 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen' | 'credi
     const zonderBtw = emballageZonderBtw(l);
     for (const r of l.regels) {
         if (r.regeltotaalCents === null) { waar.push(`regel ${r.nr}: geen regeltotaal`); continue; }
-        if (r.aantal !== null && r.prijsCents !== null && prijsBasis(r) === null) {
+        // Zonder aantal of prijs is de regel niet na te rekenen. Vracht en statiegeld hebben soms geen van beide.
+        const mist = [r.aantal === null && 'aantal', r.prijsCents === null && 'prijs'].filter(Boolean);
+        if (mist.length === 1 || (mist.length && r.soort === 'artikel')) waar.push(`regel ${r.nr}: ${mist.join(' en ')} ${mist.length > 1 ? 'ontbreken' : 'ontbreekt'}`);
+        else if (!mist.length && prijsBasis(r) === null) {
             waar.push(`regel ${r.nr}: ${r.aantal} × ${r.prijsCents} is niet ${r.regeltotaalCents}`);
         }
         // Onbekend is niet nul: zonder tarief is de btw van deze regel niet na te rekenen.
@@ -338,6 +370,7 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen' | 'credi
     const grondslag = (pct: number) => som(l.regels.filter((r) => r.btwPct === pct).map((r) => r.regeltotaalCents));
     const btwVan = (pct: number) => rond(Math.round(grondslag(pct) * pct * 100), 10_000);
     for (const b of btw) {
+        if (btw.find((x) => x.pct === b.pct) !== b) waar.push(`btw ${b.pct}%: staat dubbel in het btw-overzicht`);
         if (b.basis !== undefined && b.basis !== grondslag(b.pct)) waar.push(`btw ${b.pct}%: gerekend over ${b.basis}, de regels samen ${grondslag(b.pct)}`);
         if (btwVan(b.pct) !== b.cents) waar.push(`btw ${b.pct}%: verwacht ${btwVan(b.pct)}, staat ${b.cents}`);
     }
@@ -346,6 +379,8 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen' | 'credi
         if (pct !== null && btwVan(pct) !== 0 && !btw.some((b) => b.pct === pct)) waar.push(`btw ${pct}%: staat op een regel, niet in het btw-overzicht`);
     }
     const metBtw = totaal + som(btw.map((b) => b.cents));
+    // null: gezocht en niet gevonden. undefined: deze bron (UBL) kent het veld niet.
+    if (incl === null) waar.push('geen totaal met btw gevonden');
     if (incl != null && incl !== metBtw) waar.push(`totaal met btw: verwacht ${metBtw}, staat ${incl}`);
     if (waar.length) return { sluit: false, verschilCents: Math.abs(totaal - regelsSamen), waar };
     return { sluit: true, totaalCents: totaal, ...(zonderBtw.length ? { zonderBtw } : {}) };
@@ -412,6 +447,7 @@ const REGELSOORT: Partial<Record<string, (w: unknown) => boolean>> = {
 export function pasToe(l: Lezing, correcties: Pick<Correctie, 'veld' | 'nieuw'>[]): Lezing {
     const uit: Lezing = { ...l, kop: { ...l.kop }, regels: l.regels.map((r) => ({ ...r })), nietGevonden: l.nietGevonden.filter((n) => !correcties.some((c) => c.veld === n)) };
     for (const { veld, nieuw } of correcties) {
+        if (veld === 'credit' && typeof nieuw === 'boolean') { uit.credit = nieuw; continue; }
         const [, waar, nr, naam] = veld.match(/^(kop|regel(\d+))\.(\w+)$/) ?? [];
         const doel = waar === 'kop' ? uit.kop : uit.regels.find((r) => r.nr === Number(nr));
         const soort = (waar === 'kop' ? KOPSOORT : REGELSOORT)[naam];

@@ -34,6 +34,7 @@ export const F_TEST_001_AI: RuweLezing = {
         orderref: { waarde: 'PO-TEST-001', bron: 'Uw referentie PO-TEST-001' },
         totaalExclCents: { waarde: 12480, bron: 'Totaal excl. btw 124,80' },
         btwCents: { waarde: [{ pct: 21, cents: 2621 }], bron: 'Btw 21% 26,21' },
+        totaalInclCents: { waarde: 15101, bron: 'Totaal incl. btw 151,01' },
     },
     regels: [{
         vindplaats: { pagina: 1, regel: 7 },

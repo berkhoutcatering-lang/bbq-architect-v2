@@ -111,7 +111,7 @@ export function herkenSoort(b: Pick<Bericht, 'afzender' | 'onderwerp'> & { eerst
     const domein = b.afzender.split('@')[1]?.toLowerCase() ?? '';
     const bekend = regels.find((r) => r.afzenderDomein.toLowerCase() === domein);
     // Eerst credit: in "Creditfactuur" staat ook "factuur".
-    if (bekend && (/credit(?![\s-]?card)/i.test(b.onderwerp) || isCreditfactuur(b.eersteRegels ?? ''))) return { soort: 'creditnota', herkomst: 'regel' };
+    if (bekend && (/\bcredit\b(?![\s-]?card)/i.test(b.onderwerp) || isCreditfactuur(b.onderwerp) || isCreditfactuur(b.eersteRegels ?? ''))) return { soort: 'creditnota', herkomst: 'regel' };
     if (bekend && /factuur|invoice/i.test(b.onderwerp)) return { soort: 'inkoopfactuur', herkomst: 'regel' };
     if (bekend && b.bijlage === 'ubl') return { soort: 'inkoopfactuur', herkomst: 'regel' };
     if (!ai) return { soort: null, reden: 'geen regel en geen AI beschikbaar: wacht' };
