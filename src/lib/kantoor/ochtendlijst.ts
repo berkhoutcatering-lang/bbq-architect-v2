@@ -37,14 +37,15 @@ export async function maakOchtendlijsten(sb: SupabaseClient, stuur: Verstuurder 
 
     for (const orgId of orgs) {
         try {
-            /* Eerst de lijst claimen: lukt dat niet (bestaat al), dan alleen nog de melding als die er niet uit is. */
+            /* Eerst lezen, dan pas claimen: hapert het lezen, dan maakt de volgende ronde de lijst alsnog. */
+            const wachtend = await laadWachtend(sb, orgId);
+            /* De lijst claimen: lukt dat niet (bestaat al), dan alleen nog de melding als die er niet uit is. */
             const { data: claim, error: e1 } = await sb.from('kantoor_lijsten')
                 .upsert({ organization_id: orgId, datum }, { onConflict: 'organization_id,datum', ignoreDuplicates: true })
                 .select('organization_id');
             if (e1) throw new Error(e1.message);
 
             if ((claim ?? []).length > 0) {
-                const wachtend = await laadWachtend(sb, orgId);
                 const eerst = maakLijst(wachtend);
                 /* Lijstkeurder (software): wat hij afkeurt gaat terug en schuift door; de rest gaat gewoon om 07:00. */
                 const keur = lijstkeurder({ keuzes: eerst.keuzes, kettingen: new Map(wachtend.map((k) => [k.id, k])) });
@@ -69,12 +70,12 @@ export async function maakOchtendlijsten(sb: SupabaseClient, stuur: Verstuurder 
             const { data: stand } = await sb.from('kantoor_lijsten').select('gepusht_at, aantal, doorgeschoven')
                 .eq('organization_id', orgId).eq('datum', datum).maybeSingle();
             if (!stand || stand.gepusht_at || !stuur || !magPushen(nu)) continue;
-            /* Intussen op schaduw gezet? Dan ook geen melding meer. */
-            const opSchaduw = new Set((await laadWachtend(sb, orgId)).filter((k) => k.modus !== 'echt').map((k) => k.id));
+            /* Alleen melden wat nu nog echt op jou wacht: niet wat al gekozen is of intussen op schaduw staat. */
+            const open = new Set(wachtend.filter((k) => k.modus === 'echt').map((k) => k.id));
             const { data: keuzes } = await sb.from('kantoor_keuzes').select('keten_id, positie, vraag, opties')
                 .eq('organization_id', orgId).eq('datum', datum).order('positie');
             const melding = lijstMelding({
-                keuzes: (keuzes ?? []).filter((k) => !opSchaduw.has(k.keten_id as string)) as never,
+                keuzes: (keuzes ?? []).filter((k) => open.has(k.keten_id as string)) as never,
                 doorgeschoven: Array.from({ length: Number(stand.doorgeschoven) || 0 }, () => ''),
                 schaduw: [],
             });

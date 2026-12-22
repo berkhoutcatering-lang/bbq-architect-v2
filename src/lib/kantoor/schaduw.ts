@@ -8,6 +8,13 @@
  *    (misschien al met de hand gedaan) wordt niet alsnog uitgevoerd.
  * Onbekend is schaduw.
  *
+ * Let op: zet geen schakelaar op echt voordat migratie 20261229090000_kantoor_een_stand
+ * live staat. Zonder die migratie wordt een ketting die ooit echt was, bij uit en
+ * weer aan opnieuw echt.
+ *
+ * Buiten deze regel: "Klaar" op het uitpakscherm (kantoor_ontvangst_klaar) boekt
+ * voorraad na een tik van Mathijs, ook in schaduw. Of dat zo blijft, moet hij nog kiezen.
+ *
  * De kolom modus op een ketting zegt dus alleen hoe hij begon. Lees hem nooit
  * los; ga altijd langs standVan of alleenEcht.
  */

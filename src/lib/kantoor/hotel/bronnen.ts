@@ -45,9 +45,14 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             return maakBolletjes(l, nu).map((b) => ({ taak: b.taak, kleur: b.kleur, reden: b.reden, laatsteRun: b.laatsteRun }));
         }, []),
         veilig(async () => {
-            const { data } = await svc.from('kantoor_keuzes').select('vraag, gekozen, positie')
+            const { data } = await svc.from('kantoor_keuzes').select('vraag, gekozen, positie, keten_id')
                 .eq('organization_id', orgId).eq('datum', datum).order('positie');
-            return (data ?? []).map((k) => ({ vraag: k.vraag as string, gekozen: (k.gekozen as string | null) ?? null }));
+            const rijen = data ?? [];
+            if (rijen.length === 0) return [];
+            /* Wat intussen op schaduw staat, is geen keuze meer. */
+            const { data: echt } = await alleenEcht(svc.from('kantoor_ketens').select('id').eq('organization_id', orgId).in('id', rijen.map((k) => k.keten_id as string)), await laadModi(svc));
+            const echtIds = new Set((echt ?? []).map((k) => k.id as string));
+            return rijen.filter((k) => k.gekozen || echtIds.has(k.keten_id as string)).map((k) => ({ vraag: k.vraag as string, gekozen: (k.gekozen as string | null) ?? null }));
         }, []),
         veilig(async () => {
             const { count } = await alleenEcht(svc.from('kantoor_ketens').select('id', { count: 'exact', head: true })

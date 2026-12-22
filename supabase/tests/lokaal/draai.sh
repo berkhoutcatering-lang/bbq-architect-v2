@@ -22,7 +22,8 @@ for m in 20260527020000_inkoop_orders 20260928120000_winkelvoorraad_logboek 2026
   if [ "$m" = 20261229090000_kantoor_een_stand ]; then
     voorstand=$(vingerafdruk "$1")
     # Net als live: een testketting die nog op echt staat terwijl drank op schaduw staat.
-    $P -d $1 -c "insert into kantoor_ketens (organization_id, soort, bron_type, bron_id, titel, status, plan, modus) values ('00000000-0000-0000-0000-00000000000b','drank','test',gen_random_uuid(),'oud-echt','wacht_op_jou','{}','echt')"
+    $P -d $1 -c "insert into kantoor_ketens (organization_id, soort, bron_type, bron_id, titel, status, plan, modus) values ('00000000-0000-0000-0000-00000000000b','drank','test',gen_random_uuid(),'oud-echt','wacht_op_jou','{}','echt')" \
+      -c "insert into organizations (id, name) values ('00000000-0000-0000-0000-00000000005e','Stand')" -c "insert into kantoor_dossiers (organization_id, modus) values ('00000000-0000-0000-0000-00000000005e','echt')"
   fi
   $P -d $1 -1 -f "supabase/migrations/$m.sql" >/dev/null 2>&1 || { echo "migratie $m faalt"; exit 1; }
   if [ "$m" = 20261221200000_kantoor_dossiers ]; then voor=$(vingerafdruk "$1"); fi
@@ -31,7 +32,7 @@ done
 for m in 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond 20261228090000_leveranciers_identiteit 20261229090000_kantoor_een_stand; do $P -d $1 -1 -f supabase/migrations/$m.sql >/dev/null 2>&1 || { echo "migratie $m niet herhaalbaar"; exit 1; }; done
 }
 bouw kantoor_proef
-if [ "$($P -d kantoor_proef -At -c "select modus from kantoor_ketens where titel = 'oud-echt'")" = schaduw ]; then echo "GESLAAGD: Stand: de migratie zet een achtergebleven ketting op schaduw"; else echo "MISLUKT: achtergebleven ketting staat nog op echt"; exit 1; fi
+if [ "$($P -d kantoor_proef -At -c "select (select modus from kantoor_ketens where titel = 'oud-echt') || (select modus from kantoor_dossiers) || (select modus from kantoor_kettingsoorten where soort = 'levering')")" = schaduwschaduwschaduw ]; then echo "GESLAAGD: Stand: de migratie zet een achtergebleven ketting en dossier op schaduw, en levering begint op schaduw"; else echo "MISLUKT: na de migratie staat er nog iets op echt"; exit 1; fi
 uit=$(mktemp); trap 'rm -f "$uit"' EXIT
 fout=0
 for t in supabase/tests/lokaal/*.test.sql; do
@@ -39,13 +40,27 @@ for t in supabase/tests/lokaal/*.test.sql; do
   grep -E "GESLAAGD|MISLUKT|ERROR" "$uit" | sed 's/^.*NOTICE:  //' || true
 done
 bash supabase/tests/lokaal/gelijktijdig.sh kantoor_proef || fout=1
+# Stand: twee sessies tegelijk, en de migratie nog eens over een database die op echt staat.
+O=00000000-0000-0000-0000-00000000005e
+w() { $P -d kantoor_proef -At -c "$1"; }
+eis() { if [ "$1" = "$2" ]; then echo "GESLAAGD: $3"; else echo "MISLUKT: $3 (kreeg $1, wil $2)"; fout=1; fi; }
+w "insert into kantoor_kettingsoorten (soort, modus) values ('race', 'echt')"
+$P -d kantoor_proef -c "begin" -c "insert into kantoor_ketens (organization_id, soort, bron_type, bron_id, titel, status, plan, modus) values ('$O','race','test',gen_random_uuid(),'race','wacht_op_jou','{}','echt')" -c "select pg_sleep(1)" -c "commit" >/dev/null &
+sleep 0.4; w "update kantoor_kettingsoorten set modus = 'schaduw' where soort = 'race'"; wait
+eis "$(w "select modus from kantoor_ketens where titel = 'race'")" schaduw "Stand: uitzetten terwijl er net een ketting begint laat niets op echt achter"
+w "update kantoor_kettingsoorten set modus = 'echt' where soort in ('race', 'levering')"
+w "update kantoor_ketens set modus = 'echt' where titel = 'race'"; w "update kantoor_dossiers set modus = 'echt' where organization_id = '$O'"
+$P -d kantoor_proef -1 -f supabase/migrations/20261229090000_kantoor_een_stand.sql >/dev/null 2>&1
+eis "$(w "select (select modus from kantoor_ketens where titel = 'race') || (select modus from kantoor_dossiers where organization_id = '$O') || (select modus from kantoor_kettingsoorten where soort = 'levering')")" echtechtecht "Stand: de migratie herhalen raakt echt werk niet"
 # De terugweg van het plafond: weigert als er al geboekt is, en brengt op een
 # verse database precies terug wat migratie 1 achterliet.
 terug=supabase/terugweg/20261221210000_kantoor_plafond_terug.sql
 if $P -d kantoor_proef -f $terug >/dev/null 2>&1; then echo "MISLUKT: terugweg draait terwijl er al geboekt is"; fout=1; else echo "GESLAAGD: Terugweg: weigert zolang er al geboekt of gekoppeld is"; fi
 bouw kantoor_proef_terug
+$P -d kantoor_proef_terug -c "update kantoor_kettingsoorten set modus = 'echt' where soort = 'levering'" -c "update kantoor_dossiers set modus = 'echt'"
 $P -d kantoor_proef_terug -f supabase/terugweg/20261229090000_kantoor_een_stand_terug.sql >/dev/null 2>"$uit" || { cat "$uit"; echo "MISLUKT: terugweg stand draait niet"; fout=1; }
 if [ "$(vingerafdruk kantoor_proef_terug)" = "$voorstand" ]; then echo "GESLAAGD: Terugweg stand: alles weer als ervoor"; else echo "MISLUKT: terugweg stand laat verschil achter"; fout=1; fi
+if [ "$($P -d kantoor_proef_terug -At -c "select (select count(*) from kantoor_dossiers where modus = 'echt') + (select count(*) from kantoor_kettingsoorten where soort = 'levering')")" = 0 ]; then echo "GESLAAGD: Terugweg stand: geen dossier blijft op echt, de schakelaar levering is weg"; else echo "MISLUKT: na de terugweg staat er nog een dossier op echt"; fout=1; fi
 $P -d kantoor_proef_terug -f $terug >/dev/null 2>"$uit" || { cat "$uit"; echo "MISLUKT: terugweg plafond draait niet"; fout=1; }
 if [ "$(vingerafdruk kantoor_proef_terug)" = "$voor" ]; then echo "GESLAAGD: Terugweg: functies, rechten, kolommen en triggers zijn weer als na migratie 1"; else echo "MISLUKT: terugweg plafond laat verschil achter"; fout=1; fi
 $P -d postgres -c "drop database if exists kantoor_proef_terug" >/dev/null 2>&1

@@ -67,14 +67,36 @@ describe('De schakelaar gaat om terwijl er al een lijst ligt', () => {
         expect(db.kantoor_ketens[0].status).toBe('wacht_op_jou');
         expect(db.kantoor_keuzes[0].gekozen ?? null).toBeNull();
     });
-    it('de melding die nog niet weg was, gaat niet meer weg', async () => {
-        const { client, db } = kantoor('echt');
+    it('de melding die nog niet weg was, gaat niet meer weg, ook niet als je al iets koos', async () => {
+        const { client, db } = kantoor('echt', [ketting('k1'), ketting('k2')]);
         await maakOchtendlijsten(client, null, ZEVEN_UUR);
+        await kies(client, 'org', db.kantoor_keuzes[0].id as string, 'A');
         db.kantoor_kettingsoorten[0].modus = 'schaduw';
         const stuur = vi.fn(async () => ({ statusCode: 201 }));
         await maakOchtendlijsten(client, stuur, ZEVEN_UUR);
         expect(stuur).not.toHaveBeenCalled();
         expect(db.kantoor_lijsten[0].gepusht_at ?? null).toBeNull();
+    });
+});
+
+describe('De schakelaar is even niet te lezen', () => {
+    const hapert = (client: unknown, keer: number) => {
+        const echt = client as { from(t: string): unknown };
+        return { from: (t: string) => (t === 'kantoor_kettingsoorten' && keer-- > 0
+            ? { select: async () => ({ data: null, error: { message: 'even weg' } }) } : echt.from(t)) } as never;
+    };
+    it('dan gebeurt er niets, en de volgende ronde maakt de lijst alsnog', async () => {
+        const { client, db } = kantoor('echt');
+        const wankel = hapert(client, 1);
+        expect(await maakOchtendlijsten(wankel, null, ZEVEN_UUR)).toMatchObject({ mislukt: 1, lijsten: 0 });
+        expect(db.kantoor_lijsten ?? []).toEqual([]);
+        expect(await maakOchtendlijsten(wankel, null, ZEVEN_UUR)).toMatchObject({ mislukt: 0, lijsten: 1, keuzes: 1 });
+    });
+    it('een tik verandert dan niets', async () => {
+        const { client, db } = kantoor('echt');
+        await maakOchtendlijsten(client, null, ZEVEN_UUR);
+        await expect(kies(hapert(client, 1), 'org', db.kantoor_keuzes[0].id as string, 'A')).rejects.toThrow('even weg');
+        expect(db.kantoor_ketens[0].status).toBe('wacht_op_jou');
     });
 });
 
@@ -94,6 +116,6 @@ it('niemand beslist zelf: alleen schaduw.ts leest de schakelaar of zoekt op modu
         const p = join(map, n);
         return statSync(p).isDirectory() ? bestanden(p) : /\.tsx?$/.test(n) && !/\.test/.test(n) ? [p] : [];
     });
-    const zelf = bestanden('src').filter((p) => /kantoor_kettingsoorten'|\.eq\('modus', *'echt'|modus: 'schaduw' as const/.test(readFileSync(p, 'utf8')));
+    const zelf = bestanden('src').filter((p) => /kantoor_kettingsoorten['"`]|\.eq\(['"]modus['"]|modus: *['"]schaduw['"] as const/.test(readFileSync(p, 'utf8')));
     expect(zelf).toEqual([join('src', 'lib', 'kantoor', 'schaduw.ts')]);
 });
