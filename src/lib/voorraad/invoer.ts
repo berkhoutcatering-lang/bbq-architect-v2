@@ -119,8 +119,10 @@ const rond = (n: number) => Math.round(n * 1000) / 1000;
 
 export function stelVoor(
     r: BronRegel,
-    ctx: { leverancierId: number | null; koppelingen: Koppeling[]; winkel: WinkelKandidaat[]; keuken: KeukenKandidaat[]; voorkeurPlek?: Plek },
+    ctx: { leverancierId: number | null; koppelingen: Koppeling[]; winkel: WinkelKandidaat[]; keuken: KeukenKandidaat[]; voorkeurPlek?: Plek; eanUitScan?: boolean },
 ): Voorstel {
+    // Huisregel: een barcode komt alleen uit een scan, nooit van de factuur of de leverancier.
+    if (r.ean && !ctx.eanUitScan) r = { ...r, ean: null };
     const metAantal = (omrekening: number | null) => (r.aantal != null && omrekening != null ? rond(r.aantal * omrekening) : null);
 
     const k = ctx.koppelingen.find((x) => x.sleutel === koppelSleutel(r, ctx.leverancierId))
@@ -155,6 +157,17 @@ export function stelVoor(
         return { plek: 'makerij', winkel_product_id: null, inventory_id: beste.k!.id, omrekening: om, aantal: metAantal(om), voorstel: 'naam' };
     }
     return { plek: ctx.voorkeurPlek ?? null, winkel_product_id: null, inventory_id: null, omrekening: null, aantal: null, voorstel: 'geen' };
+}
+
+/**
+ * Huisregel: een barcode komt alleen uit een scan (of wat iemand van het product
+ * zelf overneemt), nooit van een factuur, pakbon of bestelling. Bij foto, pdf,
+ * UBL, mail en inkooporder wordt er dus geen barcode in de regel opgeslagen.
+ */
+export const BRONNEN_MET_SCAN = ['barcode', 'handmatig'] as const;
+export function eanOpslaan(bron: string, ean: string | null | undefined): string | null {
+    if (!ean) return null;
+    return (BRONNEN_MET_SCAN as readonly string[]).includes(bron) ? ean : null;
 }
 
 /** Kan dit concept geboekt worden? Dezelfde regel als voorraad_invoer_boeken (WV009). */
