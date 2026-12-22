@@ -127,7 +127,8 @@ describe('poppetjes', () => {
             expect(n, t).toBeLessThanOrEqual(3);
         }
         expect(namen).toContain('mathijs');
-        expect(namen.filter((x) => !x.includes('-') && x !== 'mathijs')).toHaveLength(14);
+        expect(namen).toContain('medewerker');
+        expect(namen.filter((x) => !x.includes('-') && x !== 'mathijs' && x !== 'medewerker')).toHaveLength(14);
     });
     it.each(namen)('%s: 10 rijen, anker 128,244, hesje en sheet bestaan', (n) => {
         const j = JSON.parse(fs.readFileSync(path.join(poppen, `${n}.json`), 'utf8'));

@@ -119,6 +119,11 @@
     "y": 652
    },
    {
+    "id": "sta_bagagekar",
+    "x": 976,
+    "y": 733
+   },
+   {
     "id": "sta_leestafel",
     "x": 581,
     "y": 616
@@ -206,6 +211,14 @@
    {
     "van": "midden",
     "naar": "sta_bel"
+   },
+   {
+    "van": "sta_bagagekar",
+    "naar": "voor_r"
+   },
+   {
+    "van": "sta_bagagekar",
+    "naar": "midden"
    },
    {
     "van": "sta_balie",
@@ -306,6 +319,27 @@
     {
      "x": 326,
      "y": 394
+    }
+   ]
+  },
+  {
+   "id": "bagagekar",
+   "punten": [
+    {
+     "x": 934,
+     "y": 689
+    },
+    {
+     "x": 1170,
+     "y": 730
+    },
+    {
+     "x": 1210,
+     "y": 663
+    },
+    {
+     "x": 975,
+     "y": 623
     }
    ]
   },
@@ -473,6 +507,13 @@
    "functie": "Ingang van het hotel"
   },
   {
+   "id": "lobby.bagagekar",
+   "x": 1063,
+   "y": 567,
+   "sta": "sta_bagagekar",
+   "functie": "Wat onderweg is naar een kamer"
+  },
+  {
    "id": "lobby.leestafel",
    "x": 605,
    "y": 508,
@@ -530,6 +571,14 @@
   ]
  },
  "voorgrond": [
+  {
+   "id": "lobby.bagagekar",
+   "x": 936,
+   "y": 372,
+   "z": 708,
+   "bestand": "lobby/bagagekar.png",
+   "bestand_avond": "lobby/bagagekar_avond.png"
+  },
   {
    "id": "lobby.bankje",
    "x": 330,

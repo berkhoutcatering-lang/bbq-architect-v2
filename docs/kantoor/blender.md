@@ -113,6 +113,7 @@ Capsule: `kamers/sprites/capsule.png` (+ `_avond`), `kamers/sprites/sprites.json
   - monteur (overall, gereedschapskist): `monteur-1/2/3`
   - postbode (schoudertas met enveloppen): `postbode-1/2/3`
   - `mathijs` met kroontje
+  - `medewerker` (pet, schort, doos): mensenwerk in de winkel
 - Testfase: geen apart type. Leg `hesje/<naam>.png` over het poppetje (zelfde cel en anker; de omlijning van het hesje valt nooit over het poppetje). Goedgekeurd = hesje weg.
 - Schaduw: `schaduw.png`, zacht ovaal, zelfde cel en anker; onder het poppetje tekenen (niet bij zitten).
 
@@ -142,8 +143,20 @@ Elke kamer krijgt één groot voorwerp dat je op een telefoon meteen herkent. Kl
 | `secretariaat` | manshoge rode brievenbus met envelop | `_brievenbus` |
 | `factuur-prijs` | reuzen-telmachine, papierrol loopt over de vloer | `_telmachine` |
 | `ontvangst` | open laaddeur met bestelbus, volle pallet op pompwagen | `_laaddeur`, `_pallet` |
+| `bierkenner` | messing tap met vijf kranen | `_biertap` |
+| `etalage` | winkelpui met gestreepte luifel | `_luifel` |
+| `keuken` | rookkast met worst en ham | `_rookkast` |
+| `bestellen` | grote oude telefoon | `_reuzentelefoon` |
+| `cijfers` | open kluis met goud en kasboek | `_reuzenkluis` |
+| `beeld` | grote foto in gouden lijst | `_reuzenfoto` |
+| `klant` | zilveren stolp op tafel | `_cloche` |
+| `ideeen` | gloeilamp | `_gloeilamp` |
+| `onderhoud` | koperen ketel met meter | `_ketel` |
+| `bibliotheek` | groot open boek | `_reuzenboek` |
+| `lobby` | gouden bagagekar | `_bagagekar` |
+| `penthouse` | niet veranderd: haard, jukebox en wandkaart | |
 
-De andere kamers volgen na akkoord van Mathijs. Grote voorwerpen zijn ook een voorgrond (`vg:`), zodat een poppetje erachter langs kan. Papier en lijnen op de vloer niet: daar loopt een poppetje overheen. Het licht buiten de laaddeur gebruikt het materiaal `raamglas` en wordt dus 's avonds vanzelf donker.
+Zes kamers hebben een rond kleed (`KLEED_ROND`). Grote voorwerpen zijn ook een voorgrond (`vg:`), zodat een poppetje erachter langs kan. Papier en lijnen op de vloer niet: daar loopt een poppetje overheen. Het licht buiten de laaddeur gebruikt het materiaal `raamglas` en wordt dus 's avonds vanzelf donker.
 
 ## Voorwerpen per kamer (id → functie)
 
@@ -184,7 +197,7 @@ Voorgronden: `bureau_1`, `bureau_2`, `groot_bureau`, `plant_voor`, `stoel_1`, `s
 | `secretariaat.bureau_1` | Werkplek agent 1 |
 | `secretariaat.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `brievenbus`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `envelop`, `gouden_dossier`, `koffie_1`, `koffie_2`, `stempel`.
+Voorgronden: `brievenbus`, `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `envelop`, `gouden_dossier`, `koffie_1`, `koffie_2`, `stempel`.
 
 ### lobby
 
@@ -195,11 +208,13 @@ Voorgronden: `bureau_1`, `bureau_2`, `brievenbus`, `plant_voor`, `stoel_1`, `sto
 | `lobby.bankje` | Opdrachten die wachten |
 | `lobby.kapstok` | Wie er is: agents aan en uit |
 | `lobby.deurmat` | Ingang van het hotel |
+| `lobby.bagagekar` | Wat onderweg is naar een kamer |
+| `lobby.leestafel` | Nieuws: wat er vannacht binnenkwam |
 | `lobby.klok` | Geplande taken (cron) |
 | `lobby.sleutelbord` | Kamers open of op slot (fase 1, 2, 3) |
 | `lobby.buizenpost` | Dossiers van en naar andere kamers |
 
-Voorgronden: `bankje`, `plant_voor`. Lagen: `capsule`.
+Voorgronden: `bagagekar`, `bankje`, `plant_voor`. Lagen: `capsule`.
 
 ### onderhoud
 
@@ -214,7 +229,7 @@ Voorgronden: `bankje`, `plant_voor`. Lagen: `capsule`.
 | `onderhoud.bureau_1` | Werkplek agent 1 |
 | `onderhoud.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
+Voorgronden: `bureau_1`, `bureau_2`, `ketel`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
 
 ### bibliotheek
 
@@ -225,13 +240,14 @@ Voorgronden: `bureau_1`, `bureau_2`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `do
 | `bibliotheek.ervaringenboek` | Geleerde lessen en voorbeelden van goed werk |
 | `bibliotheek.personeelsboek` | Agentkaarten: wie doet wat |
 | `bibliotheek.archiefkast` | Archief van kettingen en dossiers |
+| `bibliotheek.reuzenboek` | De vaste regels waar elke kamer naar werkt |
 | `bibliotheek.boekenkast` | Smaak, leveranciersafspraken, prijsregels, recepten |
 | `bibliotheek.leesplek` | Een agent leest hier na |
 | `bibliotheek.buizenpost` | Dossiers van en naar andere kamers |
 | `bibliotheek.bureau_1` | Werkplek agent 1 |
 | `bibliotheek.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `fauteuil`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
+Voorgronden: `bureau_1`, `bureau_2`, `fauteuil`, `plant_voor`, `reuzenboek`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
 
 ### factuur-prijs
 
@@ -305,7 +321,7 @@ Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: 
 | `keuken.bureau_1` | Werkplek agent 1 |
 | `keuken.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
+Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `rookkast`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
 
 ### bestellen
 
@@ -319,7 +335,7 @@ Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: 
 | `bestellen.bureau_1` | Werkplek agent 1 |
 | `bestellen.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
+Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`, `telefoon`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
 
 ### cijfers
 
@@ -334,7 +350,7 @@ Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: 
 | `cijfers.bureau_1` | Werkplek agent 1 |
 | `cijfers.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
+Voorgronden: `bureau_1`, `bureau_2`, `kluis`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
 
 ### beeld
 
@@ -371,6 +387,7 @@ Voorgronden: `bureau_1`, `bureau_2`, `offertetafel`, `plant_voor`, `stoel_1`, `s
 |---|---|
 | `ideeen.krijtbord` | Dagpitch (leeg bord tot er een idee is) |
 | `ideeen.prikbord` | Productconcepten |
+| `ideeen.gloeilamp` | Idee van vandaag |
 | `ideeen.verrekijker` | Trends |
 | `ideeen.hopplanten` | Seizoen en nieuwe bieren |
 | `ideeen.receptenboeken` | Recepten |
@@ -379,7 +396,7 @@ Voorgronden: `bureau_1`, `bureau_2`, `offertetafel`, `plant_voor`, `stoel_1`, `s
 | `ideeen.bureau_1` | Werkplek agent 1 |
 | `ideeen.bureau_2` | Werkplek agent 2 |
 
-Voorgronden: `bureau_1`, `bureau_2`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
+Voorgronden: `bureau_1`, `bureau_2`, `gloeilamp`, `plant_voor`, `stoel_1`, `stoel_2`. Lagen: `capsule`, `dossiers_1`, `dossiers_2`, `koffie_1`, `koffie_2`.
 
 ## Een kamer erbij
 

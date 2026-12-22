@@ -98,11 +98,6 @@
     "y": 532
    },
    {
-    "id": "achter_m",
-    "x": 829,
-    "y": 573
-   },
-   {
     "id": "achter_mr",
     "x": 1067,
     "y": 614
@@ -153,6 +148,11 @@
     "y": 626
    },
    {
+    "id": "sta_reuzenboek",
+    "x": 761,
+    "y": 684
+   },
+   {
     "id": "sta_boekenkast",
     "x": 694,
     "y": 518
@@ -200,18 +200,6 @@
     "naar": "achter_mr"
    },
    {
-    "van": "midden",
-    "naar": "achter_m"
-   },
-   {
-    "van": "achter_ml",
-    "naar": "achter_m"
-   },
-   {
-    "van": "achter_m",
-    "naar": "achter_mr"
-   },
-   {
     "van": "achter_mr",
     "naar": "achter_r"
    },
@@ -246,6 +234,10 @@
     "soort": "zitten"
    },
    {
+    "van": "achter_ml",
+    "naar": "sta_boekenkast"
+   },
+   {
     "van": "sta_archiefkast",
     "naar": "achter_mr"
    },
@@ -259,15 +251,11 @@
    },
    {
     "van": "sta_besluitenboek",
-    "naar": "achter_m"
+    "naar": "sta_ervaringenboek"
    },
    {
     "van": "sta_boekenkast",
-    "naar": "achter_ml"
-   },
-   {
-    "van": "sta_boekenkast",
-    "naar": "achter_m"
+    "naar": "sta_besluitenboek"
    },
    {
     "van": "sta_ervaringenboek",
@@ -280,6 +268,14 @@
    {
     "van": "sta_personeelsboek",
     "naar": "achter_mr"
+   },
+   {
+    "van": "sta_reuzenboek",
+    "naar": "midden"
+   },
+   {
+    "van": "sta_reuzenboek",
+    "naar": "voor_m"
    }
   ]
  },
@@ -432,6 +428,27 @@
    ]
   },
   {
+   "id": "reuzenboek",
+   "punten": [
+    {
+     "x": 634,
+     "y": 629
+    },
+    {
+     "x": 925,
+     "y": 679
+    },
+    {
+     "x": 972,
+     "y": 602
+    },
+    {
+     "x": 681,
+     "y": 552
+    }
+   ]
+  },
+  {
    "id": "kasten",
    "punten": [
     {
@@ -574,6 +591,13 @@
    "functie": "Archief van kettingen en dossiers"
   },
   {
+   "id": "bibliotheek.reuzenboek",
+   "x": 800,
+   "y": 485,
+   "sta": "sta_reuzenboek",
+   "functie": "De vaste regels waar elke kamer naar werkt"
+  },
+  {
    "id": "bibliotheek.boekenkast",
    "x": 717,
    "y": 333,
@@ -669,6 +693,14 @@
    "z": 712,
    "bestand": "bibliotheek/plant_voor.png",
    "bestand_avond": "bibliotheek/plant_voor_avond.png"
+  },
+  {
+   "id": "bibliotheek.reuzenboek",
+   "x": 638,
+   "y": 370,
+   "z": 669,
+   "bestand": "bibliotheek/reuzenboek.png",
+   "bestand_avond": "bibliotheek/reuzenboek_avond.png"
   },
   {
    "id": "bibliotheek.stoel_1",
