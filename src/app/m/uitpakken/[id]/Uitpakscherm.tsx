@@ -137,7 +137,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
             <Link href="/m/uitpakken" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--muted)', fontSize: 14, textDecoration: 'none' }}><ArrowLeft size={16} /> Uitpakken</Link>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', margin: '6px 0 12px', gap: 12 }}>
                 <h1 className="chassis-titel" style={{ margin: 0 }}>{leverancier}</h1>
-                <span style={{ color: 'var(--muted)', fontSize: 14, whiteSpace: 'nowrap' }}>{afgetikt}/{regels.length} afgetikt{datum ? ` · ${new Date(`${datum}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}` : ''}</span>
+                <span style={{ color: 'var(--muted)', fontSize: 14, whiteSpace: 'nowrap' }}>{afgetikt}/{regels.length} geteld{datum ? ` · ${new Date(`${datum}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}` : ''}</span>
             </div>
 
             {schaduw && (
@@ -192,9 +192,9 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
             {/* Klaar */}
             <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '12px var(--space-mobile-edge, 16px) calc(12px + env(safe-area-inset-bottom))', background: 'var(--color-bg-primary, var(--bg))', borderTop: '1px solid var(--border)', zIndex: 10 }}>
                 <div style={{ maxWidth: 560, margin: '0 auto' }}>
-                    {kantoor ? <Button style={{ width: '100%', minHeight: 52 }} disabled={!magTellen || !stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeGeteld()}>
+                    {kantoor ? <Button style={{ width: '100%', justifyContent: 'center', minHeight: 52 }} disabled={!magTellen || !stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeGeteld()}>
                         {stand.ok ? 'Klaar met tellen' : `Nog ${stand.open} te tellen`}
-                    </Button> : <Button style={{ width: '100%', minHeight: 52 }} disabled={schaduw || !stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeKlaar()}>
+                    </Button> : <Button style={{ width: '100%', justifyContent: 'center', minHeight: 52 }} disabled={schaduw || !stand.ok || bezig !== null} loading={bezig === 'klaar'} onClick={() => void doeKlaar()}>
                         {stand.ok ? (schaduw ? 'Alles geteld. Er wordt niets geboekt.' : 'Klaar · in de voorraad') : `Nog ${stand.open} af te tikken`}
                     </Button>}
                 </div>
@@ -237,7 +237,7 @@ function Productkoppeling({ invoerId, r, onKlaar, onFout }: { invoerId: string; 
         setOpen(false); onKlaar();
     }
 
-    if (!open) return <Button type="button" variant="ghost" style={{ width: '100%', minHeight: 44, marginTop: 10 }} onClick={() => { setOpen(true); void zoek(tekst); }}>{r.gekoppeld ? 'Ander product of aantal' : 'Welk product is dit?'}</Button>;
+    if (!open) return <Button type="button" variant="ghost" style={{ width: '100%', justifyContent: 'center', minHeight: 44, marginTop: 10 }} onClick={() => { setOpen(true); void zoek(tekst); }}>{r.gekoppeld ? 'Ander product of aantal' : 'Welk product is dit?'}</Button>;
     return (
         <div style={{ display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
             <span style={{ fontSize: 13, color: 'var(--muted)' }}>Op de factuur: {r.bron}</span>
@@ -249,7 +249,7 @@ function Productkoppeling({ invoerId, r, onKlaar, onFout }: { invoerId: string; 
             {keuzes?.map((k) => <Button key={k.id} type="button" variant={gekozen?.id === k.id ? 'brand' : 'ghost'} aria-pressed={gekozen?.id === k.id} onClick={() => setGekozen(k)} style={{ justifyContent: 'flex-start', minHeight: 44, textAlign: 'left' }}>{k.naam}</Button>)}
             {gekozen && <>
                 <Getal label={`Hoeveel stuks zitten er in één ${los}?`} waarde={per} zet={setPer} />
-                <Button type="button" style={{ minHeight: 48 }} disabled={Number(per) <= 0} loading={bezig} onClick={() => void bewaar()}>Bewaar</Button>
+                <Button type="button" style={{ justifyContent: 'center', minHeight: 48 }} disabled={Number(per) <= 0} loading={bezig} onClick={() => void bewaar()}>Bewaar</Button>
             </>}
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Annuleer</Button>
         </div>
@@ -309,7 +309,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                         : <ScanBarcode size={18} style={{ color: '#999' }} />}
                 </span>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'block', fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.naam}</span>
+                    <span style={{ display: 'block', fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: open ? 'normal' : 'nowrap' }}>{r.naam}</span>
                     <span style={{ fontSize: 13, color: 'var(--muted)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <span>{status}</span>
                         {r.maat && <span>· {r.maat}</span>}
@@ -333,7 +333,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                     ) : magTellen && (
                         <>
                             {g !== null && g > 0 && Number.isInteger(g) && (
-                                <Button style={{ width: '100%', minHeight: 52, marginTop: 12 }} loading={bezig} disabled={ingevuld || kapot !== ''} onClick={() => void tik(perDoos && r.opFactuur !== null && Number.isInteger(r.opFactuur) && r.opFactuur * r.inhoud! === g ? { dozen: r.opFactuur, inhoud: r.inhoud!, los: 0, kapot: 0 } : { dozen: 0, inhoud: 0, los: g, kapot: 0 })}>
+                                <Button style={{ width: '100%', justifyContent: 'center', minHeight: 52, marginTop: 12 }} loading={bezig} disabled={ingevuld || kapot !== ''} onClick={() => void tik(perDoos && r.opFactuur !== null && Number.isInteger(r.opFactuur) && r.opFactuur * r.inhoud! === g ? { dozen: r.opFactuur, inhoud: r.inhoud!, los: 0, kapot: 0 } : { dozen: 0, inhoud: 0, los: g, kapot: 0 })}>
                                     Geteld: alle {g} heel binnen
                                 </Button>
                             )}
@@ -362,7 +362,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                                     {heel} heel binnen{g === null ? '' : heel < g ? `, ${g - heel} minder dan op de factuur` : heel > g ? `, ${heel - g} meer dan op de factuur` : ', klopt met de factuur'}
                                 </div>
                             )}
-                            <Button variant="ghost" style={{ width: '100%', minHeight: 48, marginTop: 10 }} disabled={!ingevuld || heel < 0} loading={bezig} onClick={() => void tik({ dozen: Number(dozen), inhoud: Number(inh), los: Number(los), kapot: Number(kapot) })}>
+                            <Button variant="ghost" style={{ width: '100%', justifyContent: 'center', minHeight: 48, marginTop: 10 }} disabled={!ingevuld || heel < 0} loading={bezig} onClick={() => void tik({ dozen: Number(dozen), inhoud: Number(inh), los: Number(los), kapot: Number(kapot) })}>
                                 Bewaar deze telling
                             </Button>
                         </>
