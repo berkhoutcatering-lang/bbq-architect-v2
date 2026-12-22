@@ -1,28 +1,23 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { createServiceSupabase } from '@/lib/supabase-server';
+import { withTenantAuth } from '@/lib/withTenantAuth';
+import { foutRij } from '@/lib/meten/meten';
 
-// POST — Log a client-side error
-export async function POST(request: NextRequest) {
-  const authSb = await createServerSupabase();
-  const { data: { user } } = await authSb.auth.getUser();
+/**
+ * POST — een foutmelding uit de browser bewaren in error_logs.
+ * Body: { message, stack?, page?, test? }. Alleen voor wie is ingelogd.
+ */
+export const POST = withTenantAuth(async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => null) as { test?: unknown } | null;
+  const test = body?.test === true || process.env.VERCEL_ENV !== 'production';
+  const rij = foutRij(body, request.headers.get('user-agent'), test);
+  if (!rij) return NextResponse.json({ error: 'message is verplicht' }, { status: 400 });
 
-  const body = await request.json();
-  const { errorMessage, errorStack, page, organizationId, userAgent } = body;
-
-  if (!errorMessage) {
-    return NextResponse.json({ error: 'errorMessage is verplicht' }, { status: 400 });
+  const { error } = await createServiceSupabase().from('error_logs').insert(rij);
+  if (error) {
+    /* Hier ging het maanden stil mis: laat het in de Vercel-logs zien. */
+    console.error('[error-log] bewaren mislukt:', error.message);
+    return NextResponse.json({ error: 'Bewaren mislukt' }, { status: 500 });
   }
-
-  const sb = createServiceSupabase();
-
-  await sb.from('error_logs').insert({
-    organization_id: organizationId || null,
-    user_id: user?.id || null,
-    error_message: errorMessage,
-    error_stack: errorStack || null,
-    page: page || null,
-    user_agent: userAgent || null,
-  });
-
   return NextResponse.json({ success: true });
-}
+});
