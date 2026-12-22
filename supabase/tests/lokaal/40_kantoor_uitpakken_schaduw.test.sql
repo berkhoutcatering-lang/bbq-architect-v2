@@ -55,11 +55,29 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_ontvangst_klaar(%L, %L)', org, a)) = 'WV033', 'Uitpakken: een ketting op schaduw boekt niet, ook als levering op echt staat');
     PERFORM pg_temp.zet('uitpak', 'echt');
     PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_ontvangst_klaar(%L, %L)', org, a)) = 'WV033', 'Uitpakken: oud schaduwwerk wordt niet alsnog geboekt');
+    -- Keuring 1e, bevinding A: ketting echt, maar de levering kwam binnen toen levering op schaduw stond.
+    PERFORM pg_temp.zet('levering', 'schaduw');
     a := pg_temp.levering(p, true);
+    PERFORM pg_temp.zet('levering', 'echt');
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_ontvangst_klaar(%L, %L)', org, a)) = 'WV033', 'Uitpakken: binnen in schaduw blijft schaduw, ook als levering daarna op echt gaat');
+    UPDATE voorraad_invoer SET kantoor_echt_periode = (SELECT echt_periode FROM kantoor_kettingsoorten WHERE soort = 'levering') WHERE id = a;
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_ontvangst_klaar(%L, %L)', org, a)) = 'WV033', 'Uitpakken: het tijdstip is niet met de hand te zetten');
+    a := pg_temp.levering(p, true);
+    PERFORM pg_temp.zet('levering', 'schaduw'); PERFORM pg_temp.zet('levering', 'echt');
+    PERFORM pg_temp.eis(pg_temp.fout(format('SELECT kantoor_ontvangst_klaar(%L, %L)', org, a)) = 'WV033', 'Uitpakken: uit en weer aan maakt een open levering niet boekbaar');
+    a := pg_temp.levering(p, true);
+    UPDATE kantoor_kettingsoorten SET notitie = 'andere tekst' WHERE soort = 'levering';
     PERFORM kantoor_ontvangst_klaar(org, a);
     PERFORM pg_temp.eis((SELECT voorraad = 24 FROM winkel_producten WHERE id = p) AND (SELECT status = 'geboekt' FROM voorraad_invoer WHERE id = a), 'Uitpakken: alles op echt boekt gewoon');
     PERFORM pg_temp.zet('levering', 'schaduw');
     PERFORM pg_temp.eis((SELECT status = 'geboekt' FROM voorraad_invoer WHERE id = a), 'Uitpakken: wat al geboekt is blijft geboekt');
+    -- Bevinding B: een dossier geeft geen vrije doorgang als de ketting op schaduw staat.
+    PERFORM pg_temp.zet('levering', 'echt'); b := pg_temp.levering(p, true);
+    INSERT INTO kantoor_dossiers (organization_id, modus) VALUES (org, 'echt') RETURNING id INTO a;
+    UPDATE voorraad_invoer SET dossier_id = a WHERE id = b;
+    PERFORM pg_temp.zet('uitpak', 'schaduw'); PERFORM set_config('app.kantoor_boekt', b::TEXT, true);
+    PERFORM pg_temp.eis(pg_temp.fout(format('UPDATE voorraad_invoer SET status = ''geboekt'' WHERE id = %L', b)) = 'WV033', 'Uitpakken: ook met een dossier telt de stand van de ketting');
+    PERFORM set_config('app.kantoor_boekt', '', true); PERFORM pg_temp.zet('uitpak', 'echt');
     b := pg_temp.levering(p, true);
     PERFORM set_config('request.jwt.claim.sub', (SELECT user_id::TEXT FROM organization_members WHERE organization_id = org LIMIT 1), true);
     DELETE FROM kantoor_ketens WHERE id = (SELECT ketting_id FROM voorraad_invoer WHERE id = b);

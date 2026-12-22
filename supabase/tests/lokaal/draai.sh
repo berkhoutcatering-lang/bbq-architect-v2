@@ -53,6 +53,17 @@ w "update kantoor_kettingsoorten set modus = 'echt' where soort in ('race', 'lev
 w "update kantoor_ketens set modus = 'echt' where titel = 'race'"; w "update kantoor_dossiers set modus = 'echt' where organization_id = '$O'"
 $P -d kantoor_proef -1 -f supabase/migrations/20261229090000_kantoor_een_stand.sql >/dev/null 2>&1
 eis "$(w "select (select modus from kantoor_ketens where titel = 'race') || (select modus from kantoor_dossiers where organization_id = '$O') || (select modus from kantoor_kettingsoorten where soort = 'levering')")" echtechtecht "Stand: de migratie herhalen raakt echt werk niet"
+# Uitpakken: levering uitzetten terwijl "Klaar" net loopt. Uitzetten wacht netjes; daarna boekt niets meer.
+w "insert into winkel_producten (organization_id, naam) values ('$O','Racebier')"
+w "update kantoor_kettingsoorten set modus = 'echt' where soort in ('race', 'levering')"
+for i in 1 2; do w "with k as (insert into kantoor_ketens (organization_id, soort, bron_type, bron_id, titel, status, plan, modus) values ('$O','race','test',gen_random_uuid(),'uitpakrace','wacht_op_jou','{}','echt') returning id),
+  i as (insert into voorraad_invoer (organization_id, bron, status, leverancier_naam, ketting_id) select '$O','pdf','concept','Race$i', id from k returning id)
+  insert into voorraad_invoer_regels (organization_id, invoer_id, volgorde, bron_naam, winkel_product_id, plek, aantal, omrekening, ontvangen_aantal, gefactureerd_aantal, afgetikt_at) select '$O', i.id, 1, 'Racebier', p.id, 'winkel', 12, 1, 12, 12, now() from i, winkel_producten p where p.naam = 'Racebier'"; done
+$P -d kantoor_proef -c "begin" -c "select kantoor_ontvangst_klaar('$O', (select id from voorraad_invoer where leverancier_naam = 'Race1'))" -c "select pg_sleep(1)" -c "insert into kantoor_kettingsoorten (soort, notitie) select 'uitslag', modus from kantoor_kettingsoorten where soort = 'levering'" -c "commit" >/dev/null &
+sleep 0.4; w "update kantoor_kettingsoorten set modus = 'schaduw' where soort = 'levering'"; wait
+$P -d kantoor_proef -c "select kantoor_ontvangst_klaar('$O', (select id from voorraad_invoer where leverancier_naam = 'Race2'))" >/dev/null 2>&1 || true
+eis "$(w "select (select voorraad from winkel_producten where naam = 'Racebier') || (select notitie from kantoor_kettingsoorten where soort = 'uitslag') || (select modus from kantoor_kettingsoorten where soort = 'levering')")" 12echtschaduw "Uitpakken: uitzetten wacht op een lopende Klaar, daarna boekt niets meer"
+w "update kantoor_kettingsoorten set modus = 'echt' where soort = 'levering'"
 # De terugweg van het plafond: weigert als er al geboekt is, en brengt op een
 # verse database precies terug wat migratie 1 achterliet.
 terug=supabase/terugweg/20261221210000_kantoor_plafond_terug.sql

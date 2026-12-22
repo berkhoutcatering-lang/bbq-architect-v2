@@ -27,7 +27,7 @@ export default async function UitpakkenPage() {
     return (
         <div className="mobile-safe-bottom" style={{ padding: '20px var(--space-mobile-edge, 16px) 80px', maxWidth: 560, margin: '0 auto' }}>
             <h1 className="chassis-titel" style={{ margin: '0 0 4px' }}>Uitpakken</h1>
-            <p style={{ color: 'var(--muted)', margin: '0 0 18px', fontSize: 14 }}>{levering === 'echt' ? 'Scan en tik af wat er binnen is. Pas dan gaat het de voorraad in.' : 'Het kantoor kijkt nu alleen mee. Scannen en tellen kan, de voorraad verandert niet.'}</p>
+            <p style={{ color: 'var(--muted)', margin: '0 0 18px', fontSize: 14 }}>{levering === 'echt' ? 'Scan en tik af wat er binnen is. In de levering zie je of hij de voorraad in kan.' : 'Het kantoor kijkt nu alleen mee. Scannen en tellen kan, de voorraad verandert niet.'}</p>
             {leveringen.length === 0 && (
                 <div className="kf-empty"><p>Er staat niets klaar om uit te pakken.</p></div>
             )}

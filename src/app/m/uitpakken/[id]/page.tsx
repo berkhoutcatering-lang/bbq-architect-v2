@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { laadModi, uitpakStand } from '@/lib/kantoor/schaduw';
+import { uitpakStand } from '@/lib/kantoor/schaduw';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import Uitpakscherm, { type UitpakRegel } from './Uitpakscherm';
 
@@ -20,12 +20,7 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
         .eq('invoer_id', id).eq('overslaan', false).order('volgorde');
 
     /* Kan de stand niet gelezen worden, dan is het schaduw: dan staat de boekknop uit. */
-    const svc = createServiceSupabase();
-    const [modi, { data: ketting }] = await Promise.all([
-        laadModi(svc).catch(() => new Map()),
-        svc.from('kantoor_ketens').select('soort, modus').eq('id', kop.ketting_id).eq('organization_id', kop.organization_id).maybeSingle(),
-    ]);
-    const schaduw = uitpakStand(modi, ketting as { soort: string; modus: string } | null) !== 'echt';
+    const schaduw = await uitpakStand(createServiceSupabase(), kop.organization_id as string, id).catch(() => 'schaduw') !== 'echt';
 
     const regels: UitpakRegel[] = (rijen ?? []).map((r) => {
         const c = (r.concept ?? {}) as { naam?: string; nieuw?: boolean; foto_url?: string | null; inhoud_cl?: number | null; verpakking?: string | null };
