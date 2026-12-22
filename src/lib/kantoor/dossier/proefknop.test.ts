@@ -47,7 +47,7 @@ const ECHT_21_12 = {
     regels: [{ vindplaats: { pagina: 1, regel: 0 }, velden: {
         omschrijving: { waarde: 'Schoonoorder Blond 33cl, doos 24 stuks', bron: 'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks' },
         leverancierscode: { waarde: '4711', bron: 'Art. 4711' }, aantal: { waarde: 2, bron: '2' }, eenheid: { waarde: 'doos', bron: 'doos' },
-        inhoud: { waarde: null }, prijsCents: { waarde: 6240, bron: '62,40' }, regeltotaalCents: { waarde: 12480, bron: '124,80' }, btwPct: { waarde: 21, bron: '21%' } } }],
+        inhoud: { waarde: null }, prijsCents: { waarde: 260, bron: '2,60' }, regeltotaalCents: { waarde: 12480, bron: '124,80' }, btwPct: { waarde: 21, bron: '21%' } } }],
 };
 
 describe('LEES-05 echte AI-lezing (21-12-2026)', () => {

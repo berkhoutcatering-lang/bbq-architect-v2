@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Postkamer } from './post';
-import { keurLezing, zoekLeverancier, type RuweLezing } from './lees';
+import { keurLezing, type RuweLezing } from './lees';
+import { koppel, type Identiteit } from './plek';
 import { Bonnenkistje } from './bon';
 
 const mail = () => ({
@@ -58,28 +59,19 @@ describe('LEES-03 Scanlezer (keuring van de scan)', () => {
 
 describe('LEES-04 Leverancierszoeker', () => {
     const lijst = [
-        { id: 'L1', naam: 'Brouwerij Test B.V.', btwNummer: 'NL001234567B01' },
-        { id: 'L2', naam: 'Test Bierhandel', btwNummer: 'NL009999999B01' },
+        { id: 'L1', naam: 'Brouwerij Test B.V.', btw: 'NL001234567B01' },
+        { id: 'L2', naam: 'Test Bierhandel', btw: 'NL009999999B01' },
         { id: 'L3', naam: 'De Meteoor' },
     ];
-    it('LEES-04 slaagt: een btw-nummer dat bij één leverancier hoort = die leverancier gekoppeld', () => {
-        expect(zoekLeverancier({ btwNummer: 'NL 0012.34567 B01', kvk: null, iban: null, leverancierNaam: 'iets anders' }, lijst))
-            .toEqual({ soort: 'gekoppeld', id: 'L1', via: 'btw' });
+    const zoek = (p: { btwNummer?: string; kvk?: string }, l: Identiteit[] = lijst) => koppel({ btwNummer: null, kvk: null, iban: null, ...p }, l, {});
+    it('LEES-04 slaagt: een btw-nummer dat bij één leverancier hoort = die leverancier gekoppeld, met en zonder NL', () => {
+        for (const btwNummer of ['NL 001234567 B01', '001234567B01']) expect(zoek({ btwNummer })).toMatchObject({ soort: 'gekoppeld', id: 'L1', via: 'btw' });
     });
-    it('LEES-04: een naam alleen koppelt nooit, ook niet als er maar één op lijkt (regel Mathijs 21-12)', () => {
-        expect(zoekLeverancier({ btwNummer: null, kvk: null, iban: null, leverancierNaam: 'De Meteoor' }, lijst)).toEqual({ soort: 'kies', kandidaten: ['L3'] });
+    it('LEES-04 faalt: KvK van de één en btw-nummer van de ander is een vraag, geen koppeling', () => {
+        expect(zoek({ btwNummer: 'NL001234567B01', kvk: '12345678' }, [...lijst, { id: 'L4', naam: 'Ander', kvk: '12345678' }])).toEqual({ soort: 'botsing', ids: ['L4', 'L1'] });
     });
-    it('LEES-04: btw-nummer met en zonder NL is hetzelfde', () => {
-        expect(zoekLeverancier({ btwNummer: '001234567B01', kvk: null, iban: null, leverancierNaam: null }, lijst)).toEqual({ soort: 'gekoppeld', id: 'L1', via: 'btw' });
-    });
-    it('LEES-04: KvK van de één en btw-nummer van de ander is een vraag, geen koppeling', () => {
-        const u = zoekLeverancier({ btwNummer: 'NL001234567B01', kvk: '12345678', iban: null, leverancierNaam: null }, [...lijst, { id: 'L4', naam: 'Ander', kvk: '12345678' }]);
-        expect(u).toEqual({ soort: 'kies', kandidaten: ['L1', 'L4'] });
-    });
-    it('LEES-04 faalt: een naam die op twee leveranciers lijkt = geen koppeling, wel een keuzelijst', () => {
-        const u = zoekLeverancier({ btwNummer: null, kvk: null, iban: null, leverancierNaam: 'Test' }, lijst);
-        expect(u.soort).toBe('kies');
-        if (u.soort === 'kies') expect(u.kandidaten.sort()).toEqual(['L1', 'L2']);
+    it('LEES-04 faalt: zonder nummer op de factuur geen koppeling (besluit Mathijs 21-12: nooit op naam)', () => {
+        expect(zoek({}).soort).toBe('geen');
     });
 });
 

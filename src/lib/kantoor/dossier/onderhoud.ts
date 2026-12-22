@@ -3,12 +3,14 @@
  * Zuiver: geen database, geen AI.
  */
 
+import { VELDEN } from './regel';
+
 /* ---------- SYNC-01 Toegangscontroleur ---------- */
 
 export type Rolsoort = 'eigenaar' | 'medewerker' | 'teller' | 'kantoorrol';
 
-/** Velden die alleen de eigenaar ziet (H5: geen inkoopprijs, marge, factuur of klant voor een medewerker). */
-const GEHEIM = ['inkoopprijs_cents', 'stukprijs_cents', 'regeltotaal_cents', 'marge', 'factuurnummer', 'totaal_cents', 'leverancier', 'klant'];
+/** Wat een ander dan de eigenaar mag zien (H5, Ontvangst). Alles wat hier niet staat wordt geweigerd, ook een nieuw veld. */
+const MAG_ZIEN = ['orgId', 'product', ...VELDEN.Ontvangst];
 
 export type Toegang<T> = { ok: true; data: Partial<T>; geweigerd: string[] } | { ok: false; reden: string };
 
@@ -21,7 +23,8 @@ export function geefToegang<T extends Record<string, unknown>>(
     const uit: Partial<T> = {};
     const geweigerd: string[] = [];
     for (const [k, w] of Object.entries(data)) {
-        const geheim = GEHEIM.includes(k) && v.rol !== 'eigenaar';
+        // Een vakje met van alles erin kan een prijs verbergen: alleen losse waarden gaan mee.
+        const geheim = v.rol !== 'eigenaar' && (!MAG_ZIEN.includes(k) || (typeof w === 'object' && w !== null));
         const nietNodig = v.nodig !== undefined && k !== 'orgId' && !v.nodig.includes(k);
         if (geheim || nietNodig) geweigerd.push(k);
         else (uit as Record<string, unknown>)[k] = w;

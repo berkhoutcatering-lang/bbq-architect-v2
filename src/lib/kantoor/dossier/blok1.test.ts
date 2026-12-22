@@ -233,7 +233,7 @@ describe('REGEL-08 Kostenverdeler', () => {
 });
 
 describe('LEES-05 strengere vindplaats en inhoud (besluit Mathijs 21-12-2026)', () => {
-    const regel = 'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks | 2 | doos | 62,40 | 124,80 | 21%';
+    const regel = 'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks | 2 | doos | 2,60 | 124,80 | 21%';
     const metRegel = (vp: { pagina: number; regel: number }, regeltekst?: string) =>
         keurLezing({ ...F_TEST_001_AI, regels: [{ ...F_TEST_001_AI.regels[0], vindplaats: vp, regeltekst }] }, F_TEST_001_PDF_TEKST);
     it('LEES-05 slaagt: juiste regelpositie en de hele regel gedekt = regel telt', () => {

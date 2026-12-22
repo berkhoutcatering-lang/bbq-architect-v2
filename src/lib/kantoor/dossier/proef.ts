@@ -6,7 +6,7 @@
 import type { RuweLezing } from './lees';
 
 export const ORG_TEST = '00000000-0000-0000-0000-00000000000a';
-export const LEVERANCIER_TEST = { id: '901', naam: 'Brouwerij Test', btwNummer: 'NL000000000B01', kvk: '00000001', iban: null };
+export const LEVERANCIER_TEST = { id: '901', naam: 'Brouwerij Test', btw: 'NL000000000B01', kvk: '00000001', iban: null };
 
 /** De tekst zoals een pdf-bibliotheek hem uit de testfactuur haalt (pagina 1). */
 export const F_TEST_001_PDF_TEKST = [
@@ -16,7 +16,7 @@ export const F_TEST_001_PDF_TEKST = [
     'Factuurdatum 2026-12-21',
     'Valuta EUR',
     'Uw referentie PO-TEST-001',
-    'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks | 2 | doos | 62,40 | 124,80 | 21%',
+    'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks | 2 | doos | 2,60 | 124,80 | 21%',
     'Totaal excl. btw 124,80',
     'Btw 21% 26,21',
     'Totaal incl. btw 151,01',
@@ -37,14 +37,14 @@ export const F_TEST_001_AI: RuweLezing = {
     },
     regels: [{
         vindplaats: { pagina: 1, regel: 7 },
-        regeltekst: 'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks | 2 | doos | 62,40 | 124,80 | 21%',
+        regeltekst: 'Art. 4711 Schoonoorder Blond 33cl, doos 24 stuks | 2 | doos | 2,60 | 124,80 | 21%',
         velden: {
             omschrijving: { waarde: 'Schoonoorder Blond 33cl, doos 24 stuks', bron: 'Schoonoorder Blond 33cl, doos 24 stuks' },
             leverancierscode: { waarde: '4711', bron: 'Art. 4711' },
             aantal: { waarde: 2, bron: '| 2 |' },
             eenheid: { waarde: 'doos', bron: '| doos |' },
             inhoud: { waarde: 24, bron: 'doos 24 stuks' },
-            prijsCents: { waarde: 6240, bron: '62,40' },
+            prijsCents: { waarde: 260, bron: '2,60' },
             regeltotaalCents: { waarde: 12480, bron: '124,80' },
             btwPct: { waarde: 21, bron: '21%' },
         },

@@ -7,9 +7,9 @@ export type Regelsoort = 'handelswaar' | 'ingredient' | 'verpakking' | 'dienst' 
 
 /** Vaste woorden voor de soorten die je aan de omschrijving herkent. Software vóór AI (H5). */
 const WOORDEN: { soort: Regelsoort; woord: RegExp }[] = [
-    { soort: 'emballage', woord: /\b(statiegeld|emballage|krat(ten)?\s*(statiegeld|leeg)|leeggoed|fust)\b/i },
+    { soort: 'emballage', woord: /\b(statiegeld|emballage|krat(ten)?\s*(statiegeld|leeg)|leeggoed|(leeg|lege)\s+fust(en)?|fust(en)?\s+leeg)\b/i },
     { soort: 'transport', woord: /\b(vracht|verzend|transport|bezorg|levering ?kosten)\w*/i },
-    { soort: 'korting', woord: /\b(korting|discount|bonus)\b/i },
+    { soort: 'korting', woord: /\b(korting|discount)\b/i },
 ];
 
 export type Soortuitslag = { soort: Regelsoort; herkomst: 'bevestigd' | 'regel' | 'ai_voorstel' } | { soort: null; vraag: string };
@@ -22,6 +22,8 @@ export function regelsoort(
 ): Soortuitslag {
     if (r.leverancierscode && bevestigd.has(r.leverancierscode)) return { soort: bevestigd.get(r.leverancierscode)!, herkomst: 'bevestigd' };
     const hits = WOORDEN.filter((w) => w.woord.test(r.omschrijving)).map((w) => w.soort);
+    // Een vol fust is bier dat geteld moet worden, een leeg fust is statiegeld. Dat raden we niet, ook de AI niet.
+    if (/\bfust(en)?\b/i.test(r.omschrijving) && !hits.includes('emballage')) return { soort: null, vraag: `is "${r.omschrijving}" een vol fust of statiegeld?` };
     if (hits.length === 1) return { soort: hits[0], herkomst: 'regel' };
     if (hits.length > 1) return { soort: null, vraag: `is "${r.omschrijving}" ${hits.join(' of ')}?` };
     if (!ai) return { soort: null, vraag: `welke soort is "${r.omschrijving}"?` };

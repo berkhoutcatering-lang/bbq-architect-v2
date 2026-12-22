@@ -2,6 +2,7 @@
  * Secretariaat (T01): van binnenkomend bericht naar één dossier met bronnen
  * en de eerste taken (POST-01 t/m 06). Zuiver; de opslag zit in de Postkamer.
  */
+import { isCreditfactuur } from './lees';
 import type { Register } from './register';
 
 export type Kanaal = 'mail' | 'upload' | 'scan';
@@ -109,9 +110,10 @@ export type AiHerkenner = (b: { afzender: string; onderwerp: string; eersteRegel
 export function herkenSoort(b: Pick<Bericht, 'afzender' | 'onderwerp'> & { eersteRegels?: string; bijlage?: BronSoort }, regels: Herkenregel[], ai: AiHerkenner | null): Herkenning | { soort: null; reden: string } {
     const domein = b.afzender.split('@')[1]?.toLowerCase() ?? '';
     const bekend = regels.find((r) => r.afzenderDomein.toLowerCase() === domein);
+    // Eerst credit: in "Creditfactuur" staat ook "factuur".
+    if (bekend && (/credit(?![\s-]?card)/i.test(b.onderwerp) || isCreditfactuur(b.eersteRegels ?? ''))) return { soort: 'creditnota', herkomst: 'regel' };
     if (bekend && /factuur|invoice/i.test(b.onderwerp)) return { soort: 'inkoopfactuur', herkomst: 'regel' };
     if (bekend && b.bijlage === 'ubl') return { soort: 'inkoopfactuur', herkomst: 'regel' };
-    if (bekend && /credit/i.test(b.onderwerp)) return { soort: 'creditnota', herkomst: 'regel' };
     if (!ai) return { soort: null, reden: 'geen regel en geen AI beschikbaar: wacht' };
     const v = ai({ afzender: b.afzender, onderwerp: b.onderwerp, eersteRegels: b.eersteRegels ?? '' });
     return { soort: v.soort, herkomst: 'ai', passage: v.passage, voorstel: true };

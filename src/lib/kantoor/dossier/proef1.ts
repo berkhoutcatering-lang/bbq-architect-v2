@@ -11,7 +11,8 @@
 import { parseUbl } from '@/lib/ublIngress';
 import { Register, LAMPJE, type Lampje } from './register';
 import { Postkamer, verdeel, type Bron, type Dossier } from './post';
-import { keurLezing, natel, ublNaarLezing, vergelijkVarianten, zoekLeverancier, type Lezing } from './lees';
+import { keurLezing, natel, ublNaarLezing, vergelijkVarianten, type Lezing } from './lees';
+import { koppel } from './plek';
 import { Bonnenkistje } from './bon';
 import { regelsoort, werkbonnen, WORDT_GETELD } from './regel';
 import { rekenOm, vergelijkNaam } from './artikel';
@@ -69,7 +70,7 @@ export class Proef1 {
         // LEES-05 (pdf, AI-lezing uit de testfactuur) en de UBL (software).
         const pdf = keurLezing(F_TEST_001_AI, F_TEST_001_PDF_TEKST);
         const ubl = ublNaarLezing(parseUbl(F_TEST_001_UBL, { leveranciers: [], inventory: [] }))!;
-        const lev = zoekLeverancier(pdf.kop, [LEVERANCIER_TEST]);
+        const lev = koppel(pdf.kop, [LEVERANCIER_TEST], {});
         const leverancierId = lev.soort === 'gekoppeld' ? lev.id : null;
         let nieuweTaken = 0;
         let dossier: Dossier | null = null;

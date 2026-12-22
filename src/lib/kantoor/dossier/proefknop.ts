@@ -39,8 +39,8 @@ export function leesOpdracht(documenttekst: string): string {
     return [
         'Je leest een inkoopfactuur. Elke regel begint met "pN rM | " (pagina N, regel M). Dat voorvoegsel hoort NIET bij de tekst.',
         'Geef ALLEEN JSON terug, zonder uitleg, in precies deze vorm:',
-        '{"kop":{"factuurnummer":V,"datum":V,"valuta":V,"leverancierNaam":V,"btwNummer":V,"kvk":V,"iban":V,"orderref":V,"totaalExclCents":V,"btwCents":{"waarde":[{"pct":21,"cents":0}],"bron":"..."}},',
-        ' "regels":[{"vindplaats":{"pagina":N,"regel":M},"regeltekst":"...","velden":{"omschrijving":V,"leverancierscode":V,"aantal":V,"eenheid":V,"inhoud":V,"prijsCents":V,"regeltotaalCents":V,"btwPct":V}}]}',
+        '{"kop":{"factuurnummer":V,"datum":V,"valuta":V,"leverancierNaam":V,"btwNummer":V,"kvk":V,"iban":V,"orderref":V,"totaalExclCents":V,"totaalInclCents":V,"btwCents":{"waarde":[{"pct":21,"cents":0,"bron":"..."}]}},',
+        ' "regels":[{"vindplaats":{"pagina":N,"regel":M},"regeltekst":"...","velden":{"omschrijving":V,"leverancierscode":V,"aantal":V,"eenheid":V,"inhoud":V,"prijsCents":V,"kortingCents":V,"kortingPct":V,"regeltotaalCents":V,"btwPct":V}}]}',
         'Eén element in "regels" per artikelregel (ook vracht, statiegeld en korting als aparte regel).',
         '"vindplaats" is de pagina en regel uit het voorvoegsel. "regeltekst" is die HELE regel, exact gekopieerd, zonder voorvoegsel.',
         'Elke V is {"waarde": ..., "bron": "..."}. "bron" is het LETTERLIJKE stukje tekst waar de waarde staat, exact gekopieerd, zonder voorvoegsel.',
