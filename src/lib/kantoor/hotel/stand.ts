@@ -259,7 +259,6 @@ export function bouwStand(b: Bronnen): HotelStand {
         }
         /* Wat op jou wacht of vastzit staat bovenaan: dat mag niet van het bord vallen. Tellen doen we vóór het afkappen. */
         const tel = geteld(bord.map((r) => r.status));
-        const opBord = bord.length;
         const alle = bord.map((r) => r.status);
         bord = bord.sort((x, y) => voorop(y.status) - voorop(x.status) || y.wanneer.localeCompare(x.wanneer)).slice(0, 8);
 
@@ -280,7 +279,7 @@ export function bouwStand(b: Bronnen): HotelStand {
         const manager: PoppetjeStand = {
             id: 'manager',
             status: !open ? 'vrij' : lopend > 0 ? 'bezig' : status === 'vast' ? 'vast' : bord.length ? 'klaar' : 'vrij',
-            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : bord.length ? `${lopend || !tel.proef ? `${lopend} lopend, ` : ''}${tel.proef ? `${tel.proef} proef, ` : ''}${opBord} op het bord` : 'Nog geen opdrachten',
+            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : bord.length ? `${lopend || !tel.proef ? `${lopend} lopend, ` : ''}${tel.proef ? `${tel.proef} proef, ` : ''}${bord.length} op het bord` : 'Nog geen opdrachten',
             wanneer: bord[0]?.wanneer ?? null,
             kostenCents: 0,
         };

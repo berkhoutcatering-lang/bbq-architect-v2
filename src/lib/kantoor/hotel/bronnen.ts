@@ -55,7 +55,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             const { data, error } = await svc.from('kantoor_opdrachten')
                 .select('id, keten_id, kamer, wie, onderwerp, status, kosten_cents, fout, created_at, updated_at')
                 .eq('organization_id', orgId).is('taak_id', null).gte('created_at', sinds).order('created_at', { ascending: false }).limit(600);
-            return error ? null : ((data ?? []) as OpdrachtRij[]);
+            return error ? null : ((data ?? []) as OpdrachtRij[]).filter((o) => !isTestwerk(o.onderwerp));
         }, null),
         veilig<KetenRij[]>(async () => {
             /* Kunnen we de schakelaars niet lezen, dan is het proef: zonder dat akkoord wacht er niets op jou. */
@@ -101,9 +101,15 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             };
         }, { vandaagEur: 0, veertienEur: 0, perKetting: [] }),
         veilig(async () => {
-            const { count } = await svc.from('voorraad_invoer').select('id', { count: 'exact', head: true })
-                .eq('organization_id', orgId).eq('status', 'concept').not('ketting_id', 'is', null);
-            return count ?? 0;
+            const lijsten = eis<{ ketting_id: string | null; dossier_id: string | null }>(await svc.from('voorraad_invoer').select('ketting_id, dossier_id')
+                .eq('organization_id', orgId).eq('status', 'concept').not('ketting_id', 'is', null).limit(200)).filter((r) => r.ketting_id);
+            /* Een telling bij een gelezen factuur doe jij, ook in schaduw. Een lijst van de drankketen alleen als die echt draait. */
+            const vanKetting = lijsten.filter((r) => !r.dossier_id);
+            if (!vanKetting.length) return lijsten.length;
+            const modi = await laadModi(svc);
+            const echt = new Set(eis<{ id: string; soort: string; modus: string }>(await svc.from('kantoor_ketens').select('id, soort, modus').eq('organization_id', orgId).in('id', vanKetting.map((r) => r.ketting_id)))
+                .filter((k) => standVan(modi, k) === 'echt').map((k) => k.id));
+            return lijsten.length - vanKetting.filter((r) => !echt.has(r.ketting_id!)).length;
         }, 0),
         veilig(async () => {
             const { data, error } = await svc.from('product_paspoort').select('vakjes, updated_at, winkel_producten(naam)')

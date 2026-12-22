@@ -85,7 +85,7 @@ describe('proefwerk in het hotel', () => {
         expect(k.tel).toMatchObject({ proef: 20, wacht_op_jou: 0 });
         expect(k.bord).toHaveLength(8);
         expect(k.manager.status).toBe('klaar');
-        expect(k.manager.zin).toBe('20 proef, 20 op het bord');
+        expect(k.manager.zin).toBe('20 proef, 8 op het bord');
         expect(kamerzin(k)).toBe('Proef · 20');
         expect(kamer('ontvangst', { ketens: [keten('d', { soort: 'drank' })] }).lampje).toBe('proef');
     });
