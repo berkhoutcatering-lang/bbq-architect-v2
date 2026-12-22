@@ -9,7 +9,7 @@ import {
 const map = path.resolve(__dirname, '../../../../public/beeld/blender/kamers');
 const lees = (slug: string): KamerBeeld => JSON.parse(fs.readFileSync(path.join(map, `${slug}.json`), 'utf8'));
 const V2 = ['penthouse', 'secretariaat', 'lobby', 'onderhoud', 'bibliotheek', 'factuur-prijs', 'ontvangst', 'bierkenner',
-    'etalage', 'keuken', 'bestellen', 'cijfers', 'beeld', 'klant', 'ideeen'];
+    'etalage', 'keuken', 'bestellen', 'cijfers', 'studio', 'beeld', 'klant', 'ideeen'];
 const poppen = path.resolve(__dirname, '../../../../public/beeld/blender/poppetjes');
 
 describe('rijVoorStatus', () => {

@@ -1339,6 +1339,32 @@ def k_beeld():
     for i in range(7):
         box(0.28 + (i % 2)*0.06, 0.01, 0.22 + (i % 3)*0.04, 2.3 + (i % 4)*0.29, KAMER_D - 0.05, 1.88 - (i // 4)*0.33, M('foto_' + kl[i], kl[i], emit=0.12), ry=(i*5) % 7 - 3, naam='moodfoto')
 
+def k_studio():
+    # fotostudio: opnametafel met achterdoek, twee lampen en een grote camera op statief
+    gd = mk('goud', metal=0.75, rough=0.3); zw = mk('zwart', rough=0.4); wit = M('achterdoek', '#efe6cf', rough=0.9)
+    box(2.7, 0.05, 1.5, 0, 4.75, 1.4, wit, naam='achterdoek'); cyl(0.05, 2.9, 0, 4.75, 2.16, gd, ry=90)
+    box(2.7, 1.1, 0.05, 0, 4.2, 0.64, wit, naam='opnametafel'); box(2.5, 0.95, 0.62, 0, 4.2, 0.31, mk('hout'))
+    cyl(0.3, 0.09, 0, 4.2, 0.71, mk('hout'), v=32); cyl(0.17, 0.62, 0, 4.2, 1.06, M('blik_groot', '#6e7f3a', rough=0.3, metal=0.4), v=32, naam='product')
+    cyl(0.172, 0.26, 0, 4.2, 1.06, gd, v=32); cyl(0.15, 0.04, 0, 4.2, 1.39, mk('rvs', metal=0.8), v=32)
+    for s, nm in ((-1, 'lamp_l'), (1, 'lamp_r')):
+        with groep('vg:studio.' + nm):
+            o = leeg('softbox', (s*1.75, 3.9, 1.75)); o.rotation_euler = _rad(20, 0, s*-38)
+            box(0.8, 0.3, 0.8, 0, 0.1, 0, zw, parent=o); box(0.72, 0.04, 0.72, 0, -0.07, 0, M('softbox', '#fff0cc', emit=2.6), parent=o, naam='softbox')
+            cyl(0.025, 1.6, s*1.75, 4.0, 0.8, zw, naam='lampstatief')
+            for a in (0, 120, 240): box(0.4, 0.03, 0.03, s*1.75 + math.cos(math.radians(a))*0.18, 4.0 + math.sin(math.radians(a))*0.18, 0.04, zw, rz=a)
+    cx, cy = 0.45, 3.05
+    with groep('vg:studio.camera'):
+        for a in (90, 210, 330):
+            h = math.radians(a); box(0.05, 0.05, 1.0, cx + math.cos(h)*0.22, cy + math.sin(h)*0.22, 0.48, mk('donkerhout'), rx=math.sin(h)*-16, ry=math.cos(h)*16, naam='statief')
+        c = leeg('camera', (cx, cy, 1.2)); c.rotation_euler[2] = math.radians(8)
+        box(0.62, 0.34, 0.44, 0, 0, 0, zw, parent=c, naam='camera'); box(0.64, 0.36, 0.08, 0, 0, 0.12, mk('leer'), parent=c); box(0.24, 0.22, 0.14, 0, 0, 0.28, zw, parent=c)
+        cyl(0.16, 0.34, 0, 0.28, 0, gd, rx=90, v=28, parent=c); box(0.36, 0.02, 0.26, 0, -0.18, -0.02, M('schermpje', '#9ab07a', emit=0.8), parent=c); cyl(0.05, 0.05, 0.22, 0, 0.25, mk('rood'), parent=c)
+    # plank met bronfoto's rechts aan de muur (lijstjes zonder tekst)
+    box(1.3, 0.22, 0.04, 2.75, 4.86, 1.45, mk('hout'), naam='bronplank')
+    for i, k_ in enumerate(('#6e7f3a', '#c78a2a', '#7a3a1c')):
+        box(0.32, 0.03, 0.42, 2.33 + i*0.42, 4.86, 1.69, gd, rx=-6, naam='bronfoto'); box(0.25, 0.035, 0.35, 2.33 + i*0.42, 4.855, 1.69, mk('creme'), rx=-6)
+        box(0.1, 0.04, 0.2, 2.33 + i*0.42, 4.85, 1.67, M('bron_' + k_, k_, rough=0.4), rx=-6)
+
 def k_klant():
     with groep('vg:klant.offertetafel'):
         box(2.6, 1.0, 0.06, 0, 4.1, 0.72, mk('hout', rough=0.4), naam='offertetafel')
@@ -1432,8 +1458,8 @@ KAMERS = [
     ('penthouse', k_penthouse), ('secretariaat', k_secretariaat), ('lobby', k_lobby), ('onderhoud', k_onderhoud),
     ('bibliotheek', k_bibliotheek), ('factuur-prijs', k_factuur), ('ontvangst', k_ontvangst),
     ('bierkenner', k_bierkenner), ('etalage', k_etalage), ('keuken', k_keuken),
-    ('bestellen', k_bestellen), ('cijfers', k_cijfers), ('beeld', k_beeld), ('klant', k_klant), ('ideeen', k_ideeen),
-    # blijven in het .blend-bestand, niet in gebruik (de Studio komt uit een andere chat)
+    ('bestellen', k_bestellen), ('cijfers', k_cijfers), ('studio', k_studio), ('beeld', k_beeld), ('klant', k_klant), ('ideeen', k_ideeen),
+    # blijven in het .blend-bestand, niet in gebruik
     ('toonbank', k_toonbank), ('kwaliteit', k_kwaliteit), ('logistiek', k_logistiek), ('vergaderzaal', k_vergaderzaal),
     ('inkoop', k_inkoop), ('makerij', k_makerij), ('catering', k_catering),
 ]
@@ -1570,6 +1596,9 @@ POPPEN = {
     'mathijs': dict(type='baas', huid='#e8b896', haar='#5a3820', stijl='kort', baard=True, outfit='vest', item=None, kroon=True),
     # de medewerker in de winkel (mensenwerk, naast Mathijs)
     'medewerker': dict(type='mens', huid='#efc2a0', haar='#c99a4a', stijl='pet', outfit='schort', item='doos'),
+    # AI van Beeld en Ideeen: nog zonder naam (Mathijs kiest)
+    'gezicht-beeld':  dict(type='personage', huid='#c98e66', haar='#16120e', stijl='krul', outfit='bretels', item='camera', vrouw=True),
+    'gezicht-ideeen': dict(type='personage', huid='#efc2a0', haar='#c99a4a', stijl='knot', bril=True, outfit='schortgroen', item='boek', vrouw=True),
     # robots (software-agents): drie kleuren
     'robot-koper':   dict(type='robot', metaal='#c07a3a', accent='#3e2412', item=None),
     'robot-messing': dict(type='robot', metaal='#d3ae62', accent='#52632c', item=None),
@@ -2368,6 +2397,16 @@ KAMER_V2 = {
             'kluis':         ((0.35, 4.1, 1.1), (0.5, 3.5), 'Marges en kasgeld'),
         },
         verboden={'cijferkast': (1.4, 4.1, 3.6, 4.8), 'kluis': (-0.7, 4.05, 1.4, 4.95), 'kluisdeur': (-1.7, 3.1, -0.4, 4.1), 'plant': (-2.6, 4.35, -2.2, 4.75)},
+    ),
+    'studio': dict(
+        plekken={
+            'opnametafel': ((0, 4.2, 1.1), (-0.5, 3.35), 'Product op maat in de vaste set (Opzetter)'),
+            'camera':      ((0.45, 3.05, 1.2), (1.0, 2.75), 'Echte foto zoeken (Fotozoeker)'),
+            'lampen':      ((-1.75, 3.9, 1.75), (-1.45, 3.35), 'Licht en glans (Belichter)'),
+            'bronfotos':   ((2.75, 4.86, 1.7), (2.75, 4.35), 'Vaste bronfoto per bier (Bronvastlegger)'),
+            'achterdoek':  ((0, 4.75, 1.6), (1.4, 3.2), 'Recht zetten en uitsnijden (Rechtzetter)'),
+        },
+        verboden={'opnametafel': (-1.35, 3.62, 1.35, 4.8), 'camera': (0.2, 2.8, 0.7, 3.3), 'lamp_l': (-1.97, 3.78, -1.53, 4.22), 'lamp_r': (1.53, 3.78, 1.97, 4.22)},
     ),
     'beeld': dict(
         plekken={
