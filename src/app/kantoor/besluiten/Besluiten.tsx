@@ -1,0 +1,165 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import Button from '@/components/Button';
+import { formatEur } from '@/lib/format';
+import type { Uit } from './actions';
+import type { BesluitRegel, DossierBesluiten, Kaart, Lijst } from './laad';
+import s from './besluiten.module.css';
+
+type Actie = (invoer: unknown) => Promise<Uit>;
+export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed', Actie>;
+type Doe = (actie: Actie, invoer: unknown) => void;
+
+const STAND: Record<Kaart['stand'], string> = {
+    klopt: 'Telt op', klopt_niet: 'Telt niet op', niet_gelezen: 'Niet gelezen', fout: 'Mislukt', bezig: 'Wacht op lezen', dubbel: 'Stond er al',
+};
+const datum = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+
+function Nummerlijst({ n }: { n: Kaart['nummers'] }) {
+    return (
+        <dl className={s.nummers}>
+            {n.kvk && <><dt>KvK</dt><dd>{n.kvk}</dd></>}
+            {n.btw && <><dt>Btw-nummer</dt><dd>{n.btw}</dd></>}
+            {n.iban && <><dt>Rekening</dt><dd>{n.iban}</dd></>}
+        </dl>
+    );
+}
+
+function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leveranciers: Lijst['leveranciers']; bezig: boolean; doe: Doe; acties: Acties }) {
+    const [lev, setLev] = useState('');
+    const heeftNummers = Boolean(k.nummers.kvk || k.nummers.btw || k.nummers.iban);
+    return (
+        <li className={s.kaart}>
+            <div className={s.rij}>
+                <h3 className={s.naam}>{k.leverancier ?? k.afzender}</h3>
+                {k.totaalCents !== null && <strong>{formatEur(k.totaalCents / 100)}</strong>}
+            </div>
+            <p className={s.klein}>
+                {[k.credit ? 'Creditfactuur' : 'Factuur', k.factuurnummer, k.datum && datum(k.datum)].filter(Boolean).join(' · ')}
+                {' · '}<span className={k.stand === 'klopt' ? s.goed : k.stand === 'bezig' || k.stand === 'dubbel' ? undefined : s.letop}>{STAND[k.stand]}</span>
+            </p>
+            {k.punten.map((p) => <p key={p} className={s.letop}>{p}</p>)}
+
+            {k.vraag === 'leverancier' && (
+                <div className={s.vraag}>
+                    <p className={s.vraagtekst}>Van welke leverancier is deze factuur?</p>
+                    {k.vraagtekst && <>
+                        <p className={s.letop}>Een factuur met dit nummer van de gekozen leverancier staat er al. Is dit dezelfde?</p>
+                        <Button type="button" disabled={bezig} onClick={() => doe(acties.isDubbel, { ketenId: k.id })}>Ja, dubbel</Button>
+                        <p className={s.klein}>Nee? Kies dan hieronder de goede leverancier.</p>
+                    </>}
+                    <p className={s.klein}>Afzender van de mail: {k.afzender}</p>
+                    {heeftNummers && <Nummerlijst n={k.nummers} />}
+                    <label className={s.veld}>Leverancier
+                        <select value={lev} onChange={(e) => setLev(e.target.value)}>
+                            <option value="">Kies…</option>
+                            {leveranciers.map((l) => <option key={l.id} value={l.id}>{l.naam}</option>)}
+                        </select>
+                    </label>
+                    <Button type="button" variant="brand" disabled={!lev || bezig} onClick={() => doe(acties.kiesLeverancier, { dossierId: k.dossierId, leverancierId: Number(lev) })}>Dit is de leverancier</Button>
+                </div>
+            )}
+
+            {k.vraag === 'dubbel' && (
+                <div className={s.vraag}>
+                    {k.keuzes.map((v) => (
+                        <div key={v.dossier} className={s.keuze}>
+                            <p className={s.vraagtekst}>{v.vraag.charAt(0).toUpperCase() + v.vraag.slice(1)}</p>
+                            <div className={s.knoppen}>
+                                {k.factuurnummer && <Button type="button" disabled={bezig} onClick={() => doe(acties.hoortBij, { dossierId: k.dossierId, levering: v.dossier })}>Ja, hoort erbij</Button>}
+                                <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.isAndere, { dossierId: k.dossierId, van: [v.dossier] })}>Nee, een andere</Button>
+                            </div>
+                        </div>
+                    ))}
+                    {k.keuzes.length === 0 && <>
+                        <p className={s.vraagtekst}>De vraag bij deze factuur is vervallen.</p>
+                        <Button type="button" disabled={bezig} onClick={() => doe(acties.isAndere, { dossierId: k.dossierId, van: [] })}>Ga verder</Button>
+                    </>}
+                </div>
+            )}
+
+            {k.vraag === null && k.nieuweNummers && (
+                <div className={s.vraag}>
+                    <p className={s.vraagtekst}>Horen deze nummers bij {k.leverancier}?</p>
+                    <Nummerlijst n={k.nieuweNummers} />
+                    <p className={s.klein}>Vergelijk het rekeningnummer met een eerdere betaling. Daarna herken ik deze leverancier vanzelf.</p>
+                    <Button type="button" disabled={bezig} onClick={() => doe(acties.bewaarFactuurnummers, { ketenId: k.id })}>Ja, bewaar</Button>
+                </div>
+            )}
+
+            {k.regels.length > 0 && (
+                <details>
+                    <summary>{k.regels.length} {k.regels.length === 1 ? 'regel' : 'regels'}</summary>
+                    <ul className={s.regels}>
+                        {k.regels.map((r, i) => <li key={i}><span>{[r.aantal, r.eenheid].filter((x) => x !== null).join(' ')} {r.omschrijving}</span><span>{r.totaalCents === null ? '?' : formatEur(r.totaalCents / 100)}</span></li>)}
+                    </ul>
+                </details>
+            )}
+        </li>
+    );
+}
+
+function Besluit({ b, bezig, doe, acties }: { b: BesluitRegel; bezig: boolean; doe: Doe; acties: Acties }) {
+    const [reden, setReden] = useState('');
+    const [nee, setNee] = useState(false);
+    const kies = (keuze: string) => doe(acties.beslis, { id: b.id, versie: b.versie, keuze, reden });
+    return (
+        <div className={s.keuze}>
+            <p className={s.vraagtekst}>{b.vraag}</p>
+            {b.waarschuwing && <p className={s.letop}>{b.waarschuwing}</p>}
+            {!nee && <div className={s.knoppen}>
+                <Button type="button" disabled={bezig} onClick={() => kies('goedkeuren')}>Goed</Button>
+                <Button type="button" variant="ghost" disabled={bezig} onClick={() => setNee(true)}>Niet goed</Button>
+            </div>}
+            {nee && <>
+                <label className={s.veld}>Waarom niet?<textarea rows={2} maxLength={500} value={reden} onChange={(e) => setReden(e.target.value)} /></label>
+                <div className={s.knoppen}>
+                    <Button type="button" disabled={bezig || !reden.trim()} onClick={() => kies('terugsturen')}>Opnieuw laten doen</Button>
+                    <Button type="button" variant="ghost" disabled={bezig || !reden.trim()} onClick={() => kies('afwijzen')}>Afwijzen</Button>
+                </div>
+                <Button type="button" variant="ghost" onClick={() => setNee(false)}>Terug</Button>
+            </>}
+        </div>
+    );
+}
+
+function Dossier({ d, bezig, doe, acties }: { d: DossierBesluiten; bezig: boolean; doe: Doe; acties: Acties }) {
+    return (
+        <li className={s.kaart}>
+            <h3 className={s.naam}>{d.titel}</h3>
+            <div className={s.vraag}>{d.besluiten.map((b) => <Besluit key={`${b.id}-${b.versie}`} b={b} bezig={bezig} doe={doe} acties={acties} />)}</div>
+            {d.ineens.length > 1 && <Button type="button" variant="brand" disabled={bezig} onClick={() => doe(acties.allesGoed, d.ineens.map((i) => ({ id: i.besluitId, versie: i.versie })))}>
+                Alles zoals voorgesteld ({d.ineens.length})
+            </Button>}
+        </li>
+    );
+}
+
+export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Acties }) {
+    const [bezig, start] = useTransition();
+    const [uit, setUit] = useState<Uit | null>(null);
+    const doe: Doe = (actie, invoer) => start(async () => {
+        setUit(null);
+        try { setUit(await actie(invoer)); } catch { setUit({ fout: 'Geen verbinding. Ververs de lijst en kijk of het gedaan is.' }); }
+    });
+    const voorJou = lijst.kaarten.filter((k) => k.vraag !== null || k.nieuweNummers !== null);
+    const rest = lijst.kaarten.filter((k) => !voorJou.includes(k));
+    const deel = { bezig, doe, acties };
+    const n = voorJou.length + lijst.besluiten.length;
+    return (
+        <main className={s.pagina} aria-busy={bezig}>
+            <h1 className={s.titel}>Besluiten</h1>
+            <p className={s.klein}>{n === 0 ? 'Er wacht niets op jou.' : n === 1 ? 'Er wacht 1 ding op jou.' : `Er wachten ${n} dingen op jou.`} Het kantoor kijkt alleen mee: de voorraad verandert hier niet.</p>
+            <div aria-live="polite" className={s.melding}>{uit && ('fout' in uit ? <p className={s.fout}>{uit.fout}</p> : <p className={s.gelukt}>{uit.ok}</p>)}</div>
+            {n > 0 && <ul className={s.lijst}>
+                {lijst.besluiten.map((d) => <Dossier key={d.dossierId} d={d} {...deel} />)}
+                {voorJou.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} {...deel} />)}
+            </ul>}
+            {rest.length > 0 && <section className={s.blok}>
+                <h2 className={s.sub}>Gelezen facturen</h2>
+                <ul className={s.lijst}>{rest.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} {...deel} />)}</ul>
+            </section>}
+        </main>
+    );
+}

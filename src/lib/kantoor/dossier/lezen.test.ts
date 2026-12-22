@@ -22,6 +22,7 @@ const lees = (doc: string, r: Partial<RuweLezing>) => keurLezing({ kop: {}, rege
 const eenRegel = (tekst: string, velden: RuweLezing['regels'][0]['velden']) =>
     lees(tekst, { regels: [{ vindplaats: { pagina: 1, regel: 1 }, regeltekst: tekst, velden }] }).regels[0];
 
+const eur = (c: number) => `€ ${(c / 100).toFixed(2).replace('.', ',')}`;
 describe('Bevinding 10: prijs per stuk, korting en gewicht', () => {
     it('LEES-05/07: 2 dozen van 24 à € 2,60 per stuk is € 124,80', () => {
         const l = keurLezing(F_TEST_001_AI, F_TEST_001_PDF_TEKST);
@@ -32,9 +33,9 @@ describe('Bevinding 10: prijs per stuk, korting en gewicht', () => {
     it('prijs per doos blijft goed, en een prijs die bij geen van beide past stopt', () => {
         expect(een({ prijsCents: 6240 }).sluit).toBe(true);
         expect(prijsBasis(regel({ prijsCents: 6240 }))).toBe('eenheid');
-        expect(een({ prijsCents: 261 })).toMatchObject({ sluit: false, waar: ['regel 1: 2 × 261 is niet 12480'] });
+        expect(een({ prijsCents: 261 })).toMatchObject({ sluit: false, waar: ['regel 1: 2 × € 2,61 is niet € 124,80'] });
         expect(prijsBasis(regel({ prijsCents: 261 }))).toBeNull();
-        expect(een({ inhoud: null })).toMatchObject({ sluit: false, waar: ['regel 1: 2 × 260 is niet 12480'] });
+        expect(een({ inhoud: null })).toMatchObject({ sluit: false, waar: ['regel 1: 2 × € 2,60 is niet € 124,80'] });
         expect(prijsBasis(regel({ aantal: null }))).toBeNull();
     });
     it('korting op de regel gaat eraf, als bedrag of als percentage; één cent ernaast stopt', () => {
@@ -66,7 +67,7 @@ describe('Bevinding 10: prijs per stuk, korting en gewicht', () => {
         expect(eenRegel(t, { kortingCents: { waarde: 896, bron: '8,95' } }).kortingCents).toBeNull();
     });
     it('de regels samen moeten precies het totaal zijn', () => {
-        for (const t of [12479, 12481]) expect(natel({ kop: kop({ totaalExclCents: t }), regels: [regel()] })).toEqual({ sluit: false, verschilCents: 1, waar: [`regels samen 12480, totaal ${t}`] });
+        for (const t of [12479, 12481]) expect(natel({ kop: kop({ totaalExclCents: t }), regels: [regel()] })).toEqual({ sluit: false, verschilCents: 1, waar: [`regels samen € 124,80, totaal ${eur(t)}`] });
     });
     it('"2,000" kan twee zijn, "2.000" is tweeduizend', () => {
         expect([aantalStaat('Bier 2,000', 2), aantalStaat('Bier 2.000', 2)]).toEqual([true, false]);
@@ -243,7 +244,7 @@ describe('Btw: het papier telt, niet het stukje dat de AI aanwijst', () => {
         const l = keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, btwCents: { waarde: [] } },
             regels: [{ ...F_TEST_001_AI.regels[0], velden: { ...F_TEST_001_AI.regels[0].velden, btwPct: { waarde: 0, bron: '| 21%' } } }] }, F_TEST_001_PDF_TEKST);
         expect(l.regels[0].btwPct).toBeNull();
-        expect(natel(l)).toMatchObject({ sluit: false, waar: ['btw op de factuur niet bewezen', 'regel 1: btw-tarief onbekend', 'totaal met btw: verwacht 12480, staat 15101'] });
+        expect(natel(l)).toMatchObject({ sluit: false, waar: ['btw op de factuur niet bewezen', 'regel 1: btw-tarief onbekend', 'totaal met btw: verwacht € 124,80, staat € 151,01'] });
     });
     it('0% telt alleen als er 0% staat, niet bij een losse nul', () => {
         const r = (t: string) => eenRegel(t, { btwPct: { waarde: 0, bron: t } }).btwPct;
@@ -253,7 +254,7 @@ describe('Btw: het papier telt, niet het stukje dat de AI aanwijst', () => {
         const l = (incl: number | null) => natel({ kop: kop({ btwCents: [{ pct: 21, cents: 2621 }], totaalInclCents: incl }), regels: [regel({ btwPct: 21 })] });
         expect(l(15101).sluit).toBe(true);
         expect(l(null)).toMatchObject({ sluit: false, waar: ['geen totaal met btw gevonden'] });
-        expect(l(15102)).toMatchObject({ sluit: false, waar: ['totaal met btw: verwacht 15101, staat 15102'] });
+        expect(l(15102)).toMatchObject({ sluit: false, waar: ['totaal met btw: verwacht € 151,01, staat € 151,02'] });
         expect(keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, totaalInclCents: { waarde: 15101, bron: 'Totaal incl. btw 151,01' } } }, F_TEST_001_PDF_TEKST).kop.totaalInclCents).toBe(15101);
     });
     it('een tekst telt alleen als hij ook in de aangewezen bron staat', () => {
@@ -433,7 +434,7 @@ describe('plek.ts: dezelfde natelling voor de nieuwe lezer', () => {
         const l = na();
         l.kop.btwCents[0] = { ...l.kop.btwCents[0], basis: 4001 };
         const n = natel(l);
-        expect(n.sluit === false && n.waar).toContain('btw 21%: gerekend over 4001, de regels samen 4000');
+        expect(n.sluit === false && n.waar).toContain('btw 21%: gerekend over € 40,01, de regels samen € 40,00');
     });
     it('wat plek.ts mist heet hetzelfde als bij pasToe, zodat Mathijs het kan invullen', () => {
         const l = na((b) => { delete (b.kop as Partial<Blok['kop']>).totaalIncl; delete (b.regels[0] as Partial<Blok['regels'][0]>).prijs; b.btw = []; });

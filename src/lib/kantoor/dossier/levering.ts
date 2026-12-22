@@ -121,7 +121,8 @@ async function tekstVan(b: Bestand, leesbaar: boolean, hulp: Hulp): Promise<{ do
     if (!b.mime.includes('pdf')) return { reden: 'foto of ander bestand: lezen we nog niet' };
     const paginas = await hulp.leesPaginas(b.bytes!);
     if (!paginas || tekstPerPagina(paginas.map((p) => p.join('\n'))).soort !== 'tekst') return { reden: 'geen tekst in de pdf: waarschijnlijk een scan' };
-    const doc = paginas.map((p) => p.join('\n')).join('\f');
+    /* Een nulteken kan niet in de database: dan zou een betaalde lezing verloren gaan. */
+    const doc = paginas.map((p) => p.join('\n')).join('\f').replaceAll('\0', '');
     if (doc.length > MAX_TEKENS) return { reden: 'te lang voor een factuur' };
     if (!/\d,\d{2}(?!\d)|\d\.\d{2}(?!\d)/.test(doc)) return { reden: 'geen enkel bedrag in de pdf' };
     return { doc };

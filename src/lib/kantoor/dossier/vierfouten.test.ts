@@ -94,7 +94,7 @@ describe('Fout 1: ontbrekende btw is geen kloppende factuur', () => {
         expect(natel({ kop: kop(10010, [{ pct: 21, cents: 2100 }]), regels: [regel(1), regel(2, { btwPct: 6, prijsCents: 10, regeltotaalCents: 10 })] })).toMatchObject({ waar: ['btw 6%: staat op een regel, niet in het btw-overzicht'] });
     });
     it('btw in het overzicht zonder regel met dat tarief: niet sluitend', () => {
-        expect(natel({ kop: kop(10000, [{ pct: 21, cents: 2100 }, { pct: 9, cents: 90 }]), regels: [regel(1)] })).toMatchObject({ waar: ['btw 9%: verwacht 0, staat 90'] });
+        expect(natel({ kop: kop(10000, [{ pct: 21, cents: 2100 }, { pct: 9, cents: 90 }]), regels: [regel(1)] })).toMatchObject({ waar: ['btw 9%: verwacht € 0,00, staat € 0,90'] });
     });
     it('e-factuur: twee tarieven sluiten; een regel zonder tarief blijft onbekend', () => {
         const u = { is_ubl: true, invoice_id: 'F-1', datum: null, valuta: 'EUR', leverancier_naam: null, leverancier_btw_nr: null, leverancier_kvk: null,
