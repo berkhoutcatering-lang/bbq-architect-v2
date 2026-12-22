@@ -65,11 +65,14 @@ export default function KantoorPcLive({ voorbeeld }: { voorbeeld?: HotelStand })
     const lijst = useMemo(() => (klaar ? mijnLijst(data?.stand.taken ?? [], voorbeeld ? [] : taken) : null), [klaar, data, taken, voorbeeld]);
 
     return (
-        <KantoorPc
-            stand={data?.stand ?? null} mist={ontbreekt} voornaam={data?.voornaam ?? null} taken={lijst} voorbeeld={Boolean(voorbeeld)}
-            start={voorbeeld ? undefined : <><PersonaQuiz /><OnboardingRand /></>}
-            omzet={v.omzet ? { vandaag: v.omzet.vandaag.cents, week: v.omzet.week.cents } : null}
-            vandaag={vandaag} uur={uurNu(nu)} planning={planning} keuze={keuze} kies={setKeuze}
-        />
+        <>
+            {/* Buiten het donkere scherm: deze kaarten volgen het gekozen thema. */}
+            {!voorbeeld && <><PersonaQuiz /><OnboardingRand /></>}
+            <KantoorPc
+                stand={data?.stand ?? null} mist={ontbreekt} voornaam={data?.voornaam ?? null} taken={lijst} voorbeeld={Boolean(voorbeeld)}
+                omzet={v.omzet ? { vandaag: v.omzet.vandaag.cents, week: v.omzet.week.cents } : null}
+                vandaag={vandaag} uur={uurNu(nu)} planning={planning} keuze={keuze} kies={setKeuze}
+            />
+        </>
     );
 }

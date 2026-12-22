@@ -8,7 +8,7 @@
  * dezelfde levende tekening en dezelfde stand als de telefoonversie. Elke knop
  * wijst naar het scherm waar het echte werk gebeurt; hier wordt niets beslist.
  */
-import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronRight, ChevronDown, Crown, LayoutGrid, List, X } from 'lucide-react';
 import Button from '@/components/Button';
@@ -28,8 +28,6 @@ export interface KantoorPcProps {
     stand: HotelStand | null;
     /** Bronnen die niet gelezen konden worden; dan zegt het scherm nooit "niets wacht". */
     mist: string[];
-    /** Startlijst voor een nieuw bedrijf, boven het kantoor. */
-    start?: ReactNode;
     voornaam: string | null;
     taken: LijstTaak[] | null;
     omzet: { vandaag: number; week: number } | null;
@@ -120,7 +118,6 @@ export default function KantoorPc(p: KantoorPcProps) {
         <div className={s.pagina} data-kantoor>
             <h1 className="sr-only">Het kantoor</h1>
             {p.voorbeeld && <p className={s.voorbeeld}>Dit is voorbeelddata. Niets hiervan is echt gebeurd. <Link href="/kantoor">Echte stand</Link></p>}
-            {p.start}
             <div className={s.raster}>
                 <div className={s.links}>
                     <div className={s.boven}>
