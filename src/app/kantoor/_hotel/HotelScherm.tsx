@@ -29,6 +29,7 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
                 <p className={s.zin}>Jij bent de CEO. Software stuurt de kamers; AI doet alleen de klussen die software niet kan.</p>
                 <div className={s.knoppen}>
                     <Link href="/kantoor/vandaag" className={s.goudknop}>Mijn lijstje</Link>
+                    <Link href="/kantoor/besluiten" className={s.goudknop}>Besluiten</Link>
                     <Link href={voorbeeld ? '/kantoor' : '/kantoor?voorbeeld=1'} className={s.knop}>{voorbeeld ? 'Echte stand' : 'Voorbeeld'}</Link>
                 </div>
                 {voorbeeld && <p className={s.melding}>Dit is voorbeelddata. Niets hiervan is echt gebeurd.</p>}

@@ -43,6 +43,7 @@ const EXTRA_PAGINAS: Array<Omit<SearchResult, 'accent' | 'type'> & { hub: string
     { id: 'p_pitmaster', title: 'AI Pitmaster', subtitle: 'Keuken · AI chat', href: '/ai-chat', icon: Bot, hub: 'gerechten' },
     { id: 'p_los_label', title: 'Los label printen', subtitle: 'Inkoop & Voorraad · sticker op een doos of bak', href: '/labels/los', icon: Settings, hub: 'voorraad' },
     { id: 'p_kantoor', title: 'Kantoor (het hotel)', subtitle: 'Systeem · wie doet wat, wat er van jou nodig is', href: '/kantoor', icon: Building2, hub: 'systeem' },
+    { id: 'p_kantoor_besluiten', title: 'Besluiten (kantoor)', subtitle: 'Systeem · facturen en vragen die op jou wachten', href: '/kantoor/besluiten', icon: Building2, hub: 'systeem' },
     { id: 'p_kantoor_lijst', title: 'Mijn lijstje (kantoor)', subtitle: 'Systeem · hooguit drie keuzes A, B of C', href: '/kantoor/vandaag', icon: Building2, hub: 'systeem' },
     { id: 'p_printers', title: 'Labelprinters (Zebra)', subtitle: 'Systeem', href: '/instellingen/printers', icon: Settings, hub: 'systeem' },
     { id: 'p_onderdelen', title: 'Onderdelen aan/uit', subtitle: 'Systeem · wat je bedrijf gebruikt', href: '/instellingen/onderdelen', icon: Settings, hub: 'systeem' },
