@@ -146,6 +146,14 @@ describe('Uit de eerste echte lezing (22-12)', () => {
         expect(k.regels[2].btw).toBeNull();
         expect(natel(plekNaarLezing(k, NUL)).sluit).toBe(false);
     });
+    it.each(['GEEN BTW 0 € 5,60 € 1,18', 'BTW21 21% 0 € 5,60', 'GEEN BTW 0 21% € 5,60'])('een rij die zichzelf tegenspreekt is geen 0%%-rij: %s', (rij) => {
+        const k = lees(NUL.replace('GEEN BTW 0 € 5,60', rij), '{"pct":0,"basis":560,"btw":0,"p":1,"r":13}');
+        expect(k.btw.map((b) => b.pct)).not.toContain(0);
+    });
+    it.each([['GEEN BTW 0 € 5,60 € 0,00', ',"btw":0'], ['GEEN BTW 0% € 5,60', '']])('goede 0%%-rij: %s', (rij, btw) => {
+        const k = lees(NUL.replace('GEEN BTW 0 € 5,60', rij), `{"pct":0,"basis":560${btw},"p":1,"r":13}`);
+        expect(k.btw.find((b) => b.pct === 0)).toMatchObject({ basis: 560, btw: 0 });
+    });
     it('een verzonnen btw-bedrag bij 0% wordt afgekeurd, en een ander tarief moet zijn bedrag tonen', () => {
         expect(lees(NUL, '{"pct":0,"basis":560,"btw":118,"p":1,"r":13}').btw.map((b) => b.pct)).not.toContain(0);
         expect(lees(NUL.replace('GEEN BTW 0', 'BTW6 6'), '{"pct":6,"basis":560,"btw":0,"p":1,"r":13}').btw.map((b) => b.pct)).not.toContain(6);

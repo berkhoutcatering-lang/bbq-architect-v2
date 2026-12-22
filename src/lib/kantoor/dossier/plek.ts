@@ -145,6 +145,13 @@ function keurKop(doc: string, blokken: PlekBlok[]) {
     return { kop, velden };
 }
 
+/** 0% van een bedrag is altijd nul en dat drukt niet iedereen. Maar staat er nog een ander getal op de rij (een btw-bedrag, een tarief), dan is het geen 0%-rij. */
+function alleenNul(t: string, basis: number): boolean {
+    const kaal = (x: string) => x.replace(/[€\s-]/g, '');
+    const vormen = bedragVormen(basis).map(kaal);
+    return [...t.matchAll(/\d(?:[\d.,]*\d)?/g)].every(([x]) => /^[0.,]+$/.test(x) || vormen.includes(x));
+}
+
 export function keurPlek(doc: string, antwoord: string): Keuring {
     const { blokken, kapot } = leesBlokken(antwoord);
     const { kop, velden } = keurKop(doc, blokken);
@@ -152,7 +159,7 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
     const btw: PlekBtw[] = [];
     for (const b of blokken.flatMap((x) => x.btw ?? [])) {
         const t = regel(doc, b.p, b.r);
-        if (t && losGetal(t, String(b.pct)) && bedragStaat(t, b.basis) && (b.pct === 0 ? b.btw === 0 : bedragStaat(t, b.btw))) btw.push(b); // 0% van een bedrag is altijd nul: dat drukt niet iedereen
+        if (t && losGetal(t, String(b.pct)) && bedragStaat(t, b.basis) && (b.pct === 0 ? (b.btw ?? 0) === 0 && alleenNul(t, b.basis) : bedragStaat(t, b.btw))) btw.push({ ...b, btw: b.btw ?? 0 });
         else velden.push({ veld: `kop.btw${b.pct}`, waarde: b, plek: `p${b.p} r${b.r}`, status: 'afgekeurd', reden: 'niet alle drie de getallen staan op die regel' });
     }
     if (!btw.length) velden.push({ veld: 'kop.btwSpecificatie', waarde: null, plek: '—', status: 'leeg', reden: 'niet gevonden' });
