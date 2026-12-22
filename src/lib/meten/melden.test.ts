@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const GEWOON = 'Mozilla/5.0 Chrome/156.0 Safari/537.36';
 
-function browser(o: { pad?: string; zoek?: string; ua?: string; opslagStuk?: boolean } = {}) {
+function browser(o: { host?: string; pad?: string; zoek?: string; ua?: string; opslagStuk?: boolean } = {}) {
     const opslag = new Map<string, string>();
     vi.stubGlobal('window', {
-        location: { pathname: o.pad ?? '/events', search: o.zoek ?? '' },
+        location: { hostname: o.host ?? 'bbq.voorbeeld.nl', pathname: o.pad ?? '/events', search: o.zoek ?? '' },
         sessionStorage: {
             getItem: (k: string) => { if (o.opslagStuk) throw new Error('dicht'); return opslag.get(k) ?? null; },
             setItem: (k: string, v: string) => { if (o.opslagStuk) throw new Error('dicht'); opslag.set(k, v); },
@@ -49,6 +49,10 @@ describe('melden vanuit de browser', () => {
         window.location.search = '?test=1';
         expect(m.isTestbezoek()).toBe(true);
         window.location.search = '';
+        expect(m.isTestbezoek()).toBe(true);
+    });
+    it('een build op de eigen computer is altijd een test', () => {
+        browser({ host: 'localhost' });
         expect(m.isTestbezoek()).toBe(true);
     });
     it('herkent het paneel van Claude, ook als opslag geblokkeerd is', () => {

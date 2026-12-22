@@ -13,6 +13,7 @@ const MERK = 'ba-test';
 
 export function isTestbezoek(): boolean {
     if (typeof window === 'undefined') return false;
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname)) return true;
     try {
         if (new URLSearchParams(window.location.search).get('test') === '1') window.sessionStorage.setItem(MERK, '1');
         if (window.sessionStorage.getItem(MERK) === '1') return true;

@@ -36,6 +36,12 @@ describe('schoneTekst: wat de keurder vond', () => {
         ['https://x.nl/rest?t=gte.2026-01-01T10:00:00&naam=eq.Jan', 'https://x.nl/rest'],
         ['bel 06-12345678 of 0591-123456', 'bel (nummer) of (nummer)'],
         ['Unexpected token J, "Jan Jansen" is not valid JSON', 'Unexpected token J, "(tekst)" is not valid JSON'],
+        ['render@https://x.nl/_next/static/chunks/0a1b2c3d4e5f.js:1:2345', 'render@https://x.nl/_next/static/chunks/0a1b2c3d4e5f.js:1:2345'],
+        ['tel:0612345678 of 06.12345678 of +31 6 12345678', 'tel:(nummer) of (nummer) of (nummer)'],
+        ['Invalid time value 2026-12-22', 'Invalid time value 2026-12-22'],
+        ['Could not find the "kleur" column of "events"', 'Could not find the "kleur" column of "events"'],
+        ['violates unique constraint "klanten_email_key"', 'violates unique constraint "klanten_email_key"'],
+        ['gezocht op "jansen"', 'gezocht op "(tekst)"'],
         ["Cannot read properties of undefined (reading 'naam')", "Cannot read properties of undefined (reading 'naam')"],
         ['at f (https://x.nl/_next/static/chunks/0a1b2c3d4e5f6a7b8c.js:1:22)', 'at f (https://x.nl/_next/static/chunks/0a1b2c3d4e5f6a7b8c.js:1:22)'],
     ])('%s', (in_, uit) => expect(schoneTekst(in_, 500)).toBe(uit));
@@ -106,5 +112,9 @@ describe('de meting hangt vast in de app', () => {
         const b = bron('src/lib/useActivityTracker.ts');
         expect(b.match(/^\s*const test = isTestbezoek\(\);/gm)).toHaveLength(2);
         expect(b.match(/^\s*test,$/gm)).toHaveLength(2);
+    });
+    it('de beheercijfers tellen testfouten en zoekbalkregels niet mee', () => {
+        expect(bron('src/app/api/admin/retention/route.ts')).toMatch(/filter\(\(r\) => !r\.url\?\.endsWith\('\?test=1'\)\)/);
+        expect(bron('src/app/api/admin/analytics/route.ts')).toMatch(/^\s*\.neq\('action', 'zoekbalk'\)/m);
     });
 });

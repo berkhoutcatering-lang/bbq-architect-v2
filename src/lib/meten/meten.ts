@@ -18,16 +18,23 @@ export function schoonPad(pad: string): string {
     return kaal.split('/').map((d) => (isSleutel(d) ? 'ID' : d)).join('/').slice(0, 200);
 }
 
+/** Aangehaalde tekst kan van een klant zijn; de naam van een tabel, kolom of regel is dat niet en wijst juist de fout aan. */
+function citaat(heel: string, voor: string | undefined, inhoud: string, na: string | undefined): string {
+    const naam = /^[a-z][a-z0-9_]*$/.test(inhoud) && (inhoud.includes('_') || voor || na);
+    return naam ? heel : `${voor ?? ''}"(tekst)"${na ?? ''}`;
+}
+
 /** Haalt mailadressen, sleutels, zoektekst, aangehaalde tekst en telefoonnummers uit een foutmelding. */
 export function schoneTekst(tekst: string, max: number): string {
     return tekst
         .slice(0, max * 2) /* eerst kort: de patronen hieronder zijn traag op heel lange tekst */
-        .replace(/"[^"\n]*"/g, '"(tekst)"')
+        .replace(/(\b(?:column|relation|table|constraint|of) )?"([^"\n]*)"( column)?/g, citaat)
         .replace(/[?#][^\s"'<>()]*=[^\s"'<>()]*/g, (m) => /:\d+:\d+$/.exec(m)?.[0] ?? '')
-        .replace(/[^\s@<>"'()]+@[^\s@<>"'()]+\.[a-z]{2,}/gi, '(mailadres)')
+        .replace(/[^\s@<>"'()]+@[^\s@<>"'():/]+\.[a-z]{2,}/gi, '(mailadres)') /* geen : of / na de @: Safari en Firefox schrijven functie@https://... */
         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, 'ID')
         .replace(/\/([\w-]{16,})(?![\w-]|\.\w)/g, (m, deel: string) => (isSleutel(deel) ? '/ID' : m))
-        .replace(/(?<![\w:])\+?\d[\d -]{7,}\d\b/g, '(nummer)')
+        .replace(/(?<!\w)\+?(?!\d{4}-\d\d-\d\d(?!\d))\d[\d -]{7,}\d\b/g, '(nummer)')
+        .replace(/\b0\d{1,3}\.\d{6,8}\b/g, '(nummer)')
         .slice(0, max);
 }
 
