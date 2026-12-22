@@ -12,7 +12,9 @@
 --    tellen, en alleen met het recht daarvoor. Gewone ontvangsten veranderen niet.
 --
 -- Alleen toevoegen: twee tabellen, vijf lege kolommen, twee triggers, zeven functies.
+-- Draai dit in één transactie: de kassa wacht zolang op winkel_producten.
 -- ============================================================================
+SET LOCAL lock_timeout = '3s';
 DO $$ BEGIN
     IF to_regclass('public.kantoor_post') IS NULL OR to_regprocedure('public.kantoor_plafond_zet(uuid, uuid, integer, text, numeric, uuid)') IS NULL THEN
         RAISE EXCEPTION 'kantoor_tellen: eerst kantoor_opslag en kantoor_plafond';
@@ -21,19 +23,20 @@ END $$;
 
 -- Wat er geteld is: dozen × inhoud + los − kapot = ontvangen_aantal.
 ALTER TABLE public.voorraad_invoer_regels
-    ADD COLUMN IF NOT EXISTS geteld_dozen  NUMERIC CHECK (geteld_dozen >= 0),
-    ADD COLUMN IF NOT EXISTS geteld_inhoud NUMERIC CHECK (geteld_inhoud > 0),
-    ADD COLUMN IF NOT EXISTS geteld_los    NUMERIC CHECK (geteld_los >= 0),
-    ADD COLUMN IF NOT EXISTS geteld_kapot  NUMERIC CHECK (geteld_kapot >= 0),
+    ADD COLUMN IF NOT EXISTS geteld_dozen  NUMERIC CHECK (geteld_dozen >= 0 AND geteld_dozen < 'Infinity'),
+    ADD COLUMN IF NOT EXISTS geteld_inhoud NUMERIC CHECK (geteld_inhoud > 0 AND geteld_inhoud < 'Infinity'),
+    ADD COLUMN IF NOT EXISTS geteld_los    NUMERIC CHECK (geteld_los >= 0 AND geteld_los < 'Infinity'),
+    ADD COLUMN IF NOT EXISTS geteld_kapot  NUMERIC CHECK (geteld_kapot >= 0 AND geteld_kapot < 'Infinity'),
     ADD COLUMN IF NOT EXISTS kapot_foto    TEXT;
 
 -- ── Koppelingen ─────────────────────────────────────────────────────────────
+-- Een product of leverancier met een koppeling kan niet gewist worden: dan zou de koppeling mee verdwijnen.
 CREATE TABLE IF NOT EXISTS public.kantoor_artikelkoppelingen (
     id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id   UUID        NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
-    leverancier_id    INTEGER     NOT NULL REFERENCES public.leveranciers(id) ON DELETE CASCADE,
+    leverancier_id    INTEGER     NOT NULL REFERENCES public.leveranciers(id),
     sleutel           TEXT        NOT NULL CHECK (btrim(sleutel) <> ''),
-    winkel_product_id UUID        NOT NULL REFERENCES public.winkel_producten(id) ON DELETE CASCADE,
+    winkel_product_id UUID        NOT NULL REFERENCES public.winkel_producten(id),
     factor            NUMERIC     NOT NULL CHECK (factor > 0),
     actief            BOOLEAN     NOT NULL DEFAULT true,
     bevestigd_door    UUID        NOT NULL,
@@ -108,8 +111,13 @@ BEGIN
     IF NOT public.kantoor_mag_tellen(OLD.organization_id) THEN
         RAISE EXCEPTION 'je mag deze levering niet tellen' USING ERRCODE = '42501';
     END IF;
-    IF NEW.afgetikt_at IS NOT NULL AND NEW.afgetikt_at IS DISTINCT FROM OLD.afgetikt_at AND NEW.afgetikt_door IS DISTINCT FROM auth.uid() THEN
-        RAISE EXCEPTION 'een telling staat op naam van wie telt' USING ERRCODE = 'WV031';
+    IF NEW.ontvangen_aantal IS NOT NULL AND NOT (NEW.ontvangen_aantal >= 0 AND NEW.ontvangen_aantal < 'Infinity') THEN
+        RAISE EXCEPTION 'dit is geen aantal' USING ERRCODE = '22023';
+    END IF;
+    -- Wie telt en wanneer vult de database zelf in. Alleen een barcode scannen is niet tellen.
+    IF (to_jsonb(NEW) - ARRAY['ean', 'ean_gescand']) IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['ean', 'ean_gescand']) THEN
+        NEW.afgetikt_door := CASE WHEN NEW.ontvangen_aantal IS NOT NULL THEN auth.uid() END;
+        NEW.afgetikt_at := CASE WHEN NEW.ontvangen_aantal IS NOT NULL THEN now() END;
     END IF;
     RETURN NEW;
 END $$;
@@ -137,18 +145,23 @@ DECLARE
     v_k      public.kantoor_artikelkoppelingen%ROWTYPE;
     v_invoer UUID;
     r        RECORD;
+    v_lev    INTEGER;
     v_factor NUMERIC;
     v_stuks  NUMERIC;
 BEGIN
+    -- Zelfde slot als koppelen, en vóór het dossier: anders krijgt een nieuwe levering een koppeling die net vervalt.
+    SELECT leverancier_id INTO v_lev FROM public.kantoor_dossiers WHERE id = p_dossier AND organization_id = p_org;
+    PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_koppeling:' || p_org || ':' || COALESCE(v_lev, 0), 0));
     SELECT * INTO v_d FROM public.kantoor_dossiers WHERE id = p_dossier AND organization_id = p_org FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'dossier niet gevonden' USING ERRCODE = 'P0002'; END IF;
-    SELECT id INTO v_invoer FROM public.voorraad_invoer WHERE organization_id = p_org AND (dossier_id = p_dossier OR ketting_id = p_ketting) LIMIT 1;
+    IF v_d.leverancier_id IS DISTINCT FROM v_lev THEN RETURN jsonb_build_object('ok', false, 'reden', 'de leverancier is net veranderd'); END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.kantoor_ketens WHERE id = p_ketting AND organization_id = p_org AND soort = 'levering' AND plan ->> 'dossier_id' = p_dossier::TEXT) THEN
+        RAISE EXCEPTION 'deze ketting hoort niet bij het dossier' USING ERRCODE = '22023';
+    END IF;
+    SELECT id INTO v_invoer FROM public.voorraad_invoer WHERE organization_id = p_org AND dossier_id = p_dossier LIMIT 1;
     IF FOUND THEN RETURN jsonb_build_object('ok', true, 'invoer_id', v_invoer, 'nieuw', false); END IF;
     IF v_d.status <> 'open' OR v_d.soort <> 'inkoopfactuur' OR v_d.hoort_bij IS NOT NULL OR v_d.leverancier_id IS NULL THEN
         RETURN jsonb_build_object('ok', false, 'reden', 'dit dossier wordt niet geteld');
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.kantoor_ketens WHERE id = p_ketting AND organization_id = p_org AND soort = 'levering' AND plan ->> 'dossier_id' = p_dossier::TEXT) THEN
-        RAISE EXCEPTION 'deze ketting hoort niet bij het dossier' USING ERRCODE = '22023';
     END IF;
     IF jsonb_typeof(p_regels) IS DISTINCT FROM 'array' OR jsonb_array_length(p_regels) = 0 THEN
         RETURN jsonb_build_object('ok', false, 'reden', 'er staat niets op om te tellen');
@@ -187,6 +200,8 @@ DECLARE
     v_sleutel TEXT;
     v_n       INTEGER := 0;
     v_stuks   NUMERIC;
+    v_aantal  NUMERIC;
+    v_pl      public.kantoor_plafonds%ROWTYPE;
     l         RECORD;
     r         RECORD;
 BEGIN
@@ -199,26 +214,34 @@ BEGIN
         RAISE EXCEPTION 'regel of product niet gevonden' USING ERRCODE = 'P0002';
     END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_koppeling:' || p_org || ':' || v_lev, 0));
+    -- Zelfde volgorde als het boeken: eerst alle ontvangsten en dossiers, dan pas het product.
+    PERFORM 1 FROM public.voorraad_invoer i JOIN public.kantoor_dossiers d ON d.id = i.dossier_id
+      WHERE i.organization_id = p_org AND i.status = 'concept' AND d.leverancier_id = v_lev ORDER BY i.id FOR UPDATE OF i, d;
     IF NOT EXISTS (SELECT 1 FROM public.kantoor_artikelkoppelingen WHERE organization_id = p_org AND leverancier_id = v_lev AND sleutel = v_sleutel AND actief
                     AND winkel_product_id = p_product AND factor = p_factor) THEN
         UPDATE public.kantoor_artikelkoppelingen SET actief = false, vervallen_at = now() WHERE organization_id = p_org AND leverancier_id = v_lev AND sleutel = v_sleutel AND actief;
         INSERT INTO public.kantoor_artikelkoppelingen (organization_id, leverancier_id, sleutel, winkel_product_id, factor, bevestigd_door) VALUES (p_org, v_lev, v_sleutel, p_product, p_factor, auth.uid());
     END IF;
-    -- Zelfde volgorde als het boeken: eerst de ontvangst, dan het dossier, dan de regels.
     FOR l IN SELECT i.id AS invoer, i.dossier_id FROM public.voorraad_invoer i JOIN public.kantoor_dossiers d ON d.id = i.dossier_id
-              WHERE i.organization_id = p_org AND i.status = 'concept' AND d.leverancier_id = v_lev ORDER BY i.id FOR UPDATE OF i, d
+              WHERE i.organization_id = p_org AND i.status = 'concept' AND d.leverancier_id = v_lev ORDER BY i.id
     LOOP
         FOR r IN SELECT x.id, x.volgorde, x.bron_aantal, x.ontvangen_aantal FROM public.voorraad_invoer_regels x
                   WHERE x.invoer_id = l.invoer AND public.kantoor_artikelsleutel(x.leverancier_code, x.bron_naam, x.bron_eenheid) = v_sleutel ORDER BY x.id FOR UPDATE
         LOOP
             v_stuks := r.bron_aantal * p_factor;
-            UPDATE public.kantoor_plafonds SET aantal = COALESCE(v_stuks, aantal), winkel_product_id = p_product, updated_at = now(),
-                   akkoord_invoer_id = NULL, akkoord_aantal = NULL, akkoord_rest = NULL, akkoord_product = NULL, akkoord_door = NULL, akkoord_at = NULL
-             WHERE dossier_id = l.dossier_id AND regel = r.volgorde AND geboekt = 0 AND bron = 'factuur';
-            IF NOT FOUND AND EXISTS (SELECT 1 FROM public.kantoor_plafonds WHERE dossier_id = l.dossier_id AND regel = r.volgorde) THEN
-                CONTINUE; -- al geboekt, of jij zette zelf een aantal: dat blijft staan
+            SELECT * INTO v_pl FROM public.kantoor_plafonds WHERE dossier_id = l.dossier_id AND regel = r.volgorde FOR UPDATE;
+            IF FOUND THEN
+                CONTINUE WHEN v_pl.geboekt > 0;
+                -- Zette je zelf een aantal, of komt het van de pakbon, dan blijft dat staan.
+                v_aantal := CASE WHEN v_pl.bron = 'factuur' THEN COALESCE(v_stuks, v_pl.aantal) ELSE v_pl.aantal END;
+                IF v_aantal IS DISTINCT FROM v_pl.aantal OR v_pl.winkel_product_id IS DISTINCT FROM p_product THEN
+                    UPDATE public.kantoor_plafonds SET aantal = v_aantal, winkel_product_id = p_product, updated_at = now(),
+                           akkoord_invoer_id = NULL, akkoord_aantal = NULL, akkoord_rest = NULL, akkoord_product = NULL, akkoord_door = NULL, akkoord_at = NULL
+                     WHERE id = v_pl.id;
+                END IF;
+            ELSIF v_stuks IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.kantoor_plafonds WHERE dossier_id = l.dossier_id AND geboekt > 0) THEN
+                PERFORM public.kantoor_plafond_zet(p_org, l.dossier_id, r.volgorde, 'factuur', v_stuks, p_product);
             END IF;
-            IF v_stuks IS NOT NULL THEN PERFORM public.kantoor_plafond_zet(p_org, l.dossier_id, r.volgorde, 'factuur', v_stuks, p_product); END IF;
             UPDATE public.voorraad_invoer_regels SET winkel_product_id = p_product, plek = 'winkel', omrekening = p_factor, voorstel = 'onthouden', gefactureerd_aantal = v_stuks,
                    afwijking = CASE WHEN ontvangen_aantal IS NULL OR v_stuks IS NULL THEN afwijking WHEN geteld_kapot > 0 THEN 'kapot' WHEN ontvangen_aantal = v_stuks THEN NULL
                                     WHEN ontvangen_aantal = 0 THEN 'niet_geleverd' WHEN ontvangen_aantal < v_stuks THEN 'te_weinig' ELSE 'te_veel' END

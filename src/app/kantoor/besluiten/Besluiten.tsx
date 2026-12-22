@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import Button from '@/components/Button';
 import { formatEur } from '@/lib/format';
 import type { Uit } from './actions';
@@ -8,7 +9,7 @@ import type { BesluitRegel, DossierBesluiten, Kaart, Lijst } from './laad';
 import s from './besluiten.module.css';
 
 type Actie = (invoer: unknown) => Promise<Uit>;
-export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed', Actie>;
+export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed' | 'zetKlaar', Actie>;
 type Doe = (actie: Actie, invoer: unknown) => void;
 
 const STAND: Record<Kaart['stand'], string> = {
@@ -87,6 +88,9 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
                     <Button type="button" disabled={bezig} onClick={() => doe(acties.bewaarFactuurnummers, { ketenId: k.id })}>Ja, bewaar</Button>
                 </div>
             )}
+
+            {k.telling ? <Link className={s.link} href={`/m/uitpakken/${k.telling}`}>Naar het uitpakken</Link>
+                : k.magKlaar && <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: k.id })}>Zet klaar om te tellen</Button>}
 
             {k.regels.length > 0 && (
                 <details>

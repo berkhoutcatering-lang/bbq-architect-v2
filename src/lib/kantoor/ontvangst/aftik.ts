@@ -6,6 +6,8 @@
  * Kapot telt dus niet mee in ontvangen.
  */
 
+import { schade } from '../dossier/ontvangst';
+
 export type Afwijking = 'te_weinig' | 'kapot' | 'te_veel' | 'niet_geleverd';
 
 export const AFWIJKING_TEKST: Record<Afwijking, string> = {
@@ -21,23 +23,23 @@ export interface Aftik {
     notitie: string | null;
 }
 
-export function aftikken(
-    gefactureerd: number | null,
-    invoer: { ontvangen: number; kapot?: boolean; notitie?: string | null },
-): { ok: true; aftik: Aftik } | { ok: false; melding: string } {
-    const n = invoer.ontvangen;
-    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { ok: false, melding: 'Vul een heel aantal in (0 of meer).' };
-    const g = gefactureerd ?? null;
-    if (g !== null && n > g * 3 + 24) return { ok: false, melding: `${n} is veel meer dan de ${g} op de factuur. Klopt dat?` };
-    const notitie = invoer.notitie?.trim() ? invoer.notitie.trim().slice(0, 500) : null;
+export interface Telinvoer { dozen: number; inhoud: number; los: number; kapot: number; foto: boolean; notitie?: string | null }
 
+/** Heel binnen = dozen × inhoud + los − kapot. Bij kapot hoort een foto. Staat er geen aantal op de factuur, dan is er ook geen afwijking. */
+export function aftikken(gefactureerd: number | null, i: Telinvoer): { ok: true; aftik: Aftik } | { ok: false; melding: string } {
+    if (![i.dozen, i.inhoud, i.los, i.kapot].every((n) => Number.isInteger(n) && n >= 0)) return { ok: false, melding: 'Vul hele aantallen in (0 of meer).' };
+    if (i.dozen > 0 && i.inhoud === 0) return { ok: false, melding: 'Hoeveel stuks zitten er in één doos?' };
+    const s = schade({ aanwezig: i.dozen * i.inhoud + i.los, kapot: i.kapot, geweigerd: 0, foto: i.foto, verwacht: gefactureerd ?? 0 });
+    if ('fout' in s) return { ok: false, melding: i.foto || i.kapot === 0 ? 'Er is meer kapot dan je telde.' : 'Maak een foto van wat er kapot is.' };
+    const n = s.heel;
+    const g = gefactureerd;
+    if (g !== null && n > g * 3 + 24) return { ok: false, melding: `${n} is veel meer dan de ${g} op de factuur. Klopt dat?` };
     let afwijking: Afwijking | null = null;
-    if (invoer.kapot) afwijking = 'kapot';
+    if (i.kapot > 0) afwijking = 'kapot';
     else if (g !== null && n === 0 && g > 0) afwijking = 'niet_geleverd';
     else if (g !== null && n < g) afwijking = 'te_weinig';
     else if (g !== null && n > g) afwijking = 'te_veel';
-    if (invoer.kapot && g !== null && n >= g) return { ok: false, melding: 'Kapot aangevinkt, maar alles is goed binnen. Tel alleen wat heel is.' };
-    return { ok: true, aftik: { ontvangen: n, afwijking, notitie } };
+    return { ok: true, aftik: { ontvangen: n, afwijking, notitie: i.notitie?.trim().slice(0, 500) || null } };
 }
 
 export interface KlaarRegel { overslaan: boolean; afgetikt: boolean }

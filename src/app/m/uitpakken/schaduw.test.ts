@@ -67,9 +67,10 @@ describe('Klaar', () => {
 });
 
 describe('Het scherm', () => {
-    const regel = { id: 'r', naam: 'Test Blond', bron: 'Test Blond', nieuw: false, foto: null, maat: '', gefactureerd: 12, ontvangen: 12, afwijking: null, notitie: null, barcode: null };
+    const regel = { id: 'r', naam: 'Test Blond', bron: 'Test Blond', nieuw: false, foto: null, maat: '', gefactureerd: 12, ontvangen: 12, afwijking: null, notitie: null, barcode: null,
+        opFactuur: 12, eenheid: 'stuk', inhoud: 1, dozen: null, telInhoud: null, los: 12, kapot: 0, kapotFoto: null, gekoppeld: true };
     const html = (schaduw: boolean, afgetikt = true, geboekt = false) => renderToStaticMarkup(createElement(Uitpakscherm,
-        { invoerId, leverancier: 'Test', datum: null, geboekt, schaduw, regels: [{ ...regel, afgetikt }] }));
+        { invoerId, leverancier: 'Test', datum: null, geboekt, schaduw, kantoor: false, magTellen: true, eigenaar: true, regels: [{ ...regel, afgetikt }] }));
     it('in schaduw: geen knop om te boeken, wel uitleg', () => {
         expect(html(true)).toContain('Alleen meekijken');
         expect(html(true)).not.toContain('Klaar · in de voorraad');

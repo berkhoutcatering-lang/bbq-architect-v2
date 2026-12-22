@@ -53,6 +53,18 @@ export interface Lezing {
     credit?: boolean;
 }
 
+/** "18-12-26" wordt 2026-12-18. Kan hij het niet zeker lezen, dan blijft de datum leeg. */
+export function leesDatum(t: string | null): string | null {
+    const s = (t ?? '').trim();
+    const nl = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/.exec(s);
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    const [j, m, d] = nl ? [nl[3].length === 2 ? `20${nl[3]}` : nl[3], nl[2], nl[1]] : iso ? iso.slice(1) : [];
+    if (!j) return null;
+    const uit = `${j}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    const echt = new Date(`${uit}T00:00:00Z`);
+    return !Number.isNaN(echt.getTime()) && echt.toISOString().slice(0, 10) === uit ? uit : null;
+}
+
 /* ---------- LEES-02 PDF-lezer ---------- */
 
 export type Tekstlaag = { soort: 'tekst'; paginas: { pagina: number; tekst: string }[] } | { soort: 'geen_tekstlaag'; volgende: 'LEES-03' };

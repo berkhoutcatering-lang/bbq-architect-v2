@@ -4,7 +4,7 @@ import type { Kaart, Lijst } from '@/app/kantoor/besluiten/laad';
 
 const basis: Kaart = {
     id: 'a', dossierId: 'd1', afzender: 'facturen@brouwerij.test', factuurnummer: 'VF-9', datum: '2026-12-20', totaalCents: 12345, credit: false,
-    stand: 'klopt', punten: [], leverancier: null, vraag: 'leverancier', vraagtekst: null, nummers: { kvk: '12345678', btw: 'NL999999999B01', iban: 'GB82 WEST 1234 5698 7654 32' },
+    stand: 'klopt', punten: [], leverancier: null, vraag: 'leverancier', vraagtekst: null, magKlaar: false, telling: null, nummers: { kvk: '12345678', btw: 'NL999999999B01', iban: 'GB82 WEST 1234 5698 7654 32' },
     regels: [{ omschrijving: 'Testblond 24 x 33 cl met een erg lange omschrijving erbij', aantal: 2, eenheid: 'doos', totaalCents: 9600 }, { omschrijving: 'Vracht', aantal: null, eenheid: null, totaalCents: 603 }],
     keuzes: [], nieuweNummers: null,
 };
@@ -19,11 +19,13 @@ const LIJST: Lijst = {
         { ...basis, id: 'g', dossierId: 'd6', factuurnummer: 'VF-9', vraagtekst: 'zelfde factuur' },
         { ...basis, id: 'b', dossierId: 'd2', leverancier: 'Brouwerij Test', factuurnummer: 'VF-10', vraag: 'dubbel', vraagtekst: 'x', keuzes: [{ dossier: 'd3', vraag: 'factuurnummer VF-10 lijkt op VF-010: is dit dezelfde factuur?' }] },
         { ...basis, id: 'c', dossierId: 'd4', leverancier: 'Groothandel Proef', factuurnummer: 'G-1', vraag: null, nieuweNummers: basis.nummers },
+        { ...basis, id: 'h', dossierId: 'd7', leverancier: 'Groothandel Proef', factuurnummer: 'G-3', vraag: null, magKlaar: true },
+        { ...basis, id: 'i', dossierId: 'd8', leverancier: 'Groothandel Proef', factuurnummer: 'G-4', vraag: null, telling: 'x' },
         { ...basis, id: 'e', dossierId: 'd5', leverancier: 'Groothandel Proef', factuurnummer: 'G-2', vraag: null, stand: 'klopt_niet', punten: ['De regels tellen op tot € 96,00, het document zegt € 97,00.'] },
         { ...basis, id: 'f', dossierId: null, totaalCents: null, factuurnummer: null, datum: null, vraag: null, stand: 'niet_gelezen', punten: ['een scan: die lees ik nog niet'], regels: [], nummers: { kvk: null, btw: null, iban: null } },
     ],
 };
 const goed = async () => ({ ok: 'Bewaard.' });
-const acties: Acties = { kiesLeverancier: goed, isAndere: goed, hoortBij: goed, isDubbel: goed, bewaarFactuurnummers: async () => ({ fout: 'Dit nummer hoort al bij een andere leverancier.' }), beslis: goed, allesGoed: goed };
+const acties: Acties = { kiesLeverancier: goed, isAndere: goed, hoortBij: goed, isDubbel: goed, bewaarFactuurnummers: async () => ({ fout: 'Dit nummer hoort al bij een andere leverancier.' }), beslis: goed, allesGoed: goed, zetKlaar: goed };
 
 export default function Proef() { return <Besluiten lijst={LIJST} acties={acties} />; }

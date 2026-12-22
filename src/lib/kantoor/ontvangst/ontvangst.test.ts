@@ -171,19 +171,26 @@ describe('barcodekoppelaar', () => {
 });
 
 describe('aftikken', () => {
-    it('alles binnen: geen afwijking', () => {
-        expect(aftikken(12, { ontvangen: 12 })).toEqual({ ok: true, aftik: { ontvangen: 12, afwijking: null, notitie: null } });
+    const t = (los: number, extra = {}) => ({ dozen: 0, inhoud: 0, los, kapot: 0, foto: false, ...extra });
+    it('dozen maal inhoud plus los min kapot is wat heel binnen is', () => {
+        expect(aftikken(48, t(0, { dozen: 2, inhoud: 24 }))).toEqual({ ok: true, aftik: { ontvangen: 48, afwijking: null, notitie: null } });
+        expect(aftikken(48, t(5, { dozen: 1, inhoud: 24, kapot: 2, foto: true, notitie: ' 2 lek ' }))).toEqual({ ok: true, aftik: { ontvangen: 27, afwijking: 'kapot', notitie: '2 lek' } });
     });
-    it('te weinig, te veel, niet geleverd, kapot', () => {
-        expect(aftikken(12, { ontvangen: 10 })).toMatchObject({ aftik: { afwijking: 'te_weinig' } });
-        expect(aftikken(12, { ontvangen: 13 })).toMatchObject({ aftik: { afwijking: 'te_veel' } });
-        expect(aftikken(12, { ontvangen: 0 })).toMatchObject({ aftik: { afwijking: 'niet_geleverd' } });
-        expect(aftikken(12, { ontvangen: 11, kapot: true, notitie: ' 1 blik lek ' })).toMatchObject({ aftik: { afwijking: 'kapot', notitie: '1 blik lek' } });
+    it('benoemt wat er anders is dan op de factuur', () => {
+        expect(aftikken(12, t(10))).toMatchObject({ aftik: { afwijking: 'te_weinig' } });
+        expect(aftikken(12, t(13))).toMatchObject({ aftik: { afwijking: 'te_veel' } });
+        expect(aftikken(12, t(0))).toMatchObject({ aftik: { afwijking: 'niet_geleverd' } });
     });
-    it('weigert onzin', () => {
-        expect(aftikken(12, { ontvangen: -1 }).ok).toBe(false);
-        expect(aftikken(12, { ontvangen: 2.5 }).ok).toBe(false);
-        expect(aftikken(12, { ontvangen: 12, kapot: true }).ok).toBe(false);
+    it('staat het aantal niet op de factuur, dan verzinnen we geen afwijking', () => {
+        expect(aftikken(null, t(7))).toMatchObject({ aftik: { ontvangen: 7, afwijking: null } });
+    });
+    it('weigert wat niet kan', () => {
+        expect(aftikken(12, t(-1)).ok).toBe(false);
+        expect(aftikken(12, t(2.5)).ok).toBe(false);
+        expect(aftikken(12, t(0, { dozen: 1 }))).toMatchObject({ melding: 'Hoeveel stuks zitten er in één doos?' });
+        expect(aftikken(12, t(12, { kapot: 1 }))).toMatchObject({ melding: 'Maak een foto van wat er kapot is.' });
+        expect(aftikken(12, t(1, { kapot: 2, foto: true }))).toMatchObject({ melding: 'Er is meer kapot dan je telde.' });
+        expect(aftikken(12, t(900)).ok).toBe(false);
     });
     it('klaar pas als alles is afgetikt', () => {
         expect(klaarOmTeBoeken([{ overslaan: false, afgetikt: true }, { overslaan: false, afgetikt: false }])).toEqual({ ok: false, open: 1, totaal: 2 });

@@ -23,6 +23,7 @@ CREATE OR REPLACE FUNCTION pg_temp.o() RETURNS UUID LANGUAGE sql IMMUTABLE AS $$
 CREATE OR REPLACE FUNCTION pg_temp.p(n INT) RETURNS UUID LANGUAGE sql IMMUTABLE AS $$ SELECT ('00000000-0000-0000-0000-0000000005c' || n)::uuid $$;
 -- Zoals live: een ingelogde gebruiker mag weten wie hij is.
 GRANT USAGE ON SCHEMA auth, private TO authenticated;
+GRANT DELETE ON winkel_producten TO service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON voorraad_invoer, voorraad_invoer_regels TO authenticated, service_role;
 INSERT INTO organizations (id, name) VALUES (pg_temp.o(), 'Tellen'), ('00000000-0000-0000-0000-0000000005b0', 'Ander');
 INSERT INTO organization_members (organization_id, user_id, role, status) VALUES
@@ -95,7 +96,17 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_recht_zet(%L, ''00000000-0000-0000-0000-0000000005f3'', ''tellen'', true)', pg_temp.o())) = 'fout:P0002', 'Rechten: niet voor iemand van buiten');
     PERFORM pg_temp.als('baas', format('SELECT kantoor_recht_zet(%L, ''00000000-0000-0000-0000-0000000005f2'', ''tellen'', true)', pg_temp.o()));
     PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 2, geteld_inhoud = 24, geteld_los = 0, geteld_kapot = 1, ontvangen_aantal = 47, afwijking = ''kapot'', afgetikt_at = now(), afgetikt_door = ''00000000-0000-0000-0000-0000000005f2'' WHERE id = %L', r1)) = 'rijen:1', 'Rechten: met het recht telt een medewerker wel');
-    PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET afgetikt_at = now() + interval ''1 second'', afgetikt_door = ''00000000-0000-0000-0000-0000000005f1'' WHERE id = %L', r1)) = 'fout:WV031', 'Slot: je telt niet op naam van een ander');
+    PERFORM pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = 46 WHERE id = %L', r1));
+    PERFORM pg_temp.eis((pg_temp.regel(d1, 1)).afgetikt_door = '00000000-0000-0000-0000-0000000005f1', 'Slot: wie telt staat er vanzelf bij');
+    PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = 10 WHERE id = %L', r1));
+    PERFORM pg_temp.eis((pg_temp.regel(d1, 1)).afgetikt_door = '00000000-0000-0000-0000-0000000005f2', 'Slot: een ander aantal komt nooit op naam van de vorige teller');
+    PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET afgetikt_door = ''00000000-0000-0000-0000-0000000005f1'' WHERE id = %L', r1));
+    PERFORM pg_temp.eis((pg_temp.regel(d1, 1)).afgetikt_door = '00000000-0000-0000-0000-0000000005f2', 'Slot: je zet je telling niet op naam van een ander');
+    PERFORM pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET ean = ''123'', ean_gescand = true WHERE id = %L', r1));
+    PERFORM pg_temp.eis((pg_temp.regel(d1, 1)).ean = '123' AND (pg_temp.regel(d1, 1)).afgetikt_door = '00000000-0000-0000-0000-0000000005f2', 'Slot: alleen scannen verandert de teller niet');
+    PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = ''NaN'' WHERE id = %L', r1)) = 'fout:22023'
+        AND pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = ''NaN'' WHERE id = %L', r1)) = 'fout:23514', 'Slot: een aantal is een gewoon getal');
+    PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = 47, afwijking = ''kapot'' WHERE id = %L', r1));
     PERFORM pg_temp.eis(pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET gefactureerd_aantal = 999 WHERE id = %L', r1)) = 'fout:WV031'
         AND pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET winkel_product_id = %L WHERE id = %L', pg_temp.p(2), r1)) = 'fout:WV031'
         AND pg_temp.als('mede', format('DELETE FROM voorraad_invoer_regels WHERE id = %L', r1)) = 'fout:WV031'
@@ -112,4 +123,16 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = 1 WHERE id = %L', r1)) = 'fout:42501', 'Rechten: het recht is ook weer weg te halen');
     t := pg_temp.als('server', format('UPDATE voorraad_invoer_regels SET geteld_los = 0 WHERE id = %L', r1)) = 'rijen:1' AND pg_temp.koppel('baas', r1, pg_temp.p(1), '24') = '1';
     PERFORM pg_temp.eis(t AND (pg_temp.regel(d1, 1)).afwijking = 'kapot', 'Koppelen: na het tellen klopt de afwijking nog');
+
+    -- Bevindingen van de keurder, 22-12-2026
+    UPDATE kantoor_plafonds SET akkoord_invoer_id = i1, akkoord_aantal = 47 WHERE dossier_id = d1 AND regel = 1;
+    PERFORM pg_temp.koppel('baas', r1, pg_temp.p(1), '24');
+    PERFORM pg_temp.eis((SELECT akkoord_aantal = 47 FROM kantoor_plafonds WHERE dossier_id = d1 AND regel = 1), 'Koppelen: hetzelfde nog eens bevestigen wist geen akkoord');
+    dx := pg_temp.dossier('T-20');
+    PERFORM pg_temp.klaar(dx, '[{"nr":1,"naam":"Eigen aantal","code":"0020","aantal":2,"eenheid":"Krat"}]');
+    INSERT INTO kantoor_plafonds (organization_id, dossier_id, regel, bron, aantal) VALUES (pg_temp.o(), dx, 1, 'mathijs', 48);
+    t := pg_temp.koppel('baas', (pg_temp.regel(dx, 1)).id, pg_temp.p(2), '20') = '1';
+    PERFORM pg_temp.eis(t AND (pg_temp.regel(dx, 1)).winkel_product_id = pg_temp.p(2) AND (SELECT aantal = 48 AND bron = 'mathijs' AND winkel_product_id = pg_temp.p(2) FROM kantoor_plafonds WHERE dossier_id = dx), 'Koppelen: zette je zelf al een aantal, dan blijft dat staan en komt het product erbij');
+    PERFORM pg_temp.eis(pg_temp.klaar(d3, R, 'server', pg_temp.ketting(d1)) = 'fout:22023', 'Tellen: met de ketting van een ander dossier krijg je niet diens levering');
+    PERFORM pg_temp.eis(pg_temp.als('server', format('DELETE FROM winkel_producten WHERE id = %L', pg_temp.p(1))) = 'fout:23503', 'Koppelen: een gekoppeld product kan niet gewist worden');
 END $$;
