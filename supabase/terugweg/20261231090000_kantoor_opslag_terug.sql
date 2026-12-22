@@ -19,7 +19,7 @@ DROP FUNCTION public.kantoor_besluit_kies(UUID, UUID, INTEGER, TEXT, TEXT), publ
     public.kantoor_post_ontvang(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TEXT, TEXT, TEXT, BOOLEAN, TEXT),
     public.kantoor_besluit_rij(public.kantoor_opdrachten, TEXT, TEXT, TEXT, JSONB, TEXT, TEXT, TIMESTAMPTZ),
     public.kantoor_taak_stap(public.kantoor_opdrachten, TEXT, TEXT, JSONB, JSONB, TEXT, UUID),
-    public.kantoor_taken_startbaar(UUID), public.kantoor_taak_pak(UUID, UUID), public.kantoor_taak_mag_starten(public.kantoor_opdrachten),
+    public.kantoor_taken_startbaar(UUID, TEXT[]), public.kantoor_taak_pak(UUID, UUID), public.kantoor_taak_mag_starten(public.kantoor_opdrachten),
     public.kantoor_overgang_mag(TEXT, TEXT, TEXT), public.kantoor_alleen_functie();
 DROP TABLE public.kantoor_post, public.kantoor_logboek;
 -- Het recht om dossiers en bronnen te wissen komt niet terug: dat is de veilige kant.

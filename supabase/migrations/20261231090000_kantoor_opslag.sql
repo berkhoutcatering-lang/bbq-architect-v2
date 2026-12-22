@@ -306,12 +306,13 @@ BEGIN
 END $$;
 
 -- SYNC-03: taken die nu kunnen beginnen, oudste eerst, hooguit 200 per keer.
-CREATE OR REPLACE FUNCTION public.kantoor_taken_startbaar(p_org UUID)
+-- p_taken: de taaknummers die de aanroeper zelf kan doen. Zo verdringt werk dat blijft liggen de rest niet.
+CREATE OR REPLACE FUNCTION public.kantoor_taken_startbaar(p_org UUID, p_taken TEXT[])
 RETURNS TABLE (id UUID, dossier_id UUID, taak_id TEXT, object TEXT, versie INTEGER, kamer TEXT)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT o.id, o.dossier_id, o.taak_id, o.object, o.versie, o.kamer
       FROM public.kantoor_opdrachten o JOIN public.kantoor_dossiers d ON d.id = o.dossier_id
-     WHERE o.organization_id = p_org AND o.taakstatus = 'gereed' AND d.status = 'open' AND public.kantoor_taak_mag_starten(o)
+     WHERE o.organization_id = p_org AND o.taak_id = ANY (p_taken) AND o.taakstatus = 'gereed' AND d.status = 'open' AND public.kantoor_taak_mag_starten(o)
      ORDER BY o.created_at, o.taak_id LIMIT 200
 $$;
 
@@ -490,7 +491,7 @@ REVOKE TRUNCATE ON TABLE public.kantoor_opdrachten, public.kantoor_keuzes FROM a
 
 REVOKE ALL ON FUNCTION public.kantoor_taak_mag_starten(public.kantoor_opdrachten) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.kantoor_taak_pak(UUID, UUID) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.kantoor_taken_startbaar(UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kantoor_taken_startbaar(UUID, TEXT[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_alleen_functie() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.kantoor_overgang_mag(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.kantoor_taak_stap(public.kantoor_opdrachten, TEXT, TEXT, JSONB, JSONB, TEXT, UUID) FROM PUBLIC, anon, authenticated, service_role;
@@ -506,7 +507,7 @@ REVOKE ALL ON FUNCTION public.kantoor_besluit_klaar(UUID, UUID, UUID, JSONB) FRO
 REVOKE ALL ON FUNCTION public.kantoor_besluit_teruggelezen(UUID, UUID, BOOLEAN, JSONB) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_besluit_kies(UUID, UUID, INTEGER, TEXT, TEXT) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.kantoor_post_ontvang(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TEXT, TEXT, TEXT, BOOLEAN, TEXT),
-    public.kantoor_taken_startbaar(UUID), public.kantoor_taken_maak(UUID, UUID, JSONB), public.kantoor_post_plaats(UUID, UUID, INTEGER, TEXT, TEXT, TEXT, JSONB),
+    public.kantoor_taken_startbaar(UUID, TEXT[]), public.kantoor_taken_maak(UUID, UUID, JSONB), public.kantoor_post_plaats(UUID, UUID, INTEGER, TEXT, TEXT, TEXT, JSONB),
     public.kantoor_taak_zet(UUID, UUID, TEXT, TEXT, TEXT, JSONB, JSONB, TEXT, UUID),
     public.kantoor_besluit_vraag(UUID, UUID, TEXT, TEXT, TEXT, JSONB, TEXT, TEXT, TIMESTAMPTZ), public.kantoor_besluit_wijzig(UUID, UUID, TEXT, JSONB, TEXT),
     public.kantoor_besluit_start(UUID, UUID), public.kantoor_besluit_klaar(UUID, UUID, UUID, JSONB),

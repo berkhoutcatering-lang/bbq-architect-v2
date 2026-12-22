@@ -90,9 +90,9 @@ export function zetTaak(sb: SupabaseClient, orgId: string, opdrachtId: string, v
 
 export interface Taakrij { id: string; dossier_id: string; taak_id: string; object: string; versie: number; kamer: string }
 
-/** Taken die nu kunnen starten, oudste eerst, hooguit 200 per keer. */
-export function leesUitvoerbaar(sb: SupabaseClient, orgId: string): Promise<Taakrij[]> {
-    return roep(sb, 'kantoor_taken_startbaar', { p_org: orgId });
+/** Taken die nu kunnen starten, oudste eerst, hooguit 200 per keer. taakIds: wat de aanroeper zelf kan doen. */
+export function leesUitvoerbaar(sb: SupabaseClient, orgId: string, taakIds: string[]): Promise<Taakrij[]> {
+    return roep(sb, 'kantoor_taken_startbaar', { p_org: orgId, p_taken: taakIds });
 }
 
 /* ---------- Besluiten (BESLUIT-01 t/m 07, 51) ---------- */

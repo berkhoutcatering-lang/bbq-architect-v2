@@ -232,10 +232,15 @@ CREATE OR REPLACE FUNCTION pg_temp.begin(t TEXT) RETURNS TEXT LANGUAGE sql AS $$
 SELECT pg_temp.eis((SELECT object = 'factuur' FROM kantoor_opdrachten WHERE id = pg_temp.taak((SELECT v FROM w WHERE k = 'd1'), 'REGEL-01')), 'Taken: het object hangt niet aan het factuurnummer, zodat een ander nummer geen dubbele taken geeft');
 SELECT pg_temp.eis(pg_temp.begin('REGEL-01') = 'fout:WV042', 'Voorganger: bestaat hij niet, dan start de taak niet');
 SELECT pg_temp.eis(pg_temp.begin('REGEL-02') = 'fout:WV042', 'Voorganger: allemaal klaar, niet een van de twee');
-SELECT pg_temp.eis((SELECT array_agg(taak_id ORDER BY taak_id) = ARRAY['REGEL-03', 'REGEL-05', 'REGEL-05'] FROM kantoor_taken_startbaar(pg_temp.o())), 'Startbaar: alleen taken waarvan elke voorganger klaar is');
-SELECT pg_temp.eis((SELECT count(*) = 0 FROM kantoor_taken_startbaar('00000000-0000-0000-0000-0000000004b0')), 'Startbaar: niets van een andere organisatie');
+SELECT pg_temp.eis((SELECT array_agg(taak_id ORDER BY taak_id) = ARRAY['REGEL-03', 'REGEL-05', 'REGEL-05'] FROM kantoor_taken_startbaar(pg_temp.o(), ARRAY['REGEL-01', 'REGEL-02', 'REGEL-03', 'REGEL-04', 'REGEL-05'])), 'Startbaar: alleen taken waarvan elke voorganger klaar is');
+INSERT INTO kantoor_opdrachten (organization_id, kamer, wie, onderwerp, dossier_id, object, taak_id, versie, taakstatus, created_at)
+    SELECT pg_temp.o(), 'T03', 'manager', 'blijft liggen', pg_temp.u('d1'), 'oud' || i, 'OUD-01', 1, 'gereed', now() - interval '1 year' FROM generate_series(1, 250) i;
+SELECT pg_temp.eis((SELECT array_agg(taak_id) = ARRAY['REGEL-03'] FROM kantoor_taken_startbaar(pg_temp.o(), ARRAY['REGEL-03'])), 'Startbaar: taken die blijven liggen verdringen ander werk niet');
+SELECT pg_temp.eis((SELECT count(*) = 200 FROM kantoor_taken_startbaar(pg_temp.o(), ARRAY['OUD-01'])), 'Startbaar: hooguit 200 per keer');
+DELETE FROM kantoor_opdrachten WHERE taak_id = 'OUD-01';
+SELECT pg_temp.eis((SELECT count(*) = 0 FROM kantoor_taken_startbaar('00000000-0000-0000-0000-0000000004b0', ARRAY['REGEL-03'])), 'Startbaar: niets van een andere organisatie');
 UPDATE kantoor_dossiers SET status = 'gestopt' WHERE id = pg_temp.u('d1');
-SELECT pg_temp.eis((SELECT count(*) = 0 FROM kantoor_taken_startbaar(pg_temp.o())), 'Startbaar: een gestopt dossier levert geen werk');
+SELECT pg_temp.eis((SELECT count(*) = 0 FROM kantoor_taken_startbaar(pg_temp.o(), ARRAY['REGEL-01', 'REGEL-02', 'REGEL-03', 'REGEL-04', 'REGEL-05'])), 'Startbaar: een gestopt dossier levert geen werk');
 UPDATE kantoor_dossiers SET status = 'open' WHERE id = pg_temp.u('d1');
 SELECT pg_temp.eis(pg_temp.begin('REGEL-03') = 'bezig', 'Voorganger: een vervallen oude versie houdt niets tegen');
 SELECT pg_temp.zet((SELECT id FROM kantoor_opdrachten WHERE dossier_id = pg_temp.u('d1') AND object = 'a'), 'gereed', 'overgeslagen', 'manager', ', NULL, NULL, ''niet nodig''');

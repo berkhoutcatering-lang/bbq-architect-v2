@@ -114,8 +114,8 @@ describe('taken', () => {
     });
     it('de database kiest wat kan starten', async () => {
         const { sb, aanroepen } = namaak(() => ({ data: [{ id: '1' }] }));
-        expect(await leesUitvoerbaar(sb, 'org')).toEqual([{ id: '1' }]);
-        expect(aanroepen).toEqual([{ f: 'kantoor_taken_startbaar', a: { p_org: 'org' } }]);
+        expect(await leesUitvoerbaar(sb, 'org', ['LEES-02'])).toEqual([{ id: '1' }]);
+        expect(aanroepen).toEqual([{ f: 'kantoor_taken_startbaar', a: { p_org: 'org', p_taken: ['LEES-02'] } }]);
     });
 });
 
