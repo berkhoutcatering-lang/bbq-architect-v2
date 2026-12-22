@@ -3,7 +3,7 @@
  */
 import Link from 'next/link';
 import { KAMERS, type Kamer } from '@/lib/kantoor/hotel/register';
-import type { HotelStand, KamerStand } from '@/lib/kantoor/hotel/stand';
+import { kamerzin, type HotelStand, type KamerStand } from '@/lib/kantoor/hotel/stand';
 import { KLEUR, Poppetje, STATUS_KLEUR, STATUS_WOORD, StatusIcoon } from './teken';
 import s from './hotel.module.css';
 import { Kantoorkaarten, heeftPandKamer } from './Pand';
@@ -59,7 +59,7 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
             <section className={s.blok} aria-label="Legenda">
                 <h2 className={s.sub}>WAT JE ZIET</h2>
                 <ul className={s.legenda}>
-                    {(['bezig', 'klaar', 'vast', 'wacht_op_jou', 'vrij'] as const).map((k) => (
+                    {(['bezig', 'klaar', 'vast', 'wacht_op_jou', 'proef', 'vrij'] as const).map((k) => (
                         <li key={k}>
                             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden><StatusIcoon status={k} x={9} y={9} r={7.5} /></svg>
                             {STATUS_WOORD[k]}
@@ -82,13 +82,13 @@ export default function HotelScherm({ stand, voorbeeld }: { stand: HotelStand; v
                                 <Link href={`/kantoor/kamer/${k.slug}${voorbeeld ? '?voorbeeld=1' : ''}`} className={s.kamerregel}>
                                     <span className={s.lampje} style={{ background: STATUS_KLEUR[k.lampje] }} />
                                     <span className={s.kamerregelnaam}>{kamer.naam}</span>
-                                    <span className={s.kamerregelstand}>{k.open ? `${STATUS_WOORD[k.lampje]}${k.lopend ? ` · ${k.lopend} lopend` : ''}` : 'Gebouwd, staat uit'}</span>
+                                    <span className={s.kamerregelstand}>{k.open ? kamerzin(k) : 'Gebouwd, staat uit'}</span>
                                 </Link>
                             </li>
                         );
                     })}
                 </ul>
-                <p className={s.klein}>Het getal in een lampje: zoveel klussen lopen er of wachten op jou. Tik een kamer aan voor de poppetjes. Onderhoud: {t.groen} groen, {t.oranje} oranje, {t.rood} rood.</p>
+                <p className={s.klein}>Het getal zegt hoeveel klussen er zo voor staan. Proef: het kantoor oefende mee, hier hoef je er niets mee. Tik een kamer aan voor de poppetjes. Onderhoud: {t.groen} groen, {t.oranje} oranje, {t.rood} rood.</p>
             </section>
         </main>
     );

@@ -152,9 +152,9 @@ export function poppetje(c: C, f: Figuur, t: number) {
     ballon(c, bx, by, f.status, t, f.k / 3);
 }
 
-/** Ballon per status. Klaar: geen ballon. */
+/** Ballon per status. Klaar en proef: geen ballon. */
 export function ballon(c: C, x: number, y: number, status: Status, t: number, s = 1) {
-    if (status === 'klaar') return;
+    if (status === 'klaar' || status === 'proef') return;
     c.save();
     c.translate(x, y);
     c.scale(s, s);

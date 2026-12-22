@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 import { laadWachtend } from '@/lib/kantoor/ochtendlijst';
+import { isTestwerk } from '@/lib/kantoor/testwerk';
 import { zin } from '@/lib/kantoor/lijstmaker';
 import Vandaag, { type KeuzeKaart, type SchaduwRegel } from './Vandaag';
 
@@ -60,7 +61,7 @@ export default async function KantoorVandaag() {
         };
     });
 
-    const schaduw: SchaduwRegel[] = opSchaduw.slice(0, 20)
+    const schaduw: SchaduwRegel[] = opSchaduw.filter((k) => !isTestwerk(k.titel)).slice(0, 20)
         .map((k) => ({ id: k.id, soort: k.soort, vraag: zin(k).vraag }));
 
     return (

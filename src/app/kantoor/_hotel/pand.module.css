@@ -85,6 +85,7 @@ a:focus-visible { outline: none; }
 .kaartlamp[data-status='bezig'] { background: #e2b93b; }
 .kaartlamp[data-status='klaar'] { background: #6fae5b; }
 .kaartlamp[data-status='vast'] { background: #d9534f; animation: knipper 1.2s steps(1) infinite; }
+.kaartlamp[data-status='proef'] { background: none; box-shadow: inset 0 0 0 2px #f5f1e7; }
 .kaartlamp[data-status='wacht_op_jou'] { background: #4f8fd6; animation: knipper 1.2s steps(1) infinite; }
 .kaartnaam { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.06em; font-size: 13px; color: var(--creme, #f5f1e7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kaartzin { font-size: 12px; color: var(--creme, #f5f1e7); opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

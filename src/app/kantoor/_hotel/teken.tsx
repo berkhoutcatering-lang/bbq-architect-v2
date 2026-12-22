@@ -35,6 +35,7 @@ export const STATUS_KLEUR: Record<Status, string> = {
     klaar: T.t6fae5b,
     vast: T.td9534f,
     wacht_op_jou: T.t4f8fd6,
+    proef: T.tf5f1e7,
     vrij: T.t8a857a,
 };
 
@@ -43,6 +44,7 @@ export const STATUS_WOORD: Record<Status, string> = {
     klaar: 'Klaar',
     vast: 'Vastgelopen',
     wacht_op_jou: 'Wacht op jou',
+    proef: 'Proef',
     vrij: 'Vrij',
 };
 

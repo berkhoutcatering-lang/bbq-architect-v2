@@ -17,6 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isDrankfactuur, type Mailgebeurtenis } from '../poortwachter';
 import { laadAfzenders, startKetting } from '../poortwachterServer';
 import { laadModi, type Modi } from '../schaduw';
+import { isTestwerk } from '../testwerk';
 import { natel, tekstPerPagina, type Lezing, type Natelling } from './lees';
 import { bewaarPost, plaatsPost } from './opslag';
 import { keurPlek, koppel, plekNaarLezing, type Identiteit } from './plek';
@@ -149,7 +150,7 @@ export async function draaiLevering(sb: SupabaseClient, hulp: Hulp, opties: { nu
     /* Wat al wacht gaat altijd mee, ook als de mail intussen verplaatst of ouder is. */
     const { mails: open, laat } = await openMails(sb, ronde.mis);
     const bekend = new Set(open.map((m) => m.id));
-    const rijen = [...open, ...vers.filter((m) => !bekend.has(m.id))].sort((a, b) => Number(laat.has(a.id)) - Number(laat.has(b.id)) || Date.parse(a.ontvangen_at) - Date.parse(b.ontvangen_at));
+    const rijen = [...open, ...vers.filter((m) => !bekend.has(m.id) && !isTestwerk(m.onderwerp))].sort((a, b) => Number(laat.has(a.id)) - Number(laat.has(b.id)) || Date.parse(a.ontvangen_at) - Date.parse(b.ontvangen_at));
     for (const orgId of new Set(rijen.map((m) => m.organization_id).filter((o): o is string => Boolean(o)))) {
         const afzenders = await laadAfzenders(sb, orgId);
         const mails = rijen.filter((m) => m.organization_id === orgId && (bekend.has(m.id) || isDrankfactuur(m, afzenders)));

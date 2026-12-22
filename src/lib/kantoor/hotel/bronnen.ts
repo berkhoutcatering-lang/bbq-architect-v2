@@ -3,7 +3,8 @@
  * gefilterd op jouw organisatie). Elke bron mag ontbreken: een tabel die nog
  * niet bestaat of een fout maakt die bron leeg, nooit het hele scherm stuk.
  */
-import { alleenEcht, laadModi } from '../schaduw';
+import { alleenEcht, laadModi, standVan, type Modi } from '../schaduw';
+import { isTestwerk } from '../testwerk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
 import { amsterdamDag } from '@/lib/onderhoud/kosten';
@@ -57,14 +58,16 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             return error ? null : ((data ?? []) as OpdrachtRij[]);
         }, null),
         veilig<KetenRij[]>(async () => {
+            /* Kunnen we de schakelaars niet lezen, dan is het proef: zonder dat akkoord wacht er niets op jou. */
+            const modi = await laadModi(svc).catch((): Modi => new Map());
             const { data, error } = await svc.from('kantoor_ketens')
                 .select('id, soort, titel, status, modus, created_at, updated_at, plan')
                 .eq('organization_id', orgId).neq('soort', 'levering').gte('created_at', sinds).order('created_at', { ascending: false }).limit(200);
             if (error) return [];
             /* Alleen het oordeel van de reviewer uit het plan meenemen, niet het hele plan. */
-            return (data ?? []).map((k) => {
+            return (data ?? []).filter((k) => !isTestwerk(k.titel)).map((k) => {
                 const review = ((k.plan ?? {}) as { review?: { goed?: boolean; punten?: string[] } }).review;
-                return { ...k, plan: review ? { review } : null } as KetenRij;
+                return { ...k, proef: standVan(modi, k) === 'schaduw', plan: review ? { review } : null } as KetenRij;
             });
         }, []),
         veilig(async () => {

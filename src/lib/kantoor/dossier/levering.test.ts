@@ -90,6 +90,11 @@ describe('Van mail tot gelezen dossier, in schaduw', () => {
         await iban.draai();
         expect([iban.plan().koppeling.soort, plaatsing(iban.geteld)[0].p_leverancier_id]).toEqual(['iban_afwijkend', null]);
     });
+    it('de nagemaakte testfactuur gaat niet mee: niet lezen, niet betalen, niet melden', async () => {
+        const t = opzet({ mails: [mail(1, { onderwerp: 'TEST kantoor — factuur Elings (niet echt)' })] });
+        expect(await t.draai()).toMatchObject({ mails: 0, gelezen: 0, mislukt: 0 });
+        expect([t.geteld.ai, t.geteld.bijlagen]).toEqual([0, 0]);
+    });
     it('een creditfactuur wordt een creditnota', async () => {
         const t = opzet({ hulp: { leesPaginas: async () => [['CREDITNOTA', ...PAPIER[0].slice(1)]] } });
         await t.draai();
