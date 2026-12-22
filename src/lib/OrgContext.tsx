@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { dedupe } from '@/lib/requestDedupe';
-import { leesOrgCache, orgCacheTekst, ORG_CACHE_KEY, type OrgCache } from '@/lib/opstartCache';
+import { leesOrgCache, orgCacheTekst, orgCookieTekst, ORG_CACHE_KEY, ORG_COOKIE, type OrgCache, type OrgRol } from '@/lib/opstartCache';
 import type { Organization, OrganizationMember } from '@/types';
 
 interface OrgContextValue {
@@ -31,13 +31,25 @@ const OrgContext = createContext<OrgContextValue>({
 
 const ORG_STORAGE_KEY = 'bbq_active_org';
 
-export function OrgProvider({ children }: { children: ReactNode }) {
+/** Org-cookie zetten (een jaar), zodat de server de app de volgende keer meteen kan tekenen. */
+function schrijfOrgCookie(userId: string, orgId: string, role: OrgRol) {
+  try {
+    document.cookie = `${ORG_COOKIE}=${orgCookieTekst({ userId, orgId, role })}; max-age=${60 * 60 * 24 * 365}; path=/; SameSite=Lax; Secure`;
+  } catch { /* geen cookies: dan volgende keer gewoon het laadscherm */ }
+}
+
+/**
+ * `startOrg`: de organisatie uit de cookie, al gelezen door de server. Dan hoeft
+ * de app niet eerst op "bij welke organisatie hoor ik?" te wachten voordat hij
+ * iets tekent. Het echte antwoord komt hieronder en overschrijft het.
+ */
+export function OrgProvider({ children, startOrg = null }: { children: ReactNode; startOrg?: { orgId: string; role: OrgRol } | null }) {
   const { user, loading: authLoading } = useAuth();
   const [organization, setOrganization] = useState<Organization | null>(null);
-  const [orgId, setOrgId] = useState<string | null>(null);
-  const [userRole, setUserRole] = useState<'Admin' | 'Pitmaster' | 'Medewerker' | null>(null);
+  const [orgId, setOrgId] = useState<string | null>(startOrg?.orgId ?? null);
+  const [userRole, setUserRole] = useState<'Admin' | 'Pitmaster' | 'Medewerker' | null>(startOrg?.role ?? null);
   const [members, setMembers] = useState<OrganizationMember[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!startOrg);
 
   // Load user's organization membership
   useEffect(function () {
@@ -87,8 +99,9 @@ export function OrgProvider({ children }: { children: ReactNode }) {
         // User has no org — will be handled by signup/onboarding
         /* Geen antwoord (geen verbinding) laat staan wat er stond; een leeg
            antwoord betekent dat het lidmaatschap weg is. */
-        if (memberships && bewaard) {
+        if (memberships && (bewaard || startOrg)) {
           try { localStorage.removeItem(ORG_CACHE_KEY); } catch { /* geen opslag */ }
+          try { document.cookie = `${ORG_COOKIE}=; max-age=0; path=/`; } catch { /* geen cookies */ }
           setOrgId(null);
           setUserRole(null);
           setOrganization(null);
@@ -119,10 +132,11 @@ export function OrgProvider({ children }: { children: ReactNode }) {
           role: active.role as 'Admin' | 'Pitmaster' | 'Medewerker', organization: org ?? null,
         }));
       } catch { /* geen opslag: volgende keer gewoon wachten */ }
+      schrijfOrgCookie(user.id, active.organization_id, active.role as OrgRol);
     }
 
     loadOrg();
-  }, [user, authLoading]);
+  }, [user, authLoading, startOrg]);
 
   // Load members when orgId changes
   // Er is geen FK van organization_members.user_id naar profiles (beide verwijzen naar auth.users),
@@ -173,6 +187,8 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     setOrgId(newOrgId);
     if (typeof window !== 'undefined') {
       localStorage.setItem(ORG_STORAGE_KEY, newOrgId);
+      /* De cookie wijst nog naar de vorige: weg ermee, anders begint de herlaadbeurt daar. */
+      try { document.cookie = `${ORG_COOKIE}=; max-age=0; path=/`; } catch { /* geen cookies */ }
     }
     window.location.reload();
   }, []);

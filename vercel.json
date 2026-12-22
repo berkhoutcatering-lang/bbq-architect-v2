@@ -56,6 +56,26 @@
         {
             "path": "/api/cron/kantoor-drankketen",
             "schedule": "0 5 * * *"
+        },
+        {
+            "path": "/api/cron/koppelingwachter",
+            "schedule": "20 5 * * *"
+        },
+        {
+            "path": "/api/cron/onderhoud",
+            "schedule": "40 5 * * *"
+        },
+        {
+            "path": "/api/cron/kantoor-receptie",
+            "schedule": "50 4 * * *"
+        },
+        {
+            "path": "/api/cron/kantoor-lijst?klok=zomer",
+            "schedule": "0 5 * * *"
+        },
+        {
+            "path": "/api/cron/kantoor-lijst",
+            "schedule": "0 6 * * *"
         }
     ]
 }

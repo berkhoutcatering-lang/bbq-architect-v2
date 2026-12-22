@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { draaiDrankketen } from '@/lib/kantoor/drankketenServer';
 import { metLogboek } from '@/lib/cron/logboek';
+import { dbBoek } from '@/lib/kantoor/hotel/opdrachten';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -22,7 +23,8 @@ async function run(req: NextRequest) {
     if (!cronSecret || provided !== cronSecret) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const uitslag = await draaiDrankketen(createServiceSupabase());
+    const svc = createServiceSupabase();
+    const uitslag = await draaiDrankketen(svc, { boek: dbBoek(svc) });
     return NextResponse.json({ ok: uitslag.mislukt === 0, ...uitslag });
 }
 

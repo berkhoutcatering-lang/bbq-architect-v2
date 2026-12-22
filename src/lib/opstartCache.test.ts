@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leesOrgCache, onboardingAlKlaar, orgCacheTekst } from './opstartCache';
+import { leesOrgCache, leesOrgCookie, onboardingAlKlaar, orgCacheTekst, orgCookieTekst } from './opstartCache';
 
 describe('leesOrgCache', () => {
     const tekst = orgCacheTekst({ userId: 'u1', orgId: 'o1', role: 'Admin', organization: { id: 'o1', name: 'Proef' } });
@@ -26,5 +26,19 @@ describe('onboardingAlKlaar', () => {
         expect(onboardingAlKlaar('u2', 'u1')).toBe(false);
         expect(onboardingAlKlaar(undefined, 'u1')).toBe(false);
         expect(onboardingAlKlaar('', '')).toBe(false);
+    });
+});
+
+describe('org-cookie', () => {
+    const u = '11111111-1111-1111-1111-111111111111';
+    const o = '3f6f7bfd-4f0d-407e-b505-7c6ab0c2c879';
+    it('heen en terug', () => {
+        expect(leesOrgCookie(orgCookieTekst({ userId: u, orgId: o, role: 'Admin' }), u)).toEqual({ orgId: o, role: 'Admin' });
+    });
+    it('andere gebruiker of rommel = niets', () => {
+        expect(leesOrgCookie(orgCookieTekst({ userId: u, orgId: o, role: 'Admin' }), 'iemand-anders')).toBeNull();
+        expect(leesOrgCookie(`${u}.niet-een-id.Admin`, u)).toBeNull();
+        expect(leesOrgCookie(`${u}.${o}.Baas`, u)).toBeNull();
+        expect(leesOrgCookie(undefined, u)).toBeNull();
     });
 });

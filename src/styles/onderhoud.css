@@ -1,0 +1,27 @@
+/* Onderhoudsscherm: blokken onder elkaar, bolletjes in themakleuren. */
+.oh { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.oh-stip { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.oh-groen { background: var(--green, #16a34a); }
+.oh-oranje { background: var(--orange, #ea9a0c); }
+.oh-rood { background: var(--red, #dc2626); }
+.oh-grijs { background: color-mix(in oklch, var(--muted), transparent 40%); }
+.oh-tijd { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.oh-fout { font-family: var(--font-mono, monospace); font-size: 11.5px; }
+.oh-melding { border-bottom: 1px solid var(--border); }
+.oh-melding:last-child { border-bottom: 0; }
+.oh-melding .wb-rij { border-bottom: 0; }
+.oh-knoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px 44px; }
+.oh-tabel-rol { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.oh-tabel { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.oh-tabel th, .oh-tabel td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.oh-tabel th:first-child { text-align: left; font-weight: 600; position: sticky; left: 0; background: var(--card-solid, var(--card)); }
+.oh-tabel thead th { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.oh-totaal th, .oh-totaal td { font-weight: 700; border-bottom: 0; }
+@media (max-width: 700px) { .oh-knoppen { padding-left: 16px; } }
+.oh-kop-rechts { display: inline-flex; align-items: center; gap: 8px; }
+/* Altijd een echte tabel: algemene regels voor tabellen op smalle schermen maken er anders losse rijen van. */
+.oh .oh-tabel { display: table; table-layout: auto; min-width: 560px; }
+.oh .oh-tabel thead { display: table-header-group; }
+.oh .oh-tabel tbody { display: table-row-group; }
+.oh .oh-tabel tr { display: table-row; }
+.oh .oh-tabel th, .oh .oh-tabel td { display: table-cell; }

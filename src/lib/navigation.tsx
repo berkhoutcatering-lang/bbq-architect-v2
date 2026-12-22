@@ -6,7 +6,7 @@ import {
     HelpCircle, ScanLine, Car, Store, Layers,
     Receipt, TrendingUp, Boxes, BookOpen, Flame,
     Hammer, Truck, Archive, MonitorPlay, LayoutDashboard,
-    FileText, ShoppingBag, Gift, Tag, PackagePlus, Plug, Calculator, LayoutGrid, CalendarClock, MapPinned, Mail, MessageCircle, Zap,
+    FileText, ShoppingBag, Gift, Tag, PackagePlus, Plug, Calculator, LayoutGrid, CalendarClock, MapPinned, Mail, MessageCircle, Zap, BookOpenCheck,
 } from "lucide-react";
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -227,6 +227,7 @@ export const navSections: NavSection[] = [
             { label: "Bestellijst", icon: <ShoppingCart size={16} />, href: "/winkel/bestellijst", description: "Wat de winkel moet bestellen, per leverancier" },
             { label: "Leveringen", icon: <PackagePlus size={16} />, href: "/winkel/leveringen", description: "Levering binnenmelden en wat bijna over de datum gaat" },
             { label: "Speedy System", icon: <Zap size={16} />, href: "/winkel/speedy", description: "Vlees uit de vriezer per stuk: kostprijs, marge, dagplan en de souschef" },
+            { label: "Paspoorten", icon: <BookOpenCheck size={16} />, href: "/winkel/paspoort", description: "Per bier: feiten met bron, smaak, combinatie en jouw cijfer" },
         ],
     },
     {
@@ -307,8 +308,9 @@ export const navSections: NavSection[] = [
         hubHref: "/systeem",
         kleur: "#6B7685",
         vast: true,
-        ook: ["/systeem", "/sectie", "/berichten", "/faq", "/template-editor"],
+        ook: ["/systeem", "/sectie", "/berichten", "/faq", "/template-editor", "/kantoor"],
         children: [
+            { label: "Kantoor", icon: <Building2 size={16} />, href: "/kantoor", description: "Het agentenkantoor als hotel: wie wat doet, wat er loopt en wat er van jou nodig is" },
             { label: "Instellingen", icon: <Settings size={16} />, href: "/instellingen", description: "Bedrijfsprofiel en voorkeuren" },
             { label: "Gebruikers", icon: <Users size={16} />, href: "/gebruikers", description: "Team-beheer en rollen" },
             { label: "Koppelingen", icon: <Plug size={16} />, href: "/instellingen/integraties", description: "Moneybird, Mollie, Google Calendar" },

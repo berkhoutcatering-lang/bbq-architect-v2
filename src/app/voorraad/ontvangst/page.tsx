@@ -17,7 +17,7 @@ export default async function OntvangstPage({ searchParams }: { searchParams: Pr
     const supabase = await createServerSupabase();
     const [{ data: concepten }, { data: orders }, { data: recent }] = await Promise.all([
         supabase.from('voorraad_invoer').select('id, bron, leverancier_naam, factuurnummer, datum, created_at, voorraad_invoer_regels(count)')
-            .eq('status', 'concept').order('created_at', { ascending: false }).limit(30),
+            .eq('status', 'concept').is('ketting_id', null).order('created_at', { ascending: false }).limit(30),
         supabase.from('concept_inkoop_orders').select('id, sent_at, window_start, leveranciers(naam), inkoop_order_lines(count)')
             .eq('status', 'sent').order('sent_at', { ascending: false }).limit(20),
         supabase.from('voorraad_invoer').select('id, bron, leverancier_naam, factuurnummer, datum, created_at, geboekt_at, voorraad_invoer_regels(count)')
