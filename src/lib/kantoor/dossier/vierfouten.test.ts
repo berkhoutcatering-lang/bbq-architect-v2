@@ -52,6 +52,18 @@ describe('Fout 1: ontbrekende btw is geen kloppende factuur', () => {
         const l = keurLezing({ ...F_TEST_001_AI, kop: { ...F_TEST_001_AI.kop, btwCents: { waarde: [{ pct: 21, cents: 999 }], bron: 'Btw 21% 26,21' } } }, F_TEST_001_PDF_TEKST);
         expect(natel({ ...l, regels: l.regels.map((r) => ({ ...r, btwPct: 0 })) })).toMatchObject({ sluit: false, waar: ['btw op de factuur niet bewezen'] });
     });
+    it('een 0%-regel zonder btw-bedrag keurt een goed overzicht niet af, maar 0% met een bedrag wel', () => {
+        const bron = 'Btw 21% € 26,21 Btw 0% over 3,60';
+        const lees = (tekst: string, rij: unknown) => keurLezing({ kop: { btwCents: { waarde: [{ pct: 21, cents: 2621 }, rij], bron: tekst } }, regels: [] }, tekst).kop.btwCents;
+        for (const cents of [0, null]) expect(lees(bron, { pct: 0, cents })).toEqual([{ pct: 21, cents: 2621 }, { pct: 0, cents: 0 }]);
+        expect(lees('Btw 21% € 26,21 Btw 10%', { pct: 0, cents: 0 })).toEqual([]);
+        expect(lees(bron, { pct: 0, cents: 361 })).toEqual([]);
+        expect(lees(bron, { pct: 9, cents: null })).toEqual([]);
+    });
+    it('een harde spatie uit een pdf maakt niet uit', () => {
+        const tekst = 'Btw 21% -€\u00a026,21';
+        expect(keurLezing({ kop: { btwCents: { waarde: [{ pct: 21, cents: -2621 }], bron: tekst } }, regels: [] }, tekst).kop.btwCents).toEqual([{ pct: 21, cents: -2621 }]);
+    });
     it('een percentage is geen bedrag', () => {
         for (const [bron, cents] of [['Btw 21,00%', 2100], ['Btw 21 %', 21]] as const) {
             expect(keurLezing({ kop: { btwCents: { waarde: [{ pct: 21, cents }], bron } }, regels: [] }, bron).kop.btwCents).toEqual([]);

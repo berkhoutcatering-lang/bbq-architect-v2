@@ -129,12 +129,15 @@ const pctVormen = (p: number) => [String(p), p.toFixed(1), p.toFixed(2)].flatMap
  */
 function btwUitBron(v: { waarde: unknown; bron?: string } | undefined, doc: string): { btw: { pct: number; cents: number }[]; onbewezen: boolean } {
     if (!Array.isArray(v?.waarde) || !v.waarde.length) return { btw: [], onbewezen: false };
-    const bron = v.bron && doc.includes(v.bron) ? v.bron : '';
+    const bron = v.bron && doc.includes(v.bron) ? v.bron.replace(/\s+/g, ' ') : '';
     const zonderPct = bron.replace(/\d+(?:[.,]\d+)?\s*%/g, ' ');
     const rijen = v.waarde as ({ pct?: unknown; cents?: unknown } | null)[];
     const btw = rijen.flatMap((b) => {
         const pct = getal(b?.pct), cents = getal(b?.cents);
-        return pct !== null && cents !== null && pctVormen(pct).some((f) => losGetal(bron, f)) && euroVormen(cents).some((f) => losGetal(zonderPct, f)) ? [{ pct, cents }] : [];
+        if (pct === null || !pctVormen(pct).some((f) => losGetal(bron, f))) return [];
+        // 0% van een bedrag is altijd nul: dat bedrag hoeft er niet bij te staan.
+        if (pct === 0 && !cents) return [{ pct, cents: 0 }];
+        return cents !== null && euroVormen(cents).some((f) => losGetal(zonderPct, f)) ? [{ pct, cents }] : [];
     });
     return btw.length === rijen.length ? { btw, onbewezen: false } : { btw: [], onbewezen: true };
 }
