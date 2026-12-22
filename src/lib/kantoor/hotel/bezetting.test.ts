@@ -40,6 +40,24 @@ describe('welk poppetje bij welke taak', () => {
     });
 });
 
+describe('elk onderdeel heeft een eigen kamer', () => {
+    it('elke kamer uit het register staat in het gebouw, met tekening', () => {
+        for (const k of KAMERS) expect(HOTEL_KAMERS as readonly string[], k.slug).toContain(k.slug);
+        for (const s of HOTEL_KAMERS) for (const f of [`${s}.webp`, `${s}_avond.webp`, `${s}-lagen.webp`, `${s}-lagen_avond.webp`]) expect(fs.existsSync(path.join(map, 'kamers', f)), f).toBe(true);
+    });
+    it('elke AI-rol heeft een gezicht, nooit een robot', () => {
+        for (const k of KAMERS) for (const a of k.agents.filter((x) => x.ai)) expect(popVoor(k, a.id).sheet, `${k.slug} ${a.id}`).not.toMatch(/^(robot|monteur)-/);
+    });
+    it('een volle kamer past: vijf poppetjes op eigen plekken', () => {
+        for (const k of KAMERS) {
+            const st = (['bezig', 'vast', 'wacht_op_jou', 'klaar', 'wacht', 'bezig', 'bezig'] as const);
+            const b = bezetting(k, bordNu([...k.agents.map((a) => a.id), k.reviewer.id, 'manager'].map((w, i) => rij(w, st[i % st.length], { id: `${k.slug}${i}` })), NU));
+            const p = plaatsen(kamerBeeld(k.slug), b.zichtbaar);
+            expect(new Set(p.map((x) => x.punt)).size, k.slug).toBe(p.length);
+        }
+    });
+});
+
 describe('bord', () => {
     it('een tweede poging vervangt de eerste, en klaar van gisteren is weg', () => {
         const b = bordNu([
@@ -51,7 +69,12 @@ describe('bord', () => {
     it('leeg bord: lege, rustige kamers, ook als geplande taken wel gedraaid hebben', () => {
         const s = bouwStand({ ...voorbeeldBronnen(NU), opdrachten: [], keuzes: [] });
         for (const v of hotelView(s)) { expect(v.poppen, v.slug).toEqual([]); expect(v.lagen).toEqual([]); }
-        expect(kamerView('ontvangst', s).zin).toBe('Rustig');
+        expect(kamerView('secretariaat', s).zin).toBe('Rustig');
+    });
+    it('leeg bord, maar een taak is stuk of er ligt een levering: nooit "Rustig"', () => {
+        const s = bouwStand({ ...voorbeeldBronnen(NU), opdrachten: [], teUitpakken: 1, bolletjes: [{ taak: 'onderhoud', kleur: 'rood', reden: 'Mislukt: timeout', laatsteRun: null }] });
+        expect(kamerView('ontvangst', s)).toMatchObject({ zin: 'Wacht op jou', lampje: 'wacht_op_jou', poppen: [] });
+        expect(kamerView('onderhoud', s)).toMatchObject({ zin: 'Iets zit vast', lampje: 'vast', letOp: 'Mislukt: timeout', poppen: [] });
     });
 });
 

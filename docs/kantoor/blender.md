@@ -424,8 +424,8 @@ Voorgronden: `bureau_1`, `bureau_2`, `gloeilamp`, `plant_voor`, `stoel_1`, `stoe
 
 ## In de app
 
-- `/kantoor` toont het gebouw: penthouse, secretariaat, factuur-prijs, ontvangst en lobby. Er is altijd één kamer geladen (`src/app/kantoor/_hotel/KamerDoek.tsx`, `HotelGebouw.tsx`).
-- De app gebruikt lichte beelden in `public/beeld/hotel/`. Na een nieuwe render: `python3 docs/kantoor/blender/app_beelden.py`. Een kamer erbij: zet hem in `KAMERS` in dat script en in `HOTEL_KAMERS` (`plaatsen.ts`).
+- `/kantoor` toont het gebouw met alle 16 kamers. Er is altijd één kamer geladen (`src/app/kantoor/_hotel/KamerDoek.tsx`, `HotelGebouw.tsx`).
+- De app gebruikt lichte beelden in `public/beeld/hotel/`. Na een nieuwe render: `python3 docs/kantoor/blender/app_beelden.py <naam>` (zonder naam: alleen wat ontbreekt). Een kamer erbij: zet hem ook in `HOTEL_KAMERS` (`plaatsen.ts`).
 - Wie er staat komt alleen uit `kantoor_opdrachten` (`bordNu`, `bezetting`). Leeg bord is een lege kamer. Alleen lezen.
 - De app tekent de naam op het naambord en een bolletje met teken boven elk poppetje. Blauw met uitroepteken is wacht op jou, rood met kruis is vast.
 - Testen met verzonnen taken: `/e2e-test/gebouw`.

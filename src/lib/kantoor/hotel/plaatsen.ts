@@ -5,7 +5,10 @@
 import { rijVoorStatus, type OpdrachtStatus, type Pt, type Rij } from './blender';
 
 /** De kamers die getekend in de app staan, van boven naar beneden zoals in het gebouw. */
-export const HOTEL_KAMERS = ['penthouse', 'secretariaat', 'factuur-prijs', 'ontvangst', 'lobby'] as const;
+export const HOTEL_KAMERS = [
+    'penthouse', 'secretariaat', 'factuur-prijs', 'ontvangst', 'bierkenner', 'studio', 'etalage', 'keuken', 'bestellen',
+    'cijfers', 'beeld', 'klant', 'ideeen', 'bibliotheek', 'lobby', 'onderhoud',
+] as const;
 export type HotelKamer = (typeof HOTEL_KAMERS)[number];
 export const isHotelKamer = (slug: string): slug is HotelKamer => (HOTEL_KAMERS as readonly string[]).includes(slug);
 

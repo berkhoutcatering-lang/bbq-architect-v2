@@ -15,10 +15,10 @@ import { kamerVan, type Kamer } from './register';
 import { HOTEL_KAMERS, type HotelKamer } from './plaatsen';
 import type { BordOpdracht, HotelStand, KamerStand } from './stand';
 
-/** Vaste gezichten per kamer (voorstel uit H6). Beeld en Ideeën hebben er nog geen. */
+/** Vaste gezichten per kamer (voorstel uit H6). Die van Beeld en Ideeën hebben nog geen naam: Mathijs kiest. */
 export const GEZICHTEN: Record<string, string[]> = {
     secretariaat: ['noor'], onderhoud: ['job'], 'factuur-prijs': ['bram'], ontvangst: ['teun'], bierkenner: ['bente'], studio: ['mats'],
-    etalage: ['roos', 'tess'], keuken: ['koen', 'isa'], bestellen: ['niek'], cijfers: ['lou'], klant: ['fleur', 'bas'],
+    etalage: ['roos', 'tess'], keuken: ['koen', 'isa'], bestellen: ['niek'], cijfers: ['lou'], klant: ['fleur', 'bas'], beeld: ['gezicht-beeld'], ideeen: ['gezicht-ideeen'],
 };
 const ROBOTS = ['robot-koper', 'robot-messing', 'robot-groen'];
 const MONTEURS = ['monteur-1', 'monteur-2', 'monteur-3'];
@@ -42,14 +42,14 @@ const hoofd = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function popVoor(kamer: Kamer, wie: string): Pop {
     if (wie === 'mathijs' || wie === 'jij') return { id: 'mathijs', sheet: 'mathijs', naam: 'Mathijs', soort: 'mens', rol: 'Jij' };
     if (wie === 'medewerker') return { id: 'medewerker', sheet: 'medewerker', naam: 'Medewerker', soort: 'mens', rol: 'Winkel' };
-    if (wie === kamer.reviewer.id) return { id: wie, sheet: `reviewer-${(kamer.nr % 3) + 1}`, naam: kamer.reviewer.naam, soort: 'reviewer', rol: kamer.reviewer.naam };
+    if (wie === kamer.reviewer.id) return { id: wie, sheet: `reviewer-${((kamer.nr + 2) % 3) + 1}`, naam: kamer.reviewer.naam, soort: 'reviewer', rol: kamer.reviewer.naam };
     const n = kamer.agents.findIndex((a) => a.id === wie);
     if (n < 0) return { id: 'manager', sheet: `manager-${(kamer.nr % 3) + 1}`, naam: 'Manager', soort: 'manager', rol: `Manager van ${kamer.naam}` };
     const a = kamer.agents[n];
     const gezichten = GEZICHTEN[kamer.slug];
     if (a.ai && gezichten) {
         const sheet = gezichten[kamer.agents.slice(0, n).filter((x) => x.ai).length % gezichten.length];
-        return { id: sheet, sheet, naam: hoofd(sheet), soort: 'ai', rol: a.naam };
+        return { id: sheet, sheet, naam: sheet.startsWith('gezicht-') ? `AI van ${kamer.naam}` : hoofd(sheet), soort: 'ai', rol: a.naam };
     }
     const reeks = kamer.slug === 'onderhoud' ? MONTEURS : ROBOTS;
     return { id: a.id, sheet: reeks[n % reeks.length], naam: a.naam, soort: a.ai ? 'ai' : 'software', rol: a.naam };
@@ -108,6 +108,8 @@ export interface KamerView {
     /** Eén regel in gewone woorden. */
     zin: string;
     lampje: OpdrachtStatus | null;
+    /** Staat niet op het bord, maar vraagt wel aandacht (geplande taak stuk, levering klaar). */
+    letOp?: string;
 }
 
 const NUL: Telling = { wacht_op_jou: 0, vast: 0, bezig: 0, wacht: 0, klaar: 0 };
@@ -138,10 +140,14 @@ export function kamerView(slug: HotelKamer, hotel: HotelStand): KamerView {
         }] : [];
         return { slug, naam: 'Lobby', poppen, buitenBeeld: 0, tel, lagen: [], zin: w.length ? `${meer(w.length, 'dossier', 'dossiers')} onderweg` : 'Rustig', lampje: lamp(tel) };
     }
+    if (slug === 'bibliotheek') return { slug, naam: 'Bibliotheek', poppen: [], buitenBeeld: 0, tel: NUL, lagen: [], zin: 'Jouw regels', lampje: null };
     const kamer = kamerVan(slug)!;
     const st = hotel.kamers.find((k) => k.slug === slug);
     const b = bezetting(kamer, st?.opdrachten ?? []);
-    return { slug, naam: kamer.naam, poppen: b.zichtbaar, buitenBeeld: b.buitenBeeld, tel: b.tel, lagen: lagenAan(slug, st, hotel), zin: telZin(b.tel), lampje: lamp(b.tel) };
+    /* Niets op het bord, maar een geplande taak is stuk of er ligt een levering: dan nooit "Rustig". */
+    const buitenBord = st?.open && !lamp(b.tel) && (st.lampje === 'vast' || st.lampje === 'wacht_op_jou') ? st.lampje : null;
+    const reden = buitenBord ? [...st!.agents, st!.reviewer].find((a) => a.status === buitenBord && a.zin)?.zin ?? null : null;
+    return { slug, naam: kamer.naam, poppen: b.zichtbaar, buitenBeeld: b.buitenBeeld, tel: b.tel, lagen: lagenAan(slug, st, hotel), zin: st && !st.open ? 'Staat uit' : buitenBord ? (buitenBord === 'vast' ? 'Iets zit vast' : 'Wacht op jou') : telZin(b.tel), lampje: lamp(b.tel) ?? buitenBord, letOp: buitenBord ? reden ?? 'Open de kamer om te zien wat er is.' : undefined };
 }
 
 export const hotelView = (hotel: HotelStand): KamerView[] => HOTEL_KAMERS.map((s) => kamerView(s, hotel));

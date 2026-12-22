@@ -10,18 +10,19 @@
 .tel li[data-status]::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #8a857a; }
 .rustig { margin: 8px 0 14px; font-size: 0.9rem; color: #d8d2c4; min-height: 24px; }
 
-.lift { display: grid; border: 1px solid var(--goud-antiek, #a47b2c); border-radius: 2px; }
-.etage { display: grid; grid-template-columns: 12px auto 1fr; gap: 10px; align-items: center; min-height: 46px; padding: 0 12px; border: 0; border-left: 3px solid transparent; background: transparent; color: var(--creme, #f5f1e7); text-align: left; cursor: pointer; font: inherit; }
-.etage + .etage { border-top: 1px solid var(--lijn, #3a352c); }
-.etage[aria-pressed='true'] { background: #24211c; border-left-color: var(--goud, #d3ae62); }
+.lift { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--lijn, #3a352c); border: 1px solid var(--goud-antiek, #a47b2c); border-radius: 2px; }
+.etage { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 9px; align-content: center; align-items: center; min-height: 52px; padding: 5px 8px 5px 9px; border: 0; border-left: 3px solid transparent; background: var(--grond, #141311); color: var(--creme, #f5f1e7); text-align: left; cursor: pointer; font: inherit; }
+/* het penthouse bovenop en Onderhoud als kelder: over de hele breedte */
+.etage:first-child, .etage:last-child { grid-column: 1 / -1; }
+.etage[aria-pressed='true'] { background: #2b271f; border-left-color: var(--goud, #d3ae62); }
 .etage:focus-visible { outline: 2px solid var(--goud, #d3ae62); outline-offset: -2px; }
-.naam { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.92rem; white-space: nowrap; }
-.zin { text-align: right; font-size: 0.82rem; color: #b9b2a4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.naam { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.9rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zin { grid-column: 2; font-size: 0.78rem; line-height: 1.25; color: #b9b2a4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lamp { width: 10px; height: 10px; border-radius: 50%; background: #55504a; }
 .lamp[data-status='bezig'], .tel li[data-status='bezig']::before { background: #e2b93b; }
 .lamp[data-status='klaar'], .tel li[data-status='klaar']::before { background: #6fae5b; }
 .lamp[data-status='vast'], .tel li[data-status='vast']::before { background: #d9534f; }
 .lamp[data-status='wacht_op_jou'], .tel li[data-status='wacht_op_jou']::before { background: #4f8fd6; }
 .lamp[data-status='wacht'] { background: #8a857a; }
-.verder { margin-top: 10px; min-height: 44px; width: 100%; justify-content: center; }
+.verder { margin-bottom: 14px; min-height: 44px; width: 100%; justify-content: center; }
 .soort { margin: 0 0 10px; color: var(--olijf-licht, #93a564); font-size: 0.88rem; }

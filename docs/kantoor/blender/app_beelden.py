@@ -1,14 +1,16 @@
 # Maakt van de hotelbeelden een lichte versie voor de app (public/beeld/hotel/).
 # De kamer-PNG's zijn 2x vergroot; de app krijgt 768x512 en vergroot zelf (geen verlies).
 # Per kamer: dag, avond, een blad met alle losse meubels (dag en avond) en een JSON.
-# Draaien vanuit de hoofdmap: python3 docs/kantoor/blender/app_beelden.py
-import json, os
+# Draaien vanuit de hoofdmap: python3 docs/kantoor/blender/app_beelden.py [naam ...]
+import json, os, sys
 from PIL import Image
 
 BRON, UIT = 'public/beeld/blender/', 'public/beeld/hotel/'
-KAMERS = ['penthouse', 'secretariaat', 'factuur-prijs', 'ontvangst', 'lobby']
-POPPEN = ['mathijs', 'medewerker', 'noor', 'bram', 'robot-koper', 'robot-messing', 'robot-groen', 'manager-1', 'manager-2', 'manager-3',
-          'reviewer-1', 'reviewer-2', 'reviewer-3', 'postbode-1']
+KAMERS = sorted(f[:-5] for f in os.listdir(BRON + 'kamers') if f.endswith('.json'))
+POPPEN = sorted(f[:-5] for f in os.listdir(BRON + 'poppetjes') if f.endswith('.json'))
+# Zonder namen: alles wat nog ontbreekt. Met namen: alleen die, ook als ze er al zijn.
+KIES = sys.argv[1:]
+def nodig(naam, pad): return naam in KIES if KIES else not os.path.exists(pad)
 
 def klein(im): return im.resize((im.width // 2, im.height // 2), Image.NEAREST)
 def bewaar(im, pad):
@@ -34,6 +36,8 @@ def kamer(slug):
     d = {k: j[k] for k in ('zit', 'naambord', 'looproute', 'plekken', 'buizenpost', 'baas') if k in j}; d['stukken'] = uit
     json.dump(d, open(UIT + 'kamers/%s.json' % slug, 'w'), separators=(',', ':'))
 
-for s in KAMERS: kamer(s)
-for p in POPPEN: bewaar(Image.open(BRON + 'poppetjes/%s.png' % p).convert('RGBA'), UIT + 'poppetjes/%s.webp' % p)
+for s in KAMERS:
+    if nodig(s, UIT + 'kamers/%s.json' % s): kamer(s)
+for p in POPPEN:
+    if nodig(p, UIT + 'poppetjes/%s.webp' % p): bewaar(Image.open(BRON + 'poppetjes/%s.png' % p).convert('RGBA'), UIT + 'poppetjes/%s.webp' % p)
 bewaar(Image.open(BRON + 'poppetjes/schaduw.png').convert('RGBA'), UIT + 'poppetjes/schaduw.webp')

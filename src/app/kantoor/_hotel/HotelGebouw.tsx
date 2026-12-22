@@ -6,7 +6,7 @@
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/Button';
 import type { KamerView, PopSoort } from '@/lib/kantoor/hotel/bezetting';
 import KamerDoek, { WOORD } from './KamerDoek';
@@ -48,7 +48,7 @@ export function GetekendeKamer({ view, avond }: { view: KamerView; avond?: boole
                     {view.buitenBeeld > 0 && <li>Nog <b>{view.buitenBeeld}</b> buiten beeld</li>}
                 </ul>
             ) : (
-                <p className={s.rustig}>{view.slug === 'penthouse' ? 'Rustig. Er is niets dat op jou wacht.' : view.slug === 'lobby' ? 'Rustig. Er is niets onderweg.' : 'Rustig. Geen opdrachten in deze kamer.'}</p>
+                <p className={s.rustig}>{view.letOp ? `${view.zin}. ${view.letOp}` : view.slug === 'penthouse' ? 'Rustig. Er is niets dat op jou wacht.' : view.slug === 'lobby' ? 'Rustig. Er is niets onderweg.' : view.slug === 'bibliotheek' ? 'Hier staan jouw regels. Elke kamer werkt hiernaar.' : view.zin === 'Staat uit' ? 'Deze kamer is klaar, maar staat nog uit.' : 'Rustig. Geen opdrachten in deze kamer.'}</p>
             )}
             {p && (
                 <>
@@ -78,20 +78,26 @@ export default function HotelGebouw({ views, voorbeeld, vers = true, avond }: { 
     useVerversing(vers && !voorbeeld);
     const view = views.find((v) => v.slug === slug) ?? views[0];
     const vb = voorbeeld ? '?voorbeeld=1' : '';
-    const verder = view.slug === 'penthouse' ? { href: '/kantoor/vandaag', tekst: 'Naar mijn lijstje' } : view.slug === 'lobby' ? null : { href: `/kantoor/kamer/${view.slug}${vb}`, tekst: `Open ${view.naam}` };
+    const boven = useRef<HTMLElement>(null);
+    /* De lift is langer dan het scherm: na een keuze de kamer weer in beeld. */
+    const ga = (naar: KamerView['slug']) => {
+        setSlug(naar);
+        if ((boven.current?.getBoundingClientRect().top ?? 0) < 0) boven.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    };
+    const verder = view.slug === 'penthouse' ? { href: '/kantoor/vandaag', tekst: 'Naar mijn lijstje' } : view.slug === 'lobby' ? null : view.slug === 'bibliotheek' ? { href: `/kantoor/bibliotheek${vb}`, tekst: 'Lees de regels' } : { href: `/kantoor/kamer/${view.slug}${vb}`, tekst: `Open ${view.naam}` };
     return (
-        <section aria-label="Het gebouw">
+        <section aria-label="Het gebouw" ref={boven}>
             <GetekendeKamer key={view.slug} view={view} avond={avond} />
+            {verder && <Link href={verder.href} className={`${h.knop} ${s.verder}`}>{verder.tekst}</Link>}
             <nav className={s.lift} aria-label="Lift: kies een kamer">
                 {views.map((v) => (
-                    <button key={v.slug} type="button" className={s.etage} aria-pressed={v.slug === view.slug} onClick={() => setSlug(v.slug)}>
+                    <button key={v.slug} type="button" className={s.etage} aria-pressed={v.slug === view.slug} onClick={() => ga(v.slug)}>
                         <span className={s.lamp} data-status={v.lampje ?? 'leeg'} />
                         <span className={s.naam}>{v.naam}</span>
                         <span className={s.zin}>{v.zin}</span>
                     </button>
                 ))}
             </nav>
-            {verder && <Link href={verder.href} className={`${h.knop} ${s.verder}`}>{verder.tekst}</Link>}
         </section>
     );
 }
