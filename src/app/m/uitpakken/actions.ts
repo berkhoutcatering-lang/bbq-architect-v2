@@ -3,12 +3,14 @@
  *
  * Scannen en aftikken schrijven alleen naar de regels van het concept.
  * De voorraad gaat pas omhoog bij "Klaar": kantoor_ontvangst_klaar, één
- * transactie. Barcodes komen alleen uit de scan van Mathijs.
+ * transactie, en alleen als het kantoor op echt staat (uitpakStand).
+ * Barcodes komen alleen uit de scan van Mathijs.
  */
 
 'use server';
 
 import { dbBoek } from '@/lib/kantoor/hotel/opdrachten';
+import { laadModi, standVan, uitpakStand } from '@/lib/kantoor/schaduw';
 import { ontvangstkeurder, type OntvangstRegel } from '@/lib/kantoor/hotel/reviewers';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
@@ -123,7 +125,12 @@ export async function tikTerug(input: unknown): Promise<Uit<{ regelId: string }>
     return { data: { regelId: p.data.regelId } };
 }
 
+const SCHADUW = 'Het kantoor kijkt nu alleen mee. Je telling is bewaard, de voorraad is niet veranderd.';
+const ONLEESBAAR = 'Ik kan nu niet zien of dit op echt staat. Er is niets geboekt. Probeer het zo nog eens.';
+
 const FOUT: Record<string, string> = {
+    WV031: 'Deze levering hoort bij een dossier. Die boekt het kantoor, niet dit scherm.',
+    WV033: SCHADUW,
     WV008: 'Deze levering is al geboekt.',
     WV010: 'Nog niet alles is afgetikt.',
 };
@@ -133,6 +140,9 @@ export async function klaar(input: unknown): Promise<Uit<{ nieuweProducten: numb
     if (!p.success) return { error: 'validation' };
     const s = await sessie();
     if (!s) return { error: 'Log opnieuw in.' };
+    /* Kan de stand niet gelezen worden, dan boeken we niet. */
+    const stand = await uitpakStand(createServiceSupabase(), s.orgId, p.data.invoerId).catch(() => null);
+    if (stand !== 'echt') return { error: stand ? SCHADUW : ONLEESBAAR };
     const { data, error } = await s.supabase.rpc('kantoor_ontvangst_klaar', { p_org: s.orgId, p_invoer_id: p.data.invoerId });
     if (error) return { error: error.code === 'WV011' || error.code === 'WV009' ? error.message : FOUT[error.code ?? ''] ?? error.message };
     const d = (data ?? {}) as { nieuwe_producten?: number; barcodes?: number };
@@ -164,7 +174,9 @@ async function boekOntvangst(s: Sessie, invoerId: string): Promise<void> {
     });
     const oordeel = ontvangstkeurder(regels);
     const boek = dbBoek(svc);
-    const basis = { orgId: s.orgId, ketenId: kop.ketting_id as string, kamer: 'ontvangst', onderwerp: String(kop.leverancier_naam ?? 'Levering'), modus: 'schaduw' as const };
+    const [modi, { data: ketting }] = await Promise.all([laadModi(svc), svc.from('kantoor_ketens').select('soort, modus').eq('id', kop.ketting_id).eq('organization_id', s.orgId).maybeSingle()]);
+    const modus = ketting ? standVan(modi, ketting as { soort: string; modus: string }) : 'schaduw';
+    const basis = { orgId: s.orgId, ketenId: kop.ketting_id as string, kamer: 'ontvangst', onderwerp: String(kop.leverancier_naam ?? 'Levering'), modus };
     for (const wie of ['barcodekoppelaar', 'ontvangstboeker', 'statuswachter', 'manager']) {
         const o = await boek.open({ ...basis, wie });
         await o.klaar();

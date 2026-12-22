@@ -3,6 +3,7 @@
  * gefilterd op jouw organisatie). Elke bron mag ontbreken: een tabel die nog
  * niet bestaat of een fout maakt die bron leeg, nooit het hele scherm stuk.
  */
+import { alleenEcht, laadModi } from '../schaduw';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
 import { amsterdamDag } from '@/lib/onderhoud/kosten';
@@ -23,15 +24,16 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
 
     const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten] = await Promise.all([
         veilig<OpdrachtRij[] | null>(async () => {
+            /* Taken van een dossier (taak_id) horen niet op dit bord en zouden het vullen. */
             const { data, error } = await svc.from('kantoor_opdrachten')
                 .select('id, keten_id, kamer, wie, onderwerp, status, kosten_cents, fout, created_at, updated_at')
-                .eq('organization_id', orgId).gte('created_at', sinds).order('created_at', { ascending: false }).limit(600);
+                .eq('organization_id', orgId).is('taak_id', null).gte('created_at', sinds).order('created_at', { ascending: false }).limit(600);
             return error ? null : ((data ?? []) as OpdrachtRij[]);
         }, null),
         veilig<KetenRij[]>(async () => {
             const { data, error } = await svc.from('kantoor_ketens')
                 .select('id, soort, titel, status, modus, created_at, updated_at, plan')
-                .eq('organization_id', orgId).gte('created_at', sinds).order('created_at', { ascending: false }).limit(200);
+                .eq('organization_id', orgId).neq('soort', 'levering').gte('created_at', sinds).order('created_at', { ascending: false }).limit(200);
             if (error) return [];
             /* Alleen het oordeel van de reviewer uit het plan meenemen, niet het hele plan. */
             return (data ?? []).map((k) => {
@@ -44,13 +46,18 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             return maakBolletjes(l, nu).map((b) => ({ taak: b.taak, kleur: b.kleur, reden: b.reden, laatsteRun: b.laatsteRun }));
         }, []),
         veilig(async () => {
-            const { data } = await svc.from('kantoor_keuzes').select('vraag, gekozen, positie')
+            const { data } = await svc.from('kantoor_keuzes').select('vraag, gekozen, positie, keten_id')
                 .eq('organization_id', orgId).eq('datum', datum).order('positie');
-            return (data ?? []).map((k) => ({ vraag: k.vraag as string, gekozen: (k.gekozen as string | null) ?? null }));
+            const rijen = data ?? [];
+            if (rijen.length === 0) return [];
+            /* Wat intussen op schaduw staat, is geen keuze meer. */
+            const { data: echt } = await alleenEcht(svc.from('kantoor_ketens').select('id').eq('organization_id', orgId).in('id', rijen.map((k) => k.keten_id as string)), await laadModi(svc));
+            const echtIds = new Set((echt ?? []).map((k) => k.id as string));
+            return rijen.filter((k) => k.gekozen || echtIds.has(k.keten_id as string)).map((k) => ({ vraag: k.vraag as string, gekozen: (k.gekozen as string | null) ?? null }));
         }, []),
         veilig(async () => {
-            const { count } = await svc.from('kantoor_ketens').select('id', { count: 'exact', head: true })
-                .eq('organization_id', orgId).eq('status', 'wacht_op_jou').eq('modus', 'echt');
+            const { count } = await alleenEcht(svc.from('kantoor_ketens').select('id', { count: 'exact', head: true })
+                .eq('organization_id', orgId).eq('status', 'wacht_op_jou'), await laadModi(svc));
             return count ?? 0;
         }, 0),
         veilig(async () => {

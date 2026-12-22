@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { createServerSupabase } from '@/lib/supabase-server';
+import { uitpakStand } from '@/lib/kantoor/schaduw';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import Uitpakscherm, { type UitpakRegel } from './Uitpakscherm';
 
 export const dynamic = 'force-dynamic';
@@ -10,13 +11,16 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
     const { id } = await params;
     const supabase = await createServerSupabase();
     const { data: kop } = await supabase.from('voorraad_invoer')
-        .select('id, status, ketting_id, leverancier_naam, datum, geboekt_at')
+        .select('id, status, ketting_id, organization_id, leverancier_naam, datum, geboekt_at')
         .eq('id', id).maybeSingle();
     if (!kop || !kop.ketting_id) notFound();
 
     const { data: rijen } = await supabase.from('voorraad_invoer_regels')
         .select('id, bron_naam, concept, gefactureerd_aantal, ontvangen_aantal, afwijking, afwijking_notitie, ean, ean_gescand, afgetikt_at, winkel_product_id, volgorde, winkel_producten(naam, ean, foto_url)')
         .eq('invoer_id', id).eq('overslaan', false).order('volgorde');
+
+    /* Kan de stand niet gelezen worden, dan is het schaduw: dan staat de boekknop uit. */
+    const schaduw = await uitpakStand(createServiceSupabase(), kop.organization_id as string, id).catch(() => 'schaduw') !== 'echt';
 
     const regels: UitpakRegel[] = (rijen ?? []).map((r) => {
         const c = (r.concept ?? {}) as { naam?: string; nieuw?: boolean; foto_url?: string | null; inhoud_cl?: number | null; verpakking?: string | null };
@@ -43,6 +47,7 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
             leverancier={(kop.leverancier_naam as string | null) ?? 'Levering'}
             datum={(kop.datum as string | null) ?? null}
             geboekt={kop.status === 'geboekt'}
+            schaduw={schaduw}
             regels={regels}
         />
     );

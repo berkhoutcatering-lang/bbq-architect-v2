@@ -128,7 +128,7 @@ export async function GET(req: NextRequest) {
         const org = await kantoorOrg(svc).catch(() => null);
         if (org && !droog) {
             const boek = dbBoek(svc);
-            const basis = { orgId: org, kamer: 'studio', onderwerp: `${brouwerij} · ${naam}`, modus: 'schaduw' as const };
+            const basis = { orgId: org, kamer: 'studio', onderwerp: `${brouwerij} · ${naam}` };
             const stap = async (wie: string, kostenCents = 0) => { const o = await boek.open({ ...basis, wie }); await o.klaar({ kostenCents }); };
             if (zoekverslag) await stap('fotozoeker');
             await stap('bronvastlegger');

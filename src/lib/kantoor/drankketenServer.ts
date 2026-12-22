@@ -19,7 +19,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { drankLeverancier, maakPlan, type FactuurRegel, type PlanRegel } from './drankketen';
 import { isDrankfactuur, type Afzenderregel } from './poortwachter';
-import { laadAfzenders, laadModi, startKetting } from './poortwachterServer';
+import { laadAfzenders, startKetting } from './poortwachterServer';
+import { laadModi } from './schaduw';
 import { elingsFetch } from './elings';
 import type { MatchProduct } from './ontvangst/artikelmatcher';
 import { telNa } from './ontvangst/natelling';
