@@ -156,7 +156,7 @@ Elke kamer krijgt één groot voorwerp dat je op een telefoon meteen herkent. Kl
 | `lobby` | gouden bagagekar | `_bagagekar` |
 | `penthouse` | niet veranderd: haard, jukebox en wandkaart | |
 
-Zes kamers hebben een rond kleed (`KLEED_ROND`). Grote voorwerpen zijn ook een voorgrond (`vg:`), zodat een poppetje erachter langs kan. Papier en lijnen op de vloer niet: daar loopt een poppetje overheen. Het licht buiten de laaddeur gebruikt het materiaal `raamglas` en wordt dus 's avonds vanzelf donker.
+Vijf kamers hebben een rond kleed (`KLEED_ROND`). Grote voorwerpen zijn ook een voorgrond (`vg:`), zodat een poppetje erachter langs kan. Papier en lijnen op de vloer niet: daar loopt een poppetje overheen. Het licht buiten de laaddeur gebruikt het materiaal `raamglas` en wordt dus 's avonds vanzelf donker.
 
 ## Voorwerpen per kamer (id → functie)
 
