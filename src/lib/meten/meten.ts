@@ -1,8 +1,9 @@
 /**
  * Wat de app over zichzelf bijhoudt: foutmeldingen en looproutes. Zuiver.
  *
- * Bron voor de Verbeteraar (agentenkantoor, kamer Ideeën). Er gaat geen
- * klantinformatie mee: geen zoektekst, geen losse id's en geen mailadressen.
+ * Bron voor de Verbeteraar (agentenkantoor, kamer Ideeën). Zoektekst gaat nooit
+ * mee. Uit foutmeldingen halen we weg wat aan een klant kan hangen; een losse
+ * naam in een vrije zin is met patronen niet te herkennen.
  */
 
 export const MAX_BERICHT = 500;
@@ -17,13 +18,16 @@ export function schoonPad(pad: string): string {
     return kaal.split('/').map((d) => (isSleutel(d) ? 'ID' : d)).join('/').slice(0, 200);
 }
 
-/** Haalt mailadressen, id's, links met zoektekst en lange nummers uit een foutmelding. */
+/** Haalt mailadressen, sleutels, zoektekst, aangehaalde tekst en telefoonnummers uit een foutmelding. */
 export function schoneTekst(tekst: string, max: number): string {
     return tekst
+        .slice(0, max * 2) /* eerst kort: de patronen hieronder zijn traag op heel lange tekst */
+        .replace(/"[^"\n]*"/g, '"(tekst)"')
+        .replace(/[?#][^\s"'<>()]*=[^\s"'<>()]*/g, (m) => /:\d+:\d+$/.exec(m)?.[0] ?? '')
         .replace(/[^\s@<>"'()]+@[^\s@<>"'()]+\.[a-z]{2,}/gi, '(mailadres)')
         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, 'ID')
-        .replace(/(https?:\/\/[^\s?#)]+)[?#][^\s:)]*/g, '$1')
-        .replace(/\+?\d[\d ]{7,}\d/g, '(nummer)')
+        .replace(/\/([\w-]{16,})(?![\w-]|\.\w)/g, (m, deel: string) => (isSleutel(deel) ? '/ID' : m))
+        .replace(/(?<![\w:])\+?\d[\d -]{7,}\d\b/g, '(nummer)')
         .slice(0, max);
 }
 
@@ -41,11 +45,18 @@ export function foutRij(body: unknown, userAgent: string | null, test: boolean):
     const message = tekst(b.message);
     if (!message) return null;
     const stack = tekst(b.stack);
+    /* Het foutnummer van Next: de enige link met de Vercel-logs. Buiten het schoonmaken om, dus alleen in deze vorm. */
+    const digest = typeof b.digest === 'string' && /^[\w@;-]{1,64}$/.test(b.digest) ? ` [${b.digest}]` : '';
     const pad = tekst(b.page);
     return {
-        message: schoneTekst(message, MAX_BERICHT),
+        message: schoneTekst(message, MAX_BERICHT) + digest,
         stack: stack && schoneTekst(stack, MAX_STACK),
         url: pad ? schoonPad(pad) + (test ? '?test=1' : '') : test ? '?test=1' : null,
         user_agent: userAgent?.slice(0, 300) ?? null,
     };
+}
+
+/** Telt dit als test? Alles buiten de echte app, en wat de browser zelf als test meldt. */
+export function isTest(gemeld: unknown, omgeving: { VERCEL_ENV?: string; NODE_ENV?: string } = process.env): boolean {
+    return gemeld === true || omgeving.NODE_ENV === 'development' || (Boolean(omgeving.VERCEL_ENV) && omgeving.VERCEL_ENV !== 'production');
 }

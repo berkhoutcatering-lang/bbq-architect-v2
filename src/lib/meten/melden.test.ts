@@ -23,7 +23,7 @@ describe('melden vanuit de browser', () => {
 
     it('stuurt een fout in de vorm die de server verwacht', () => {
         m.meldFout({ message: 'Kapot', stack: 'at x', digest: '99' });
-        expect(verstuurd()).toEqual({ pad: '/api/error-log', body: { message: 'Kapot [99]', stack: 'at x', page: '/events', test: false } });
+        expect(verstuurd()).toEqual({ pad: '/api/error-log', body: { message: 'Kapot', stack: 'at x', digest: '99', page: '/events', test: false } });
     });
     it('dezelfde fout op hetzelfde scherm één keer, en hooguit twintig per bezoek', () => {
         m.meldFout({ message: 'a' }); m.meldFout({ message: 'a' });
@@ -33,7 +33,11 @@ describe('melden vanuit de browser', () => {
     });
     it('gooit nooit zelf een fout', () => {
         vi.stubGlobal('fetch', () => { throw new Error('geen net'); });
-        expect(() => m.meldFout({})).not.toThrow();
+        for (const e of [{}, null, undefined, 4, { message: 5, stack: 6 }]) expect(() => m.meldFout(e)).not.toThrow();
+    });
+    it('een gegooide tekst blijft leesbaar', () => {
+        m.meldFout('mis');
+        expect(verstuurd().body.message).toBe('mis');
     });
     it('zoekbalk: begin en eind, zonder de zoektekst', () => {
         m.telZoekroute('/events/12', '/klanten?zoek=Jan%20Jansen', 'klant');

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
+import { isTest } from '@/lib/meten/meten';
 import { withTenantAuth } from '@/lib/withTenantAuth';
 
 // POST — Log a page visit or action
@@ -12,7 +13,7 @@ export const POST = withTenantAuth(async function POST(request: NextRequest, ctx
   }
 
   /* Testbezoeken lopen mee onder dezelfde login; het merkje houdt ze uit elkaar. */
-  const test = body.test === true || process.env.VERCEL_ENV !== 'production';
+  const test = isTest(body.test);
 
   const sb = createServiceSupabase();
 

@@ -47,6 +47,7 @@ describe('foutenlogboek en klikboek', () => {
     it('een gewoon bezoek krijgt geen merkje, een testbezoek wel', async () => {
         await bezoek(vraag({ action: 'page_visit', page: '/events', test: false }));
         await bezoek(vraag({ action: 'zoekbalk', page: '/events', metadata: { naar: '/klanten' }, test: true }));
+        expect(insert.mock.calls[0][0]).toMatchObject({ organization_id: 'org', user_id: 'u', action: 'page_visit', page: '/events' });
         expect(insert.mock.calls.map((c) => c[0].metadata)).toEqual([{}, { naar: '/klanten', test: true }]);
     });
 });

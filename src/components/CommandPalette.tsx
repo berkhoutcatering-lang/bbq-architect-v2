@@ -6,7 +6,7 @@ import { useOnderdelen } from '@/lib/useOnderdelen';
 import { useRouter } from 'next/navigation';
 import { useIsPhone } from '@/hooks/useIsMobile';
 import { supabase } from '@/lib/supabase';
-import { telZoekroute } from '@/lib/meten/melden';
+import { telZoekroute, type ZoekSoort } from '@/lib/meten/melden';
 import {
     Search, Calendar, FileText, Receipt, Package, ChefHat, BookOpen,
     Users, Euro, ArrowRight, Flame, Sparkles, ShoppingCart, Truck, Wrench, Clock,
@@ -17,7 +17,7 @@ import PaletteAiInput from '@/components/ai/PaletteAiInput';
 
 interface SearchResult {
     id: string;
-    type: 'event' | 'offerte' | 'factuur' | 'recept' | 'gerecht' | 'voorraad' | 'klant' | 'pagina';
+    type: ZoekSoort;
     title: string;
     subtitle: string;
     href: string;
