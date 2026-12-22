@@ -3,6 +3,7 @@
  * gefilterd op jouw organisatie). Elke bron mag ontbreken: een tabel die nog
  * niet bestaat of een fout maakt die bron leeg, nooit het hele scherm stuk.
  */
+import { alleenEcht, laadModi } from '../schaduw';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
 import { amsterdamDag } from '@/lib/onderhoud/kosten';
@@ -49,8 +50,8 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             return (data ?? []).map((k) => ({ vraag: k.vraag as string, gekozen: (k.gekozen as string | null) ?? null }));
         }, []),
         veilig(async () => {
-            const { count } = await svc.from('kantoor_ketens').select('id', { count: 'exact', head: true })
-                .eq('organization_id', orgId).eq('status', 'wacht_op_jou').eq('modus', 'echt');
+            const { count } = await alleenEcht(svc.from('kantoor_ketens').select('id', { count: 'exact', head: true })
+                .eq('organization_id', orgId).eq('status', 'wacht_op_jou'), await laadModi(svc));
             return count ?? 0;
         }, 0),
         veilig(async () => {

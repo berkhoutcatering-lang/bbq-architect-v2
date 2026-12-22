@@ -11,7 +11,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { herken, KETTINGNAAM, type Mailgebeurtenis } from './poortwachter';
-import { laadAfzenders, laadModi, startKetting } from './poortwachterServer';
+import { laadAfzenders, startKetting } from './poortwachterServer';
+import { laadModi } from './schaduw';
 import { MAX_MAILS, type Twijfelmail } from './twijfelrechter';
 import type { Uitspraak } from './twijfelrechterServer';
 

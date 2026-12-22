@@ -26,6 +26,8 @@ INSERT INTO voorraad_plekken (organization_id, soort, naam) VALUES ('00000000-00
 INSERT INTO leveranciers (id, organization_id, naam) VALUES
     (901, '00000000-0000-0000-0000-00000000000a', 'Brouwerij Test'),
     (902, '00000000-0000-0000-0000-00000000000a', 'Bierhandel Proef');
+-- De hoofdschakelaar voor leveringen aan; zonder dat kan geen dossier op echt.
+UPDATE kantoor_kettingsoorten SET modus = 'echt' WHERE soort = 'levering';
 -- Producten die in geen enkele bestelling zitten.
 INSERT INTO winkel_producten (id, organization_id, naam, type, btw_pct, alcohol) VALUES
     ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'Schoonoorder Blond', 'bier', 21, true),

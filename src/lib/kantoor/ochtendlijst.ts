@@ -13,14 +13,16 @@ import { amsterdamDatum } from '@/lib/souschef/tijd';
 import { gevolgVan, lijstMelding, maakLijst, type WachtendeKetting } from './lijstmaker';
 import { afzenderOmTeOnthouden } from './poortwachter';
 import { magPushen, pushNaarOrg, type Verstuurder } from './pusher';
+import { laadModi, standVan } from './schaduw';
 
 const KOLOMMEN = 'id, organization_id, soort, titel, modus, akkoord_niveau, plan, created_at';
 
+/** Wat op jou wacht, met de stand die nu geldt (niet die van toen de ketting begon). */
 export async function laadWachtend(sb: SupabaseClient, orgId: string): Promise<WachtendeKetting[]> {
-    const { data, error } = await sb.from('kantoor_ketens').select(KOLOMMEN)
-        .eq('organization_id', orgId).eq('status', 'wacht_op_jou').order('created_at').limit(200);
+    const [modi, { data, error }] = await Promise.all([laadModi(sb), sb.from('kantoor_ketens').select(KOLOMMEN)
+        .eq('organization_id', orgId).eq('status', 'wacht_op_jou').order('created_at').limit(200)]);
     if (error) throw new Error(`wachtende kettingen lezen: ${error.message}`);
-    return (data ?? []) as WachtendeKetting[];
+    return ((data ?? []) as WachtendeKetting[]).map((k) => ({ ...k, modus: standVan(modi, k) }));
 }
 
 export interface LijstUitslag { lijsten: number; keuzes: number; doorgeschoven: number; gepusht: number; al_gemaakt: number; mislukt: number; fouten: string[] }
@@ -67,10 +69,12 @@ export async function maakOchtendlijsten(sb: SupabaseClient, stuur: Verstuurder 
             const { data: stand } = await sb.from('kantoor_lijsten').select('gepusht_at, aantal, doorgeschoven')
                 .eq('organization_id', orgId).eq('datum', datum).maybeSingle();
             if (!stand || stand.gepusht_at || !stuur || !magPushen(nu)) continue;
+            /* Intussen op schaduw gezet? Dan ook geen melding meer. */
+            const opSchaduw = new Set((await laadWachtend(sb, orgId)).filter((k) => k.modus !== 'echt').map((k) => k.id));
             const { data: keuzes } = await sb.from('kantoor_keuzes').select('keten_id, positie, vraag, opties')
                 .eq('organization_id', orgId).eq('datum', datum).order('positie');
             const melding = lijstMelding({
-                keuzes: (keuzes ?? []) as never,
+                keuzes: (keuzes ?? []).filter((k) => !opSchaduw.has(k.keten_id as string)) as never,
                 doorgeschoven: Array.from({ length: Number(stand.doorgeschoven) || 0 }, () => ''),
                 schaduw: [],
             });
@@ -94,6 +98,7 @@ export async function kies(sb: SupabaseClient, orgId: string, keuzeId: string, l
     const { data: ketting, error: e2 } = await sb.from('kantoor_ketens').select(KOLOMMEN).eq('id', keuze.keten_id).eq('organization_id', orgId).maybeSingle();
     if (e2 || !ketting) return { ok: false, fout: 'Ketting niet gevonden' };
     const k = ketting as WachtendeKetting;
+    if (standVan(await laadModi(sb), k) !== 'echt') return { ok: false, fout: 'Dit staat nu op schaduw. Er is niets veranderd.' };
     const gevolg = gevolgVan(k, letter);
 
     if (gevolg.afzender) {

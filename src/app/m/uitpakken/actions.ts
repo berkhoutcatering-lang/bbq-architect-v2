@@ -9,6 +9,7 @@
 'use server';
 
 import { dbBoek } from '@/lib/kantoor/hotel/opdrachten';
+import { laadModi, standVan } from '@/lib/kantoor/schaduw';
 import { ontvangstkeurder, type OntvangstRegel } from '@/lib/kantoor/hotel/reviewers';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
@@ -164,7 +165,9 @@ async function boekOntvangst(s: Sessie, invoerId: string): Promise<void> {
     });
     const oordeel = ontvangstkeurder(regels);
     const boek = dbBoek(svc);
-    const basis = { orgId: s.orgId, ketenId: kop.ketting_id as string, kamer: 'ontvangst', onderwerp: String(kop.leverancier_naam ?? 'Levering'), modus: 'schaduw' as const };
+    const [modi, { data: ketting }] = await Promise.all([laadModi(svc), svc.from('kantoor_ketens').select('soort, modus').eq('id', kop.ketting_id).eq('organization_id', s.orgId).maybeSingle()]);
+    const modus = ketting ? standVan(modi, ketting as { soort: string; modus: string }) : 'schaduw';
+    const basis = { orgId: s.orgId, ketenId: kop.ketting_id as string, kamer: 'ontvangst', onderwerp: String(kop.leverancier_naam ?? 'Levering'), modus };
     for (const wie of ['barcodekoppelaar', 'ontvangstboeker', 'statuswachter', 'manager']) {
         const o = await boek.open({ ...basis, wie });
         await o.klaar();
