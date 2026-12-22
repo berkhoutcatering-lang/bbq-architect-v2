@@ -17,7 +17,7 @@ import type { Wensen } from '@/lib/winkel/store';
 import type { Taak, TaakUrgentie } from './taken-samenvoegen';
 
 /** Een allergie die alleen in vrije tekst staat; liever een keer te veel dan te weinig. */
-const TEKST_LETOP = /allerg|intoler|gluten|lactose|noten|pinda|coeliak/i;
+const TEKST_LETOP = /allerg|intoler|gluten|lactose|noten|noot|pinda|co[eë]liak/i;
 
 /** Hoeveel dagen vooruit het seintje komt. */
 export const SEINTJE_DAGEN = 7;
@@ -79,7 +79,7 @@ export function bestellingTaken(rijen: readonly ZelfIngevoerdeRij[], nu: Date): 
         /* Al meegegeven: niets meer aan te doen, behalve misschien de prijs. */
         if (o.winkel_order_regels.every((r) => r.opgehaald_at)) continue;
         const letOp = letOpPunten(o.wensen);
-        if (!letOp.length && [o.opmerking, ...o.winkel_order_regels.map((r) => r.toelichting)].some((t) => t && TEKST_LETOP.test(t))) letOp.push('! lees de opmerking');
+        if (!o.wensen?.allergenen.length && [o.opmerking, ...o.winkel_order_regels.map((r) => r.toelichting)].some((t) => t && TEKST_LETOP.test(t))) letOp.push('! lees de opmerking');
         if (dagen > 1 && !letOp.length) continue;
         const wat = o.winkel_order_regels.map((r) => `${r.aantal}× ${r.naam}`).join(', ');
         const detail = [

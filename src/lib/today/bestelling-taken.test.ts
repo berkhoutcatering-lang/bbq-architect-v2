@@ -71,6 +71,13 @@ describe('bestellingTaken', () => {
         expect(bestellingTaken([rij({ klaar_op: '2026-12-23', wensen: null, opmerking: 'Belt nog even', winkel_order_regels: regel(null) })], NU)).toEqual([]);
     });
 
+    it('ook met trema, en naast een ander let-op-punt', () => {
+        const met = (opmerking: string, overig: string[]) => bestellingTaken([rij({ klaar_op: '2026-12-23', opmerking, wensen: { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, allergenen: [], overig } })], NU)[0]?.detail ?? '';
+        expect(met('1x coëliakie', [])).toContain('! lees de opmerking');
+        expect(met('geen walnoot', [])).toContain('! lees de opmerking');
+        expect(met('notenallergie', ['geen olijven'])).toMatch(/^! geen olijven · ! lees de opmerking/);
+    });
+
     it('al afgerekend: de prijs kan niet meer, dus die vraag staat er niet', () => {
         const r = rij({ klaar_op: '2026-12-21', wensen: null, rest_betaald_at: '2026-12-18T08:00:00Z' });
         expect(bestellingTaken([r], NU)).toEqual([]);
