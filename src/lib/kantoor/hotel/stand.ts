@@ -10,6 +10,7 @@
  * De status hoort bij de opdracht, niet bij het poppetje. Een poppetje toont
  * de status van zijn nieuwste opdracht; het bord van de kamer toont ze allemaal.
  */
+import { amsterdamDatum } from '@/lib/souschef/tijd';
 import { GEBOUWD, KAMERS, KETTINGEN, receptVan, type Kamer } from './register';
 
 export type Status = 'bezig' | 'klaar' | 'vast' | 'wacht_op_jou' | 'vrij';
@@ -60,6 +61,17 @@ export interface Bronnen {
 export interface PoppetjeStand { id: string; status: Status; zin: string | null; wanneer: string | null; kostenCents: number }
 export interface BordRegel { id: string; onderwerp: string; wie: string; status: Status; wanneer: string }
 
+/** Eén opdracht op het bord, voor de poppetjes in de getekende kamer. Alleen echte regels uit kantoor_opdrachten. */
+export interface BordOpdracht {
+    id: string;
+    wie: string;
+    onderwerp: string;
+    status: OpdrachtRij['status'];
+    sinds: string;
+    kostenCents: number;
+    fout: string | null;
+}
+
 export interface KamerStand {
     slug: string;
     open: boolean;
@@ -72,6 +84,8 @@ export interface KamerStand {
     bord: BordRegel[];
     /** Hoeveel opdrachten nu lopen of op jou wachten. */
     lopend: number;
+    /** Wat er nu echt op het bord staat: alles wat loopt, plus wat vandaag klaar kwam. */
+    opdrachten: BordOpdracht[];
 }
 
 export interface HotelStand {
@@ -109,6 +123,26 @@ function vanKeten(k: KetenRij, kamer: string): Status {
         return kamer === 'secretariaat' && k.soort === 'twijfel' ? 'wacht_op_jou' : 'klaar';
     }
     return 'bezig';
+}
+
+/**
+ * De regels voor de poppetjes. Doet dezelfde agent hetzelfde onderwerp in dezelfde
+ * ketting nog eens, dan telt alleen de nieuwste poging. Klaar blijft staan tot
+ * het eind van de dag.
+ */
+export function bordNu(vanBord: OpdrachtRij[], nu: Date): BordOpdracht[] {
+    const tijd = (o: OpdrachtRij) => o.updated_at ?? o.created_at;
+    const gezien = new Set<string>();
+    const vandaag = amsterdamDatum(nu);
+    return [...vanBord]
+        .sort((x, y) => y.created_at.localeCompare(x.created_at) || tijd(y).localeCompare(tijd(x)))
+        .filter((o) => {
+            const sleutel = `${o.keten_id ?? o.id}|${o.wie}|${o.onderwerp ?? ''}`;
+            if (gezien.has(sleutel)) return false;
+            gezien.add(sleutel);
+            return o.status !== 'klaar' || amsterdamDatum(new Date(tijd(o))) === vandaag;
+        })
+        .map((o) => ({ id: o.id, wie: o.wie, onderwerp: o.onderwerp ?? 'Opdracht', status: o.status, sinds: tijd(o), kostenCents: Number(o.kosten_cents ?? 0), fout: o.fout }));
 }
 
 const leeg = (id: string): PoppetjeStand => ({ id, status: 'vrij', zin: null, wanneer: null, kostenCents: 0 });
@@ -233,7 +267,7 @@ export function bouwStand(b: Bronnen): HotelStand {
             wanneer: bord[0]?.wanneer ?? null,
             kostenCents: 0,
         };
-        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents, reviewer, bord, lopend };
+        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents, reviewer, bord, lopend, opdrachten: bordNu(vanBord, b.nu) };
     });
 
     const telBol = { groen: 0, oranje: 0, rood: 0 };

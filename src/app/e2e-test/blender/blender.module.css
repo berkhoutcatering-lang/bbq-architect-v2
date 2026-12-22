@@ -1,0 +1,49 @@
+/* Testpagina hotel in Blender: huisstijl van het kantoor (effen grond, goud accent, crème tekst). */
+.pagina {
+    --grond: #141311;
+    --goud: #d3ae62;
+    --goud-antiek: #a47b2c;
+    --olijf: #52632c;
+    --olijf-licht: #93a564;
+    --creme: #f5f1e7;
+    --lijn: #3a352c;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 16px 10px 160px;
+    background: var(--grond);
+    color: var(--creme);
+    min-height: 100dvh;
+}
+.kop { margin-bottom: 10px; }
+.boventitel { font-family: var(--font-oswald), sans-serif; letter-spacing: 0.18em; color: var(--goud); font-size: 0.72rem; margin: 0; }
+.titel { font-family: var(--font-oswald), sans-serif; font-size: 1.8rem; letter-spacing: 0.04em; margin: 2px 0 4px; font-weight: 600; }
+.zin { margin: 0 0 10px; color: #d8d2c4; line-height: 1.45; font-size: 0.9rem; }
+.melding { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--goud-antiek); border-radius: 2px; color: var(--goud); font-size: 0.85rem; }
+.tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.tab.tab, .tabAan.tabAan {
+    flex: 1; padding: 8px 4px; border: 1px solid var(--lijn); border-radius: 2px; background: transparent;
+    color: #d8d2c4; font-family: var(--font-oswald), sans-serif; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.78rem; justify-content: center;
+}
+.tabAan.tabAan { border-color: var(--goud); color: var(--goud); }
+.knoppen { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.knop.knop, .goudknop.goudknop {
+    font-family: var(--font-oswald), sans-serif; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8rem;
+    padding: 8px 12px; border-radius: 2px; border: 1px solid var(--lijn); background: transparent; color: var(--creme); min-height: 40px;
+}
+.goudknop.goudknop { background: var(--goud); color: var(--grond); border-color: var(--goud); font-weight: 600; }
+.omhul { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.canvas { width: 100%; height: auto; display: block; image-rendering: pixelated; touch-action: manipulation; cursor: pointer; }
+.canvasZoom { width: 220%; max-width: none; height: auto; display: block; image-rendering: pixelated; touch-action: pan-x pan-y; cursor: pointer; }
+.kaartje, .dossier {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; width: min(560px, calc(100vw - 20px));
+    background: #1c1a16; border: 1px solid var(--goud-antiek); border-radius: 2px; padding: 12px 14px; z-index: 10;
+}
+.dossier { position: sticky; bottom: 10px; transform: none; left: auto; margin: 12px auto 0; }
+.kaartje { z-index: 11; }
+.sluit.sluit { position: absolute; right: 6px; top: 4px; background: none; border: 0; color: var(--creme); font-size: 1.4rem; min-width: 40px; min-height: 40px; }
+.kaartnaam { font-family: var(--font-oswald), sans-serif; font-size: 1.1rem; letter-spacing: 0.04em; margin: 0 0 2px; color: var(--goud); }
+.kaartsoort { margin: 0 0 8px; color: var(--olijf-licht); font-size: 0.82rem; }
+.kaartregel { margin: 2px 0; font-size: 0.88rem; line-height: 1.4; }
+.kaartregel span { color: #a9a294; margin-right: 6px; }
+.stappen { list-style: none; padding: 0; margin: 6px 0 10px; font-size: 0.86rem; line-height: 1.6; }
+.stappen em { color: var(--goud); font-style: normal; }
