@@ -12,7 +12,8 @@
  */
 import { GEBOUWD, KAMERS, KETTINGEN, receptVan, type Kamer } from './register';
 
-export type Status = 'bezig' | 'klaar' | 'vast' | 'wacht_op_jou' | 'vrij';
+/** proef: werk dat in schaduw meeliep. Er is niets mee te doen, dus het wacht niet op jou. */
+export type Status = 'bezig' | 'klaar' | 'vast' | 'wacht_op_jou' | 'proef' | 'vrij';
 
 export interface OpdrachtRij {
     id: string;
@@ -32,7 +33,8 @@ export interface KetenRij {
     soort: string;
     titel: string | null;
     status: string;
-    modus?: string | null;
+    /** Loopt deze ketting nu alleen als proef? Zie schaduw.ts (standVan). */
+    proef?: boolean;
     created_at: string;
     updated_at?: string | null;
     plan?: { review?: { goed?: boolean; punten?: string[] } } | null;
@@ -74,13 +76,22 @@ export interface KamerStand {
     bord: BordRegel[];
     /** Hoeveel opdrachten nu lopen of op jou wachten. */
     lopend: number;
+    /** Per status hoeveel opdrachten, ook wat niet meer op het bord past. */
+    tel: Record<Status, number>;
+}
+
+export interface Penthouse {
+    keuzes: { vraag: string; gekozen: string | null }[];
+    wachtendOpJou: number;
+    /** Gelezen facturen die op jou wachten, elke factuur één keer. */
+    facturen: number;
 }
 
 export interface HotelStand {
     bron: 'live' | 'voorbeeld';
     bijgewerkt: string;
     kamers: KamerStand[];
-    penthouse: { keuzes: { vraag: string; gekozen: string | null }[]; wachtendOpJou: number };
+    penthouse: Penthouse;
     kelder: {
         vandaagEur: number;
         veertienEur: number;
@@ -91,9 +102,9 @@ export interface HotelStand {
     };
 }
 
-const ERNST: Record<Status, number> = { vast: 4, wacht_op_jou: 3, bezig: 2, klaar: 1, vrij: 0 };
+const ERNST: Record<Status, number> = { vast: 5, wacht_op_jou: 4, bezig: 3, proef: 2, klaar: 1, vrij: 0 };
 
-/** De zwaarste status wint: vast boven wacht op jou boven bezig boven klaar. */
+/** De zwaarste status wint: vast boven wacht op jou boven bezig boven proef boven klaar. */
 export function zwaarste(lijst: Status[]): Status {
     return lijst.reduce<Status>((a, b) => (ERNST[b] > ERNST[a] ? b : a), 'vrij');
 }
@@ -174,8 +185,32 @@ function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, Bolle
 
 const voorop = (s: Status) => (s === 'wacht_op_jou' ? 2 : s === 'vast' ? 1 : 0);
 
+const geteld = (lijst: Status[]): Record<Status, number> => {
+    const uit: Record<Status, number> = { bezig: 0, klaar: 0, vast: 0, wacht_op_jou: 0, proef: 0, vrij: 0 };
+    for (const x of lijst) uit[x]++;
+    return uit;
+};
+
+const STAND_ZIN: Record<Status, string> = { bezig: 'Aan het werk', klaar: 'Alles klaar', vast: 'Loopt vast', wacht_op_jou: 'Wacht op jou', proef: 'Proef', vrij: 'Rustig' };
+
+/** Wat er op de kaart van een kamer staat. Het getal telt alleen wat bij het woord hoort. */
+export function kamerzin(k: Pick<KamerStand, 'lampje' | 'tel'>): string {
+    const n = k.lampje === 'klaar' || k.lampje === 'vrij' ? 0 : k.tel[k.lampje];
+    return `${STAND_ZIN[k.lampje]}${n ? ` · ${n}` : ''}`;
+}
+
+/** Wat er in het penthouse op je wacht, en waar je dat afhandelt. */
+export function voorJou(p: Penthouse): { zin: string | null; href: string } {
+    const n = p.keuzes.filter((k) => !k.gekozen).length;
+    const delen = [n && `${n} keuze${n === 1 ? '' : 's'}`, p.facturen && `${p.facturen} ${p.facturen === 1 ? 'factuur' : 'facturen'}`].filter(Boolean);
+    return { zin: delen.length ? `${delen.join(' en ')} voor jou` : null, href: !n && p.facturen ? '/kantoor/besluiten' : '/kantoor/vandaag' };
+}
+
 export function bouwStand(b: Bronnen): HotelStand {
+    const proef = new Set(b.ketens.filter((k) => k.proef).map((k) => k.id));
     const bolOp = new Map(b.bolletjes.map((x) => [x.taak, x]));
+    const alsProef = (s: Status, ketenId: string | null): Status => (s === 'wacht_op_jou' && ketenId !== null && proef.has(ketenId) ? 'proef' : s);
+    const vanBon = (o: OpdrachtRij) => alsProef(vanOpdracht(o.status), o.keten_id);
     const ops = b.opdrachten ?? [];
     const kamers: KamerStand[] = KAMERS.map((kamer) => {
         const nieuwst = (x: OpdrachtRij, y: OpdrachtRij) => (y.updated_at ?? y.created_at).localeCompare(x.updated_at ?? x.created_at);
@@ -192,7 +227,7 @@ export function bouwStand(b: Bronnen): HotelStand {
                 const o = mijn[0];
                 return {
                     id,
-                    status: vanOpdracht(o.status),
+                    status: vanBon(o),
                     zin: o.fout ?? o.onderwerp,
                     wanneer: o.updated_at ?? o.created_at,
                     kostenCents: mijn.reduce((s, x) => s + Number(x.kosten_cents ?? 0), 0),
@@ -207,23 +242,25 @@ export function bouwStand(b: Bronnen): HotelStand {
         /* Het bord: eerst het echte opdrachtenbord, anders de kettingen die langs deze kamer lopen. */
         let bord: BordRegel[];
         if (vanBord.length) {
-            bord = vanBord.filter((o) => o.wie === 'manager').slice(0, 8).map((o) => ({
-                id: o.id, onderwerp: o.onderwerp ?? 'Opdracht', wie: 'manager', status: vanOpdracht(o.status), wanneer: o.updated_at ?? o.created_at,
+            bord = vanBord.filter((o) => o.wie === 'manager').map((o) => ({
+                id: o.id, onderwerp: o.onderwerp ?? 'Opdracht', wie: 'manager', status: vanBon(o), wanneer: o.updated_at ?? o.created_at,
             }));
-            if (!bord.length) bord = vanBord.slice(0, 8).map((o) => ({ id: o.id, onderwerp: o.onderwerp ?? o.wie, wie: o.wie, status: vanOpdracht(o.status), wanneer: o.updated_at ?? o.created_at }));
+            if (!bord.length) bord = vanBord.map((o) => ({ id: o.id, onderwerp: o.onderwerp ?? o.wie, wie: o.wie, status: vanBon(o), wanneer: o.updated_at ?? o.created_at }));
         } else {
             const soorten = new Set(KETTINGEN.filter((k) => k.kamers.includes(kamer.slug) || k.los?.includes(kamer.slug)).map((k) => k.soort));
             bord = open
-                ? b.ketens.filter((k) => soorten.has(k.soort)).sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 8)
-                    .map((k) => ({ id: k.id, onderwerp: k.titel ?? k.soort, wie: 'manager', status: vanKeten(k, kamer.slug), wanneer: k.updated_at ?? k.created_at }))
+                ? b.ketens.filter((k) => soorten.has(k.soort))
+                    .map((k) => ({ id: k.id, onderwerp: k.titel ?? k.soort, wie: 'manager', status: alsProef(vanKeten(k, kamer.slug), k.id), wanneer: k.updated_at ?? k.created_at }))
                 : [];
         }
 
-        /* Wat op jou wacht of vastzit staat bovenaan: dat mag niet van het bord vallen. */
         if (open && facturen.length) {
-            bord = [...bord, ...facturen.filter((o) => o.wie === 'manager').map((o) => ({ id: o.id, onderwerp: o.fout ? `${o.onderwerp}: ${o.fout}` : o.onderwerp ?? 'Factuur', wie: 'manager', status: vanOpdracht(o.status), wanneer: o.created_at }))]
-                .sort((x, y) => voorop(y.status) - voorop(x.status) || y.wanneer.localeCompare(x.wanneer)).slice(0, 8);
+            bord = [...bord, ...facturen.filter((o) => o.wie === 'manager').map((o) => ({ id: o.id, onderwerp: o.fout ? `${o.onderwerp}: ${o.fout}` : o.onderwerp ?? 'Factuur', wie: 'manager', status: vanOpdracht(o.status), wanneer: o.created_at }))];
         }
+        /* Wat op jou wacht of vastzit staat bovenaan: dat mag niet van het bord vallen. Tellen doen we vóór het afkappen. */
+        const tel = geteld(bord.map((r) => r.status));
+        const alle = bord.map((r) => r.status);
+        bord = bord.sort((x, y) => voorop(y.status) - voorop(x.status) || y.wanneer.localeCompare(x.wanneer)).slice(0, 8);
 
         /* De reviewer van Factuur & prijs: zijn oordeel staat in het plan van de ketting. */
         if (open && kamer.slug === 'factuur-prijs' && reviewer.status === 'vrij') {
@@ -237,16 +274,16 @@ export function bouwStand(b: Bronnen): HotelStand {
             }
         }
 
-        const lopend = bord.filter((r) => r.status === 'bezig' || r.status === 'wacht_op_jou').length;
-        const status = open ? zwaarste([...agents, reviewer].map((p) => p.status).concat(bord.map((r) => r.status))) : 'vrij';
+        const lopend = tel.bezig + tel.wacht_op_jou;
+        const status = open ? zwaarste([...agents, reviewer].map((p) => p.status).concat(alle)) : 'vrij';
         const manager: PoppetjeStand = {
             id: 'manager',
             status: !open ? 'vrij' : lopend > 0 ? 'bezig' : status === 'vast' ? 'vast' : bord.length ? 'klaar' : 'vrij',
-            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : bord.length ? `${lopend} lopend, ${bord.length} op het bord` : 'Nog geen opdrachten',
+            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : bord.length ? `${lopend || !tel.proef ? `${lopend} lopend, ` : ''}${tel.proef ? `${tel.proef} proef, ` : ''}${bord.length} op het bord` : 'Nog geen opdrachten',
             wanneer: bord[0]?.wanneer ?? null,
             kostenCents: 0,
         };
-        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents, reviewer, bord, lopend };
+        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents, reviewer, bord, lopend, tel };
     });
 
     const telBol = { groen: 0, oranje: 0, rood: 0 };
@@ -258,7 +295,7 @@ export function bouwStand(b: Bronnen): HotelStand {
         bron: b.bron,
         bijgewerkt: b.nu.toISOString(),
         kamers,
-        penthouse: { keuzes: b.keuzes.slice(0, 3), wachtendOpJou: b.wachtendOpJou },
+        penthouse: { keuzes: b.keuzes.slice(0, 3), wachtendOpJou: b.wachtendOpJou, facturen: new Set((b.facturen ?? []).filter((o) => o.status === 'wacht_op_jou').map((o) => o.keten_id)).size },
         kelder: {
             vandaagEur: b.kosten.vandaagEur,
             veertienEur: b.kosten.veertienEur,

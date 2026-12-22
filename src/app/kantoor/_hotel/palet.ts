@@ -109,5 +109,6 @@ export const PIX = {
     klaar: '#6fae5b',
     vast: '#d9534f',
     wacht: '#4f8fd6',
+    proef: '#f5f1e7',
     vrij: '#8a857a',
 } as const;

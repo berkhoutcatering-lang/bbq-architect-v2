@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KAMERS, KETTINGEN, kamerVan } from './register';
-import { bouwStand, zwaarste, type Bronnen } from './stand';
+import { isTestwerk } from '../testwerk';
+import { bouwStand, kamerzin, voorJou, zwaarste, type Bronnen } from './stand';
 import { factuurbord, type Bordkaart } from './factuurbord';
 import { voorbeeldBronnen } from './voorbeeld';
 import { dbBoek, geenBoek, metKlus, verdeel, type Boek, type NieuweOpdracht } from './opdrachten';
@@ -70,6 +71,52 @@ describe('gelezen facturen op het bord', () => {
         expect(s.kamers.find((x) => x.slug === 'factuur-prijs')!.bord.map((r) => r.id)).toEqual(['k:factuur-prijs:manager', 'dk']);
     });
     it('dubbel: alleen klaar bij het Secretariaat', () => { expect(factuurbord([kaart({ stand: 'dubbel' })]).map((r) => r.kamer)).toEqual(['secretariaat']); });
+});
+
+describe('proefwerk in het hotel', () => {
+    const keten = (id: string, o: Partial<Bronnen['ketens'][number]> = {}): Bronnen['ketens'][number] =>
+        ({ id, soort: 'twijfel', titel: `Mail ${id}`, status: 'wacht_op_jou', created_at: '2026-12-20T10:00:00Z', proef: true, ...o });
+    const kamer = (slug: string, b: Partial<Bronnen>) => bouwStand(leeg(b)).kamers.find((x) => x.slug === slug)!;
+    const twintig = Array.from({ length: 20 }, (_, i) => keten(`p${i}`));
+
+    it('proefwerk wacht niet op jou, en telt helemaal mee al past het niet op het bord', () => {
+        const k = kamer('secretariaat', { ketens: twintig });
+        expect(k.lampje).toBe('proef');
+        expect(k.tel).toMatchObject({ proef: 20, wacht_op_jou: 0 });
+        expect(k.bord).toHaveLength(8);
+        expect(k.manager.status).toBe('klaar');
+        expect(k.manager.zin).toBe('20 proef, 8 op het bord');
+        expect(kamerzin(k)).toBe('Proef · 20');
+        expect(kamer('ontvangst', { ketens: [keten('d', { soort: 'drank' })] }).lampje).toBe('proef');
+    });
+    it('een echte vraag gaat voor, ook als hij ouder is dan een vol bord proefwerk', () => {
+        const k = kamer('secretariaat', { ketens: [...twintig, keten('echt', { proef: false, created_at: '2026-12-01T10:00:00Z' })] });
+        expect(k.lampje).toBe('wacht_op_jou');
+        expect(k.bord[0].id).toBe('echt');
+        expect(kamerzin(k)).toBe('Wacht op jou · 1');
+    });
+    it('een werkbon van een proefketting wacht ook niet op jou; een storing blijft een storing', () => {
+        const bon = { id: 'b', keten_id: 'd', kamer: 'ontvangst', wie: 'manager', onderwerp: 'Bier', status: 'wacht_op_jou' as const, kosten_cents: null, fout: null, created_at: '2026-12-20T10:00:00Z' };
+        expect(kamer('ontvangst', { ketens: [keten('d', { soort: 'drank' })], opdrachten: [bon] }).lampje).toBe('proef');
+        expect(kamer('ontvangst', { ketens: [keten('d', { soort: 'drank', proef: false })], opdrachten: [bon] }).lampje).toBe('wacht_op_jou');
+        expect(kamer('secretariaat', { ketens: [keten('f', { status: 'fout' })] }).lampje).toBe('vast');
+    });
+    it('het getal hoort bij het woord: wat loopt telt niet mee bij wat wacht', () => {
+        const k = kamer('secretariaat', { ketens: [keten('a', { proef: false }), keten('b', { proef: false, status: 'bezig' }), keten('c')] });
+        expect(kamerzin(k)).toBe('Wacht op jou · 1');
+    });
+    it('facturen die op jou wachten staan ook in het penthouse, elke factuur één keer', () => {
+        const rij = (id: string, keten_id: string, kamer: string, status: 'wacht_op_jou' | 'klaar') => ({ id, keten_id, kamer, wie: 'manager', onderwerp: 'F', status, kosten_cents: null, fout: null, created_at: '2026-12-20T10:00:00Z' });
+        const s = bouwStand(leeg({ facturen: [rij('1', 'x', 'secretariaat', 'wacht_op_jou'), rij('2', 'x', 'ontvangst', 'wacht_op_jou'), rij('3', 'y', 'secretariaat', 'klaar')] }));
+        expect(s.penthouse.facturen).toBe(1);
+        expect(voorJou(s.penthouse)).toEqual({ zin: '1 factuur voor jou', href: '/kantoor/besluiten' });
+        expect(voorJou({ ...s.penthouse, facturen: 2, keuzes: [{ vraag: 'a', gekozen: null }, { vraag: 'b', gekozen: 'A' }] })).toEqual({ zin: '1 keuze en 2 facturen voor jou', href: '/kantoor/vandaag' });
+        expect(voorJou(bouwStand(leeg()).penthouse)).toEqual({ zin: null, href: '/kantoor/vandaag' });
+    });
+    it('herkent de testfactuur, en niets anders', () => {
+        expect(isTestwerk('Elings · TEST kantoor — factuur Elings (niet echt)')).toBe(true);
+        for (const t of ['Brouwerij Test · Factuur 12', 'Testbrouwerij factuur', null]) expect(isTestwerk(t)).toBe(false);
+    });
 });
 
 describe('stand van het hotel', () => {

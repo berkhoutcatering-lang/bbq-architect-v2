@@ -3,7 +3,8 @@
  * gefilterd op jouw organisatie). Elke bron mag ontbreken: een tabel die nog
  * niet bestaat of een fout maakt die bron leeg, nooit het hele scherm stuk.
  */
-import { alleenEcht, laadModi } from '../schaduw';
+import { alleenEcht, laadModi, standVan, type Modi } from '../schaduw';
+import { isTestwerk } from '../testwerk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
 import { amsterdamDag } from '@/lib/onderhoud/kosten';
@@ -54,17 +55,19 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             const { data, error } = await svc.from('kantoor_opdrachten')
                 .select('id, keten_id, kamer, wie, onderwerp, status, kosten_cents, fout, created_at, updated_at')
                 .eq('organization_id', orgId).is('taak_id', null).gte('created_at', sinds).order('created_at', { ascending: false }).limit(600);
-            return error ? null : ((data ?? []) as OpdrachtRij[]);
+            return error ? null : ((data ?? []) as OpdrachtRij[]).filter((o) => !isTestwerk(o.onderwerp));
         }, null),
         veilig<KetenRij[]>(async () => {
+            /* Kunnen we de schakelaars niet lezen, dan is het proef: zonder dat akkoord wacht er niets op jou. */
+            const modi = await laadModi(svc).catch((): Modi => new Map());
             const { data, error } = await svc.from('kantoor_ketens')
                 .select('id, soort, titel, status, modus, created_at, updated_at, plan')
                 .eq('organization_id', orgId).neq('soort', 'levering').gte('created_at', sinds).order('created_at', { ascending: false }).limit(200);
             if (error) return [];
             /* Alleen het oordeel van de reviewer uit het plan meenemen, niet het hele plan. */
-            return (data ?? []).map((k) => {
+            return (data ?? []).filter((k) => !isTestwerk(k.titel)).map((k) => {
                 const review = ((k.plan ?? {}) as { review?: { goed?: boolean; punten?: string[] } }).review;
-                return { ...k, plan: review ? { review } : null } as KetenRij;
+                return { ...k, proef: standVan(modi, k) === 'schaduw', plan: review ? { review } : null } as KetenRij;
             });
         }, []),
         veilig(async () => {
@@ -98,9 +101,15 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             };
         }, { vandaagEur: 0, veertienEur: 0, perKetting: [] }),
         veilig(async () => {
-            const { count } = await svc.from('voorraad_invoer').select('id', { count: 'exact', head: true })
-                .eq('organization_id', orgId).eq('status', 'concept').not('ketting_id', 'is', null);
-            return count ?? 0;
+            const lijsten = eis<{ ketting_id: string | null; dossier_id: string | null }>(await svc.from('voorraad_invoer').select('ketting_id, dossier_id')
+                .eq('organization_id', orgId).eq('status', 'concept').not('ketting_id', 'is', null).limit(200)).filter((r) => r.ketting_id);
+            /* Een telling bij een gelezen factuur doe jij, ook in schaduw. Een lijst van de drankketen alleen als die echt draait. */
+            const vanKetting = lijsten.filter((r) => !r.dossier_id);
+            if (!vanKetting.length) return lijsten.length;
+            const modi = await laadModi(svc);
+            const echt = new Set(eis<{ id: string; soort: string; modus: string }>(await svc.from('kantoor_ketens').select('id, soort, modus').eq('organization_id', orgId).in('id', vanKetting.map((r) => r.ketting_id)))
+                .filter((k) => standVan(modi, k) === 'echt').map((k) => k.id));
+            return lijsten.length - vanKetting.filter((r) => !echt.has(r.ketting_id!)).length;
         }, 0),
         veilig(async () => {
             const { data, error } = await svc.from('product_paspoort').select('vakjes, updated_at, winkel_producten(naam)')

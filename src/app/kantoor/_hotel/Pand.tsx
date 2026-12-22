@@ -8,7 +8,7 @@
  * ingezoomd (poppetjes zijn aan te tikken).
  */
 import { KAMERS } from '@/lib/kantoor/hotel/register';
-import type { HotelStand, KamerStand, Status } from '@/lib/kantoor/hotel/stand';
+import { kamerzin, voorJou, type HotelStand, type KamerStand, type Status } from '@/lib/kantoor/hotel/stand';
 import { PAND, PAND_KAMERS, zeshoek } from '@/lib/kantoor/hotel/pand';
 import { PandLeven, binnenPlekken } from './PandLeven';
 import { STATUS_WOORD } from './teken';
@@ -17,7 +17,7 @@ import s from './pand.module.css';
 
 export type Tik = (wat: { soort: 'agent'; index: number } | { soort: 'manager' } | { soort: 'reviewer' }) => void;
 
-const KLEUR_STATUS: Record<Status, string> = { bezig: PIX.bezig, klaar: PIX.klaar, vast: PIX.vast, wacht_op_jou: PIX.wacht, vrij: PIX.vrij };
+const KLEUR_STATUS: Record<Status, string> = { bezig: PIX.bezig, klaar: PIX.klaar, vast: PIX.vast, wacht_op_jou: PIX.wacht, proef: PIX.proef, vrij: PIX.vrij };
 
 function Naambord({ x, y, naam, st }: { x: number; y: number; naam: string; st?: KamerStand }) {
     const b = naam.length * 14.6 + (st ? 52 : 24);
@@ -99,8 +99,6 @@ export function PandKamerBeeld({ slug, st, tik }: { slug: string; st: KamerStand
 
 export const heeftPandKamer = (slug: string) => PAND_KAMERS.some((k) => k.slug === slug);
 
-const STAND_ZIN: Record<Status, string> = { bezig: 'Aan het werk', klaar: 'Alles klaar', vast: 'Loopt vast', wacht_op_jou: 'Wacht op jou', vrij: 'Rustig' };
-
 /**
  * Het kantoor overzichtelijk: bovenaan het penthouse (jij), daaronder elke
  * kamer als losse kaart. Op een kaart staan alleen wie bezig is, vastzit of
@@ -109,16 +107,16 @@ const STAND_ZIN: Record<Status, string> = { bezig: 'Aan het werk', klaar: 'Alles
 export function Kantoorkaarten({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean }) {
     const st = new Map(stand.kamers.map((k) => [k.slug, k]));
     const vb = voorbeeld ? '?voorbeeld=1' : '';
-    const open = stand.penthouse.keuzes.filter((k) => !k.gekozen).length;
+    const jij = voorJou(stand.penthouse);
     const kamers = PAND_KAMERS.filter((k) => k.slug !== 'penthouse');
     return (
         <div className={s.kaarten}>
-            <a href="/kantoor/vandaag" className={s.penthouse} aria-label={`Penthouse: ${open} keuze${open === 1 ? '' : 's'} voor jou`}>
+            <a href={jij.href} className={s.penthouse} aria-label={`Penthouse: ${jij.zin ?? 'niets voor jou'}`}>
                 <img src="/beeld/penthouse.webp" alt="" className={s.penthousebeeld} />
                 <span className={s.penthousekop}>
                     <span className={s.penthousenaam}>PENTHOUSE · JIJ</span>
-                    <span className={open > 0 ? s.penthouselijst : s.penthouselijstleeg}>
-                        {open > 0 ? `${open} keuze${open === 1 ? '' : 's'} voor jou` : 'Niets voor jou'}
+                    <span className={jij.zin ? s.penthouselijst : s.penthouselijstleeg}>
+                        {jij.zin ?? 'Niets voor jou'}
                     </span>
                 </span>
             </a>
@@ -131,7 +129,7 @@ export function Kantoorkaarten({ stand, voorbeeld }: { stand: HotelStand; voorbe
                     const lamp = ks?.lampje ?? 'vrij';
                     const zin = k.slug === 'bibliotheek' ? 'Jouw regels'
                         : k.slug === 'onderhoud' ? `AI vandaag € ${stand.kelder.vandaagEur.toFixed(2).replace('.', ',')}`
-                        : `${STAND_ZIN[lamp]}${ks?.lopend ? ` · ${ks.lopend}` : ''}`;
+                        : ks ? kamerzin(ks) : 'Rustig';
                     return (
                         <li key={k.slug}>
                             <a href={href} className={`${s.kaart} ${lamp === 'wacht_op_jou' ? s.kaartwacht : lamp === 'vast' ? s.kaartvast : ''}`} aria-label={`${naam}: ${zin}`}>
