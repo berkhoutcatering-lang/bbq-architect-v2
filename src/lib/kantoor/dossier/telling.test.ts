@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { nepSupabase } from '@/lib/kantoor/nepSupabase.test-helper';
 import { leesDatum, type Factuurregel, type Lezing } from './lees';
-import { besteProducten, legVerschillenVoor, telregels, verschilVraag, zetTellingKlaar, type Getelderegel } from './telling';
+import { besteProducten, legVerschillenVoor, telregels, verschilVraag, werkVragenBij, zetTellingKlaar, type Getelderegel } from './telling';
 
 const r = (nr: number, o: Partial<Factuurregel>): Factuurregel => ({ nr, omschrijving: 'Testblond', leverancierscode: null, aantal: 1, eenheid: 'Tray', inhoud: 24, prijsCents: 100, regeltotaalCents: 100, btwPct: 21, vindplaats: null, ...o });
 const lezing = (regels: Factuurregel[], o: Partial<Lezing> = {}): Lezing => ({
@@ -16,11 +16,13 @@ describe('telregels', () => {
         expect(telregels(l).map((x) => x.nr)).toEqual([1, 3]);
     });
     it('onbekend blijft leeg: aantal, inhoud en naam worden niet verzonnen', () => {
-        const [a, b, c, d] = telregels(lezing([r(1, { aantal: null, inhoud: null }), r(2, { eenheid: 'stuks', inhoud: null }), r(3, { omschrijving: ' ' }), r(4, { aantal: -2 })]));
+        const [a, b, c] = telregels(lezing([r(1, { aantal: null, inhoud: null }), r(2, { eenheid: 'stuks', inhoud: null }), r(3, { omschrijving: ' ' })]));
         expect(a).toMatchObject({ aantal: null, inhoud: null });
         expect(b.inhoud).toBe(1);
         expect(c.naam).toContain('VF-1');
-        expect(d.aantal).toBeNull();
+    });
+    it('retour of niet geleverd komt niet op de tellijst', () => {
+        expect(telregels(lezing([r(1, {}), r(2, { aantal: -2 }), r(3, { aantal: 0 })])).map((x) => x.nr)).toEqual([1]);
     });
 });
 
@@ -37,16 +39,18 @@ it('besteProducten: getypte woorden gaan voor, en niets lijkt erop geeft niets',
 /* De database in het klein: taken en besluiten met dezelfde regels voor versie en status. */
 let nep: ReturnType<typeof nepSupabase>;
 let roepen: string[];
+let stuk: string | null = null;
 const maakSb = () => ({
     from: (t: string) => (nep.client as unknown as { from: (t: string) => unknown }).from(t),
     rpc: async (f: string, v: Record<string, never>) => {
         roepen.push(f);
         const taken = (nep.db.kantoor_opdrachten ??= []); const keuzes = (nep.db.kantoor_keuzes ??= []);
         const t = taken.find((x) => x.id === v.p_opdracht);
+        if (stuk && f === 'kantoor_besluit_vraag' && t!.object === stuk) return { data: null, error: { message: 'stuk' } };
         if (f === 'kantoor_taken_maak') for (const n of v.p_taken as { taak_id: string; object?: string }[]) {
             if (!taken.some((x) => x.object === n.object && x.taak_id === n.taak_id)) taken.push({ id: `t${taken.length}`, organization_id: v.p_org, dossier_id: v.p_dossier, taak_id: n.taak_id, object: n.object, versie: 1, taakstatus: 'gereed' });
         }
-        if (f === 'kantoor_taak_zet') { if (t!.taakstatus !== v.p_van) return { data: null, error: { code: 'WV044', message: 'intussen' } }; t!.taakstatus = v.p_naar; return { data: v.p_naar, error: null }; }
+        if (f === 'kantoor_taak_zet') { if (t!.taakstatus !== v.p_van) return { data: null, error: { code: 'WV044', message: 'intussen' } }; if (t!.taakstatus === 'teruggestuurd' && v.p_naar !== 'verouderd') return { data: null, error: { code: 'WV045', message: 'drie pogingen gedaan' } }; t!.taakstatus = v.p_naar; return { data: v.p_naar, error: null }; }
         if (f === 'kantoor_besluit_vraag') { t!.taakstatus = 'akkoord_nodig'; keuzes.push({ id: `k${keuzes.length}`, organization_id: v.p_org, opdracht_id: t!.id, voorstel: v.p_voorstel }); }
         if (f === 'kantoor_besluit_wijzig') { t!.taakstatus = 'verouderd'; const n = { ...t!, id: `t${taken.length}`, versie: Number(t!.versie) + 1, taakstatus: 'akkoord_nodig' }; taken.push(n); keuzes.push({ id: `k${keuzes.length}`, organization_id: v.p_org, opdracht_id: n.id, voorstel: v.p_voorstel }); return { data: { opdracht_id: n.id, besluit_id: 'k' }, error: null }; }
         if (f === 'kantoor_telling_klaarzetten') return { data: { ok: true, invoer_id: 'inv', nieuw: true }, error: null };
@@ -73,7 +77,7 @@ describe('zetTellingKlaar', () => {
 describe('verschillen', () => {
     const regel = (o: Partial<Getelderegel> = {}): Getelderegel => ({ regel: 1, naam: 'Testblond', gefactureerd: 12, ontvangen: 10, kapot: 0, ...o });
     const leg = (...x: Getelderegel[]) => legVerschillenVoor(maakSb(), 'org', 'd', 'inv', x);
-    beforeEach(() => { nep = nepSupabase({}); roepen = []; });
+    beforeEach(() => { nep = nepSupabase({}); roepen = []; stuk = null; });
     it('zegt in gewone taal wat er anders is', () => {
         expect(verschilVraag(regel({ ontvangen: 12 }), 'i')).toBeNull();
         expect(verschilVraag(regel({ kapot: 1 }), 'i')?.vraag).toBe('Testblond: 12 op de factuur, 10 heel binnen. 1 kapot. Klopt deze telling?');
@@ -98,12 +102,41 @@ describe('verschillen', () => {
     });
     it('afgewezen blijft afgewezen, tot er anders geteld is', async () => {
         await leg(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'afgewezen';
-        await leg(regel()); expect(taken()).toEqual(['regel:1#1 v1 afgewezen']);
+        expect(await leg(regel())).toBe(0); expect(taken()).toEqual(['regel:1#1 v1 afgewezen']);
         await leg(regel({ ontvangen: 8 })); expect(taken()).toEqual(['regel:1#1 v1 afgewezen', 'regel:1#2 v1 akkoord_nodig']);
     });
     it('teruggestuurd: na het hertellen ligt de vraag er weer', async () => {
         await leg(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'teruggestuurd';
-        await leg(regel()); expect(taken()).toEqual(['regel:1#1 v1 akkoord_nodig']);
+        for (let i = 0; i < 4; i++) { expect(await leg(regel())).toBe(1); nep.db.kantoor_opdrachten.at(-1)!.taakstatus = 'teruggestuurd'; }
+        expect(await leg(regel())).toBe(1);
+        expect(taken().filter((t) => t.endsWith('akkoord_nodig'))).toEqual(['regel:1#6 v1 akkoord_nodig']);
+        expect(taken().filter((t) => !t.endsWith('akkoord_nodig')).every((t) => t.endsWith('verouderd'))).toBe(true);
+    });
+    it('gaat het bij één regel mis, dan komen de andere wel op de lijst', async () => {
+        stuk = 'regel:1#1';
+        await expect(leg(regel(), regel({ regel: 2 }))).rejects.toThrow('stuk');
+        expect(taken()).toEqual(['regel:1#1 v1 controle_nodig', 'regel:2#1 v1 akkoord_nodig']);
+        stuk = null;
+        expect(await leg(regel(), regel({ regel: 2 }))).toBe(2);
+    });
+    it('onbekend hoeveel er op de factuur staat: een eigen vraag, geen nul', () => {
+        const v = verschilVraag(regel({ gefactureerd: null }), 'i');
+        expect(v?.vraag).toBe('Testblond: 10 heel binnen. Klopt deze telling?');
+        expect(v?.waarschuwing).toContain('niet bekend');
+        expect(v?.voorstel.gefactureerd).toBeNull();
+    });
+    describe('werkVragenBij', () => {
+        const telling = (o: object) => { nep.db.voorraad_invoer_regels = [{ organization_id: 'org', invoer_id: 'inv', volgorde: 1, bron_naam: 'Testblond', gefactureerd_aantal: 12, ontvangen_aantal: 10, geteld_kapot: 0, ...o }]; };
+        it.each([
+            ['niets veranderd', {}, ['regel:1#1 v1 akkoord_nodig']],
+            ['niet meer geteld', { ontvangen_aantal: null }, ['regel:1#1 v1 verouderd']],
+            ['klopt nu wel', { ontvangen_aantal: 12 }, ['regel:1#1 v1 verouderd']],
+            ['andere koppeling', { gefactureerd_aantal: 24 }, ['regel:1#1 v1 verouderd', 'regel:1#1 v2 akkoord_nodig']],
+        ])('%s', async (_, o, verwacht) => { await leg(regel()); telling(o); await werkVragenBij(maakSb(), 'org'); expect(taken()).toEqual(verwacht); });
+        it('ook een akkoord met een oud aantal vervalt', async () => {
+            await leg(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'goedgekeurd'; telling({ ontvangen_aantal: 9 });
+            await werkVragenBij(maakSb(), 'org'); expect(taken()).toEqual(['regel:1#1 v1 verouderd', 'regel:1#1 v2 akkoord_nodig']);
+        });
     });
     it('half weggevallen: de volgende keer gaat hij verder waar hij was', async () => {
         await leg(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'controle_nodig';

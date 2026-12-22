@@ -95,18 +95,21 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.als('mede', format('SELECT kantoor_recht_zet(%L, ''00000000-0000-0000-0000-0000000005f2'', ''tellen'', true)', pg_temp.o())) = 'fout:42501', 'Rechten: een medewerker geeft zichzelf geen recht');
     PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_recht_zet(%L, ''00000000-0000-0000-0000-0000000005f3'', ''tellen'', true)', pg_temp.o())) = 'fout:P0002', 'Rechten: niet voor iemand van buiten');
     PERFORM pg_temp.als('baas', format('SELECT kantoor_recht_zet(%L, ''00000000-0000-0000-0000-0000000005f2'', ''tellen'', true)', pg_temp.o()));
-    PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 2, geteld_inhoud = 24, geteld_los = 0, geteld_kapot = 1, ontvangen_aantal = 47, afwijking = ''kapot'', afgetikt_at = now(), afgetikt_door = ''00000000-0000-0000-0000-0000000005f2'' WHERE id = %L', r1)) = 'rijen:1', 'Rechten: met het recht telt een medewerker wel');
-    PERFORM pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = 46 WHERE id = %L', r1));
+    PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 2, geteld_inhoud = 24, geteld_los = 0, geteld_kapot = 1, ontvangen_aantal = 47, kapot_foto = ''00000000-0000-0000-0000-0000000005a0/x.jpg'', afwijking = ''kapot'', afgetikt_at = now(), afgetikt_door = ''00000000-0000-0000-0000-0000000005f2'' WHERE id = %L', r1)) = 'rijen:1', 'Rechten: met het recht telt een medewerker wel');
+    PERFORM pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET geteld_los = 1, ontvangen_aantal = 48 WHERE id = %L', r1));
     PERFORM pg_temp.eis((pg_temp.regel(d1, 1)).afgetikt_door = '00000000-0000-0000-0000-0000000005f1', 'Slot: wie telt staat er vanzelf bij');
-    PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = 10 WHERE id = %L', r1));
+    PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 0, geteld_los = 11, ontvangen_aantal = 10 WHERE id = %L', r1));
     PERFORM pg_temp.eis((pg_temp.regel(d1, 1)).afgetikt_door = '00000000-0000-0000-0000-0000000005f2', 'Slot: een ander aantal komt nooit op naam van de vorige teller');
     PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET afgetikt_door = ''00000000-0000-0000-0000-0000000005f1'' WHERE id = %L', r1));
     PERFORM pg_temp.eis((pg_temp.regel(d1, 1)).afgetikt_door = '00000000-0000-0000-0000-0000000005f2', 'Slot: je zet je telling niet op naam van een ander');
     PERFORM pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET ean = ''123'', ean_gescand = true WHERE id = %L', r1));
     PERFORM pg_temp.eis((pg_temp.regel(d1, 1)).ean = '123' AND (pg_temp.regel(d1, 1)).afgetikt_door = '00000000-0000-0000-0000-0000000005f2', 'Slot: alleen scannen verandert de teller niet');
     PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = ''NaN'' WHERE id = %L', r1)) = 'fout:22023'
-        AND pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = ''NaN'' WHERE id = %L', r1)) = 'fout:23514', 'Slot: een aantal is een gewoon getal');
-    PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET ontvangen_aantal = 47, afwijking = ''kapot'' WHERE id = %L', r1));
+        AND pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = ''NaN'' WHERE id = %L', r1)) LIKE 'fout:2%', 'Slot: een aantal is een gewoon getal');
+    PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 2, geteld_inhoud = 24, geteld_los = 0, geteld_kapot = 1, ontvangen_aantal = 47, kapot_foto = NULL WHERE id = %L', r1)) = 'fout:22023'
+        AND pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 2, geteld_inhoud = 24, geteld_los = 0, geteld_kapot = 1, ontvangen_aantal = 47, kapot_foto = ''ergens/x.jpg'' WHERE id = %L', r1)) = 'fout:22023', 'Slot: kapot zonder foto uit onze eigen map gaat niet');
+    PERFORM pg_temp.eis(pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 2, geteld_inhoud = 24, geteld_los = 0, geteld_kapot = 0, ontvangen_aantal = 40 WHERE id = %L', r1)) = 'fout:22023', 'Slot: de telling moet optellen');
+    PERFORM pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 2, geteld_los = 0, ontvangen_aantal = 47, afwijking = ''kapot'' WHERE id = %L', r1));
     PERFORM pg_temp.eis(pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET gefactureerd_aantal = 999 WHERE id = %L', r1)) = 'fout:WV031'
         AND pg_temp.als('mede', format('UPDATE voorraad_invoer_regels SET winkel_product_id = %L WHERE id = %L', pg_temp.p(2), r1)) = 'fout:WV031'
         AND pg_temp.als('mede', format('DELETE FROM voorraad_invoer_regels WHERE id = %L', r1)) = 'fout:WV031'

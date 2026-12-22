@@ -15,7 +15,7 @@ import { ontvangstkeurder, type OntvangstRegel } from '@/lib/kantoor/hotel/revie
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
-import { besteProducten, legVerschillenVoor } from '@/lib/kantoor/dossier/telling';
+import { besteProducten, legVerschillenVoor, werkVragenBij } from '@/lib/kantoor/dossier/telling';
 import { aftikken } from '@/lib/kantoor/ontvangst/aftik';
 import { magKoppelen, verwerkScan, type BekendProduct, type ScanRegel, type ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
 
@@ -89,6 +89,14 @@ export async function koppel(input: unknown): Promise<Uit<{ regelId: string; cod
 const NIET_TELLEN = 'Je mag deze levering niet tellen. Vraag het aan de eigenaar.';
 const schrijffout = (e: { code?: string; message: string }) => (e.code === '42501' ? NIET_TELLEN : e.code === 'WV008' ? 'Deze levering is al geboekt.' : e.message);
 
+/** De telling is al bewaard. Lukt dit niet, dan zet "Klaar met tellen" het alsnog recht. */
+async function vragenBij(orgId: string) {
+    try {
+        await werkVragenBij(createServiceSupabase(), orgId);
+        revalidatePath('/kantoor/besluiten');
+    } catch (e) { console.error('[uitpakken] vragen bijwerken', e instanceof Error ? e.message : (e as { message?: string }).message); }
+}
+
 const Aantal = z.number().int().min(0).max(10000);
 /** Foto als data-URL, in de browser al verkleind. */
 const Foto = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
@@ -122,6 +130,7 @@ export async function tikAf(input: unknown): Promise<Uit<{ regelId: string }>> {
         afgetikt_at: new Date().toISOString(), afgetikt_door: s.user.id,
     }).eq('id', p.data.regelId);
     if (error) return { error: schrijffout(error) };
+    await vragenBij(s.orgId);
     revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
     return { data: { regelId: p.data.regelId } };
 }
@@ -153,6 +162,7 @@ export async function koppelProduct(input: unknown): Promise<Uit<{ regels: numbe
     if (!s) return { error: 'Log opnieuw in.' };
     const { data, error } = await s.supabase.rpc('kantoor_koppeling_zet', { p_org: s.orgId, p_regel: p.data.regelId, p_product: p.data.productId, p_factor: p.data.perEenheid });
     if (error) return { error: error.code === '42501' ? 'Alleen de eigenaar koppelt een product.' : 'Dit is niet bewaard. Ververs de pagina en probeer het nog eens.' };
+    await vragenBij(s.orgId);
     revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
     return { data: { regels: Number(data) } };
 }
@@ -173,10 +183,9 @@ export async function geteld(input: unknown): Promise<Uit<{ verschillen: number 
     if (e2 || !rijen) return { error: 'De telling is nu niet te lezen.' };
     const regels = rijen.filter((r) => !r.overslaan);
     if (!regels.length || regels.some((r) => !r.afgetikt_at || r.ontvangen_aantal === null)) return { error: 'Nog niet alles is geteld.' };
-    if (regels.some((r) => r.gefactureerd_aantal === null)) return { error: 'Van een regel weten we nog niet hoeveel stuks er op de factuur staan. Koppel die eerst.' };
     try {
         const n = await legVerschillenVoor(svc, s.orgId, kop.dossier_id as string, p.data.invoerId, regels.map((r) => ({
-            regel: Number(r.volgorde), naam: String(r.bron_naam), gefactureerd: Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
+            regel: Number(r.volgorde), naam: String(r.bron_naam), gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
         })));
         revalidatePath('/kantoor/besluiten');
         return { data: { verschillen: n } };
@@ -196,6 +205,7 @@ export async function tikTerug(input: unknown): Promise<Uit<{ regelId: string }>
         ontvangen_aantal: null, geteld_dozen: null, geteld_inhoud: null, geteld_los: null, geteld_kapot: null, afwijking: null, afwijking_notitie: null, afgetikt_at: null, afgetikt_door: null,
     }).eq('id', p.data.regelId).eq('invoer_id', p.data.invoerId).eq('organization_id', s.orgId);
     if (error) return { error: schrijffout(error) };
+    await vragenBij(s.orgId);
     revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
     return { data: { regelId: p.data.regelId } };
 }

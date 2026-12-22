@@ -65,6 +65,7 @@ export function maakKaarten(ketens: KetenRij[], dossiers: DossierRij[], leveranc
             ...(s === 'klopt_niet' && plan.natelling?.sluit === false ? plan.natelling.waar : []),
             ...[koppelpunt(plan.koppeling)].filter((x): x is string => x !== null),
             ...(s !== 'dubbel' && d?.status === 'voorlopig' && !kop?.factuurnummer ? ['Er is geen factuurnummer gevonden. Daarom gaat deze factuur nog niet verder.'] : []),
+            ...(s === 'klopt' && !plan.lezing?.credit ? (plan.lezing?.regels ?? []).filter((r) => !r.bijkomend && r.aantal !== null && r.aantal <= 0).map((r) => `Niet geleverd of retour, staat dus niet op de tellijst: ${r.omschrijving || `regel ${r.nr}`} (${r.aantal}).`) : []),
             ...(plan.lezing?.verdacht?.length ? ['In de tekst staat een opdracht. Die is genegeerd.'] : []),
         ];
         return {
