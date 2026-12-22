@@ -11,6 +11,9 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
     const rijen = (t: string) => (db[t] ??= []);
     const botst = (t: string, r: Rij, sleutels: string[]) => rijen(t).find((x) => sleutels.every((s) => x[s] === r[s]));
 
+    /** Ook 'plan->>stap', zoals de database. */
+    const waarde = (r: Rij, k: string) => { const [kol, veld] = k.split('->>'); return veld ? (r[kol] as Rij | undefined)?.[veld] : r[kol]; };
+
     function from(tabel: string) {
         const filters: ((r: Rij) => boolean)[] = [];
         let soort: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select';
@@ -42,7 +45,7 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
                 return { data: terug ? gedaan.map((x) => ({ ...x })) : null, error: null };
             }
             let set = rijen(tabel).filter((r) => filters.every((f) => f(r)));
-            if (soort === 'update') { set.forEach((r) => Object.assign(r, wijziging)); return { data: null, error: null }; }
+            if (soort === 'update') { set.forEach((r) => Object.assign(r, wijziging)); return { data: terug ? set.map((x) => ({ ...x })) : null, error: null }; }
             if (soort === 'delete') { db[tabel] = rijen(tabel).filter((r) => !set.includes(r)); return { data: null, error: null }; }
             if (volgorde) { const { kol, op } = volgorde; set = [...set].sort((a, b) => String(a[kol]).localeCompare(String(b[kol])) * (op ? 1 : -1)); }
             set = set.slice(0, max).map((r) => ({ ...r }));
@@ -51,8 +54,9 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
 
         const q: Record<string, unknown> = {
             select: () => { if (soort !== 'select') terug = true; return q; },
-            eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return q; },
-            in: (k: string, v: unknown[]) => { filters.push((r) => v.includes(r[k])); return q; },
+            eq: (k: string, v: unknown) => { filters.push((r) => waarde(r, k) === v); return q; },
+            in: (k: string, v: unknown[]) => { filters.push((r) => v.includes(waarde(r, k))); return q; },
+            neq: (k: string, v: unknown) => { filters.push((r) => r[k] !== v); return q; },
             is: (k: string, v: unknown) => { filters.push((r) => (r[k] ?? null) === v); return q; },
             gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return q; },
             not: () => q,

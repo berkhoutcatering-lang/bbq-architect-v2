@@ -18,6 +18,8 @@ export const LEVERING_MODEL = 'claude-haiku-4-5';
 const MAX_TOKENS = 6000;
 const MAX_BYTES = 10_000_000;
 const MAX_BIJLAGEN = 20;
+/** Rem per kalendermaand op het lezen van facturen, los van het AI-budget van de app (dat staat op onbeperkt). */
+export const MAAND_EUR = 5;
 
 /** Alle bijlagen van een mail. Een bestand dat te groot of weg is komt terug zonder inhoud, zodat het opvalt. */
 export async function mailBijlagen(gmail: Gmail, gmailId: string): Promise<Bestand[]> {
@@ -38,6 +40,10 @@ export async function mailBijlagen(gmail: Gmail, gmailId: string): Promise<Besta
 export async function magBetaaldLezen(svc: SupabaseClient, orgId: string, nu = new Date()): Promise<string | null> {
     if (!process.env.ANTHROPIC_API_KEY) return 'geen sleutel voor de AI';
     if (!(await checkAiCostCapServer(orgId)).allowed) return 'het AI-budget van deze maand is op';
+    const maand = nu.toISOString().slice(0, 7);
+    const { data, error } = await svc.from('ai_usage').select('cost_eur_cents, metadata').eq('organization_id', orgId).eq('ketting', 'levering').gte('created_at', `${maand}-01T00:00:00Z`).limit(1000);
+    if (error) throw new Error(`Kostenteller: ${error.message}`);
+    if ((data ?? []).reduce((s, r) => s + Number((r.metadata as { kosten_eur?: number } | null)?.kosten_eur ?? Number(r.cost_eur_cents) / 100), 0) >= MAAND_EUR) return 'het leesgeld van deze maand is op';
     try { await controleerNoodrem(svc, 'levering', nu); }
     catch (e) { if (e instanceof NoodremFout) return e.message; throw e; }
     return null;
@@ -46,7 +52,13 @@ export async function magBetaaldLezen(svc: SupabaseClient, orgId: string, nu = n
 /** LEES-05: één aanroep, geen herhaling. */
 export async function leesMetAi(svc: SupabaseClient, orgId: string, doc: string) {
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 90_000 });
-    const r = await client.messages.create({ model: LEVERING_MODEL, max_tokens: MAX_TOKENS, messages: [{ role: 'user', content: plekOpdracht(doc) }] });
+    let r: Anthropic.Message;
+    try { r = await client.messages.create({ model: LEVERING_MODEL, max_tokens: MAX_TOKENS, messages: [{ role: 'user', content: plekOpdracht(doc) }] }); }
+    catch (e) {
+        /* Een antwoord met een foutcode is niet berekend. Zonder code (tijd op, verbinding weg) weten we het niet. */
+        const status = (e as { status?: number }).status;
+        return { fout: status ? `de AI gaf fout ${status}` : 'geen antwoord van de AI', gratis: status !== undefined && status !== 400 && status !== 413 };
+    }
     const u = r.usage;
     const eur = prijsClaude(r.model, u);
     await boekKosten(svc, {

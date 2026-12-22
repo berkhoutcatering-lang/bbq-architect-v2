@@ -40,11 +40,17 @@ export function bedragVormen(c: number): string[] {
 
 /* ---------- antwoord lezen ---------- */
 
+/** De AI geeft een code of omschrijving soms als getal: 12345 in plaats van "12345". */
+function alsTekst(j: PlekBlok): PlekBlok {
+    for (const g of (j.regels ?? []) as unknown as Record<string, unknown>[]) for (const k of ['code', 'oms', 'eenheid']) if (typeof g[k] === 'number') g[k] = String(g[k]);
+    return j;
+}
+
 /** Elke regel van het antwoord is een eigen JSON-object (één per blok). Kapotte regels vallen af en worden genoemd. */
 export function leesBlokken(antwoord: string): { blokken: PlekBlok[]; kapot: string[] } {
     const blokken: PlekBlok[] = []; const kapot: string[] = [];
     for (const r of antwoord.split('\n').map((x) => x.trim()).filter((x) => x.startsWith('{'))) {
-        try { const j = JSON.parse(r); if (typeof j.blok === 'number') blokken.push(j); else kapot.push(r.slice(0, 40)); }
+        try { const j = JSON.parse(r); if (typeof j.blok === 'number') blokken.push(alsTekst(j)); else kapot.push(r.slice(0, 40)); }
         catch { kapot.push(r.slice(0, 40)); }
     }
     return { blokken, kapot };

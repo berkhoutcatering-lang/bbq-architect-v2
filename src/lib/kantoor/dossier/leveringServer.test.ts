@@ -12,7 +12,7 @@ import { nepSupabase } from '../nepSupabase.test-helper';
 import { NextRequest } from 'next/server';
 import { GET } from '@/app/api/cron/kantoor-levering/route';
 import { alleTaken } from '@/lib/onderhoud/taken';
-import { LEVERING_MODEL, leesMetAi, magBetaaldLezen, mailBijlagen } from './leveringServer';
+import { LEVERING_MODEL, leesMetAi, MAAND_EUR, magBetaaldLezen, mailBijlagen } from './leveringServer';
 
 afterEach(() => { vi.unstubAllEnvs(); ai.maak.mockReset(); ai.opties.length = 0; cap.stand = { allowed: true }; svc.gemaakt = 0; });
 
@@ -46,9 +46,16 @@ describe('Kostenrem', () => {
         vi.stubEnv('ANTHROPIC_API_KEY', '');
         expect(await magBetaaldLezen(db(0), 'org', nu)).toContain('sleutel');
     });
+    it('heeft een eigen maandgrens voor het lezen, ook als de app onbeperkt mag', async () => {
+        vi.stubEnv('ANTHROPIC_API_KEY', 'test');
+        const rij = (extra = {}) => ({ organization_id: 'org', ketting: 'levering', created_at: '2026-12-02T04:00:00Z', cost_eur_cents: 0, metadata: { kosten_eur: MAAND_EUR }, ...extra });
+        expect(await magBetaaldLezen(nepSupabase({ ai_usage: [rij()] }).client, 'org', nu)).toContain('maand');
+        for (const ander of [{ ketting: 'x' }, { created_at: '2026-11-30T04:00:00Z' }, { organization_id: 'b' }]) expect(await magBetaaldLezen(nepSupabase({ ai_usage: [rij(ander)] }).client, 'org', nu)).toBeNull();
+        expect(await magBetaaldLezen(nepSupabase({ ai_usage: [rij({ metadata: {}, cost_eur_cents: 500 })] }).client, 'org', nu)).toContain('maand');
+    });
     it('is de teller niet te lezen, dan lezen we niet', async () => {
         vi.stubEnv('ANTHROPIC_API_KEY', 'test');
-        const stuk = { from: () => { const q: Record<string, unknown> = {}; for (const m of ['select', 'gte', 'limit']) q[m] = () => q; q.then = (ok: (v: unknown) => unknown) => ok({ data: null, error: { message: 'weg' } }); return q; } } as never;
+        const stuk = { from: () => { const q: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'gte', 'limit']) q[m] = () => q; q.then = (ok: (v: unknown) => unknown) => ok({ data: null, error: { message: 'weg' } }); return q; } } as never;
         await expect(magBetaaldLezen(stuk, 'org', nu)).rejects.toThrow('Kostenteller');
     });
 });
@@ -67,6 +74,18 @@ describe('Eén AI-aanroep', () => {
         expect(ai.opties[0]).toMatchObject({ maxRetries: 0 });
         expect(db.ai_usage).toEqual([expect.objectContaining({ ketting: 'levering', klus: 'LEES-05', organization_id: 'org' })]);
         expect(JSON.stringify(db.ai_usage)).not.toContain('Factuur 1');
+    });
+});
+
+describe('Als de AI niet antwoordt', () => {
+    it('een foutcode is gratis, behalve als de vraag zelf fout is; zonder code weten we het niet', async () => {
+        vi.stubEnv('ANTHROPIC_API_KEY', 'test');
+        for (const [status, gratis] of [[429, true], [529, true], [401, true], [400, false], [undefined, false]] as const) {
+            ai.maak.mockRejectedValue(Object.assign(new Error('geheim'), { status }));
+            const r = await leesMetAi(nepSupabase().client, 'org', 'x');
+            expect(r).toMatchObject({ gratis });
+            expect(JSON.stringify(r)).not.toContain('geheim');
+        }
     });
 });
 
