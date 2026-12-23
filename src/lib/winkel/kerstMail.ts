@@ -23,6 +23,9 @@ export { afhaaldagVoluit, euroKerst, veldenUitOrder, voornaamVan, type KerstMail
 
 export type KerstMailSoort = 'ontvangen' | 'navraag' | 'herinnering';
 
+/** De ophaaltijd van de Kerst-Box, 23 tot en met 26 december (Mathijs, 23 december 2026 — was 10:00 tot 18:00). */
+const OPHAALTIJD = 'tussen 10:00 en 16:00';
+
 function escH(s: string): string {
     return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -102,6 +105,7 @@ export function vulKerstSjabloon(sjabloon: string, v: KerstMailVelden): string {
         personen: String(v.personen),
         vegetarisch: String(v.vegetarisch),
         afhaaldag: afhaaldagVoluit(v.afhaaldag),
+        ophaaltijd: OPHAALTIJD,
         totaal: euroKerst(v.totaalCenten),
     };
     return s.replace(/\{\{(\w+)\}\}/g, (heel, naam: string) => (naam in velden ? escH(velden[naam]!) : heel));
@@ -115,14 +119,14 @@ function tekstVersie(soort: KerstMailSoort, v: KerstMailVelden, telefoon: string
             `Hoeveel worden jullie, ${v.voornaam}?`, '',
             `Toen je bestelde wist je het aantal nog niet precies. Over een paar dagen gaan we koken: weet je het nu? Antwoord op deze mail of bel ons, dan zetten we het goed. Horen we niets, dan maken we hem voor ${v.personen} personen.`,
         ],
-        herinnering: [`Morgen staat hij klaar, ${v.voornaam}.`, '', `Je haalt je Kerst-Box ${dag} op in onze winkel, tussen 10:00 en 18:00. Betalen kan met pin of contant.`],
+        herinnering: [`Morgen staat hij klaar, ${v.voornaam}.`, '', `Je haalt je Kerst-Box ${dag} op in onze winkel, ${OPHAALTIJD}. Betalen kan met pin of contant.`],
     };
     const bon = [
         `Bestelling ........ ${v.nummer}`,
         `Wat ............... Kerst-Box voor ${v.personen} personen`,
         ...(v.vegetarisch > 0 ? [`Waarvan vegetarisch  ${v.vegetarisch}`] : []),
         ...extraRijen(v).map(([label, waarde]) => `${`${label} `.padEnd(19, '.')} ${waarde}`),
-        `Afhalen ........... ${dag}, tussen 10:00 en 18:00`,
+        `Afhalen ........... ${dag}, ${OPHAALTIJD}`,
         'Waar .............. Tramstraat 13, Schoonoord',
         `Totaal ............ ${euroKerst(v.totaalCenten)}`,
         'Betalen ........... bij het afhalen, met pin of contant',

@@ -16,7 +16,7 @@ describe('kerstMail', () => {
         expect(m.subject).toBe('Je Kerst-Box-bestelling staat vast');
         expect(m.html).toContain('Je bestelling is binnen, Anne.');
         expect(m.html).toContain('Kerst-Box voor 6 personen');
-        expect(m.html).toContain('donderdag 24 december, tussen 10:00 en 18:00');
+        expect(m.html).toContain('donderdag 24 december, tussen 10:00 en 16:00');
         expect(m.html).toContain('€ 141,00');
         expect(m.html).toContain('HB-2026-0042');
         expect(m.html).toContain('>Waarvan vegetarisch<');
@@ -24,6 +24,19 @@ describe('kerstMail', () => {
         expect(m.text).toContain('Kerst-Box voor 6 personen');
         expect(m.text).toContain('Waarvan vegetarisch  2');
         expect(m.text).toContain('€ 141,00');
+    });
+
+    it('elke mail noemt op elke afhaaldag dezelfde ophaaltijd: 10:00 tot 16:00', () => {
+        for (const soort of ['ontvangen', 'navraag', 'herinnering'] as const) {
+            for (const dag of ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']) {
+                const m = kerstMailInhoud(soort, { ...v, afhaaldag: dag });
+                for (const inhoud of [m.html, m.text]) {
+                    expect(inhoud).toContain('tussen 10:00 en 16:00');
+                    expect(inhoud).not.toContain('18:00');
+                    expect(inhoud).not.toMatch(/\{\{|\}\}/);
+                }
+            }
+        }
     });
 
     it('zonder vegetarisch geen vega-rij', () => {
