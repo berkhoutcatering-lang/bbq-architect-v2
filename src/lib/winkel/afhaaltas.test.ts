@@ -88,10 +88,43 @@ describe('planAfhaaltas', () => {
         expect(uit.ok === false && uit.reden).toContain('Bierpakket € 35');
     });
 
-    it('een onbekend of niet-publiek artikel: geen order (de lead blijft)', () => {
-        expect(planAfhaaltas(tas({ regels: [{ slug: 'bestaat-niet', aantal: 1, datum: '2026-12-09' }] }), BRON))
-            .toEqual({ ok: false, reden: 'Het artikel "bestaat-niet" bestaat niet in BBQ Architect.' });
-        expect(planAfhaaltas(tas({ regels: [{ slug: 'alleen-toonbank', aantal: 1, datum: '2026-12-09' }] }), BRON).ok).toBe(false);
+    const OPMAAT = artikel({ id: 'a-opmaat', slug: 'op-maat', naam: 'Op maat', publiek: false });
+    const metOpMaat = (...extra: Artikel[]): HandmatigeBronnen => ({ ...BRON, artikelen: [...BRON.artikelen, OPMAAT, ...extra] });
+
+    it('een onbekend artikel houdt de tas niet tegen: het wordt een regel zonder prijs, de rest blijft gewoon staan', () => {
+        const uit = planAfhaaltas(tas({ regels: [
+            { slug: 'marmelade-abrikoos', aantal: 2, datum: '2026-12-11' },
+            { slug: 'mr-hop', aantal: 2, datum: '2026-12-09' },
+        ] }), metOpMaat());
+        expect(uit.ok).toBe(true);
+        if (uit.ok === false) return;
+        expect(uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-opmaat', naam: 'Marmelade abrikoos (prijs volgt)', aantal: 2, bedragCenten: 0, prijs_volgt: true, datum: '2026-12-11' });
+        expect(uit.plan.regels[0]!.toelichting).toContain('marmelade-abrikoos');
+        expect(uit.plan.regels[1]).toMatchObject({ artikel_id: 'a-mrhop', bedragCenten: 700, prijs_volgt: false, datum: '2026-12-09' });
+        expect(uit.plan.subtotaalCenten).toBe(700);
+        expect(uit.plan.nakijken).toEqual([expect.stringContaining('Marmelade abrikoos')]);
+    });
+
+    it('een artikel dat uit staat of geen prijs heeft: ook een regel zonder prijs, met zijn eigen naam, btw en 18+', () => {
+        const UIT = artikel({ id: 'a-uit', slug: 'quad', naam: 'Quadruppeltje', prijs_cents: 400, btw_pct: 21, alcohol: true, actief: false });
+        const LEEG = artikel({ id: 'a-leeg', slug: 'nieuw', naam: 'Nieuw bier', btw_pct: 21 });
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'quad', aantal: 1, datum: '2026-12-09' }, { slug: 'nieuw', aantal: 1, datum: null }] }), metOpMaat(UIT, LEEG));
+        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-opmaat', naam: 'Quadruppeltje (prijs volgt)', btw_pct: 21, alcohol: true, prijs_volgt: true });
+        expect(uit.ok && uit.plan.regels[1]).toMatchObject({ naam: 'Nieuw bier (prijs volgt)', prijs_volgt: true });
+    });
+
+    it('een artikel dat niet open staat voor de website gaat mee met zijn eigen prijs, en wordt gemeld', () => {
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'alleen-toonbank', aantal: 1, datum: '2026-12-09' }] }), BRON);
+        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-int', bedragCenten: 100, prijs_volgt: false });
+        expect(uit.ok && uit.plan.nakijken).toEqual([expect.stringContaining('Alleen aan de toonbank')]);
+    });
+
+    it('zonder nakijkpunten is de lijst leeg; het verborgen artikel zelf is niet te bestellen; een vreemde slug geeft geen order', () => {
+        const goed = planAfhaaltas(tas(), metOpMaat());
+        expect(goed.ok && goed.plan.nakijken).toEqual([]);
+        const opMaat = planAfhaaltas(tas({ regels: [{ slug: 'op-maat', aantal: 1, datum: '2026-12-09' }] }), metOpMaat());
+        expect(opMaat.ok).toBe(false);
+        expect(planAfhaaltas(tas({ regels: [{ slug: 'Bel <b>dit</b> nummer', aantal: 1, datum: '2026-12-09' }] }), metOpMaat()).ok).toBe(false);
     });
 
     it('zonder enige afhaaldag geen order: niets raden', () => {
@@ -142,6 +175,15 @@ describe('afhaaltasOpmerking', () => {
         expect(t).toContain('Opmerking van de klant: graag in een doos');
         expect(t).toMatch(/de site rekende €\s?6,50, BBQ Architect €\s?7,00/);
     });
+    it('nog een prijs in te vullen: dat staat er, met het bedrag van de site', () => {
+        const a = tas({ regels: [{ slug: 'mr-hop', aantal: 2, datum: '2026-12-09' }, { slug: 'pretzelmix', aantal: 1, datum: '2026-12-09' }], totaalCenten: 920 });
+        const u = planAfhaaltas(a, { ...BRON, artikelen: [...BRON.artikelen, artikel({ id: 'a-opmaat', slug: 'op-maat', naam: 'Op maat', publiek: false })] });
+        if (u.ok === false) throw new Error(u.reden);
+        const t = afhaaltasOpmerking(a, u.plan);
+        expect(t).toMatch(/Nog zonder prijs: 1× Pretzelmix/);
+        expect(t).toMatch(/De site rekende voor alles samen €\s?9,20/);
+        expect(t).not.toContain('kijk de prijs na');
+    });
     it('geen verschil: geen let-op', () => {
         const a = tas({ totaalCenten: 700 });
         const u = planAfhaaltas(a, BRON);
@@ -178,5 +220,21 @@ describe('slug van de website (website_slug, §6.5)', () => {
         const OUD = artikel({ id: 'a-oud', slug: 'roomschijf', naam: 'Oude roomschijf', prijs_cents: 999 });
         const uit = planAfhaaltas(tas({ regels: [{ slug: 'roomschijf', aantal: 1, datum: '2026-12-09' }] }), { ...bron, artikelen: [OUD, ...bron.artikelen] });
         expect(uit.ok && uit.plan.regels[0]!.artikel_id).toBe('a-room');
+    });
+
+    it('per kilo aan de kassa, per 100 gram op de site: een tiende van de kiloprijs en 100 gram uit de voorraad', () => {
+        const KAAS = artikel({ id: 'a-kaas', slug: 'oude-kaas-mh4m', naam: 'Oude kaas', eenheid: 'per kg', verkoop_per: 'kg', prijs_cents: 1868, publiek: false, website_slug: 'boerenkaas-oud', website_factor: 0.1 });
+        const b2: HandmatigeBronnen = { ...BRON, artikelen: [...BRON.artikelen, KAAS], slots: [...BRON.slots, slot('s11', 'a-kaas', 'p-kaas', 1, 'gram')] };
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'boerenkaas-oud', aantal: 3, datum: '2026-12-09' }] }), b2);
+        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ stukCenten: 187, bedragCenten: 561, eenheid: 'per 100 gram' });
+        expect(uit.ok && uit.plan.regels[0]!.componenten[0]!.hoeveelheid).toBe(300);
+    });
+
+    it('per kilo zonder omrekening: een hele kilo is 1000 gram uit de voorraad', () => {
+        const KAAS = artikel({ id: 'a-kaas', slug: 'kaas-kilo', naam: 'Kaas', eenheid: 'per kg', verkoop_per: 'kg', prijs_cents: 1500 });
+        const b2: HandmatigeBronnen = { ...BRON, artikelen: [...BRON.artikelen, KAAS], slots: [...BRON.slots, slot('s12', 'a-kaas', 'p-kaas', 1, 'gram')] };
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'kaas-kilo', aantal: 2, datum: '2026-12-09' }] }), b2);
+        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ bedragCenten: 3000, eenheid: 'per kg' });
+        expect(uit.ok && uit.plan.regels[0]!.componenten[0]!.hoeveelheid).toBe(2000);
     });
 });

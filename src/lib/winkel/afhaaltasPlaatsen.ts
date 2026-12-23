@@ -32,7 +32,7 @@ export interface AfhaaltasLead {
     telefoon: string | null;
 }
 
-export type AfhaaltasPlaatsing = { ok: true; nummer: string; nieuw: boolean } | { ok: false; reden: string };
+export type AfhaaltasPlaatsing = { ok: true; nummer: string; nieuw: boolean; nakijken: string[] } | { ok: false; reden: string };
 
 const REDEN: Record<string, string> = {
     WK001: 'De afhaaldag is vol.',
@@ -48,7 +48,7 @@ export async function plaatsAfhaaltas(sb: Sb, store: WinkelStore, tenant: Tenant
     try {
         const sleutel = `lead-${lead.id}`;
         const bestaand = await store.vindOrderOpSleutel(tenant.orgId, sleutel);
-        if (bestaand && bestaand.status === 'betaald') return { ok: true, nummer: bestaand.nummer, nieuw: false };
+        if (bestaand && bestaand.status === 'betaald') return { ok: true, nummer: bestaand.nummer, nieuw: false, nakijken: [] };
 
         const bronnen = await store.laadBronnen(tenant.orgId);
         if (!bronnen) return { ok: false, reden: REDEN.WK005! };
@@ -101,13 +101,24 @@ export async function plaatsAfhaaltas(sb: Sb, store: WinkelStore, tenant: Tenant
             if (error) console.warn('[afhaaltas] bron/lead bij order', order.nummer, 'niet gezet:', error.message);
         }
 
+        /* "Prijs volgt" en de toelichting kent de databasefunctie niet; zonder deze stap is de prijs niet in te vullen. */
+        if (plan.regels.some((r) => r.prijs_volgt)) {
+            const opgeslagen = await store.laadRegels(order.id);
+            for (let i = 0; i < opgeslagen.length && i < plan.regels.length; i++) {
+                const p = plan.regels[i]!;
+                if (!p.prijs_volgt) continue;
+                const { error } = await sb.from('winkel_order_regels').update({ prijs_volgt: true, toelichting: p.toelichting }).eq('id', opgeslagen[i]!.id);
+                if (error) console.warn('[afhaaltas] prijs volgt bij order', order.nummer, 'niet gezet:', error.message);
+            }
+        }
+
         const b = await store.bevestigBetaling(order.id, { trnref: null, centen: 0, methode: 'bij_afhalen' });
         if (b !== 'betaald' && b !== 'al_betaald') return { ok: false, reden: b === 'vol' ? REDEN.WK001! : `Order ${order.nummer} staat erin, maar bevestigen mislukte.` };
 
         const bijgewerkt = (await store.vindOrderOpToken(tenant.orgId, order.token)) ?? { ...order, status: 'betaald' as const };
         const pl = await plaatsBestelling(store, tenant, bijgewerkt);
         if (pl.fout) console.warn('[afhaaltas] agenda-plaatsing', order.nummer, ':', pl.fout);
-        return { ok: true, nummer: order.nummer, nieuw: !bestaand };
+        return { ok: true, nummer: order.nummer, nieuw: !bestaand, nakijken: plan.nakijken };
     } catch (e) {
         console.error('[afhaaltas] plaatsen mislukt:', e instanceof Error ? e.message : e);
         return { ok: false, reden: e instanceof Error ? e.message : 'onbekende fout' };

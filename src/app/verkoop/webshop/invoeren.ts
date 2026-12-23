@@ -23,7 +23,7 @@ import { plaatsBestelling } from '@/lib/winkel/plaatsing';
 import { momentVoor } from '@/lib/winkel/momentVoor';
 import { dagInWoorden } from '@/lib/winkel/rekenen';
 import {
-    bouwHandmatig, handmatigeOpmerking, InvoerSchema, isZelfIngevoerd, OP_MAAT_ARTIKEL, OP_MAAT_GROEP, OP_MAAT_SLUG, ordergroep, regelgroep, vulPrijsIn, zetBtw,
+    bouwHandmatig, handmatigeOpmerking, InvoerSchema, isZelfIngevoerd, naamMetPrijs, OP_MAAT_ARTIKEL, OP_MAAT_GROEP, OP_MAAT_SLUG, ordergroep, regelgroep, vulPrijsIn, zetBtw,
 } from '@/lib/winkel/handmatig';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -207,7 +207,7 @@ export async function vulRegelPrijsIn(input: unknown): Promise<ActionResult<{ to
     if (!s) return { error: 'unauthorized' };
 
     const { data: r } = await s.supabase.from('winkel_order_regels')
-        .select('id, order_id, aantal, bedrag_cents, btw_pct, btw_cents, prijs_volgt, event_id, winkel_orders!inner(id, organization_id, subtotaal_cents, totaal_cents, btw_cents, rest_cents, rest_betaald_at, betaalmethode, status)')
+        .select('id, order_id, naam, aantal, bedrag_cents, btw_pct, btw_cents, prijs_volgt, event_id, winkel_orders!inner(id, organization_id, subtotaal_cents, totaal_cents, btw_cents, rest_cents, rest_betaald_at, betaalmethode, status)')
         .eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
     if (!r) return { error: 'Regel niet gevonden' };
     if (!r.prijs_volgt) return { error: 'Deze regel heeft al een prijs.' };
@@ -220,7 +220,7 @@ export async function vulRegelPrijsIn(input: unknown): Promise<ActionResult<{ to
         { ...o, btw_cents: o.btw_cents ?? {}, inDeKassa: o.betaalmethode !== BUITEN_KASSA },
     );
     const sb = createServiceSupabase();
-    const { error: rErr } = await sb.from('winkel_order_regels').update(uit.regel).eq('id', r.id).eq('prijs_volgt', true);
+    const { error: rErr } = await sb.from('winkel_order_regels').update({ ...uit.regel, naam: naamMetPrijs(r.naam) }).eq('id', r.id).eq('prijs_volgt', true);
     if (rErr) return { error: rErr.message };
     const { error: oErr } = await sb.from('winkel_orders').update(uit.order).eq('id', o.id);
     if (oErr) return { error: oErr.message };
