@@ -1,11 +1,11 @@
 'use client';
 
-import { Component, type ReactNode, type ErrorInfo } from 'react';
+import { Component, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { meldFout } from '@/lib/meten/melden';
 
 interface Props {
   children: ReactNode;
-  organizationId?: string;
 }
 
 interface State {
@@ -23,20 +23,8 @@ export default class ErrorBoundaryLogger extends Component<Props, State> {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    // Log to server
-    fetch('/api/error-log', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        errorMessage: error.message,
-        errorStack: error.stack,
-        page: typeof window !== 'undefined' ? window.location.pathname : null,
-        organizationId: this.props.organizationId || null,
-        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : null,
-        metadata: { componentStack: errorInfo.componentStack },
-      }),
-    }).catch(function () { /* silent */ });
+  componentDidCatch(error: Error) {
+    meldFout(error);
   }
 
   render() {

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { AlertTriangle, RotateCw } from 'lucide-react';
+import { meldFout } from '@/lib/meten/melden';
 
 interface ErrorProps {
     error: Error & { digest?: string };
@@ -10,6 +11,7 @@ interface ErrorProps {
 export default function Error({ error, reset }: ErrorProps) {
     useEffect(() => {
         console.error('Financien Error caught by Boundary:', error);
+        meldFout(error);
     }, [error]);
 
     return (

@@ -43,8 +43,9 @@ export async function GET(request: NextRequest) {
   const stickiness = mau > 0 ? Math.round((dau / mau) * 100) : 0;
 
   // Error count (last 7 days)
-  const { data: errorRows } = await sb.from('error_logs').select('id').gte('created_at', weekAgo);
-  const errorCount = (errorRows || []).length;
+  const { data: errorRows } = await sb.from('error_logs').select('id, url').gte('created_at', weekAgo);
+  /* Fouten tijdens testen dragen ?test=1 (lib/meten) en tellen hier niet mee. */
+  const errorCount = (errorRows || []).filter((r) => !r.url?.endsWith('?test=1')).length;
 
   // Support ticket stats
   const { data: ticketRows } = await sb.from('support_tickets').select('status');
