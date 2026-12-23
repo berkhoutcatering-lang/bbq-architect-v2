@@ -83,6 +83,7 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
             {k.vraag === null && k.nieuweNummers && (
                 <div className={s.vraag}>
                     <p className={s.vraagtekst}>Horen deze nummers bij {k.leverancier}?</p>
+                    {k.zelfToegevoegd && <p className={s.klein}>{k.leverancier} stond nog niet in je leverancierslijst. De naam staat op de factuur, dus ik heb hem toegevoegd.</p>}
                     <Nummerlijst n={k.nieuweNummers} />
                     <p className={s.klein}>Vergelijk het rekeningnummer met een eerdere betaling. Daarna herken ik deze leverancier vanzelf.</p>
                     <Button type="button" disabled={bezig} onClick={() => doe(acties.bewaarFactuurnummers, { ketenId: k.id })}>Ja, bewaar</Button>

@@ -85,7 +85,7 @@ export function zoekId(regelTekst: string, waarde: string, norm: (s: string) => 
     }
     return null;
 }
-export type Koppeling = { soort: 'gekoppeld'; id: string; naam: string; via: 'kvk' | 'btw' | 'iban' }
+export type Koppeling = { soort: 'gekoppeld'; id: string; naam: string; /** papier: door het kantoor zelf toegevoegd, zie herken.ts. */ via: 'kvk' | 'btw' | 'iban' | 'papier' }
     | { soort: 'iban_afwijkend'; id: string; naam: string; via: 'kvk' | 'btw'; gelezen: string; bekend: string }
     | { soort: 'eigen_bedrijf' } | { soort: 'geen'; reden: string } | { soort: 'botsing'; ids: string[] };
 

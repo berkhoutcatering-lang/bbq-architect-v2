@@ -51,6 +51,8 @@ describe('gelezen facturen op het bord', () => {
         expect(k.bord[0].onderwerp).toBe('Brouwerij Test VF-1: Van welke leverancier is deze factuur?');
     });
     it('nieuwe nummers van een leverancier wachten ook op jou, net als op de besluitenlijst', () => {
+        expect(kamer('secretariaat', kaart({ vraag: 'leverancier', leverancier: null, afzender: 'Proefhuis' })).bord[0].onderwerp).toBe('Proefhuis VF-1: Van welke leverancier is deze factuur?');
+        expect(kamer('secretariaat', kaart({ vraag: 'leverancier', vraagtekst: 'zelfde factuur' })).bord[0].onderwerp).toContain('Stond deze factuur er al?');
         expect(kamer('secretariaat', kaart({ nieuweNummers: true })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Horen deze nummers bij deze leverancier?' });
         expect(kamer('secretariaat', kaart({ nieuweNummers: true, vraag: 'dubbel' })).bord[0].onderwerp).toContain('Stond deze factuur er al?');
     });

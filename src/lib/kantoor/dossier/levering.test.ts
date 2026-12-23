@@ -90,6 +90,12 @@ describe('Van mail tot gelezen dossier, in schaduw', () => {
         await iban.draai();
         expect([iban.plan().koppeling.soort, plaatsing(iban.geteld)[0].p_leverancier_id]).toEqual(['iban_afwijkend', null]);
     });
+    it('een nieuwe drankleverancier die op het papier staat, wordt meteen toegevoegd en gekoppeld', async () => {
+        const t = opzet({ tabellen: { leveranciers: [] }, hulp: { leesPaginas: async () => [[...PAPIER[0], 'Elings Drankenhandel']] } });
+        await t.draai();
+        expect(t.db.leveranciers).toMatchObject([{ naam: 'Elings', organization_id: 'org', type: 'inkoop' }]);
+        expect(t.plan()).toMatchObject({ stap: 'geplaatst', koppeling: { soort: 'gekoppeld', via: 'papier' }, toegevoegd: t.db.leveranciers[0].id });
+    });
     it('de nagemaakte testfactuur gaat niet mee: niet lezen, niet betalen, niet melden', async () => {
         const t = opzet({ mails: [mail(1, { onderwerp: 'TEST kantoor — factuur Elings (niet echt)' })] });
         expect(await t.draai()).toMatchObject({ mails: 0, gelezen: 0, mislukt: 0 });

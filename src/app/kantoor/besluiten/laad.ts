@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { bundel, stelLijstSamen, type Lijstvoorstel } from '@/lib/kantoor/dossier/besluit';
 import { maakKaarten, zonderCode, type DossierRij, type Factuurkaart, type KetenRij } from '@/lib/kantoor/dossier/kaart';
+import { eenKeerVragen } from '@/lib/kantoor/dossier/herken';
 import { leesBesluiten } from '@/lib/kantoor/dossier/opslag';
 import { keurNummers } from '@/lib/kantoor/leverancier';
 
@@ -67,7 +68,7 @@ export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijs
         return { ...k, telling: tellingen.get(k.dossierId ?? '') ?? null, keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
     }));
     return {
-        kaarten,
+        kaarten: eenKeerVragen(kaarten, (k) => dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? null),
         besluiten: bundel(besluiten).map((r) => {
             const d = dossierOp.get(r.dossierId);
             const naam = levOp.get(d?.leverancier_id ?? -1)?.naam ?? 'Onbekende leverancier';

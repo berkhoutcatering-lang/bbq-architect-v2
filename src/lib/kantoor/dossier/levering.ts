@@ -19,8 +19,9 @@ import { laadAfzenders, startKetting } from '../poortwachterServer';
 import { laadModi, type Modi } from '../schaduw';
 import { isTestwerk } from '../testwerk';
 import { natel, tekstPerPagina, type Lezing, type Natelling } from './lees';
-import { bewaarPost, plaatsPost } from './opslag';
-import { keurPlek, koppel, plekNaarLezing, type Identiteit } from './plek';
+import { magToevoegen, naamOpPapier, voegToe, zoekLeverancier, type Bekend, type LevRij } from './herken';
+import { bewaarPost, maakTaken, plaatsPost } from './opslag';
+import { keurPlek, plekNaarLezing, type Koppeling } from './plek';
 import { bijlagenlijst, isXml, type Bijlage } from './post';
 
 /** Betaalde lezingen per ronde. */
@@ -45,9 +46,9 @@ export interface Hulp {
 }
 
 /** Alleen tellers en eigen woorden: dit komt in het logboek van de geplande taken. */
-export interface LeveringUitslag { mails: number; gelezen: number; sluit: number; niet_gelezen: number; wacht: number; reden_wacht: string | null; /** Kleine plaatjes en losse bestanden die niet bewaard zijn. */ overgeslagen: number; /** Mails waar niets te bewaren viel. */ zonder_stuk: number; mislukt: number; fouten: string[]; kosten_cents: number }
+export interface LeveringUitslag { mails: number; gelezen: number; sluit: number; niet_gelezen: number; wacht: number; reden_wacht: string | null; /** Kleine plaatjes en losse bestanden die niet bewaard zijn. */ overgeslagen: number; /** Mails waar niets te bewaren viel. */ zonder_stuk: number; /** Facturen die op hun leverancier wachtten en die het kantoor nu zelf herkende. */ herkend: number; mislukt: number; fouten: string[]; kosten_cents: number }
 
-interface Plan { stap: 'wacht' | 'lezen' | 'gelezen' | 'geplaatst' | 'niet_gelezen' | 'fout'; reden?: string; afzender?: string; lezing?: Lezing; natelling?: Natelling; /** null: de aanroep mislukte, misschien is er toch betaald. */ kosten_cents?: number | null; /** Begin van de betaalde aanroep. */ sinds?: string; pogingen?: number; [k: string]: unknown }
+interface Plan { stap: 'wacht' | 'lezen' | 'gelezen' | 'geplaatst' | 'niet_gelezen' | 'fout'; reden?: string; afzender?: string; lezing?: Lezing; natelling?: Natelling; /** null: de aanroep mislukte, misschien is er toch betaald. */ kosten_cents?: number | null; /** Begin van de betaalde aanroep. */ sinds?: string; pogingen?: number; koppeling?: Koppeling; /** De drankleverancier wiens naam op het papier staat. Afwezig: nog niet gekeken. */ op_papier?: string | null; /** Door het kantoor aan de lijst toegevoegd: het nummer van die leverancier. */ toegevoegd?: number; [k: string]: unknown }
 interface Keten { id: string; bron_id: string; plan: Plan; created_at: string }
 /** betaald: aanroepen deze ronde, ook de mislukte. stop: na een storing leest deze ronde niet verder. */
 interface Ronde { uit: LeveringUitslag; mis: (waar: string, e: unknown) => void; modi: Modi; nu: Date; tijdOp: () => boolean; betaald: number; stop: string | null }
@@ -141,7 +142,7 @@ export function verwerk(doc: string, antwoord: string, afgekapt: boolean): { lez
 
 export async function draaiLevering(sb: SupabaseClient, hulp: Hulp, opties: { nu?: Date; tijdOp?: () => boolean } = {}): Promise<LeveringUitslag> {
     const nu = opties.nu ?? new Date();
-    const uit: LeveringUitslag = { mails: 0, gelezen: 0, sluit: 0, niet_gelezen: 0, wacht: 0, reden_wacht: null, overgeslagen: 0, zonder_stuk: 0, mislukt: 0, fouten: [], kosten_cents: 0 };
+    const uit: LeveringUitslag = { mails: 0, gelezen: 0, sluit: 0, niet_gelezen: 0, wacht: 0, reden_wacht: null, overgeslagen: 0, zonder_stuk: 0, herkend: 0, mislukt: 0, fouten: [], kosten_cents: 0 };
     const ronde: Ronde = { uit, nu, modi: await laadModi(sb), tijdOp: opties.tijdOp ?? (() => false), betaald: 0, stop: null, mis: (waar, e) => { uit.mislukt++; uit.fouten.push(`${waar}: ${melding(e)}`); } };
 
     const vers = eis<LeveringMail[]>(await sb.from('mail_berichten').select(MAILVELDEN)
@@ -160,6 +161,7 @@ export async function draaiLevering(sb: SupabaseClient, hulp: Hulp, opties: { nu
             catch (e) { ronde.mis(`mail ${m.id}`, e); }
         }
     }
+    await wachtendeDossiers(sb, hulp, ronde).catch((e) => ronde.mis('leverancier zoeken', e));
     return uit;
 }
 
@@ -238,13 +240,14 @@ async function eenStuk(sb: SupabaseClient, hulp: Hulp, orgId: string, m: Leverin
 
     const t = await tekstVan(b.bestand, stuk.leesbaar, hulp);
     if ('reden' in t) return nietGelezen(t.reden);
+    const op_papier = naamOpPapier(m.van_naam, m.van_email, t.doc);
 
     /* Precies hetzelfde bestand al gelezen (nog eens gemaild)? Dan die lezing, zonder te betalen. */
     const zelfde = eis<{ id: string }[]>(await sb.from('kantoor_post').select('id').eq('organization_id', orgId).eq('hash', b.hash), 'post lezen').map((p) => p.id).filter((id) => id !== stuk.id);
     const kopieen = await zoekKetens(sb, orgId, zelfde);
     const eerder = kopieen.find((k) => k.plan.lezing);
     if (eerder) {
-        const plan: Plan = { ...basis, stap: 'gelezen', lezing: eerder.plan.lezing, natelling: eerder.plan.natelling, overgenomen_van: eerder.id };
+        const plan: Plan = { ...basis, op_papier, stap: 'gelezen', lezing: eerder.plan.lezing, natelling: eerder.plan.natelling, overgenomen_van: eerder.id };
         const id = await keten(plan);
         if (id) await klaar(sb, orgId, stuk.id, id, plan, uit);
         return;
@@ -282,7 +285,7 @@ async function eenStuk(sb: SupabaseClient, hulp: Hulp, orgId: string, m: Leverin
         await zetPlan(sb, id, { ...basis, stap: 'fout', reden: waarom, kosten_cents: a.kostenCents });
         throw new Error(waarom);
     }
-    const plan: Plan = { ...basis, stap: 'gelezen', ...r, kosten_cents: a.kostenCents };
+    const plan: Plan = { ...basis, op_papier, stap: 'gelezen', ...r, kosten_cents: a.kostenCents };
     await zetPlan(sb, id, plan);
     await klaar(sb, orgId, stuk.id, id, plan, uit);
 }
@@ -293,15 +296,89 @@ async function klaar(sb: SupabaseClient, orgId: string, postId: string, id: stri
     await plaats(sb, orgId, postId, id, plan);
 }
 
-/** Zet het gelezen stuk in zijn dossier. Alleen een leverancier met een kloppend nummer telt; anders wacht het dossier op Mathijs. */
-async function plaats(sb: SupabaseClient, orgId: string, postId: string, ketenId: string, plan: Plan) {
-    const kop = plan.lezing!.kop;
-    const lev = eis<{ id: number; naam: string; kvk: string | null; btw_nummer: string | null; iban: string | null }[]>(
-        await sb.from('leveranciers').select('id, naam, kvk, btw_nummer, iban').eq('organization_id', orgId).is('archived_at', null), 'leveranciers lezen');
+async function haalBekend(sb: SupabaseClient, orgId: string): Promise<Bekend> {
+    const alle = eis<LevRij[]>(await sb.from('leveranciers').select('id, naam, kvk, btw_nummer, iban, archived_at').eq('organization_id', orgId), 'leveranciers lezen');
     const eigen = eis<{ kvk?: string; btw?: string; btw_nummer?: string; iban?: string } | null>(
         await sb.from('settings').select('kvk, btw, btw_nummer, iban').eq('organization_id', orgId).limit(1).maybeSingle(), 'instellingen lezen');
-    const k = koppel({ kvk: kop.kvk, btwNummer: kop.btwNummer, iban: kop.iban }, lev.map((l): Identiteit => ({ id: String(l.id), naam: l.naam, kvk: l.kvk, btw: l.btw_nummer, iban: l.iban })),
-        [{ kvk: eigen?.kvk, btw: eigen?.btw, iban: eigen?.iban }, { btw: eigen?.btw_nummer }]);
-    const d = await plaatsPost(sb, orgId, postId, { leverancierId: k.soort === 'gekoppeld' ? Number(k.id) : null, factuurnummer: kop.factuurnummer, gelezen: plan.afzender ?? null }, plan.lezing!.credit ? 'creditnota' : 'inkoopfactuur');
+    const ketens = eis<Keten[]>(await sb.from('kantoor_ketens').select('id, bron_id, plan, created_at').eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post')
+        .eq('plan->>stap', 'geplaatst').order('created_at', { ascending: false }).limit(500), 'eerdere facturen lezen').reverse();
+    const ids = [...new Set(ketens.map((k) => k.plan.dossier_id as string))];
+    const van = new Map<string, number>();
+    /* In groepjes: honderden codes in één vraag wordt een te lang adres. */
+    for (let i = 0; i < ids.length; i += 100) {
+        for (const d of eis<{ id: string; leverancier_id: number | null }[]>(await sb.from('kantoor_dossiers').select('id, leverancier_id').eq('organization_id', orgId).in('id', ids.slice(i, i + 100)), 'dossiers lezen')) if (d.leverancier_id) van.set(d.id, d.leverancier_id);
+    }
+    return {
+        alle, eigen: [{ kvk: eigen?.kvk, btw: eigen?.btw, iban: eigen?.iban }, { btw: eigen?.btw_nummer }],
+        eerder: ketens.flatMap((k) => { const l = van.get(k.plan.dossier_id as string); return l && k.plan.lezing ? [{ leverancierId: l, kop: k.plan.lezing.kop }] : []; }),
+    };
+}
+
+/** Van wie deze factuur is: op nummers, en anders zelf toegevoegd als de naam op het papier staat. */
+async function herken(sb: SupabaseClient, orgId: string, ketenId: string, plan: Plan): Promise<{ koppeling: Koppeling; plan: Plan }> {
+    const kop = plan.lezing!.kop;
+    const bekend = await haalBekend(sb, orgId);
+    const koppeling = zoekLeverancier(kop, bekend);
+    if (koppeling.soort !== 'geen') return { koppeling, plan };
+    /* Al toegevoegd, maar het koppelen erna ging mis: geen tweede keer toevoegen. */
+    let l = bekend.alle.find((x) => x.id === plan.toegevoegd && !x.archived_at) ?? null;
+    if (!l && magToevoegen(plan.op_papier, kop, bekend)) {
+        l = await voegToe(sb, orgId, plan.op_papier);
+        if (l) { plan = { ...plan, toegevoegd: l.id }; await zetPlan(sb, ketenId, plan); }
+    }
+    return { koppeling: l ? { soort: 'gekoppeld', id: String(l.id), naam: l.naam, via: 'papier' } : koppeling, plan };
+}
+
+/** Zet het gelezen stuk in zijn dossier. Is niet zeker van wie het is, dan wacht het dossier op Mathijs. */
+async function plaats(sb: SupabaseClient, orgId: string, postId: string, ketenId: string, plan0: Plan) {
+    const { koppeling: k, plan } = await herken(sb, orgId, ketenId, plan0);
+    const d = await plaatsPost(sb, orgId, postId, { leverancierId: k.soort === 'gekoppeld' ? Number(k.id) : null, factuurnummer: plan.lezing!.kop.factuurnummer, gelezen: plan.afzender ?? null }, plan.lezing!.credit ? 'creditnota' : 'inkoopfactuur');
     await zetPlan(sb, ketenId, { ...plan, stap: 'geplaatst', koppeling: k, dossier_id: d.dossierId, dossier_status: d.status, vraag: d.vraag });
+}
+
+/** Facturen die al gelezen zijn maar nog op hun leverancier wachten: elke ronde nog eens proberen, zonder AI. */
+async function wachtendeDossiers(sb: SupabaseClient, hulp: Hulp, ronde: Ronde) {
+    const dossiers = eis<{ id: string; organization_id: string; soort: string; vraag: string | null }[]>(await sb.from('kantoor_dossiers').select('id, organization_id, soort, vraag').eq('status', 'wacht_op_leverancier').limit(100), 'wachtende dossiers lezen')
+        /* Met een vraag erbij kan alleen Mathijs verder: stond deze factuur er al? */
+        .filter((d) => !d.vraag);
+    if (!dossiers.length) return;
+    const op = new Map(dossiers.map((d) => [d.id, d]));
+    const ketens = eis<Keten[]>(await sb.from('kantoor_ketens').select('id, bron_id, plan, created_at').eq('soort', 'levering').eq('bron_type', 'kantoor_post').in('plan->>dossier_id', [...op.keys()]).order('created_at', { ascending: true }).limit(100), 'wachtende facturen lezen');
+    for (const k of ketens) {
+        const d = op.get(k.plan.dossier_id as string);
+        if (!d || k.plan.stap !== 'geplaatst' || k.plan.dubbel || !k.plan.lezing) continue;
+        op.delete(d.id);
+        try {
+            let plan = k.plan;
+            if (plan.op_papier === undefined && !ronde.tijdOp()) {
+                plan = { ...plan, op_papier: await heropen(sb, hulp, d.organization_id, k.bron_id) };
+                await zetPlan(sb, k.id, plan);
+            }
+            const h = await herken(sb, d.organization_id, k.id, plan);
+            if (h.koppeling.soort !== 'gekoppeld') {
+                /* Blijft een vraag, maar misschien met een nieuwe waarschuwing: een ander rekeningnummer dan op de vorige factuur. */
+                if (h.koppeling.soort !== plan.koppeling?.soort) await zetPlan(sb, k.id, { ...h.plan, koppeling: h.koppeling });
+                continue;
+            }
+            const r = await sb.rpc('kantoor_dossier_leverancier', { p_org: d.organization_id, p_dossier_id: d.id, p_leverancier_id: Number(h.koppeling.id) });
+            /* Intussen door Mathijs zelf beantwoord: zijn keuze blijft staan. */
+            if (r.error?.code === '22023') continue;
+            const uit = eis<{ ok: boolean; vraag?: string }>(r, 'leverancier koppelen');
+            await zetPlan(sb, k.id, { ...h.plan, koppeling: h.koppeling });
+            ronde.uit.herkend++;
+            if (uit.ok && d.soort === 'inkoopfactuur') await maakTaken(sb, d.organization_id, d.id);
+        } catch (e) { ronde.mis(`stuk ${k.bron_id}`, e); }
+    }
+}
+
+/** De factuur nog eens uit de mail halen om te zien of de naam erop staat. Kost niets. null: staat er niet op, of het stuk is weg. */
+async function heropen(sb: SupabaseClient, hulp: Hulp, orgId: string, postId: string): Promise<string | null> {
+    const post = eis<{ bericht_id: string; hash: string } | null>(await sb.from('kantoor_post').select('bericht_id, hash').eq('organization_id', orgId).eq('id', postId).maybeSingle(), 'post lezen');
+    if (!post?.bericht_id.startsWith('gmail:')) return null;
+    const m = eis<LeveringMail | null>(await sb.from('mail_berichten').select(MAILVELDEN).eq('organization_id', orgId).eq('gmail_id', post.bericht_id.slice(6)).limit(1).maybeSingle(), 'mail lezen');
+    if (!m) return null;
+    const bestanden = await hulp.haalBijlagen(m).catch((e) => { if (e instanceof MailWeg) return []; throw e; });
+    const b = bestanden.find((x) => x.bytes && createHash('sha256').update(x.bytes).digest('hex') === post.hash);
+    const paginas = b ? await hulp.leesPaginas(b.bytes!) : null;
+    return paginas ? naamOpPapier(m.van_naam, m.van_email, paginas.flat().join('\n')) : null;
 }
