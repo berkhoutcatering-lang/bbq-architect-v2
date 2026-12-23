@@ -20,7 +20,7 @@ import { plaatsBestelling } from './plaatsing';
 import type { OrderRegelRij, OrderRij, Tenant, WinkelStore } from './store';
 import type { Mand, Moment, Offerte, Offerteregel, OfferteUitkomst, OrderUitkomst, Orderstatus } from './types';
 import { standVoorSite, type SiteStand } from './vrij';
-import { siteFactor } from './afhaaltas';
+import { voorraadFactor } from './afhaaltas';
 import { geldendeDrempel } from './voorraad';
 
 /* ── Context ───────────────────────────────────────────────────────────────── */
@@ -226,8 +226,8 @@ export async function haalBeschikbaarheid(ctx: KassaContext, slug: string): Prom
         /* Actief, en publiek of gekoppeld aan een slug van de website; die slug is wat de site terugkrijgt. */
         const tonen = new Set(artikelen.filter((a) => a.actief && (a.publiek || a.website_slug)).map((a) => a.id));
         const siteSlug = new Map(artikelen.filter((a) => a.website_slug).map((a) => [a.id, a.website_slug as string]));
-        /* Eén eenheid op de site is soms meer dan één aan de kassa (per 4, een bakje van ± 500 g). */
-        const factor = new Map(artikelen.map((a) => [a.id, siteFactor(a)]));
+        /* Eén eenheid op de site is soms meer dan één aan de kassa (per 4, een bakje van ± 500 g, 100 gram van een kiloartikel). */
+        const factor = new Map(artikelen.map((a) => [a.id, voorraadFactor(a)]));
         const actief = new Set(artikelen.filter((a) => a.actief).map((a) => a.id));
         const drempel = (id: string) => geldendeDrempel({ id, drempel: bron.drempels[id] ?? null }, bron.slots, actief).waarde;
         const body: Beschikbaarheid = {

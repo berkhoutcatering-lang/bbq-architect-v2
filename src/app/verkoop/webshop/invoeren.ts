@@ -23,7 +23,7 @@ import { plaatsBestelling } from '@/lib/winkel/plaatsing';
 import { momentVoor } from '@/lib/winkel/momentVoor';
 import { dagInWoorden } from '@/lib/winkel/rekenen';
 import {
-    bouwHandmatig, handmatigeOpmerking, InvoerSchema, isZelfIngevoerd, OP_MAAT_ARTIKEL, OP_MAAT_GROEP, OP_MAAT_SLUG, ordergroep, regelgroep, vulPrijsIn, zetBtw,
+    bouwHandmatig, handmatigeOpmerking, InvoerSchema, naamMetPrijs, OP_MAAT_ARTIKEL, OP_MAAT_GROEP, OP_MAAT_SLUG, ordergroep, regelgroep, vulPrijsIn, zetBtw,
 } from '@/lib/winkel/handmatig';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -207,7 +207,7 @@ export async function vulRegelPrijsIn(input: unknown): Promise<ActionResult<{ to
     if (!s) return { error: 'unauthorized' };
 
     const { data: r } = await s.supabase.from('winkel_order_regels')
-        .select('id, order_id, aantal, bedrag_cents, btw_pct, btw_cents, prijs_volgt, event_id, winkel_orders!inner(id, organization_id, subtotaal_cents, totaal_cents, btw_cents, rest_cents, rest_betaald_at, betaalmethode, status)')
+        .select('id, order_id, naam, aantal, bedrag_cents, btw_pct, btw_cents, prijs_volgt, event_id, winkel_orders!inner(id, organization_id, subtotaal_cents, totaal_cents, btw_cents, rest_cents, rest_betaald_at, betaalmethode, status)')
         .eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
     if (!r) return { error: 'Regel niet gevonden' };
     if (!r.prijs_volgt) return { error: 'Deze regel heeft al een prijs.' };
@@ -220,7 +220,7 @@ export async function vulRegelPrijsIn(input: unknown): Promise<ActionResult<{ to
         { ...o, btw_cents: o.btw_cents ?? {}, inDeKassa: o.betaalmethode !== BUITEN_KASSA },
     );
     const sb = createServiceSupabase();
-    const { error: rErr } = await sb.from('winkel_order_regels').update(uit.regel).eq('id', r.id).eq('prijs_volgt', true);
+    const { error: rErr } = await sb.from('winkel_order_regels').update({ ...uit.regel, naam: naamMetPrijs(r.naam) }).eq('id', r.id).eq('prijs_volgt', true);
     if (rErr) return { error: rErr.message };
     const { error: oErr } = await sb.from('winkel_orders').update(uit.order).eq('id', o.id);
     if (oErr) return { error: oErr.message };
@@ -239,8 +239,8 @@ export async function vulRegelPrijsIn(input: unknown): Promise<ActionResult<{ to
 }
 
 /**
- * Een ander btw-tarief voor een regel op maat van een zelf ingevoerde
- * bestelling (wijn hoort op 21%). Het bedrag blijft gelijk; regel en order
+ * Een ander btw-tarief voor een regel op maat (wijn hoort op 21%), ook als die
+ * van de website kwam met een onbekend artikel. Het bedrag blijft gelijk; regel en order
  * krijgen de nieuwe btw-verdeling. Niet meer nadat de kassa heeft afgerekend:
  * dan staat de btw al op de kassabon.
  */
@@ -254,11 +254,11 @@ export async function zetRegelBtw(input: unknown): Promise<ActionResult<{ btwPct
     if (!s) return { error: 'unauthorized' };
 
     const { data: r } = await s.supabase.from('winkel_order_regels')
-        .select('id, slug, bedrag_cents, btw_pct, btw_cents, winkel_orders!inner(id, organization_id, bron, btw_cents, rest_betaald_at)')
+        .select('id, slug, bedrag_cents, btw_pct, btw_cents, winkel_orders!inner(id, organization_id, btw_cents, rest_betaald_at)')
         .eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
     if (!r) return { error: 'Regel niet gevonden' };
-    const o = r.winkel_orders as unknown as { id: number; bron: string | null; btw_cents: Record<string, number> | null; rest_betaald_at: string | null };
-    if (r.slug !== OP_MAAT_SLUG || !isZelfIngevoerd(o.bron)) return { error: 'Alleen bij een regel op maat van een zelf ingevoerde bestelling.' };
+    const o = r.winkel_orders as unknown as { id: number; btw_cents: Record<string, number> | null; rest_betaald_at: string | null };
+    if (r.slug !== OP_MAAT_SLUG) return { error: 'Alleen bij een regel op maat.' };
     if (o.rest_betaald_at) return { error: 'De kassa heeft deze bestelling al afgerekend; de btw staat al op de bon.' };
     if (r.btw_pct === parsed.data.btwPct) return { data: { btwPct: parsed.data.btwPct } };
 
@@ -271,6 +271,29 @@ export async function zetRegelBtw(input: unknown): Promise<ActionResult<{ btwPct
 
     revalidatePath('/verkoop/webshop');
     return { data: { btwPct: parsed.data.btwPct } };
+}
+
+/**
+ * 18+ aan of uit bij een regel op maat. Aan: de kassa vraagt bij het ophalen
+ * eerst om de leeftijd. Niet meer nadat de regel is meegegeven.
+ */
+export async function zetRegelLeeftijd(input: unknown): Promise<ActionResult<{ alcohol: boolean }>> {
+    const parsed = z.object({ regelId: z.coerce.number().int().positive(), alcohol: z.boolean() }).safeParse(input);
+    if (!parsed.success) return { error: 'validation' };
+    const s = await ingelogdMetOrg();
+    if (!s) return { error: 'unauthorized' };
+    const { data: r } = await s.supabase.from('winkel_order_regels').select('id, slug, opgehaald_at, order_id').eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
+    if (!r) return { error: 'Regel niet gevonden' };
+    if (r.slug !== OP_MAAT_SLUG) return { error: 'Alleen bij een regel op maat.' };
+    if (r.opgehaald_at) return { error: 'Deze regel is al meegegeven.' };
+    const sb = createServiceSupabase();
+    const { error } = await sb.from('winkel_order_regels').update({ alcohol: parsed.data.alcohol }).eq('id', r.id).eq('organization_id', s.orgId).is('opgehaald_at', null);
+    if (error) return { error: error.message };
+    /* De afhaallijst van de kassa ververst op updated_at van de order. */
+    const { error: oErr } = await sb.from('winkel_orders').update({ updated_at: new Date().toISOString() }).eq('id', r.order_id).eq('organization_id', s.orgId);
+    if (oErr) console.warn('[webshop] afhaallijst niet ververst na 18+:', oErr.message);
+    revalidatePath('/verkoop/webshop');
+    return { data: { alcohol: parsed.data.alcohol } };
 }
 
 /** Aanvragen om aan te koppelen: de nieuwste, met een e-mailadres om op te herkennen. */

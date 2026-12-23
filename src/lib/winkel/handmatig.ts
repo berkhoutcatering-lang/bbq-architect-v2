@@ -122,6 +122,14 @@ export type Invoer = z.infer<typeof InvoerSchema>;
 
 /* ── Rekenen ───────────────────────────────────────────────────────────────── */
 
+/** Achter de naam van een websiteregel zonder prijs: de kassa toont alleen de naam. Verdwijnt als de prijs is ingevuld. */
+export const PRIJS_VOLGT_NAAM = ' (prijs volgt)';
+
+/** De naam zonder dat achtervoegsel. */
+export function naamMetPrijs(naam: string): string {
+    return naam.endsWith(PRIJS_VOLGT_NAAM) ? naam.slice(0, -PRIJS_VOLGT_NAAM.length) : naam;
+}
+
 /** Een regel klaar voor de database, met wat de database-functie zelf niet kent. */
 export interface HandmatigeRegel extends Regelintern {
     prijs_volgt: boolean;

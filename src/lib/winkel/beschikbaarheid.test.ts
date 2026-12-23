@@ -140,6 +140,15 @@ describe('beschikbaarheid voor de website (Voorraad aan, V3)', () => {
         expect((await haal()).artikelen).toEqual([{ slug: 'naober-vier', stand: 'op' }]);
     });
 
+    it('per kilo aan de kassa, per 100 gram op de site: 250 gram vrij is nog te koop, 99 gram is op', async () => {
+        const kaas = { ...basis, id: 'a-kaas', slug: 'kaas-kg', naam: 'Kaas', publiek: false, verkoop_per: 'kg' as const, website_slug: 'kaas-site', website_factor: 0.1 };
+        const maakMet = (n: number) => maakGeheugenStore({ tenant, artikelen: [kaas], momenten: [], instellingen, nu, producten: [product('p-kaas', 'Kaas', n, 0)], slots: [{ ...slot('s7', 'a-kaas', 1, 'p-kaas'), eenheid: 'gram' as const }] });
+        store = maakMet(250); ctx = { ...ctx, store };
+        expect((await haal()).artikelen).toEqual([{ slug: 'kaas-site', stand: 'op_voorraad' }]);
+        store = maakMet(99); ctx = { ...ctx, store };
+        expect((await haal()).artikelen).toEqual([{ slug: 'kaas-site', stand: 'op' }]);
+    });
+
     it('onbekende winkel → 404; een storing → 503 (de website verkoopt dan gewoon)', async () => {
         expect((await haalBeschikbaarheid(ctx, 'bestaat-niet')).status).toBe(404);
         const kapot: KassaContext = { ...ctx, store: { ...store, laadBeschikbaarheid: async () => { throw new Error('db weg'); } } };

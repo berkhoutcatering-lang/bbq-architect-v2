@@ -338,6 +338,19 @@ async function afhaaltasOp(t: TenantRes, a: Afhaaltas): Promise<string[]> {
   }
 }
 
+/** De order staat erin, maar er klopt nog iets niet (geen prijs, niet gekoppeld): een melding in de bel. Gooit nooit. */
+async function meldNakijken(t: TenantRes, leadId: number, naam: string, nummer: string, punten: string[]) {
+  try {
+    await t.supabase.from('notifications').insert({
+      organization_id: t.org.id, user_id: null, type: 'afhaaltas_nakijken',
+      title: `Bestelling ${nummer} van ${naam}: nog iets nakijken`,
+      body: punten.join(' '),
+      link: '/verkoop/webshop',
+      metadata: { lead_id: leadId, nummer },
+    });
+  } catch { /* de opmerking op de order zegt het ook */ }
+}
+
 /** De lead staat er al; nu de order. Mislukt het, dan de reden bij de lead en een melding in de bel. Gooit nooit. */
 async function verwerkAfhaaltas(
   t: TenantRes,
@@ -356,6 +369,7 @@ async function verwerkAfhaaltas(
     } else {
       await evalueerWinkelMeldingen(t.org.id).catch(() => undefined);
       verversNaAfloop();
+      if (uit.nakijken?.length) await meldNakijken(t, leadId, contact.naam, uit.nummer, uit.nakijken);
       return;
     }
   } catch (e) {
