@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, RotateCw, Home } from 'lucide-react';
+import { meldFout } from '@/lib/meten/melden';
 
 interface ErrorProps {
   error: Error & { digest?: string };
@@ -10,19 +11,7 @@ interface ErrorProps {
 
 export default function GlobalError({ error, reset }: ErrorProps) {
   useEffect(function () {
-    if (typeof window !== 'undefined') {
-      fetch('/api/error-log', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: error.message,
-          stack: error.stack,
-          digest: error.digest,
-          url: window.location.pathname,
-          ts: new Date().toISOString(),
-        }),
-      }).catch(function () { /* swallow */ });
-    }
+    meldFout(error);
   }, [error]);
 
   return (

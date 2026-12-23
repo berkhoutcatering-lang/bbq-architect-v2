@@ -16,7 +16,6 @@ import TegelschermHost from '@/components/werkruimte/TegelschermHost';
 import ErrorBoundaryLogger from '@/components/ErrorBoundaryLogger';
 import { useActivityTracker } from '@/lib/useActivityTracker';
 import '@/styles/werkruimte.css';
-import { useOrg as useOrgInner } from '@/lib/OrgContext';
 import type { ReactNode } from 'react';
 
 /* Extra's die je niet nodig hebt om de pagina te zien: AI-chat, AI-studio,
@@ -219,12 +218,11 @@ function PlatformAdminShell({ children }: { children: ReactNode }) {
 }
 
 function AppShellInner({ children }: { children: ReactNode }) {
-  const { orgId } = useOrgInner();
   // Track activity for health scores
   useActivityTracker();
 
   return (
-    <ErrorBoundaryLogger organizationId={orgId || undefined}>
+    <ErrorBoundaryLogger>
       <ActiveResourceProvider>
         <AiStudioProvider>
           <a href="#main-content" className="sr-only">

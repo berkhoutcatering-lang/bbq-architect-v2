@@ -24,6 +24,7 @@ export async function GET(request: NextRequest) {
   const { data: activityRows } = await sb
     .from('activity_log')
     .select('organization_id, action, created_at')
+    .neq('action', 'zoekbalk')
     .gte('created_at', thirtyDaysAgo)
     .order('created_at');
 

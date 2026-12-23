@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useOrg } from '@/lib/OrgContext';
 import { whenIdle } from '@/lib/whenIdle';
+import { isTestbezoek } from '@/lib/meten/melden';
 
 // Tracks page visits and logs activity for health score computation
 export function useActivityTracker() {
@@ -23,6 +24,8 @@ export function useActivityTracker() {
     // Don't log the same page twice in a row
     if (lastPageRef.current === pathname) return;
     lastPageRef.current = pathname;
+    /* Meteen lezen: straks kan ?test=1 al uit het adres zijn. */
+    const test = isTestbezoek();
 
     // Log page visit (fire-and-forget, non-blocking) — pas als de pagina
     // zelf binnen is, zodat hij niet met haar eigen vragen concurreert.
@@ -33,6 +36,7 @@ export function useActivityTracker() {
         action: 'page_visit',
         page: pathname,
         organizationId: orgId,
+        test,
       }),
       keepalive: true,
     }).catch(function () { /* silent */ }); });
@@ -44,6 +48,7 @@ export function useActivityTracker() {
     sessionLoggedRef.current = true;
 
     const page = pathname;
+    const test = isTestbezoek();
     whenIdle(function () { fetch('/api/activity', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -51,6 +56,7 @@ export function useActivityTracker() {
         action: 'session_start',
         page,
         organizationId: orgId,
+        test,
       }),
       keepalive: true,
     }).catch(function () { /* silent */ }); });
