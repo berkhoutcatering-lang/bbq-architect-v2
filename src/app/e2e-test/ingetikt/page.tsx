@@ -35,7 +35,7 @@ export default async function IngetiktProef({ searchParams }: { searchParams: Pr
         : telIngetikt(q.stand === 'leeg' ? [] : voorbeeldRegels(), q.stand === 'geen-artikelen' ? null : ARTIKELEN, wekenTot(VANDAAG, periode.weken), VANDAAG);
     return (
         <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh' }}>
-            <IngetiktScherm cijfers={cijfers} periode={periode.id} laatsteBon="2026-01-13T15:42:00Z" />
+            <IngetiktScherm cijfers={cijfers} periode={periode.id} laatsteBon="2026-01-13T15:42:00Z" wachtend={q.stand === 'fout' ? null : q.stand === 'geen-artikelen' ? 2 : 0} teControleren={3} />
         </div>
     );
 }

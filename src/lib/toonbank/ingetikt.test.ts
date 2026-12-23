@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import { geldigePeriode, isCadeaubon, maandagVan, telIngetikt, wekenTot, type KassaArtikelRij, type KassaRegelRij } from './ingetikt';
+import { aandeelTekst, geldigePeriode, isCadeaubon, maandagVan, telIngetikt, wekenTot, type KassaArtikelRij, type KassaRegelRij } from './ingetikt';
 import { laadIngetikt } from './ingetiktLaden';
 
 /* Verzonnen bonnen. Woensdag 14 januari 2026 is "vandaag". */
@@ -18,7 +18,29 @@ const tel = (rijen: KassaRegelRij[], artikelen: KassaArtikelRij[] | null = []) =
 describe('ingetikt: aandeel van de omzet', () => {
     it('rekent met geld, regels en bonnen', () => {
         const u = tel([regel(), gescand(), gescand({ bon_id: 'b2' })]);
-        expect(u).toMatchObject({ omzet_cents: 1700, ingetikt_cents: 300, aandeel: 18, regels: 3, regels_ingetikt: 1, bonnen: 2, bonnen_ingetikt: 1 });
+        expect(u).toMatchObject({ omzet_cents: 1700, ingetikt_cents: 300, regels: 3, regels_ingetikt: 1, bonnen: 2, bonnen_ingetikt: 1 });
+        expect(aandeelTekst(u.aandeel)).toBe('18%');
+    });
+
+    it('rondt bijna niets en bijna alles niet af naar 0% of 100%', () => {
+        expect([0, 0.3, 1, 59.5, 99.7, 100, null].map(aandeelTekst)).toEqual(['0%', '< 1%', '1%', '60%', '> 99%', '100%', '—']);
+    });
+
+    it('een retour op iets anders geeft nooit meer dan 100%', () => {
+        const u = tel([regel({ stuk_cents: 1000, bedrag_cents: 1000 }), gescand({ bon_id: 't1', bonsoort: 'tegenbon', aantal: -1, bedrag_cents: -800 })]);
+        expect(u.aandeel).toBeNull();
+        expect(u.weken.at(-1)).toMatchObject({ aandeel: null, verkocht: true });
+    });
+
+    it('alleen evenement, cadeaubon of retour: er is wel iets binnen', () => {
+        for (const r of [regel({ kanaal: 'event' }), regel({ naam: 'Kadobon' }), regel({ bonsoort: 'tegenbon', aantal: -1, bedrag_cents: -300 })]) expect(tel([r]).gezien).toBe(1);
+        expect(tel([]).gezien).toBe(0);
+    });
+
+    it('een verkochte en teruggenomen cadeaubon komt op nul uit', () => {
+        const u = tel([regel({ naam: 'Kadobon', bedrag_cents: 2500 }), regel({ naam: 'Kadobon', bonsoort: 'tegenbon', aantal: -1, bedrag_cents: -2500 })]);
+        expect(u.cadeaubonnen).toMatchObject({ keer: 1, cents: 0 });
+        expect(u.omzet_cents).toBe(0);
     });
 
     it('zonder verkoop is het aandeel onbekend, niet nul', () => {
@@ -62,8 +84,8 @@ describe('ingetikt: een verplaatsing van geld is geen omzet', () => {
     });
 
     it('herkent de schrijfwijzen, maar geen product waar een cadeaubon in zit', () => {
-        for (const n of ['Kado bon 2x10 euro', 'cadeaubon', 'Cadeau-bon 10', '2x kadobonnen', 'Waardebon', 'tegoedbon']) expect(isCadeaubon(n), n).toBe(true);
-        for (const n of ['Open ingave', 'Kerstpakket met cadeaubon', 'Kado bonbons', 'Cadeaupapier', null]) expect(isCadeaubon(n), String(n)).toBe(false);
+        for (const n of ['Kado bon 2x10 euro', 'cadeaubon', 'Cadeau-bon 10', '2x kadobonnen', 'Waardebon', 'tegoedbon', '25 euro kadobon', 'Winkel cadeaubon', 'Cadeaukaart 25', 'Giftcard', 'Cadobon', 'Cadeaubonnetje', 'Dinerbon']) expect(isCadeaubon(n), n).toBe(true);
+        for (const n of ['Open ingave', 'Kerstpakket met cadeaubon', 'Kado bonbons', 'Cadeaubon doosje', 'Cadeaupapier', null]) expect(isCadeaubon(n), String(n)).toBe(false);
     });
 
     it('een geannuleerde bon telt niet, een evenement staat apart', () => {
@@ -143,16 +165,18 @@ describe('ingetikt: weken', () => {
 });
 
 /** Een nep-database die per tabel pagina's geeft en elke aanroep bijhoudt. */
-function nep(tabellen: Record<string, { rijen?: unknown[]; foutVanaf?: number }>) {
+function nep(tabellen: Record<string, { rijen?: unknown[]; foutVanaf?: number; perKeer?: number }>) {
     const aanroepen: string[] = [];
     const sb = {
         from(tabel: string) {
             const t = tabellen[tabel] ?? {};
             const q: Record<string, unknown> = {};
-            for (const m of ['select', 'eq', 'gte', 'order', 'limit']) q[m] = (...a: unknown[]) => { aanroepen.push(`${tabel}.${m}(${a.map(String).join(',')})`); return q; };
+            for (const m of ['select', 'eq', 'in', 'gte', 'order', 'limit']) q[m] = (...a: unknown[]) => { aanroepen.push(`${tabel}.${m}(${a.map(String).join(',')})`); return q; };
+            /* Een telling wacht je direct af. */
+            q.then = (klaar: (v: unknown) => void) => klaar(t.foutVanaf === 0 ? { count: null, error: { message: 'stuk' } } : { count: (t.rijen ?? []).length, error: null });
             q.range = async (van: number, tot: number) => {
                 if (t.foutVanaf !== undefined && van >= t.foutVanaf) return { data: null, error: { message: 'stuk' } };
-                return { data: (t.rijen ?? []).slice(van, tot + 1), error: null };
+                return { data: (t.rijen ?? []).slice(van, Math.min(tot + 1, van + (t.perKeer ?? 1000))), error: null };
             };
             q.maybeSingle = async () => ({ data: (t.rijen ?? [])[0] ?? null, error: null });
             return q;
@@ -173,12 +197,20 @@ describe('ingetikt: laden', () => {
         expect(u.laatsteBon).toBeNull();
     });
 
+    it('mist niets als de database minder rijen per keer geeft', async () => {
+        const { sb } = nep({ toonbank_bon_regels: { rijen: Array(1100).fill(dbRij), perKeer: 500 }, toonbank_journaal: { rijen: [1, 2] } });
+        const u = await laadIngetikt(sb, 'org-1', '2025-12-22');
+        expect(u.regels).toHaveLength(1100);
+        expect(u.wachtend).toBe(2);
+    });
+
     it('geeft bij een fout halverwege geen halve telling', async () => {
         const stil = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const { sb } = nep({ toonbank_bon_regels: { rijen: Array(2300).fill(dbRij), foutVanaf: 1000 }, winkel_artikelen: { foutVanaf: 0 } });
+        const { sb } = nep({ toonbank_bon_regels: { rijen: Array(2300).fill(dbRij), foutVanaf: 1000 }, winkel_artikelen: { foutVanaf: 0 }, toonbank_journaal: { foutVanaf: 0 } });
         const u = await laadIngetikt(sb, 'org-1', '2025-12-22');
         expect(u.regels).toBeNull();
         expect(u.artikelen).toBeNull();
+        expect(u.wachtend).toBeNull();
         stil.mockRestore();
     });
 });

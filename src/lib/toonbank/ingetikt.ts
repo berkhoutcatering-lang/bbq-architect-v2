@@ -61,12 +61,16 @@ export interface IngetiktWeek {
     maandag: string;
     omzet_cents: number;
     ingetikt_cents: number;
-    /** 0–100, of null zonder omzet. */
+    /** 0–100 (niet afgerond), of null als het niet te berekenen is. */
     aandeel: number | null;
+    /** Is er in deze week iets verkocht of teruggenomen dat meetelt? */
+    verkocht: boolean;
     loopt: boolean;
 }
 
 export interface Ingetikt {
+    /** Alle verkoopregels in de periode, ook wat hieronder apart staat. Nul = er is echt niets binnen. */
+    gezien: number;
     omzet_cents: number;
     ingetikt_cents: number;
     aandeel: number | null;
@@ -117,14 +121,29 @@ export function wekenTot(vandaag: string, n: number): string[] {
     return Array.from({ length: n }, (_, i) => dagErbij(nu, -7 * (n - 1 - i)));
 }
 
-/** "Kadobon 25 euro", "2x cadeau bon", "Waardebon". Niet: "Pakket met cadeaubon". */
+/**
+ * Aan de naam te zien een cadeaubon: "Kadobon 25 euro", "25 euro cadeaubon",
+ * "Cadeaukaart". Niet: een pakket mét een cadeaubon, of een doosje ervoor.
+ * Een cadeaubon die als kaal bedrag is ingetikt, is niet te herkennen.
+ */
 export function isCadeaubon(naam: string | null): boolean {
-    return /^\s*(\d+\s*x?\s*)?((cadeau|kadeau|kado)\s*-?\s*bon|(tegoed|waarde)\s*-?\s*bon)(nen)?\b/i.test(naam ?? '');
+    const n = naam ?? '';
+    if (/\b(met|voor)\b|doos|papier|envelop|pakket/i.test(n)) return false;
+    return /((cadeau|kadeau|kado|cado)[\s-]*(bon(nen|netjes?)?|kaart(en)?)|gift[\s-]*cards?|(tegoed|waarde|diner)[\s-]*bon(nen)?)\b/i.test(n);
 }
 
+/** Het aandeel (0–100, niet afgerond). Null als retouren het onzinnig maken: dan zegt het niets. */
 function procent(deel: number, geheel: number): number | null {
-    if (geheel <= 0 || deel < 0) return null;
-    return Math.round((deel / geheel) * 100);
+    if (geheel <= 0 || deel < 0 || deel > geheel) return null;
+    return (deel / geheel) * 100;
+}
+
+/** "59%". Bijna niets of bijna alles wordt nooit 0% of 100%; onbekend is een streepje. */
+export function aandeelTekst(aandeel: number | null): string {
+    if (aandeel === null) return '—';
+    if (aandeel > 0 && aandeel < 1) return '< 1%';
+    if (aandeel > 99 && aandeel < 100) return '> 99%';
+    return `${Math.round(aandeel)}%`;
 }
 
 export function telIngetikt(
@@ -134,7 +153,7 @@ export function telIngetikt(
     vandaag: string,
 ): Ingetikt {
     const uit: Ingetikt = {
-        omzet_cents: 0, ingetikt_cents: 0, aandeel: null, regels: 0, regels_ingetikt: 0, bonnen: 0, bonnen_ingetikt: 0,
+        gezien: 0, omzet_cents: 0, ingetikt_cents: 0, aandeel: null, regels: 0, regels_ingetikt: 0, bonnen: 0, bonnen_ingetikt: 0,
         btw: [], bedragen: [], weken: [],
         cadeaubonnen: { keer: 0, cents: 0, dagen: [] },
         herkomst_onbekend: { keer: 0, cents: 0 },
@@ -159,6 +178,7 @@ export function telIngetikt(
         if (r.soort !== 'verkoop' || r.status !== 'afgerond') continue;
         const week = perWeek.get(maandagVan(r.bedrijfsdag));
         if (!week) continue;
+        uit.gezien += 1;
         /* Een retour is een regel van een tegenbon: hij gaat van het geld af, maar is geen verkoop erbij. */
         const keer = r.bonsoort === 'tegenbon' ? 0 : 1;
 
@@ -217,7 +237,7 @@ export function telIngetikt(
     const eerste = weken.findIndex((m) => perWeek.get(m)!.verkocht);
     uit.weken = (eerste < 0 ? [] : weken.slice(eerste)).map((maandag) => {
         const w = perWeek.get(maandag)!;
-        return { maandag, omzet_cents: w.omzet, ingetikt_cents: w.ingetikt, aandeel: procent(w.ingetikt, w.omzet), loopt: maandag === nu };
+        return { maandag, omzet_cents: w.omzet, ingetikt_cents: w.ingetikt, aandeel: procent(w.ingetikt, w.omzet), verkocht: w.verkocht, loopt: maandag === nu };
     });
     return uit;
 }

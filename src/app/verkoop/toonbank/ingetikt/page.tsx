@@ -28,6 +28,6 @@ export default async function IngetiktPagina({ searchParams }: { searchParams: P
     }
     const vandaag = vandaagAmsterdam(new Date());
     const weken = wekenTot(vandaag, periode.weken);
-    const { regels, artikelen, laatsteBon } = await laadIngetikt(supabase, orgId, weken[0]);
-    return <IngetiktScherm cijfers={regels && telIngetikt(regels, artikelen, weken, vandaag)} periode={periode.id} laatsteBon={laatsteBon} />;
+    const { regels, artikelen, laatsteBon, wachtend, teControleren } = await laadIngetikt(supabase, orgId, weken[0]);
+    return <IngetiktScherm cijfers={regels && telIngetikt(regels, artikelen, weken, vandaag)} periode={periode.id} laatsteBon={laatsteBon} wachtend={wachtend} teControleren={teControleren} />;
 }

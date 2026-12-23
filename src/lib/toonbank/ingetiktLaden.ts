@@ -13,11 +13,13 @@ type Antwoord = PromiseLike<{ data: unknown[] | null; error: { message: string }
 
 async function alles(vraag: (van: number, tot: number) => Antwoord): Promise<{ rijen: Record<string, unknown>[]; fout: string | null }> {
     const rijen: Record<string, unknown>[] = [];
-    for (let van = 0; ; van += PAGINA) {
+    /* Door tot een lege pagina: ook als de database er minder dan PAGINA per keer geeft, mist er niets. */
+    for (let van = 0; ;) {
         const { data, error } = await vraag(van, van + PAGINA - 1);
         if (error) return { rijen: [], fout: error.message };
-        rijen.push(...((data ?? []) as Record<string, unknown>[]));
-        if ((data ?? []).length < PAGINA) return { rijen, fout: null };
+        if (!data?.length) return { rijen, fout: null };
+        rijen.push(...(data as Record<string, unknown>[]));
+        van += data.length;
     }
 }
 
@@ -31,10 +33,14 @@ export interface IngetiktBron {
     artikelen: KassaArtikelRij[] | null;
     /** Wanneer de laatste kassabon hier binnenkwam (ISO), of null als dat niet bekend is. */
     laatsteBon: string | null;
+    /** Kassabonnen die nog niet verwerkt zijn en dus in geen enkel cijfer zitten; null = niet bekend. */
+    wachtend: number | null;
+    /** De teller op het tabblad Te controleren; null = niet bekend. */
+    teControleren: number | null;
 }
 
 export async function laadIngetikt(sb: SupabaseClient, orgId: string, vanaf: string): Promise<IngetiktBron> {
-    const [regels, artikelen, laatste] = await Promise.all([
+    const [regels, artikelen, laatste, wachtend, controleren] = await Promise.all([
         alles((van, tot) => sb.from('toonbank_bon_regels')
             .select('id, bon_id, soort, naam, prijs_bron, artikel_id, aantal, stuk_cents, bedrag_cents, btw, toonbank_bonnen!inner(bedrijfsdag, soort, status, kanaal)')
             .eq('organization_id', orgId)
@@ -50,10 +56,15 @@ export async function laadIngetikt(sb: SupabaseClient, orgId: string, vanaf: str
             .range(van, tot)),
         sb.from('toonbank_bonnen').select('ontvangen_at').eq('organization_id', orgId)
             .order('ontvangen_at', { ascending: false }).limit(1).maybeSingle(),
+        sb.from('toonbank_journaal').select('id', { count: 'exact', head: true }).eq('organization_id', orgId)
+            .in('soort', ['bon', 'tegenbon']).in('verwerk_status', ['wacht', 'fout']),
+        sb.from('toonbank_journaal').select('id', { count: 'exact', head: true }).eq('organization_id', orgId)
+            .in('verwerk_status', ['fout', 'conflict']),
     ]);
     if (regels.fout) console.error('[ingetikt] bonregels laden mislukt:', regels.fout);
     if (artikelen.fout) console.error('[ingetikt] artikelen laden mislukt:', artikelen.fout);
     if (laatste.error) console.error('[ingetikt] laatste bon laden mislukt:', laatste.error.message);
+    if (wachtend.error) console.error('[ingetikt] wachtende bonnen tellen mislukt:', wachtend.error.message);
 
     return {
         regels: regels.fout ? null : regels.rijen.map((r) => {
@@ -82,5 +93,7 @@ export async function laadIngetikt(sb: SupabaseClient, orgId: string, vanaf: str
             verkoop_per: tekst(a.verkoop_per),
         })),
         laatsteBon: laatste.error ? null : tekst(laatste.data?.ontvangen_at),
+        wachtend: wachtend.error ? null : wachtend.count ?? null,
+        teControleren: controleren.error ? null : controleren.count ?? null,
     };
 }
