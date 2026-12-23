@@ -14,8 +14,8 @@ import type { Status } from './register';
 
 export interface Telregel { nr: number; naam: string; code: string | null; aantal: number | null; eenheid: string | null; inhoud: number | null; prijs_cents: number | null; btw_pct: number | null }
 
-/** Retour of niet geleverd: er valt niets uit te pakken. De kaart op de besluitenlijst meldt het. */
-export const nietGeleverd = (r: { aantal: number | null; bijkomend?: boolean }) => !r.bijkomend && r.aantal !== null && r.aantal <= 0;
+/** Retour, niet geleverd, of een korting (bedrag onder nul): er valt niets uit te pakken. De kaart op de besluitenlijst meldt het. */
+export const nietGeleverd = (r: { aantal: number | null; bijkomend?: boolean; regeltotaalCents?: number | null }) => !r.bijkomend && ((r.aantal !== null && r.aantal <= 0) || (r.regeltotaalCents ?? 0) < 0);
 
 /** Alleen wat je kunt tellen. Een regel valt weg als de software zelf ziet dat het geen product is, nooit alleen omdat de AI dat zegt. */
 export function telregels(l: Lezing): Telregel[] {

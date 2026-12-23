@@ -49,6 +49,8 @@ export async function extractPdfPageLines(
     buf: Buffer,
     pageStart?: number,
     pageEnd?: number,
+    /** Voor facturen: tekst die een haar hoger of lager staat hoort bij dezelfde regel. Zonder dit valt "BTW 21%" los van zijn bedrag. */
+    opties: { regelsSamen?: boolean } = {},
 ): Promise<PdfPageLines[] | null> {
     try {
         /* pdfjs raakt bij het laden een paar browser-globals aan; op Vercel
@@ -82,16 +84,25 @@ export async function extractPdfPageLines(
 
             /* Groepeer op y, bewaar x om binnen de regel te sorteren. */
             const rows = new Map<number, Array<{ x: number; s: string }>>();
+            const los: { x: number; y: number; hoogte: number; s: string }[] = [];
             for (const item of content.items) {
                 const it = item as { str?: unknown; transform?: number[] };
                 const s = typeof it.str === 'string' ? it.str : '';
                 if (!s.trim()) continue;
                 const tr = it.transform;
                 if (!Array.isArray(tr) || tr.length < 6) continue;
+                if (opties.regelsSamen) { los.push({ x: tr[4], y: tr[5], hoogte: Math.abs(tr[3]) || 8, s }); continue; }
                 const y = roundY(tr[5]);
                 const bucket = rows.get(y);
                 if (bucket) bucket.push({ x: tr[4], s });
                 else rows.set(y, [{ x: tr[4], s }]);
+            }
+
+            /* Van boven naar beneden: tot een derde van de letterhoogte onder de eerste is het nog dezelfde regel. */
+            let boven: number | null = null;
+            for (const i of los.sort((a, b) => b.y - a.y)) {
+                if (boven === null || boven - i.y > i.hoogte * 0.35) { boven = i.y; rows.set(boven, []); }
+                rows.get(boven)!.push({ x: i.x, s: i.s });
             }
 
             const lines = Array.from(rows.entries())

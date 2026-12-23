@@ -3,7 +3,8 @@
  * en controleert. Antwoord in blokken van ±10 documentregels, elk blok één eigen JSON-regel:
  * een afgekapt blok kost alleen dat blok. Besluiten Mathijs 21-12-2026.
  */
-import { aantalStaat, bedragStaat, btwOpPapier, inhoudUitRegel, isCreditfactuur, kortingPctStaat, kortingStaat, losGetal, zoekOpdrachten, type Lezing } from './lees';
+import { bedragenOp } from './aanvul';
+import { aantalStaat, bedragStaat, btwOpPapier, inhoudUitRegel, isCreditfactuur, kortingPctStaat, kortingStaat, losGetal, pcten, pctStaat, zoekOpdrachten, type Lezing } from './lees';
 import { isBijkomend } from './regel';
 
 export const BLOKGROOTTE = 10;
@@ -152,6 +153,13 @@ function alleenNul(t: string, basis: number): boolean {
     return [...t.matchAll(/\d(?:[\d.,]*\d)?/g)].every(([x]) => /^[0.,]+$/.test(x) || vormen.includes(x));
 }
 
+/** De nettoprijs op de regel: aantal × netto is precies het regeltotaal, en netto is een andere gedrukte prijs min een gedrukt kortingspercentage. */
+function nettoprijs(t: string, aantal: number | null | undefined, totaal: number): number | null {
+    if (!aantal) return null;
+    const prijzen = bedragenOp(t);
+    return prijzen.find((n) => Math.round(n * aantal) === totaal && prijzen.some((b) => b > n && pcten(t).some((p) => p > 0 && Math.round((b * (100 - p)) / 100) === n))) ?? null;
+}
+
 export function keurPlek(doc: string, antwoord: string): Keuring {
     const { blokken, kapot } = leesBlokken(antwoord);
     const { kop, velden } = keurKop(doc, blokken);
@@ -188,6 +196,10 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
         if (g.totaal == null || !bedragStaat(totaalTekst, g.totaal)) { weg('regeltotaal staat niet op de regel'); continue; }
         if (g.soort === 'artikel' && !(g.code && heelWoord(t, g.code)) && !(g.oms && t.includes(g.oms))) { weg('geen artikelcode en geen omschrijving op de regel'); continue; }
 
+        /* Sommige leveranciers ronden de prijs ná korting af en rekenen daarmee verder. Staat die nettoprijs er, dan is dat de prijs. */
+        const netto = nettoprijs(t, g.aantal, g.totaal);
+        if (netto !== null) { g.prijs = netto; delete g.korting; delete g.kortingPct; }
+
         const nr = regels.length + 1;
         const veld = <T,>(naam: string, w: T | null | undefined, ok: (w: T) => boolean): T | null => {
             if (w === null || w === undefined) return null;
@@ -204,7 +216,7 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
             inhoud: g.soort === 'artikel' ? inhoudUitRegel(t) : null,
             prijs: veld('prijs', g.prijs, (w) => bedragStaat(t, w)),
             korting: veld('korting', g.korting, (w) => kortingStaat(t, w, g.prijs ?? null, g.totaal!)), kortingPct: veld('kortingPct', g.kortingPct, (w) => kortingPctStaat(t, w, g.btw ?? null)),
-            totaal: g.totaal, btw: veld('btw', g.btw, (w) => heelWoord(t, `${w}%`) || losGetal(t, `${w}%`)),
+            totaal: g.totaal, btw: veld('btw', g.btw, (w) => heelWoord(t, `${w}%`) || losGetal(t, `${w}%`) || pctStaat(t, w)),
             totaalPlek: volgende ? `p${g.p} r${g.r + 1}` : plek, volgendeRegel: volgende,
         });
     }
@@ -244,6 +256,11 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
 const HEET: Record<string, string> = { totaalExcl: 'totaalExclCents', totaalIncl: 'totaalInclCents', btwSpecificatie: 'btwCents', code: 'leverancierscode', oms: 'omschrijving', prijs: 'prijsCents', totaal: 'regeltotaalCents', btw: 'btwPct', korting: 'kortingCents' };
 /** Dezelfde veldnamen als in Lezing, zodat `pasToe` een gemeld veld kan invullen. */
 const heet = (v: string) => v.replace(/^kop\.btw\d.*$/, 'kop.btwCents').replace(/\w+$/, (n) => HEET[n] ?? n);
+/** "Testpils statiegeld blik": de naam van het bier staat erbij, maar het woord statiegeld met 0% btw op het papier zegt genoeg. */
+const geenProduct = (r: Rij, doc: string) => {
+    const t = regel(doc, r.p, r.r) ?? '';
+    return isBijkomend(t) || (r.soort === 'emballage' && /\bstatiegeld\b/i.test(t) && pctStaat(t, 0));
+};
 /**
  * Zet een gekeurde lezing om, zodat `natel` in lees.ts één plek blijft waar een factuur wel of niet sluit.
  * Wat is afgekeurd of niet gevonden komt mee, en een btw-tarief dat op het papier staat maar niet is gelezen houdt tegen.
@@ -255,7 +272,7 @@ export function plekNaarLezing(k: Keuring, doc: string): Lezing {
     return {
         herkomst: 'ai', verdacht: zoekOpdrachten(doc), credit: isCreditfactuur(doc),
         nietGevonden: [...new Set([...k.velden.filter((v) => v.status !== 'ok').map((v) => heet(v.veld)),
-            ...k.regels.flatMap((r, i) => (!isBijkomend(regel(doc, r.p, r.r) ?? '') ? (['aantal', 'prijs', 'btw'] as const).filter((n) => r[n] === null).map((n) => heet(`regel${i + 1}.${n}`)) : []))]), ...k.afgekeurd.map((a) => `${a.plek}: ${a.reden}`), ...k.kapot.map((x) => `kapot blok: ${x}`)],
+            ...k.regels.flatMap((r, i) => (!geenProduct(r, doc) ? (['aantal', 'prijs', 'btw'] as const).filter((n) => r[n] === null).map((n) => heet(`regel${i + 1}.${n}`)) : []))]), ...k.afgekeurd.map((a) => `${a.plek}: ${a.reden}`), ...k.kapot.map((x) => `kapot blok: ${x}`)],
         btwOnbewezen: k.velden.some((v) => v.status === 'afgekeurd' && /^kop\.btw\d/.test(v.veld)) || opPapier.some((p) => !k.btw.some((b) => b.pct === p)),
         kop: {
             factuurnummer: tekst('factuurnummer'), datum: tekst('datum'), valuta: tekst('valuta'), leverancierNaam: null, btwNummer: tekst('btwNummer'), kvk: tekst('kvk'),
@@ -263,7 +280,7 @@ export function plekNaarLezing(k: Keuring, doc: string): Lezing {
             btwCents: k.btw.map((b) => ({ pct: b.pct, cents: b.btw, basis: b.basis })),
         },
         regels: k.regels.map((r, i) => ({
-            nr: i + 1, soort: r.soort, bijkomend: isBijkomend(regel(doc, r.p, r.r) ?? ''), omschrijving: r.oms ?? '', leverancierscode: r.code, aantal: r.aantal, eenheid: r.eenheid, inhoud: r.inhoud, prijsCents: r.prijs,
+            nr: i + 1, soort: r.soort, bijkomend: geenProduct(r, doc), omschrijving: r.oms ?? '', leverancierscode: r.code, aantal: r.aantal, eenheid: r.eenheid, inhoud: r.inhoud, prijsCents: r.prijs,
             kortingCents: r.korting, kortingPct: r.kortingPct, regeltotaalCents: r.totaal, btwPct: r.btw, vindplaats: { pagina: r.p, regel: r.r },
         })),
     };

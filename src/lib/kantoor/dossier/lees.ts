@@ -51,11 +51,17 @@ export interface Lezing {
     btwOnbewezen?: boolean;
     /** Er staat Creditnota of Creditfactuur op het papier. */
     credit?: boolean;
+    /** Wat de software zelf uitrekende omdat het niet gedrukt staat, in gewone woorden. Zie aanvul.ts. */
+    afgeleid?: string[];
 }
 
-/** "18-12-26" wordt 2026-12-18. Kan hij het niet zeker lezen, dan blijft de datum leeg. */
+const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+/** "18-12-26" en "18 december 2026" worden 2026-12-18. Kan hij het niet zeker lezen, dan blijft de datum leeg. */
 export function leesDatum(t: string | null): string | null {
     const s = (t ?? '').trim();
+    const uitgeschreven = /^(\d{1,2}) ([a-z]+) (\d{4})$/i.exec(s);
+    const maand = uitgeschreven ? MAANDEN.indexOf(uitgeschreven[2].toLowerCase()) + 1 : 0;
+    if (uitgeschreven && maand) return leesDatum(`${uitgeschreven[1]}-${maand}-${uitgeschreven[3]}`);
     const nl = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/.exec(s);
     const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
     const [j, m, d] = nl ? [nl[3].length === 2 ? `20${nl[3]}` : nl[3], nl[2], nl[1]] : iso ? iso.slice(1) : [];
@@ -154,8 +160,8 @@ export function aantalStaat(tekst: string, w: number): boolean {
 export function pctStaat(tekst: string, p: number): boolean {
     return pcten(tekst).includes(p);
 }
-const pcten = (tekst: string) => [...tekst.matchAll(PCT)].map((m) => Number(m[1].replace(',', '.')));
-const PCT = /(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%/g;
+export const pcten = (tekst: string) => [...tekst.matchAll(PCT)].map((m) => Number(m[1].replace(',', '.')));
+export const PCT = /(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%/g;
 
 /** Een waarde telt alleen als hij letterlijk in de aangewezen bronpassage staat én die passage in het document staat. */
 function bewezen(v: { waarde: unknown; bron?: string } | undefined, doc: string, staat: (bron: string, w: number) => boolean = (b, w) => losGetal(b, String(w))): unknown {
@@ -330,7 +336,7 @@ export function keurLezing(r: RuweLezing, documenttekst: string, herkomst: Lezin
 export type Natelling = { sluit: true; totaalCents: number; zonderBtw?: number[] } | { sluit: false; verschilCents: number; waar: string[] };
 
 /** Teller / noemer op hele centen; een halve cent gaat van nul af, bij credit net zo als bij een gewone factuur. */
-const rond = (teller: number, noemer = 1) => { const c = Math.floor((2 * Math.abs(teller) + noemer) / (2 * noemer)); return teller < 0 ? 0 - c : c; };
+export const rond = (teller: number, noemer = 1) => { const c = Math.floor((2 * Math.abs(teller) + noemer) / (2 * noemer)); return teller < 0 ? 0 - c : c; };
 
 /** Wat deze regel zou moeten kosten bij n eenheden van deze prijs, met korting. Null: korting als bedrag en als percentage spreken elkaar tegen. */
 function verwacht(r: Factuurregel, n: number): number | null {
@@ -353,7 +359,7 @@ export function prijsBasis(r: Factuurregel): 'eenheid' | 'stuk' | null {
 const euro = (c: number) => `${c < 0 ? '-' : ''}€ ${(Math.abs(c) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.')}`;
 const getalNl = (n: number) => String(n).replace('.', ',');
 
-const som = (xs: (number | null | undefined)[]) => xs.reduce<number>((s, x) => s + (x ?? 0), 0);
+export const som = (xs: (number | null | undefined)[]) => xs.reduce<number>((s, x) => s + (x ?? 0), 0);
 
 /**
  * Staat er geen tarief op een emballageregel, dan mag dat alleen als de factuur zelf laat zien dat er geen btw over is gerekend:
@@ -365,6 +371,25 @@ function emballageZonderBtw(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen'>):
     const bewijs = !l.btwOnbewezen && btw.length > 0 && excl !== null
         && som(btw.map((b) => b.basis)) + som(los.map((r) => r.regeltotaalCents)) === excl && excl + som(btw.map((b) => b.cents)) === incl;
     return bewijs ? los.map((r) => r.nr) : [];
+}
+
+/**
+ * Bij halve dozen rondt de leverancier elke regel af, maar telt hij de onafgeronde bedragen op. Dat scheelt soms een cent.
+ * Geen speling: elke regel moet zelf kloppen en de onafgeronde som moet precies het gedrukte totaal geven.
+ */
+function alleenAfronding(regels: Factuurregel[], totaal: number): boolean {
+    if (!regels.every((r) => r.kortingCents == null && r.kortingPct == null && prijsBasis(r) === 'eenheid')) return false;
+    return rond(som(regels.map((r) => Math.round(r.aantal! * 10_000) * r.prijsCents!)), 10_000) === totaal;
+}
+
+/**
+ * De btw van één tarief kan op twee manieren: over het totaal, of per regel afgerond en dan opgeteld (Exact doet dat).
+ * Allebei precies uit te rekenen; iets ertussenin bestaat niet.
+ */
+export function btwManieren(regels: Pick<Factuurregel, 'btwPct' | 'regeltotaalCents'>[], pct: number): number[] {
+    const over = regels.filter((r) => r.btwPct === pct).map((r) => r.regeltotaalCents ?? 0);
+    const btw = (basis: number) => rond(Math.round(basis * pct * 100), 10_000);
+    return [...new Set([btw(som(over)), som(over.map(btw))])];
 }
 
 /** Reken in centen na. Niets passend maken: elk verschil stopt de keten. Alleen gewicht, korting en btw ronden af op de cent. */
@@ -387,13 +412,13 @@ export function natel(l: Pick<Lezing, 'kop' | 'regels' | 'btwOnbewezen' | 'credi
     const regelsSamen = som(l.regels.map((r) => r.regeltotaalCents));
     const { totaalExclCents: totaal, totaalInclCents: incl, btwCents: btw } = l.kop;
     if (totaal === null) return { sluit: false, verschilCents: 0, waar: [...waar, 'geen totaal zonder btw gevonden'] };
-    if (regelsSamen !== totaal) waar.push(`regels samen ${euro(regelsSamen)}, totaal ${euro(totaal)}`);
+    if (regelsSamen !== totaal && !alleenAfronding(l.regels, totaal)) waar.push(`regels samen ${euro(regelsSamen)}, totaal ${euro(totaal)}`);
     const grondslag = (pct: number) => som(l.regels.filter((r) => r.btwPct === pct).map((r) => r.regeltotaalCents));
-    const btwVan = (pct: number) => rond(Math.round(grondslag(pct) * pct * 100), 10_000);
+    const btwVan = (pct: number) => btwManieren(l.regels, pct)[0];
     for (const b of btw) {
         if (btw.find((x) => x.pct === b.pct) !== b) waar.push(`btw ${b.pct}%: staat dubbel in het btw-overzicht`);
         if (b.basis !== undefined && b.basis !== grondslag(b.pct)) waar.push(`btw ${b.pct}%: gerekend over ${euro(b.basis)}, de regels samen ${euro(grondslag(b.pct))}`);
-        if (btwVan(b.pct) !== b.cents) waar.push(`btw ${b.pct}%: verwacht ${euro(btwVan(b.pct))}, staat ${euro(b.cents)}`);
+        if (!btwManieren(l.regels, b.pct).includes(b.cents)) waar.push(`btw ${b.pct}%: verwacht ${euro(btwVan(b.pct))}, staat ${euro(b.cents)}`);
     }
     // Andersom ook: een tarief dat wel op een regel staat moet in het btw-overzicht staan.
     for (const pct of new Set(l.regels.map((r) => r.btwPct))) {
