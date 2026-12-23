@@ -20,6 +20,11 @@ const order = (id: number, naam: string, dag: string, wat: string, volgt: boolea
 const ORDERS = [
     order(1, 'Proefklant Aa', '2026-12-17', 'Hapjesschaal', true), order(2, 'Proefklant Bee', '2026-12-23', 'De luxe schotel', true, ['geen noten']),
     order(3, 'Proefklant Cee', '2026-12-23', 'Gourmetschaal', false), order(4, 'Proefklant met een heel lange achternaam', '2026-12-24', 'Borrelplank charcuterie voor bij de borrel', true),
+    (() => {
+        const o = order(5, 'Proefklant website', '2026-12-24', 'Marmelade vijgen (prijs volgt)', true);
+        return { ...o, bron: 'website', opmerking: 'Afhaaltas via de website, betalen bij afhalen.\nBij het bestellen was niet elke prijs bekend. De site rekende voor alles samen € 35,70.',
+            winkel_order_regels: o.winkel_order_regels.map((r) => ({ ...r, alcohol: true, toelichting: 'Besteld op de website als "marmelade-vijgen", maar nog niet gekoppeld in BBQ Architect. Kijk prijs, btw en 18+ na; tot dan vraagt de kassa om de leeftijd.' })) };
+    })(),
 ];
 
 export default function Proef() {

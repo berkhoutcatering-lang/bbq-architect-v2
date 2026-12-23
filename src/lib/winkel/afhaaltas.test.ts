@@ -113,10 +113,23 @@ describe('planAfhaaltas', () => {
         expect(uit.ok && uit.plan.regels[1]).toMatchObject({ naam: 'Nieuw bier (prijs volgt)', prijs_volgt: true });
     });
 
-    it('een artikel dat niet open staat voor de website gaat mee met zijn eigen prijs, en wordt gemeld', () => {
-        const uit = planAfhaaltas(tas({ regels: [{ slug: 'alleen-toonbank', aantal: 1, datum: '2026-12-09' }] }), BRON);
-        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-int', bedragCenten: 100, prijs_volgt: false });
-        expect(uit.ok && uit.plan.nakijken).toEqual([expect.stringContaining('Alleen aan de toonbank')]);
+    it('een artikel dat niet open staat voor de website reserveert niets en zegt de klant niets; de kassaprijs staat erbij voor Mathijs', () => {
+        const bron = metOpMaat();
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'alleen-toonbank', aantal: 1, datum: '2026-12-09' }] }), { ...bron, slots: [...bron.slots, slot('s-int', 'a-int', 'p-mrhop', 1)] });
+        if (uit.ok === false) throw new Error(uit.reden);
+        expect(uit.plan.regels[0]).toMatchObject({ artikel_id: 'a-opmaat', naam: 'Alleen aan de toonbank (prijs volgt)', bedragCenten: 0, prijs_volgt: true, componenten: [] });
+        expect(uit.plan.regels[0]!.toelichting).toMatch(/Aan de kassa: €\s?1,00 per stuk/);
+        expect(afhaaltasTekort(uit.plan.regels, [vrij('p-mrhop', 0)])).toEqual([]);
+    });
+
+    it('een onbekend artikel vraagt om 18+ tot het is nagekeken', () => {
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'onbekende-wijn', aantal: 1, datum: '2026-12-09' }] }), metOpMaat());
+        expect(uit.ok && uit.plan.regels[0]!.alcohol).toBe(true);
+    });
+
+    it('het op-maat-artikel staat uit: geen order (de database zou hem weigeren)', () => {
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'onbekend', aantal: 1, datum: '2026-12-09' }] }), { ...BRON, artikelen: [...BRON.artikelen, { ...OPMAAT, actief: false }] });
+        expect(uit.ok).toBe(false);
     });
 
     it('zonder nakijkpunten is de lijst leeg; het verborgen artikel zelf is niet te bestellen; een vreemde slug geeft geen order', () => {
@@ -180,8 +193,9 @@ describe('afhaaltasOpmerking', () => {
         const u = planAfhaaltas(a, { ...BRON, artikelen: [...BRON.artikelen, artikel({ id: 'a-opmaat', slug: 'op-maat', naam: 'Op maat', publiek: false })] });
         if (u.ok === false) throw new Error(u.reden);
         const t = afhaaltasOpmerking(a, u.plan);
-        expect(t).toMatch(/Nog zonder prijs: 1× Pretzelmix/);
-        expect(t).toMatch(/De site rekende voor alles samen €\s?9,20/);
+        /* Alleen wat ook na het invullen nog waar is: geen bedrag dat de kassa vraagt. */
+        expect(t).toMatch(/Bij het bestellen was niet elke prijs bekend. De site rekende voor alles samen €\s?9,20/);
+        expect(t).not.toContain('De kassa vraagt');
         expect(t).not.toContain('kijk de prijs na');
     });
     it('geen verschil: geen let-op', () => {
@@ -226,7 +240,7 @@ describe('slug van de website (website_slug, §6.5)', () => {
         const KAAS = artikel({ id: 'a-kaas', slug: 'oude-kaas-mh4m', naam: 'Oude kaas', eenheid: 'per kg', verkoop_per: 'kg', prijs_cents: 1868, publiek: false, website_slug: 'boerenkaas-oud', website_factor: 0.1 });
         const b2: HandmatigeBronnen = { ...BRON, artikelen: [...BRON.artikelen, KAAS], slots: [...BRON.slots, slot('s11', 'a-kaas', 'p-kaas', 1, 'gram')] };
         const uit = planAfhaaltas(tas({ regels: [{ slug: 'boerenkaas-oud', aantal: 3, datum: '2026-12-09' }] }), b2);
-        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ stukCenten: 187, bedragCenten: 561, eenheid: 'per 100 gram' });
+        expect(uit.ok && uit.plan.regels[0]).toMatchObject({ naam: 'Oude kaas (per 100 gram)', stukCenten: 187, bedragCenten: 561, eenheid: 'per 100 gram' });
         expect(uit.ok && uit.plan.regels[0]!.componenten[0]!.hoeveelheid).toBe(300);
     });
 

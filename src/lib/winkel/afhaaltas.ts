@@ -15,15 +15,15 @@
  *   - de prijzen komen uit BBQ Architect, nooit uit het verzoek (de route is
  *     openbaar); rekent de site iets anders, dan zegt de opmerking dat;
  *   - de slug van de site wijst naar een artikel via website_slug (of de slug
- *     zelf); kent BBQ Architect het artikel niet, staat het uit of heeft het
- *     geen prijs, dan komt het als regel zonder prijs in de order en krijgt
+ *     zelf); kent BBQ Architect het artikel niet, staat het uit, staat het niet
+ *     open voor de website of heeft het geen prijs, dan komt het als regel zonder prijs in de order en krijgt
  *     Mathijs een melding; de Kerst-Box en de geschenkpakketten doen niet mee
  *     (die hebben hun eigen weg);
  *   - een regel zonder dag krijgt de eerste dag van de aanvraag;
  *   - wat er niet vrij is, wordt geweigerd met de naam en zonder aantal.
  */
 import { z } from 'zod';
-import { BTW_TARIEVEN, bouwHandmatig, naamMetPrijs, OP_MAAT_SLUG, PRIJS_VOLGT_NAAM, type HandmatigeBronnen, type HandmatigeRegel, type InvoerRegel } from './handmatig';
+import { BTW_TARIEVEN, bouwHandmatig, OP_MAAT_SLUG, PRIJS_VOLGT_NAAM, type HandmatigeBronnen, type HandmatigeRegel, type InvoerRegel } from './handmatig';
 import { dagInWoorden, type Artikel } from './rekenen';
 import type { PakjesProduct, VrijProduct } from './vrij';
 
@@ -67,7 +67,7 @@ export interface AfhaaltasPlan {
     btwCenten: Record<string, number>;
     /** De vroegste afhaaldag: het moment van de order als geheel. */
     eersteDag: string;
-    /** Wat Mathijs nog moet nakijken (geen prijs, niet gekoppeld, niet open voor de website). Leeg = alles klopt. */
+    /** Wat Mathijs nog moet nakijken (geen prijs, uit, niet gekoppeld of niet open voor de website). Leeg = alles klopt. */
     nakijken: string[];
 }
 
@@ -94,6 +94,7 @@ export function voorraadFactor(a: Pick<Artikel, 'website_factor' | 'verkoop_per'
     return siteFactor(a) * (a.verkoop_per === 'kg' ? 1000 : 1);
 }
 
+const euro = (c: number) => (c / 100).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
 const getal = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 3 });
 const rond = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -123,7 +124,7 @@ const SITE_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasUitkomst {
     const redenen: string[] = [];
     const nakijken: string[] = [];
-    const heeftOpMaat = bron.artikelen.some((x) => x.slug === OP_MAAT_SLUG);
+    const heeftOpMaat = bron.artikelen.some((x) => x.slug === OP_MAAT_SLUG && x.actief);
     /* Per regel het kassa-artikel, en of hij als regel op maat gaat (met de toelichting). */
     const gevonden: { art: Artikel | undefined; opMaat: { naam: string; toelichting: string } | null }[] = [];
     for (const r of a.regels) {
@@ -135,18 +136,18 @@ export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasU
         let opMaat: { naam: string; toelichting: string } | null = null;
         if (!art) {
             if (!heeftOpMaat || !SITE_SLUG.test(r.slug)) { redenen.push(`Het artikel "${r.slug}" bestaat niet in BBQ Architect.`); continue; }
-            opMaat = { naam: naamUitSlug(r.slug), toelichting: `Besteld op de website als "${r.slug}", maar nog niet gekoppeld in BBQ Architect. Kijk prijs, btw en 18+ na.` };
+            opMaat = { naam: naamUitSlug(r.slug), toelichting: `Besteld op de website als "${r.slug}", maar nog niet gekoppeld in BBQ Architect. Kijk prijs, btw en 18+ na; tot dan vraagt de kassa om de leeftijd.` };
             nakijken.push(`${opMaat.naam} is nog niet gekoppeld: vul de prijs in en kijk btw en 18+ na.`);
         } else if (art.slug === OP_MAAT_SLUG) {
             redenen.push(`Het artikel "${r.slug}" is niet te bestellen.`);
             continue;
-        } else if (!art.actief || art.prijs_cents == null) {
-            const waarom = art.actief ? 'heeft geen prijs' : 'staat uit';
+        } else if (!art.actief || art.prijs_cents == null || (!art.publiek && !art.website_slug)) {
+            /* Niet open voor de website: geen reservering en geen "is op" naar buiten, want de route is openbaar. */
+            const waarom = !art.actief ? 'staat uit' : art.prijs_cents == null ? 'heeft geen prijs' : 'staat niet open voor de website';
+            const kassa = art.prijs_cents == null ? '' : ` Aan de kassa: ${euro(art.prijs_cents)} ${art.eenheid}.`;
             if (!heeftOpMaat) { redenen.push(`${art.naam} ${waarom} (Webshop → Artikelen).`); continue; }
-            opMaat = { naam: art.naam, toelichting: `Besteld op de website, maar het artikel ${waarom} in BBQ Architect. Kijk de prijs na.${art.alcohol ? ' 18+.' : ''}` };
-            nakijken.push(`${art.naam} ${waarom}: vul de prijs in.`);
-        } else if (!art.publiek && !art.website_slug) {
-            nakijken.push(`${art.naam} staat niet open voor de website (Webshop → Artikelen).`);
+            opMaat = { naam: art.naam, toelichting: `Besteld op de website, maar het artikel ${waarom} in BBQ Architect.${kassa} Kijk de prijs na.` };
+            nakijken.push(`${art.naam} ${waarom}: vul de prijs in.${kassa}`);
         }
         gevonden.push({ art, opMaat });
     }
@@ -173,9 +174,13 @@ export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasU
     const regels = uit.plan.regels.map((r, i) => {
         const { art, opMaat } = gevonden[i]!;
         const datum = a.regels[i]!.datum ?? eersteDag;
-        if (opMaat) return { ...r, datum, alcohol: Boolean(art?.alcohol) };
+        /* Van een onbekend artikel weten we niet of het 18+ is: dan wel, tot Mathijs het nakijkt. */
+        if (opMaat) return { ...r, datum, alcohol: art ? Boolean(art.alcohol) : true };
         const f = voorraadFactor(art!);
-        return { ...r, datum, eenheid: siteEenheid(art!), componenten: r.componenten.map((c) => ({ ...c, hoeveelheid: rond(c.hoeveelheid * f) })) };
+        const eenheid = siteEenheid(art!);
+        /* De schermen en de kassa tonen alleen naam en aantal: "3× Oude kaas" zegt dan niet dat het 300 gram is. */
+        const naam = art!.verkoop_per === 'kg' ? `${r.naam} (${eenheid})` : r.naam;
+        return { ...r, naam, datum, eenheid, componenten: r.componenten.map((c) => ({ ...c, hoeveelheid: rond(c.hoeveelheid * f) })) };
     });
     return { ok: true, plan: { regels, subtotaalCenten: uit.plan.subtotaalCenten, btwCenten: uit.plan.btwCenten, eersteDag, nakijken: [...new Set(nakijken)] } };
 }
@@ -224,21 +229,20 @@ export function afhaaltasTekort(
     return [...new Set(zinnen)];
 }
 
-const euro = (c: number) => (c / 100).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
-
 /** De opmerking op de order: waar hij vandaan kwam, wie ophaalt, wat de klant schreef, en een prijsverschil als dat er is. */
 export function afhaaltasOpmerking(a: Afhaaltas, plan: Pick<AfhaaltasPlan, 'regels' | 'subtotaalCenten'>): string {
     const dagen = [...new Set(plan.regels.map((r) => r.datum))].sort();
-    const zonderPrijs = plan.regels.filter((r) => r.prijs_volgt);
+    /* De opmerking blijft staan als de prijs er is: hier alleen wat dan nog waar is. Wat nog open staat, staat bij de regel. */
+    const zonderPrijs = plan.regels.some((r) => r.prijs_volgt);
     const regels = [
         'Afhaaltas via de website, betalen bij afhalen.',
         dagen.length > 1 ? `Afhaaldagen: ${dagen.map(dagInWoorden).join(', ')}.` : null,
         a.ophaler ? `Haalt op: ${a.ophaler}.` : null,
         a.opmerking ? `Opmerking van de klant: ${a.opmerking}` : null,
-        zonderPrijs.length
-            ? `Nog zonder prijs: ${zonderPrijs.map((r) => `${r.aantal}× ${naamMetPrijs(r.naam)}`).join(', ')}. Vul de prijs in vóór het afhalen; tot dan vraagt de kassa ${euro(plan.subtotaalCenten)}.${a.totaalCenten != null ? ` De site rekende voor alles samen ${euro(a.totaalCenten)}.` : ''}`
+        zonderPrijs
+            ? `Bij het bestellen was niet elke prijs bekend.${a.totaalCenten != null ? ` De site rekende voor alles samen ${euro(a.totaalCenten)}.` : ''}`
             : null,
-        !zonderPrijs.length && a.totaalCenten != null && a.totaalCenten !== plan.subtotaalCenten
+        !zonderPrijs && a.totaalCenten != null && a.totaalCenten !== plan.subtotaalCenten
             ? `Let op: de site rekende ${euro(a.totaalCenten)}, BBQ Architect ${euro(plan.subtotaalCenten)}. De kassa vraagt ${euro(plan.subtotaalCenten)}; kijk de prijs na.`
             : null,
     ];

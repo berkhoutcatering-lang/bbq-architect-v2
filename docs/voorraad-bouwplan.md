@@ -368,6 +368,9 @@ site de klant belooft (± G gram, nog *[BEVESTIGEN]* aan de websitekant); bij he
 speklappen is een bakje?). Let op: die vindt BBQ Architect wel op de slug, dus een afhaaltas rekent nu
 1 bakje = 1 speklap. Vul de factor in, of zet het artikel op de site niet in de afhaaltas.
 
+> **23 december 2026:** kiloartikelen kunnen nu wel gekoppeld worden. `website_factor` telt dan in kilo's: per 100 gram
+> op de site is 0,1. De app rekent 0,1 × de kiloprijs en 100 gram uit de voorraad. De lijst hieronder is de stand van 1 december.
+
 **Niet gekoppeld: aan de kassa alleen per kilo, op de site per stuk of per 100 g (9).** De prijs en de
 voorraad tellen dan anders. Een kassa-artikel per kilo heeft als onderdeel 1 gram per "stuk", dus
 2 × zou 2 gram afboeken. Hiervoor is een artikel per stuk of per 100 g nodig:

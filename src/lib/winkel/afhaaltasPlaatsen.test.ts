@@ -19,10 +19,10 @@ const artikel = (id: string, slug: string, naam: string, prijs_cents: number | n
     capaciteit_soort: 'regel', doos_klein_max: null, doos_groot: null, voorraad: null, actief: true, publiek,
 });
 
-function opzet() {
+function opzet(regelFout: { message: string } | null = null) {
     const updates: { tabel: string; rij: Record<string, unknown>; id: unknown }[] = [];
     const orders: NieuweOrder[] = [];
-    const sb = { from: (tabel: string) => ({ update: (rij: Record<string, unknown>) => ({ eq: async (_k: string, id: unknown) => { updates.push({ tabel, rij, id }); return { error: null }; } }) }) };
+    const sb = { from: (tabel: string) => ({ update: (rij: Record<string, unknown>) => ({ eq: async (_k: string, id: unknown) => { updates.push({ tabel, rij, id }); return { error: tabel === 'winkel_order_regels' ? regelFout : null }; } }) }) };
     const order = { id: 5, nummer: 'W-1', token: 't', status: 'wacht' };
     const store = {
         vindOrderOpSleutel: async () => null,
@@ -48,6 +48,12 @@ describe('plaatsAfhaaltas', () => {
         expect(h.updates.filter((u) => u.tabel === 'winkel_order_regels')).toEqual([
             { tabel: 'winkel_order_regels', id: 102, rij: { prijs_volgt: true, toelichting: expect.stringContaining('marmelade-ui') } },
         ]);
+    });
+
+    it('"prijs volgt" opslaan mislukt: dat komt op de lijst om na te kijken', async () => {
+        const h = opzet({ message: 'weg' });
+        const uit = await plaatsAfhaaltas(h.sb, h.store, tenant, lead, tas('worst', 'marmelade-ui'));
+        expect(uit.ok && uit.nakijken.join(' ')).toContain('opnieuw in');
     });
 
     it('een gewone tas: geen regel aangepast, niets na te kijken', async () => {

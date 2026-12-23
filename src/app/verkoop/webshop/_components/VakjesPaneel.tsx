@@ -16,7 +16,7 @@ import { formatEur } from '@/lib/format';
 import { leesWebshopHash, zonderPrijs } from '@/lib/winkel/bestellingLink';
 import { wensenSamenvatting } from '@/lib/winkel/plaatsing';
 import { BRON_LABEL, BTW_TARIEVEN, isZelfIngevoerd, letOpPunten, OP_MAAT_SLUG, type BtwTarief } from '@/lib/winkel/handmatig';
-import { vulRegelPrijsIn, zetRegelBtw } from '../invoeren';
+import { vulRegelPrijsIn, zetRegelBtw, zetRegelLeeftijd } from '../invoeren';
 import { betaaltAanBalie, restOpen as heeftOpenRest, welkeStapNodig, type Melding as OphaalMelding, type OphaalKeuze } from '@/lib/winkel/ophalen';
 import Drawer from './Drawer';
 import ProductiePaneel, { EtiketKnop, useEtiketPrinter } from './ProductiePaneel';
@@ -239,7 +239,7 @@ function Merktekens({ v }: { v: Vakje }) {
     const zelf = v.orders.filter((o) => isZelfIngevoerd(o.bron));
     const harde = zelf.filter((o) => (o.wensen?.overig.length ?? 0) > 0).length;
     if (harde > 0) items.push(<span key="harde" className="ws-merk ws-merk-warn"><TriangleAlert size={13} />! harde regels ({harde})</span>);
-    const volgt = zelf.reduce((n, o) => n + o.winkel_order_regels.filter((r) => r.prijs_volgt).length, 0);
+    const volgt = v.orders.reduce((n, o) => n + o.winkel_order_regels.filter((r) => r.prijs_volgt).length, 0);
     if (volgt > 0) items.push(<span key="volgt" className="ws-merk ws-merk-warn"><Wallet size={13} />{volgt} prijs volgt</span>);
     if (zelf.length > 0) items.push(<span key="zelf" className="ws-merk"><Mail size={13} />{zelf.length} zelf ingevoerd</span>);
     for (const naam of v.ongekoppeld) items.push(<span key={`o${naam}`} className="ws-merk ws-merk-warn"><Sparkles size={13} />nog geen gerecht of product: {naam}</span>);
@@ -410,7 +410,7 @@ function OrderBlok({ order: o, regels, datum, printerId, artikelOpId, herlaad, m
             <Opgehaald order={o} herlaad={herlaad} melding={melding} />
             <div className="ws-order-wat"><a href={`mailto:${o.contact_email}`} style={{ color: 'var(--brand-gold)' }}>{o.contact_email}</a>{o.contact_telefoon && <> · <a href={`tel:${o.contact_telefoon}`} style={{ color: 'var(--brand-gold)' }}>{o.contact_telefoon}</a></>}</div>
             {o.plaatsing_status === 'mislukt' && <span className="ws-merk ws-merk-vuur" style={{ alignSelf: 'flex-start' }}><CircleAlert size={13} />niet geplaatst — {o.plaatsing_fout}</span>}
-            {isZelfIngevoerd(o.bron) ? <ZelfIngevoerd order={o} herlaad={herlaad} melding={melding} /> : <WensenBlok order={o} herlaad={herlaad} melding={melding} />}
+            {isZelfIngevoerd(o.bron) ? <ZelfIngevoerd order={o} herlaad={herlaad} melding={melding} /> : <><WensenBlok order={o} herlaad={herlaad} melding={melding} />{o.winkel_order_regels.some((r) => r.slug === OP_MAAT_SLUG) && <div className="ws-wensen"><RegelsOpMaat order={o} herlaad={herlaad} melding={melding} /></div>}</>}
         </div>
     );
 }
@@ -719,6 +719,23 @@ function ZelfIngevoerd({ order: o, herlaad, melding }: { order: OrderRij; herlaa
     const punten = letOpPunten(o.wensen);
     const dieet = [o.wensen?.vegetarisch ? `${o.wensen.vegetarisch} vegetarisch` : null].filter(Boolean);
     const metUitleg = o.winkel_order_regels.filter((r) => r.toelichting || r.prijs_volgt || r.slug === OP_MAAT_SLUG);
+    if (!punten.length && !dieet.length && !metUitleg.length && !o.opmerking) return null;
+    return (
+        <div className={`ws-wensen${punten.length ? ' ws-wensen-warn' : ''}`}>
+            {(punten.length > 0 || dieet.length > 0) && (
+                <div className="ws-wensen-kop" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    {punten.map((p) => <span key={p} className="ws-merk ws-merk-warn"><TriangleAlert size={13} />{p}</span>)}
+                    {dieet.map((d) => <span key={d} className="ws-merk">{d}</span>)}
+                </div>
+            )}
+            <RegelsOpMaat order={o} herlaad={herlaad} melding={melding} />
+        </div>
+    );
+}
+
+/** Regels op maat en regels met uitleg: btw, 18+ en een prijs die nog moet komen. Ook voor een websiteregel met een onbekend artikel. */
+function RegelsOpMaat({ order: o, herlaad, melding }: { order: OrderRij; herlaad: () => Promise<void>; melding: Melding }) {
+    const metUitleg = o.winkel_order_regels.filter((r) => r.toelichting || r.prijs_volgt || r.slug === OP_MAAT_SLUG);
     const [prijzen, setPrijzen] = useState<Record<number, string>>({});
     const [bezig, setBezig] = useState<number | null>(null);
     async function bewaar(regelId: number) {
@@ -741,17 +758,19 @@ function ZelfIngevoerd({ order: o, herlaad, melding }: { order: OrderRij; herlaa
             await herlaad();
         } finally { setBezig(null); }
     }
+    async function zetLeeftijd(regelId: number, alcohol: boolean) {
+        setBezig(regelId);
+        try {
+            const r = await zetRegelLeeftijd({ regelId, alcohol });
+            if ('error' in r) { melding(r.error, 'error'); return; }
+            melding(alcohol ? 'De kassa vraagt bij het ophalen om de leeftijd.' : '18+ staat uit.', 'success');
+            await herlaad();
+        } finally { setBezig(null); }
+    }
     /* Na afrekenen in de kassa staat de btw op de bon: dan niet meer wijzigen. */
     const btwVast = !!o.rest_betaald_at;
-    if (!punten.length && !dieet.length && !metUitleg.length && !o.opmerking) return null;
     return (
-        <div className={`ws-wensen${punten.length ? ' ws-wensen-warn' : ''}`}>
-            {(punten.length > 0 || dieet.length > 0) && (
-                <div className="ws-wensen-kop" style={{ flexWrap: 'wrap', gap: 6 }}>
-                    {punten.map((p) => <span key={p} className="ws-merk ws-merk-warn"><TriangleAlert size={13} />{p}</span>)}
-                    {dieet.map((d) => <span key={d} className="ws-merk">{d}</span>)}
-                </div>
-            )}
+        <>
             {metUitleg.map((r) => (
                 <div key={r.id} className="ws-wensen-origineel" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <span><b>{r.aantal}× {r.naam}</b>{r.toelichting ? ` — ${r.toelichting}` : ''}</span>
@@ -765,6 +784,9 @@ function ZelfIngevoerd({ order: o, herlaad, melding }: { order: OrderRij; herlaa
                                     </label>
                                 ))}
                             </span>
+                            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', minHeight: 44 }}>
+                                <input type="checkbox" checked={!!r.alcohol} disabled={!!r.opgehaald_at || bezig === r.id} onChange={(e) => void zetLeeftijd(r.id, e.target.checked)} />18+
+                            </label>
                             {r.btw_pct !== 21 && /wijn|bier|cava|prosecco|champagne|cr[eé]mant|servies|verhuur/i.test(r.naam) && <span style={{ color: 'var(--ws-warn)', fontSize: 13 }}>Drank met alcohol, servies en verhuur: 21%</span>}
                         </span>
                     )}
@@ -777,7 +799,7 @@ function ZelfIngevoerd({ order: o, herlaad, melding }: { order: OrderRij; herlaa
                     )}
                 </div>
             ))}
-        </div>
+        </>
     );
 }
 

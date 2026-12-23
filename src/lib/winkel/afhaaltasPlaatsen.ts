@@ -44,6 +44,9 @@ const REDEN: Record<string, string> = {
     WK009: 'Een onderdeel is net op.',
 };
 
+/** Zonder "prijs volgt" weigert het scherm een prijs: dan moet de bestelling opnieuw. */
+const NIET_IN_TE_VULLEN = (naam: string) => `Bij ${naam} is de prijs niet in te vullen. Annuleer deze bestelling en voer hem opnieuw in.`;
+
 export async function plaatsAfhaaltas(sb: Sb, store: WinkelStore, tenant: Tenant, lead: AfhaaltasLead, a: Afhaaltas): Promise<AfhaaltasPlaatsing> {
     try {
         const sleutel = `lead-${lead.id}`;
@@ -102,13 +105,17 @@ export async function plaatsAfhaaltas(sb: Sb, store: WinkelStore, tenant: Tenant
         }
 
         /* "Prijs volgt" en de toelichting kent de databasefunctie niet; zonder deze stap is de prijs niet in te vullen. */
+        const nakijken = [...plan.nakijken];
         if (plan.regels.some((r) => r.prijs_volgt)) {
             const opgeslagen = await store.laadRegels(order.id);
-            for (let i = 0; i < opgeslagen.length && i < plan.regels.length; i++) {
-                const p = plan.regels[i]!;
+            for (const [i, p] of plan.regels.entries()) {
                 if (!p.prijs_volgt) continue;
+                if (!opgeslagen[i]) { nakijken.push(NIET_IN_TE_VULLEN(p.naam)); continue; }
                 const { error } = await sb.from('winkel_order_regels').update({ prijs_volgt: true, toelichting: p.toelichting }).eq('id', opgeslagen[i]!.id);
-                if (error) console.warn('[afhaaltas] prijs volgt bij order', order.nummer, 'niet gezet:', error.message);
+                if (error) {
+                    console.warn('[afhaaltas] prijs volgt bij order', order.nummer, 'niet gezet:', error.message);
+                    nakijken.push(NIET_IN_TE_VULLEN(p.naam));
+                }
             }
         }
 
@@ -118,7 +125,7 @@ export async function plaatsAfhaaltas(sb: Sb, store: WinkelStore, tenant: Tenant
         const bijgewerkt = (await store.vindOrderOpToken(tenant.orgId, order.token)) ?? { ...order, status: 'betaald' as const };
         const pl = await plaatsBestelling(store, tenant, bijgewerkt);
         if (pl.fout) console.warn('[afhaaltas] agenda-plaatsing', order.nummer, ':', pl.fout);
-        return { ok: true, nummer: order.nummer, nieuw: !bestaand, nakijken: plan.nakijken };
+        return { ok: true, nummer: order.nummer, nieuw: !bestaand, nakijken };
     } catch (e) {
         console.error('[afhaaltas] plaatsen mislukt:', e instanceof Error ? e.message : e);
         return { ok: false, reden: e instanceof Error ? e.message : 'onbekende fout' };

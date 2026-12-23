@@ -23,7 +23,7 @@ import { plaatsBestelling } from '@/lib/winkel/plaatsing';
 import { momentVoor } from '@/lib/winkel/momentVoor';
 import { dagInWoorden } from '@/lib/winkel/rekenen';
 import {
-    bouwHandmatig, handmatigeOpmerking, InvoerSchema, isZelfIngevoerd, naamMetPrijs, OP_MAAT_ARTIKEL, OP_MAAT_GROEP, OP_MAAT_SLUG, ordergroep, regelgroep, vulPrijsIn, zetBtw,
+    bouwHandmatig, handmatigeOpmerking, InvoerSchema, naamMetPrijs, OP_MAAT_ARTIKEL, OP_MAAT_GROEP, OP_MAAT_SLUG, ordergroep, regelgroep, vulPrijsIn, zetBtw,
 } from '@/lib/winkel/handmatig';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -239,8 +239,8 @@ export async function vulRegelPrijsIn(input: unknown): Promise<ActionResult<{ to
 }
 
 /**
- * Een ander btw-tarief voor een regel op maat van een zelf ingevoerde
- * bestelling (wijn hoort op 21%). Het bedrag blijft gelijk; regel en order
+ * Een ander btw-tarief voor een regel op maat (wijn hoort op 21%), ook als die
+ * van de website kwam met een onbekend artikel. Het bedrag blijft gelijk; regel en order
  * krijgen de nieuwe btw-verdeling. Niet meer nadat de kassa heeft afgerekend:
  * dan staat de btw al op de kassabon.
  */
@@ -254,11 +254,11 @@ export async function zetRegelBtw(input: unknown): Promise<ActionResult<{ btwPct
     if (!s) return { error: 'unauthorized' };
 
     const { data: r } = await s.supabase.from('winkel_order_regels')
-        .select('id, slug, bedrag_cents, btw_pct, btw_cents, winkel_orders!inner(id, organization_id, bron, btw_cents, rest_betaald_at)')
+        .select('id, slug, bedrag_cents, btw_pct, btw_cents, winkel_orders!inner(id, organization_id, btw_cents, rest_betaald_at)')
         .eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
     if (!r) return { error: 'Regel niet gevonden' };
-    const o = r.winkel_orders as unknown as { id: number; bron: string | null; btw_cents: Record<string, number> | null; rest_betaald_at: string | null };
-    if (r.slug !== OP_MAAT_SLUG || !isZelfIngevoerd(o.bron)) return { error: 'Alleen bij een regel op maat van een zelf ingevoerde bestelling.' };
+    const o = r.winkel_orders as unknown as { id: number; btw_cents: Record<string, number> | null; rest_betaald_at: string | null };
+    if (r.slug !== OP_MAAT_SLUG) return { error: 'Alleen bij een regel op maat.' };
     if (o.rest_betaald_at) return { error: 'De kassa heeft deze bestelling al afgerekend; de btw staat al op de bon.' };
     if (r.btw_pct === parsed.data.btwPct) return { data: { btwPct: parsed.data.btwPct } };
 
@@ -271,6 +271,25 @@ export async function zetRegelBtw(input: unknown): Promise<ActionResult<{ btwPct
 
     revalidatePath('/verkoop/webshop');
     return { data: { btwPct: parsed.data.btwPct } };
+}
+
+/**
+ * 18+ aan of uit bij een regel op maat. Aan: de kassa vraagt bij het ophalen
+ * eerst om de leeftijd. Niet meer nadat de regel is meegegeven.
+ */
+export async function zetRegelLeeftijd(input: unknown): Promise<ActionResult<{ alcohol: boolean }>> {
+    const parsed = z.object({ regelId: z.coerce.number().int().positive(), alcohol: z.boolean() }).safeParse(input);
+    if (!parsed.success) return { error: 'validation' };
+    const s = await ingelogdMetOrg();
+    if (!s) return { error: 'unauthorized' };
+    const { data: r } = await s.supabase.from('winkel_order_regels').select('id, slug, opgehaald_at').eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
+    if (!r) return { error: 'Regel niet gevonden' };
+    if (r.slug !== OP_MAAT_SLUG) return { error: 'Alleen bij een regel op maat.' };
+    if (r.opgehaald_at) return { error: 'Deze regel is al meegegeven.' };
+    const { error } = await createServiceSupabase().from('winkel_order_regels').update({ alcohol: parsed.data.alcohol }).eq('id', r.id).eq('organization_id', s.orgId).is('opgehaald_at', null);
+    if (error) return { error: error.message };
+    revalidatePath('/verkoop/webshop');
+    return { data: { alcohol: parsed.data.alcohol } };
 }
 
 /** Aanvragen om aan te koppelen: de nieuwste, met een e-mailadres om op te herkennen. */

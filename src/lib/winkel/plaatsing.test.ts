@@ -57,6 +57,9 @@ describe('eventNaam', () => {
     it('noemt de artikelen, tot twee', () => {
         expect(eventNaam(['Kerst-Box', 'Kerst-Box', 'Kerst-Box vegetarisch'], 'kerst-box')).toBe('Kerst-Box + Kerst-Box vegetarisch · afhalen');
     });
+    it('"(prijs volgt)" komt niet in de agenda: dat is later niet meer waar', () => {
+        expect(eventNaam(['Marmelade ui (prijs volgt)'], 'op-maat')).toBe('Marmelade ui · afhalen');
+    });
     it('valt terug op de groep bij meer dan twee', () => {
         expect(eventNaam(['A', 'B', 'C'], 'kerst-box')).toBe('Kerst-box · afhalen');
         expect(eventNaam([], 'agenda')).toBe('Webshop · afhalen');

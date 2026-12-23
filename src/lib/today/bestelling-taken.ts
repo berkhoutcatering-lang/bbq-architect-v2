@@ -65,16 +65,17 @@ export function seintjeVenster(nu: Date): { van: string; tot: string } {
 
 const DAG = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 
-/** Orders → taken, de vroegste afhaaldag eerst, de regel over prijzen als laatste. Alleen zelf ingevoerd en binnen de week. */
+/** Orders → taken, de vroegste afhaaldag eerst, de regel over prijzen als laatste. Zelf ingevoerd, of van de website zonder prijs; binnen de week. */
 export function bestellingTaken(rijen: readonly ZelfIngevoerdeRij[], nu: Date): Taak[] {
     const uit: { dagen: number; taak: Taak }[] = [];
     const prijsloos: string[] = [];
     for (const o of rijen) {
-        if (!isZelfIngevoerd(o.bron) || !o.winkel_order_regels.length) continue;
+        const volgt = o.winkel_order_regels.filter((r) => r.prijs_volgt).length;
+        /* Van de website alleen als er nog een prijs moet komen; de rest loopt vanzelf. */
+        if ((!isZelfIngevoerd(o.bron) && !volgt) || !o.winkel_order_regels.length) continue;
         const dag = o.winkel_order_regels.map((r) => r.klaar_op).sort()[0]!;
         const dagen = dagenTot(dag, nu);
         if (dagen < 0 || dagen > SEINTJE_DAGEN) continue;
-        const volgt = o.winkel_order_regels.filter((r) => r.prijs_volgt).length;
         if (volgt && !o.rest_betaald_at) prijsloos.push(dag);
         /* Al meegegeven: niets meer aan te doen, behalve misschien de prijs. */
         if (o.winkel_order_regels.every((r) => r.opgehaald_at)) continue;
@@ -85,7 +86,7 @@ export function bestellingTaken(rijen: readonly ZelfIngevoerdeRij[], nu: Date): 
         const detail = [
             ...letOp,
             volgt ? `prijs volgt (${volgt})` : null,
-            `${BRON_LABEL[o.bron]} · ${o.nummer}`,
+            `${BRON_LABEL[isZelfIngevoerd(o.bron) ? o.bron : 'website']} · ${o.nummer}`,
         ].filter(Boolean).join(' · ');
         uit.push({
             dagen,

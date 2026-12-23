@@ -39,8 +39,17 @@ describe('bestellingTaken', () => {
     it('verder dan een week, voorbij of van de website: geen taak', () => {
         expect(bestellingTaken([rij({ klaar_op: '2026-12-26' })], NU)).toEqual([]);
         expect(bestellingTaken([rij({ klaar_op: '2026-12-17' })], NU)).toEqual([]);
-        expect(bestellingTaken([rij({ klaar_op: '2026-12-20', bron: null })], NU)).toEqual([]);
-        expect(bestellingTaken([rij({ klaar_op: '2026-12-20', bron: 'website' })], NU)).toEqual([]);
+        const gewoon = [{ naam: 'Kerst-Box', aantal: 2, klaar_op: '2026-12-20' }];
+        expect(bestellingTaken([rij({ klaar_op: '2026-12-20', bron: 'website', winkel_order_regels: gewoon })], NU)).toEqual([]);
+        expect(bestellingTaken([rij({ klaar_op: '2026-12-20', bron: null, winkel_order_regels: gewoon })], NU)).toEqual([]);
+    });
+
+    it('van de website zonder prijs: wel op het lijstje, en morgen als eigen regel', () => {
+        const wens = { wensen: null, bron: 'website' };
+        expect(bestellingTaken([rij({ klaar_op: '2026-12-21', ...wens })], NU).map((t) => t.id)).toEqual(['bestellingen-zonder-prijs']);
+        const morgen = bestellingTaken([rij({ klaar_op: '2026-12-19', ...wens })], NU);
+        expect(morgen.map((t) => t.id)).toEqual(['bestelling-6', 'bestellingen-zonder-prijs']);
+        expect(morgen[0]!.detail).toBe('prijs volgt (1) · Website · HB-2026-0006');
     });
 
     it('zonder let-op: alleen vandaag en morgen een eigen regel, de rest staat in de planning', () => {
