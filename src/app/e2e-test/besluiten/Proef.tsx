@@ -18,7 +18,7 @@ const LIJST: Lijst = {
         basis,
         { ...basis, id: 'g', dossierId: 'd6', factuurnummer: 'VF-9', vraagtekst: 'zelfde factuur' },
         { ...basis, id: 'b', dossierId: 'd2', leverancier: 'Brouwerij Test', factuurnummer: 'VF-10', vraag: 'dubbel', vraagtekst: 'x', keuzes: [{ dossier: 'd3', vraag: 'factuurnummer VF-10 lijkt op VF-010: is dit dezelfde factuur?' }] },
-        { ...basis, id: 'c', dossierId: 'd4', leverancier: 'Groothandel Proef', factuurnummer: 'G-1', vraag: null, nieuweNummers: basis.nummers },
+        { ...basis, id: 'c', dossierId: 'd4', leverancier: 'Groothandel Proef', factuurnummer: 'G-1', zelfToegevoegd: true, vraag: null, nieuweNummers: basis.nummers },
         { ...basis, id: 'h', dossierId: 'd7', leverancier: 'Groothandel Proef', factuurnummer: 'G-3', vraag: null, magKlaar: true },
         { ...basis, id: 'i', dossierId: 'd8', leverancier: 'Groothandel Proef', factuurnummer: 'G-4', vraag: null, telling: 'x' },
         { ...basis, id: 'e', dossierId: 'd5', leverancier: 'Groothandel Proef', factuurnummer: 'G-2', vraag: null, stand: 'klopt_niet', punten: ['De regels tellen op tot € 96,00, het document zegt € 97,00.'] },

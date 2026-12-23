@@ -5,7 +5,7 @@
 import { leesDatum, type Lezing, type Natelling } from './lees';
 import type { Koppeling } from './plek';
 
-export interface KetenRij { id: string; titel: string; created_at: string; plan: { stap?: string; reden?: string; afzender?: string; dossier_id?: string; lezing?: Partial<Lezing>; natelling?: Natelling; koppeling?: Koppeling; /** Mathijs zei: deze stond er al. */ dubbel?: { door: string; op: string } } }
+export interface KetenRij { id: string; titel: string; created_at: string; plan: { stap?: string; reden?: string; afzender?: string; dossier_id?: string; lezing?: Partial<Lezing>; natelling?: Natelling; koppeling?: Koppeling; toegevoegd?: number; /** Mathijs zei: deze stond er al. */ dubbel?: { door: string; op: string } } }
 export interface DossierRij { id: string; status: string; soort: string; vraag: string | null; leverancier_id: number | null; /** De levering waar deze factuur bij hoort. */ hoort_bij?: string | null }
 
 export interface Factuurkaart {
@@ -20,6 +20,8 @@ export interface Factuurkaart {
     stand: 'klopt' | 'klopt_niet' | 'niet_gelezen' | 'fout' | 'bezig' | 'dubbel';
     punten: string[];
     leverancier: string | null;
+    /** Het kantoor zette deze leverancier zelf in de lijst. */
+    zelfToegevoegd?: boolean;
     vraag: 'leverancier' | 'dubbel' | null;
     vraagtekst: string | null;
     /** Klopt, dossier open, nog geen telling: mag naar het uitpakscherm. */
@@ -72,6 +74,7 @@ export function maakKaarten(ketens: KetenRij[], dossiers: DossierRij[], leveranc
             id: k.id, sinds: k.created_at, dossierId: d?.id ?? null, afzender: plan.afzender ?? k.titel,
             factuurnummer: kop?.factuurnummer ?? null, datum: leesDatum(kop?.datum ?? null), totaalCents: kop?.totaalInclCents ?? null, credit: plan.lezing?.credit === true,
             stand: s, punten, leverancier: d?.leverancier_id ? leveranciers.get(d.leverancier_id) ?? null : null,
+            ...(plan.toegevoegd && plan.toegevoegd === d?.leverancier_id ? { zelfToegevoegd: true } : {}),
             vraag, /* Een factuur zonder nummer heeft ook een tekst, maar dat is geen "staat er al". */
             vraagtekst: d?.vraag && (vraag === 'dubbel' || d.status === 'wacht_op_leverancier') ? zonderCode(d.vraag) : null,
             magKlaar: s === 'klopt' && vraag === null && d?.status === 'open' && d.soort === 'inkoopfactuur' && !d.hoort_bij && plan.lezing?.credit !== true,

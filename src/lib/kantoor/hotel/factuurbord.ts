@@ -9,12 +9,12 @@ export interface Bordkaart extends Factuurkaart { sinds: string; telling: 'open'
 
 export function factuurbord(kaarten: Bordkaart[]): OpdrachtRij[] {
     return kaarten.flatMap((k) => {
-        const onderwerp = [k.leverancier ?? 'Factuur', k.factuurnummer].filter(Boolean).join(' ');
+        const onderwerp = [k.leverancier ?? (k.afzender || 'Factuur'), k.factuurnummer].filter(Boolean).join(' ');
         const rij = (kamer: string, wie: string, status: OpdrachtRij['status'], fout: string | null = null): OpdrachtRij =>
             ({ id: `${k.id}:${kamer}:${wie}`, keten_id: k.id, kamer, wie, onderwerp, status, kosten_cents: null, fout, created_at: k.sinds });
         if (k.stand === 'dubbel') return [rij('secretariaat', 'manager', 'klaar')];
 
-        const vraag = k.vraag === 'leverancier' ? 'Van welke leverancier is deze factuur?' : k.vraag === 'dubbel' ? 'Stond deze factuur er al?' : k.nieuweNummers ? 'Horen deze nummers bij deze leverancier?' : null;
+        const vraag = k.vraag === 'dubbel' || (k.vraag === 'leverancier' && k.vraagtekst) ? 'Stond deze factuur er al?' : k.vraag === 'leverancier' ? 'Van welke leverancier is deze factuur?' : k.nieuweNummers ? 'Horen deze nummers bij deze leverancier?' : null;
         const lezen: OpdrachtRij['status'] = k.stand === 'bezig' ? 'bezig' : k.stand === 'klopt' ? 'klaar' : 'vast';
         const punt = lezen === 'vast' ? k.punten[0] ?? 'De factuur telt niet op.' : null;
         const uit = [

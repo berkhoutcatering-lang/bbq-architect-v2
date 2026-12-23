@@ -10,8 +10,9 @@ import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
 import { amsterdamDag } from '@/lib/onderhoud/kosten';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 import { maakKaarten, type DossierRij, type KetenRij as FactuurRij } from '../dossier/kaart';
-import { factuurbord } from './factuurbord';
-import { leesLeveranciers, nieuweNummers } from '@/app/kantoor/besluiten/laad';
+import { eenKeerVragen } from '../dossier/herken';
+import { factuurbord, type Bordkaart } from './factuurbord';
+import { leesLeveranciers, nieuweNummers, type Nummers } from '@/app/kantoor/besluiten/laad';
 import type { Bronnen, KetenRij, OpdrachtRij } from './stand';
 
 function eis<T>(r: { data: unknown; error: unknown }): T[] {
@@ -37,11 +38,13 @@ async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): 
     const levOp = new Map(alle.map((l) => [l.id, l]));
     const dossierOp = new Map(dossiers.map((d) => [d.id, d]));
     const sindsOp = new Map(ketens.map((k) => [k.id, k.created_at]));
-    const bord = factuurbord(maakKaarten(ketens, dossiers, new Map(alle.map((l) => [l.id, l.naam]))).map((k) => {
-        const l = levOp.get(dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? -1);
+    const levVan = (k: { dossierId: string | null }) => dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? null;
+    const kaarten = maakKaarten(ketens, dossiers, new Map(alle.map((l) => [l.id, l.naam]))).map((k): Omit<Bordkaart, 'nieuweNummers'> & { nieuweNummers: Nummers | null } => {
+        const l = levOp.get(levVan(k) ?? -1);
         const t = tellingen.find((x) => x.dossier_id === k.dossierId);
-        return { ...k, sinds: sindsOp.get(k.id)!, telling: !t ? null : t.status === 'concept' ? 'open' : 'geboekt', verschillen: verschillen.filter((v) => v.dossier_id === k.dossierId).length, nieuweNummers: Boolean(l && nieuweNummers(k.nummers, l, alle, eigen)) };
-    }));
+        return { ...k, sinds: sindsOp.get(k.id)!, telling: !t ? null : t.status === 'concept' ? 'open' : 'geboekt', verschillen: verschillen.filter((v) => v.dossier_id === k.dossierId).length, nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
+    });
+    const bord = factuurbord(eenKeerVragen(kaarten, levVan).map((k) => ({ ...k, nieuweNummers: k.nieuweNummers !== null })));
     const wacht = new Set(bord.filter((r) => r.status === 'wacht_op_jou').map((r) => r.keten_id));
     return bord.filter((r) => r.created_at >= sinds || wacht.has(r.keten_id));
 }
