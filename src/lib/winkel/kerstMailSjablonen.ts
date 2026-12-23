@@ -70,7 +70,7 @@ export const KERSTBOX_ONTVANGEN = `<!doctype html>
               </tr>
               <tr>
                 <td style="padding: 14px 0; border-bottom: 1px solid rgba(245,241,231,0.12); font-family: 'Big Shoulders', 'Arial Narrow', Arial, sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #D3AE62; vertical-align: top;">Afhalen</td>
-                <td style="padding: 14px 0; border-bottom: 1px solid rgba(245,241,231,0.12); vertical-align: top;">{{afhaaldag}}, tussen 10:00 en 18:00</td>
+                <td style="padding: 14px 0; border-bottom: 1px solid rgba(245,241,231,0.12); vertical-align: top;">{{afhaaldag}}, {{ophaaltijd}}</td>
               </tr>
               <tr>
                 <td style="padding: 14px 0; border-bottom: 1px solid rgba(245,241,231,0.12); font-family: 'Big Shoulders', 'Arial Narrow', Arial, sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #D3AE62; vertical-align: top;">Waar</td>
@@ -151,7 +151,7 @@ export const KERSTBOX_HERINNERING = `<!doctype html>
 </style>
 </head>
 <body style="margin: 0; padding: 0; background: #141311;">
-<div style="display: none; max-height: 0; overflow: hidden; color: #141311;">Morgen staat je Kerst-Box klaar, tussen 10:00 en 18:00 in onze winkel.</div>
+<div style="display: none; max-height: 0; overflow: hidden; color: #141311;">Morgen staat je Kerst-Box klaar, {{ophaaltijd}} in onze winkel.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background: #141311;">
   <tr>
     <td align="center" style="padding: 24px 12px 40px;">
@@ -170,7 +170,7 @@ export const KERSTBOX_HERINNERING = `<!doctype html>
             <div style="width: 40px; height: 2px; background: #A47B2C; font-size: 0; line-height: 0;">&nbsp;</div>
             <p style="margin: 14px 0 0; font-family: 'Big Shoulders', 'Arial Narrow', Arial, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 3px; text-transform: uppercase; color: #D3AE62;">Kerst-Box 2026 · morgen afhalen · {{nummer}}</p>
             <h1 class="kop" style="margin: 14px 0 0; font-family: 'Big Shoulders', 'Arial Narrow', Arial, sans-serif; font-weight: 800; font-size: 46px; line-height: 0.95; letter-spacing: 0.5px; text-transform: uppercase; color: #F5F1E7;">Morgen staat hij klaar, {{voornaam}}.</h1>
-            <p style="margin: 22px 0 0;">Je haalt je Kerst-Box {{afhaaldag}} op in onze winkel, tussen 10:00 en 18:00. Betalen kan met pin of contant.</p>
+            <p style="margin: 22px 0 0;">Je haalt je Kerst-Box {{afhaaldag}} op in onze winkel, {{ophaaltijd}}. Betalen kan met pin of contant.</p>
           </td>
         </tr>
 
@@ -188,7 +188,7 @@ export const KERSTBOX_HERINNERING = `<!doctype html>
               </tr>
               <tr>
                 <td style="padding: 14px 0; border-bottom: 1px solid rgba(245,241,231,0.12); font-family: 'Big Shoulders', 'Arial Narrow', Arial, sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #D3AE62; vertical-align: top;">Afhalen</td>
-                <td style="padding: 14px 0; border-bottom: 1px solid rgba(245,241,231,0.12); vertical-align: top;">{{afhaaldag}}, tussen 10:00 en 18:00</td>
+                <td style="padding: 14px 0; border-bottom: 1px solid rgba(245,241,231,0.12); vertical-align: top;">{{afhaaldag}}, {{ophaaltijd}}</td>
               </tr>
               <tr>
                 <td style="padding: 14px 0; border-bottom: 1px solid rgba(245,241,231,0.12); font-family: 'Big Shoulders', 'Arial Narrow', Arial, sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #D3AE62; vertical-align: top;">Waar</td>
