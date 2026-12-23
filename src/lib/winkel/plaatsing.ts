@@ -21,7 +21,7 @@
  */
 import type { Artikel, MomentRij } from './rekenen';
 import { vandaagISO } from './rekenen';
-import { BRON_LABEL, isZelfIngevoerd, letOpPunten } from './handmatig';
+import { BRON_LABEL, isZelfIngevoerd, letOpPunten, naamMetPrijs } from './handmatig';
 import type { EventTotalen, EventVakje, OrderRegelRij, OrderRij, PlaatsingStatus, RegelOpEvent, Tenant, Wensen, WinkelStore } from './store';
 
 /* ── Zuiver ────────────────────────────────────────────────────────────────── */
@@ -33,7 +33,7 @@ function groepNaam(groep: string): string {
 
 /** "Kerst-Box · afhalen", "Borrel Journey + Hop & Bites plank · afhalen"; bij meer dan twee de groep. */
 export function eventNaam(regelNamen: string[], groep: string): string {
-    const uniek = [...new Set(regelNamen.map((n) => n.trim()).filter(Boolean))];
+    const uniek = [...new Set(regelNamen.map((n) => naamMetPrijs(n.trim())).filter(Boolean))];
     const kop = uniek.length > 0 && uniek.length <= 2 ? uniek.join(' + ') : groepNaam(groep);
     return `${kop} · afhalen`;
 }

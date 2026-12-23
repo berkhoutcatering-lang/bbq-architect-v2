@@ -128,4 +128,12 @@ describe('afhaaltas op de leadroute', () => {
         expect(h.inserts).toContainEqual(expect.objectContaining({ tabel: 'notifications', rij: expect.objectContaining({ type: 'afhaaltas_niet_omgezet', title: 'Afhaaltas van Jan staat niet als bestelling' }) }));
         expect(h.mails).toBe(2);
     });
+
+    it('wel een bestelling, maar iets na te kijken: een melding in de bel die naar de bestellingen wijst', async () => {
+        h.plaatsUitkomst = { ok: true, nummer: 'W-2026-0002', nieuw: true, nakijken: ['Marmelade abrikoos: geen prijs.'] };
+        const res = await POST(lead(), params);
+        expect(res.status).toBe(200);
+        expect(h.updates.filter((u) => u.tabel === 'leads')).toEqual([]);
+        expect(h.inserts).toContainEqual(expect.objectContaining({ tabel: 'notifications', rij: expect.objectContaining({ type: 'afhaaltas_nakijken', title: 'Bestelling W-2026-0002 van Jan: nog iets nakijken', body: expect.stringContaining('Marmelade abrikoos') }) }));
+    });
 });

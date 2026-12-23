@@ -43,6 +43,8 @@ export interface Artikel {
     website_slug?: string | null;
     /** Hoeveel van dit artikel één eenheid op de website is (per 4 = 4; bakje ± 250 g bij per 100 gram = 2,5). Leeg = 1. */
     website_factor?: number | null;
+    /** kg = op gewicht: prijs_cents is de kiloprijs en het onderdeel staat per gram. */
+    verkoop_per?: 'stuk' | 'kg' | null;
     /* Koppeling voor de vakjes (plan §2.1). De kassa rekent er niet mee; de
        plaatsing wel. Hooguit één van gerecht_id / inventory_id is gevuld. */
     gerecht_id?: string | null;
