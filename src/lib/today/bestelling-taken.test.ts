@@ -44,6 +44,11 @@ describe('bestellingTaken', () => {
         expect(bestellingTaken([rij({ klaar_op: '2026-12-20', bron: null, winkel_order_regels: gewoon })], NU)).toEqual([]);
     });
 
+    it('de uitleg van de app zelf bij een websiteregel is geen allergie', () => {
+        const regels = [{ naam: 'Cashewnoten', aantal: 1, klaar_op: '2026-12-23', prijs_volgt: true, toelichting: 'Besteld op de website als "cashewnoten"' }];
+        expect(bestellingTaken([rij({ klaar_op: '2026-12-23', bron: 'website', wensen: null, winkel_order_regels: regels })], NU).map((t) => t.id)).toEqual(['bestellingen-zonder-prijs']);
+    });
+
     it('van de website zonder prijs: wel op het lijstje, en morgen als eigen regel', () => {
         const wens = { wensen: null, bron: 'website' };
         expect(bestellingTaken([rij({ klaar_op: '2026-12-21', ...wens })], NU).map((t) => t.id)).toEqual(['bestellingen-zonder-prijs']);

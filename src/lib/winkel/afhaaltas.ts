@@ -144,9 +144,10 @@ export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasU
         } else if (!art.actief || art.prijs_cents == null || (!art.publiek && !art.website_slug)) {
             /* Niet open voor de website: geen reservering en geen "is op" naar buiten, want de route is openbaar. */
             const waarom = !art.actief ? 'staat uit' : art.prijs_cents == null ? 'heeft geen prijs' : 'staat niet open voor de website';
-            const kassa = art.prijs_cents == null ? '' : ` Aan de kassa: ${euro(art.prijs_cents)} ${art.eenheid}.`;
+            const kassa = art.prijs_cents == null ? '' : ` Aan de kassa: ${euro(Math.round(art.prijs_cents * siteFactor(art)))} ${siteEenheid(art)}.`;
             if (!heeftOpMaat) { redenen.push(`${art.naam} ${waarom} (Webshop → Artikelen).`); continue; }
-            opMaat = { naam: art.naam, toelichting: `Besteld op de website, maar het artikel ${waarom} in BBQ Architect.${kassa} Kijk de prijs na.` };
+            /* Bij een factor ook de eenheid in de naam: het prijsveld vraagt de prijs per site-eenheid. */
+            opMaat = { naam: siteFactor(art) === 1 ? art.naam : `${art.naam} (${siteEenheid(art)})`, toelichting: `Besteld op de website, maar het artikel ${waarom} in BBQ Architect.${kassa} Kijk de prijs na.` };
             nakijken.push(`${art.naam} ${waarom}: vul de prijs in.${kassa}`);
         }
         gevonden.push({ art, opMaat });

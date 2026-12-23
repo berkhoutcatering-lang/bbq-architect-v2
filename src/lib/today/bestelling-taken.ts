@@ -80,7 +80,7 @@ export function bestellingTaken(rijen: readonly ZelfIngevoerdeRij[], nu: Date): 
         /* Al meegegeven: niets meer aan te doen, behalve misschien de prijs. */
         if (o.winkel_order_regels.every((r) => r.opgehaald_at)) continue;
         const letOp = letOpPunten(o.wensen);
-        if (!o.wensen?.allergenen.length && [o.opmerking, ...o.winkel_order_regels.map((r) => r.toelichting)].some((t) => t && TEKST_LETOP.test(t))) letOp.push('! lees de opmerking');
+        if (!o.wensen?.allergenen.length && [o.opmerking, ...(isZelfIngevoerd(o.bron) ? o.winkel_order_regels.map((r) => r.toelichting) : [])].some((t) => t && TEKST_LETOP.test(t))) letOp.push('! lees de opmerking');
         if (dagen > 1 && !letOp.length) continue;
         const wat = o.winkel_order_regels.map((r) => `${r.aantal}× ${r.naam}`).join(', ');
         const detail = [

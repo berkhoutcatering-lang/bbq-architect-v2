@@ -122,6 +122,16 @@ describe('planAfhaaltas', () => {
         expect(afhaaltasTekort(uit.plan.regels, [vrij('p-mrhop', 0)])).toEqual([]);
     });
 
+    it('uitgezet maar gekoppeld met een factor: de genoemde kassaprijs hoort bij de eenheid van de site', () => {
+        const KAAS = artikel({ id: 'a-kaas', slug: 'oude-kaas', naam: 'Oude kaas', eenheid: 'per kg', verkoop_per: 'kg', prijs_cents: 1868, website_slug: 'boerenkaas', website_factor: 0.1, actief: false });
+        const VLEES = artikel({ id: 'a-vlees', slug: 'cowboy', naam: 'Cowboyvlees', eenheid: 'per 100 gram', prijs_cents: 250, website_slug: 'cowboyvlees', website_factor: 5, actief: false });
+        const uit = planAfhaaltas(tas({ regels: [{ slug: 'boerenkaas', aantal: 1, datum: '2026-12-09' }, { slug: 'cowboyvlees', aantal: 1, datum: '2026-12-09' }] }), metOpMaat(KAAS, VLEES));
+        if (uit.ok === false) throw new Error(uit.reden);
+        expect(uit.plan.regels.map((r) => r.naam)).toEqual(['Oude kaas (per 100 gram) (prijs volgt)', 'Cowboyvlees (per 5 × 100 gram) (prijs volgt)']);
+        expect(uit.plan.regels[0]!.toelichting).toMatch(/Aan de kassa: €\s?1,87 per 100 gram/);
+        expect(uit.plan.regels[1]!.toelichting).toMatch(/Aan de kassa: €\s?12,50 per 5 × 100 gram/);
+    });
+
     it('een onbekend artikel vraagt om 18+ tot het is nagekeken', () => {
         const uit = planAfhaaltas(tas({ regels: [{ slug: 'onbekende-wijn', aantal: 1, datum: '2026-12-09' }] }), metOpMaat());
         expect(uit.ok && uit.plan.regels[0]!.alcohol).toBe(true);

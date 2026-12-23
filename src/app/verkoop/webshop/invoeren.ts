@@ -282,12 +282,16 @@ export async function zetRegelLeeftijd(input: unknown): Promise<ActionResult<{ a
     if (!parsed.success) return { error: 'validation' };
     const s = await ingelogdMetOrg();
     if (!s) return { error: 'unauthorized' };
-    const { data: r } = await s.supabase.from('winkel_order_regels').select('id, slug, opgehaald_at').eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
+    const { data: r } = await s.supabase.from('winkel_order_regels').select('id, slug, opgehaald_at, order_id').eq('id', parsed.data.regelId).eq('organization_id', s.orgId).maybeSingle();
     if (!r) return { error: 'Regel niet gevonden' };
     if (r.slug !== OP_MAAT_SLUG) return { error: 'Alleen bij een regel op maat.' };
     if (r.opgehaald_at) return { error: 'Deze regel is al meegegeven.' };
-    const { error } = await createServiceSupabase().from('winkel_order_regels').update({ alcohol: parsed.data.alcohol }).eq('id', r.id).eq('organization_id', s.orgId).is('opgehaald_at', null);
+    const sb = createServiceSupabase();
+    const { error } = await sb.from('winkel_order_regels').update({ alcohol: parsed.data.alcohol }).eq('id', r.id).eq('organization_id', s.orgId).is('opgehaald_at', null);
     if (error) return { error: error.message };
+    /* De afhaallijst van de kassa ververst op updated_at van de order. */
+    const { error: oErr } = await sb.from('winkel_orders').update({ updated_at: new Date().toISOString() }).eq('id', r.order_id).eq('organization_id', s.orgId);
+    if (oErr) console.warn('[webshop] afhaallijst niet ververst na 18+:', oErr.message);
     revalidatePath('/verkoop/webshop');
     return { data: { alcohol: parsed.data.alcohol } };
 }
