@@ -26,6 +26,7 @@ describe('prijzen', () => {
     it('Gemini 3 Pro Image 2K ≈ € 0,12 per beeld, Flash 1K ≈ € 0,06', () => {
         expect(prijsGemini('gemini-3-pro-image', { beelden: 1, maat: '2K' })).toBeCloseTo(0.134 * 0.93, 4);
         expect(prijsGemini('gemini-3.1-flash-image', { beelden: 2, maat: '1K' })).toBeCloseTo(2 * 0.067 * 0.93, 4);
+        expect(prijsGemini('gemini-nano-banana-3', { beelden: 1, maat: '2K' })).toBeCloseTo(0.0504 * 0.93, 4);
         /* Onbekend model: het dure tarief, liever te hoog dan te laag. */
         expect(prijsGemini('gemini-9-image', { beelden: 1 })).toBeCloseTo(0.134 * 0.93, 4);
     });

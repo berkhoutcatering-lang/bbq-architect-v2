@@ -21,7 +21,16 @@ export const KEUR = {
     etiketGelijkMin: 0.9,
     /** Tafelrand mag zoveel van de set afwijken (deel van de hoogte). */
     tafelMax: 0.004,
+    /** Etiket dat in de bron al zo licht is, is wit bedrukt: helder wit is daar geen verlies. */
+    witInBron: 230,
 } as const;
+
+/**
+ * Uitgebeten = kleur of tekening die door de glans wit wordt. Wit dat in de bron
+ * al wit is (Hero: helderheid 248) verliest niets en telt niet mee. Verdwijnen er
+ * lichte letters in, dan vangt etiketGelijk dat.
+ */
+export const isUitgebeten = (foto: number, bron: number): boolean => foto >= 253 && bron < KEUR.witInBron;
 
 export interface Metingen {
     vulPct: number; voetPct: number; uitlijning: number; schaalPct: number;
@@ -60,7 +69,7 @@ export async function meet(op: Opzet, r: Rechtgezet): Promise<Metingen> {
         const p = bron.d[i], q = foto.d[i];
         sab += p * q; saa += p * p; sbb += q * q;
         label++;
-        if (foto.y[i] >= 253 && bron.y[i] < 250) verbrand++;
+        if (isUitgebeten(foto.y[i], bron.y[i])) verbrand++;
     }
     const H = BEELD.hoogte;
     return {

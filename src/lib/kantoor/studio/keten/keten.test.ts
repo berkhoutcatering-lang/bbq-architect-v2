@@ -4,9 +4,9 @@ import { geminiUitsnede, productBreedte } from './opzetter';
 import { knipBron, vormKlopt } from './knipper';
 import { fotosVanPagina, fotoBruikbaar, groteVersie } from './fotozoeker';
 import { bronSleutel } from './bronvastlegger';
-import { foutenUitMetingen, foutenUitOordeel, type Metingen } from './keurmeester';
+import { foutenUitMetingen, foutenUitOordeel, isUitgebeten, type Metingen } from './keurmeester';
 import { maakStudiofoto } from './studio';
-import { droogBelichter, type Belichter } from './belichter';
+import { droogBelichter, kiesBelichterModel, type Belichter } from './belichter';
 import { BLIKKEN } from '../fotograaf';
 import { metaalRijen } from './rechtzetter';
 import { kandidatenUitSerper, naamUitHandle, overzichtsblad } from './beeldzoeker';
@@ -123,10 +123,27 @@ describe('Keurmeester', () => {
         expect(foutenUitMetingen({ ...basis, glansPct: 9 }, 47.9).join()).toMatch(/Glans/);
         expect(foutenUitMetingen({ ...basis, etiketGelijk: 0.7 }, 47.9).join()).toMatch(/Etiket/);
     });
+    it('telt alleen echt verlies als uitgebeten, niet wit dat al wit was', () => {
+        expect(isUitgebeten(255, 248)).toBe(false); // Hero: wit etiket in warm licht
+        expect(isUitgebeten(255, 120)).toBe(true); // rood of blauw dat wit wordt
+        expect(isUitgebeten(240, 120)).toBe(false);
+    });
     it('keurt op het oordeel van Claude af', () => {
         expect(foutenUitOordeel({ leesbaarheid: 95, druppels: 0, glans: 0, echtheid: 90, etiket_gelijk: false, verschillen: ['33cL ontbreekt'] }).join()).toMatch(/33cL ontbreekt/);
         expect(foutenUitOordeel({ leesbaarheid: 95, druppels: 0, glans: 0, echtheid: 60, etiket_gelijk: true, verschillen: [] }).join()).toMatch(/Echtheid/);
         expect(foutenUitOordeel(null)).toHaveLength(1);
+    });
+});
+
+describe('Fotomodel', () => {
+    it('keuze per foto gaat voor de server, en die voor de standaard', () => {
+        expect(kiesBelichterModel(null, undefined)).toBe('gemini-3-pro-image');
+        expect(kiesBelichterModel(null, 'gemini-nano-banana-3')).toBe('gemini-nano-banana-3');
+        expect(kiesBelichterModel('gemini-3-pro-image', 'gemini-nano-banana-3')).toBe('gemini-3-pro-image');
+    });
+    it('weigert een onbekend model in plaats van stil iets anders te pakken', async () => {
+        expect(() => kiesBelichterModel('nano-banana-9')).toThrow(/onbekend fotomodel/);
+        await expect(maakStudiofoto(await nepBlik(), { verpakking: 'blik', inhoudCl: 33 }, { model: 'toString' })).rejects.toThrow(/onbekend fotomodel/);
     });
 });
 
