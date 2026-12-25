@@ -3,6 +3,7 @@
 /** Alles wat mag wachten tot zondag, elke dag te bekijken. Alleen beeld. */
 import { Melding, Werkblad, WerkbladKop, Lijst, Rij, Leeg } from '@/components/werkblad/Werkblad';
 import type { HalTaak, Randsoort } from '@/lib/kantoor/voordeur';
+import s from './ruimte.module.css';
 
 const SOORTEN: Randsoort[] = ['Facturen', 'Vragen van het kantoor'];
 
@@ -13,14 +14,14 @@ export default function Randzaken({ rand, mist }: { rand: HalTaak[] | null; mist
             {mist.length > 0 && <Melding>Niet te lezen: {mist.join(', ')}. Er kan dus iets ontbreken.</Melding>}
             {rand === null && <p role="status">Laden…</p>}
             {rand?.length === 0 && <Leeg titel={mist.length ? 'Niets gevonden' : 'Er ligt niets'} tekst={mist.length ? undefined : 'Alles is gedaan.'} />}
-            {SOORTEN.map((soort) => {
+            <div className={s.stapel}>{SOORTEN.map((soort) => {
                 const hier = rand?.filter((t) => t.rand === soort) ?? [];
                 return hier.length > 0 && (
                     <Lijst key={soort} kop={soort} rechts={hier.length}>
                         {hier.map((t) => <Rij key={t.id} titel={t.titel} sub={[t.waar, t.onder].filter(Boolean).join(' · ')} href={t.href ?? undefined} pijl />)}
                     </Lijst>
                 );
-            })}
+            })}</div>
         </Werkblad>
     );
 }

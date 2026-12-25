@@ -96,6 +96,7 @@ export function useSouschef(begin: { berichten: Weergave[] }) {
                     if (g.type === 'tekst') metLaatste((b) => ({ ...b, tekst: b.tekst + g.tekst }));
                     else if (g.type === 'kaart') metLaatste((b) => ({ ...b, kaarten: [...b.kaarten, g.kaart.soort === 'voorstel' ? { ...g.kaart, status: 'open' as const } : g.kaart] }));
                     else if (g.type === 'bon') isBon = true;
+                    else if (g.type === 'zoekt') metLaatste((b) => ({ ...b, zoekt: g.naam }));
                     else if (g.type === 'fout') metLaatste((b) => ({ ...b, fout: g.bericht }));
                 }
             }

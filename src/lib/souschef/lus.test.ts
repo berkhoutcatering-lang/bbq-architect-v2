@@ -63,7 +63,7 @@ describe('draaiBeurt', () => {
         const uit: SouschefGebeurtenis[] = [];
         const b = await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist, stuur: (g) => uit.push(g) });
         expect(kist.log).toEqual(['omzet']);
-        expect(uit).toEqual([{ type: 'tekst', tekst: 'Vandaag € 312,40.' }]);
+        expect(uit).toEqual([{ type: 'zoekt', naam: 'omzet' }, { type: 'tekst', tekst: 'Vandaag € 312,40.' }]);
         expect(b.toegevoegd.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
         const resultaat = (b.toegevoegd[2].content as Anthropic.ToolResultBlockParam[])[0];
         expect(resultaat).toMatchObject({ type: 'tool_result', tool_use_id: 't1' });
@@ -77,7 +77,7 @@ describe('draaiBeurt', () => {
         ]);
         const uit: SouschefGebeurtenis[] = [];
         await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist: nepKist(), stuur: (g) => uit.push(g) });
-        expect(uit).toEqual([{ type: 'tekst', tekst: 'Even kijken.' }, { type: 'tekst', tekst: '\n\nVandaag € 312,40.' }]);
+        expect(uit).toEqual([{ type: 'tekst', tekst: 'Even kijken.' }, { type: 'zoekt', naam: 'omzet' }, { type: 'tekst', tekst: '\n\nVandaag € 312,40.' }]);
     });
     it('stuurt kaartjes door', async () => {
         const { client } = nepClient([
@@ -86,7 +86,7 @@ describe('draaiBeurt', () => {
         ]);
         const uit: SouschefGebeurtenis[] = [];
         await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist: nepKist(), stuur: (g) => uit.push(g) });
-        expect(uit[0]).toMatchObject({ type: 'kaart', kaart: { soort: 'recept', naam: 'Classic Pulled Pork' } });
+        expect(uit[1]).toMatchObject({ type: 'kaart', kaart: { soort: 'recept', naam: 'Classic Pulled Pork' } });
     });
     it('alle tool_results van één ronde in één bericht, fouten als is_error', async () => {
         const { client } = nepClient([
@@ -155,7 +155,7 @@ describe('draaiBeurt: breder', () => {
         ]);
         const uit: SouschefGebeurtenis[] = [];
         await draaiBeurt({ client, geschiedenis: [], nieuw: vraag, kist: { ...nepKist(), heeftBijlage: () => true } as Kist, stuur: (g) => uit.push(g) });
-        expect(uit).toEqual([{ type: 'bon' }, { type: 'tekst', tekst: 'Dat is een bon.' }]);
+        expect(uit).toEqual([{ type: 'zoekt', naam: 'bon_naar_kistje' }, { type: 'bon' }, { type: 'tekst', tekst: 'Dat is een bon.' }]);
     });
     it('gaat door na een pauze van het zoeken op internet, zonder een bericht van Mathijs te verzinnen', async () => {
         const { client, params } = nepClient([

@@ -1,0 +1,22 @@
+/* Het gesprek. De draad loopt mee met de pagina; de vraagbalk (.vb-dok) blijft onderaan staan. */
+.gesprek { flex: 1; display: flex; min-width: 0; }
+.zij { display: none; }
+.midden { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.draad { flex: 1; width: 100%; max-width: 760px; margin: 0 auto; padding: 18px 16px 24px; }
+.probeer { display: flex; flex-wrap: wrap; gap: 8px; }
+.vraag.vraag { justify-content: flex-start; min-height: 44px; padding: 9px 15px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-solid); color: var(--text); font-size: 16px; font-weight: 500; text-align: left; white-space: normal; }
+.vraag.vraag:hover:not(:disabled) { border-color: var(--brand); color: var(--text); }
+.smal { margin-top: 18px; }
+
+@media (min-width: 1000px) {
+    .zij { display: block; flex: none; align-self: flex-start; position: sticky; top: 56px; width: 340px; padding: 22px 0 22px 28px; }
+    .decor { overflow: hidden; aspect-ratio: 3 / 2; border-radius: 15px; background: #15130f; }
+    .decor img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .zij p { margin: 10px 0 0; color: var(--muted); font-size: 16px; }
+    .zij p strong { display: block; color: var(--text); font-size: 18px; }
+    .zij h2 { margin: 22px 0 9px; font-size: 16px; font-weight: 650; }
+    .zij .probeer { flex-direction: column; align-items: stretch; }
+    .zij .vraag.vraag { border-radius: 12px; }
+    .draad { padding: 24px 28px 30px; }
+    .smal { display: none; }
+}

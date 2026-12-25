@@ -1,7 +1,7 @@
 /**
  * Test-only: de voordeur met verzonnen gegevens, zonder login of database.
  * Alleen met NEXT_PUBLIC_E2E=1, anders een 404.
- * ?dag=werk|zondag|maandag, ?leeg=1, ?laden=1 en ?scherm=kamer|schermen|randzaken.
+ * ?dag=werk|zondag|maandag, ?leeg=1, ?laden=1 en ?scherm=kamer|schermen|randzaken|gesprek (met ?leeg=1 of ?laden=1).
  */
 import { notFound } from 'next/navigation';
 import { bouwStand } from '@/lib/kantoor/hotel/stand';

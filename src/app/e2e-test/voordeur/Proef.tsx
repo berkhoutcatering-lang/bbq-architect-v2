@@ -3,10 +3,13 @@
 /* Verzonnen gegevens: geen echte klanten of bedragen. */
 import { useMemo, useState } from 'react';
 import '@/styles/werkruimte.css';
+import type { Bubbel } from '@/app/souschef/_lib/useSouschef';
+import GesprekBeeld from '@/app/kantoor/gesprek/GesprekBeeld';
 import Randzaken from '@/app/kantoor/_voordeur/Randzaken';
 import RuimteBeeld from '@/app/kantoor/_voordeur/RuimteBeeld';
 import Schermlijst from '@/app/kantoor/_voordeur/Schermlijst';
 import Voordeur from '@/app/kantoor/_voordeur/Voordeur';
+import Vraagbalk from '@/components/kantoor/Vraagbalk';
 import GebruikerMenu from '@/components/werkruimte/GebruikerMenu';
 import VoordeurBalk from '@/components/werkruimte/VoordeurBalk';
 import ZoekKnop from '@/components/werkruimte/ZoekKnop';
@@ -16,6 +19,7 @@ import { soortDag } from '@/lib/kantoor/dagsoort';
 import type { HotelStand } from '@/lib/kantoor/hotel/stand';
 import { ruimte } from '@/lib/kantoor/ruimtes';
 import type { Deur } from '@/lib/kantoor/useVoordeur';
+import { HALVRAGEN } from '@/lib/kantoor/wieZoekt';
 import { deurFeiten, halTaken } from '@/lib/kantoor/voordeur';
 import { bereik, bouwPlanning, type PlanningRijen } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
@@ -32,6 +36,11 @@ const rijen = (dag: string): PlanningRijen => ({
     afspraken: [{ id: 'a', title: 'Procureur in de smoker', date: dag, start_time: '08:00:00' }],
     vlees: [{ datum: dag, stuks: 74, gemaakt: 35 }],
 });
+const zeg = (rol: Bubbel['rol'], tekst: string, zoekt?: string): Bubbel => ({ rol, tekst, foto: false, kaarten: [], ...(zoekt ? { zoekt } : {}) });
+const GESPREK: Bubbel[] = [
+    zeg('jij', 'Wie moet mij nog betalen?'), zeg('souschef', 'Twee klanten, samen € 345,00.\n\nProefklant Jansen: € 218,00, 5 dagen te laat.\nProefbedrijf Noord: € 127,00, uiterlijk 12 januari.', 'facturen'),
+    zeg('jij', 'Wat is er duurder geworden?'), zeg('souschef', 'Eén product dat je gebruikt: Proefkaas ging van € 10,00 naar € 11,00. De prijslijst is van 9 september, dus de prijs kan nu anders zijn.', 'prijzen'),
+];
 const LEEG: PlanningRijen = { afhaal: [], klussen: [], afspraken: [], notities: [], vlees: [] };
 const deel = (cents: number, bonnen: number) => ({ cents, bonnen, onlineCents: 0 });
 const OPTIES = { verborgen: [], isPlatformAdmin: false };
@@ -54,6 +63,7 @@ export default function Proef({ stand, dag, leeg, laden, scherm, kamer, pad }: {
     const mist = leeg && dag === 'zondag' ? ['mail', 'het kantoor'] : [];
 
     const binnen = scherm === 'schermen' ? <Werkblad><WerkbladKop plek="Kantoor" titel="Alle schermen" zin="Per kamer. Wat je bij Onderdelen uitzet, staat hier niet." /><Schermlijst opties={OPTIES} /></Werkblad>
+        : scherm === 'gesprek' ? <GesprekBeeld berichten={leeg ? [] : laden ? [...GESPREK, zeg('jij', 'Hoe staat de btw ervoor?'), zeg('souschef', '', 'btw')] : GESPREK} bezig={laden} stuur={setGevraagd} />
         : scherm === 'randzaken' ? <Randzaken rand={laden ? null : rand} mist={mist} />
         : scherm === 'kamer' ? <RuimteBeeld ruimte={ruimte(kamer)!} taken={laden ? null : [...nu, ...rand].filter((t) => t.ruimte === kamer)} mist={mist} opties={OPTIES} werkdag={soort === 'werk'} /> : null;
 
@@ -67,11 +77,12 @@ export default function Proef({ stand, dag, leeg, laden, scherm, kamer, pad }: {
                             vandaag={vandaag} klok={klok} voornaam="Mathijs" lijst={laden ? null : bestel.lijst} bestellingen={<ProefBestellijst vandaag={vandaag} vorm="donker" stand={bestel} />}
                             nu={laden ? null : nu} rand={laden ? null : rand} planning={planning} deuren={DEUREN} kamers={laden ? null : stand.kamers} opties={OPTIES} mist={mist}
                             feiten={deurFeiten({ soort, vandaag, omzet, planning, mail: laden ? null : { totaal: 3, mappen: [{ map: 'aanvragen', naam: 'Aanvragen', aantal: soort === 'werk' ? 2 : 0 }] } })}
-                            vraag={{ voorbeelden: ['Vertel me de dag', 'Vertel me de week', 'Wat is de omzet vandaag?'], stuur: setGevraagd }}
+                            vraag={{ voorbeelden: HALVRAGEN, stuur: setGevraagd }}
                             acties={<><ZoekKnop /><GebruikerMenu /></>}
                         />
                     )}
                 </main></div>
+                {binnen && scherm !== 'gesprek' && <div className="vb-dok"><Vraagbalk onStuur={setGevraagd} /></div>}
                 <output hidden data-gevraagd>{gevraagd}</output>
             </div>
         </AppProvider>

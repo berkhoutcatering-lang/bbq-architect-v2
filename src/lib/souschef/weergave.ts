@@ -5,7 +5,7 @@ import { BON_HERKEN, ZONDER_TEKST, type BonKaart, type GmailKaart, type ReceptBr
 
 export type VoorstelStatus = 'open' | 'bezig' | 'uitgevoerd' | 'mislukt';
 export type KaartWeergave = ReceptKaart | BonKaart | GmailKaart | (VoorstelKaart & { status: VoorstelStatus; uitslag?: string });
-export interface Weergave { rol: 'jij' | 'souschef'; tekst: string; foto: boolean; kaarten: KaartWeergave[] }
+export interface Weergave { rol: 'jij' | 'souschef'; tekst: string; foto: boolean; kaarten: KaartWeergave[]; /** Het laatste gereedschap van dit antwoord. */ zoekt?: string }
 
 /** De vraag die tot december 2026 meeging met een losse foto. */
 const OUDE_FOTOVRAAG = 'Lees deze foto. Is het een bestelling';
@@ -21,6 +21,7 @@ function json(t: unknown): Record<string, unknown> | null {
 export function naarWeergave(berichten: Anthropic.MessageParam[], statussen: Record<string, { status: VoorstelStatus; tekst?: string }>): Weergave[] {
     const uit: Weergave[] = [];
     const gebruik = new Map<string, Anthropic.ToolUseBlockParam>();
+    let zoekt: string | undefined;
     const souschef = (): Weergave => {
         const laatste = uit.at(-1);
         if (laatste?.rol === 'souschef') return laatste;
@@ -33,8 +34,8 @@ export function naarWeergave(berichten: Anthropic.MessageParam[], statussen: Rec
         if (m.role === 'assistant') {
             /* Tekstblokken van één antwoord horen aan elkaar: zoeken op internet knipt een zin in stukken. */
             const tekst = b.filter((x): x is Anthropic.TextBlockParam => x.type === 'text').map((x) => x.text).join('');
-            if (tekst.trim()) { const s = souschef(); s.tekst = s.tekst ? `${s.tekst}\n\n${tekst}` : tekst; }
-            for (const x of b) if (x.type === 'tool_use') gebruik.set(x.id, x);
+            if (tekst.trim()) { const s = souschef(); s.tekst = s.tekst ? `${s.tekst}\n\n${tekst}` : tekst; if (zoekt) s.zoekt = zoekt; }
+            for (const x of b) if (x.type === 'tool_use') { gebruik.set(x.id, x); zoekt = x.name; }
             continue;
         }
         const resultaten = b.filter((x): x is Anthropic.ToolResultBlockParam => x.type === 'tool_result');
@@ -57,6 +58,7 @@ export function naarWeergave(berichten: Anthropic.MessageParam[], statussen: Rec
             }
             continue;
         }
+        zoekt = undefined;
         const alle = b.filter((x): x is Anthropic.TextBlockParam => x.type === 'text').map((x) => x.text);
         const bon = alle.find((t) => t.startsWith(BON_HERKEN));
         const teksten = alle.filter((t) => !t.startsWith('Nu: ') && !t.startsWith(BON_HERKEN) && !t.startsWith(ZONDER_TEKST) && !t.startsWith(OUDE_FOTOVRAAG));

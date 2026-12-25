@@ -73,6 +73,7 @@ export async function draaiBeurt(o: {
             return { toegevoegd, gebruik, model, rondes: ronde };
         }
 
+        gebruikt.forEach((b) => o.stuur({ type: 'zoekt', naam: b.name }));
         const uitkomsten = await Promise.all(gebruikt.map(async (b): Promise<Uitkomst> => {
             try { return await voerGereedschapUit(b.name, b.input, o.kist); } catch { return { resultaat: 'Er ging iets mis bij dit gereedschap.', isFout: true, kaart: null }; }
         }));

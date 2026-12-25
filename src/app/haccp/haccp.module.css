@@ -521,7 +521,7 @@
 .aiFab {
     position: fixed;
     right: 28px;
-    bottom: 28px;
+    bottom: calc(28px + var(--dok, 0px));
     width: 54px;
     height: 54px;
     border-radius: 50%;

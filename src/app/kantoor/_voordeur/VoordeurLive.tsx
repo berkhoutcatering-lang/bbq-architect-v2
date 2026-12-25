@@ -12,7 +12,8 @@ import { soortDag } from '@/lib/kantoor/dagsoort';
 import { useDeuren } from '@/lib/kantoor/useVoordeur';
 import { deurFeiten } from '@/lib/kantoor/voordeur';
 import { geefVraag } from '@/lib/kantoor/vraagdoos';
-import { SOUSCHEF, isSouschefZichtbaar } from '@/lib/navigation';
+import { HALVRAGEN } from '@/lib/kantoor/wieZoekt';
+import { isSouschefZichtbaar } from '@/lib/navigation';
 import { bereik, bouwPlanning } from '@/lib/planning/planning';
 import { usePlanning } from '@/lib/planning/usePlanning';
 import { useVandaag } from '@/lib/today/useVandaag';
@@ -24,8 +25,6 @@ import Voordeur from './Voordeur';
 const PersonaQuiz = dynamic(() => import('@/components/onboarding/PersonaQuiz'), { ssr: false });
 const OnboardingRand = dynamic(() => import('@/components/onboarding/OnboardingRand'), { ssr: false });
 const Changelog = dynamic(() => import('@/components/Changelog'), { ssr: false });
-
-const VOORBEELDEN = ['Vertel me de dag', 'Vertel me de week', 'Wat is de omzet vandaag?'];
 
 export default function VoordeurLive() {
     const router = useRouter();
@@ -39,7 +38,7 @@ export default function VoordeurLive() {
     const planning = useMemo(() => (week ? bouwPlanning(week.rijen, week.bereik, true) : null), [week]);
     const feiten = useMemo(() => deurFeiten({ soort: soortDag(vandaag), vandaag, omzet: v.omzet, planning, mail: v.mail }), [vandaag, v.omzet, planning, v.mail]);
     const vraag = isSouschefZichtbaar(opties)
-        ? { voorbeelden: VOORBEELDEN, stuur: (tekst: string, bijlagen?: Parameters<typeof geefVraag>[0]['bijlagen']) => { geefVraag({ tekst, bijlagen }); router.push(SOUSCHEF.href); } }
+        ? { voorbeelden: HALVRAGEN, stuur: (tekst: string, bijlagen?: Parameters<typeof geefVraag>[0]['bijlagen']) => { geefVraag({ tekst, bijlagen }); router.push('/kantoor/gesprek'); } }
         : null;
 
     return (

@@ -16,6 +16,9 @@ import TegelschermHost from '@/components/werkruimte/TegelschermHost';
 import ErrorBoundaryLogger from '@/components/ErrorBoundaryLogger';
 import { useActivityTracker } from '@/lib/useActivityTracker';
 import { useVoordeur } from '@/lib/kantoor/useVoordeur';
+import { heeftVraagbalk } from '@/lib/kantoor/wieZoekt';
+import { isSouschefZichtbaar } from '@/lib/navigation';
+import { useOnderdelen } from '@/lib/useOnderdelen';
 import '@/styles/werkruimte.css';
 import type { ReactNode } from 'react';
 
@@ -30,6 +33,7 @@ const CommandPalette = dynamic(() => import('@/components/CommandPalette'), { ss
 const OnboardingWizard = dynamic(() => import('@/components/OnboardingWizard'), { ssr: false });
 const ContextualHelp = dynamic(() => import('@/components/ContextualHelp'), { ssr: false });
 const FAB = dynamic(() => import('@/components/FAB'), { ssr: false });
+const Vraagdok = dynamic(() => import('@/components/kantoor/Vraagdok'), { ssr: false });
 
 const AUTH_PAGES = ['/login', '/signup', '/auth/', '/onboarding'];
 const PUBLIC_PAGES = ['/q/', '/invite', '/aanvraag/', '/arrangement/', '/bestellen/', '/welkom', '/pricing', '/legal/', '/share/', '/m/', '/toonbank/', '/scherm'];
@@ -223,7 +227,11 @@ function AppShellInner({ children }: { children: ReactNode }) {
   useActivityTracker();
   /* In de hal van het kantoor staat alles al op het scherm: geen zwevende knoppen eroverheen. */
   const voordeur = useVoordeur();
-  const inHal = usePathname() === '/' && voordeur !== false;
+  const { opties } = useOnderdelen();
+  const pad = usePathname() ?? '';
+  const inHal = pad === '/' && voordeur !== false;
+  /* De vraagbalk doet wat de plusknop deed: een bon afgeven, iets inplannen, een vraag stellen. */
+  const vragen = voordeur === true && isSouschefZichtbaar(opties);
 
   return (
     <ErrorBoundaryLogger>
@@ -245,11 +253,12 @@ function AppShellInner({ children }: { children: ReactNode }) {
               <ChatPanel />
               <AiStudioOverlay />
             </div>
+            {vragen && heeftVraagbalk(pad) && <Vraagdok />}
           </div>
           <BottomNav />
           <TegelschermHost />
           <CommandPalette />
-          {!inHal && <FAB />}
+          {!inHal && !vragen && voordeur !== null && <FAB />}
           <OnboardingWizard />
           <OfflineIndicator />
           {!inHal && <ContextualHelp />}

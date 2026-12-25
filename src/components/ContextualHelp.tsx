@@ -85,7 +85,7 @@ export default function ContextualHelp() {
         <button
           onClick={function () { setOpen(true); }}
           style={{
-            position: 'fixed', bottom: 80, right: 20, zIndex: 998,
+            position: 'fixed', bottom: 'max(80px, calc(12px + var(--dok, 0px)))', right: 20, zIndex: 998,
             width: 40, height: 40, borderRadius: '50%',
             background: 'linear-gradient(135deg, var(--color-accent-gold), #8b6914)',
             border: 'none', cursor: 'pointer', color: '#fff',
@@ -108,7 +108,7 @@ export default function ContextualHelp() {
       {/* Help panel */}
       {open && (
         <div style={{
-          position: 'fixed', bottom: 80, right: 20, zIndex: 998,
+          position: 'fixed', bottom: 'max(80px, calc(12px + var(--dok, 0px)))', right: 20, zIndex: 998,
           width: 340, maxHeight: 480,
           background: 'var(--card)', borderRadius: 16,
           border: '1px solid var(--border)',

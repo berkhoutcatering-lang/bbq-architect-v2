@@ -149,3 +149,14 @@ a.knop { display: inline-flex; align-items: center; text-decoration: none; }
 .ingebed.vraagbalk :is(.ikoon, .stuur) { width: 44px; height: 44px; border-radius: 11px; }
 .vraagbalk .bijlagen, .vraagbalk .voorbeeldFoto { padding: 8px 10px; border-radius: 12px; background: #fff; color: #4d483f; }
 .vraagbalk .fout { color: #a5301d; }
+
+/* Het gesprek op /kantoor/gesprek: geen blok met een eigen schuifbalk, de pagina schuift zelf. */
+.wie { margin-bottom: 2px; color: var(--grijs); font-size: 14px; }
+.inKantoor { font-size: 17px; }
+.ingebed.inKantoor .berichten { flex: none; min-height: 0; max-height: none; overflow: visible; padding: 0; }
+.inKantoor .jij { padding: 10px 15px; border-radius: 17px 17px 5px; background: #5d6c35; color: #fff; }
+.inKantoor .jij .fotoLabel { color: #fff; }
+.inKantoor .souschef { position: relative; min-height: 42px; max-width: 640px; padding: 7px 0 0 52px; }
+.inKantoor .souschef::before { content: ""; position: absolute; left: 0; top: 0; width: 42px; height: 42px; border-radius: 50%; background: #c4cda5 url('/beeld/voordeur/kopje.webp') center / cover; }
+/* Ruimte voor de vraagbalk, zodat het laatste antwoord er niet achter schuift. */
+.inKantoor .einde { scroll-margin-bottom: 110px; }

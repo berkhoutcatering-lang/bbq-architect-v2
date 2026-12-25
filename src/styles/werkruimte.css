@@ -575,3 +575,29 @@
   --bg: #12110f;
   --brand: #eab750;
 }
+
+/* ── De vraagbalk onderaan elke pagina ─────────────────────────────────────
+   Hij neemt zijn eigen plek in (sticky, niet zwevend), dus er schuift nooit
+   iets onder. --dok = zijn hoogte, voor de paar onderdelen die zelf vast
+   onderaan het scherm hangen. */
+:root:has(.vb-dok) { --dok: calc(75px + env(safe-area-inset-bottom, 0px)); }
+.vb-dok {
+  position: sticky;
+  bottom: 0;
+  z-index: 39;
+  flex: none;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.vb-dok > * { max-width: 760px; margin: 0 auto; }
+@media (min-width: 1000px) { .vb-dok > * { max-width: 704px; } }
+@media print { .vb-dok { display: none; } }
+/* De onderbalk van vroeger is weg; de ruimte die daarvoor vrij bleef ook. */
+@media (max-width: 767px) {
+  .wr-app:has(.vb-dok) .mobile-safe-bottom { padding-bottom: var(--mobile-safe-bottom-extra, 16px); }
+  :root:has(.vb-dok) .sticky-mobile-cta { bottom: var(--dok); }
+}
+:root:has(.vb-dok) :is(.mr-bulk-bar, .mr-ai-fab-mobile) { bottom: calc(20px + var(--dok)); }
+/* Het gesprek vult de hoogte en schuift met de pagina mee. */
+.wr-app #main-content:has([data-gesprek]) { display: flex; overflow: clip; padding: 0; }
