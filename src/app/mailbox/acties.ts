@@ -23,6 +23,7 @@ import { zonderCitaat } from '@/lib/mail/tekst';
 import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, zetTerugOpen, type Uitslag } from '@/lib/mail/versturen';
 import { entityHref } from '@/lib/related-entities';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { BESTELLINGEN_HREF, bestellingHref } from '@/lib/winkel/bestellingLink';
 
 const LIJST_VELDEN = 'id, van_naam, van_email, aan, onderwerp, ontvangen_at, stukje, heeft_bijlage, map, map_reden, prio, status, afgehandeld_hoe, factuur_bedrag_cents, factuur_datum, factuur_gelezen_at, kistje:factuur_uitlezing->kistje';
 
@@ -125,7 +126,7 @@ export async function leesMail(id: string) {
         if (lead?.data) buren.push({ soort: 'Aanvraag', label: String(lead.data.naam ?? 'Aanvraag'), href: entityHref('lead', lead.data.id as number) });
         if (offerte?.data) buren.push({ soort: 'Offerte', label: String(offerte.data.nummer ?? offerte.data.id), href: entityHref('offerte', offerte.data.id as number) });
         if (event?.data) buren.push({ soort: 'Event', label: String(event.data.name ?? 'Event'), href: entityHref('event', event.data.id as number) });
-        if (order?.data) buren.push({ soort: 'Bestelling', label: String(order.data.nummer ?? order.data.id), href: '/verkoop/bestellingen' });
+        if (order?.data) buren.push({ soort: 'Bestelling', label: String(order.data.nummer ?? order.data.id), href: order.data.nummer ? bestellingHref(String(order.data.nummer)) : BESTELLINGEN_HREF });
         if (leverancier?.data) buren.push({ soort: 'Leverancier', label: String(leverancier.data.naam ?? 'Leverancier'), href: '/leveranciers' });
         return {
             ok: true,

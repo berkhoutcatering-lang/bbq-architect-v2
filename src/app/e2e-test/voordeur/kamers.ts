@@ -44,6 +44,6 @@ export function proefBlokken(kamer: string, vandaag: string, leeg: boolean): Blo
         koppelingen: [{ naam: 'Gmail', kleur: leeg ? 'rood' : 'groen', zin: leeg ? 'Google heeft de toegang ingetrokken. Koppel Gmail opnieuw (Instellingen → Koppelingen).' : 'Toegang werkt.' }, { naam: 'Metricool', kleur: 'grijs', zin: 'Nog niet gekoppeld.' }], op: tijd(0), maandEur: 1.85, maand: 'december',
         bolletjes: [{ taak: 'mail', wat: 'Mail ophalen en sorteren', kleur: 'groen', reden: '', laatsteRun: null, laatsteGelukt: null, fout: null }, { taak: 'back', wat: 'Reservekopie maken', kleur: leeg ? 'rood' : 'groen', reden: 'De laatste run mislukte.', laatsteRun: null, laatsteGelukt: null, fout: null }],
     });
-    if (kamer === 'planning') return planningBlokken([0, 1, 2].map((n): PlanningDag => ({ dag: d(n), afhalen: 0, regels: leeg || n === 2 ? [] : [{ id: `r${n}`, soort: 'afhalen', tijd: '17:00', titel: 'Familie Voorbeeld', detail: '4 borrelplanken', klaar: n === 0, href: '/verkoop/bestellingen' } as PlanningDag['regels'][number]] })), vandaag);
+    if (kamer === 'planning') return planningBlokken([0, 1, 2].map((n): PlanningDag => ({ dag: d(n), afhalen: 0, regels: leeg || n === 2 ? [] : [{ id: `r${n}`, soort: 'afhalen', tijd: '17:00', titel: 'Familie Voorbeeld', detail: '4 borrelplanken', klaar: n === 0, href: '/verkoop/webshop' } as PlanningDag['regels'][number]] })), vandaag);
     return null;
 }

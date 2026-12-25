@@ -161,4 +161,9 @@ describe('bestellingen op tafel in de kamer Klant', () => {
         expect(r.map((x) => x.titel)).toEqual(['bestelling-2', '4 andere bestellingen klaarzetten']);
         expect(bestellingenSamen([1, 2, 3].map((n) => t(`wegzet-${n}`)))).toHaveLength(3);
     });
+    it('de verzamelregel wijst naar de vakjes per dag bij Webshop, niet naar Gourmetboxen', () => {
+        const samen = bestellingenSamen([1, 2, 3, 4].map((n) => t(`bestelling-${n}`))).find((x) => x.id === 'bestellingen')!;
+        expect(samen.href).toBe('/verkoop/webshop');
+        expect(samen.onder).toBe('Ze staan per dag bij Webshop');
+    });
 });
