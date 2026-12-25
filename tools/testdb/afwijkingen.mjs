@@ -45,6 +45,11 @@ export const AFWIJKINGEN = [
         vooraf: "ALTER TABLE public.organizations ADD COLUMN IF NOT EXISTS feature_flags JSONB DEFAULT '{}'::jsonb;",
         reden: 'organizations.feature_flags bestond op live al ("already exists", regel 569) maar geen migratie maakt hem aan',
     },
+    {
+        migratie: '20261106120000_klant_koppeling.sql',
+        vooraf: "ALTER TABLE public.offertes ADD COLUMN IF NOT EXISTS client_email TEXT;",
+        reden: 'offertes.client_email staat op live maar geen migratie maakt hem aan',
+    },
 ];
 
 export function pasAfwijkingenToe(bestand, sql) {

@@ -248,3 +248,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENC
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON TABLES    TO postgres, anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres, anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres, anon, authenticated, service_role;
+
+-- pg_cron bestaat hier niet, maar een migratie (20261220190100) leest zijn
+-- twee logtabellen. Leeg, met alleen de kolommen die gelezen worden.
+CREATE TABLE IF NOT EXISTS cron.job (jobid bigint PRIMARY KEY, jobname text);
+CREATE TABLE IF NOT EXISTS cron.job_run_details (jobid bigint, start_time timestamptz, status text, return_message text);
