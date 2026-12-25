@@ -9,7 +9,7 @@ import { plusDagen } from '@/lib/today/vandaagBlokken';
 export function proefKlant(vandaag: string, leeg: boolean): KlantStand {
     const lead = (id: number, naam: string, over: Partial<LeadRij>): LeadRij => ({
         id, naam, email: `proef${id}@voorbeeld.test`, telefoon: null, event_datum: null, gasten: null, locatie: null, event_type: null, budget_indicatie: null, bericht: null,
-        status: 'nieuw', offerte_id: null, client_naam: null, menu_prijs_indicatie: null, created_at: `${plusDagen(vandaag, -2)}T09:00:00Z`, ...over,
+        status: 'nieuw', offerte_id: null, client_naam: null, menu_prijs_indicatie: null, created_at: `${plusDagen(vandaag, -2)}T09:00:00Z`, updated_at: `${plusDagen(vandaag, -2)}T09:00:00Z`, ...over,
     });
     const leads = leeg ? [] : [
         lead(1, 'Buurtvereniging De Linde', { event_datum: plusDagen(vandaag, 40), gasten: 40, locatie: 'Dorpshuis', event_type: 'Barbecue', bericht: 'Hallo, wij willen op zaterdag een barbecue houden met ongeveer 40 mensen. Kun je een voorstel sturen? Er zijn vier vegetariërs bij.' }),

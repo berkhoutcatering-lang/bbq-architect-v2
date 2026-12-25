@@ -4,7 +4,7 @@ import { aanvraagMail, aanvraagTaak, aanvragen, geleden, offerteRegels, offerteV
 const VANDAAG = '2026-12-28';
 const lead = (over: Partial<LeadRij> = {}): LeadRij => ({
     id: 1, naam: 'Proefklant', email: 'proef@voorbeeld.test', telefoon: null, event_datum: '2027-02-13', gasten: 40, locatie: 'Proefdorp', event_type: 'Verjaardag',
-    budget_indicatie: null, bericht: null, status: 'nieuw', offerte_id: null, client_naam: null, menu_prijs_indicatie: null, created_at: '2026-12-25T09:00:00Z', ...over,
+    budget_indicatie: null, bericht: null, status: 'nieuw', offerte_id: null, client_naam: null, menu_prijs_indicatie: null, created_at: '2026-12-25T09:00:00Z', updated_at: '2026-12-25T09:00:00Z', ...over,
 });
 const mail = (over: Partial<AanvraagMail> = {}): AanvraagMail => ({ id: 'm1', lead_id: 1, van_naam: 'Proefklant', van_email: 'proef@voorbeeld.test', onderwerp: 'Barbecue', stukje: null, ontvangen_at: '2026-12-25T09:01:00Z', status: 'open', afgehandeld_hoe: null, ...over });
 
@@ -40,6 +40,27 @@ describe('wat er klaarligt', () => {
         const r = aanvragen([lead(), lead({ id: 2, email: 'ander@voorbeeld.test', event_datum: null })], [klaar], new Map(), VANDAAG).rijen;
         expect(r.map((x) => [x.leadId, x.stand])).toEqual([[2, 'vragen'], [1, 'beantwoord']]);
         expect(een(lead(), [klaar, mail({ id: 'm2', ontvangen_at: '2026-12-27T10:00:00Z' })])).toMatchObject({ stand: 'mail', href: '/mailbox?mail=m2' });
+    });
+    it('na een antwoord op de nieuwste mail wachten de oudere mails niet meer', () => {
+        const oud = mail({ id: 'm0', ontvangen_at: '2026-12-25T09:00:00Z' }), nieuw = mail({ id: 'm9', ontvangen_at: '2026-12-26T09:00:00Z', status: 'afgehandeld', afgehandeld_hoe: 'verstuurd' });
+        expect(een(lead(), [oud, nieuw])).toMatchObject({ stand: 'beantwoord', sinds: 'Beantwoord, wacht op de klant', href: null });
+        expect(een(lead(), [oud, { ...nieuw, afgehandeld_hoe: 'gmail' }])).toMatchObject({ stand: 'beantwoord', sinds: 'Door jou afgehandeld in de mail' });
+        expect(een(lead(), [oud, { ...nieuw, afgehandeld_hoe: 'voor_start' }])).toMatchObject({ stand: 'mail', href: '/mailbox?mail=m0' });
+    });
+    it('al gebeld: pas weer in beeld als de klant daarna mailt', () => {
+        const gebeld = lead({ status: 'in_gesprek', updated_at: '2026-12-26T12:00:00Z' });
+        expect(een(gebeld, [mail()]).stand).toBe('beantwoord');
+        expect(een(gebeld, [mail({ ontvangen_at: '2026-12-26T13:00:00Z' })]).stand).toBe('mail');
+    });
+    it('een weggelegde aanvraag komt niet via zijn mail terug, een nieuwe vraag van dezelfde klant wel', () => {
+        const weg = lead({ status: 'verloren', updated_at: '2026-12-26T12:00:00Z' });
+        expect(aanvragen([weg], [mail(), mail({ id: 'm2', lead_id: null })], new Map(), VANDAAG).rijen).toEqual([]);
+        expect(aanvragen([weg], [mail(), mail({ id: 'm3', ontvangen_at: '2026-12-27T08:00:00Z' })], new Map(), VANDAAG).rijen.map((r) => r.id)).toEqual(['mail-m3']);
+    });
+    it('drie mails van dezelfde afzender is één aanvraag', () => {
+        const m = (id: string, uur: number, over: Partial<AanvraagMail> = {}) => mail({ id, lead_id: null, ontvangen_at: `2026-12-27T0${uur}:00:00Z`, ...over });
+        expect(aanvragen([], [m('a', 1), m('b', 3), m('c', 2)], new Map(), VANDAAG).rijen.map((r) => r.id)).toEqual(['mail-b']);
+        expect(aanvragen([], [m('a', 1), m('b', 3, { status: 'afgehandeld', afgehandeld_hoe: 'verstuurd' })], new Map(), VANDAAG).rijen).toEqual([]);
     });
     it('een oude mail van een vaste klant hoort niet bij een nieuwe aanvraag', () => {
         expect(een(lead(), [mail({ lead_id: null, ontvangen_at: '2026-11-01T10:00:00Z', status: 'afgehandeld', afgehandeld_hoe: 'verstuurd' })]).stand).toBe('vragen');

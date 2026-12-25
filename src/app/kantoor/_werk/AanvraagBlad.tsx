@@ -21,7 +21,7 @@ const STAND: Record<Aanvraag['stand'], { tekst: string; toon?: 'goed' | 'let'; k
     vragen: { tekst: 'Bericht met vragen ligt klaar', toon: 'goed', knop: 'Bericht nalezen' },
     bellen: { tekst: 'Geen mailadres, bel even', toon: 'let' },
     niets: { tekst: 'Geen mailadres en geen telefoonnummer', toon: 'let' },
-    beantwoord: { tekst: 'Beantwoord' },
+    beantwoord: { tekst: '' },
 };
 const enLijst = (w: string[]) => (w.length > 1 ? `${w.slice(0, -1).join(', ')} en ${w.at(-1)}` : w[0]);
 
@@ -44,11 +44,11 @@ function Kaart({ a, acties }: { a: Aanvraag; acties: KlantActies }) {
     );
     return (
         <article className={s.rij}>
-            <div className={s.kop}><div className={s.tekst}><h3>{a.naam}</h3></div><span className={s.toon} data-toon={stand.toon}>{stand.tekst}</span></div>
+            <div className={s.kop}><div className={s.tekst}><h3>{a.naam}</h3></div>{stand.tekst && <span className={s.toon} data-toon={stand.toon}>{stand.tekst}</span>}</div>
             <div className={s.tekst}>
                 <p className={s.wat}>{a.wat}</p>
                 {a.bericht && <p className={s.citaat}>{a.bericht}</p>}
-                <p>{[a.stand === 'beantwoord' ? 'Wacht op de klant.' : `${a.sinds}.`, a.dag, a.prijs && `${a.prijs}.`, a.ontbreekt.length > 0 && `Nog niet bekend: ${enLijst(a.ontbreekt)}.`].filter(Boolean).join(' ')}</p>
+                <p>{[`${a.sinds}.`, a.dag, a.prijs && `${a.prijs}.`, a.ontbreekt.length > 0 && `Nog niet bekend: ${enLijst(a.ontbreekt)}.`].filter(Boolean).join(' ')}</p>
                 {fout && <p className={s.fout}>{fout}</p>}
             </div>
             <div className={s.knoppen}>
@@ -72,7 +72,7 @@ export default function AanvraagBlad({ klant, fout, acties }: { klant: KlantStan
                 {!wacht.length && <Leeg titel="Iedereen heeft antwoord" tekst="Een nieuwe aanvraag komt hier vanzelf bij, met een antwoord dat je kunt nalezen." />}
                 {klant.voorbij > 0 && <Rij titel={klant.voorbij === 1 ? '1 aanvraag was voor een dag die voorbij is' : `${klant.voorbij} aanvragen waren voor een dag die voorbij is`} sub="Leg ze weg als er niets meer van komt" href="/verkoop/leads" pijl />}
             </Lijst>
-            {gedaan.length > 0 && <Lijst kop="Beantwoord" rechts={gedaan.length}>{gedaan.map((a) => <Kaart key={a.id} a={a} acties={acties} />)}</Lijst>}
+            {gedaan.length > 0 && <Lijst kop="Al beantwoord" rechts={gedaan.length}>{gedaan.map((a) => <Kaart key={a.id} a={a} acties={acties} />)}</Lijst>}
             {klant.offertes.length > 0 && <Lijst kop="Offertes" rechts={klant.offertes.length}>{klant.offertes.map((o) => <Rij key={o.id} titel={o.naam} sub={o.zin} href={o.href} pijl />)}</Lijst>}
         </div>
     );

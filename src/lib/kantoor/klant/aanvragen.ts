@@ -11,11 +11,11 @@ import { ruimteHref } from '@/lib/kantoor/ruimtes';
 import type { HalTaak } from '@/lib/kantoor/voordeur';
 import { dagenTussen, langeDag } from '@/lib/kantoor/week/week';
 
-export const LEAD_KOLOMMEN = 'id, naam, email, telefoon, event_datum, gasten, locatie, event_type, budget_indicatie, bericht, status, offerte_id, client_naam, menu_prijs_indicatie, created_at';
+export const LEAD_KOLOMMEN = 'id, naam, email, telefoon, event_datum, gasten, locatie, event_type, budget_indicatie, bericht, status, offerte_id, client_naam, menu_prijs_indicatie, created_at, updated_at';
 export interface LeadRij {
     id: number; naam: string; email: string | null; telefoon: string | null; event_datum: string | null; gasten: number | null; locatie: string | null;
     event_type: string | null; budget_indicatie: string | null; bericht: string | null; status: string; offerte_id: number | null; client_naam: string | null;
-    menu_prijs_indicatie: number | null; created_at: string;
+    menu_prijs_indicatie: number | null; created_at: string; updated_at: string;
 }
 export const AANVRAAGMAIL_KOLOMMEN = 'id, lead_id, van_naam, van_email, onderwerp, stukje, ontvangen_at, status, afgehandeld_hoe';
 export interface AanvraagMail {
@@ -63,6 +63,9 @@ function dagZin(dag: string, druk: DagDruk | undefined, vandaag: string): string
     return wat.length ? `Op ${dagWoord(dag, vandaag)} staat al: ${wat.join(', ')}.` : `Op ${dagWoord(dag, vandaag)} staat nog niets gepland.`;
 }
 
+/** `leads` zijn alle aanvragen, ook de afgesloten: anders komt een weggelegde aanvraag via zijn mail weer terug. */
+export const LEADS_VANAF_DAGEN = 400;
+
 /** Eén klant die het formulier twee keer invult voor dezelfde dag, is één aanvraag; de nieuwste telt. */
 export function openLeads(leads: readonly LeadRij[], vandaag: string): { open: LeadRij[]; voorbij: number } {
     const per = new Map<string, LeadRij>();
@@ -75,11 +78,23 @@ export function openLeads(leads: readonly LeadRij[], vandaag: string): { open: L
     return { open: [...per.values()], voorbij };
 }
 
-const hoortBij = (m: AanvraagMail, l: LeadRij) => m.lead_id === l.id || (!!mailadres(l.email) && mailadres(m.van_email) === mailadres(l.email) && m.ontvangen_at.slice(0, 10) >= l.created_at.slice(0, 10));
+const zelfdeAdres = (m: AanvraagMail, l: LeadRij) => !!mailadres(l.email) && mailadres(m.van_email) === mailadres(l.email);
+/**
+ * Een mail hoort bij een aanvraag als hij eraan gekoppeld is, of van hetzelfde adres komt en van daarna is.
+ * Is de aanvraag afgesloten, dan alleen de mail van vóór dat moment: wie later weer mailt, vraagt iets nieuws.
+ */
+const hoortBij = (m: AanvraagMail, l: LeadRij) => (m.lead_id === l.id || (zelfdeAdres(m, l) && m.ontvangen_at.slice(0, 10) >= l.created_at.slice(0, 10))) && (open(l) || Date.parse(m.ontvangen_at) <= Date.parse(l.updated_at));
 
-function eigenMail(l: LeadRij, mails: readonly AanvraagMail[]): { wacht: AanvraagMail | null; beantwoord: boolean } {
-    const mijn = mails.filter((m) => hoortBij(m, l)).sort((a, b) => b.ontvangen_at.localeCompare(a.ontvangen_at));
-    return { wacht: mijn.find((m) => m.status === 'open') ?? null, beantwoord: l.status === 'in_gesprek' || mijn.some((m) => m.afgehandeld_hoe === 'verstuurd') };
+const GEDAAN = ['verstuurd', 'klaar', 'gmail'];
+/** De nieuwste mail telt: heeft Mathijs daarop geantwoord, dan wachten de oudere mails ook niet meer. */
+function eigenMail(l: LeadRij, mails: readonly AanvraagMail[]): { wacht: AanvraagMail | null; gedaan: 'beantwoord' | 'afgehandeld' | null } {
+    const mijn = mails.filter((m) => hoortBij(m, l)).sort((a, b) => Date.parse(b.ontvangen_at) - Date.parse(a.ontvangen_at));
+    const klaar = mijn.find((m) => m.status === 'afgehandeld' && GEDAAN.includes(m.afgehandeld_hoe ?? ''));
+    const sinds = Math.max(klaar ? Date.parse(klaar.ontvangen_at) : 0, l.status === 'in_gesprek' ? Date.parse(l.updated_at) : 0);
+    return {
+        wacht: mijn.find((m) => m.status === 'open' && Date.parse(m.ontvangen_at) > sinds) ?? null,
+        gedaan: l.status === 'in_gesprek' || klaar?.afgehandeld_hoe === 'verstuurd' ? 'beantwoord' : klaar ? 'afgehandeld' : null,
+    };
 }
 
 const VOLGORDE: Record<Aanvraag['stand'], number> = { antwoord: 0, mail: 0, vragen: 0, bellen: 0, niets: 0, beantwoord: 1 };
@@ -87,9 +102,9 @@ const VOLGORDE: Record<Aanvraag['stand'], number> = { antwoord: 0, mail: 0, vrag
 export function aanvragen(leads: readonly LeadRij[], mails: readonly AanvraagMail[], druk: ReadonlyMap<string, DagDruk>, vandaag: string): { rijen: Aanvraag[]; voorbij: number } {
     const { open: lijst, voorbij } = openLeads(leads, vandaag);
     const metDatum: { dag: string; op: string; rij: Aanvraag }[] = lijst.map((l) => {
-        const { wacht, beantwoord } = eigenMail(l, mails);
+        const { wacht, gedaan } = eigenMail(l, mails);
         const email = mailadres(l.email), telefoon = kaal(l.telefoon) || null;
-        const stand: Aanvraag['stand'] = wacht ? (wacht.concept ? 'antwoord' : 'mail') : beantwoord ? 'beantwoord' : email ? 'vragen' : telefoon ? 'bellen' : 'niets';
+        const stand: Aanvraag['stand'] = wacht ? (wacht.concept ? 'antwoord' : 'mail') : gedaan ? 'beantwoord' : email ? 'vragen' : telefoon ? 'bellen' : 'niets';
         const op = l.event_datum ? druk.get(l.event_datum) : undefined;
         return {
             dag: l.event_datum ?? '9999', op: l.created_at,
@@ -97,7 +112,7 @@ export function aanvragen(leads: readonly LeadRij[], mails: readonly AanvraagMai
                 id: `lead-${l.id}`, leadId: l.id, naam: kaal(l.client_naam) || kaal(l.naam) || 'Zonder naam',
                 wat: [kaal(l.event_type), l.gasten ? `${l.gasten} ${l.gasten === 1 ? 'persoon' : 'personen'}` : '', l.event_datum ? dagWoord(l.event_datum, vandaag) : '', kaal(l.locatie)].filter(Boolean).join(', '),
                 bericht: kaal(l.bericht) || null, prijs: l.menu_prijs_indicatie ? `Stelde zelf een menu samen van ongeveer ${formatEur(l.menu_prijs_indicatie)}` : kaal(l.budget_indicatie) ? `Budget: ${kaal(l.budget_indicatie)}` : null,
-                sinds: stand === 'beantwoord' ? 'Beantwoord, wacht op de klant' : geleden(l.created_at, vandaag),
+                sinds: stand !== 'beantwoord' ? geleden(l.created_at, vandaag) : gedaan === 'afgehandeld' ? 'Door jou afgehandeld in de mail' : 'Beantwoord, wacht op de klant',
                 dag: l.event_datum ? dagZin(l.event_datum, op, vandaag) : null, dagVol: !!op?.events.length,
                 ontbreekt: [...(l.event_datum ? [] : ['de datum']), ...(l.gasten ? [] : ['het aantal personen']), ...(kaal(l.locatie) ? [] : ['de plek'])],
                 stand, telefoon,
@@ -106,8 +121,13 @@ export function aanvragen(leads: readonly LeadRij[], mails: readonly AanvraagMai
         };
     });
     /* Aanvragen die alleen in de mail staan. */
-    const los = mails.filter((m) => m.status === 'open' && !leads.some((l) => hoortBij(m, l)));
-    for (const m of los) metDatum.push({
+    const los = new Map<string, AanvraagMail>();
+    for (const m of [...mails].sort((a, b) => Date.parse(b.ontvangen_at) - Date.parse(a.ontvangen_at))) {
+        const van = mailadres(m.van_email) || m.id;
+        if (los.has(van) || leads.some((l) => hoortBij(m, l))) continue;
+        los.set(van, m);
+    }
+    for (const m of [...los.values()].filter((x) => x.status === 'open')) metDatum.push({
         dag: '9999', op: m.ontvangen_at,
         rij: { id: `mail-${m.id}`, leadId: null, naam: kaal(m.van_naam) || m.van_email, wat: kaal(m.onderwerp) || 'Zonder onderwerp', bericht: kaal(m.stukje) || null, prijs: null, sinds: geleden(m.ontvangen_at, vandaag), dag: null, dagVol: false, ontbreekt: [], stand: m.concept ? 'antwoord' : 'mail', telefoon: null, href: `/mailbox?mail=${m.id}` },
     });

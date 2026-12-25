@@ -24,7 +24,8 @@ export default function RuimteBeeld({ ruimte: r, taken, mist, opties, werkdag, c
             <div className={s.delen}>
                 {mist.length > 0 && <Melding>Niet te lezen: {mist.join(', ')}. Er kan dus iets ontbreken.</Melding>}
                 <Lijst kop="Op jouw tafel" rechts={taken?.length || undefined}>
-                    {taken === null ? <p role="status">Laden…</p> : taken.length === 0 ? <Leeg titel={mist.length ? 'Niets gevonden' : 'Leeg'} tekst={`Van jou: ${r.jij.charAt(0).toLowerCase()}${r.jij.slice(1)}`} />
+                    {taken === null ? <p role="status">Laden…</p> : taken.length === 0 && children && !mist.length ? <p className={s.jij}>Niets voor jou op dit moment.</p>
+                        : taken.length === 0 ? <Leeg titel={mist.length ? 'Niets gevonden' : 'Leeg'} tekst={`Van jou: ${r.jij.charAt(0).toLowerCase()}${r.jij.slice(1)}`} />
                         : taken.map((t) => <Rij key={t.id} titel={t.titel} sub={t.onder} href={t.opKlik ? undefined : t.href ?? undefined} rechts={t.opKlik && <Button variant="ghost" className={s.gedaan} onClick={t.opKlik} aria-label={`${t.actie}: ${t.titel}`}>{t.actie}</Button>} pijl={!t.opKlik} />)}
                     {wacht && <p className={s.jij}>Geen haast. Dit staat zondag op je lijst.</p>}
                 </Lijst>

@@ -6,7 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles } from '@/lib/btwAangifteBronnen';
 import {
-    AANVRAAGMAIL_KOLOMMEN, LEAD_KOLOMMEN, aanvragen, offerteRegels, openLeads,
+    AANVRAAGMAIL_KOLOMMEN, LEADS_VANAF_DAGEN, LEAD_KOLOMMEN, aanvragen, offerteRegels, openLeads,
     type Aanvraag, type AanvraagMail, type DagDruk, type LeadRij, type OfferteRegel, type OfferteRij,
 } from '@/lib/kantoor/klant/aanvragen';
 import { laadKlussen } from '@/lib/kantoor/week/laden';
@@ -26,7 +26,7 @@ export interface KlantStand { vandaag: string; aanvragen: Aanvraag[]; voorbij: n
 export async function laadKlant(sb: SupabaseClient, orgId: string, nu: Date): Promise<KlantStand> {
     const vandaag = amsterdamDag(nu);
     const [leads, mails, offertes] = await Promise.all([
-        alles<LeadRij>((a, b) => sb.from('leads').select(LEAD_KOLOMMEN).eq('organization_id', orgId).in('status', ['nieuw', 'in_gesprek']).is('offerte_id', null).order('id').range(a, b) as unknown as Rijen<LeadRij>),
+        alles<LeadRij>((a, b) => sb.from('leads').select(LEAD_KOLOMMEN).eq('organization_id', orgId).gte('created_at', new Date(nu.getTime() - LEADS_VANAF_DAGEN * DAG_MS).toISOString()).order('id').range(a, b) as unknown as Rijen<LeadRij>),
         /* De mail is van de gebruiker zelf; zonder Gmail-koppeling is dit gewoon leeg. */
         alles<AanvraagMail & { mail_concepten: { status: string }[] | null }>((a, b) => sb.from('mail_berichten').select(`${AANVRAAGMAIL_KOLOMMEN}, mail_concepten(status)`).eq('organization_id', orgId)
             .eq('map', 'aanvragen').order('id').range(a, b) as unknown as Rijen<AanvraagMail & { mail_concepten: { status: string }[] | null }>),

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useOrg } from '@/lib/OrgContext';
 import { supabase } from '@/lib/supabase';
 import type { HalTaak } from '@/lib/kantoor/voordeur';
-import { AANVRAAGMAIL_KOLOMMEN, LEAD_KOLOMMEN, aanvraagTaak, type AanvraagMail, type LeadRij } from './aanvragen';
+import { AANVRAAGMAIL_KOLOMMEN, LEADS_VANAF_DAGEN, LEAD_KOLOMMEN, aanvraagTaak, type AanvraagMail, type LeadRij } from './aanvragen';
 
 export function useAanvraagTaak(vandaag: string): { taak: HalTaak | null; klaar: boolean; fout: boolean } {
     const { orgId } = useOrg();
@@ -17,7 +17,7 @@ export function useAanvraagTaak(vandaag: string): { taak: HalTaak | null; klaar:
         let weg = false;
         const kijk = async () => {
             const [leads, mails] = await Promise.all([
-                sb.from('leads').select(LEAD_KOLOMMEN).eq('organization_id', orgId).in('status', ['nieuw', 'in_gesprek']).is('offerte_id', null).order('created_at', { ascending: false }).limit(1_000),
+                sb.from('leads').select(LEAD_KOLOMMEN).eq('organization_id', orgId).gte('created_at', new Date(Date.now() - LEADS_VANAF_DAGEN * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(1_000),
                 sb.from('mail_berichten').select(AANVRAAGMAIL_KOLOMMEN).eq('organization_id', orgId).eq('map', 'aanvragen').order('ontvangen_at', { ascending: false }).limit(1_000),
             ]);
             if (weg) return;

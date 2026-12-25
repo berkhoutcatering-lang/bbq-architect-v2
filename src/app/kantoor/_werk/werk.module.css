@@ -84,9 +84,15 @@
 .toon[data-toon=goed] { color: var(--status-success-text); }
 .toon[data-toon=let] { color: var(--status-warning-text); }
 .toon[data-toon=fout] { color: var(--status-danger-text); }
+.blokken :global(:is(.wb-rij-titel, .wb-rij-sub)) { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+.blokken :global(.wb-rij-sub) { font-size: 14px; line-height: 1.4; }
 .verder { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 20px; border-top: 1px solid var(--border); color: var(--text); font-size: 15px; font-weight: 600; text-decoration: none; }
 .verder:hover { text-decoration: underline; text-underline-offset: 3px; }
 .verder svg { width: 16px; height: 16px; color: var(--muted); }
 .tekst .wat { margin: 0; color: var(--text); font-size: 15.5px; }
 .tekst .citaat { display: -webkit-box; margin: 6px 0; padding-left: 12px; border-left: 2px solid var(--border); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; max-width: 70ch; }
-@media (max-width: 599px) { .kop .toon { text-align: left; } }
+@media (max-width: 599px) {
+    .kop .toon { text-align: left; }
+    .knoppen .stil.stil { padding: 0 6px; }
+    .verder { padding: 0 14px; }
+}
