@@ -21,7 +21,7 @@ const MAX_BIJLAGEN = 20;
 /** Rem per kalendermaand op het lezen van facturen, los van het AI-budget van de app (dat staat op onbeperkt). */
 export const MAAND_EUR = 5;
 
-/** Alle bijlagen van een mail. Een bestand dat te groot of weg is komt terug zonder inhoud, zodat het opvalt. */
+/** Alle bijlagen van een mail. Een bestand dat te groot of weg is komt terug zonder inhoud, zodat het opvalt; bij te groot staat dat erbij. */
 export async function mailBijlagen(gmail: Gmail, gmailId: string): Promise<Bestand[]> {
     const bericht = await gmail.haalVol(gmailId);
     if (!bericht) throw new MailWeg();
@@ -31,7 +31,7 @@ export async function mailBijlagen(gmail: Gmail, gmailId: string): Promise<Besta
     for (const b of lijst) {
         const vind = vindMailBijlage(bericht, b.deel);
         const bytes = vind ? await gmail.bijlage(gmailId, vind.sleutel) : null;
-        uit.push({ naam: b.naam, mime: vind?.soort ?? b.soort, bytes: bytes && bytes.length <= MAX_BYTES ? bytes : null });
+        uit.push({ naam: b.naam, mime: vind?.soort ?? b.soort, bytes: bytes && bytes.length <= MAX_BYTES ? bytes : null, ...(bytes && bytes.length > MAX_BYTES ? { teGroot: true } : {}) });
     }
     return uit;
 }
@@ -85,7 +85,7 @@ export function maakHulp(svc: SupabaseClient): Hulp {
     };
     return {
         haalBijlagen: async (m) => mailBijlagen(await postbus(m.user_id, m.organization_id!), m.gmail_id),
-        leesPaginas: async (pdf) => (await extractPdfPageLines(pdf))?.map((p) => p.lines) ?? null,
+        leesPaginas: async (pdf) => (await extractPdfPageLines(pdf, undefined, undefined, { regelsSamen: true }))?.map((p) => p.lines) ?? null,
         magLezen: (orgId) => magBetaaldLezen(svc, orgId),
         leesAi: (orgId, doc) => leesMetAi(svc, orgId, doc),
     };

@@ -57,7 +57,7 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
             eq: (k: string, v: unknown) => { filters.push((r) => waarde(r, k) === v); return q; },
             in: (k: string, v: unknown[]) => { filters.push((r) => v.includes(waarde(r, k))); return q; },
             neq: (k: string, v: unknown) => { filters.push((r) => r[k] !== v); return q; },
-            is: (k: string, v: unknown) => { filters.push((r) => (r[k] ?? null) === v); return q; },
+            is: (k: string, v: unknown) => { filters.push((r) => (waarde(r, k) ?? null) === v); return q; },
             gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return q; },
             not: () => q,
             order: (kol: string, o?: { ascending?: boolean }) => { volgorde = { kol, op: o?.ascending !== false }; return q; },

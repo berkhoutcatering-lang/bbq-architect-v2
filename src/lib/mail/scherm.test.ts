@@ -164,4 +164,10 @@ describe('factuurBlok', () => {
         expect(factuurBlok({ factuur_bedrag_cents: null, factuur_gelezen_at: '2026-12-08T10:00:00Z' }, 1).melding).toBe('Bedrag niet gevonden in de pdf');
         expect(factuurBlok({ factuur_bedrag_cents: null, factuur_gelezen_at: null }, 2)).toMatchObject({ melding: 'Bedrag nog niet gelezen', naarKistje: true });
     });
+    it('zegt of de ochtendronde hem in het bonnenkistje zette, of waarom niet', () => {
+        const m = { factuur_bedrag_cents: 100, factuur_gelezen_at: '2026-12-08T10:00:00Z' };
+        const k = { op: '', pogingen: 1, bonIds: [1], reden: null };
+        expect(factuurBlok({ ...m, kistje: { ...k, uitslag: 'in_kistje' } }, 1)).toMatchObject({ naarKistje: false, uitleg: expect.stringContaining('Staat in het bonnenkistje') });
+        expect(factuurBlok({ ...m, kistje: { ...k, uitslag: 'niet', reden: 'Dit is een herinnering.' } }, 1)).toMatchObject({ naarKistje: true, uitleg: 'Niet vanzelf in het bonnenkistje gezet. Dit is een herinnering.' });
+    });
 });

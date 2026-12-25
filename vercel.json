@@ -58,6 +58,10 @@
             "schedule": "0 5 * * *"
         },
         {
+            "path": "/api/cron/facturen-kistje",
+            "schedule": "10 5 * * *"
+        },
+        {
             "path": "/api/cron/koppelingwachter",
             "schedule": "20 5 * * *"
         },
