@@ -13,8 +13,8 @@ export const BELICHTERS = {
     'gemini-nano-banana-3': 0.0504,
 } as const;
 export type BelichterModel = keyof typeof BELICHTERS;
-/** Blijft Pro tot Mathijs op een testfoto een ander model kiest. */
-export const BELICHTER_STANDAARD: BelichterModel = 'gemini-3-pro-image';
+/** Nano Banana 3: op Hero liet hij het blik precies staan, met echter licht en voor minder dan de helft (25 dec 2026). */
+export const BELICHTER_STANDAARD: BelichterModel = 'gemini-nano-banana-3';
 
 /**
  * Welk model? Eerst de keuze per foto, dan BELICHTER_MODEL op de server, dan de

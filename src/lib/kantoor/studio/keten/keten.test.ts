@@ -8,7 +8,7 @@ import { foutenUitMetingen, foutenUitOordeel, isUitgebeten, type Metingen } from
 import { maakStudiofoto } from './studio';
 import { droogBelichter, kiesBelichterModel, type Belichter } from './belichter';
 import { BLIKKEN } from '../fotograaf';
-import { metaalRijen } from './rechtzetter';
+import { bedrukking, metaalRijen, staatGoed } from './rechtzetter';
 import { kandidatenUitSerper, naamUitHandle, overzichtsblad } from './beeldzoeker';
 
 /** Een nep-bronfoto: wit blik (wit etiket, blauwe banden, rode cirkel met "letters") op een wit vel. */
@@ -115,6 +115,45 @@ describe('Studio-ketting (zonder AI)', () => {
     });
 });
 
+describe('Rechtzetter: natuurlijk of geplakt', () => {
+    const goed = { sx: 1, sy: 1, dx: 0, dy: 0, gelijk: 0.93 };
+    it('neemt de foto van het model alleen als basis als het product goed staat', () => {
+        expect(staatGoed(goed, 1150)).toBe(true);
+        expect(staatGoed({ ...goed, sx: 1.03 }, 1150)).toBe(false);
+        expect(staatGoed({ ...goed, dy: 20 }, 1150)).toBe(false);
+        expect(staatGoed({ ...goed, gelijk: 0.6 }, 1150)).toBe(false);
+    });
+    it('werkt natuurlijk bij een model dat niets verschuift, met het echte etiket', async () => {
+        const r = await maakStudiofoto(await nepBlik(), { verpakking: 'blik', inhoudCl: 33 }, { belichter: droogBelichter, oordeel: false });
+        expect(r.beste.keuring.metingen.manier).toBe('natuurlijk');
+        expect(r.beste.keuring.metingen.etiketGelijk).toBeGreaterThan(0.95);
+        expect(r.beste.keuring.fouten).toEqual([]);
+    }, 60000);
+    it('zet verkeerde letters van het model niet in de foto', async () => {
+        const knoeier: Belichter = async (u, p) => {
+            const d = await droogBelichter(u, p), m = await sharp(d).metadata();
+            const [w, h] = [Math.round(m.width! * 0.1), Math.round(m.height! * 0.012)];
+            const vlek = await sharp({ create: { width: w, height: h, channels: 3, background: '#000' } }).png().toBuffer();
+            return sharp(d).composite([{ input: vlek, left: Math.round(m.width! / 2 - w / 2), top: Math.round(m.height! * 0.7) }]).jpeg().toBuffer();
+        };
+        const r = await maakStudiofoto(await nepBlik(), { verpakking: 'blik', inhoudCl: 33 }, { belichter: knoeier, oordeel: false });
+        expect(r.beste.keuring.metingen.manier).toBe('natuurlijk');
+        expect(r.beste.keuring.metingen.etiketGelijk).toBeGreaterThan(0.9);
+    }, 60000);
+    it('valt terug op de vaste set als het model inzoomt', async () => {
+        const r = await maakStudiofoto(await nepBlik(), { verpakking: 'blik', inhoudCl: 33 }, { belichter: zoomendeBelichter(1.08), oordeel: false });
+        expect(r.beste.keuring.metingen.manier).toBe('geplakt');
+    }, 60000);
+    it('neemt het midden uit de bron en de rand en het metaal uit de foto', () => {
+        const b = 200, h = 400, vol = Buffer.alloc(b * h * 4, 255), metaal = new Float32Array(h);
+        metaal.fill(1, 0, 60);
+        const m = bedrukking(vol, metaal, b, h);
+        expect(m[200 * b + 100]).toBe(1);
+        expect(m[200 * b]).toBe(0);
+        expect(m[30 * b + 100]).toBe(0);
+    });
+});
+
 describe('Keurmeester', () => {
     const basis: Metingen = { vulPct: 47.9, voetPct: 82, uitlijning: 0.9, schaalPct: 3, etiketGelijk: 0.99, glansPct: 0, tafelAfwijking: 0 };
     it('laat een goede foto door', () => expect(foutenUitMetingen(basis, 47.9)).toEqual([]));
@@ -137,9 +176,9 @@ describe('Keurmeester', () => {
 
 describe('Fotomodel', () => {
     it('keuze per foto gaat voor de server, en die voor de standaard', () => {
-        expect(kiesBelichterModel(null, undefined)).toBe('gemini-3-pro-image');
-        expect(kiesBelichterModel(null, 'gemini-nano-banana-3')).toBe('gemini-nano-banana-3');
-        expect(kiesBelichterModel('gemini-3-pro-image', 'gemini-nano-banana-3')).toBe('gemini-3-pro-image');
+        expect(kiesBelichterModel(null, undefined)).toBe('gemini-nano-banana-3');
+        expect(kiesBelichterModel(null, 'gemini-3-pro-image')).toBe('gemini-3-pro-image');
+        expect(kiesBelichterModel('gemini-nano-banana-3', 'gemini-3-pro-image')).toBe('gemini-nano-banana-3');
     });
     it('weigert een onbekend model in plaats van stil iets anders te pakken', async () => {
         expect(() => kiesBelichterModel('nano-banana-9')).toThrow(/onbekend fotomodel/);

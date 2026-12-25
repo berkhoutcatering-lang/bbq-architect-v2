@@ -7,7 +7,7 @@
  * Bewaart de foto als concept in brand-assets/studio/bier/ en een regel in studio_fotos.
  *
  * &droog=1: geen Gemini en geen Claude-oordeel (gratis; de Fotozoeker draait wel als er nog geen bron is).
- * &model=gemini-nano-banana-3: ander fotomodel voor deze ene foto (anders BELICHTER_MODEL, anders Pro).
+ * &model=gemini-3-pro-image: ander fotomodel voor deze ene foto (anders BELICHTER_MODEL, anders Nano Banana 3).
  * &pogingen=1: hooguit één Gemini-aanroep.
  * &ruw=studio/ruw/<bestand>.jpg: gebruik een bewaard Gemini-beeld in plaats van een nieuwe aanroep (alleen Claude keurt, ~€0,01).
  * &opnieuw=1: zoek opnieuw een bron (de vastgelegde telt niet), bv. om een render te vervangen.

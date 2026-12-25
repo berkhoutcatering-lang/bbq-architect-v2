@@ -9,7 +9,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import sharp from 'sharp';
 import { KEUR_REGELS, VOET_OP } from '../fotograaf';
 import { BEELD, type Opzet } from './opzetter';
-import type { Rechtgezet } from './rechtzetter';
+import { TAFEL_MAX, type Rechtgezet } from './rechtzetter';
 
 export const KEUR = {
     ...KEUR_REGELS,
@@ -20,7 +20,7 @@ export const KEUR = {
     /** Etiket: detail van foto en bron moet zo gelijk zijn (0–1). */
     etiketGelijkMin: 0.9,
     /** Tafelrand mag zoveel van de set afwijken (deel van de hoogte). */
-    tafelMax: 0.004,
+    tafelMax: TAFEL_MAX,
     /** Etiket dat in de bron al zo licht is, is wit bedrukt: helder wit is daar geen verlies. */
     witInBron: 230,
 } as const;
@@ -35,6 +35,8 @@ export const isUitgebeten = (foto: number, bron: number): boolean => foto >= 253
 export interface Metingen {
     vulPct: number; voetPct: number; uitlijning: number; schaalPct: number;
     etiketGelijk: number; glansPct: number; tafelAfwijking: number;
+    /** Hoe de Rechtzetter de foto maakte. */
+    manier?: Rechtgezet['manier'];
 }
 export interface Oordeel { leesbaarheid: number; druppels: number; glans: number; echtheid: number; etiket_gelijk: boolean; verschillen: string[] }
 export interface Keuring { goed: boolean; fouten: string[]; metingen: Metingen; oordeel?: Oordeel }
@@ -80,6 +82,7 @@ export async function meet(op: Opzet, r: Rechtgezet): Promise<Metingen> {
         etiketGelijk: saa && sbb ? +(sab / Math.sqrt(saa * sbb)).toFixed(3) : 0,
         glansPct: label ? +((verbrand / label) * 100).toFixed(1) : 100,
         tafelAfwijking: +Math.max(Math.abs(r.tafel.foto.achter - r.tafel.set.achter), Math.abs(r.tafel.foto.voor - r.tafel.set.voor)).toFixed(4),
+        manier: r.manier,
     };
 }
 
