@@ -6,7 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import type { HalTaak, Randsoort } from '@/lib/kantoor/voordeur';
 import s from './voordeur.module.css';
 
-const SOORTEN: Randsoort[] = ['Btw', 'Facturen', 'Vragen van het kantoor'];
+const SOORTEN: Randsoort[] = ['Aanvragen', 'Btw', 'Facturen', 'Vragen van het kantoor'];
 
 export default function Randlijst({ taken, hoogstens = 99, leeg }: { taken: readonly HalTaak[]; hoogstens?: number; leeg: string }) {
     if (!taken.length) return <p className={s.leeg}>{leeg}</p>;

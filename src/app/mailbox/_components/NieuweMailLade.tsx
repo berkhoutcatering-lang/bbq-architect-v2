@@ -8,7 +8,7 @@ import { useToast } from '@/components/Toast';
 import type { MailActies } from './mailActies';
 
 /** Een bericht dat het kantoor heeft klaargezet; Mathijs leest het na en verstuurt zelf. */
-export interface Klaargezet { aan: string; naam: string | null; onderwerp: string; tekst: string; /** De bestelling waarbij naar allergieën gevraagd wordt. */ allergieOrder: number }
+export interface Klaargezet { aan: string; naam: string | null; onderwerp: string; tekst: string; /** De bestelling waarbij naar allergieën gevraagd wordt. */ allergieOrder?: number; /** De aanvraag die hiermee beantwoord wordt. */ aanvraagLead?: number }
 
 interface Props { klaargezet?: Klaargezet | null; acties: Pick<MailActies, 'nieuweMail' | 'zoekOntvangers'>; adressen: { adres: string; naam: string | null }[]; vanAdres: string; sluit: (verstuurd: boolean) => void }
 

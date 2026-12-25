@@ -8,7 +8,9 @@ import GesprekBeeld from '@/app/kantoor/gesprek/GesprekBeeld';
 import Randzaken from '@/app/kantoor/_voordeur/Randzaken';
 import RuimteBeeld from '@/app/kantoor/_voordeur/RuimteBeeld';
 import Bestelblad from '@/app/kantoor/_werk/Bestelblad';
+import AanvraagBlad from '@/app/kantoor/_werk/AanvraagBlad';
 import CijferBlad from '@/app/kantoor/_werk/CijferBlad';
+import KamerBlad from '@/app/kantoor/_werk/KamerBlad';
 import WeekBeeld from '@/app/kantoor/_werk/WeekBeeld';
 import WeekKaart from '@/app/kantoor/_werk/WeekKaart';
 import Schermlijst from '@/app/kantoor/_voordeur/Schermlijst';
@@ -28,6 +30,7 @@ import { besteltaken, deurFeiten, halTaken } from '@/lib/kantoor/voordeur';
 import { bereik, bouwPlanning, type PlanningRijen } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { ProefBestellijst, useProefBestellingen } from '../_bestellingen';
+import { proefBlokken, proefKlant } from './kamers';
 import { proefBlad, proefCijfers, proefWeek, proefWeekRijen } from './week';
 
 const DAGEN: Record<string, [string, string]> = { werk: ['2027-01-05', '11:20'], zondag: ['2027-01-03', '14:15'], maandag: ['2027-01-04', '09:30'] };
@@ -75,7 +78,7 @@ export default function Proef({ stand, dag, leeg, laden, scherm, kamer, pad }: {
         : scherm === 'gesprek' ? <GesprekBeeld berichten={leeg ? [] : laden ? [...GESPREK, zeg('jij', 'Hoe staat de btw ervoor?'), zeg('souschef', '', 'btw')] : GESPREK} bezig={laden} stuur={setGevraagd} />
         : scherm === 'week' ? <WeekBeeld week={klaargezet} fout={false} planning={laden ? null : bouwPlanning(bron, { van: vandaag, tot: eindeVanWeek(vandaag) }, true)} mist={mist} vandaag={vandaag} acties={{ verdeel: zeker('verdeel'), opnieuw: zeker('opnieuw'), klusKlaar: zeker('klaar'), opLijst: zeker('lijst'), gevraagd: zeker('gevraagd') }} />
         : scherm === 'randzaken' ? <Randzaken rand={laden ? null : rand} mist={mist} />
-        : scherm === 'kamer' ? <RuimteBeeld ruimte={ruimte(kamer)!} taken={laden ? null : [...rondes.map((t) => ({ ...t, href: null })), ...nu, ...rand].filter((t) => t.ruimte === kamer)} mist={mist} opties={OPTIES} werkdag={soort === 'werk'}>{kamer === 'bestellen' && <Bestelblad blad={laden ? null : proefBlad(vandaag, klok, leeg)} fout={false} vandaag={vandaag} bewaar={zeker('tijd')} />}{kamer === 'cijfers' && <CijferBlad cijfers={laden ? null : proefCijfers(vandaag, leeg)} fout={false} />}</RuimteBeeld> : null;
+        : scherm === 'kamer' ? <RuimteBeeld ruimte={ruimte(kamer)!} taken={laden ? null : [...rondes.map((t) => ({ ...t, href: null })), ...nu, ...rand].filter((t) => t.ruimte === kamer)} mist={mist} opties={OPTIES} werkdag={soort === 'werk'}>{kamer === 'bestellen' && <Bestelblad blad={laden ? null : proefBlad(vandaag, klok, leeg)} fout={false} vandaag={vandaag} bewaar={zeker('tijd')} />}{kamer === 'cijfers' && <CijferBlad cijfers={laden ? null : proefCijfers(vandaag, leeg)} fout={false} />}{kamer === 'klant' && <AanvraagBlad klant={laden ? null : proefKlant(vandaag, leeg)} fout={false} acties={{ zet: zeker('aanvraag'), offerte: () => {} }} />}{proefBlokken(kamer, vandaag, leeg) && <KamerBlad blokken={laden ? null : proefBlokken(kamer, vandaag, leeg)} />}</RuimteBeeld> : null;
 
     return (
         <AppProvider>

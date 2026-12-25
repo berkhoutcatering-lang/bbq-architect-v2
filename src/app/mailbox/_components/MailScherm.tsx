@@ -11,6 +11,7 @@ import { begroeting, factuurBlok, haalAllesOp, lijstVoor, voortgang, wanneerKort
 import type { Map } from '@/lib/mail/sorteer';
 import { heeftOpenPlek } from '@/lib/mail/tekst';
 import { markeerGevraagd } from '@/app/kantoor/week/actions';
+import { updateLeadStatus } from '@/app/verkoop/leads/actions';
 import type { MailRij, OpenMail } from '../acties';
 import { ECHTE_ACTIES, type MailActies } from './mailActies';
 import BijlageKijker from './BijlageKijker';
@@ -464,7 +465,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                 if (!verstuurd) return;
                 void haalOp(false);
                 /* Onthouden dat er gevraagd is, dan staat hij niet meer op de lijst van de week. */
-                if (concept) void markeerGevraagd({ orderId: concept.allergieOrder }).then((uit) => { if ('error' in uit) toast('De mail is weg, maar "gevraagd" kon niet onthouden worden. Druk in de week op Al gevraagd.', 'error'); });
+                if (concept?.allergieOrder) void markeerGevraagd({ orderId: concept.allergieOrder }).then((uit) => { if ('error' in uit) toast('De mail is weg, maar "gevraagd" kon niet onthouden worden. Druk in de week op Al gevraagd.', 'error'); });
+                if (concept?.aanvraagLead) void updateLeadStatus({ id: concept.aanvraagLead, status: 'in_gesprek' }).then((uit) => { if ('error' in uit) toast('De mail is weg, maar de aanvraag staat nog op nieuw.', 'error'); });
             }} />}
         </div>
     );

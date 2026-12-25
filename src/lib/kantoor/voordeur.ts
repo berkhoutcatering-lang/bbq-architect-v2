@@ -22,7 +22,7 @@ import { RUIMTES, ruimteHref, type Ruimte, type RuimteId } from './ruimtes';
 /* ── Wat er op je wacht ────────────────────────────────────────────────── */
 
 /** Waar een randzaak over gaat; de koppen op zondag. */
-export type Randsoort = 'Facturen' | 'Btw' | 'Vragen van het kantoor';
+export type Randsoort = 'Aanvragen' | 'Facturen' | 'Btw' | 'Vragen van het kantoor';
 export interface HalTaak extends LijstTaak {
     ruimte: RuimteId;
     /** null = kan niet wachten. */
