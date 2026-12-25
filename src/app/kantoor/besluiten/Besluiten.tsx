@@ -9,7 +9,7 @@ import type { BesluitRegel, DossierBesluiten, Kaart, Lijst } from './laad';
 import s from './besluiten.module.css';
 
 type Actie = (invoer: unknown) => Promise<Uit>;
-export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed' | 'zetKlaar', Actie>;
+export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed' | 'zetKlaar' | 'vulFactuurIn', Actie>;
 type Doe = (actie: Actie, invoer: unknown) => void;
 
 const STAND: Record<Kaart['stand'], string> = {
@@ -27,6 +27,23 @@ function Nummerlijst({ n }: { n: Kaart['nummers'] }) {
     );
 }
 
+function Invullen({ k, bezig, doe, acties }: { k: Kaart; bezig: boolean; doe: Doe; acties: Acties }) {
+    const [w, setW] = useState<Record<string, string>>({});
+    const ingevuld = Object.entries(w).filter(([, x]) => x.trim());
+    return (
+        <form className={s.vraag} onSubmit={(e) => { e.preventDefault(); doe(acties.vulFactuurIn, { ketenId: k.id, antwoorden: ingevuld.map(([veld, waarde]) => ({ veld, waarde })) }); }}>
+            <p className={s.vraagtekst}>{k.vraagjes.length === 1 ? 'Dit kon ik niet lezen. Wat staat er?' : 'Dit kon ik niet lezen. Vul in wat er staat.'}</p>
+            {k.vraagjes.map((v) => (
+                <label key={v.veld} className={s.veld}>{v.tekst}
+                    <input type="text" inputMode="decimal" maxLength={20} placeholder={v.soort === 'bedrag' ? '12,50' : v.soort === 'btw' ? '21' : ''} value={w[v.veld] ?? ''} onChange={(e) => setW({ ...w, [v.veld]: e.target.value })} />
+                </label>
+            ))}
+            <p className={s.klein}>Weet je het niet? Laat het leeg.</p>
+            <Button type="submit" disabled={bezig || !ingevuld.length}>Bewaar en reken na</Button>
+        </form>
+    );
+}
+
 function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leveranciers: Lijst['leveranciers']; bezig: boolean; doe: Doe; acties: Acties }) {
     const [lev, setLev] = useState('');
     const heeftNummers = Boolean(k.nummers.kvk || k.nummers.btw || k.nummers.iban);
@@ -41,6 +58,8 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
                 {' · '}<span className={k.stand === 'klopt' ? s.goed : k.stand === 'bezig' || k.stand === 'dubbel' ? undefined : s.letop}>{STAND[k.stand]}</span>
             </p>
             {k.punten.map((p) => <p key={p} className={s.letop}>{p}</p>)}
+            <a className={s.papier} href={`/api/kantoor/factuur/${k.id}`} target="_blank" rel="noreferrer">Bekijk de factuur</a>
+            {k.vraag === null && k.vraagjes.length > 0 && <Invullen k={k} bezig={bezig} doe={doe} acties={acties} />}
 
             {k.vraag === 'leverancier' && (
                 <div className={s.vraag}>
@@ -91,7 +110,13 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
             )}
 
             {k.telling ? <Link className={s.link} href={`/m/uitpakken/${k.telling}`}>Naar het uitpakken</Link>
-                : k.magKlaar && <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: k.id })}>Zet klaar om te tellen</Button>}
+                : k.magKlaar ? <>
+                    {k.stand === 'klopt_niet' && <p className={s.klein}>De factuur telt nog niet op, maar je kunt de levering gewoon tellen.</p>}
+                    <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: k.id })}>Zet klaar om te tellen</Button>
+                </> : k.zelfInvoeren && <>
+                    <p className={s.klein}>Hoort hier een levering bij? Voer die dan zelf in. Je hoeft niet op de factuur te wachten.</p>
+                    <Link className={s.link} href="/voorraad/ontvangst">Zelf invoeren</Link>
+                </>}
 
             {k.regels.length > 0 && (
                 <details>
@@ -148,7 +173,7 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
         setUit(null);
         try { setUit(await actie(invoer)); } catch { setUit({ fout: 'Geen verbinding. Ververs de lijst en kijk of het gedaan is.' }); }
     });
-    const voorJou = lijst.kaarten.filter((k) => k.vraag !== null || k.nieuweNummers !== null);
+    const voorJou = lijst.kaarten.filter((k) => k.vraag !== null || k.nieuweNummers !== null || k.vraagjes.length > 0);
     const rest = lijst.kaarten.filter((k) => !voorJou.includes(k));
     const deel = { bezig, doe, acties };
     const n = voorJou.length + lijst.besluiten.length;

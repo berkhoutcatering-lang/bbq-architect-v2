@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { maakKaarten, type DossierRij, type KetenRij } from './kaart';
 
-const lezing = { kop: { factuurnummer: 'VF-9', totaalExclCents: 10000, totaalInclCents: 12100, datum: '18-12-26', kvk: '12345678', btwNummer: null, iban: null }, credit: false,
+const lezing = { kop: { factuurnummer: 'VF-9', totaalExclCents: 10000, totaalInclCents: 12100, btwCents: [{ pct: 21, cents: 2100 }], datum: '18-12-26', kvk: '12345678', btwNummer: null, iban: null }, credit: false,
     regels: [{ nr: 1, omschrijving: 'Testbier', aantal: 2, eenheid: 'doos', inhoud: 24, regeltotaalCents: 10000 }] };
 const keten = (plan: object, id = 'k1'): KetenRij => ({ id, titel: 'Elings · f.pdf', created_at: '2026-12-22T05:00:00Z', plan: { afzender: 'Elings', ...plan } });
 const goed = { stap: 'geplaatst', dossier_id: 'd1', lezing, natelling: { sluit: true }, koppeling: { soort: 'geen', reden: 'x' } };
@@ -42,5 +42,20 @@ describe('Eén kaart per gelezen factuur', () => {
     it('wat een vraag heeft staat boven, daarna de nieuwste', () => {
         const oud = { ...keten({ stap: 'fout', reden: 'x' }, 'oud'), created_at: '2026-12-20T05:00:00Z' };
         expect(maakKaarten([oud, keten({ stap: 'lezen' }, 'nieuw'), { ...keten(goed, 'vraag'), created_at: '2026-12-19T05:00:00Z' }], [d()], lev).map((k) => k.id)).toEqual(['vraag', 'nieuw', 'oud']);
+    });
+    it('klopt hij niet, dan mag de levering toch geteld worden, en staat er wat Mathijs kan invullen', () => {
+        const mist = { ...lezing, regels: [{ ...lezing.regels[0], prijsCents: null, btwPct: 21 }] };
+        const open = [d({ status: 'open', leverancier_id: 7 })];
+        const niet = { ...goed, natelling: { sluit: false, waar: ['regel 1: prijs ontbreekt'] } };
+        expect(maakKaarten([keten({ ...niet, lezing: mist })], open, lev)[0]).toMatchObject({ magKlaar: true, zelfInvoeren: false, vraagjes: [{ veld: 'regel1.prijsCents' }] });
+        expect(maakKaarten([keten({ ...niet, lezing: { ...mist, regels: [] } })], open, lev)[0]).toMatchObject({ magKlaar: false, zelfInvoeren: true });
+        expect(maakKaarten([keten({ ...niet, lezing: { ...mist, credit: true } })], open, lev)[0]).toMatchObject({ magKlaar: false });
+        const veel = { ...mist, regels: Array.from({ length: 9 }, (_, i) => ({ ...mist.regels[0], nr: i + 1 })) };
+        expect(maakKaarten([keten({ ...niet, lezing: veel })], open, lev)[0].vraagjes).toEqual([]);
+    });
+    it('klopt de e-factuur, dan is de pdf in hetzelfde dossier geen werk meer', () => {
+        const pdf = keten({ ...goed, natelling: { sluit: false, waar: ['x'] } }, 'pdf');
+        expect(maakKaarten([pdf, keten(goed, 'xml'), keten({ stap: 'bij_efactuur' }, 'bij')], [d()], lev).map((k) => k.id)).toEqual(['xml']);
+        expect(maakKaarten([pdf], [d()], lev).map((k) => k.id)).toEqual(['pdf']);
     });
 });

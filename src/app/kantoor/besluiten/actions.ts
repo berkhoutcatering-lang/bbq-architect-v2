@@ -12,6 +12,8 @@ import { bewaarNummers, leesNummers } from '@/app/leveranciers/nummers';
 import { allesZoalsGetoond, kiesBesluit, maakTaken } from '@/lib/kantoor/dossier/opslag';
 import { zetTellingKlaar } from '@/lib/kantoor/dossier/telling';
 import type { KetenRij } from '@/lib/kantoor/dossier/kaart';
+import type { Lezing } from '@/lib/kantoor/dossier/lees';
+import { MAX_VRAGEN, vulIn } from '@/lib/kantoor/dossier/navraag';
 import { leesLeveranciers, nieuweNummers } from './laad';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 
@@ -141,6 +143,27 @@ export async function bewaarFactuurnummers(invoer: unknown): Promise<Uit> {
         if ('error' in r) return { fout: r.error };
         if ('fouten' in r) return { fout: Object.values(r.fouten).join(' ') };
         return { fout: VERANDERD };
+    });
+}
+
+/** Mathijs leest een ontbrekend gegeven van het papier. De factuur wordt opnieuw nagerekend; het oude blijft in het plan staan. */
+export async function vulFactuurIn(invoer: unknown): Promise<Uit> {
+    const vorm = z.object({ ketenId: z.uuid(), antwoorden: z.array(z.object({ veld: z.string().max(40), waarde: z.string().max(40) })).min(1).max(MAX_VRAGEN) });
+    return tik(vorm, invoer, async (s, v) => {
+        const sb = createServiceSupabase();
+        const { data: k, error } = await sb.from('kantoor_ketens').select('plan, updated_at').eq('id', v.ketenId).eq('organization_id', s.orgId).eq('soort', 'levering').maybeSingle();
+        if (error) throw error;
+        const plan = k?.plan as KetenRij['plan'] | undefined;
+        if (!k || !plan?.lezing || plan.stap !== 'geplaatst' || plan.dubbel || plan.natelling?.sluit !== false) return { fout: VERANDERD };
+        const r = vulIn(plan.lezing as Lezing, v.antwoorden, s.wie);
+        if ('fout' in r) return r;
+        const op = new Date().toISOString();
+        const nieuw = { ...plan, lezing: r.lezing, natelling: r.natelling, verbeterd: [...(plan.verbeterd ?? []), ...r.correcties.map((c) => ({ ...c, op }))] };
+        /* Alleen als er intussen niets aan veranderd is. */
+        const { data: mijn, error: e2 } = await sb.from('kantoor_ketens').update({ plan: nieuw, updated_at: op }).eq('id', v.ketenId).eq('organization_id', s.orgId).eq('updated_at', k.updated_at).select('id');
+        if (e2) throw e2;
+        if (!mijn?.length) return { fout: VERANDERD };
+        return { ok: r.natelling.sluit ? 'Bewaard. De factuur telt nu op.' : 'Bewaard. De factuur telt nog niet op. Kijk bij de punten.' };
     });
 }
 

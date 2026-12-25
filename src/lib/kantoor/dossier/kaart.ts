@@ -4,8 +4,10 @@
  */
 import { leesDatum, type Lezing, type Natelling } from './lees';
 import type { Koppeling } from './plek';
+import { MAX_VRAGEN, vraagjes, type Vraagje } from './navraag';
+import { telregels } from './telling';
 
-export interface KetenRij { id: string; titel: string; created_at: string; plan: { stap?: string; reden?: string; afzender?: string; dossier_id?: string; lezing?: Partial<Lezing>; natelling?: Natelling; koppeling?: Koppeling; toegevoegd?: number; /** Mathijs zei: deze stond er al. */ dubbel?: { door: string; op: string } } }
+export interface KetenRij { id: string; titel: string; created_at: string; plan: { stap?: string; reden?: string; afzender?: string; dossier_id?: string; lezing?: Partial<Lezing>; natelling?: Natelling; koppeling?: Koppeling; toegevoegd?: number; /** Mathijs zei: deze stond er al. */ dubbel?: { door: string; op: string }; /** Wat Mathijs zelf intikte. */ verbeterd?: unknown[] } }
 export interface DossierRij { id: string; status: string; soort: string; vraag: string | null; leverancier_id: number | null; /** De levering waar deze factuur bij hoort. */ hoort_bij?: string | null }
 
 export interface Factuurkaart {
@@ -24,7 +26,11 @@ export interface Factuurkaart {
     zelfToegevoegd?: boolean;
     vraag: 'leverancier' | 'dubbel' | null;
     vraagtekst: string | null;
-    /** Klopt, dossier open, nog geen telling: mag naar het uitpakscherm. */
+    /** Wat Mathijs van het papier kan overnemen. Leeg als er niets mist, of juist te veel. */
+    vraagjes: Vraagje[];
+    /** Er is niets van te tellen: de levering moet met de hand ingevoerd worden. */
+    zelfInvoeren: boolean;
+    /** Dossier open en er is iets te tellen: mag naar het uitpakscherm, ook als de factuur nog niet klopt. */
     magKlaar: boolean;
     nummers: { kvk: string | null; btw: string | null; iban: string | null };
     regels: { omschrijving: string; aantal: number | null; eenheid: string | null; totaalCents: number | null }[];
@@ -56,12 +62,17 @@ export const zonderCode = (t: string) => t.replace(/ ?\(dossier [0-9a-f-]{36}\)/
 
 export function maakKaarten(ketens: KetenRij[], dossiers: DossierRij[], leveranciers: Map<number, string>): Factuurkaart[] {
     const op = new Map(dossiers.map((d) => [d.id, d]));
-    const kaarten = ketens.map((k): Factuurkaart & { sinds: string } => {
+    /* Een pdf en een e-factuur van dezelfde factuur zitten in één dossier. Klopt er één, dan is de andere geen werk meer. */
+    const klopt = new Set(ketens.filter((k) => stand(k.plan) === 'klopt').map((k) => k.plan.dossier_id));
+    const tonen = ketens.filter((k) => k.plan.stap !== 'bij_efactuur' && !(stand(k.plan) === 'klopt_niet' && klopt.has(k.plan.dossier_id)));
+    const kaarten = tonen.map((k): Factuurkaart & { sinds: string } => {
         const { plan } = k;
         const d = op.get(plan.dossier_id ?? '');
         const kop = plan.lezing?.kop;
         const s = stand(plan);
         const vraag = plan.dubbel ? null : vraagBij(d);
+        const missen = s === 'klopt_niet' && plan.lezing ? vraagjes(plan.lezing as Lezing) : [];
+        const telbaar = plan.lezing?.regels ? telregels(plan.lezing as Lezing).length > 0 : false;
         const punten = [
             ...(s === 'fout' || s === 'niet_gelezen' ? [plan.reden ?? 'onbekend'] : []),
             ...(s === 'klopt_niet' && plan.natelling?.sluit === false ? plan.natelling.waar : []),
@@ -79,7 +90,9 @@ export function maakKaarten(ketens: KetenRij[], dossiers: DossierRij[], leveranc
             ...(plan.toegevoegd && plan.toegevoegd === d?.leverancier_id ? { zelfToegevoegd: true } : {}),
             vraag, /* Een factuur zonder nummer heeft ook een tekst, maar dat is geen "staat er al". */
             vraagtekst: d?.vraag && (vraag === 'dubbel' || d.status === 'wacht_op_leverancier') ? zonderCode(d.vraag) : null,
-            magKlaar: s === 'klopt' && vraag === null && d?.status === 'open' && d.soort === 'inkoopfactuur' && !d.hoort_bij && plan.lezing?.credit !== true,
+            vraagjes: missen.length <= MAX_VRAGEN ? missen : [],
+            zelfInvoeren: s === 'niet_gelezen' || s === 'fout' || (s === 'klopt_niet' && !telbaar && plan.lezing?.credit !== true),
+            magKlaar: (s === 'klopt' || s === 'klopt_niet') && telbaar && vraag === null && d?.status === 'open' && d.soort === 'inkoopfactuur' && !d.hoort_bij && plan.lezing?.credit !== true,
             nummers: { kvk: kop?.kvk ?? null, btw: kop?.btwNummer ?? null, iban: kop?.iban ?? null },
             regels: (plan.lezing?.regels ?? []).map((r) => ({ omschrijving: r.omschrijving, aantal: r.aantal, eenheid: r.eenheid, totaalCents: r.regeltotaalCents })),
         };

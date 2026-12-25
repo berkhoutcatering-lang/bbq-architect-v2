@@ -21,9 +21,9 @@ const REGELS: UitpakRegel[] = [
     { ...leeg, id: id(4), naam: 'Testtripel', bron: 'Testtripel', gefactureerd: null, opFactuur: 4, eenheid: 'Krat', inhoud: null, gekoppeld: false },
 ];
 
-export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string; kijk?: string }> }) {
-    const { stand, geteld, kijk } = await searchParams;
+export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string; kijk?: string; onzeker?: string }> }) {
+    const { stand, geteld, kijk, onzeker } = await searchParams;
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
-    return <Uitpakscherm invoerId={id(9)} leverancier="Groothandel Test" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'} kantoor magTellen={!kijk} eigenaar={!kijk}
+    return <Uitpakscherm invoerId={id(9)} leverancier="Groothandel Test" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'} kantoor magTellen={!kijk} eigenaar={!kijk} onzeker={Boolean(onzeker)}
         regels={geteld ? REGELS.map((r) => ({ ...r, afgetikt: true, ontvangen: r.ontvangen ?? r.gefactureerd ?? 96 })) : REGELS} />;
 }

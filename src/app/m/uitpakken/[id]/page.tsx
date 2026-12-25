@@ -22,6 +22,9 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
     /* Kan de stand niet gelezen worden, dan is het schaduw: dan staat de boekknop uit. */
     const schaduw = await uitpakStand(createServiceSupabase(), kop.organization_id as string, id).catch(() => 'schaduw') !== 'echt';
 
+    /* Klopt de factuur nog niet, dan zegt het scherm dat de lijst niet volledig hoeft te zijn. Niet te lezen telt als niet zeker. */
+    const keten = kop.dossier_id ? (await createServiceSupabase().from('kantoor_ketens').select('sluit:plan->natelling->sluit').eq('id', kop.ketting_id).eq('organization_id', kop.organization_id).maybeSingle()).data as { sluit?: unknown } | null : { sluit: true };
+
     const [{ data: mag }, { data: lid }] = await Promise.all([
         supabase.rpc('kantoor_mag_tellen', { p_org: kop.organization_id }),
         supabase.from('organization_members').select('role').eq('organization_id', kop.organization_id).eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? '').eq('status', 'active').maybeSingle(),
@@ -61,6 +64,7 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
             geboekt={kop.status === 'geboekt'}
             schaduw={schaduw}
             kantoor={Boolean(kop.dossier_id)}
+            onzeker={keten?.sluit !== true}
             magTellen={mag === true}
             eigenaar={lid?.role === 'Admin'}
             regels={regels}

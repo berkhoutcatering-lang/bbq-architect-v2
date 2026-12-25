@@ -48,13 +48,15 @@ export interface UitpakRegel {
 
 interface Props { invoerId: string; leverancier: string; datum: string | null; geboekt: boolean; schaduw: boolean; regels: UitpakRegel[];
     /** Van een gelezen factuur: verschillen gaan naar de besluitenlijst, en boeken doet dit scherm niet. */
-    kantoor: boolean; magTellen: boolean; eigenaar: boolean }
+    kantoor: boolean; magTellen: boolean; eigenaar: boolean;
+    /** De factuur telt nog niet op: er kan een product op de lijst ontbreken. */
+    onzeker?: boolean }
 
 const kaart: React.CSSProperties = { background: 'var(--color-bg-elevated)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)' };
 
 type Melding = { soort: 'fout' | 'let_op' | 'goed'; tekst: string } | null;
 
-export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels, kantoor, magTellen, eigenaar }: Props) {
+export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels, kantoor, magTellen, eigenaar, onzeker }: Props) {
     const router = useRouter();
     const [code, setCode] = useState('');
     const [camera, setCamera] = useState(false);
@@ -144,6 +146,13 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
                 <div className="kf-banner" style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                     <Eye size={16} style={{ marginTop: 2, flex: '0 0 16px' }} />
                     <span style={{ fontSize: 14 }}><strong>Alleen meekijken.</strong> Scannen en tellen kan gewoon en blijft bewaard. De voorraad verandert niet.</span>
+                </div>
+            )}
+
+            {onzeker && (
+                <div className="kf-banner" style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'flex-start', borderColor: 'rgba(245,158,11,.5)' }}>
+                    <AlertTriangle size={16} style={{ marginTop: 2, flex: '0 0 16px' }} />
+                    <span style={{ fontSize: 14 }}><strong>De factuur klopt nog niet helemaal.</strong> Tel gewoon wat er binnen is. Zit er iets in de doos dat hier niet staat? Zet dat apart en meld het.</span>
                 </div>
             )}
 

@@ -421,3 +421,41 @@ describe('Al gelezen facturen opnieuw narekenen, zonder AI', () => {
         }
     });
 });
+
+describe('E-factuur: gratis gelezen', () => {
+    const XML = `<Invoice><ID>VF-9</ID><AccountingSupplierParty><Party><PartyName><Name>Test</Name></PartyName><PartyLegalEntity><CompanyID>12345678</CompanyID></PartyLegalEntity></Party></AccountingSupplierParty>
+<TaxTotal><TaxSubtotal><TaxableAmount>100.00</TaxableAmount><TaxAmount>21.00</TaxAmount><Percent>21</Percent></TaxSubtotal></TaxTotal><LegalMonetaryTotal><TaxExclusiveAmount>100.00</TaxExclusiveAmount><TaxInclusiveAmount>121.00</TaxInclusiveAmount></LegalMonetaryTotal>
+<InvoiceLine><InvoicedQuantity>2</InvoicedQuantity><LineExtensionAmount>100.00</LineExtensionAmount><TaxTotal><TaxSubtotal><Percent>21</Percent></TaxSubtotal></TaxTotal><Item><Name>Testbier</Name></Item><Price><PriceAmount>50.00</PriceAmount></Price></InvoiceLine></Invoice>`;
+    const xml = (t = XML) => ({ naam: 'f.xml', mime: 'text/xml', bytes: Buffer.from(t) });
+    const stappen = (db: Parameters<typeof stukken>[0]) => stukken(db).map((k) => (k.plan as { stap: string }).stap).sort();
+    it('sluit de e-factuur, dan wordt de pdf van dezelfde factuur niet betaald gelezen', async () => {
+        const t = opzet({ hulp: { haalBijlagen: async () => [PDF(), xml()] } });
+        expect(await t.draai()).toMatchObject({ gelezen: 1, sluit: 1, kosten_cents: 0, mislukt: 0 });
+        expect([t.geteld.ai, stappen(t.db)]).toEqual([0, ['bij_efactuur', 'geplaatst']]);
+        const na = JSON.stringify(t.db);
+        await t.draai();
+        expect(JSON.stringify(t.db) === na).toBe(true);
+    });
+    it('is de pdf een andere factuur, of klopt de e-factuur niet, dan wordt de pdf wel gelezen', async () => {
+        for (const [x, papier] of [[XML, [PAPIER[0].map((r) => r.replace('VF-9', 'VF-10'))]], [XML.replace('<InvoicedQuantity>2<', '<InvoicedQuantity>3<'), PAPIER]] as const) {
+            const t = opzet({ hulp: { haalBijlagen: async () => [PDF(), xml(x)], leesPaginas: async () => papier as string[][] } });
+            await t.draai();
+            expect(t.geteld.ai).toBe(1);
+        }
+    });
+    it('een e-factuur van voor deze lezer komt één keer terug in de rij', async () => {
+        const t = opzet({ hulp: { haalBijlagen: async () => [xml()] }, tabellen: { } });
+        await t.draai();
+        const k = stukken(t.db)[0]; k.plan = { stap: 'niet_gelezen', reden: 'e-factuur: lezen we nog niet', afzender: 'Elings' };
+        expect(await t.draai()).toMatchObject({ gelezen: 1, sluit: 1, kosten_cents: 0 });
+        k.plan = { stap: 'niet_gelezen', reden: 'de e-factuur is kapot' };
+        expect(await t.draai()).toMatchObject({ gelezen: 0 });
+    });
+    it('wat Mathijs zelf invulde wordt niet meer overgerekend', async () => {
+        const t = opzet({ hulp: { leesPaginas: async () => [PAPIER[0].map((r) => r.replace('Totaal excl 100,00', 'Totaal excl 101,00'))] } });
+        await t.draai();
+        const k = stukken(t.db)[0]; k.plan = { ...(k.plan as object), reken_versie: 0, verbeterd: [{}] };
+        const na = JSON.stringify(k.plan); await t.draai();
+        expect(JSON.stringify(stukken(t.db)[0].plan)).toBe(na);
+    });
+});
