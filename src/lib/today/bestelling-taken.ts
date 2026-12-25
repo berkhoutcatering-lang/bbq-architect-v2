@@ -17,7 +17,7 @@ import type { Wensen } from '@/lib/winkel/store';
 import type { Taak, TaakUrgentie } from './taken-samenvoegen';
 
 /** Een allergie die alleen in vrije tekst staat; liever een keer te veel dan te weinig. */
-const TEKST_LETOP = /allerg|intoler|gluten|lactose|noten|noot|pinda|co[eë]liak/i;
+export const TEKST_LETOP = /allerg|intoler|gluten|lactose|noten|noot|pinda|co[eë]liak/i;
 
 /** Hoeveel dagen vooruit het seintje komt. */
 export const SEINTJE_DAGEN = 7;

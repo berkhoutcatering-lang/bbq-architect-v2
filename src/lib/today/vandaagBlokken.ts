@@ -140,6 +140,11 @@ export function planDagen(afhaal: readonly AfhaalRij[], klussen: readonly KlusRi
     return uit;
 }
 
+/** De planning naast de bestellijst: alleen klussen, anders staat elke bestelling er twee keer. */
+export function zonderAfhalen(dagen: readonly PlanDag[], vandaag: string): PlanDag[] {
+    return dagen.map((d) => ({ ...d, afhalen: [] })).filter((d) => d.dag === vandaag || d.klussen.length > 0);
+}
+
 /* ── Prio ──────────────────────────────────────────────────────────────── */
 
 /**
@@ -150,6 +155,12 @@ export function prioTaken(stromen: { winkel: Taak[]; notitie: Taak[]; overig: Ta
     const alles = voegTakenSamen({ dagbriefing: [], shift: [], aandacht: stromen.overig, winkel: stromen.winkel, notitie: stromen.notitie })
         .filter((t) => t.urgentie === 'nu' || t.urgentie === 'vandaag');
     return { taken: alles.slice(0, max), meer: Math.max(0, alles.length - max) };
+}
+
+/** Gaat deze taak over één bestelling die al open op de bestellijst staat? Verzameltaken (prijzen invullen) blijven. */
+export function staatErAl(t: Pick<Taak, 'onderwerp'>, inBeeld: ReadonlySet<number> | undefined): boolean {
+    const id = /^(?:bestelling|wegzet):(\d+)$/.exec(t.onderwerp ?? '')?.[1];
+    return Boolean(id && inBeeld?.has(Number(id)));
 }
 
 const telwoord = (n: number, een: string, veel: string) => `${n} ${n === 1 ? een : veel}`;

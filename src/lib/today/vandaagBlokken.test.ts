@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    factuurTaak, mailTaak, omzetOverzicht, omzetStart, planDagen, prioTaken,
+    factuurTaak, mailTaak, omzetOverzicht, omzetStart, planDagen, prioTaken, staatErAl, zonderAfhalen,
     type AfhaalRij, type KassaBon, type KlusRij,
 } from './vandaagBlokken';
 import type { Taak } from './taken-samenvoegen';
@@ -133,5 +133,17 @@ describe('mailTaak en factuurTaak', () => {
     it('meldt facturen die te laat zijn met het bedrag', () => {
         expect(factuurTaak({ aantal: 2, cents: 123_450 })?.titel).toBe('2 facturen te laat · € 1.235');
         expect(factuurTaak({ aantal: 0, cents: 0 })).toBeNull();
+    });
+});
+
+describe('naast de bestellijst', () => {
+    it('een taak over een bestelling die al in beeld staat vervalt; de rest blijft', () => {
+        const beeld = new Set([12]);
+        expect(['bestelling:12', 'wegzet:12', 'bestelling:120', 'bestellingen:prijs', undefined].map((onderwerp) => staatErAl({ onderwerp }, beeld))).toEqual([true, true, false, false, false]);
+        expect(staatErAl({ onderwerp: 'bestelling:12' }, undefined)).toBe(false);
+    });
+    it('de planning laat alleen klussen zien, en vandaag altijd', () => {
+        const d = (dag: string, klus: boolean) => ({ dag, afhalen: [{ orderId: 1, nummer: 'x', naam: 'x', wat: 'x', opgehaald: false }], klussen: klus ? [{ id: 1, name: 'Klus', date: dag, guests: null, location: null, start_time: null, client_naam: null }] : [] });
+        expect(zonderAfhalen([d('2026-12-11', false), d('2026-12-12', false), d('2026-12-13', true)], '2026-12-11').map((x) => [x.dag, x.afhalen.length, x.klussen.length])).toEqual([['2026-12-11', 0, 0], ['2026-12-13', 0, 1]]);
     });
 });

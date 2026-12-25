@@ -1,0 +1,73 @@
+/* De bestellijst. Eigen kleurnamen (--bl-*), zodat hij in het donkere kantoor
+   en op het lichte Vandaag past. Dubbele klassen winnen van de knopstijl .btn. */
+.lijst { min-width: 0; color: var(--bl-tekst); }
+.donker { --bl-tekst: #f9f1e2; --bl-zacht: #c7bcaa; --bl-lijn: #4a3e2d; --bl-accent: #eab750; --bl-knop: #e8b44e; --bl-knoptekst: #211403; --bl-goed: #a9cf78; --bl-let: #ffb07a; --bl-vlak: #2b261e; --bl-rand: #6c5a41; color-scheme: dark; }
+.licht { --bl-tekst: var(--text); --bl-zacht: var(--muted); --bl-lijn: var(--border); --bl-accent: color-mix(in oklch, var(--brand), var(--text) 25%); --bl-knop: var(--brand); --bl-knoptekst: #fff; --bl-goed: color-mix(in oklch, var(--brand), var(--text) 25%); --bl-let: color-mix(in oklch, var(--red, #dc2626), var(--text) 25%); --bl-vlak: color-mix(in oklch, var(--bg), var(--card-solid) 55%); --bl-rand: var(--border); }
+
+.lijst :is(h2, h3, p, ul) { margin: 0; padding: 0; font-family: inherit; color: inherit; }
+.lijst ul { list-style: none; }
+.lijst a { color: inherit; text-decoration: none; }
+.lijst svg { width: 1.15em; height: 1.15em; flex: none; }
+.lijst :is(a, button, input):focus-visible { outline: 3px solid var(--bl-accent); outline-offset: 2px; }
+
+.kop { display: flex; align-items: center; gap: 0.6em; padding-bottom: 10px; border-bottom: 1px solid var(--bl-lijn); }
+.kop > svg { width: 1.4em; height: 1.4em; color: var(--bl-accent); }
+.kop h2 { flex: 1; font-size: clamp(19px, 1.5vw, 26px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.lijst .alle { display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; color: var(--bl-accent); font-size: 0.92em; font-weight: 600; }
+
+.dag { padding-top: 12px; }
+.dagkop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 1em; font-weight: 700; }
+.dagkop span::first-letter { text-transform: uppercase; }
+.dagkop small { color: var(--bl-zacht); font-size: 0.86em; font-weight: 500; font-variant-numeric: tabular-nums; }
+.leeg { color: var(--bl-zacht); font-size: 0.92em; padding: 8px 0 !important; }
+.mist { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px !important; padding: 8px 10px !important; border: 1px solid var(--bl-let); border-radius: 8px; color: var(--bl-let) !important; font-size: 0.9em; }
+
+.rij { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--bl-lijn); }
+.dag ul > .rij:last-child { border-bottom: 0; }
+.rij[data-weg] { opacity: 0.6; }
+
+.tijd, .geentijd { grid-column: 1; line-height: 1.35; }
+.tijd { color: var(--bl-accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.geentijd { color: var(--bl-zacht); font-size: 0.84em; padding-top: 2px; }
+.lijst .tijdknop.tijdknop, .lijst .tijdleeg.tijdleeg { justify-content: flex-start; min-height: 30px; margin: -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--bl-accent); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lijst .tijdleeg.tijdleeg { justify-content: center; padding: 0 7px; border: 1px dashed var(--bl-rand); color: var(--bl-zacht); font-size: 0.84em; font-weight: 600; }
+.tijdleeg > span { display: inline-flex; align-items: center; gap: 4px; }
+.lijst .tijdleeg.tijdleeg:hover { border-color: var(--bl-accent); color: var(--bl-accent); }
+
+.tekst { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
+.tekst:hover .wat { color: var(--bl-accent); }
+.wat { font-weight: 650; overflow-wrap: anywhere; }
+.rij[data-weg] .wat { text-decoration: line-through; font-weight: 500; }
+.wie { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.7em; font-size: 0.93em; }
+.klein { color: var(--bl-zacht); font-size: 0.87em; }
+.geld { color: var(--bl-zacht); }
+.opmerking { white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.geld[data-open] { color: var(--bl-tekst); font-weight: 600; }
+.letop svg { margin-top: 0.15em; }
+.letop { display: flex; align-items: flex-start; gap: 5px; color: var(--bl-let); font-size: 0.9em; font-weight: 700; }
+
+.knoppen { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 92px; }
+.stand { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--bl-zacht); font-size: 0.86em; }
+.lijst .doe.doe { min-height: 36px; padding: 0 12px; justify-content: center; border: 1px solid transparent; border-radius: 8px; background: var(--bl-knop); color: var(--bl-knoptekst); font: inherit; font-size: 0.9em; font-weight: 700; white-space: nowrap; }
+.lijst .doe.doe:hover { filter: brightness(1.08); }
+.lijst .klaar.klaar { min-height: 36px; padding: 0 10px; justify-content: center; border: 1px solid var(--bl-goed); border-radius: 8px; background: none; color: var(--bl-goed); font: inherit; font-size: 0.9em; font-weight: 700; }
+.lijst .stil.stil, .lijst .prijs { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 10px; border: 1px solid var(--bl-rand); border-radius: 8px; background: var(--bl-vlak); color: var(--bl-tekst); font: inherit; font-size: 0.86em; font-weight: 600; white-space: nowrap; }
+
+.tijdvak, .stap { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--bl-rand); border-radius: 10px; background: var(--bl-vlak); font-size: 0.92em; line-height: 1.4; }
+.stap > span { flex: 1 1 100%; }
+.tijdvak { grid-row: 2; font-weight: 400; color: var(--bl-tekst); }
+.tijdvak label { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; }
+.tijdvak input { width: 130px; min-height: 40px; padding: 0 10px; border: 1px solid var(--bl-rand); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 16px; }
+
+.lijst .meer.meer { width: 100%; min-height: 44px; margin-top: 4px; padding: 0; justify-content: flex-start; border: 0; border-top: 1px solid var(--bl-lijn); border-radius: 0; background: none; color: var(--bl-accent); font: inherit; font-size: 0.93em; font-weight: 650; }
+.meer > span { display: inline-flex; align-items: center; gap: 6px; }
+.meer svg { transition: transform 0.15s; }
+.meer svg[data-open] { transform: rotate(180deg); }
+
+/* Vinger in plaats van muis: grotere knoppen. */
+@media (max-width: 1023px) {
+    .lijst .doe.doe, .lijst .klaar.klaar, .lijst .stil.stil, .lijst .prijs { min-height: 44px; }
+    .lijst .tijdknop.tijdknop { min-height: 44px; margin: -11px 0; }
+    .lijst .tijdleeg.tijdleeg { min-height: 44px; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .meer svg { transition: none; } }

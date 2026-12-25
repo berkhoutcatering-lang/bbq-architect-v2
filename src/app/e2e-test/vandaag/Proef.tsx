@@ -4,8 +4,9 @@ import { Plus, Sparkles } from 'lucide-react';
 import Button from '@/components/Button';
 import { OmzetBlok, PlanningBlok, PrioBlok, SpeedyBlok, Tellers } from '@/components/dashboard/today/VandaagBlokken';
 import SouschefChat from '@/components/dashboard/today/SouschefChat';
+import { ProefBestellijst, useProefBestellingen } from '../_bestellingen';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
-import { omzetOverzicht, planDagen, type AfhaalRij, type KassaBon } from '@/lib/today/vandaagBlokken';
+import { omzetOverzicht, planDagen, zonderAfhalen, type AfhaalRij, type KassaBon } from '@/lib/today/vandaagBlokken';
 import { dagOverzicht } from '@/lib/speedy/rekenen';
 import '@/styles/blokken.css';
 
@@ -51,6 +52,7 @@ const SPEEDY = dagOverzicht(
 );
 
 export default function Proef() {
+    const bestel = useProefBestellingen(VANDAAG);
     return (
         <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
             <main className="vd max-w-[1500px] mx-auto px-4 md:px-8 py-6 md:py-10">
@@ -71,12 +73,13 @@ export default function Proef() {
                 </div>
                 <div className="vd-raster">
                     <div className="vd-links">
+                        <div className="vd-blok"><ProefBestellijst vandaag={VANDAAG} vorm="licht" stand={bestel} /></div>
                         <OmzetBlok geladen omzet={omzetOverzicht(BONNEN, [], VANDAAG)} />
                         <div className="vd-twee">
                             <PrioBlok geladen taken={TAKEN} meer={2} />
-                            <PlanningBlok geladen vandaag={VANDAAG} dagen={planDagen(AFHAAL, [
+                            <PlanningBlok geladen vandaag={VANDAAG} dagen={zonderAfhalen(planDagen(AFHAAL, [
                                 { id: 1, name: 'Kerstborrel proefbedrijf', date: '2026-12-17', guests: 60, location: 'Schoonoord', start_time: '18:00:00', client_naam: 'Proefbedrijf' },
-                            ], VANDAAG)} />
+                            ], VANDAAG), VANDAAG)} />
                         </div>
                         <SpeedyBlok dag={SPEEDY} />
                     </div>

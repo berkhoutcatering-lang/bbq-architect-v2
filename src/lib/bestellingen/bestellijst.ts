@@ -9,6 +9,7 @@
  * geen verzonnen bedrag.
  */
 import { formatEur } from '@/lib/format';
+import { TEKST_LETOP } from '@/lib/today/bestelling-taken';
 import { plusDagen } from '@/lib/today/vandaagBlokken';
 import { bestellingHref } from '@/lib/winkel/bestellingLink';
 import { letOpPunten, OP_MAAT_GROEP } from '@/lib/winkel/handmatig';
@@ -43,18 +44,23 @@ export interface Bestelling {
     tijd: string;
     /** De tijd is hier in te vullen; een vaste afhaaldag van de website niet. */
     tijdZelf: boolean;
-    regels: { id: number; tekst: string; toelichting: string | null; klaar: boolean }[];
+    regels: { id: number; tekst: string; klaar: boolean }[];
     geld: string;
     /** Er moet nog iets betaald worden of er ontbreekt nog een prijs. */
     geldOpen: boolean;
     /** Allergieën, glutenvrij en harde regels. */
     letOp: string[];
     wensen: string[];
+    /** Wat de klant erbij schreef, of wat er per product bij staat. */
     opmerking: string | null;
+    /** In de opmerking staat iets over een allergie dat nergens anders staat. */
+    leesOpmerking: boolean;
     klaar: number; staatKlaar: boolean; opgehaald: boolean;
     versturen: boolean;
     /** Besteld aan de kassa: klaarzetten, betalen en meegeven gaat daar. */
     viaKassa: boolean;
+    /** Er staat nog "prijs volgt" op, terwijl er bij het ophalen betaald wordt: eerst de prijs, dan pas meegeven. */
+    prijsNodig: boolean;
     /** Er horen ook regels van een andere dag bij deze bestelling. */
     meerDagen: boolean;
     /** Voor de stappen bij het meegeven (18+, contant of pin). */
@@ -100,16 +106,20 @@ function wensenVan(w: Wensen | null): string[] {
 
 function naarBestelling(o: BestelOrderRij, dag: string, regels: BestelRegelRij[], meerDagen: boolean): Bestelling {
     const viaKassa = o.status === 'bestelling';
+    /* Bij een zelf ingevoerde bestelling staan de toelichtingen al in de opmerking. */
+    const opmerking = o.opmerking?.trim() || regels.map((r) => r.toelichting?.trim()).filter(Boolean).join('\n') || null;
     const opgehaald = regels.every((r) => r.opgehaald_at);
     const klaar = regels.filter((r) => r.klaargezet_at || r.opgehaald_at).length;
     return {
         sleutel: `${o.id}-${dag}`, orderId: o.id, nummer: o.nummer, dag, naam: o.contact_naam?.trim() || o.nummer, telefoon: o.contact_telefoon?.trim() || null,
         tijd: tijdVan(regels),
         tijdZelf: !viaKassa && !opgehaald && regels.every((r) => r.winkel_momenten?.groep === OP_MAAT_GROEP),
-        regels: regels.map((r) => ({ id: r.id, tekst: `${r.aantal}× ${r.naam}`, toelichting: r.toelichting?.trim() || null, klaar: Boolean(r.klaargezet_at || r.opgehaald_at) })),
+        regels: regels.map((r) => ({ id: r.id, tekst: r.aantal === 1 ? r.naam : `${r.aantal}× ${r.naam}`, klaar: Boolean(r.klaargezet_at || r.opgehaald_at) })),
         geld: geldTekst(o), geldOpen: viaKassa || heeftPrijsVolgt(o) || restOpen(naarOphaal(o)),
-        letOp: letOpPunten(o.wensen).map((p) => p.replace(/^! /, '')), wensen: wensenVan(o.wensen), opmerking: o.opmerking?.trim() || null,
+        letOp: letOpPunten(o.wensen).map((p) => p.replace(/^! /, '')), wensen: wensenVan(o.wensen), opmerking,
+        leesOpmerking: !o.wensen?.allergenen.length && TEKST_LETOP.test(opmerking ?? ''),
         klaar, staatKlaar: klaar === regels.length, opgehaald, versturen: o.leverwijze === 'verzenden', viaKassa, meerDagen,
+        prijsNodig: heeftPrijsVolgt(o) && o.betaalmethode !== 'buiten_kassa',
         ophaal: naarOphaal(o), href: bestellingHref(o.nummer),
     };
 }
@@ -141,4 +151,18 @@ export function bouwBestellijst(orders: readonly BestelOrderRij[], vandaag: stri
     /* Vandaag en morgen niets: dan is de eerste dag waarop wel iets staat het nieuws. */
     if (dagen.slice(0, 2).every((d) => d.bestellingen.length === 0) && dagen[2]) dagen[2].open = true;
     return { eerder, dagen, later: dagen.filter((d) => !d.open).reduce((n, d) => n + d.bestellingen.length, 0) };
+}
+
+/** Wat er in één zin aan de hand is: "5 bestellingen vandaag, 3 nog klaarzetten". */
+export function bestelzin(l: Bestellijst): string {
+    const v = l.dagen[0]?.bestellingen ?? [];
+    if (v.length === 0) return 'Geen bestellingen vandaag.';
+    const nog = v.filter((b) => !b.staatKlaar && !b.viaKassa).length;
+    const kop = `${v.length} ${v.length === 1 ? 'bestelling' : 'bestellingen'} vandaag`;
+    return nog === 0 ? `${kop}, alles staat klaar.` : `${kop}, ${nog} nog klaarzetten.`;
+}
+
+/** De orders die open op het scherm staan: die hoeven niet nog een keer als taak in Mijn lijstje. */
+export function inBeeld(l: Bestellijst | null): ReadonlySet<number> {
+    return new Set((l?.dagen ?? []).filter((d) => d.open).flatMap((d) => d.bestellingen.map((b) => b.orderId)));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bouwBestellijst, geldTekst, venster, type BestelOrderRij, type BestelRegelRij } from './bestellijst';
+import { bestelzin, bouwBestellijst, geldTekst, inBeeld, venster, type BestelOrderRij, type BestelRegelRij } from './bestellijst';
 
 const VANDAAG = '2026-12-29';
 const MORGEN = '2026-12-30';
@@ -40,7 +40,7 @@ describe('bouwBestellijst: dagen', () => {
     });
     it('een bestelling met regels op twee dagen staat op beide dagen, met alleen de regels van die dag', () => {
         const [a, b] = alle(order(1, { winkel_order_regels: [regel({ id: 1, naam: 'Rollade' }), regel({ id: 2, naam: 'Salade', klaar_op: MORGEN })] }));
-        expect([a!.regels.map((r) => r.tekst), b!.regels.map((r) => r.tekst)]).toEqual([['1× Rollade'], ['1× Salade']]);
+        expect([a!.regels.map((r) => r.tekst), b!.regels.map((r) => r.tekst)]).toEqual([['Rollade'], ['Salade']]);
         expect([a!.meerDagen, b!.meerDagen]).toEqual([true, true]);
         expect(a!.sleutel).not.toBe(b!.sleutel);
     });
@@ -99,6 +99,25 @@ describe('allergieën en opmerking', () => {
     });
 });
 
+describe('meer over een bestelling', () => {
+    it('een aantal boven de één staat ervoor', () => {
+        expect(alle(order(1, { winkel_order_regels: [regel({ aantal: 2, naam: 'Rollade' })] }))[0]!.regels[0]!.tekst).toBe('2× Rollade');
+    });
+    it('zonder opmerking staat de toelichting van de producten er', () => {
+        expect(alle(order(1, { winkel_order_regels: [regel({ toelichting: '10 personen' }), regel({ id: 2, toelichting: 'zonder ui' })] }))[0]!.opmerking).toBe('10 personen\nzonder ui');
+    });
+    it('een allergie die alleen in de opmerking staat valt op; is hij al verwerkt, dan niet dubbel', () => {
+        const leest = (extra: Partial<BestelOrderRij>) => alle(order(1, extra))[0]!.leesOpmerking;
+        expect(leest({ opmerking: 'Mijn zoon mag geen pinda' })).toBe(true);
+        expect(leest({ opmerking: 'Graag dun gesneden' })).toBe(false);
+        expect(leest({ opmerking: 'allergie voor noten', wensen: { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, allergenen: ['noten'], overig: [] } })).toBe(false);
+    });
+    it('wat open op het scherm staat hoeft niet ook in Mijn lijstje', () => {
+        expect([...inBeeld(lijst(order(1), order(2, { winkel_order_regels: [regel({ klaar_op: '2027-01-09' })] })))]).toEqual([1]);
+        expect(inBeeld(null).size).toBe(0);
+    });
+});
+
 describe('geldTekst', () => {
     const geld = (extra: Partial<BestelOrderRij>) => geldTekst(order(1, extra)).replace(/\s/g, ' ');
     it('alles bij het ophalen', () => expect(geld({})).toBe('€ 45,00 bij ophalen'));
@@ -113,6 +132,19 @@ describe('geldTekst', () => {
         expect(geld({ winkel_order_regels: [regel(), regel({ id: 2, prijs_volgt: true })] })).toBe('€ 45,00 bij ophalen, rest van de prijs volgt');
     });
     it('een kassabestelling wordt bij de kassa betaald', () => expect(geld({ status: 'bestelling', rest_cents: 0 })).toBe('€ 45,00 bij ophalen'));
+});
+
+describe('prijsNodig en bestelzin', () => {
+    it('zonder prijs eerst de prijs, behalve als hij niet in de kassa wordt afgerekend', () => {
+        const zonder = { totaal_cents: 0, rest_cents: 0, winkel_order_regels: [regel({ prijs_volgt: true })] };
+        expect(alle(order(1, zonder), order(2, { ...zonder, betaalmethode: 'buiten_kassa' }), order(3)).map((b) => b.prijsNodig)).toEqual([true, false, false]);
+    });
+    it('zegt hoeveel er vandaag nog klaargezet moet worden', () => {
+        const klaar = { winkel_order_regels: [regel({ klaargezet_at: 'x' })] };
+        expect(bestelzin(lijst())).toBe('Geen bestellingen vandaag.');
+        expect(bestelzin(lijst(order(1), order(2, klaar)))).toBe('2 bestellingen vandaag, 1 nog klaarzetten.');
+        expect(bestelzin(lijst(order(2, klaar)))).toBe('1 bestelling vandaag, alles staat klaar.');
+    });
 });
 
 describe('venster', () => {

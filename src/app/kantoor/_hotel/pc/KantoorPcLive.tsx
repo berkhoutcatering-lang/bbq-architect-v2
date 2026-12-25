@@ -1,6 +1,6 @@
 'use client';
 
-/** Het kantoor op de pc met de echte gegevens. Alleen lezen, behalve een notitie afvinken (dat kon al op Vandaag). */
+/** Het kantoor op de pc met de echte gegevens. Alleen lezen, behalve de bestellijst (klaarzetten, meegeven, tijd invullen) en een notitie afvinken. */
 import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { mijnLijst } from '@/lib/kantoor/hotel/lijst';
@@ -10,6 +10,9 @@ import { usePlanning } from '@/lib/planning/usePlanning';
 import { useMijnTaken } from '@/lib/today/useMijnTaken';
 import { useVandaag } from '@/lib/today/useVandaag';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
+import BestellijstLive from '@/components/bestellingen/BestellijstLive';
+import { bestelzin, inBeeld } from '@/lib/bestellingen/bestellijst';
+import { useBestellijst } from '@/lib/bestellingen/useBestellijst';
 import KantoorPc from './KantoorPc';
 
 const PersonaQuiz = dynamic(() => import('@/components/onboarding/PersonaQuiz'), { ssr: false });
@@ -54,7 +57,8 @@ const uurNu = (nu: Date) => Number(new Intl.DateTimeFormat('nl-NL', { timeZone: 
 /** `voorbeeld`: verzonnen stand uit ?voorbeeld=1; dan ook geen echte taken ernaast. */
 export default function KantoorPcLive({ voorbeeld }: { voorbeeld?: HotelStand }) {
     const v = useVandaag();
-    const { taken, nu, bezig, mist } = useMijnTaken(v, 100);
+    const bestel = useBestellijst();
+    const { taken, nu, bezig, mist } = useMijnTaken(v, 100, useMemo(() => inBeeld(bestel.lijst), [bestel.lijst]));
     const { data, fout } = useStand(voorbeeld);
     const [keuze, setKeuze] = useState<PlanningKeuze>('dag');
     const vandaag = amsterdamDag(nu);
@@ -71,6 +75,7 @@ export default function KantoorPcLive({ voorbeeld }: { voorbeeld?: HotelStand })
             <KantoorPc
                 stand={data?.stand ?? null} mist={ontbreekt} voornaam={data?.voornaam ?? null} taken={lijst} voorbeeld={Boolean(voorbeeld)}
                 omzet={v.omzet ? { vandaag: v.omzet.vandaag.cents, week: v.omzet.week.cents } : null}
+                bestellingen={voorbeeld ? undefined : <BestellijstLive stand={bestel} vorm="donker" />} bestelzin={voorbeeld || !bestel.lijst || bestel.fout ? null : bestelzin(bestel.lijst)}
                 vandaag={vandaag} uur={uurNu(nu)} planning={planning} keuze={keuze} kies={setKeuze}
             />
         </>

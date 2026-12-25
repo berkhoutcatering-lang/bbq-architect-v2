@@ -12,10 +12,11 @@ import type { Taak } from './taken-samenvoegen';
 import { useBestellingSeintje } from './useBestellingSeintje';
 import { useOpenNotities } from './useOpenNotities';
 import type { Vandaag } from './useVandaag';
-import { factuurTaak, mailTaak, prioTaken } from './vandaagBlokken';
+import { factuurTaak, mailTaak, prioTaken, staatErAl } from './vandaagBlokken';
 import { wegzetTakenNaarTaken } from './wegzet-taken';
 
-export function useMijnTaken(v: Pick<Vandaag, 'facturen' | 'mail'>, max: number): { taken: Taak[]; meer: number; nu: Date; bezig: boolean; mist: string[] } {
+/** `inBeeld`: orders die ernaast open op de bestellijst staan; die komen hier niet nog een keer. */
+export function useMijnTaken(v: Pick<Vandaag, 'facturen' | 'mail'>, max: number, inBeeld?: ReadonlySet<number>): { taken: Taak[]; meer: number; nu: Date; bezig: boolean; mist: string[] } {
     const [nu, setNu] = useState(() => new Date());
     useEffect(() => {
         const t = window.setInterval(() => setNu(new Date()), 60_000);
@@ -37,11 +38,11 @@ export function useMijnTaken(v: Pick<Vandaag, 'facturen' | 'mail'>, max: number)
     const notities = useOpenNotities();
 
     const prio = useMemo(() => prioTaken({
-        winkel: [...bestellingTaken(seintje.rijen, nu), ...wegzetTakenNaarTaken(wgz.data || [], nu)],
+        winkel: [...bestellingTaken(seintje.rijen, nu), ...wegzetTakenNaarTaken(wgz.data || [], nu)].filter((t) => !staatErAl(t, inBeeld)),
         notitie: notitiesNaarTaken(notities.rijen, nu, notities.afvinken),
         overig: [v.facturen ? factuurTaak({ aantal: v.facturen.teLaat, cents: v.facturen.teLaatCents }) : null, mailTaak(v.mail)]
             .filter((t): t is Taak => t !== null),
-    }, max), [seintje.rijen, wgz.data, notities.rijen, notities.afvinken, v.facturen, v.mail, nu, max]);
+    }, max), [seintje.rijen, wgz.data, notities.rijen, notities.afvinken, v.facturen, v.mail, nu, max, inBeeld]);
 
     /* Wat niet gelezen kon worden, zodat "er wacht niets" alleen op het scherm komt als dat zeker is. */
     const bezig = wgz.loading || seintje.gelezen === null || notities.gelezen === null;

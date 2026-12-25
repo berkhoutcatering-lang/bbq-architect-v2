@@ -15,6 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Tenant, WinkelStore } from '@/lib/winkel/store';
+import { BESTELLIJST_KOLOMMEN, bouwBestellijst, type BestelOrderRij } from './bestellijst';
 import type { zetOphaaltijdVan as ZetOphaaltijd } from './ophaaltijd';
 
 const env = process.env.TESTDB_ENV
@@ -146,5 +147,22 @@ describe.skipIf(!lokaal)('ophaaltijd zetten (testdatabase)', () => {
         expect(await zet(sb, store, tenant, { orderId: kassa, dag, tijd: '16:00' })).toMatchObject({ ok: false });
         expect(await zet(sb, store, { ...tenant, orgId: '00000000-0000-0000-0000-000000000001' }, { orderId: eigen, dag, tijd: '16:00' })).toMatchObject({ ok: false });
         expect(await zet(sb, store, tenant, { orderId: eigen, dag: nieuweDag(), tijd: '16:00' })).toMatchObject({ ok: false });
+    });
+
+    it('de bestellijst leest de bestelling met tijd, en klaarzetten komt erop terug', async () => {
+        const dag = nieuweDag();
+        const id = await bestelling(await moment(dag, '16:00:00'), dag);
+        const lees = async () => {
+            const { data, error } = await sb.from('winkel_orders').select(BESTELLIJST_KOLOMMEN).eq('organization_id', tenant.orgId).gte('winkel_order_regels.klaar_op', dag).lte('winkel_order_regels.klaar_op', dag);
+            if (error) throw error;
+            return bouwBestellijst(data as unknown as BestelOrderRij[], dag).dagen[0]!.bestellingen;
+        };
+        expect(await lees()).toMatchObject([{ orderId: id, naam: 'Proefklant', tijd: '16:00', tijdZelf: true, staatKlaar: false }]);
+        const { data: r } = await sb.from('winkel_order_regels').select('id').eq('order_id', id).single();
+        for (const klaar of [true, false]) {
+            const { error } = await sb.rpc('winkel_zet_klaargezet', { p_org: tenant.orgId, p_regel_id: r!.id, p_klaargezet: klaar });
+            expect(error).toBeNull();
+            expect((await lees())[0]!.staatKlaar).toBe(klaar);
+        }
     });
 });

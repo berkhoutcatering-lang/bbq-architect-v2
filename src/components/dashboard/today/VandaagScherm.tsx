@@ -1,13 +1,13 @@
 'use client';
 
 /**
- * Vandaag: omzet, prio, planning en de souschef. Getallen en korte regels.
+ * Vandaag: eerst de bestellijst, dan omzet, prio, planning en de souschef. Getallen en korte regels.
  *
  * Dit scherm vraagt alleen op wat het toont (src/lib/today/useVandaag.ts). De
  * lange takenlijst uit alle bronnen staat op /vandaag-oud; de briefing komt
  * van de souschef, op het moment dat je erom vraagt.
  */
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Plus, Sparkles } from 'lucide-react';
 import Button from '@/components/Button';
@@ -15,6 +15,10 @@ import { formatEurInt } from '@/lib/format';
 import { useVandaag } from '@/lib/today/useVandaag';
 import { useMijnTaken } from '@/lib/today/useMijnTaken';
 import { OmzetBlok, PlanningBlok, PrioBlok, SpeedyBlok, Tellers } from '@/components/dashboard/today/VandaagBlokken';
+import BestellijstLive from '@/components/bestellingen/BestellijstLive';
+import { inBeeld } from '@/lib/bestellingen/bestellijst';
+import { useBestellijst } from '@/lib/bestellingen/useBestellijst';
+import { zonderAfhalen } from '@/lib/today/vandaagBlokken';
 import SouschefChat, { BRIEFING_VRAAG, type SouschefChatHandvat } from '@/components/dashboard/today/SouschefChat';
 import '@/styles/blokken.css';
 
@@ -27,9 +31,10 @@ const datumVoluit = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterd
 
 export default function VandaagScherm() {
     const v = useVandaag();
+    const bestel = useBestellijst();
     const chat = useRef<SouschefChatHandvat>(null);
     const [wizardOpen, setWizardOpen] = useState(false);
-    const { nu, ...prio } = useMijnTaken(v, 5);
+    const { nu, ...prio } = useMijnTaken(v, 5, useMemo(() => inBeeld(bestel.lijst), [bestel.lijst]));
 
     const datum = datumVoluit.format(nu);
 
@@ -58,10 +63,11 @@ export default function VandaagScherm() {
 
                 <div className="vd-raster">
                     <div className="vd-links">
+                        <div className="vd-blok"><BestellijstLive stand={bestel} vorm="licht" /></div>
                         <OmzetBlok omzet={v.omzet} geladen={v.geladen} />
                         <div className="vd-twee">
                             <PrioBlok taken={prio.taken} meer={prio.meer} geladen={v.geladen} />
-                            <PlanningBlok dagen={v.planning} vandaag={v.vandaag} geladen={v.geladen} />
+                            <PlanningBlok dagen={v.planning && zonderAfhalen(v.planning, v.vandaag)} vandaag={v.vandaag} geladen={v.geladen} />
                         </div>
                         {v.speedy && <SpeedyBlok dag={v.speedy} />}
                     </div>

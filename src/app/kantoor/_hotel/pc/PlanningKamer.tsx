@@ -21,14 +21,16 @@ export function PeriodeKnoppen({ keuze, kies }: { keuze: PlanningKeuze; kies: (k
     );
 }
 
-export function PlanningDagen({ dagen, vandaag, max }: { dagen: PlanningDag[]; vandaag: string; max: number }) {
+/** `zonderAfhalen`: de bestellijst staat ernaast, dan alleen het aantal en niet elke bestelling nog een keer. */
+export function PlanningDagen({ dagen: alle, vandaag, max, zonderAfhalen }: { dagen: PlanningDag[]; vandaag: string; max: number; zonderAfhalen?: boolean }) {
+    const dagen = zonderAfhalen ? alle.map((d) => ({ ...d, regels: d.regels.filter((r) => r.soort !== 'afhalen') })) : alle;
     return dagen.map((d) => (
         <li key={d.dag} className={s.dag}>
             <h3 className={s.dagkop}>
                 <span>{dagNaam(d.dag, vandaag)}</span>
                 {d.afhalen > 0 && <small>{d.afhalen} afhalen</small>}
             </h3>
-            {d.regels.length === 0 && <p className={s.leeg}>Niets gepland.</p>}
+            {d.regels.length === 0 && <p className={s.leeg}>{d.afhalen > 0 ? 'Alleen bestellingen.' : 'Niets gepland.'}</p>}
             {d.regels.slice(0, max).map((r) => {
                 const inhoud = <>
                     <span className={s.plansoort}>{r.tijd || SOORT_NAAM[r.soort]}</span>
@@ -47,7 +49,7 @@ export function Mist({ mist }: { mist: string[] }) {
     return mist.length ? <p className={s.mist} role="alert">Kon niet laden: {mist.join(', ')}. De planning is niet compleet.</p> : null;
 }
 
-export default function PlanningKamer({ keuze, kies, stand, vandaag }: { keuze: PlanningKeuze; kies: (k: PlanningKeuze) => void; stand: PlanningStand | null; vandaag: string }) {
+export default function PlanningKamer({ keuze, kies, stand, vandaag, zonderAfhalen }: { keuze: PlanningKeuze; kies: (k: PlanningKeuze) => void; stand: PlanningStand | null; vandaag: string; zonderAfhalen?: boolean }) {
     const b: Bereik = bereik(keuze, vandaag);
     const dagen = stand ? bouwPlanning(stand.rijen, b, keuze !== 'periode') : null;
     return (
@@ -60,7 +62,7 @@ export default function PlanningKamer({ keuze, kies, stand, vandaag }: { keuze: 
             {stand && <Mist mist={stand.mist} />}
             {!dagen ? <p className={s.leeg}>Laden…</p>
                 : dagen.length === 0 ? <p className={s.leeg}>Niets gepland de komende vier weken.</p>
-                : <ol className={s.dagen} tabIndex={0} aria-label="Wat er gepland staat"><PlanningDagen dagen={dagen} vandaag={vandaag} max={keuze === 'dag' ? 40 : 6} /></ol>}
+                : <ol className={s.dagen} tabIndex={0} aria-label="Wat er gepland staat"><PlanningDagen dagen={dagen} vandaag={vandaag} max={keuze === 'dag' ? 40 : 6} zonderAfhalen={zonderAfhalen} /></ol>}
         </section>
     );
 }

@@ -8,7 +8,7 @@
  * dezelfde levende tekening en dezelfde stand als de telefoonversie. Elke knop
  * wijst naar het scherm waar het echte werk gebeurt; hier wordt niets beslist.
  */
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronRight, ChevronDown, Crown, LayoutGrid, List, X } from 'lucide-react';
 import Button from '@/components/Button';
@@ -30,6 +30,9 @@ export interface KantoorPcProps {
     mist: string[];
     voornaam: string | null;
     taken: LijstTaak[] | null;
+    /** De bestellijst, bovenaan rechts, en wat er in één zin aan de hand is (null = nog niet bekend). */
+    bestellingen?: ReactNode;
+    bestelzin?: string | null;
     omzet: { vandaag: number; week: number } | null;
     vandaag: string;
     uur: number;
@@ -109,6 +112,8 @@ export default function KantoorPc(p: KantoorPcProps) {
     const taken = p.taken ?? [];
     const n = taken.length;
     const eerst = taken[0];
+    /* Onder de bestellijst is het lijstje kort: alleen regels, geen groot eerste blok. */
+    const kort = Boolean(p.bestellingen);
     const onzeker = p.mist.length > 0;
     const uit = p.stand ? KAMERS.filter((k) => !PAND_KAMERS.some((x) => x.slug === k.slug)) : [];
     const activiteit = (p.stand?.kamers ?? []).flatMap((k) => k.bord.map((r) => ({ ...r, kamer: KAMERS.find((x) => x.slug === k.slug)?.naam ?? '' })))
@@ -125,11 +130,11 @@ export default function KantoorPc(p: KantoorPcProps) {
                             <span className={s.penthousebeeld} aria-hidden />
                             <div className={s.eyebrow}><Crown aria-hidden />Penthouse</div>
                             <p className={s.groet}>{groet(p.uur)}{p.voornaam ? `, ${p.voornaam}` : ''}</p>
-                            <p className={s.zin}>{p.taken === null ? 'Even kijken wat er op je wacht…' : n === 0 ? (onzeker ? 'Niet alles kon geladen worden.' : 'Niets wacht op je.') : n === 1 ? '1 taak wacht op je.' : `${n} taken wachten op je.`}</p>
+                            <p className={s.zin}>{p.bestelzin ? p.bestelzin : p.taken === null ? 'Even kijken wat er op je wacht…' : n === 0 ? (onzeker ? 'Niet alles kon geladen worden.' : 'Niets wacht op je.') : n === 1 ? '1 taak wacht op je.' : `${n} taken wachten op je.`}</p>
                             {p.omzet && <p className={s.omzet}>Omzet vandaag <b>{formatEurInt(p.omzet.vandaag / 100)}</b> · week <b>{formatEurInt(p.omzet.week / 100)}</b></p>}
                             <Link href="/vandaag" className={s.primair}>Open penthouse<ArrowRight aria-hidden /></Link>
                         </section>
-                        <PlanningKamer keuze={p.keuze} kies={p.kies} stand={p.planning} vandaag={p.vandaag} />
+                        <PlanningKamer keuze={p.keuze} kies={p.kies} stand={p.planning} vandaag={p.vandaag} zonderAfhalen={Boolean(p.bestellingen)} />
                     </div>
 
                     <div className={s.tussen}>
@@ -151,12 +156,14 @@ export default function KantoorPc(p: KantoorPcProps) {
                         : <p className={s.leeg}>{onzeker ? 'De kamers konden niet geladen worden. Ververs de pagina.' : 'Kamers laden…'}</p>}
                 </div>
 
+                <div className={p.bestellingen ? s.zijkolom : s.zijalleen}>
+                {p.bestellingen && <div className={s.bestelpaneel}>{p.bestellingen}</div>}
                 <aside className={s.zij} aria-label="Mijn lijstje">
                     <div className={s.zijkop}><List aria-hidden /><h2>Mijn lijstje</h2>{p.taken && (n > 0 || !onzeker) && <span className={s.teller}>{n}</span>}</div>
                     {onzeker && <p className={s.mist} role="alert">Kon niet laden: {p.mist.join(', ')}. Er kan meer op je wachten.</p>}
                     {p.taken === null ? <p className={s.leeg}>Laden…</p> : !eerst ? (onzeker ? null : <p className={s.leeg}>Alles is klaar. Er wacht niets op je.</p>) : (
                         <>
-                            <div className={s.eerst}>
+                            {!kort && <div className={s.eerst}>
                                 <div className={s.eyebrow}>Eerst dit</div>
                                 <div className={s.eerstrij}>
                                     <Tegel plaatje={eerst.plaatje} groot />
@@ -168,13 +175,14 @@ export default function KantoorPc(p: KantoorPcProps) {
                                 </div>
                                 {eerst.href ? <Link href={eerst.href} className={s.primair}>{eerst.actie}<ArrowRight aria-hidden /></Link>
                                     : <Button className={s.primair} onClick={eerst.opKlik}>{eerst.actie}</Button>}
-                            </div>
-                            {n > 1 && <h3 className={s.volgende}>Daarna</h3>}
-                            <div className={s.regels}>{taken.slice(1, 5).map((t) => <Taakregel key={t.id} t={t} />)}</div>
+                            </div>}
+                            {!kort && n > 1 && <h3 className={s.volgende}>Daarna</h3>}
+                            <div className={s.regels}>{(kort ? taken.slice(0, 5) : taken.slice(1, 5)).map((t) => <Taakregel key={t.id} t={t} />)}</div>
                             {n > 5 && <Button variant="ghost" className={s.alles} onClick={() => open('taken')}>Alle {n} taken bekijken<ArrowRight aria-hidden /></Button>}
                         </>
                     )}
                 </aside>
+                </div>
             </div>
 
             <footer className={s.voet}>
