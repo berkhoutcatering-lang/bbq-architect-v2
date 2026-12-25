@@ -61,7 +61,9 @@
 
 /* ── Reset within portal ─────────────────────────────────────────────── */
 .pp-theme *, .pp-theme *::before, .pp-theme *::after { box-sizing: border-box; }
-.pp-theme button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+/* :where() telt niet mee in gewicht: een knopklasse (.btn-primary, .pp-modal-x) wint van deze reset.
+   Zonder dat verloor "Offerte bevestigen" zijn kleur en zag hij er niet uit als knop. */
+:where(.pp-theme) button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
 .pp-theme input, .pp-theme textarea { font-family: inherit; }
 .pp-theme a { color: inherit; text-decoration: none; }
 .pp-mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
@@ -84,13 +86,14 @@
 /* ── HERO ────────────────────────────────────────────────────────────── */
 .pp-hero {
   position: relative;
-  height: 42vh; min-height: 300px;
+  min-height: max(42vh, 300px);
   display: flex; flex-direction: column; justify-content: flex-end;
-  padding: 18px;
+  /* Onderaan ruimte voor het kaartje met datum en gasten, dat over de kop heen valt (.pp-event). */
+  padding: 76px 18px 60px;
   overflow: hidden;
   isolation: isolate;
 }
-.pp.is-desktop .pp-hero { height: 420px; min-height: 420px; padding: 32px 40px; border-radius: 0; }
+.pp.is-desktop .pp-hero { height: 420px; min-height: 420px; padding: 32px 40px 88px; border-radius: 0; }
 .pp-hero-media { position: absolute; inset: 0; z-index: -2; }
 .pp-hero-scrim {
   position: absolute; inset: 0; z-index: -1;
@@ -134,7 +137,8 @@
 .pp.is-desktop .pp-hero-sub { font-size: 15px; }
 .pp-hero-sub .dot { width: 3px; height: 3px; border-radius: 50%; background: rgba(255,255,255,.6); }
 .pp-hero-scroll {
-  position: absolute; right: 18px; bottom: 18px;
+  /* Telefoon: onder de tekst, zodat hij ook bij een lange naam nergens overheen valt. */
+  align-self: flex-start; margin-top: 14px;
   display: inline-flex; align-items: center; gap: 7px;
   padding: 8px 14px; border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--surface) 16%, transparent);
@@ -143,7 +147,7 @@
   color: #fff; font-size: 12.5px; font-weight: 500;
   cursor: pointer; transition: background .18s, transform .18s;
 }
-.pp.is-desktop .pp-hero-scroll { right: 40px; bottom: 32px; }
+.pp.is-desktop .pp-hero-scroll { position: absolute; right: 40px; bottom: 84px; margin: 0; }
 .pp-hero-scroll:hover { background: rgba(255,255,255,.16); }
 .pp-hero-scroll svg { animation: ppBounce 1.8s ease-in-out infinite; }
 @keyframes ppBounce { 0%,100% { transform: translateY(0) } 50% { transform: translateY(3px) } }
