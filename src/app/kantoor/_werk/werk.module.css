@@ -63,3 +63,18 @@
     .klein, .gedaan { padding-left: 14px; padding-right: 14px; }
     .knoppen :is(a, button).breed { flex: 1 1 100%; justify-content: center; }
 }
+
+/* Cijfers */
+.strook { display: grid; gap: 12px 24px; margin: 0; padding: 16px 20px; }
+.strook dt { color: var(--muted); font-size: 14.5px; }
+.strook dd { margin: 1px 0 0; color: var(--text); font-size: 25px; font-weight: 650; line-height: 1.2; }
+.strook small { color: var(--muted); font-size: 14px; }
+.vakken { display: grid; gap: 18px 36px; padding: 4px 20px 18px; }
+.vakken h3 { margin: 0 0 8px; color: var(--text); font: inherit; font-size: 16px; font-weight: 650; }
+.staven { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.staven li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: baseline; font-size: 15px; color: var(--text); }
+.staven span { min-width: 0; overflow-wrap: anywhere; }
+.staven em { font-style: normal; font-variant-numeric: tabular-nums; }
+.staven i { grid-column: 1 / -1; order: 3; height: 8px; border-radius: 0 4px 4px 0; background: var(--brand); }
+@media (min-width: 700px) { .strook { grid-template-columns: repeat(3, minmax(0, 1fr)); } .vakken { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .strook { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; } .strook > :first-child { grid-column: 1 / -1; } .strook dd { font-size: 22px; } .vakken { padding: 2px 14px 16px; } }

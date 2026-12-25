@@ -1,0 +1,49 @@
+/**
+ * Weekrapport en btw tegen een echte database, met verzonnen bonnen.
+ *
+ *   TESTDB_ENV=tools/testdb/.api/ba.env npx vitest run src/lib/kantoor/cijfers/laden.db.test.ts
+ *
+ * Zonder TESTDB_ENV, of met een adres dat niet op deze computer staat, slaat hij zichzelf over.
+ */
+import { readFileSync } from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { laadCijfers } from './laden';
+
+const env = process.env.TESTDB_ENV
+    ? Object.fromEntries(readFileSync(process.env.TESTDB_ENV, 'utf8').split('\n').filter((l) => /^\w+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^"|"$/g, '')]))
+    : {};
+const url: string = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
+
+describe.skipIf(!lokaal)('cijfers (testdatabase)', () => {
+    const sb = lokaal ? createClient(url, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }) : (null as never);
+    /* Elke run een eigen jaar, ver weg, zodat runs elkaar niet raken. 4 januari van zo'n jaar valt altijd na het vierde kwartaal. */
+    const jaar = 2040 + Math.floor(Math.random() * 50);
+    const nu = new Date(`${jaar + 1}-01-08T10:00:00Z`);
+    let org = '';
+    beforeAll(async () => {
+        const { data, error } = await sb.from('organizations').select('id').eq('slug', 'e2e-hop-en-bites').single();
+        if (error) throw error;
+        org = data!.id;
+    });
+
+    it('leest alles zonder fout, telt een factuur en een bon mee, en ziet het vastzetten', async () => {
+        const leeg = await laadCijfers(sb, org, nu);
+        expect(leeg.mist).toEqual([]);
+        expect(leeg.btw).toMatchObject({ naam: `vierde kwartaal ${jaar}`, fase: 'klaarzetten', verschuldigdCents: 0 });
+
+        const { error: f } = await sb.from('facturen').insert({ organization_id: org, nummer: `C-${jaar}-${Date.now()}`, status: 'verzonden', client_naam: 'Proefklant', datum: leeg.week!.van < `${jaar + 1}` ? leeg.week!.van : `${jaar}-12-31`, items: [{ desc: 'Proef', qty: 1, prijs: 100, btw: 21 }] });
+        if (f) throw f;
+        const { error: b } = await sb.from('bonnen').insert({ organization_id: org, datum: `${jaar}-11-03`, winkel: 'Proefwinkel', totaal_bedrag: 109, netto_bedrag: 100, btw_laag_bedrag: 9, btw_hoog_bedrag: 0, voorbelasting_bevestigd: false });
+        if (b) throw b;
+        const na = await laadCijfers(sb, org, nu);
+        expect(na.btw).toMatchObject({ verschuldigdCents: 2100, voorbelastingCents: 0, saldoCents: 2100 });
+        expect(na.btw!.punten.map((p) => p.id)).toContain('bonnen');
+
+        const { data: lid } = await sb.from('organization_members').select('user_id').eq('organization_id', org).limit(1).maybeSingle();
+        const { error: v } = await sb.from('btw_aangiftes').insert({ organization_id: org, jaar, kwartaal: 4, periode_start: `${jaar}-10-01`, periode_eind: `${jaar}-12-31`, rubrieken: { rubriek_5a: 21, rubriek_5b: 9, saldo: 12, voorbelasting_onbevestigd_count: 0, gaten: [], gaten_bedrag: 0 }, saldo: 12, meta: {}, vastgezet_by: lid?.user_id ?? null });
+        if (v) throw v;
+        expect((await laadCijfers(sb, org, nu)).btw).toMatchObject({ fase: 'vastgezet', saldoCents: 1200, punten: [] });
+    });
+});

@@ -8,7 +8,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import Button from '@/components/Button';
-import { Lijst, Melding, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
+import { Lijst, Melding, Rij, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
+import { formatEur } from '@/lib/format';
+import { verschilZin } from '@/lib/kantoor/cijfers/rapport';
 import { sluitingZin } from '@/lib/kantoor/bestellen/besteltijd';
 import { soortDag } from '@/lib/kantoor/dagsoort';
 import { weekbord, type BordRegel } from '@/lib/kantoor/week/bord';
@@ -178,6 +180,7 @@ export default function WeekBeeld({ week, fout, planning, mist, vandaag, acties 
                         </Lijst></section>
                         <section id="aanvullen" className={s.stap}><Lijst kop="3. Aanvullen wat bijna op is" rechts={week.op.length || undefined}><Aanvullen op={week.op} acties={acties} /></Lijst></section>
                         <section id="allergie" className={s.stap}><Lijst kop="4. Navragen over allergieën" rechts={stap('allergie')?.open || undefined}><Allergie vragen={week.allergie} acties={acties} /></Lijst></section>
+                        {week.rapport && <Lijst kop={week.rapport.voorlopig ? 'Deze week' : 'Vorige week'}><Rij titel={`${formatEur(week.rapport.cents / 100)} omzet`} sub={verschilZin(week.rapport.cents, week.rapport.vorigeCents)} href="/kantoor/ruimte/cijfers" pijl /></Lijst>}
                     </>}
                 </div>
             </div>

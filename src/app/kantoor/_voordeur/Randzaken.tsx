@@ -5,7 +5,7 @@ import { Melding, Werkblad, WerkbladKop, Lijst, Rij, Leeg } from '@/components/w
 import type { HalTaak, Randsoort } from '@/lib/kantoor/voordeur';
 import s from './ruimte.module.css';
 
-const SOORTEN: Randsoort[] = ['Facturen', 'Vragen van het kantoor'];
+const SOORTEN: Randsoort[] = ['Btw', 'Facturen', 'Vragen van het kantoor'];
 
 export default function Randzaken({ rand, mist }: { rand: HalTaak[] | null; mist: string[] }) {
     return (

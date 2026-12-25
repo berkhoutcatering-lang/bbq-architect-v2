@@ -64,7 +64,7 @@ function dagErbij(datum: string, dagen: number): string {
 }
 
 /** Haalt alle pagina's op; PostgREST geeft er standaard maar 1000 per keer. */
-async function alles<T>(
+export async function alles<T>(
     bouw: (van: number, tot: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,
 ): Promise<{ data: T[]; error: { message: string; code?: string } | null }> {
     const uit: T[] = [];

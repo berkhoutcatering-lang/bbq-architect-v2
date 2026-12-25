@@ -2,6 +2,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BESTELLING_STATUSSEN } from '@/lib/bestellingen/bestellijst';
 import type { Bestelblad } from '@/lib/kantoor/bestellen/blad';
+import { laadWeekrapport } from '@/lib/kantoor/cijfers/laden';
+import type { Weekrapport } from '@/lib/kantoor/cijfers/rapport';
 import { laadBestelblad } from '@/lib/kantoor/bestellen/laden';
 import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 import {
@@ -18,6 +20,8 @@ export interface WeekStand {
     blad: Bestelblad | null;
     op: BijnaOp[]; allergie: AllergieVraag[];
     stappen: Stap[];
+    /** Hoe de afgelopen week ging; null = niet te lezen. */
+    rapport: Weekrapport | null;
     mist: string[];
 }
 
@@ -64,10 +68,11 @@ export async function laadWeek(sb: SupabaseClient, orgId: string, nu: Date): Pro
         mist.push(naam);
         return leeg;
     });
-    const [bron, blad, op] = await Promise.all([
+    const [bron, blad, op, rapport] = await Promise.all([
         veilig('de bestellingen', laadKlussen(sb, orgId, vandaag), { orders: [], taken: [] }),
         veilig<Bestelblad | null>('het bestelvoorstel', laadBestelblad(sb, orgId, nu), null),
         veilig('de winkelvoorraad', laadBijnaOp(sb, orgId, nu), []),
+        veilig<Weekrapport | null>('de omzet', laadWeekrapport(sb, orgId, nu), null),
     ]);
     const voorstellen = klusVoorstellen(bron.orders, bron.taken, vandaag);
     /* Een geannuleerde of verzette bestelling heeft geen klus meer. */
@@ -76,7 +81,7 @@ export async function laadWeek(sb: SupabaseClient, orgId: string, nu: Date): Pro
     const overgeslagen = bron.taken.filter((t) => t.status === 'skipped' && [...komt].some((k) => t.batch_key === `bestelling:${k.replace('|', ':')}`)).length;
     const allergie = allergieVragen(bron.orders, bron.taken, vandaag);
     return {
-        vandaag, voorstellen, klussen, overgeslagen, blad, op, allergie, mist,
+        vandaag, voorstellen, klussen, overgeslagen, blad, op, allergie, rapport, mist,
         stappen: weekstappen({ voorstellen: voorstellen.length, verdeeld: klussen.length, teBestellen: blad?.voorstellen.length ?? 0, bijnaOp: op.length, allergie: allergie.filter((a) => !a.gevraagd).length }),
     };
 }

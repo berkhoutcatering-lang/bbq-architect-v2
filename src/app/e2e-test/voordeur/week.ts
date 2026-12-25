@@ -1,5 +1,9 @@
 /** Verzonnen week voor het proefscherm: geen echte klanten, leveranciers of bedragen. */
 import { bouwBestelblad, type Bestelblad } from '@/lib/kantoor/bestellen/blad';
+import { btwStand, btwKwartaal } from '@/lib/kantoor/cijfers/btw';
+import type { CijferStand } from '@/lib/kantoor/cijfers/laden';
+import { weekrapport, type Weekrapport } from '@/lib/kantoor/cijfers/rapport';
+import { computeBtwAangifte } from '@/lib/financeAnalytics';
 import type { WeekStand } from '@/lib/kantoor/week/laden';
 import { allergieVragen, keukenklussen, klusSleutel, klusVoorstellen, weekstappen, type KlusRij, type WeekOrder } from '@/lib/kantoor/week/week';
 import type { PlanningRijen } from '@/lib/planning/planning';
@@ -44,7 +48,7 @@ export function proefWeek(vandaag: string, klok: string, leeg: boolean): WeekSta
     const orders = leeg ? [] : ORDERS, taken = leeg ? [] : TAKEN;
     const voorstellen = klusVoorstellen(orders, taken, vandaag), klussen = keukenklussen(taken), allergie = allergieVragen(orders, taken, vandaag), blad = proefBlad(vandaag, klok, leeg);
     const op = leeg ? [] : [{ productId: 'p1', naam: 'Huisgemaakte saus', eenheid: 'stuk' as const, voorraad: 5, perWeek: 10, dagen: 3, voorstel: 15 }, { productId: 'p2', naam: 'Proefkaas belegen', eenheid: 'gram' as const, voorraad: 900, perWeek: 1400, dagen: 4, voorstel: 1900 }];
-    return { vandaag, voorstellen, klussen, overgeslagen: leeg ? 0 : 1, blad, op, allergie, mist: [], stappen: weekstappen({ voorstellen: voorstellen.length, verdeeld: klussen.length, teBestellen: blad.voorstellen.length, bijnaOp: op.length, allergie: allergie.filter((a) => !a.gevraagd).length }) };
+    return { vandaag, voorstellen, klussen, overgeslagen: leeg ? 0 : 1, rapport: proefRapport(vandaag, leeg), blad, op, allergie, mist: [], stappen: weekstappen({ voorstellen: voorstellen.length, verdeeld: klussen.length, teBestellen: blad.voorstellen.length, bijnaOp: op.length, allergie: allergie.filter((a) => !a.gevraagd).length }) };
 }
 
 export const proefWeekRijen = (vandaag: string): Partial<PlanningRijen> => ({
@@ -52,3 +56,19 @@ export const proefWeekRijen = (vandaag: string): Partial<PlanningRijen> => ({
     keuken: TAKEN,
     bestellen: { vanaf: vandaag, leveranciers: LEV, verstuurd: VERSTUURD },
 });
+
+const OMZET: [string, number, number][] = [['2026-12-22', 610, 21], ['2026-12-23', 1890, 74], ['2026-12-29', 412.5, 17], ['2026-12-30', 688.2, 24], ['2026-12-31', 1420.75, 51], ['2027-01-02', 1284.5, 46]];
+export function proefRapport(vandaag: string, leeg: boolean): Weekrapport {
+    const bonnen = leeg ? [] : OMZET.flatMap(([bedrijfsdag, eur, n]) => Array.from({ length: n }, () => ({ bedrijfsdag, status: 'afgerond', soort: 'verkoop', omzet_incl_cents: Math.round(eur * 100 / n) })));
+    const regel = (naam: string, eur: number) => ({ naam, bedrag_cents: eur * 100, bedrijfsdag: '2026-12-30' });
+    return weekrapport({
+        bonnen, online: leeg ? [] : [{ betaald_cents: 14250, betaald_at: '2026-12-31T12:00:00Z' }],
+        regels: leeg ? [] : [regel('Rookworst', 412), regel('Gourmetschaal voor een groep met een lange naam', 386), regel('Procureur', 240), regel('Oude boerenkaas', 198), regel('Droge worst', 121)],
+        facturen: leeg ? [] : [{ status: 'verzonden', datum: '2026-12-30', items: [{ desc: 'Catering', qty: 1, prijs: 850, btw: 9 }] }],
+    }, vandaag);
+}
+export function proefCijfers(vandaag: string, leeg: boolean): CijferStand {
+    const k = btwKwartaal(vandaag), nul = computeBtwAangifte([], [], k, []);
+    const r = leeg ? nul : { ...nul, rubriek_5a: 2410.33, rubriek_5b: 1188.12, saldo: 1222.21, voorbelasting_onbevestigd_count: 19, voorbelasting_onbevestigd: 284.6 };
+    return { vandaag, week: proefRapport(vandaag, leeg), btw: btwStand(k, r, { zonderDatum: leeg ? 0 : 2, concepten: leeg ? 0 : 1, kassaFout: null, vastgezet: false }, vandaag), mist: [] };
+}
