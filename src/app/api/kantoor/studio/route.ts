@@ -7,6 +7,7 @@
  * Bewaart de foto als concept in brand-assets/studio/bier/ en een regel in studio_fotos.
  *
  * &droog=1: geen Gemini en geen Claude-oordeel (gratis; de Fotozoeker draait wel als er nog geen bron is).
+ * &model=gemini-3-pro-image: ander fotomodel voor deze ene foto (anders BELICHTER_MODEL, anders Nano Banana 3).
  * &pogingen=1: hooguit één Gemini-aanroep.
  * &ruw=studio/ruw/<bestand>.jpg: gebruik een bewaard Gemini-beeld in plaats van een nieuwe aanroep (alleen Claude keurt, ~€0,01).
  * &opnieuw=1: zoek opnieuw een bron (de vastgelegde telt niet), bv. om een render te vervangen.
@@ -18,7 +19,7 @@ import { NextRequest } from 'next/server';
 import sharp from 'sharp';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { elingsFetch, zoekBijElings, ELINGS_WINKEL } from '@/lib/kantoor/elings';
-import { droogBelichter } from '@/lib/kantoor/studio/keten/belichter';
+import { droogBelichter, kiesBelichterModel } from '@/lib/kantoor/studio/keten/belichter';
 import { bronSleutel, haalBron, legVast, tabelOntbreekt } from '@/lib/kantoor/studio/keten/bronvastlegger';
 import { beeldKosten, zoekKosten } from '@/lib/kantoor/studio/keten/kosten';
 import { naamUitHandle, zoekViaBeelden } from '@/lib/kantoor/studio/keten/beeldzoeker';
@@ -43,6 +44,8 @@ export async function GET(req: NextRequest) {
     if (!naam || !(cl > 0)) return Response.json({ error: 'naam en cl zijn nodig' }, { status: 400 });
     const droog = q.get('droog') === '1';
     const pogingen = q.get('pogingen') === '1' ? 1 : 2;
+    let model: string;
+    try { model = kiesBelichterModel(q.get('model')); } catch (e) { return Response.json({ error: (e as Error).message }, { status: 400 }); }
     const set = (q.get('set') ?? 'olijf-staal') as BierSet;
 
     // Elings vult aan wat ontbreekt (brouwerij, verpakking) en is de laatste fotobron.
@@ -108,7 +111,7 @@ export async function GET(req: NextRequest) {
             bewaard = Buffer.from(await blob.arrayBuffer());
         }
         const r = await maakStudiofoto(bron.foto, { verpakking, inhoudCl: cl }, {
-            set, pogingen: bewaard ? 1 : pogingen,
+            set, model, pogingen: bewaard ? 1 : pogingen,
             ...(droog ? { belichter: droogBelichter, oordeel: false } : bewaard ? { belichter: async () => bewaard! } : {}),
         });
         kostenEur += r.kosten.eur;
@@ -121,7 +124,7 @@ export async function GET(req: NextRequest) {
             : Promise.resolve(null))));
         const { error: regelFout } = await svc.from('studio_fotos').insert({
             bron_id: bron.bron.id, sleutel, pad, goed: r.goed, pogingen: r.pogingen.length,
-            keuring: { ...r.beste.keuring, droog, alle: r.pogingen.map((p) => p.keuring) }, kosten_eur: +kostenEur.toFixed(3),
+            keuring: { ...r.beste.keuring, droog, model: r.model, alle: r.pogingen.map((p) => p.keuring) }, kosten_eur: +kostenEur.toFixed(3),
             status: r.goed ? 'concept' : 'op_lijst',
         });
         /* Op het opdrachtenbord van de Studio: wie wat deed, en wat de Keurmeester vond. */
@@ -153,6 +156,7 @@ export async function GET(req: NextRequest) {
                 'x-kosten-eur': kostenEur.toFixed(3),
                 'x-bron': enc(`${bron.bron.bron_soort} · ${bron.bron.foto_url ?? bron.bron.foto_pad}${zoekverslag ? ' (nieuw)' : ''}`),
                 'x-pad': pad,
+                'x-model': r.model ?? 'geen',
                 'x-zoekverslag': enc(JSON.stringify(zoekverslag ?? null).slice(0, 3000)),
                 'x-opslag': enc(opslag),
             },

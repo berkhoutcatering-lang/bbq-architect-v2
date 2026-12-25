@@ -1,15 +1,30 @@
 /**
- * Belichter (Gemini 3 Pro Image). Krijgt de uitsnede van de opzet en maakt er
+ * Belichter (Gemini-beeldmodel, instelbaar). Krijgt de uitsnede van de opzet en maakt er
  * één echte studiofoto van: licht, glans, contactschaduw. Wat hij met de
  * letters doet, telt niet: de Rechtzetter neemt van hem alleen het licht over
- * en zet het echte etiket terug. Eén aanroep per poging (± $0,134).
+ * en zet het echte etiket terug. Eén aanroep per poging (prijs per model: BELICHTERS).
  */
 import sharp from 'sharp';
 import { maakMetBeelden } from '../gemini';
 
-export const BELICHTER_MODEL = 'gemini-3-pro-image';
-/** Prijs per beeld (1K/2K), ai.google.dev, gecontroleerd 20 dec 2026. */
-export const BELICHTER_PRIJS_USD = 0.134;
+/** Toegestane modellen met prijs per 2K-beeld in USD (prijslijst van Google, gecontroleerd 25 dec 2026). */
+export const BELICHTERS = {
+    'gemini-3-pro-image': 0.134,
+    'gemini-nano-banana-3': 0.0504,
+} as const;
+export type BelichterModel = keyof typeof BELICHTERS;
+/** Nano Banana 3: op Hero liet hij het blik precies staan, met echter licht en voor minder dan de helft (25 dec 2026). */
+export const BELICHTER_STANDAARD: BelichterModel = 'gemini-nano-banana-3';
+
+/**
+ * Welk model? Eerst de keuze per foto, dan BELICHTER_MODEL op de server, dan de
+ * standaard. Een onbekende naam geeft een fout: nooit stil een ander (duurder) model.
+ */
+export function kiesBelichterModel(keuze?: string | null, server: string | undefined = process.env.BELICHTER_MODEL): BelichterModel {
+    const naam = keuze?.trim() || server?.trim() || BELICHTER_STANDAARD;
+    if (!Object.hasOwn(BELICHTERS, naam)) throw new Error(`onbekend fotomodel "${naam}" (kies uit: ${Object.keys(BELICHTERS).join(', ')})`);
+    return naam as BelichterModel;
+}
 
 export function belichterPrompt(verpakking: 'blik' | 'fles'): string {
     const ding = verpakking === 'blik' ? 'aluminium beer can' : 'glass beer bottle';
@@ -27,8 +42,8 @@ Authentic commercial product photography, natural film grain. Portrait 2:3.`;
 export type Belichter = (uitsnede: Buffer, prompt: string) => Promise<Buffer>;
 
 /** De echte Belichter: Gemini, temperatuur laag, 2K. */
-export const geminiBelichter: Belichter = (uitsnede, prompt) =>
-    maakMetBeelden([{ data: uitsnede, mime: 'image/jpeg' }], prompt, { model: BELICHTER_MODEL, grootte: '2K', temperatuur: 0.2 });
+export const geminiBelichter = (model: BelichterModel): Belichter => (uitsnede, prompt) =>
+    maakMetBeelden([{ data: uitsnede, mime: 'image/jpeg' }], prompt, { model, grootte: '2K', temperatuur: 0.2 });
 
 /**
  * Droog (gratis): geen Gemini. Geeft de uitsnede terug met een zachte
