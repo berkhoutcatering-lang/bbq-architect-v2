@@ -120,7 +120,8 @@ function Rij({ b, acties, eerder, vandaag }: { b: Bestelling; acties: BestelActi
                         <>
                             {!eerder && (b.staatKlaar
                                 ? <Button variant="ghost" className={s.klaar} loading={bezig} aria-pressed="true" title="Tik om terug te zetten" onClick={() => void zet(false)} icon={<Check />}>Klaar</Button>
-                                : <Button className={s.doe} loading={bezig} onClick={() => void zet(true)}>Zet klaar{b.klaar > 0 ? ` (${b.klaar}/${b.regels.length})` : ''}</Button>)}
+                                /* Goud is voor vandaag. Morgen en later mag, maar roept niet. */
+                                : <Button variant={b.dag <= vandaag ? 'brand' : 'ghost'} className={b.dag <= vandaag ? s.doe : s.stil} loading={bezig} onClick={() => void zet(true)}>Zet klaar{b.klaar > 0 ? ` (${b.klaar}/${b.regels.length})` : ''}</Button>)}
                             {b.prijsNodig ? <Link href={b.href} className={s.prijs}>Vul prijs in</Link>
                                 : meegeven && !mee && <Button variant="ghost" className={s.stil} onClick={() => setMee(true)}>Opgehaald</Button>}
                         </>

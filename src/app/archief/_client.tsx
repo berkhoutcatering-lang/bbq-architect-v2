@@ -154,7 +154,7 @@ export function ArchiefClient({
                 {/* Kop van het werkblad: één hoofdknop, de rest onder de drie puntjes.
                     Alleen de kop zit in het werkblad; de zijbalk en de inhoud
                     eronder houden hun eigen indeling. */}
-                <div className="wb vd wb-breed" style={{ padding: 0 }}>
+                <div className="wb vd wb-breed wb-alleenkop">
                     <WerkbladKop
                         titel="Bonnenkistje"
                         zin={<>

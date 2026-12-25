@@ -14,7 +14,7 @@ import { BcgMatrix } from '@/components/menu/analyse/BcgMatrix';
 import { HealthView } from '@/components/menu/analyse/HealthView';
 import { MREyebrow } from '@/components/menu/atoms';
 
-import HubHeader from '@/components/chassis/HubHeader';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 type View = 'performance' | 'health';
 
 interface Props {
@@ -42,7 +42,7 @@ export default function AnalyseClient({ initialView, gerechten, componentCount, 
 
     return (
         <div className="mr-content" style={{ padding: '24px 32px 80px', maxWidth: 1500, width: '100%', margin: '0 auto' }}>
-            <HubHeader titel="Analyse" onderschrift="Hoe presteert je menu — populariteit, marge en data-kwaliteit op één plek." />
+            <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Analyse" zin="Wat wordt gekozen en wat verdient." /></div>
 
             {/* Sub-tabs */}
             <div className="mr-analyse-tabs" role="tablist" aria-label="Analyse weergave">

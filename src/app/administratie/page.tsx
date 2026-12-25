@@ -2,8 +2,7 @@
 
 import { useMemo } from 'react';
 import { BarChart3, Clock, Users, Package, ShoppingCart, Car } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
-import PageHeader from '@/components/PageHeader';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import HubCard from '@/components/HubCard';
 import { useSupabase } from '@/lib/useSupabase';
 import { fmt } from '@/lib/utils';
@@ -105,22 +104,19 @@ export default function AdministratieHub() {
 
   return (
     <div className="main-content">
-      <PageHeader
-        title="Administratie"
-        description="Alles wat papierwerk is — financiën, uren, klanten, voorraad en inkoop op één plek."
-      />
-
-      <PageGuideNote
-        id="administratie"
-        accent="#f59e0b"
-        icon={<BarChart3 size={14} />}
-        intro="Het verzamelpunt voor alles wat administratief is — kies hieronder de hub die je nodig hebt."
-        actions={[
-          { lead: 'Financiën', text: 'voor je live P&V, BTW en top-klanten — gevoed door je events en facturen.' },
-          { lead: 'Uren, Klanten, Voorraad, Inkoop', text: 'zijn aparte hubs — klik een tegel om te openen.' },
-          { lead: 'Rittenregistratie', text: 'is sluitend volgens Belastingdienst (€0,23/km) — handig voor je boekhouder.' },
-        ]}
-      />
+      <div className="wb vd wb-breed wb-alleenkop">
+        <WerkbladKop
+          titel="Administratie"
+          zin="Alle papieren op één plek."
+          uitleg={{
+            intro: 'Het verzamelpunt voor alles wat administratief is. Klik een tegel om te openen.',
+            punten: [
+              { lead: 'Financiën', text: 'voor je winst en verlies, btw en grootste klanten.' },
+              { lead: 'Rittenregistratie', text: 'is sluitend volgens de Belastingdienst (€0,23/km), handig voor je boekhouder.' },
+            ],
+          }}
+        />
+      </div>
 
       <div
         style={{

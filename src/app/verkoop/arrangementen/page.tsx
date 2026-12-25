@@ -17,6 +17,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import { useToast } from '@/components/Toast';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { ConfigIcon, CONFIG_ICON_CHOICES } from '@/components/ConfigIcon';
 import {
@@ -200,13 +201,7 @@ export default function ArrangementenPage() {
   return (
     <div className="arr-root">
       <div className="arr-wrap">
-        <header className="arr-page-head">
-          <div>
-            <div className="arr-eyebrow">Zelf offerte samenstellen</div>
-            <h1 className="arr-page-title">Arrangementen</h1>
-            <p className="arr-page-sub">Bouw wat je klanten zelf kunnen samenstellen — categorieën met niveaus, items en een indicatieprijs per persoon.</p>
-          </div>
-        </header>
+        <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Arrangementen" zin="Wat je klanten zelf kunnen samenstellen." /></div>
 
         {loading ? (
           <div className="arr-skel-wrap">

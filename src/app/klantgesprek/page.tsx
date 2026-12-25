@@ -17,6 +17,7 @@ import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import { ALLERGENEN, DIEETWENSEN } from '@/lib/constants';
 import PageHint from '@/components/PageHint';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 
 const STEPS = [
   { label: 'Klant', icon: <Users size={16} /> },
@@ -310,16 +311,7 @@ export default function KlantGesprek() {
 
   return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px 100px' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(234,183,80,.1)', border: '1px solid rgba(234,183,80,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <HeartHandshake className="w-5 h-5 text-[var(--color-accent-gold)]" />
-        </div>
-        <div>
-          <h1 className="chassis-titel">Klantgesprek</h1>
-          <p className="chassis-onderschrift">Intake bij een potentiële klant</p>
-        </div>
-      </div>
+      <div className="wb vd wb-breed wb-alleenkop wb-smal"><WerkbladKop titel="Klantgesprek" zin="Het eerste gesprek met een nieuwe klant." /></div>
 
       <PageHint id="klantgesprek" title="Klantgesprek" description="Voer een gestructureerd intakegesprek met een potentiele klant. Gegevens worden automatisch opgeslagen." />
 

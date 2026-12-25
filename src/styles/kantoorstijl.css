@@ -82,7 +82,8 @@ html[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) { background: v
   --m-let-vlak: var(--status-warning-bg); --m-let-rand: var(--status-warning-border); --m-let-tekst: var(--status-warning-text);
   --m-fout-vlak: var(--status-danger-bg); --m-fout-rand: var(--status-danger-border); --m-fout-tekst: var(--status-danger-text);
 }
-[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .mailscherm { padding: 0; border-radius: 0; }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .mailscherm { padding: 6px 0 0; border-radius: 0; }
+@media (max-width: 767px) { [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .mailscherm { padding-top: 14px; } }
 
 /* Afdrukken: altijd donkere letters op wit papier. */
 @media print {

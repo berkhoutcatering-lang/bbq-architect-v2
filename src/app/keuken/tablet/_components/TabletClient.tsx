@@ -13,6 +13,7 @@
  * dan leert het systeem de verkeerde les.
  */
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { useKeukenscherm } from '../../scherm/_lib/useKeukenscherm';
 import { K, LETTER, BRON_LABEL, bronKleur, bronRand } from '../../scherm/_components/tokens';
@@ -520,6 +521,8 @@ function Doek({ children }: { children: React.ReactNode }) {
             fontFamily: LETTER.tekst, fontVariantNumeric: 'tabular-nums',
             display: 'flex', flexDirection: 'column', overflow: 'hidden',
         }}>
+            {/* Elke pagina heeft een weg terug naar het kantoor, ook deze zonder balk. */}
+            <Link href="/" style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', minHeight: 48, padding: '10px 36px 0', fontSize: 20, color: K.stof, textDecoration: 'none' }}>← Kantoor</Link>
             {children}
         </div>
     );

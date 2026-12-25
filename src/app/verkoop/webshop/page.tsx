@@ -198,7 +198,7 @@ export default function WebshopPagina() {
                 {laden ? (
                     <div className="ws-leeg" style={{ padding: 24 }}>Laden…</div>
                 ) : paneel === 'vakjes' ? (
-                    <VakjesPaneel gelezen={gelezen} orders={orders} artikelen={artikelen} momenten={momenten} componenten={componenten} vandaag={vandaag} herlaad={laad} melding={melding} />
+                    <VakjesPaneel gelezen={gelezen} orders={orders} artikelen={artikelen} momenten={momenten} componenten={componenten} vandaag={vandaag} apart={wegzetTaken.length} naarApart={() => kies('apartzetten')} herlaad={laad} melding={melding} />
                 ) : paneel === 'apartzetten' ? (
                     <ApartZettenPaneel taken={wegzetTaken} orders={orders} artikelen={artikelen} herlaad={laad} melding={melding} />
                 ) : paneel === 'artikelen' ? (

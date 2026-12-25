@@ -17,7 +17,7 @@ import {
 import dynamic from 'next/dynamic';
 import ErrorCard from '@/components/ErrorCard';
 import Button from '@/components/Button';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
 import { useAgendaPersonal } from './_components/useAgendaPersonal';
 import InkooplijstButton from './_components/InkooplijstButton';
 import CalendarView from './_components/CalendarView';
@@ -112,9 +112,9 @@ function MonthNav({ view, setView, monthLabel, onPrev, onNext, onToday, filterCa
             padding: '14px 16px',
             flexWrap: 'wrap', gap: 12,
         }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'clamp(8px, 1.5vw, 12px)' }}>
                 <button onClick={onPrev} style={navBtnStyle()} aria-label="Vorige maand"><ChevronLeft size={16} /></button>
-                <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 28, fontWeight: 300, letterSpacing: '-.01em', minWidth: 160 }}>{monthLabel}</div>
+                <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 'clamp(18px, 4.6vw, 28px)', fontWeight: 300, letterSpacing: '-.01em', minWidth: 'min(160px, 30vw)', whiteSpace: 'nowrap' }}>{monthLabel}</div>
                 <button onClick={onNext} style={navBtnStyle()} aria-label="Volgende maand"><ChevronRight size={16} /></button>
                 <button onClick={onToday} style={navPillStyle(BRAND)}>
                     <span style={{ width: 6, height: 6, borderRadius: '50%', background: BRAND }} /> Vandaag
@@ -1368,12 +1368,16 @@ export default function Agenda() {
                 }}
             />
             {/* Zonder gegevens een streepje in plaats van een nul die niet klopt. */}
+            {!geenData && kpis.conflicts > 0 && (
+                <Tafel taken={[{
+                    titel: `${kpis.conflicts} ${kpis.conflicts === 1 ? 'ding valt' : 'dingen vallen'} over elkaar heen`, sub: 'Bekijk wat er botst in je planning.',
+                    onClick: () => document.getElementById('agenda-conflicten')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+                }]} />
+            )}
             <Cijfers>
                 <Cijfer kop="Komende 30 dagen" waarde={geenData ? null : kpis.upcoming30d} sub="bevestigde events" href="/events" />
-                <Cijfer kop="Prep open" waarde={geenData ? null : kpis.prepTasksOpen} sub={geenData ? undefined : kpis.prepTasksOpen === 0 ? 'alles klaar' : 'nog te doen'} />
-                <Cijfer kop="Conflicten" waarde={geenData ? null : kpis.conflicts} let={kpis.conflicts > 0} sub={geenData ? undefined : kpis.conflicts > 0 ? 'vraagt actie' : 'geen conflicten'}
-                    onClick={kpis.conflicts > 0 ? () => document.getElementById('agenda-conflicten')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) : undefined} />
-                <Cijfer kop="Omzet pipeline" waarde={geenData ? null : fmtEur(kpis.revenuePipeline)} sub={geenData ? undefined : `${fmtEur(kpis.revenuePipelineConfirmed)} bevestigd · komende 30 dagen`} />
+                <Cijfer kop="Voorbereiding open" waarde={geenData ? null : kpis.prepTasksOpen} sub={geenData ? undefined : kpis.prepTasksOpen === 0 ? 'alles klaar' : 'nog te doen'} />
+                <Cijfer kop="Verwachte omzet" waarde={geenData ? null : fmtEur(kpis.revenuePipeline)} sub={geenData ? undefined : `${fmtEur(kpis.revenuePipelineConfirmed)} bevestigd · komende 30 dagen`} />
             </Cijfers>
 
             {/* Fetch-error op events + prep: alleen tonen als data leeg is —

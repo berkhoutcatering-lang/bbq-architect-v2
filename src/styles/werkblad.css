@@ -6,6 +6,8 @@
 .wb.wb-smal { max-width: 880px; }
 .wb.wb-breed { max-width: none; }
 @media (max-width: 767px) { .wb { padding: 14px 0 88px; } }
+/* Alleen de kop (en tafel) van het werkblad boven een scherm met een eigen indeling. */
+.wb.wb-alleenkop { max-width: none; margin: 0; padding: 0; }
 
 /* ── Kop ─────────────────────────────────────────────────────────────── */
 .wb-kop { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -120,6 +122,8 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
     .wb-acties { gap: 6px; }
     .wb-acties > .btn { padding-left: 8px; padding-right: 8px; }
     .wb-acties > .btn-brand:first-child svg { display: none; }
+    .wb-acties > .btn-brand:first-child { gap: 0; }
+    .wb-acties > .wb-chips { flex: 1 1 auto; width: auto; margin: 0; padding: 0; }
     .wb-rond { width: 44px; height: 44px; }
     .wb-paneel { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: auto; }
     .wb-zoek { flex: 1 1 100%; max-width: none; }
@@ -169,3 +173,97 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
 @media (min-width: 768px) {
     .wb-paneel.wb-omhoog { top: auto; bottom: calc(100% + 8px); }
 }
+
+/* ── Op jouw tafel ───────────────────────────────────────────────────── */
+.wb-lijst.wb-tafel { margin-bottom: 16px; overflow: visible; }
+.wb-tafel-taak:last-child > .wb-rij { border-radius: 0 0 17px 17px; }
+.wb-tafel .wb-rij-titel, .wb-tafel .wb-rij-sub { white-space: normal; }
+.wb-tafel .wb-rij-titel { font-size: 16px; }
+.wb-tafel .wb-pijl.wb-alleen-breed { display: block !important; }
+.wb-tafel-taak + .wb-tafel-taak > .wb-rij { border-top: 1px solid var(--border); }
+.wb-tafel-taak > .wb-rij { border-top: 0 !important; min-height: 56px; }
+.wb-tafel-taak + .wb-tafel-taak > .wb-rij { border-top: 1px solid var(--border) !important; }
+.wb-tafel-taak[data-aan] > .wb-rij { background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.wb-tafel-aantal { font-variant-numeric: tabular-nums; }
+.wb-tafel-leeg { margin: 0; font-size: 15px; color: var(--muted); }
+.wb-tafel[data-leeg] { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; min-height: 48px; padding: 10px 20px; }
+.wb-tafel[data-leeg] .wb-lijst-kop { padding: 0; border: 0; }
+@media (max-width: 767px) { .wb-tafel[data-leeg] { padding-inline: 14px; } }
+
+/* ── De kop als kamer (alleen in de kantoorstijl) ────────────────────────
+   De tekening hangt aan ::before, zodat menu's uit de kop gewoon over de
+   rand mogen vallen. Op de pc achter de hele kop, op de telefoon alleen
+   achter de titel: de knoppen staan daar op een eigen regel eronder. */
+[data-thema="kantoor"] .wb-kop[data-kamer] .wb-plek { display: none; }
+[data-thema="kantoor"] .wb-kop[data-kamer] .wb-titelrij { margin-top: 0; }
+[data-thema="kantoor"] .wb-kop[data-kamer] .wb-zin { color: #efe4d2; font-size: 15px; }
+/* Oude schermen met alleen de gedeelde kop: dezelfde breedte en randen als de
+   rest, zodat de tekening bij het wisselen van tabblad op zijn plek blijft. */
+@media (min-width: 768px) {
+    [data-thema="kantoor"] :not(.flex-1):has(> .wb-alleenkop) { max-width: 1280px !important; margin-inline: auto !important; padding: 22px 28px 72px !important; }
+    [data-thema="kantoor"] :not(.flex-1):has(> .wb-alleenkop.wb-smal) { max-width: 880px !important; }
+}
+@media (max-width: 767px) { [data-thema="kantoor"] :has(> .wb-alleenkop) { padding: 14px 0 88px !important; } }
+@media (min-width: 768px) {
+    [data-thema="kantoor"] .wb-kop[data-kamer], [data-thema="kantoor"] .chassis-hubheader[data-kamer] { position: relative; z-index: 5; min-height: 148px; padding: 20px 20px 20px 24px; border-radius: 15px; }
+    [data-thema="kantoor"] .wb-kop[data-kamer]::before, [data-thema="kantoor"] .chassis-hubheader[data-kamer]::before {
+        content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+        background: linear-gradient(90deg, #15130f 42%, #15130f00 76%), linear-gradient(#15130f00 45%, #15130fcc), var(--kamer) right 48% / 60% auto no-repeat #15130f;
+    }
+    [data-thema="kantoor"] .chassis-hubheader[data-kamer] { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; }
+    [data-thema="kantoor"] .chassis-hubheader[data-kamer] .chassis-hubheader-rij { align-items: flex-end; }
+    [data-thema="kantoor"] .chassis-hubheader[data-kamer] .chassis-titel { font-size: 38px; }
+    [data-thema="kantoor"] .wb-kop[data-kamer] .wb-titel { font-size: 38px !important; }
+}
+@media (max-width: 767px) {
+    [data-thema="kantoor"] .wb-kop[data-kamer] .wb-kop-links, [data-thema="kantoor"] .chassis-hubheader[data-kamer] .chassis-hubheader-rij > :first-child {
+        flex: 1 1 100%; display: flex; flex-direction: column; justify-content: flex-end; min-height: 116px; padding: 12px 14px; border-radius: 15px;
+        background: linear-gradient(#15130f1a, #15130fcc 52%, #15130ff2), var(--kamer) 50% 48% / cover no-repeat #15130f;
+    }
+    [data-thema="kantoor"] .wb-kop[data-kamer] { position: relative; gap: 10px; }
+    /* Alleen een rond knopje (bel of uitleg): dat past in de tekening en krijgt geen eigen regel. */
+    [data-thema="kantoor"] .wb-kop[data-kamer] .wb-acties:not(:has(.btn, .wb-chip, a, input, select)) { position: absolute; top: 8px; right: 8px; width: auto; }
+}
+
+/* Cijfers als één rustige regel in plaats van losse tegels. */
+[data-thema="kantoor"] .wb-cijfers { gap: 0; background: var(--card-solid); border: 1px solid var(--vd-rand); border-radius: 18px; box-shadow: var(--vd-gloed); overflow: hidden; align-items: stretch; }
+[data-thema="kantoor"] .wb-cijfers > .vd-blok { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 14px 20px; }
+[data-thema="kantoor"] .wb-cijfers > .vd-blok + .vd-blok { border-left: 1px solid var(--border); }
+[data-thema="kantoor"] .wb-cijfers > .vd-blok.vd-stat:hover { transform: none; background: color-mix(in srgb, var(--brand) 7%, transparent); }
+[data-thema="kantoor"] .wb-cijfers > .vd-blok.wb-stat-aan { background: color-mix(in srgb, var(--brand) 12%, transparent); }
+[data-thema="kantoor"] .wb-cijfers .vd-blokkop { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+[data-thema="kantoor"] .wb-cijfers .vd-getal { font-size: 24px; margin-top: 4px; }
+[data-thema="kantoor"] .wb-cijfers .vd-sub { font-size: 14px; margin-top: 2px; }
+@media (max-width: 767px) {
+    /* Op de telefoon als regels: naam links, getal rechts. Dat scheelt de halve hoogte. */
+    [data-thema="kantoor"] .wb-cijfers { grid-template-columns: minmax(0, 1fr); }
+    [data-thema="kantoor"] .wb-cijfers > .vd-blok { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; grid-column: auto; padding: 10px 14px; min-height: 48px; }
+    [data-thema="kantoor"] .wb-cijfers > .vd-blok + .vd-blok { border-left: 0; border-top: 1px solid var(--border); }
+    [data-thema="kantoor"] .wb-cijfers .vd-blokkop { grid-area: 1 / 1; justify-content: flex-start; font-size: 15px; color: var(--text); }
+    [data-thema="kantoor"] .wb-cijfers .vd-blokkop svg { display: none; }
+    [data-thema="kantoor"] .wb-cijfers .vd-getal { grid-area: 1 / 2 / span 2; font-size: 20px; margin: 0; }
+    [data-thema="kantoor"] .wb-cijfers .vd-sub { grid-area: 2 / 1; }
+}
+
+/* ── Leesbaar in een lichte winkel (alleen in de kantoorstijl) ───────────
+   Klein grijs op donker valt weg zodra er zon op het scherm staat. Koppen
+   worden gewone woorden in plaats van kleine hoofdletters, en geen regel
+   onder de 13 px. */
+[data-thema="kantoor"] :is(.wb-plek, .wb-lijst-kop, .vd-blokkop, .vd-datum) { font-size: 13px; letter-spacing: .02em; text-transform: none; font-weight: 600; }
+[data-thema="kantoor"] .wb-lijst-kop { font-size: 14px; }
+[data-thema="kantoor"] .wb-tafel > .wb-lijst-kop { font-size: 17px; font-family: Georgia, serif; font-weight: 400; color: var(--text); }
+[data-thema="kantoor"] :is(.wb-zin, .vd-zin) { font-size: 15px; }
+[data-thema="kantoor"] :is(.wb-rij-sub, .vd-sub, .wb-lijst-voet, .vd-meer, .vd-chip, .wb-uitleg li) { font-size: 14px; }
+[data-thema="kantoor"] :is(.wb-label, .wb-tab-teller, .wb-chip b, .vd-teller, .vd-koplink, .vd-staaf small) { font-size: 13px; }
+[data-thema="kantoor"] .wb-aantal { font-size: 14px; }
+
+/* Op papier en bij gastpagina's geen tekening. */
+@media print {
+    [data-thema="kantoor"] :is(.wb-kop, .chassis-hubheader)[data-kamer] { min-height: 0; padding: 0; }
+    [data-thema="kantoor"] :is(.wb-kop, .chassis-hubheader)[data-kamer]::before { display: none; }
+    [data-thema="kantoor"] .wb-kop[data-kamer] .wb-zin { color: #333; }
+}
+[data-thema="kantoor"] .chassis-hubheader[data-kamer] .chassis-onderschrift { color: #efe4d2; font-size: 15px; max-width: 60ch; }
+[data-thema="kantoor"] .wb-kop[data-kamer] .wb-acties a:has(> .wb-label), [data-thema="kantoor"] .wb-kop[data-kamer] .wb-acties > .wb-label { align-self: center; background: #15130f; border-radius: 999px; }
+/* De kop met tekening zegt al waar je bent; een kruimel erboven zegt het dubbel. */
+[data-thema="kantoor"] body:has([data-kamer]) .wr-kruimels, [data-thema="kantoor"]:has([data-kamer]) .wr-kruimels { display: none; }

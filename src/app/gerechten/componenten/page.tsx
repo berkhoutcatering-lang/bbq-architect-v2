@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { getComponentVisual } from '@/components/menu/component-visuals';
 import { ComponentCard, ComponentListView, type ComponentViewRow, type ComponentSortKey } from '@/components/menu/component-views';
-import ComponentKpiStrip from './_components/ComponentKpiStrip';
 import '@/styles/menu-hub.css';
 
 /* Icoon-resolver voor de soort-tegel op de componentkaart. */
@@ -38,6 +37,7 @@ import { FolderTree, parseDropId } from '@/components/menu/FolderTree';
 import { packToBase, unitPriceLabel, unitPriceCents, costForBasisCents, exampleUseCost, PACK_UNITS, type PackUnit, type BaseFields, normalizeYield, effectiveBaseCostCents, yieldRestatement } from '@/lib/unitPrice';
 import ProductieBewarenVeld, { LEGE_PRODUCTIE, productieNaarPayload, productieUitRij, type ProductieBewaren } from '@/components/menu/ProductieBewarenVeld';
 import SupplierProductAutocomplete, { type CatalogSearchHit } from '@/components/SupplierProductAutocomplete';
+import { WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
 import { formatEur } from '@/lib/format';
 
 import {
@@ -873,6 +873,29 @@ export default function ComponentenPage() {
                     dat toonde een verzonnen doos die bij geen enkele bouwsteen
                     van Sam hoort, terwijl PakketRekenhulp diezelfde som al maakt
                     met zijn eigen cijfers, in de drawer waar je hem invult. */}
+                <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Componenten" zin={telling} /></div>
+                {/* ── Op jouw tafel en de cijfers ──────────────────────────────
+                    Tijdens het laden geen cijfers: met nul componenten in beeld
+                    zou hier "niets te doen" staan terwijl er nog niets geteld is. */}
+                <div className="wb vd wb-breed wb-alleenkop">
+                    <Tafel laden={loading} taken={[
+                        zonderPrijsCount > 0 && {
+                            titel: `${zonderPrijsCount} ${zonderPrijsCount === 1 ? 'bouwsteen heeft' : 'bouwstenen hebben'} nog geen prijs`,
+                            sub: 'Zonder prijs klopt de kostprijs van je gerechten niet.',
+                            onClick: () => setTypeFilter(typeFilter === 'geen_prijs' ? 'all' : 'geen_prijs'), aan: typeFilter === 'geen_prijs',
+                        },
+                        unusedCount > 0 && {
+                            titel: `${unusedCount} ${unusedCount === 1 ? 'bouwsteen zit' : 'bouwstenen zitten'} nog nergens in`,
+                            sub: 'Opruimen of inzetten in een gerecht.',
+                            onClick: () => setTypeFilter(typeFilter === 'unused' ? 'all' : 'unused'), aan: typeFilter === 'unused',
+                        },
+                    ]} />
+                    <Cijfers>
+                        <Cijfer kop="Bouwstenen" waarde={loading ? null : allCount} sub={nonFoodCount > 0 ? `waarvan ${nonFoodCount} non-food` : 'alles bij elkaar'} />
+                        <Cijfer kop="In gebruik" waarde={loading ? null : allCount - unusedCount} sub="zit in minstens één gerecht"
+                            onClick={() => setTypeFilter(typeFilter === 'in_gebruik' ? 'all' : 'in_gebruik')} aan={typeFilter === 'in_gebruik'} />
+                    </Cijfers>
+                </div>
                 <motion.div
                     initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -880,13 +903,6 @@ export default function ComponentenPage() {
                     className="mr-page-header"
                     style={{ padding: '14px 0 12px', borderBottom: '1px solid var(--border)' }}
                 >
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' }}>
-                        <h1 className="chassis-titel">Componenten</h1>
-                        <span style={{ fontSize: 13, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>
-                            {telling}
-                        </span>
-                    </div>
-
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                         {/* Zoeken — bewust het BESTAANDE veld, verplaatst en niet
                             vervangen: het id 'component-search' is waar ⌘K aan hangt. */}
@@ -1005,71 +1021,6 @@ export default function ComponentenPage() {
                         </button>
                     </div>
                 </div>
-
-                {/* ── Cijfers ──────────────────────────────────────────────────
-                    Eén aaneengesloten strook in plaats van vier losse doosjes,
-                    en elke cel is een filter. Groen betekent hier "een probleem
-                    staat op nul" — daarom kleurt "in gebruik" nooit groen: 7 van
-                    de 30 is een feit, geen prestatie, en er hangt geen actie aan. */}
-                <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-                >
-                    {/* Tijdens het laden geen cijfers tonen: met nul componenten in beeld
-                        zei deze strook groen "0 ongebruikt — alles wordt gebruikt" en
-                        "0 zonder prijs — elke bouwsteen heeft een prijs". Dat is een
-                        geruststelling die nog nergens op gebaseerd is. Streepjes, en
-                        pas kleur zodra de cijfers echt geteld zijn. */}
-                    <ComponentKpiStrip
-                        stats={[
-                            {
-                                key: 'all',
-                                label: 'Bouwstenen',
-                                value: loading ? '—' : String(allCount),
-                                sub: loading ? 'aan het tellen…' : nonFoodCount > 0 ? `waarvan ${nonFoodCount} non-food` : 'alles bij elkaar',
-                                Icon: Boxes,
-                                tone: 'default',
-                                onClick: () => setTypeFilter('all'),
-                                active: typeFilter === 'all',
-                            },
-                            {
-                                key: 'in_gebruik',
-                                label: 'In gebruik',
-                                value: loading ? '—' : String(allCount - unusedCount),
-                                sub: loading ? 'aan het tellen…' : 'zit in minstens één gerecht',
-                                Icon: ChefHat,
-                                tone: 'default',
-                                onClick: () => setTypeFilter('in_gebruik'),
-                                active: typeFilter === 'in_gebruik',
-                            },
-                            {
-                                key: 'unused',
-                                label: 'Ongebruikt',
-                                value: loading ? '—' : String(unusedCount),
-                                sub: loading ? 'aan het tellen…' : unusedCount > 0
-                                    ? 'nog nergens gebruikt — opruimen of inzetten'
-                                    : 'alles wordt gebruikt',
-                                Icon: Archive,
-                                tone: loading ? 'default' : unusedCount === 0 ? 'green' : 'default',
-                                onClick: () => setTypeFilter('unused'),
-                                active: typeFilter === 'unused',
-                            },
-                            {
-                                key: 'geen_prijs',
-                                label: 'Zonder prijs',
-                                value: loading ? '—' : String(zonderPrijsCount),
-                                sub: loading ? 'aan het tellen…' : zonderPrijsCount > 0
-                                    ? `Vul aan voor ${zonderPrijsCount} ${zonderPrijsCount === 1 ? 'bouwsteen' : 'bouwstenen'} →`
-                                    : 'elke bouwsteen heeft een prijs',
-                                Icon: !loading && zonderPrijsCount > 0 ? AlertTriangle : Tag,
-                                tone: loading ? 'default' : zonderPrijsCount > 0 ? 'warn' : 'green',
-                                onClick: () => setTypeFilter('geen_prijs'),
-                                active: typeFilter === 'geen_prijs',
-                            },
-                        ]}
-                    />
-                </motion.div>
 
                 {/* GP-5 (2026-05-25): FolderBar (horizontale chips) vervangen door
                     FolderTree (Drive-style sidebar) + DndContext voor drag-drop.

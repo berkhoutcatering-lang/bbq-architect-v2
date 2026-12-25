@@ -802,55 +802,6 @@ button {
   }
 }
 
-/* ─── ScanFab — Pillar #3: 10-seconde foto-bon ─── */
-.scan-fab {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 100;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 18px;
-  border-radius: 100px;
-  background: var(--brand);
-  color: var(--brand-foreground, white);
-  border: 0;
-  font-weight: 700;
-  font-size: 13px;
-  cursor: pointer;
-  box-shadow: 0 6px 24px color-mix(in srgb, var(--brand) 40%, transparent), 0 2px 6px rgba(0,0,0,.3);
-  transition: transform .15s, box-shadow .15s;
-}
-.scan-fab:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--brand) 50%, transparent), 0 3px 8px rgba(0,0,0,.35);
-}
-/* Op een breed scherm staat rechtsonder al de plusknop met "Bon scannen":
-   twee zwevende knoppen op dezelfde plek lagen over elkaar heen. De
-   scanknop is er voor de telefoon. */
-@media (min-width: 641px) {
-  .scan-fab { display: none; }
-}
-.scan-fab:disabled { opacity: 0.6; cursor: wait; }
-.scan-fab__spin { animation: bv-spin 1s linear infinite; }
-.scan-fab__label { white-space: nowrap; }
-
-@media (max-width: 640px) {
-  .scan-fab {
-    /* Links-onder i.p.v. rechts om overlap met MobileCmdKTrigger (zoek-FAB rechts) te voorkomen.
-       Bottom = 76px (60 BottomNav + 16 gap) + safe-area om niet onder de tab-balk te vallen. */
-    left: 16px;
-    right: auto;
-    bottom: calc(76px + env(safe-area-inset-bottom));
-    padding: 14px;
-    min-width: 56px;
-    min-height: 56px;
-    justify-content: center;
-  }
-  .scan-fab__label { display: none; }
-}
-
 /* ─── Boekhouder page — Pillar #1+#2+#3+#4 ─── */
 .boekhouder-page { color: var(--text, #f5f5f5); }
 .bh-spin { animation: bv-spin 1s linear infinite; }
@@ -10783,15 +10734,6 @@ html, body { max-width: 100vw; overflow-x: clip; }
 .bk-menu__panel button:hover, .bk-menu__panel a:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
 
 /* werkbank */
-.bk-werkbank { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 20px; }
-.bk-wb { border: 1px solid var(--border); background: var(--card-solid); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.bk-wb--todo { border-color: rgba(245,158,11,.35); background: linear-gradient(180deg, rgba(245,158,11,.08), rgba(245,158,11,.02)), var(--card-solid); }
-.bk-wb__lbl { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-.bk-wb__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.bk-wb__num { font-family: var(--font-display); font-weight: 300; font-size: 30px; line-height: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.bk-wb__num small { font-family: inherit; font-size: 12.5px; color: var(--muted-light); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bk-namen { display: flex; gap: 6px; flex-wrap: wrap; }
-.bk-namen span { font-size: 12px; padding: 3px 8px; border-radius: 100px; background: color-mix(in srgb, var(--text) 5%, transparent); border: 1px solid var(--border); color: var(--muted-light); }
 
 .bk-pop { position: relative; }
 .bk-pop__panel {

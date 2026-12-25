@@ -4,9 +4,9 @@
  * Het onderhoudsscherm: meldingen met knoppen, bolletjes, koppelingen en kosten.
  * Werkt op de telefoon: alles onder elkaar, de kostentabel schuift opzij.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lijst, Rij, Label, Leeg } from '@/components/werkblad/Werkblad';
+import { Lijst, Rij, Label, Leeg, Tafel } from '@/components/werkblad/Werkblad';
 import Button from '@/components/Button';
 import type { Bolletje, Kleur } from '@/lib/onderhoud/bolletjes';
 import type { Koppeling } from '@/lib/onderhoud/koppelingen';
@@ -25,7 +25,9 @@ function Stip({ kleur }: { kleur: Kleur | 'grijs' }) {
 
 type MeldingMetLink = Melding & { reparatieLink: string | null };
 
-export default function OnderhoudScherm({ meldingen, bolletjes, koppelingen, koppelingenOp, kosten }: {
+export default function OnderhoudScherm({ cijfers, meldingen, bolletjes, koppelingen, koppelingenOp, kosten }: {
+    /** De cijfers komen van de server en staan onder de tafel. */
+    cijfers: ReactNode;
     meldingen: MeldingMetLink[];
     bolletjes: Bolletje[];
     koppelingen: Koppeling[];
@@ -59,8 +61,8 @@ export default function OnderhoudScherm({ meldingen, bolletjes, koppelingen, kop
 
     return (
         <div className="oh">
-            <Lijst kop="Van jou nodig">
-                {meldingen.length === 0 ? <Leeg titel="Niets" tekst="Er staat geen melding open." /> : meldingen.map((m) => (
+            {meldingen.length === 0 ? <Tafel taken={[]} /> : <Lijst kop="Op jouw tafel">
+                {meldingen.map((m) => (
                     <div key={m.id} className="oh-melding">
                         <Rij
                             voor={<Stip kleur={m.kleur} />}
@@ -83,7 +85,9 @@ export default function OnderhoudScherm({ meldingen, bolletjes, koppelingen, kop
                         </div>
                     </div>
                 ))}
-            </Lijst>
+            </Lijst>}
+
+            {cijfers}
 
             <Lijst kop="Geplande taken" rechts={<Button size="sm" variant="ghost" disabled={bezig !== null} onClick={() => draaiNu('onderhoud')}>{bezig === 'onderhoud' ? 'Bezig…' : 'Nu nakijken'}</Button>}>
                 {bolletjes.map((b) => (

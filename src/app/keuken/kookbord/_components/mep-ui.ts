@@ -71,6 +71,12 @@ export const MEP_CSS = `
 .mep-cta{transition:filter .15s ease,transform .1s ease,background .15s ease}
 .mep-cta:hover{filter:brightness(1.07)}
 .mep-cta:active{transform:scale(.975)}
+.mep-balk{flex:0 0 auto;min-height:68px;display:flex;align-items:center;gap:12px 20px;padding:0 22px}
+.mep-links{display:flex;align-items:center;gap:16px;min-width:210px}
+.mep-terug{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 12px;border-radius:11px;border:1px solid var(--vd-rand,rgba(138,115,71,.45));color:#fff4df;font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap}
+.mep-terug:hover{border-color:#eab750}
+.mep-titel{font-size:15px;color:#c0b8a8}
+@media (max-width:900px){.mep-balk{flex-wrap:wrap;padding:10px 14px}.mep-links{min-width:0;flex:1}.mep-titel{display:none}.mep-balk>:nth-child(2){order:3;flex:1 1 100%!important}.mep-balk>:nth-child(3){min-width:0!important}}
 .mep-ghost{transition:background .15s ease,color .15s ease,border-color .15s ease}
 .mep-ghost:hover{background:rgba(138,115,71,.14);color:#d5ccba}
 .mep-flash{animation:mepPop .5s ease}

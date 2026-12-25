@@ -8,10 +8,9 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import MetallicCard from '@/components/MetallicCard';
 import EmptyState from '@/components/EmptyState';
 import PageHint from '@/components/PageHint';
-import PageHeader from '@/components/PageHeader';
 import { sendEmail, wrapHtml } from '@/lib/emailHelper';
 import { Flame, Send, ArrowLeft, Plus, Pencil, Trash2, Search, Mail, FileText, X, Inbox } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import BinnenTab from './BinnenTab';
 import SchrijfstijlTab from './SchrijfstijlTab';
 import type { Klaargezet } from './NieuweMailLade';
@@ -240,25 +239,21 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, kla
 
     return (
         <>
-            <PageHeader
-                title="Mailbox"
-                description="Verstuur e-mails naar klanten, bekijk je verzendhistorie en beheer e-mail templates"
-                actions={tab !== 'nieuw' ? (
-                    <Button icon={<Send size={14} />} onClick={function () { resetCompose(); setTab('nieuw'); }}>Nieuwe e-mail</Button>
-                ) : undefined}
-            />
-
-            <PageGuideNote
-                id="mailbox"
-                accent="#0ea5e9"
-                icon={<Inbox size={14} />}
-                intro="Klant-mails versturen vanuit BBQ Architect zelf — met templates die je niet elke keer opnieuw hoeft te schrijven."
-                actions={[
-                    { lead: 'Klik Nieuwe e-mail', text: 'om een mail te schrijven — kies een template of begin blanco.' },
-                    { lead: 'Verzendhistorie', text: 'laat zien wat er naar wie is gegaan en wanneer — handig als een klant zegt iets niet ontvangen te hebben.' },
-                    { lead: 'Templates beheer je apart', text: '— pas ze aan met variabelen zoals {{naam}} en {{datum}} en gebruik ze overal.' },
-                ]}
-            />
+            <div className="wb vd wb-breed wb-alleenkop">
+                <WerkbladKop
+                    titel="Mail"
+                    zin="Schrijven, versturen en terugzien."
+                    actie={tab !== 'nieuw' ? <Button icon={<Send size={14} />} onClick={function () { resetCompose(); setTab('nieuw'); }}>Nieuwe e-mail</Button> : undefined}
+                    uitleg={{
+                        intro: 'Mail aan klanten versturen vanuit BBQ Architect, met vaste teksten die je niet elke keer opnieuw hoeft te schrijven.',
+                        punten: [
+                            { lead: 'Nieuwe e-mail', text: 'kies een vaste tekst of begin leeg.' },
+                            { lead: 'Verzonden', text: 'laat zien wat er naar wie is gegaan en wanneer.' },
+                            { lead: 'Templates', text: 'pas je hier aan, met variabelen zoals {{naam}} en {{datum}}.' },
+                        ],
+                    }}
+                />
+            </div>
 
             {inboxAddress ? (
                 <div

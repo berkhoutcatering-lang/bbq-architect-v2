@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useToast } from '@/components/Toast';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import { PLANNING_KEUZES, bereik, bouwPlanning, dagNaam, ingekort, type Bereik, type PlanningKeuze, type PlanningRegel } from '@/lib/planning/planning';
 import { usePlanning, type PlanningStand } from '@/lib/planning/usePlanning';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
@@ -17,8 +18,13 @@ export function PlanningBeeld({ keuze, kies, gekozen, zelf, kiesDagen, stand, va
     const dagen = stand ? bouwPlanning(stand.rijen, gekozen, keuze !== 'periode') : null;
     return (
         <div className={s.planpagina} data-kantoor>
+            <div className="wb vd wb-breed wb-alleenkop">
+                <WerkbladKop titel="Planning" acties={<>
+                    <Link href="/kantoor/week" className="btn btn-ghost">Week klaarzetten</Link>
+                    <Link href="/agenda" className="btn btn-ghost">Agenda</Link>
+                </>} />
+            </div>
             <div className={s.plankop}>
-                <h1>Planning</h1>
                 <PeriodeKnoppen keuze={keuze} kies={kies} />
                 {keuze === 'periode' && (
                     <div className={s.datums}>
@@ -26,8 +32,6 @@ export function PlanningBeeld({ keuze, kies, gekozen, zelf, kiesDagen, stand, va
                         <label>Tot en met <input type="date" value={zelf.tot ?? gekozen.tot} onChange={(e) => kiesDagen({ ...zelf, tot: e.target.value })} /></label>
                     </div>
                 )}
-                <Link href="/kantoor/week" className={s.meer}>Week klaarzetten</Link>
-                <Link href="/agenda" className={s.meer}>Agenda</Link>
             </div>
             {keuze === 'periode' && ingekort(zelf, gekozen) && <p className={s.leeg}>Je ziet hooguit drie maanden, tot en met {dagNaam(gekozen.tot, vandaag)}.</p>}
             {stand && <Mist mist={stand.mist} />}

@@ -11,7 +11,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import FieldError from '@/components/FieldError';
 import Button from '@/components/Button';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Leeg } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Leeg } from '@/components/werkblad/Werkblad';
 import PageHeader from '@/components/PageHeader';
 import PageSection from '@/components/PageSection';
 import MargeBar from '@/components/chips/MargeBar';
@@ -887,30 +887,28 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
             />
 
             {gerechten.length > 0 && (
+                <Tafel taken={[
+                    aantalZonderKostprijs > 0 && {
+                        titel: `${aantalZonderKostprijs} ${aantalZonderKostprijs === 1 ? 'gerecht heeft' : 'gerechten hebben'} geen kostprijs`,
+                        sub: 'Zonder kostprijs weet je niet wat je eraan verdient.',
+                        onClick: () => setMist(mist === 'kostprijs' ? null : 'kostprijs'), aan: mist === 'kostprijs',
+                    },
+                    aantalZonderAllergenen > 0 && {
+                        titel: `Bij ${aantalZonderAllergenen} ${aantalZonderAllergenen === 1 ? 'gerecht' : 'gerechten'} ontbreken de allergenen`,
+                        sub: 'Die vul je zelf in, dat doet het kantoor niet.',
+                        onClick: () => setMist(mist === 'allergenen' ? null : 'allergenen'), aan: mist === 'allergenen',
+                    },
+                ]} />
+            )}
+            {gerechten.length > 0 && (
                 <Cijfers>
                     <Cijfer
-                        kop="Zonder kostprijs"
-                        waarde={aantalZonderKostprijs}
-                        let={aantalZonderKostprijs > 0}
-                        sub={mist === 'kostprijs' ? 'Je ziet alleen deze gerechten' : aantalZonderKostprijs > 0 ? 'Klik om ze te tonen' : 'Elk gerecht heeft een kostprijs'}
-                        onClick={() => setMist(mist === 'kostprijs' ? null : 'kostprijs')}
-                        aan={mist === 'kostprijs'}
-                    />
-                    <Cijfer
-                        kop="Allergenen ontbreken"
-                        waarde={aantalZonderAllergenen}
-                        let={aantalZonderAllergenen > 0}
-                        sub={mist === 'allergenen' ? 'Je ziet alleen deze gerechten' : aantalZonderAllergenen > 0 ? 'Klik om ze te tonen' : 'Overal ingevuld'}
-                        onClick={() => setMist(mist === 'allergenen' ? null : 'allergenen')}
-                        aan={mist === 'allergenen'}
-                    />
-                    <Cijfer
-                        kop="Gem. verkoop"
+                        kop="Gemiddelde verkoopprijs"
                         waarde={kpiData.gemVerkoop > 0 ? formatEur(kpiData.gemVerkoop) : null}
                         sub={kpiData.gemVerkoop > 0 ? 'per portie, gerechten met eigen prijs' : 'nog geen gerecht met eigen prijs'}
                     />
                     <Cijfer
-                        kop="Gem. brutomarge"
+                        kop="Gemiddelde brutomarge"
                         waarde={margeToonbaar ? `${Math.round(kpiData.gemMargePct)}%` : null}
                         /* Noemer altijd tonen: een gemiddelde over 1 van de 13 gerechten mag
                            nooit als cijfer voor de hele kaart gelezen worden. */

@@ -9,7 +9,8 @@ import { fmt } from '@/lib/utils';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import Button from '@/components/Button';
 import Link from 'next/link';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg } from '@/components/werkblad/Werkblad';
+import { useBonScan } from '@/components/voorraad/useBonScan';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg } from '@/components/werkblad/Werkblad';
 import {
     Barcode, Plus, Package, Sparkles,
     X, Search, ArrowUpRight, Save, Trash2,
@@ -17,7 +18,7 @@ import {
     ChevronRight, Link as LinkIcon, History, Info,
     ClipboardCheck, Leaf, Fish, Beef, Milk, Flame, CupSoda,
     ChefHat, Activity, Store, LineChart,
-    Edit3, ScanLine, Carrot, Croissant, ListChecks,
+    Edit3, ScanLine, Carrot, Croissant, ListChecks, Camera,
 } from 'lucide-react';
 import type { InventoryItem, Recept, StockMovement } from '@/types';
 import { RequireTier } from '@/components/PaywallPrompt';
@@ -217,6 +218,7 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
        voedt de prijs-trend grafiek per item zonder dat user iets handmatig hoeft te doen. */
     const { data: priceHistoryRows } = useSupabase<{ id: number; inventory_id: number; datum: string; unit_price: number; unit?: string; source: string }>('price_history', initial?.priceHistory ?? [], skipFetch);
     const showToast = useToast();
+    const bonScan = useBonScan();
     const showConfirm = useConfirm();
     const router = useRouter();
 
@@ -471,10 +473,10 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
     const bestelSub = lowStock.length === 0
         ? 'Open de bestellijst'
         : zonderPrijs === lowStock.length
-            ? 'Onder par, maar zonder inkoopprijs'
+            ? 'Bijna op, maar zonder inkoopprijs'
             : zonderPrijs > 0
-                ? `Om weer op par te komen, ${zonderPrijs} zonder prijs`
-                : 'Om weer op par te komen';
+                ? `Om weer op peil te komen, ${zonderPrijs} zonder prijs`
+                : 'Om weer op peil te komen';
 
     return (
         <RequireTier feature="voorraad">
@@ -485,7 +487,8 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
                     actie={<Button icon={<Plus size={14} />} onClick={openNewItem}>Item toevoegen</Button>}
                     acties={<Button variant="ghost" icon={<ScanLine size={14} />} onClick={() => router.push('/voorraad/nulmeting')}>Tellen</Button>}
                     meer={[
-                        { label: 'Scannen', icon: <Barcode size={15} />, onClick: () => setScannerOpen(true) },
+                        { label: 'Bon scannen', icon: <Camera size={15} />, onClick: bonScan.scan },
+                        { label: 'Barcode scannen', icon: <Barcode size={15} />, onClick: () => setScannerOpen(true) },
                         { label: 'Voorraadlijst als pdf', icon: <Printer size={15} />, onClick: exportPDF },
                         { label: 'AI-advies', icon: <Sparkles size={15} />, onClick: generateAIReport },
                     ]}
@@ -510,33 +513,24 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
                     </Lijst>
                 ) : (
                     <>
+                        <Tafel taken={[
+                            lowStock.length > 0 && {
+                                titel: `${lowStock.length} ${lowStock.length === 1 ? 'product is' : 'producten zijn'} bijna op`,
+                                sub: namen(lowStock),
+                                onClick: () => setFilter(filter === 'Kritiek' ? 'Alles' : 'Kritiek'),
+                                aan: filter === 'Kritiek',
+                            },
+                            expiringSoon.length > 0 && {
+                                titel: `${expiringSoon.length} ${expiringSoon.length === 1 ? 'product' : 'producten'} eerst gebruiken`,
+                                sub: `Binnen 3 dagen over de datum: ${namen(expiringSoon)}`,
+                                onClick: () => setFilter(filter === 'THT' ? 'Alles' : 'THT'),
+                                aan: filter === 'THT',
+                            },
+                        ]} />
                         <Cijfers>
                             <Cijfer kop="Voorraadwaarde" waarde={fmt(totalValue)} sub={`${totalItems} ${totalItems === 1 ? 'product' : 'producten'}`} />
-                            <Cijfer
-                                kop="Onder par-level"
-                                waarde={lowStock.length}
-                                let={lowStock.length > 0}
-                                sub={lowStock.length > 0 ? 'Op of onder het bestelpunt' : 'Alles op peil'}
-                                onClick={lowStock.length > 0 || filter === 'Kritiek' ? () => setFilter(filter === 'Kritiek' ? 'Alles' : 'Kritiek') : undefined}
-                                aan={filter === 'Kritiek'}
-                            />
-                            <Cijfer
-                                kop="THT binnen 3 dagen"
-                                waarde={expiringSoon.length}
-                                let={expiringSoon.length > 0}
-                                sub={expiringSoon.length > 0 ? 'Eerst gebruiken' : 'Niets bederft'}
-                                onClick={expiringSoon.length > 0 || filter === 'THT' ? () => setFilter(filter === 'THT' ? 'Alles' : 'THT') : undefined}
-                                aan={filter === 'THT'}
-                            />
-                            <Cijfer kop="Bestellen" waarde={bestelWaarde} sub={bestelSub} href="/inkoop" />
+                            <Cijfer kop="Aanvullen" waarde={bestelWaarde} sub={bestelSub} href="/inkoop" />
                         </Cijfers>
-
-                        <ActionPanel
-                            lowStock={lowStock}
-                            expiring={expiringSoon}
-                            onOpenItem={setSelectedId}
-                            onAdjust={quickAdjust}
-                        />
 
                         <Werkbalk zoek={search} onZoek={setSearch} zoekTekst="Zoek product">
                             <FilterChips
@@ -545,8 +539,8 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
                                 onKies={setFilter}
                                 opties={[
                                     { id: 'Alles', label: 'Alles', aantal: totalItems },
-                                    { id: 'Kritiek', label: 'Onder par', aantal: lowStock.length },
-                                    { id: 'THT', label: 'THT binnen 3 dagen', aantal: expiringSoon.length },
+                                    { id: 'Kritiek', label: 'Bijna op', aantal: lowStock.length },
+                                    { id: 'THT', label: 'Eerst gebruiken', aantal: expiringSoon.length },
                                     { id: 'Op peil', label: 'Op peil', aantal: totalItems - lowStock.length },
                                     ...byCategory.map(c => ({ id: c.name as string, label: c.name as string, aantal: c.count, stip: c.color })),
                                 ]}
@@ -696,72 +690,10 @@ function AIAssistantBar({ inventory }: { inventory: InventoryItem[] }) {
     );
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   AANDACHT — wat onder par staat en wat bijna over de datum is.
-   Alleen zichtbaar als er iets is; de tellers staan al bij de cijfers.
-   ═══════════════════════════════════════════════════════════════════ */
-function ActionPanel({ lowStock, expiring, onOpenItem, onAdjust }: { lowStock: InventoryItem[]; expiring: InventoryItem[]; onOpenItem: (id: number) => void; onAdjust: (item: InventoryItem, amount: number) => void }) {
-    if (lowStock.length === 0 && expiring.length === 0) return null;
-    const breedte = lowStock.length > 0 && expiring.length > 0 ? 'vd-6' : 'vd-12';
-
-    return (
-        <div className="vd-raster" style={{ marginBottom: 16 }}>
-            {lowStock.length > 0 && (
-                <div className={breedte}>
-                    <Lijst
-                        kop="Onder par-level"
-                        rechts={<Label toon="fout">{lowStock.length}</Label>}
-                        voet={lowStock.length > 5 ? <span>En nog {lowStock.length - 5} in de lijst hieronder</span> : undefined}
-                    >
-                        {lowStock.slice(0, 5).map(p => {
-                            const s = stockStatus(p);
-                            const par = p.par_level || p.min_stock || 0;
-                            return (
-                                <Rij
-                                    key={p.id}
-                                    onClick={() => onOpenItem(p.id)}
-                                    pijl={false}
-                                    titel={p.naam}
-                                    sub={`${p.current_stock} van ${par} ${p.unit}`}
-                                    rechts={<>
-                                        <Label toon={s.key === 'out' ? 'fout' : 'let'}>{s.label}</Label>
-                                        {/* Snel bijwerken zonder het product te openen. */}
-                                        <span onClick={e => e.stopPropagation()} style={{ display: 'inline-flex', gap: 4 }}>
-                                            <Button variant="ghost" size="icon" onClick={() => onAdjust(p, -1)} title={'-1 ' + p.unit + ' (verbruik)'} aria-label={p.naam + ' min 1'}>−</Button>
-                                            <Button variant="ghost" size="icon" onClick={() => onAdjust(p, 1)} title={'+1 ' + p.unit + ' (ontvangst)'} aria-label={p.naam + ' plus 1'}>+</Button>
-                                        </span>
-                                    </>}
-                                />
-                            );
-                        })}
-                    </Lijst>
-                </div>
-            )}
-
-            {expiring.length > 0 && (
-                <div className={breedte}>
-                    <Lijst
-                        kop="THT binnen 3 dagen"
-                        rechts={<Label toon="let">{expiring.length}</Label>}
-                        voet={expiring.length > 5 ? <span>En nog {expiring.length - 5} in de lijst hieronder</span> : undefined}
-                    >
-                        {expiring.slice(0, 5).map(p => {
-                            const d = daysUntilTHT(p.tht);
-                            return (
-                                <Rij
-                                    key={p.id}
-                                    onClick={() => onOpenItem(p.id)}
-                                    titel={p.naam}
-                                    sub={`Voorraad ${p.current_stock} ${p.unit}`}
-                                    rechts={<Label toon={d !== null && d <= 1 ? 'fout' : 'let'}>{d === 0 ? 'Vandaag' : d === 1 ? 'Morgen' : `${d} dagen`}</Label>}
-                                />
-                            );
-                        })}
-                    </Lijst>
-                </div>
-            )}
-        </div>
-    );
+/* De eerste namen, zodat je op de tafel al ziet waar het om gaat. */
+function namen(items: InventoryItem[]): string {
+    const eerste = items.slice(0, 3).map((i) => i.naam).join(', ');
+    return items.length > 3 ? `${eerste} en nog ${items.length - 3}` : eerste;
 }
 
 /* ═══════════════════════════════════════════════════════════════════

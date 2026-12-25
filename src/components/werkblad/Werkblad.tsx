@@ -5,14 +5,17 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, CircleHelp, MoreHorizontal, Search } from 'lucide-react';
 import { vindWerkruimte } from '@/lib/navigation';
+import { kamerdecor } from './kamerdecor';
 import '@/styles/blokken.css';
 import '@/styles/werkblad.css';
 
 /**
  * Het werkblad: één vaste opbouw voor elk scherm van BBQ Architect.
  *
- *   Kop (één hoofdknop, de rest onder …, uitleg onder ?)
- *   Cijfers (hooguit vier, en alleen cijfers waar je iets mee doet)
+ *   Kop (één hoofdknop, de rest onder …, uitleg onder ?), met de tekening van
+ *   de kamer waar het scherm in hoort
+ *   Op jouw tafel (alleen wat van jou is en nu ergens op wacht)
+ *   Cijfers (hooguit vier, als één rustige regel)
  *   Tabs of zoekbalk met filters
  *   Inhoud in blokken of één lijst
  *
@@ -156,7 +159,7 @@ export function WerkbladKop({ titel, aantal, zin, plek, terug, actie, acties, me
     const eigenPlek = plek ?? vindWerkruimte(pathname)?.section.title ?? null;
     const heeftRechts = actie || acties || uitleg || (meer && meer.length > 0);
     return (
-        <header className="wb-kop">
+        <header className="wb-kop" {...(terug ? {} : kamerdecor(pathname))}>
             <div className="wb-kop-links">
                 {(terug || eigenPlek) && (
                     <div className="wb-plek">
@@ -184,6 +187,40 @@ export function WerkbladKop({ titel, aantal, zin, plek, terug, actie, acties, me
                 </div>
             )}
         </header>
+    );
+}
+
+/* ── Op jouw tafel ───────────────────────────────────────────────────── */
+
+export interface TafelTaak {
+    /** Een zin in gewone taal: "2 producten zijn bijna op". */
+    titel: string;
+    sub?: ReactNode;
+    /** Naar de plek waar je het doet… */
+    href?: string;
+    /** …of de lijst eronder filteren. */
+    onClick?: () => void;
+    /** Dit filter staat nu aan. */
+    aan?: boolean;
+    /** Eén knop om het meteen te doen, in plaats van het pijltje. */
+    knop?: ReactNode;
+}
+
+/** Wat er in deze kamer op jou wacht. Geef `false` voor wat er nu niet is; blijft er niets over, dan is de tafel leeg. */
+export function Tafel({ taken, laden = false, leeg = 'Niets voor jou op dit moment.' }: { taken: (TafelTaak | false | null | undefined)[]; laden?: boolean; leeg?: string }) {
+    const nu = taken.filter((t): t is TafelTaak => Boolean(t));
+    /* Een lege tafel is één regel: hij hoort er te staan, maar vraagt geen ruimte. */
+    return (
+        <section className="wb-lijst wb-tafel" aria-label="Op jouw tafel" data-leeg={laden || nu.length === 0 || undefined}>
+            <div className="wb-lijst-kop"><span>Op jouw tafel</span>{!laden && nu.length > 0 && <span className="wb-tafel-aantal">{nu.length}</span>}</div>
+            {laden ? <p className="wb-tafel-leeg" role="status">Laden…</p>
+                : nu.length === 0 ? <p className="wb-tafel-leeg">{leeg}</p>
+                : nu.map((t) => (
+                    <div key={t.titel} className="wb-tafel-taak" data-aan={t.aan || undefined}>
+                        <Rij titel={t.titel} sub={t.aan ? 'Je ziet alleen deze. Tik om alles te tonen.' : t.sub} href={t.href} onClick={t.onClick} rechts={t.knop} pijl={!t.knop && Boolean(t.href || t.onClick)} />
+                    </div>
+                ))}
+        </section>
     );
 }
 

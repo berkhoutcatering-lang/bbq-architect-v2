@@ -24,7 +24,7 @@ export interface Ruimte {
 
 export const RUIMTES: readonly Ruimte[] = [
     { id: 'factuur', naam: 'Factuur & prijs', doet: 'Leest facturen, rekent ze na en houdt inkoopprijzen bij.', jij: 'Een twijfel beslissen, een leverancier bevestigen.', pop: 1, agents: ['factuur-prijs'], schermen: ['/bonnen', '/archief', '/leveranciers', '/price-intelligence'] },
-    { id: 'ontvangst', naam: 'Ontvangst', doet: 'Zet elke levering klaar om uit te pakken.', jij: 'Tellen, scannen en aftikken.', pop: 2, agents: ['ontvangst'], schermen: ['/voorraad/ontvangst', '/winkel/leveringen', '/voorraad', '/voorraad/partijen'] },
+    { id: 'ontvangst', naam: 'Ontvangst', doet: 'Zet elke levering klaar om uit te pakken.', jij: 'Tellen, scannen en aftikken.', pop: 2, agents: ['ontvangst'], schermen: ['/voorraad/ontvangst', '/winkel/leveringen', '/winkel', '/voorraad', '/voorraad/partijen'] },
     { id: 'bestellen', naam: 'Bestellen', doet: 'Maakt per leverancier een voorstel.', jij: 'Een voorstel goedkeuren en zelf versturen.', pop: 0, agents: ['bestellen'], schermen: ['/winkel/bestellijst', '/inkoop', '/voorraad/winkel'] },
     { id: 'cijfers', naam: 'Cijfers', doet: 'Telt de omzet, maakt het weekrapport en zet de btw klaar.', jij: 'Bonnen nakijken, facturen versturen, btw indienen.', pop: 6, agents: ['cijfers'], schermen: ['/verkoop/toonbank', '/financien', '/facturen', '/geld/boekhouder', '/administratie/rittenregistratie'] },
     { id: 'planning', naam: 'Planning', doet: 'Laat zien wat er deze dag en week moet gebeuren.', jij: 'Dag en week bekijken, een klus openen.', pop: null, agents: [], schermen: ['/agenda', '/events', '/verkoop/kerst', '/verkoop/bestellingen', '/uren', '/logistiek', '/materieel'] },
@@ -34,7 +34,7 @@ export const RUIMTES: readonly Ruimte[] = [
     { id: 'bierkenner', naam: 'Bierkenner', doet: 'Zoekt feiten en smaak van elk bier op.', jij: 'Proeven en het cijfer vastzetten.', pop: 3, agents: ['bierkenner'], schermen: ['/winkel/paspoort'] },
     { id: 'onderhoud', naam: 'Onderhoud', doet: 'Bewaakt koppelingen, back-ups en kosten.', jij: 'Zelden iets.', pop: 7, agents: ['onderhoud'], schermen: ['/instellingen', '/gebruikers', '/instellingen/integraties', '/hulp', '/admin'] },
     /* Geen tegel: het penthouse is de voordeur zelf. */
-    { id: 'penthouse', naam: 'Penthouse', doet: 'Verdeelt het werk en legt je lijst klaar.', jij: 'Kiezen.', pop: null, agents: ['secretariaat', 'ideeen'], schermen: ['/kantoor', '/winkel'] },
+    { id: 'penthouse', naam: 'Penthouse', doet: 'Verdeelt het werk en legt je lijst klaar.', jij: 'Kiezen.', pop: null, agents: ['secretariaat', 'ideeen'], schermen: ['/kantoor'] },
 ];
 /** De tien tegels op de voordeur. */
 export const KAMERTEGELS = RUIMTES.filter((r) => r.id !== 'penthouse');
@@ -44,11 +44,15 @@ export const ruimteHref = (id: RuimteId) => (id === 'penthouse' ? '/' : `/kantoo
 
 const TABS = new Map<string, NavChild>(navSections.flatMap((s) => s.children.map((c) => [c.href, c] as const)));
 
+/** Binnen de werkruimte Winkel heet het scherm "Overzicht"; tussen de andere schermen van een kamer zegt dat niets. */
+const WINKEL: NavChild | undefined = TABS.get('/winkel') && { ...TABS.get('/winkel')!, label: 'Winkel' };
+const naamInKamer = (tab: NavChild): NavChild => (tab.href === '/winkel' ? WINKEL! : tab);
+
 /** De schermen van een kamer die deze gebruiker mag zien. */
 export function schermenVan(r: Ruimte, opties: ZichtbaarheidOpties): NavChild[] {
     return r.schermen.flatMap((href) => {
         const tab = TABS.get(href);
-        return tab && schermZichtbaar(href, opties) ? [tab] : [];
+        return tab && schermZichtbaar(href, opties) ? [naamInKamer(tab)] : [];
     });
 }
 
@@ -69,5 +73,5 @@ export function waarBenIk(pathname: string | null | undefined): { ruimte: Ruimte
     const m = vindWerkruimte(pathname);
     if (!m) return null;
     const r = m.tab ? RUIMTES.find((x) => x.schermen.includes(m.tab!.href)) : ruimte(RESTKAMER[m.section.slug] ?? '');
-    return r ? { ruimte: r, scherm: m.tab } : null;
+    return r ? { ruimte: r, scherm: m.tab ? naamInKamer(m.tab) : null } : null;
 }

@@ -7,7 +7,7 @@
  *   - /inkoop bon-scan       → leeft hier, vereenvoudigd
  *   - BonAddSheet            → blijft als modal in /geld/boekhouder, post naar
  *                              dezelfde /api/bonnen/extract
- *   - ScanFab field-mode     → blijft mobile FAB, redirect hierheen na shot
+ *   - Bon scannen (useBonScan) → onder de drie puntjes van Voorraad en Leveranciers, komt hier uit
  *
  * Op deze pagina:
  *   1. MultiFormatDropZone (drag-drop, paste, camera, picker)

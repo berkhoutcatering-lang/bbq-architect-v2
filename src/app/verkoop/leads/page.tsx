@@ -24,6 +24,8 @@ import { useOrg } from '@/lib/OrgContext';
 import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import RelatedEntityPills from '@/components/RelatedEntityPills';
+import Button from '@/components/Button';
+import { WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
 import { upsertLead, updateLeadStatus, deleteLead, saveLeadConcept } from './actions';
 import './leads.css';
 
@@ -312,41 +314,33 @@ export default function LeadsPage() {
     navigator.clipboard?.writeText(url).then(() => showToast('Formulier-link gekopieerd', 'success')).catch(() => {});
   }
 
+  /* Wat op antwoord wacht, de oudste eerst: die open je vanaf je tafel. */
+  const nieuw = leads.filter((l) => statusOf(l) === 'nieuw').sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')));
+  const oudsteNieuw = nieuw[0];
   const isEmpty = !loading && leads.length === 0;
   const total = leads.length;
 
   return (
     <div className="leads-root" style={{ padding: '8px 28px 40px', maxWidth: 1340, margin: '0 auto' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 18 }}>
-        <div style={{ minWidth: 0 }}>
-          <h1 className="chassis-titel" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            Aanvragen
-            {!isEmpty && total > 0 && (
-              <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-light)', background: 'var(--card-solid)', border: '1px solid var(--border)', borderRadius: 999, padding: '3px 10px' }}>{total}</span>
-            )}
-          </h1>
-          <p className="chassis-onderschrift" style={{ maxWidth: 540, lineHeight: 1.45 }}>Inkomende aanvragen — van eerste contact tot gewonnen offerte.</p>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-          {!isEmpty && (
-            <div style={{ display: 'flex', gap: 0, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--card-solid)', overflow: 'hidden' }}>
-              {[
-                { label: 'Open leads', value: String(kpi.open), sub: `${formatEur(kpi.openValue)} in pijplijn`, tone: 'var(--text)' },
-                { label: 'Win-ratio', value: kpi.winRatio == null ? '—' : kpi.winRatio + '%', sub: `${kpi.won} gewonnen · ${kpi.lost} verloren`, tone: 'var(--green)' },
-                { label: 'Gewonnen waarde', value: formatEur(kpi.wonValue), sub: 'dit seizoen', tone: 'var(--brand-gold, var(--brand))' },
-                { label: 'Te lang stil', value: String(kpi.stale), sub: 'nieuw · >24u', tone: kpi.stale > 0 ? 'var(--orange, #f97316)' : 'var(--muted)' },
-              ].map((s) => (
-                <div key={s.label} style={{ padding: '10px 16px', borderLeft: '1px solid var(--border)', minWidth: 108 }}>
-                  <div className="lead-eyebrow" style={{ fontSize: 9.5, marginBottom: 3 }}>{s.label}</div>
-                  <div className="mono" style={{ fontSize: 19, fontWeight: 800, color: s.tone, lineHeight: 1.1 }}>{s.value}</div>
-                  <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 2, whiteSpace: 'nowrap' }}>{s.sub}</div>
-                </div>
-              ))}
-            </div>
-          )}
-          <button className="btn btn-brand" onClick={openNew} style={{ flexShrink: 0, minHeight: 42 }}><Plus size={15} /> Nieuwe aanvraag</button>
-        </div>
+      <div className="wb vd wb-breed wb-alleenkop">
+        <WerkbladKop titel="Aanvragen" aantal={total || null} zin="Van eerste contact tot gewonnen offerte."
+          actie={<Button icon={<Plus size={15} />} onClick={openNew}>Nieuwe aanvraag</Button>} />
+        {!isEmpty && (
+          <>
+            <Tafel laden={loading && total === 0} taken={[
+              oudsteNieuw && {
+                titel: `${nieuw.length} ${nieuw.length === 1 ? 'aanvraag wacht' : 'aanvragen wachten'} op je antwoord`,
+                sub: `${nieuw.length === 1 ? 'Van' : 'De oudste is van'} ${oudsteNieuw.naam || 'iemand zonder naam'}${kpi.stale > 0 ? `. ${kpi.stale === 1 ? 'Eén wacht' : `${kpi.stale} wachten`} al langer dan een dag.` : ''}`,
+                onClick: () => openLead(oudsteNieuw),
+              },
+            ]} />
+            <Cijfers>
+              <Cijfer breed={4} kop="Lopend" waarde={formatEur(kpi.openValue)} sub={`${kpi.open} ${kpi.open === 1 ? 'aanvraag' : 'aanvragen'}`} />
+              <Cijfer breed={4} kop="Gewonnen" waarde={formatEur(kpi.wonValue)} sub={`${kpi.won} ${kpi.won === 1 ? 'aanvraag' : 'aanvragen'}`} />
+              <Cijfer breed={4} kop="Hoe vaak gewonnen" waarde={kpi.winRatio == null ? null : `${kpi.winRatio}%`} sub={kpi.winRatio == null ? 'nog niets beslist' : `${kpi.won} gewonnen, ${kpi.lost} verloren`} />
+            </Cijfers>
+          </>
+        )}
       </div>
 
       {isEmpty ? (

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Flame, RotateCcw, ChevronDown } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, RotateCcw, ChevronDown } from 'lucide-react';
 import { ACCENT } from './mep-ui';
 
 type UpcomingEvent = { id: number; name: string; date: string; guests: number; status: string };
@@ -54,15 +55,10 @@ export default function MepTopBar({ events, selectedEventId, onEventChange, prog
   };
 
   return (
-    <header style={{ flex: '0 0 auto', height: 68, display: 'flex', alignItems: 'center', gap: 20, padding: '0 22px', background: 'rgba(18,16,14,.82)', backdropFilter: 'blur(18px)', borderBottom: '1px solid rgba(138,115,71,.13)', zIndex: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 210 }}>
-        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(160deg,#211e1a,#141210)', border: '1px solid rgba(234,183,80,.42)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 12px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.04)' }}>
-          <Flame size={18} color="#d8b863" strokeWidth={1.8} />
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.16 }}>
-          <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 600, fontSize: 13.5, letterSpacing: '.03em', color: '#faefdb' }}>Hop &amp; Bites</span>
-          <span style={{ fontSize: 9, letterSpacing: '.26em', textTransform: 'uppercase', color: '#918a7e', fontWeight: 700 }}>Mise · en · place</span>
-        </div>
+    <header className="mep-balk" style={{ background: 'rgba(18,16,14,.82)', backdropFilter: 'blur(18px)', borderBottom: '1px solid rgba(138,115,71,.13)', zIndex: 6 }}>
+      <div className="mep-links">
+        <Link href="/" className="mep-terug"><ArrowLeft size={18} aria-hidden="true" />Kantoor</Link>
+        <span className="mep-titel">Kookbord</span>
       </div>
 
       <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>

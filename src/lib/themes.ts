@@ -52,8 +52,8 @@ export const THEMES: readonly ThemePreset[] = [
         alleenApp: true,
         vast: {
             '--border': '#3f3527', '--border-strong': '#645239', '--color-border': '#3f3527', '--color-border-hover': '#645239', '--sidebar-border': '#3f3527',
-            '--muted': '#c0b5a3', '--muted-light': '#d3c8b6', '--color-text-muted': '#c0b5a3', '--color-text-secondary': '#d3c8b6',
-            '--muted-weak': '#a99d8a', '--color-text-ghost': '#a99d8a',
+            '--muted': '#cbc1b0', '--muted-light': '#dcd2c1', '--color-text-muted': '#cbc1b0', '--color-text-secondary': '#dcd2c1',
+            '--muted-weak': '#b5a996', '--color-text-ghost': '#b5a996',
         },
     },
     // ── 4 dark ────────────────────────────────────────────────────────

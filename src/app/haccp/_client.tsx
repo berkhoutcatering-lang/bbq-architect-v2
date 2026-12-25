@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { Sparkles, Smartphone } from 'lucide-react';
 import Link from 'next/link';
+import Button from '@/components/Button';
+import { Werkblad, WerkbladKop, Melding } from '@/components/werkblad/Werkblad';
 
-import styles from './haccp.module.css';
 import {
     HACCP_AI_CHECKS,
     HACCP_EVENT,
@@ -449,81 +450,20 @@ export default function HACCPClient() {
     }
 
     return (
-        <div style={{ padding: '0 32px 80px' }}>
-            <div
-                style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    paddingTop: 16,
-                    gap: 12,
-                    flexWrap: 'wrap',
-                }}
-            >
-                {errorBanner ? (
-                    <div
-                        style={{
-                            fontSize: 11,
-                            color: 'var(--amber)',
-                            background: 'rgba(245,158,11,0.08)',
-                            border: '1px solid rgba(245,158,11,0.2)',
-                            padding: '6px 12px',
-                            borderRadius: 8,
-                        }}
-                    >
-                        {errorBanner}
-                    </div>
-                ) : mode === 'live' ? (
-                    <span
-                        style={{
-                            fontSize: 11,
-                            color: 'var(--green)',
-                            background: 'rgba(34,197,94,0.08)',
-                            border: '1px solid rgba(34,197,94,0.2)',
-                            padding: '6px 12px',
-                            borderRadius: 8,
-                        }}
-                    >
-                        Live · Pitmaster AI + NVWA-trail
-                    </span>
-                ) : (
-                    <span style={{ fontSize: 11, color: 'var(--muted)' }} />
-                )}
-
-                <Link
-                    href="/haccp/field"
-                    style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontSize: 12,
-                        color: 'var(--brand-gold)',
-                        background: 'rgba(234,183,80,0.08)',
-                        border: '1px solid rgba(234,183,80,0.2)',
-                        padding: '6px 12px',
-                        borderRadius: 8,
-                        textDecoration: 'none',
-                    }}
-                >
-                    <Smartphone size={13} />
-                    Open Veldmodus
-                </Link>
-            </div>
+        <Werkblad>
+            <WerkbladKop
+                titel="HACCP"
+                zin={step > 0 && event ? event.title : 'Temperaturen en controles vastleggen.'}
+                actie={<Link href="/haccp/field" className="btn btn-brand"><Smartphone size={14} /> Veldmodus openen</Link>}
+                acties={<Button variant="ghost" icon={<Sparkles size={14} />} onClick={() => setChatOpen(true)}>Vraag de Pitmaster</Button>}
+            />
+            {errorBanner && <Melding>{errorBanner}</Melding>}
 
             {step > 0 && !archiveMode && (
                 <HStepBar current={step} completed={completed} onStep={goStep} />
             )}
 
-            <main style={{ paddingTop: step === 0 || archiveMode ? 16 : 0 }}>{page}</main>
-
-            <button
-                type="button"
-                className={styles.aiFab}
-                onClick={() => setChatOpen(true)}
-                aria-label="Open Pitmaster AI"
-            >
-                <Sparkles size={22} />
-            </button>
+            <div>{page}</div>
 
             <HACCPChat
                 open={chatOpen}
@@ -531,6 +471,6 @@ export default function HACCPClient() {
                 step={step}
                 eventTitle={event?.title}
             />
-        </div>
+        </Werkblad>
     );
 }

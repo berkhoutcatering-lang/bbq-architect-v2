@@ -27,6 +27,7 @@ import {
     MetalCard, Eyebrow, Hint, BtnPrimary, BtnGhost, ModelToggle, Pill, SectionExplain,
 } from './_atoms';
 import { resolveBtwPct } from '@/lib/btw-rules';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import { formatEur, formatEurInt, formatPercent } from '@/lib/format';
 import {
     fmt2, normalizeLeverancier, normalizeFactuurnummer,
@@ -212,14 +213,7 @@ export default function PriceIntelligenceClient() {
     return (
         <RequireTier feature="price_intelligence">
         <div className="page-container-compact mobile-safe-bottom pi-inkoopprijzen" style={{ padding: '24px var(--space-mobile-edge) 32px', maxWidth: 1440, margin: '0 auto' }}>
-            <div style={{ marginBottom: 20, minWidth: 0 }}>
-                <h1 className="chassis-titel" style={{ margin: '0 0 4px' }}>
-                    Inkoopprijzen
-                </h1>
-                <div style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5 }}>
-                    Mail je leveranciers-PDF naar één adres — wij lezen ′m uit.
-                </div>
-            </div>
+            <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Inkoopprijzen" zin="Mail een prijslijst, wij lezen hem uit." /></div>
 
             <FolderTabs active={folder} onChange={changeFolder} />
 

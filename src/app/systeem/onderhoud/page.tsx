@@ -52,12 +52,12 @@ export default async function OnderhoudPagina() {
                     ],
                 }}
             />
-            <Cijfers>
-                <Cijfer kop="Taken" waarde={`${t.groen} groen`} sub={`${t.oranje} oranje · ${t.rood} rood`} let={t.rood > 0} />
-                <Cijfer kop="Koppelingen" waarde={`${koppel.koppelingen.filter((k) => k.kleur === 'groen').length} van ${koppel.koppelingen.length}`} sub={koppel.op ? 'werken' : 'nog niet gecontroleerd'} let={koppel.koppelingen.some((k) => k.kleur === 'rood')} />
-                <Cijfer kop="AI vandaag" waarde={`€ ${kosten.vandaagEur.toFixed(2).replace('.', ',')}`} sub={`noodrem bij € ${NOODREM_EUR}`} let={kosten.vandaagEur >= NOODREM_EUR} />
-            </Cijfers>
             <OnderhoudScherm
+                cijfers={<Cijfers>
+                        <Cijfer kop="Taken" waarde={`${t.groen} groen`} sub={`${t.oranje} oranje · ${t.rood} rood`} let={t.rood > 0} />
+                        <Cijfer kop="Koppelingen" waarde={`${koppel.koppelingen.filter((k) => k.kleur === 'groen').length} van ${koppel.koppelingen.length}`} sub={koppel.op ? 'werken' : 'nog niet gecontroleerd'} let={koppel.koppelingen.some((k) => k.kleur === 'rood')} />
+                        <Cijfer kop="AI vandaag" waarde={`€ ${kosten.vandaagEur.toFixed(2).replace('.', ',')}`} sub={`noodrem bij € ${NOODREM_EUR}`} let={kosten.vandaagEur >= NOODREM_EUR} />
+                    </Cijfers>}
                 meldingen={meldingenMetLink}
                 bolletjes={bolletjes}
                 koppelingen={koppel.koppelingen}

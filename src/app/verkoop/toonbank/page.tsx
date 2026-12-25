@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { AlertTriangle, ChevronLeft, ChevronRight, Receipt } from 'lucide-react';
 import Button from '@/components/Button';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, Label, Leeg, Melding } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Werkbalk, Label, Leeg, Melding } from '@/components/werkblad/Werkblad';
 import { cadeaubonVanRegels, dagTotalen, euro, geldigeDatum, vandaagAmsterdam, type BonRij } from '@/lib/toonbank/overzicht';
 import ToonbankTabs from './_components/ToonbankTabs';
 import { toonbankLid } from './_lib/lid';
@@ -128,9 +128,7 @@ export default async function ToonbankBonnenPagina({ searchParams }: { searchPar
             <ToonbankTabs actief="bonnen" teControleren={teControleren} />
 
             {(teControleren ?? 0) > 0 && (
-                <Melding icoon={<AlertTriangle size={15} />} actie={<Link href="/verkoop/toonbank/te-controleren" className="btn btn-ghost btn-sm">Bekijken</Link>}>
-                    {teControleren} {teControleren === 1 ? 'melding' : 'meldingen'} van de Toonbank te controleren
-                </Melding>
+                <Tafel taken={[{ titel: `${teControleren} ${teControleren === 1 ? 'melding' : 'meldingen'} van de kassa nakijken`, href: '/verkoop/toonbank/te-controleren' }]} />
             )}
             {error && <Melding icoon={<AlertTriangle size={15} />}>De bonnen konden niet geladen worden: {error.message}</Melding>}
 

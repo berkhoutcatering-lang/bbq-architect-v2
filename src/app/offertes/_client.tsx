@@ -24,7 +24,7 @@ import MenuMenukaartCanvas, { type CanvasSaveResult } from '@/components/menu/Me
 import KlantAutocomplete from '@/components/KlantAutocomplete';
 import MarginDriftBanner from '@/app/offertes/_components/MarginDriftBanner';
 import Button from '@/components/Button';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type LabelToon, type MeerItem } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type LabelToon, type MeerItem } from '@/components/werkblad/Werkblad';
 import FollowUpPrompt, { type FollowUpAction } from '@/components/FollowUpPrompt';
 import SyncCascade, { type CascadeStep } from '@/components/SyncCascade';
 import { runAcceptanceWorkflow } from '@/lib/acceptance-workflow';
@@ -1153,6 +1153,7 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
     const som = function (st: string) { return offertes.reduce(function (t, o) { return o.status === st ? t + regelTotaal(o) : t; }, 0); };
     /* Klik op een cijfer filtert de lijst; nog een klik zet het filter weer uit. */
     const wissel = function (st: string) { setFilterStatus(filterStatus === st ? 'alle' : st); };
+    const namenVan = function (lijst: { client_naam?: string | null }[]) { return [...new Set(lijst.map(function (o) { return o.client_naam || 'zonder klant'; }))].slice(0, 3).join(', '); };
 
     const zichtbaar = offertes.filter(function (o) {
         if (filterStatus !== 'alle' && o.status !== filterStatus) return false;
@@ -1195,12 +1196,17 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
             />
             <MarginDriftBanner />
             {offertes.length > 0 && (
+                <Tafel taken={[telling('concept') > 0 && {
+                    titel: `${telling('concept')} ${telling('concept') === 1 ? 'offerte' : 'offertes'} nog te versturen`,
+                    sub: namenVan(offertes.filter(function (o) { return o.status === 'concept'; })),
+                    onClick: function () { wissel('concept'); }, aan: filterStatus === 'concept',
+                }]} />
+            )}
+            {offertes.length > 0 && (
                 <Cijfers>
                     <Cijfer breed={4} kop="Wacht op antwoord" waarde={fmt(som('verzonden'))} sub={`${telling('verzonden')} verzonden · excl. btw`}
                         onClick={function () { wissel('verzonden'); }} aan={filterStatus === 'verzonden'} />
-                    <Cijfer breed={4} kop="Concept" waarde={telling('concept')} sub="Nog te versturen"
-                        onClick={function () { wissel('concept'); }} aan={filterStatus === 'concept'} />
-                    <Cijfer breed={4} kop="Geaccepteerd" waarde={fmt(som('geaccepteerd'))} sub={`${telling('geaccepteerd')} offertes · excl. btw`}
+                    <Cijfer breed={4} kop="Geaccepteerd" waarde={fmt(som('geaccepteerd'))} sub={`${telling('geaccepteerd')} ${telling('geaccepteerd') === 1 ? 'offerte' : 'offertes'} · excl. btw`}
                         onClick={function () { wissel('geaccepteerd'); }} aan={filterStatus === 'geaccepteerd'} />
                 </Cijfers>
             )}

@@ -19,7 +19,7 @@ import { useFormAutosave } from '@/hooks/useFormAutosave';
 import FieldError from '@/components/FieldError';
 import Button from '@/components/Button';
 import { LoadingState } from '@/components/LoadingState';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, type LabelToon, type MeerItem } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, type LabelToon, type MeerItem } from '@/components/werkblad/Werkblad';
 import FollowUpPrompt, { type FollowUpAction } from '@/components/FollowUpPrompt';
 import StickyActionBar from '@/components/StickyActionBar';
 import RelatedEntityPills from '@/components/RelatedEntityPills';
@@ -416,13 +416,25 @@ export default function Facturen() {
                 meer={[{ label: 'Exporteren als CSV', icon: <FileSpreadsheet size={15} />, onClick: function () { downloadCsv(facturenToCsv(facturen), 'facturen-export.csv'); showToast('CSV gedownload'); } }]}
             />
             {facturen.length > 0 && (
+                <Tafel taken={[
+                    teLaat.length > 0 && {
+                        titel: `${teLaat.length} ${teLaat.length === 1 ? 'factuur is' : 'facturen zijn'} te laat betaald`,
+                        sub: `${fmt(som(teLaat))} over de vervaldatum, excl. btw`,
+                        onClick: function () { wissel('telaat'); }, aan: filterStatus === 'telaat',
+                    },
+                    telling('concept') > 0 && {
+                        titel: `${telling('concept')} ${telling('concept') === 1 ? 'factuur' : 'facturen'} nog te versturen`,
+                        sub: `${fmt(som(facturen.filter(function (f) { return f.status === 'concept'; })))} excl. btw`,
+                        onClick: function () { wissel('concept'); }, aan: filterStatus === 'concept',
+                    },
+                ]} />
+            )}
+            {facturen.length > 0 && (
                 <Cijfers>
                     <Cijfer breed={4} kop="Openstaand" waarde={fmt(som(verzonden))} sub={`${verzonden.length} verzonden, nog niet betaald · excl. btw`}
                         onClick={function () { wissel('verzonden'); }} aan={filterStatus === 'verzonden'} />
-                    <Cijfer breed={4} kop="Te laat" waarde={teLaat.length} let={teLaat.length > 0} sub={teLaat.length > 0 ? `${fmt(som(teLaat))} over de vervaldatum · excl. btw` : 'Niets over de vervaldatum'}
-                        onClick={function () { wissel('telaat'); }} aan={filterStatus === 'telaat'} />
-                    <Cijfer breed={4} kop="Concept" waarde={telling('concept')} sub="Nog te versturen"
-                        onClick={function () { wissel('concept'); }} aan={filterStatus === 'concept'} />
+                    <Cijfer breed={4} kop="Betaald" waarde={fmt(som(facturen.filter(function (f) { return f.status === 'betaald'; })))} sub={`${telling('betaald')} van ${facturen.length} facturen · excl. btw`}
+                        onClick={function () { wissel('betaald'); }} aan={filterStatus === 'betaald'} />
                 </Cijfers>
             )}
             <Werkbalk zoek={searchQuery} onZoek={setSearchQuery} zoekTekst="Zoek op klant of nummer">

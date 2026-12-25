@@ -4,7 +4,6 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase';
 import { useConfirm } from '@/components/ConfirmDialog';
 import EmptyState from '@/components/EmptyState';
-import PageGuideNote from '@/components/PageGuideNote';
 import { CheckSquare, CheckCheck, Trash2, Loader2, Search, ArrowRight, Sparkles, Plus, X, BarChart3, LayoutGrid, Wand2, UtensilsCrossed } from 'lucide-react';
 import { RequireTier } from '@/components/PaywallPrompt';
 
@@ -14,8 +13,9 @@ import { MapStation, GangPickerModal } from './MapStation';
 import { BCGMatrix, QuadrantCards, type DishAnalysis, calcDishFoodcost, countDishPopularity, median } from './BCGMatrix';
 import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
 import MargesBackground from './_components/MargesBackground';
-import MargesPageHero from './_components/MargesPageHero';
-import MargesKpiTiles from './_components/MargesKpiTiles';
+import Link from 'next/link';
+import { WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
+import { formatEurInt } from '@/lib/format';
 import WinnerSpotlight from './_components/WinnerSpotlight';
 
 export default function MenuEngineering() {
@@ -398,28 +398,35 @@ export default function MenuEngineering() {
         </div>
       )}
 
-      <PageGuideNote
-        id="marges"
-        accent="#22c55e"
-        icon={<BarChart3 size={14} />}
-        intro="Hier zie je per gerecht en per gang welke verdiener is en welke geld kost — gebaseerd op je echte verkoop- en kostprijsdata."
-        actions={[
-          { lead: 'Bekijk de BCG-matrix', text: 'om te zien welke gerechten sterren zijn (hoge marge + populair) en welke honden (lage marge + onpopulair).' },
-          { lead: 'Filter op gang of zoek', text: 'om snel een gerecht te vinden waarvan je de marge wilt aanscherpen.' },
-          { lead: 'Te lage marge?', text: 'Open het gerecht en pas verkoopprijs of receptuur aan — de impact zie je hier direct terug.' },
-        ]}
-      />
-
-      <MargesPageHero totaalGerechten={stats.totaal} metKostprijs={stats.metKostprijs} />
-
-      <MargesKpiTiles
-        totaalGerechten={stats.totaal}
-        metKostprijs={stats.metKostprijs}
-        gemMarge={stats.gemMarge}
-        bcgStars={bcgStats?.stars || 0}
-        bcgDogs={bcgStats?.dogs || 0}
-        menuPrice={avgVerkoopprijs}
-      />
+      <div className="wb vd wb-breed wb-alleenkop">
+        <WerkbladKop
+          titel="Marges"
+          zin="Welk gerecht verdient, en welk kost geld."
+          actie={<Link href="/gerechten" className="btn btn-brand"><Plus size={14} /> Nieuw gerecht</Link>}
+          acties={<Link href="/gerechten?view=menus" className="btn btn-ghost">Stel menu samen</Link>}
+          uitleg={{
+            intro: 'Hier zie je per gerecht en per gang welke verdiener is en welke geld kost, op basis van je echte verkoop- en kostprijzen.',
+            punten: [
+              { lead: 'Winnaars en verliezers', text: 'laat zien wat veel oplevert en vaak gekozen wordt, en wat geen van beide doet.' },
+              { lead: 'Filter op gang of zoek', text: 'om snel een gerecht te vinden waarvan je de marge wilt aanscherpen.' },
+              { lead: 'Te lage marge?', text: 'Open het gerecht en pas de verkoopprijs of het recept aan.' },
+            ],
+          }}
+        />
+        <Tafel taken={[
+          stats.totaal > stats.metKostprijs && {
+            titel: `${stats.totaal - stats.metKostprijs} ${stats.totaal - stats.metKostprijs === 1 ? 'gerecht heeft' : 'gerechten hebben'} nog geen kostprijs`,
+            sub: 'Zonder kostprijs tellen ze niet mee in de marge.',
+            href: '/gerechten',
+          },
+        ]} />
+        <Cijfers>
+          <Cijfer kop="Gerechten" waarde={stats.totaal} sub={`${stats.metKostprijs} met kostprijs`} />
+          <Cijfer kop="Gemiddelde marge" waarde={stats.gemMarge > 0 ? `${Math.round(stats.gemMarge)}%` : null} sub={avgVerkoopprijs > 0 ? `op ${formatEurInt(avgVerkoopprijs)} gemiddelde verkoopprijs` : 'nog geen verkoopprijs bekend'} />
+          <Cijfer kop="Winnaars" waarde={bcgStats?.stars ?? null} sub="veel marge en vaak gekozen" />
+          <Cijfer kop="Verliezers" waarde={bcgStats?.dogs ?? null} sub="weinig marge en weinig gekozen" />
+        </Cijfers>
+      </div>
 
       {winner && (
         <WinnerSpotlight
