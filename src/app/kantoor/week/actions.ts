@@ -42,8 +42,10 @@ export async function verdeelKlussen(input: unknown): Promise<ActionResult<{ gez
             const v = open.get(sleutel);
             if (!v || (dag !== null && !v.dagen.includes(dag))) return [];
             open.delete(sleutel);
+            /* Zonder event: de klus hoort bij de bestelling. In de agenda zou hij anders ná de ophaaldag
+               komen te staan, want daar telt `dagen` vanaf het feest en hier terug vanaf het ophalen. */
             return [{
-                organization_id: orgId, event_id: v.eventId, batch_key: sleutel, text: `${v.titel}: ${v.wat}`,
+                organization_id: orgId, batch_key: sleutel, text: `${v.titel}: ${v.wat}`,
                 dagen: dag === null ? 0 : dagenTussen(dag, v.ophaaldag), status: dag === null ? 'skipped' : 'planned', phase: 'other', qty_source: 'manual',
             }];
         });

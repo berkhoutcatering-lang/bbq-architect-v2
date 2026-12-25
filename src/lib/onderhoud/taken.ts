@@ -10,6 +10,9 @@
  * Komt er een taak bij in vercel.json, dan staat hij hier vanzelf in. Zonder
  * naam in PAD_NAAR_TAAK krijgt hij de laatste stukjes van zijn pad als naam;
  * die moet dan gelijk zijn aan de naam in metLogboek('…').
+ *
+ * Eén taak kan twee keer in het rooster staan (zomer- en wintertijd, met
+ * `?klok=…` achter het pad). Dat blijft één taak met één logboek.
  */
 import vercel from '../../../vercel.json';
 
@@ -44,6 +47,8 @@ const WAT: Record<string, string> = {
     'kerst-mails': 'Kerstmails versturen',
     'kantoor-drankketen': 'Drankketen (schaduw)',
     'kantoor-levering': 'Facturen meelezen (schaduw)',
+    'kantoor-receptie': 'Nieuwe mail langs de receptie',
+    'kantoor-lijst': 'Ochtendlijst klaarzetten',
     'facturen-kistje': 'Factuurmails in het bonnenkistje klaarzetten',
     'koppelingwachter': 'Koppelingen controleren',
     'onderhoud': 'Onderhoud: bolletjes en foutuitleg',
@@ -53,7 +58,8 @@ const WAT: Record<string, string> = {
 };
 
 export function taakVanPad(pad: string): string {
-    return PAD_NAAR_TAAK[pad] ?? pad.split('/').filter(Boolean).pop() ?? pad;
+    const kaal = pad.split('?')[0];
+    return PAD_NAAR_TAAK[kaal] ?? kaal.split('/').filter(Boolean).pop() ?? kaal;
 }
 
 /** Taken die niet in vercel.json staan maar in pg_cron. */
@@ -64,9 +70,10 @@ export const DATABASE_TAKEN: GeplandeTaak[] = [
 ];
 
 export function alleTaken(crons: { path: string; schedule: string }[] = vercel.crons): GeplandeTaak[] {
-    const vercelTaken = crons.map((c) => {
+    const per = new Map<string, GeplandeTaak>();
+    for (const c of crons) {
         const taak = taakVanPad(c.path);
-        return { taak, rooster: c.schedule, bron: 'cron_runs' as const, wat: WAT[taak] ?? taak };
-    });
-    return [...vercelTaken, ...DATABASE_TAKEN];
+        per.set(taak, { taak, rooster: c.schedule, bron: 'cron_runs', wat: WAT[taak] ?? taak });
+    }
+    return [...per.values(), ...DATABASE_TAKEN];
 }

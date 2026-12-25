@@ -4,7 +4,7 @@ import { bouwBestelblad, type BladBron } from './blad';
 const DI = '2027-01-05';
 const item = (naam: string, over = {}) => ({ naam, qty_ordered: 3, unit: 'kg', pack_label: null, est_total_eur: 30, price_unknown: false, ...over });
 const lev = (id: number, naam: string, over = {}) => ({ id, naam, type: 'Groothandel', email: null, tel: null, lead_time_days: null, order_cutoff: null, voorkeur_rang: null, ...over });
-const bron = (over: Partial<BladBron> = {}): BladBron => ({ keuken: [], winkel: [], leveranciers: [], verstuurd: [], vaak: new Map(), winkelproducten: 388, metMinimum: 0, vandaag: DI, klok: '11:20', ...over });
+const bron = (over: Partial<BladBron> = {}): BladBron => ({ keuken: [], winkel: [], leveranciers: [], verstuurd: [], vaak: new Map(), winkelproducten: 388, metMinimum: 0, ongekoppeld: 0, vandaag: DI, klok: '11:20', ...over });
 
 describe('bestelblad', () => {
     it('zet keuken en winkel van één leverancier bij elkaar en rekent het bedrag', () => {
@@ -43,4 +43,8 @@ describe('bestelblad', () => {
         const b = bouwBestelblad(bron({ leveranciers: [lev(1, 'Aap'), lev(2, 'Noot'), lev(3, 'Mies', { order_cutoff: 'wo' })], vaak: new Map([[2, 4]]) }));
         expect(b.leveranciers.map((l) => [l.naam, l.vast])).toEqual([['Mies', true], ['Noot', true], ['Aap', false]]);
     });
+});
+
+it('geeft door hoeveel ingrediënten nog niet gekoppeld zijn: daarvan mist het voorstel de behoefte', () => {
+    expect(bouwBestelblad(bron({ ongekoppeld: 3 })).ongekoppeld).toBe(3);
 });

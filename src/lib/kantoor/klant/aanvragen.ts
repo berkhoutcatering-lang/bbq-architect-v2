@@ -10,6 +10,7 @@ import { formatEur } from '@/lib/format';
 import { ruimteHref } from '@/lib/kantoor/ruimtes';
 import type { HalTaak } from '@/lib/kantoor/voordeur';
 import { dagenTussen, langeDag } from '@/lib/kantoor/week/week';
+import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 
 export const LEAD_KOLOMMEN = 'id, naam, email, telefoon, event_datum, gasten, locatie, event_type, budget_indicatie, bericht, status, offerte_id, client_naam, menu_prijs_indicatie, created_at, updated_at';
 export interface LeadRij {
@@ -46,6 +47,13 @@ const kaal = (t: string | null | undefined) => (t ?? '').trim();
 const mailadres = (t: string | null) => kaal(t).toLowerCase();
 const klein = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 const open = (l: Pick<LeadRij, 'status' | 'offerte_id'>) => (l.status === 'nieuw' || l.status === 'in_gesprek') && l.offerte_id === null;
+/**
+ * Wie op de website alleen zijn mailadres achterlaat voor nieuws, komt ook in `leads` terecht.
+ * Dat is geen aanvraag: er hoeft geen antwoord en geen offerte naartoe.
+ */
+export const isAanmelding = (l: Pick<LeadRij, 'event_type' | 'bericht'>) => /^aanmelding/i.test(kaal(l.event_type)) || /^aanmelding\s*[—–-]+\s*geen aanvraag/i.test(kaal(l.bericht));
+/** Hoeveel aanmeldingen er nog open staan; die tellen nergens als aanvraag. */
+export const telAanmeldingen = (leads: readonly LeadRij[]) => leads.filter((l) => open(l) && isAanmelding(l)).length;
 
 /** De datum staat er met het jaar bij als het niet dit jaar is. */
 function dagWoord(dag: string, vandaag: string): string {
@@ -54,7 +62,9 @@ function dagWoord(dag: string, vandaag: string): string {
 }
 
 export function geleden(op: string, vandaag: string): string {
-    const n = dagenTussen(op.slice(0, 10), vandaag);
+    /* De dag in Nederland: wat om half een 's nachts binnenkomt, is van vandaag en niet van gisteren. */
+    const moment = new Date(op);
+    const n = dagenTussen(Number.isNaN(moment.getTime()) ? op.slice(0, 10) : amsterdamDag(moment), vandaag);
     return n <= 0 ? 'Vandaag binnengekomen' : n === 1 ? 'Gisteren binnengekomen' : n < 21 ? `Wacht al ${n} dagen` : `Wacht al ${Math.floor(n / 7)} weken`;
 }
 
@@ -70,7 +80,7 @@ export const LEADS_VANAF_DAGEN = 400;
 export function openLeads(leads: readonly LeadRij[], vandaag: string): { open: LeadRij[]; voorbij: number } {
     const per = new Map<string, LeadRij>();
     let voorbij = 0;
-    for (const l of [...leads].filter(open).sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+    for (const l of [...leads].filter((x) => open(x) && !isAanmelding(x)).sort((a, b) => b.created_at.localeCompare(a.created_at))) {
         if (l.event_datum && l.event_datum < vandaag) { voorbij++; continue; }
         const sleutel = `${mailadres(l.email) || `lead:${l.id}`}|${l.event_datum ?? ''}`;
         if (!per.has(sleutel)) per.set(sleutel, l);
@@ -84,6 +94,13 @@ const zelfdeAdres = (m: AanvraagMail, l: LeadRij) => !!mailadres(l.email) && mai
  * Is de aanvraag afgesloten, dan alleen de mail van vóór dat moment: wie later weer mailt, vraagt iets nieuws.
  */
 const hoortBij = (m: AanvraagMail, l: LeadRij) => (m.lead_id === l.id || (zelfdeAdres(m, l) && m.ontvangen_at.slice(0, 10) >= l.created_at.slice(0, 10))) && (open(l) || Date.parse(m.ontvangen_at) <= Date.parse(l.updated_at));
+
+/**
+ * Bij een aanmelding stuurt de website zelf een melding, met het adres van de aanmelder als afzender.
+ * Die komt binnen een paar minuten en vraagt niets. Schrijft dezelfde persoon later zelf, dan is dat wel een mail.
+ */
+const MELDING_MS = 15 * 60_000;
+const eigenMelding = (m: AanvraagMail, l: LeadRij) => isAanmelding(l) && (m.lead_id === l.id || zelfdeAdres(m, l)) && Math.abs(Date.parse(m.ontvangen_at) - Date.parse(l.created_at)) <= MELDING_MS;
 
 const GEDAAN = ['verstuurd', 'klaar', 'gmail'];
 /** De nieuwste mail telt: heeft Mathijs daarop geantwoord, dan wachten de oudere mails ook niet meer. */
@@ -124,7 +141,8 @@ export function aanvragen(leads: readonly LeadRij[], mails: readonly AanvraagMai
     const los = new Map<string, AanvraagMail>();
     for (const m of [...mails].sort((a, b) => Date.parse(b.ontvangen_at) - Date.parse(a.ontvangen_at))) {
         const van = mailadres(m.van_email) || m.id;
-        if (los.has(van) || leads.some((l) => hoortBij(m, l))) continue;
+        /* Een aanmelding slokt alleen haar eigen melding op: schrijft die persoon later zelf, dan is dat een gewone mail. */
+        if (los.has(van) || leads.some((l) => (isAanmelding(l) ? eigenMelding(m, l) : hoortBij(m, l)))) continue;
         los.set(van, m);
     }
     for (const m of [...los.values()].filter((x) => x.status === 'open')) metDatum.push({

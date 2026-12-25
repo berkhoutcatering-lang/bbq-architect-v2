@@ -1,14 +1,15 @@
 /** Server-only: alles voor de week klaarzetten. Lezen, en de klussen nog eens vers ophalen vlak voor het bewaren. */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BESTELLING_STATUSSEN } from '@/lib/bestellingen/bestellijst';
+import { alles } from '@/lib/btwAangifteBronnen';
 import type { Bestelblad } from '@/lib/kantoor/bestellen/blad';
 import { laadWeekrapport } from '@/lib/kantoor/cijfers/laden';
 import type { Weekrapport } from '@/lib/kantoor/cijfers/rapport';
 import { laadBestelblad } from '@/lib/kantoor/bestellen/laden';
 import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 import {
-    KANTOORTAKEN, KLUS_KOLOMMEN, VERKOOP_DAGEN, WEEKORDER_KOLOMMEN, WEKEN_VOORUIT_DAGEN, allergieVragen, bijnaOp, keukenklussen, klusVoorstellen, weekstappen,
-    type AfboekingRij, type AllergieVraag, type BijnaOp, type Keukenklus, type KlusRij, type KlusVoorstel, type Stap, type VoorraadRij, type WeekOrder,
+    KANTOORTAKEN, KLUS_KOLOMMEN, VERKOOP_DAGEN, WEEKORDER_KOLOMMEN, WEKEN_VOORUIT_DAGEN, allergieVragen, bijnaOp, klusVoorstellen, komendeSleutels, lopendeKlussen, weekstappen,
+    type AfboekingRij, type AllergieVraag, type BijnaOp, type Keukenklus, type KlusRij, type KlusVoorstel, type Stap, type StapId, type VoorraadRij, type WeekOrder,
 } from './week';
 
 export interface WeekStand {
@@ -48,14 +49,18 @@ export async function laadWeekOrder(sb: SupabaseClient, orgId: string, orderId: 
 async function laadBijnaOp(sb: SupabaseClient, orgId: string, nu: Date): Promise<BijnaOp[]> {
     const vanaf = new Date(nu.getTime() - VERKOOP_DAGEN * 86_400_000).toISOString();
     const mutaties = () => sb.from('winkel_voorraad_mutaties');
+    type Rijen<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+    type Product = { id: string; naam: string; eenheid: string; voorraad: unknown; bestel_handmatig: unknown };
+    type Mutatie = { winkel_product_id: string; hoeveelheid: unknown };
+    /* Alle bladzijden: in een drukke maand zijn er meer dan duizend verkopen, en wie er dan een deel mist, ziet te weinig opraken. */
     const [p, m, eerste] = await Promise.all([
-        sb.from('winkel_producten').select('id, naam, eenheid, voorraad, bestel_handmatig').eq('organization_id', orgId).eq('actief', true).not('voorraad', 'is', null).limit(1_000),
-        mutaties().select('winkel_product_id, hoeveelheid').eq('organization_id', orgId).in('type', ['verkoop_kassa', 'verkoop_online']).gte('created_at', vanaf).order('created_at', { ascending: false }).limit(1_000),
+        alles<Product>((a, b) => sb.from('winkel_producten').select('id, naam, eenheid, voorraad, bestel_handmatig').eq('organization_id', orgId).eq('actief', true).not('voorraad', 'is', null).order('id').range(a, b) as unknown as Rijen<Product>),
+        alles<Mutatie>((a, b) => mutaties().select('winkel_product_id, hoeveelheid').eq('organization_id', orgId).in('type', ['verkoop_kassa', 'verkoop_online']).gte('created_at', vanaf).order('id').range(a, b) as unknown as Rijen<Mutatie>),
         mutaties().select('created_at').eq('organization_id', orgId).order('created_at').limit(1).maybeSingle(),
     ]);
     for (const r of [p, m, eerste]) if (r.error) throw new Error(r.error.message);
-    const producten = (p.data ?? []).map((r) => ({ ...r, voorraad: Number(r.voorraad), bestel_handmatig: r.bestel_handmatig === null ? null : Number(r.bestel_handmatig) })) as VoorraadRij[];
-    const weg = (m.data ?? []).map((r) => ({ winkel_product_id: r.winkel_product_id as string, hoeveelheid: Number(r.hoeveelheid) })) as AfboekingRij[];
+    const producten = p.data.map((r) => ({ ...r, voorraad: Number(r.voorraad), bestel_handmatig: r.bestel_handmatig === null ? null : Number(r.bestel_handmatig) })) as VoorraadRij[];
+    const weg: AfboekingRij[] = m.data.map((r) => ({ winkel_product_id: r.winkel_product_id, hoeveelheid: Number(r.hoeveelheid) }));
     const sinds = eerste.data?.created_at as string | undefined;
     return bijnaOp(producten, weg, sinds ? amsterdamDag(new Date(sinds)) : null, nu);
 }
@@ -75,13 +80,22 @@ export async function laadWeek(sb: SupabaseClient, orgId: string, nu: Date): Pro
         veilig<Weekrapport | null>('de omzet', laadWeekrapport(sb, orgId, nu), null),
     ]);
     const voorstellen = klusVoorstellen(bron.orders, bron.taken, vandaag);
-    /* Een geannuleerde of verzette bestelling heeft geen klus meer. */
-    const komt = new Set(bron.orders.flatMap((o) => o.winkel_order_regels.map((r) => `${o.id}|${r.klaar_op.slice(0, 10)}`)));
-    const klussen = keukenklussen(bron.taken).filter((k) => komt.has(`${k.orderId}|${k.ophaaldag}`));
-    const overgeslagen = bron.taken.filter((t) => t.status === 'skipped' && [...komt].some((k) => t.batch_key === `bestelling:${k.replace('|', ':')}`)).length;
+    /* Een opgehaalde, geannuleerde of verzette bestelling heeft geen klus meer. */
+    const komt = komendeSleutels(bron.orders);
+    const klussen = lopendeKlussen(bron.orders, bron.taken);
+    const overgeslagen = bron.taken.filter((t) => t.status === 'skipped' && komt.has(t.batch_key ?? '')).length;
     const allergie = allergieVragen(bron.orders, bron.taken, vandaag);
+    /* Wat niet te lezen was, is niet "klaar": die stap krijgt geen vinkje. */
+    const nietGelezen = new Set<StapId>([
+        ...(mist.includes('de bestellingen') ? ['klussen', 'allergie'] as const : []),
+        ...(mist.includes('het bestelvoorstel') ? ['bestellen'] as const : []),
+        ...(mist.includes('de winkelvoorraad') ? ['aanvullen'] as const : []),
+    ]);
     return {
         vandaag, voorstellen, klussen, overgeslagen, blad, op, allergie, rapport, mist,
-        stappen: weekstappen({ voorstellen: voorstellen.length, verdeeld: klussen.length, teBestellen: blad?.voorstellen.length ?? 0, bijnaOp: op.length, allergie: allergie.filter((a) => !a.gevraagd).length }),
+        stappen: weekstappen({
+            voorstellen: voorstellen.length, verdeeld: klussen.length, teBestellen: blad?.voorstellen.length ?? 0, ongekoppeld: blad?.ongekoppeld ?? 0,
+            bijnaOp: op.length, allergie: allergie.filter((a) => !a.gevraagd).length,
+        }, nietGelezen),
     };
 }

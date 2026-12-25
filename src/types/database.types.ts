@@ -246,6 +246,8 @@ export interface PrepTask {
   actual_qty?: number | null;        /* door chef ingevuld bij done */
   qty_source?: PrepTaskQtySource;
   phase?: PrepTaskPhase;
+  /* Waar de taak bij hoort; taken van het kantoor beginnen met bestelling:, allergie: of bestelronde:. */
+  batch_key?: string | null;
   updated_at?: string;
   created_at: string;
 }

@@ -87,9 +87,10 @@ export default function Bestelblad({ blad, fout, vandaag, bewaar }: { blad: Blad
     const zonder = blad.winkelproducten - blad.metMinimum;
     return (
         <>
+            {blad.ongekoppeld > 0 && <Melding actie={<Link href="/inkoop" className={`btn btn-ghost ${s.knop}`}>Bekijk ze bij Inkoop</Link>}>{tel(blad.ongekoppeld, 'ingrediënt is', 'ingrediënten zijn')} nog aan geen product gekoppeld. Wat je daarvoor nodig hebt, staat niet in deze voorstellen.</Melding>}
             <Lijst kop="Voorstellen" rechts={blad.voorstellen.length || undefined}>
                 {blad.voorstellen.map((v) => <Voorstel key={v.id ?? 'geen'} v={v} vandaag={vandaag} />)}
-                {blad.voorstellen.length === 0 && <Leeg titel="Niets voor te stellen" tekst="Er komt geen product onder zijn minimum en geen klus tekort." />}
+                {blad.voorstellen.length === 0 && <Leeg titel="Niets voor te stellen" tekst={blad.ongekoppeld > 0 ? 'Van wat wel gekoppeld is, komt niets tekort.' : 'Er komt geen product onder zijn minimum en geen klus tekort.'} />}
                 {zonder > 0 && <p className={s.klein}>{zonder === blad.winkelproducten ? `Geen van de ${zonder} winkelproducten heeft een minimum.` : `${zonder} van de ${blad.winkelproducten} winkelproducten hebben nog geen minimum.`} Daarvan weet het kantoor niet wanneer je moet bijbestellen. <Link href="/voorraad/winkel">Minimum invullen</Link></p>}
             </Lijst>
             {blad.onderweg.length > 0 && (

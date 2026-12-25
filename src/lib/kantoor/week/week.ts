@@ -51,10 +51,14 @@ export const KLUS_KOLOMMEN = 'id, text, dagen, status, batch_key, completed_at';
 export const KANTOORTAKEN = 'batch_key.like."bestelling:*",batch_key.like."allergie:*",batch_key.like."bestelronde:*"';
 export const allergieSleutel = (orderId: number) => `allergie:${orderId}`;
 export const rondeSleutel = (leverancierId: number, dag: string) => `bestelronde:${leverancierId}:${dag}`;
-export interface KlusVoorstel { sleutel: string; orderId: number; eventId: number | null; titel: string; wat: string; ophaaldag: string; /** Voorgestelde dag om het te maken. */ dag: string; dagen: string[] }
+export interface KlusVoorstel { sleutel: string; orderId: number; titel: string; wat: string; ophaaldag: string; /** Voorgestelde dag om het te maken. */ dag: string; dagen: string[] }
 export interface Keukenklus { id: number; orderId: number; ophaaldag: string; dag: string; tekst: string; klaar: boolean }
 
 export const klusSleutel = (orderId: number, ophaaldag: string) => `bestelling:${orderId}:${ophaaldag}`;
+/** Een taak die het kantoor zelf bijhoudt (klus, allergievraag, bestelronde). Geen voorbereiding van een feest. */
+export const isKantoorTaak = (sleutel: string | null | undefined) => /^(bestelling|allergie|bestelronde):/.test(sleutel ?? '');
+/** Alleen de aantekeningen ("allergieën gevraagd", "bestelronde klaar"): die zijn geen keukenwerk. */
+export const isKantoorNotitie = (sleutel: string | null | undefined) => /^(allergie|bestelronde):/.test(sleutel ?? '');
 export const dagenTussen = (van: string, tot: string) => Math.round((Date.parse(`${tot}T12:00:00Z`) - Date.parse(`${van}T12:00:00Z`)) / 86_400_000);
 
 /** De laatste winkeldag voor het ophalen; is die er niet meer, dan de ophaaldag zelf. */
@@ -73,7 +77,7 @@ export function klusVoorstellen(orders: readonly WeekOrder[], bestaand: readonly
         if (dag > tot) return [];
         const dagen: string[] = [];
         for (let d = vandaag; d <= ophaaldag; d = plusDagen(d, 1)) dagen.push(d);
-        return [{ sleutel, orderId: o.id, eventId: regels.find((r) => r.event_id)?.event_id ?? null, titel: naamVan(o), wat: watVan(regels), ophaaldag, dag, dagen }];
+        return [{ sleutel, orderId: o.id, titel: naamVan(o), wat: watVan(regels), ophaaldag, dag, dagen }];
     })).sort((a, b) => a.dag.localeCompare(b.dag) || a.ophaaldag.localeCompare(b.ophaaldag) || a.titel.localeCompare(b.titel, 'nl'));
 }
 
@@ -84,6 +88,16 @@ export function keukenklussen(rijen: readonly KlusRij[]): Keukenklus[] {
         if (!m || r.status === 'skipped') return [];
         return [{ id: r.id, orderId: Number(m[1]), ophaaldag: m[2], dag: plusDagen(m[2], -Math.max(0, r.dagen ?? 0)), tekst: r.text ?? 'Klus', klaar: r.status === 'done' }];
     }).sort((a, b) => a.dag.localeCompare(b.dag) || a.tekst.localeCompare(b.tekst, 'nl'));
+}
+
+/** Wat er nog opgehaald wordt, als klussleutel. Opgehaald, verzet of geannuleerd staat er niet meer bij. */
+export const komendeSleutels = (orders: readonly WeekOrder[]): Set<string> =>
+    new Set(orders.flatMap((o) => o.winkel_order_regels.filter((r) => !r.opgehaald_at).map((r) => klusSleutel(o.id, r.klaar_op.slice(0, 10)))));
+
+/** De verdeelde klussen van bestellingen die nog komen. Is de bestelling weg, dan is de klus dat ook. */
+export function lopendeKlussen(orders: readonly WeekOrder[], taken: readonly KlusRij[]): Keukenklus[] {
+    const komt = komendeSleutels(orders);
+    return keukenklussen(taken).filter((k) => komt.has(klusSleutel(k.orderId, k.ophaaldag)));
 }
 
 /* ── Allergieën ────────────────────────────────────────────────────────── */
@@ -147,16 +161,26 @@ export function bijnaOp(producten: readonly VoorraadRij[], afboekingen: readonly
 /* ── De stappen ────────────────────────────────────────────────────────── */
 
 export type StapId = 'klussen' | 'bestellen' | 'aanvullen' | 'allergie';
-export interface Stap { id: StapId; titel: string; zin: string; open: number }
-export interface StapTelling { voorstellen: number; verdeeld: number; teBestellen: number; bijnaOp: number; allergie: number }
+export interface Stap { id: StapId; titel: string; zin: string; open: number; /** De bron was niet te lezen: we weten niet of hier iets te doen is. */ onbekend?: true }
+export interface StapTelling {
+    voorstellen: number; verdeeld: number; teBestellen: number; bijnaOp: number; allergie: number;
+    /** Ingrediënten zonder koppeling: wat daarvoor nodig is, staat niet in het bestelvoorstel. */
+    ongekoppeld?: number;
+}
 
 const tel = (n: number, een: string, meer: string) => `${n} ${n === 1 ? een : meer}`;
 
-export function weekstappen(t: StapTelling): Stap[] {
-    return [
+/** `nietGelezen`: de stappen waarvan de bron niet te lezen was. Die krijgen geen vinkje. */
+export function weekstappen(t: StapTelling, nietGelezen: ReadonlySet<StapId> = new Set()): Stap[] {
+    const los = t.ongekoppeld ?? 0, koppel = tel(los, 'ingrediënt', 'ingrediënten');
+    const stappen: Stap[] = [
         { id: 'klussen', titel: 'Keukenklussen verdelen', open: t.voorstellen, zin: t.voorstellen ? `${tel(t.voorstellen, 'bestelling', 'bestellingen')} nog verdelen` : t.verdeeld ? `${tel(t.verdeeld, 'klus', 'klussen')} verdeeld` : 'Niets te maken deze week' },
-        { id: 'bestellen', titel: 'Bestellen', open: t.teBestellen, zin: t.teBestellen ? `${tel(t.teBestellen, 'voorstel', 'voorstellen')} nakijken` : 'Niets te bestellen' },
+        {
+            id: 'bestellen', titel: 'Bestellen', open: t.teBestellen || (los ? 1 : 0),
+            zin: t.teBestellen ? `${tel(t.teBestellen, 'voorstel', 'voorstellen')} nakijken${los ? `, ${koppel} niet gekoppeld` : ''}` : los ? `${koppel} niet gekoppeld: het voorstel is niet compleet` : 'Niets te bestellen',
+        },
         { id: 'aanvullen', titel: 'Aanvullen wat bijna op is', open: t.bijnaOp, zin: t.bijnaOp ? `${tel(t.bijnaOp, 'product raakt', 'producten raken')} op` : 'Er raakt niets op' },
         { id: 'allergie', titel: 'Navragen over allergieën', open: t.allergie, zin: t.allergie ? `Bij ${tel(t.allergie, 'bestelling', 'bestellingen')} niets bekend` : 'Alles bekend of gevraagd' },
     ];
+    return stappen.map((x) => (nietGelezen.has(x.id) ? { ...x, open: 0, onbekend: true as const, zin: 'Kon niet gelezen worden' } : x));
 }

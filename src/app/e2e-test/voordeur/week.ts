@@ -40,7 +40,7 @@ export function proefBlad(vandaag: string, klok: string, leeg: boolean): Bestelb
         ],
         winkel: leeg ? [] : [{ leverancier_id: 2, leverancier_naam: '', items: [item('Droge worst', 24, 'stuk', 31.2, '2 dozen (12)')] }],
         leveranciers: LEV, verstuurd: leeg ? [] : [{ ...VERSTUURD[0], regels: 4 }, { id: 'o2', leverancier_id: 2, sent_at: '2027-01-04T07:00:00Z', regels: 1 }],
-        vaak: new Map(leeg ? [] : [[2, 4]]), winkelproducten: 388, metMinimum: leeg ? 0 : 41, vandaag, klok,
+        vaak: new Map(leeg ? [] : [[2, 4]]), winkelproducten: 388, metMinimum: leeg ? 0 : 41, ongekoppeld: 0, vandaag, klok,
     });
 }
 

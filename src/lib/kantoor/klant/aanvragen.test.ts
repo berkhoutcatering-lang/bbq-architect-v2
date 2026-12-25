@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aanvraagMail, aanvraagTaak, aanvragen, geleden, offerteRegels, offerteVoorzet, openLeads, type AanvraagMail, type LeadRij } from './aanvragen';
+import { aanvraagMail, aanvraagTaak, aanvragen, geleden, offerteRegels, offerteVoorzet, openLeads, telAanmeldingen, type AanvraagMail, type LeadRij } from './aanvragen';
 
 const VANDAAG = '2026-12-28';
 const lead = (over: Partial<LeadRij> = {}): LeadRij => ({
@@ -113,4 +113,31 @@ it('de regel op de voordeur telt alleen wat nog geen antwoord kreeg', () => {
 
 it('hoe lang iets wacht', () => {
     expect(['2026-12-28T08:00:00Z', '2026-12-27', '2026-12-20', '2026-11-01'].map((d) => geleden(d, VANDAAG))).toEqual(['Vandaag binnengekomen', 'Gisteren binnengekomen', 'Wacht al 8 dagen', 'Wacht al 8 weken']);
+});
+
+describe('een aanmelding is geen aanvraag', () => {
+    const aanmelding = (over: Partial<LeadRij> = {}) => lead({
+        naam: 'Aanmelding afhaalmoment', event_type: 'Aanmelding + specials', event_datum: null, gasten: null, locatie: null,
+        bericht: 'AANMELDING — GEEN AANVRAAG Deze persoon heeft alleen een e-mailadres achtergelaten.', ...over,
+    });
+    it('wacht niet op antwoord en telt niet mee op de voordeur', () => {
+        expect(openLeads([aanmelding()], VANDAAG).open).toEqual([]);
+        expect(aanvragen([aanmelding(), lead({ id: 2, email: 'ander@voorbeeld.test' })], [], new Map(), VANDAAG).rijen.map((r) => r.leadId)).toEqual([2]);
+        expect(aanvraagTaak([aanmelding()], [], VANDAAG)).toBeNull();
+    });
+    it('wordt apart geteld, zolang hij open staat', () => {
+        expect(telAanmeldingen([aanmelding(), aanmelding({ id: 2, status: 'verloren' }), lead({ id: 3 })])).toBe(1);
+    });
+    it('de melding die de website er zelf bij stuurt, komt niet als mail terug', () => {
+        expect(aanvragen([aanmelding()], [mail({ onderwerp: 'Nieuwe aanvraag van Aanmelding afhaalmoment' })], new Map(), VANDAAG).rijen).toEqual([]);
+        expect(aanvragen([aanmelding()], [mail({ lead_id: null, onderwerp: 'Nieuwe aanvraag van Aanmelding afhaalmoment' })], new Map(), VANDAAG).rijen).toEqual([]);
+    });
+    it('mailt dezelfde persoon later een echte vraag, dan staat die mail er wel', () => {
+        const r = aanvragen([aanmelding()], [mail({ onderwerp: 'Barbecue voor 40', ontvangen_at: '2026-12-27T10:00:00Z' })], new Map(), VANDAAG).rijen;
+        expect(r).toMatchObject([{ id: 'mail-m1', leadId: null, wat: 'Barbecue voor 40' }]);
+    });
+});
+
+it('telt de dagen in onze tijd: vlak na middernacht binnengekomen is vandaag', () => {
+    expect(geleden('2026-12-27T23:30:00Z', VANDAAG)).toBe('Vandaag binnengekomen');
 });

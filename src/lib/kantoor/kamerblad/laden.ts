@@ -6,11 +6,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles } from '@/lib/btwAangifteBronnen';
 import {
-    AANVRAAGMAIL_KOLOMMEN, LEADS_VANAF_DAGEN, LEAD_KOLOMMEN, aanvragen, offerteRegels, openLeads,
+    AANVRAAGMAIL_KOLOMMEN, LEADS_VANAF_DAGEN, LEAD_KOLOMMEN, aanvragen, offerteRegels, openLeads, telAanmeldingen,
     type Aanvraag, type AanvraagMail, type DagDruk, type LeadRij, type OfferteRegel, type OfferteRij,
 } from '@/lib/kantoor/klant/aanvragen';
 import { laadKlussen } from '@/lib/kantoor/week/laden';
-import { keukenklussen, klusVoorstellen } from '@/lib/kantoor/week/week';
+import { klusVoorstellen, lopendeKlussen } from '@/lib/kantoor/week/week';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { naarContract, type BijsturingRij } from '@/lib/websiteBijsturing';
 import { bierBlokken, etalageBlokken, factuurBlokken, keukenBlokken, onderhoudBlokken, ontvangstBlokken, type Bladkamer, type Blok, type BonRij, type InvoerRij, type PaspoortRij } from './blokken';
@@ -21,7 +21,7 @@ type Rijen<T> = PromiseLike<{ data: T[] | null; error: { message: string; code?:
 
 /* ── Klant ─────────────────────────────────────────────────────────────── */
 
-export interface KlantStand { vandaag: string; aanvragen: Aanvraag[]; voorbij: number; offertes: OfferteRegel[]; leads: LeadRij[]; mist: string[] }
+export interface KlantStand { vandaag: string; aanvragen: Aanvraag[]; voorbij: number; /** Mensen die alleen hun mailadres achterlieten: geen aanvraag. */ aanmeldingen: number; offertes: OfferteRegel[]; leads: LeadRij[]; mist: string[] }
 
 export async function laadKlant(sb: SupabaseClient, orgId: string, nu: Date): Promise<KlantStand> {
     const vandaag = amsterdamDag(nu);
@@ -56,7 +56,7 @@ export async function laadKlant(sb: SupabaseClient, orgId: string, nu: Date): Pr
     /* Zonder de agenda weten we niet of er die dag iets staat; dan zeggen we er niets over. */
     const rijen = mist.includes('de agenda') ? uit.rijen.map((r) => ({ ...r, dag: null, dagVol: false })) : uit.rijen;
     const inBeeld = new Set(rijen.map((r) => r.leadId));
-    return { vandaag, aanvragen: rijen, voorbij: uit.voorbij, offertes: offerteRegels((offertes.data ?? []) as OfferteRij[], vandaag), leads: leads.data.filter((l) => inBeeld.has(l.id)), mist };
+    return { vandaag, aanvragen: rijen, voorbij: uit.voorbij, aanmeldingen: telAanmeldingen(leads.data), offertes: offerteRegels((offertes.data ?? []) as OfferteRij[], vandaag), leads: leads.data.filter((l) => inBeeld.has(l.id)), mist };
 }
 
 /* ── De andere kamers ──────────────────────────────────────────────────── */
@@ -86,7 +86,8 @@ async function ontvangst(sb: SupabaseClient, orgId: string, nu: Date): Promise<B
 async function keuken(sb: SupabaseClient, orgId: string, nu: Date): Promise<Blok[]> {
     const vandaag = amsterdamDag(nu);
     const { orders, taken } = await laadKlussen(sb, orgId, vandaag);
-    return keukenBlokken(keukenklussen(taken), klusVoorstellen(orders, taken, vandaag).length, vandaag);
+    /* Alleen klussen van bestellingen die nog komen: anders blijft een klus van een opgehaalde of geannuleerde bestelling rood staan. */
+    return keukenBlokken(lopendeKlussen(orders, taken), klusVoorstellen(orders, taken, vandaag).length, vandaag);
 }
 
 async function etalage(sb: SupabaseClient, orgId: string, nu: Date): Promise<Blok[]> {

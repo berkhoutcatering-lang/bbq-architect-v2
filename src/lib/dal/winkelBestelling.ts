@@ -29,7 +29,9 @@ export async function laadWinkelBestelRegels(supabase: SupabaseClient, orgId: st
         .eq('organization_id', orgId)
         .eq('actief', true)
         .or('voorraad.not.is.null,bestel_handmatig.not.is.null');
-    /* Bestaan de winkeltabellen niet (andere cateraar), dan is er gewoon niets. */
+    /* Bestaan de winkeltabellen niet (andere cateraar), dan is er gewoon niets. Elke andere
+       fout is een leesfout: die geven we door, anders lijkt het alsof er niets te bestellen is. */
+    if (error && error.code !== '42P01' && error.code !== 'PGRST205') throw new Error(error.message);
     if (error || !producten?.length) return [];
 
     const ids = producten.map((p) => p.id as string);

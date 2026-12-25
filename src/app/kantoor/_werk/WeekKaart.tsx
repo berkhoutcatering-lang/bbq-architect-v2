@@ -17,8 +17,8 @@ export default function WeekKaart({ week, fout }: { week: Pick<WeekStand, 'vanda
                 <p className={s.weekzin}>{week.mist.length ? `Niet te lezen: ${week.mist.join(', ')}.` : weekzin(week.vandaag, open)}</p>
                 <ul>
                     {week.stappen.map((x) => (
-                        <li key={x.id} className={s.regel} data-klaar={!x.open || undefined}>
-                            <Link href={`/kantoor/week#${x.id}`}><span className={s.regeltekst}><strong>{x.titel}</strong><small>{x.zin}</small></span>{x.open ? <ChevronRight aria-hidden /> : <Check aria-label="klaar" />}</Link>
+                        <li key={x.id} className={s.regel} data-klaar={(!x.open && !x.onbekend) || undefined}>
+                            <Link href={`/kantoor/week#${x.id}`}><span className={s.regeltekst}><strong>{x.titel}</strong><small>{x.zin}</small></span>{x.open || x.onbekend ? <ChevronRight aria-hidden /> : <Check aria-label="klaar" />}</Link>
                         </li>
                     ))}
                     {week.rapport && <li className={s.regel}><Link href="/kantoor/ruimte/cijfers"><span className={s.regeltekst}><strong>Weekrapport ligt klaar</strong><small>{formatEur(week.rapport.cents / 100)} omzet vorige week</small></span><ChevronRight aria-hidden /></Link></li>}

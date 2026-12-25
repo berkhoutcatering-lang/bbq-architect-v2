@@ -71,6 +71,7 @@ export default function AanvraagBlad({ klant, fout, acties }: { klant: KlantStan
                 {wacht.map((a) => <Kaart key={a.id} a={a} acties={acties} />)}
                 {!wacht.length && <Leeg titel="Iedereen heeft antwoord" tekst="Een nieuwe aanvraag komt hier vanzelf bij, met een antwoord dat je kunt nalezen." />}
                 {klant.voorbij > 0 && <Rij titel={klant.voorbij === 1 ? '1 aanvraag was voor een dag die voorbij is' : `${klant.voorbij} aanvragen waren voor een dag die voorbij is`} sub="Leg ze weg als er niets meer van komt" href="/verkoop/leads" pijl />}
+                {klant.aanmeldingen > 0 && <Rij titel={klant.aanmeldingen === 1 ? '1 aanmelding, geen aanvraag' : `${klant.aanmeldingen} aanmeldingen, geen aanvraag`} sub="Alleen een mailadres achtergelaten. Daar hoeft geen antwoord naartoe." href="/verkoop/leads" pijl />}
             </Lijst>
             {gedaan.length > 0 && <Lijst kop="Al beantwoord" rechts={gedaan.length}>{gedaan.map((a) => <Kaart key={a.id} a={a} acties={acties} />)}</Lijst>}
             {klant.offertes.length > 0 && <Lijst kop="Offertes" rechts={klant.offertes.length}>{klant.offertes.map((o) => <Rij key={o.id} titel={o.naam} sub={o.zin} href={o.href} pijl />)}</Lijst>}

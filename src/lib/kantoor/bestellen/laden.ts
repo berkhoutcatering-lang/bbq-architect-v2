@@ -19,6 +19,8 @@ export async function laadBestelblad(sb: SupabaseClient, orgId: string, nu: Date
         telWinkel().not('drempel', 'is', null),
     ]);
     for (const r of [lev, sent, gekocht, producten, minimum]) if (r.error) throw new Error(r.error.message);
+    /* Liever "niet te lezen" dan een lege lijst die op "niets te bestellen" lijkt. */
+    if (winkel.winkel_leesfout) throw new Error('de winkelproducten konden niet gelezen worden');
     const vaak = new Map<number, number>();
     for (const b of (gekocht.data ?? []) as { leverancier_id: number }[]) vaak.set(b.leverancier_id, (vaak.get(b.leverancier_id) ?? 0) + 1);
     return bouwBestelblad({
@@ -26,7 +28,7 @@ export async function laadBestelblad(sb: SupabaseClient, orgId: string, nu: Date
         leveranciers: (lev.data ?? []) as LeverancierRij[],
         verstuurd: ((sent.data ?? []) as { id: string; leverancier_id: number | null; sent_at: string | null; inkoop_order_lines: { count: number }[] }[])
             .map((o) => ({ id: o.id, leverancier_id: o.leverancier_id, sent_at: o.sent_at, regels: o.inkoop_order_lines[0]?.count ?? 0 })),
-        vaak, winkelproducten: producten.count ?? 0, metMinimum: minimum.count ?? 0,
+        vaak, winkelproducten: producten.count ?? 0, metMinimum: minimum.count ?? 0, ongekoppeld: keuken.blocking.unmatched_count,
         vandaag: amsterdamDag(nu), klok: amsterdamKlok(nu),
     });
 }

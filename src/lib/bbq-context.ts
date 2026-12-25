@@ -2,6 +2,7 @@
 // Laadt live Supabase-data per pagina en formatteert ze voor de AI systeem-prompt.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isKantoorNotitie } from '@/lib/kantoor/week/week';
 
 function euro(n: number | null | undefined): string {
     return '\u20ac' + Number(n || 0).toFixed(2);
@@ -46,7 +47,8 @@ async function loadEventsContext(sb: SupabaseClient, orgId: string): Promise<Rec
 async function loadAgendaContext(sb: SupabaseClient, orgId: string): Promise<Record<string, unknown>> {
     const { data: events } = await sb.from('events').select('id,name,date,guests,status,location').eq('organization_id', orgId).order('date').limit(20);
     const { data: tasks } = await sb.from('prep_tasks').select('*').eq('organization_id', orgId).order('created_at', { ascending: false }).limit(20);
-    return { events: events || [], prep_tasks: tasks || [] };
+    /* "Allergieën gevraagd" en "bestelronde klaar" zijn aantekeningen van het kantoor, geen keukenwerk. */
+    return { events: events || [], prep_tasks: (tasks || []).filter((t: { batch_key?: string | null }) => !isKantoorNotitie(t.batch_key)) };
 }
 
 async function loadOffortesContext(sb: SupabaseClient, orgId: string): Promise<Record<string, unknown>> {
@@ -127,7 +129,7 @@ async function loadKeukenContext(sb: SupabaseClient, orgId: string): Promise<Rec
         sb.from('inventory').select('naam, current_stock, min_stock, unit, categorie')
             .eq('organization_id', orgId),
         sb.from('prep_tasks').select('id, text, status, scheduled_at, duur_actief_min, duur_passief_min')
-            .eq('organization_id', orgId).neq('status', 'done')
+            .eq('organization_id', orgId).not('status', 'in', '(done,skipped)')
             .order('scheduled_at', { nullsFirst: false }).limit(40),
         /* Bouwstenen mét eigen stappen: dát zijn de dingen die vooruit mogen. */
         sb.from('components').select('id, name, base_unit, base_cost_cents, uit_gerecht_id')
