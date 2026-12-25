@@ -5,6 +5,7 @@
  *
  * Zonder TESTDB_ENV, of met een adres dat niet op deze computer staat, slaat hij zichzelf over.
  */
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -45,5 +46,21 @@ describe.skipIf(!lokaal)('cijfers (testdatabase)', () => {
         const { error: v } = await sb.from('btw_aangiftes').insert({ organization_id: org, jaar, kwartaal: 4, periode_start: `${jaar}-10-01`, periode_eind: `${jaar}-12-31`, rubrieken: { rubriek_5a: 21, rubriek_5b: 9, saldo: 12, voorbelasting_onbevestigd_count: 0, gaten: [], gaten_bedrag: 0 }, saldo: 12, meta: {}, vastgezet_by: lid?.user_id ?? null });
         if (v) throw v;
         expect((await laadCijfers(sb, org, nu)).btw).toMatchObject({ fase: 'vastgezet', saldoCents: 1200, punten: [] });
+    });
+
+    it('telt mee wat bij het ophalen is afgerekend, op de dag van afrekenen en niet als online', async () => {
+        const voor = (await laadCijfers(sb, org, nu)).week!;
+        const los = () => randomBytes(8).toString('hex');
+        const { data: m, error: mFout } = await sb.from('winkel_momenten').insert({ organization_id: org, groep: `cijfers-${los()}`, datum: voor.van, van: null, actief: true }).select('id').single();
+        if (mFout) throw mFout;
+        const { error } = await sb.from('winkel_orders').insert({
+            organization_id: org, nummer: `C-${los()}`, sleutel: los(), terug_url: '', token: los(), status: 'betaald', leverwijze: 'afhalen', moment_id: m!.id,
+            contact_naam: 'Proefklant', contact_email: 'proef@example.com', subtotaal_cents: 4700, leverkosten_cents: 0, totaal_cents: 4700, btw_cents: { 9: 388 },
+            betaalwijze: 'bij_afhalen', nu_te_betalen_cents: 0, rest_cents: 4700, reservering_tot: nu.toISOString(), bron: 'telefoon', rest_betaald_at: `${voor.van}T12:00:00Z`,
+        });
+        if (error) throw error;
+        const na = (await laadCijfers(sb, org, nu)).week!;
+        expect(na.cents - voor.cents).toBe(4700);
+        expect(na.onlineCents).toBe(voor.onlineCents);
     });
 });

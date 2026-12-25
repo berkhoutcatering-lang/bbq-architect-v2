@@ -2,7 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles, laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
 import { computeBtwAangifte } from '@/lib/financeAnalytics';
-import { amsterdamDag, plusDagen, type KassaBon, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
+import { ONLINE_KOLOMMEN, amsterdamDag, onlineVanaf, plusDagen, type KassaBon, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
 import { btwKwartaal, btwStand, type BtwStand } from './btw';
 import { rapportWeek, weekrapport, type FactuurRij, type VerkoopRegel, type Weekrapport } from './rapport';
 
@@ -21,8 +21,9 @@ export async function laadWeekrapport(sb: SupabaseClient, orgId: string, nu: Dat
     const [bonnen, online, regels, facturen] = await Promise.all([
         alles<KassaBon>((a, b) => sb.from('toonbank_bonnen').select('bedrijfsdag, status, soort, omzet_incl_cents').eq('organization_id', orgId)
             .gte('bedrijfsdag', start).lte('bedrijfsdag', tot).order('id').range(a, b) as unknown as Rijen<KassaBon>),
-        alles<OnlineBetaling>((a, b) => sb.from('winkel_orders').select('betaald_cents, betaald_at').eq('organization_id', orgId).gt('betaald_cents', 0)
-            .gte('betaald_at', `${plusDagen(start, -1)}T00:00:00Z`).lt('betaald_at', `${plusDagen(tot, 2)}T00:00:00Z`).order('id').range(a, b) as unknown as Rijen<OnlineBetaling>),
+        /* Ook wat bij het ophalen is afgerekend; wat buiten de week valt, telt de rekenregel zelf niet mee. */
+        alles<OnlineBetaling>((a, b) => sb.from('winkel_orders').select(ONLINE_KOLOMMEN).eq('organization_id', orgId)
+            .or(onlineVanaf(`${plusDagen(start, -1)}T00:00:00Z`)).order('id').range(a, b) as unknown as Rijen<OnlineBetaling>),
         alles<{ naam: string | null; bedrag_cents: number; toonbank_bonnen: { bedrijfsdag: string } }>((a, b) => sb.from('toonbank_bon_regels').select('naam, bedrag_cents, toonbank_bonnen!inner(bedrijfsdag, status)')
             .eq('organization_id', orgId).eq('soort', 'verkoop').eq('toonbank_bonnen.status', 'afgerond').gte('toonbank_bonnen.bedrijfsdag', van).lte('toonbank_bonnen.bedrijfsdag', tot)
             .order('id').range(a, b) as unknown as Rijen<{ naam: string | null; bedrag_cents: number; toonbank_bonnen: { bedrijfsdag: string } }>),

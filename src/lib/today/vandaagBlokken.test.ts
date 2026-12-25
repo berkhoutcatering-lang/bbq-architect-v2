@@ -38,6 +38,16 @@ describe('omzetOverzicht', () => {
         expect(o.maand.bonnen).toBe(6);
     });
 
+    it('wat bij het ophalen is afgerekend telt op de dag van afrekenen, en niet als online', () => {
+        const o = omzetOverzicht([], [
+            { betaald_cents: 2_500, betaald_at: '2026-12-08T10:00:00Z', totaal_cents: 10_000, rest_betaald_at: '2026-12-11T15:00:00Z' },
+            { betaald_cents: 0, betaald_at: null, totaal_cents: 4_700, rest_betaald_at: '2026-12-11T16:00:00Z' },
+            { betaald_cents: 3_000, betaald_at: '2026-12-10T10:00:00Z', totaal_cents: 9_000, rest_betaald_at: null },
+        ], vandaag);
+        expect(o.vandaag).toEqual({ cents: 12_200, bonnen: 0, onlineCents: 0 });
+        expect(o.week).toEqual({ cents: 17_700, bonnen: 0, onlineCents: 5_500 });
+    });
+
     it('geeft de laatste zeven dagen, ook de dagen zonder omzet', () => {
         const o = omzetOverzicht(bonnen, [], vandaag);
         expect(o.dagen.map((d) => d.dag)).toEqual(['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
