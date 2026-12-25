@@ -115,7 +115,11 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
 @media (max-width: 767px) {
     .wb-kop { align-items: stretch; margin-bottom: 14px; }
     .wb-acties { width: 100%; }
-    .wb-acties > .btn:first-child, .wb-acties > a.btn:first-child { flex: 1 0 auto; justify-content: center; min-height: 44px; }
+    .wb-acties > .btn:first-child, .wb-acties > a.btn:first-child { flex: 1; justify-content: center; min-height: 44px; }
+    /* Alle knoppen op één regel, ook met een lange tweede knop. */
+    .wb-acties { gap: 6px; }
+    .wb-acties > .btn { padding-left: 8px; padding-right: 8px; }
+    .wb-acties > .btn-brand:first-child svg { display: none; }
     .wb-rond { width: 44px; height: 44px; }
     .wb-paneel { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: auto; }
     .wb-zoek { flex: 1 1 100%; max-width: none; }
