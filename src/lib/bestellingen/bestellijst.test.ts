@@ -134,6 +134,29 @@ describe('geldTekst', () => {
     it('een kassabestelling wordt bij de kassa betaald', () => expect(geld({ status: 'bestelling', rest_cents: 0 })).toBe('€ 45,00 bij ophalen'));
 });
 
+describe('zondag en maandag', () => {
+    const op = (id: number, dag: string) => order(id, { winkel_order_regels: [regel({ id: id * 10, klaar_op: dag })] });
+    /* 2027-01-03 is een zondag; dinsdag en zaterdag in dezelfde week, en een week later. */
+    const orders = [op(1, '2027-01-05'), op(2, '2027-01-09'), op(3, '2027-01-12')];
+    it('zondag: alleen de eerste dag waarop iets staat, geen lege dagen', () => {
+        const l = bouwBestellijst(orders, '2027-01-03', 'zondag');
+        expect(l.dagen.map((d) => [d.dag, d.open])).toEqual([['2027-01-05', true], ['2027-01-09', false], ['2027-01-12', false]]);
+        expect(l.later).toBe(2);
+    });
+    it('maandag: de hele week open, volgende week later', () => {
+        const l = bouwBestellijst(orders, '2027-01-04', 'maandag');
+        expect(l.dagen.map((d) => [d.dag, d.open])).toEqual([['2027-01-05', true], ['2027-01-09', true], ['2027-01-12', false]]);
+        expect(l.later).toBe(1);
+    });
+    it('zonder bestellingen blijft vandaag en morgen staan, dan is te zien dat er niets is', () => {
+        expect(bouwBestellijst([], '2027-01-03', 'zondag').dagen.map((d) => d.dag)).toEqual(['2027-01-03', '2027-01-04']);
+    });
+    it('staat er op zondag zelf iets, dan staat dat open', () => {
+        const l = bouwBestellijst([op(4, '2027-01-03'), ...orders], '2027-01-03', 'zondag');
+        expect(l.dagen.map((d) => [d.dag, d.open])[0]).toEqual(['2027-01-03', true]);
+    });
+});
+
 describe('prijsNodig en bestelzin', () => {
     it('zonder prijs eerst de prijs, behalve als hij niet in de kassa wordt afgerekend', () => {
         const zonder = { totaal_cents: 0, rest_cents: 0, winkel_order_regels: [regel({ prijs_volgt: true })] };

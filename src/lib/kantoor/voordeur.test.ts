@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { bouwBestellijst, type BestelOrderRij } from '@/lib/bestellingen/bestellijst';
+import type { PlanningDag, PlanningRegel } from '@/lib/planning/planning';
+import type { Taak } from '@/lib/today/taken-samenvoegen';
+import type { OmzetOverzicht } from '@/lib/today/vandaagBlokken';
+import type { KantoorTaak } from './hotel/lijst';
+import type { KamerStand } from './hotel/stand';
+import { ruimte } from './ruimtes';
+import { bewaard, dagLijn, deurFeiten, halTaken, halzin, kamerlamp, type DeurBron } from './voordeur';
+
+const DI = '2027-01-05', ZO = '2027-01-03', MA = '2027-01-04';
+const taak = (t: Partial<Taak>): Taak => ({ id: 't', urgentie: 'vandaag', tijd: '', titel: 'Taak', detail: '', actie: 'Open', href: '/x', bron: 'aandacht', ...t });
+const kant = (t: Partial<KantoorTaak>): KantoorTaak => ({ id: 'k', kamer: 'factuur-prijs', soort: 'factuur', titel: 'Factuur', onder: 'Proefleverancier', href: '/kantoor/besluiten', ...t });
+
+const WINKEL = taak({ id: 'w', bron: 'winkel', titel: 'Prijs invullen' });
+const NOTITIE = taak({ id: 'n', bron: 'notitie', tijd: '17:00', titel: 'Groothandel bestellen', opKlik: () => {}, actie: 'Afvinken' });
+const MAIL = taak({ id: 'm', href: '/mailbox' });
+const TELAAT = taak({ id: 'f', urgentie: 'nu', href: '/facturen', titel: '2 facturen te laat' });
+
+describe('halTaken: wat kan wachten en wat niet', () => {
+    const { nu, rand } = halTaken(
+        [kant({}), kant({ id: 'tel', kamer: 'ontvangst', soort: 'tellen' }), kant({ id: 'lev', kamer: 'ontvangst', soort: 'levering' }), kant({ id: 'vraag', kamer: 'penthouse', soort: 'keuze' })],
+        [WINKEL, NOTITIE, MAIL, TELAAT],
+    );
+    it('winkel, notities en uitpakken kunnen niet wachten', () => {
+        expect(nu.map((t) => t.id)).toEqual(['w', 'n', 'tel', 'lev']);
+        expect(nu.map((t) => t.ruimte)).toEqual(['klant', 'planning', 'ontvangst', 'ontvangst']);
+    });
+    it('facturen en vragen zijn randzaken, elk onder zijn eigen kop', () => {
+        expect(rand.map((t) => [t.id, t.rand, t.ruimte])).toEqual([['f', 'Facturen', 'cijfers'], ['k', 'Facturen', 'factuur'], ['vraag', 'Vragen van het kantoor', 'penthouse']]);
+    });
+    it('mail staat nergens op de lijst: die telt op zijn deur', () => {
+        expect([...nu, ...rand].some((t) => t.id === 'm')).toBe(false);
+    });
+    it('er raakt niets kwijt: alles behalve mail komt ergens terecht', () => {
+        expect(nu.length + rand.length).toBe(7);
+    });
+});
+
+const regel = (r: Partial<PlanningRegel>): PlanningRegel => ({ id: 'r', soort: 'klus', tijd: '', titel: 'Klus', detail: '', klaar: false, href: null, ...r });
+const dag = (d: string, ...regels: PlanningRegel[]): PlanningDag => ({ dag: d, regels, afhalen: 0 });
+
+describe('dagLijn', () => {
+    const plan = dag(DI, regel({ id: 'klus', tijd: '18:00' }), regel({ id: 'vlees', soort: 'maken', detail: 'nog 3 van 9 stuks' }), regel({ id: 'overleg', soort: 'afspraak', tijd: '09:00' }),
+        regel({ id: 'haal', soort: 'afhalen' }), regel({ id: 'notitie-n', soort: 'notitie', tijd: '17:00' }));
+    const l = dagLijn(plan, halTaken([], [WINKEL, NOTITIE]).nu, '11:20');
+    it('zet alles op de klok, met wat al geweest is apart', () => {
+        expect(l.eerder.map((r) => r.id)).toEqual(['overleg']);
+        expect(l.straks.map((r) => [r.id, r.tijd])).toEqual([['n', '17:00'], ['klus', '18:00']]);
+    });
+    it('zonder tijd krijgt geen verzonnen tijd', () => expect(l.zonderTijd.map((r) => r.id)).toEqual(['w', 'vlees']));
+    it('afhalen en dubbele notities staan er niet in', () => {
+        expect([...l.eerder, ...l.straks, ...l.zonderTijd]).toHaveLength(5);
+    });
+    it('de tijd staat niet nog een keer in de tekst eronder', () => expect(l.straks[0].onder).toBe(''));
+});
+
+const omzet = (vandaagCents: number, bonnen: number, dagen: [string, number][] = []): OmzetOverzicht => {
+    const deel = { cents: vandaagCents, bonnen, onlineCents: 0 };
+    return { vandaag: deel, gisteren: deel, week: deel, maand: deel, dagen: dagen.map(([d, cents]) => ({ dag: d, cents })) };
+};
+const post = (aanvragen: number, totaal: number) => ({ totaal, mappen: [{ map: 'aanvragen', naam: 'Aanvragen', aantal: aanvragen }] });
+
+/* In een bedrag staat een vaste spatie; hier telt alleen de tekst. */
+const feiten = (b: DeurBron) => Object.fromEntries(Object.entries(deurFeiten(b)).map(([k, v]) => [k, v.replace(/\s/g, ' ')]));
+
+describe('deurFeiten', () => {
+    it('op een winkeldag gaat het over vandaag', () => {
+        const f = feiten({ soort: 'werk', vandaag: DI, omzet: omzet(51_150, 12), planning: [dag(DI, regel({}), regel({ id: '2', klaar: true }), regel({ id: '3', soort: 'afhalen' }))], mail: post(2, 9) });
+        expect(f).toEqual({ toonbank: 'Vandaag € 511,50', planning: 'Nog 1 vandaag', kassa: '12 bonnen vandaag', mail: '2 aanvragen' });
+    });
+    it('op zondag en maandag over de laatste dag met omzet en over dinsdag', () => {
+        const dagen: [string, number][] = [['2027-01-01', 0], ['2027-01-02', 90_000], ['2027-01-03', 0]];
+        const bron = { omzet: omzet(0, 0, dagen), planning: [dag(MA), dag(DI, regel({}))], mail: post(0, 3) };
+        expect(feiten({ ...bron, soort: 'zondag', vandaag: ZO })).toEqual({ toonbank: 'Gisteren € 900,00', planning: 'Dinsdag 1 gepland', kassa: 'Openen', mail: '3 open' });
+        expect(feiten({ ...bron, soort: 'maandag', vandaag: MA }).toonbank).toBe('Zaterdag € 900,00');
+    });
+    it('wat we niet weten blijft leeg', () => {
+        expect(deurFeiten({ soort: 'werk', vandaag: DI, omzet: null, planning: null, mail: null })).toEqual({ toonbank: '', planning: '', kassa: '', mail: '' });
+    });
+});
+
+const order = (id: number, d: string): BestelOrderRij => ({
+    id, nummer: `HB-${id}`, status: 'betaald', contact_naam: `Proefklant ${id}`, contact_telefoon: null, opmerking: null, wensen: null, betaalwijze: 'bij_afhalen', betaalmethode: 'bij_afhalen',
+    leverwijze: 'afhalen', bron: 'telefoon', totaal_cents: 4500, rest_cents: 4500, rest_betaald_at: null, leeftijd_geweigerd_at: null,
+    winkel_order_regels: [{ id, naam: 'Borrelplank', aantal: 1, toelichting: null, klaar_op: d, prijs_volgt: false, klaargezet_at: null, opgehaald_at: null, alcohol: false, winkel_momenten: null }],
+});
+
+describe('halzin', () => {
+    it('werkdag: bestellingen en wat niet kan wachten, geen randzaken', () => {
+        expect(halzin({ soort: 'werk', vandaag: DI, lijst: bouwBestellijst([order(1, DI)], DI), nu: 2, rand: 5, onzeker: false })).toBe('1 bestelling vandaag, 1 nog klaarzetten. 2 dingen kunnen niet wachten.');
+    });
+    it('zondag: de eerste dag met bestellingen, en de randzaken', () => {
+        const lijst = bouwBestellijst([order(1, DI), order(2, DI)], ZO, 'zondag');
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, rand: 3, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. 3 randzaken liggen klaar; wat je laat liggen, staat er morgen nog.');
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, rand: 0, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. Verder ligt er niets.');
+    });
+    it('maandag: telt alleen deze week', () => {
+        const lijst = bouwBestellijst([order(1, DI), order(2, '2027-01-12')], MA, 'maandag');
+        expect(halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, rand: 1, onzeker: false })).toBe('1 bestelling deze week. 1 randzaak ligt klaar.');
+    });
+    it('zegt nooit dat er niets ligt als er iets niet geladen kon worden', () => {
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst: null, nu: 0, rand: 0, onzeker: true })).toBe('');
+    });
+    it('bewaard', () => expect([bewaard(0), bewaard(1), bewaard(3)]).toEqual(['Geen randzaken bewaard', '1 randzaak bewaard voor zondag', '3 randzaken bewaard voor zondag']));
+});
+
+const kamer = (slug: string, lampje: KamerStand['lampje'], open = true) => ({ slug, open, lampje }) as KamerStand;
+
+describe('kamerlamp', () => {
+    const basis = { soort: 'werk' as const, vandaag: DI, nu: [], rand: [], kamers: [kamer('factuur-prijs', 'proef'), kamer('ontvangst', 'klaar'), kamer('keuken', 'vrij', false)], planning: [] };
+    const { nu, rand } = halTaken([kant({}), kant({ id: 'tel', kamer: 'ontvangst', soort: 'tellen' })], []);
+    it('op een werkdag brandt de lamp alleen voor wat vandaag moet', () => {
+        expect(kamerlamp(ruimte('ontvangst')!, { ...basis, nu, rand })).toEqual({ lamp: 'wacht', zin: '1 ding voor vandaag' });
+        expect(kamerlamp(ruimte('factuur')!, { ...basis, nu, rand })).toEqual({ lamp: 'vrij', zin: '1 voor zondag' });
+    });
+    it('op zondag brandt hij ook voor randzaken', () => {
+        expect(kamerlamp(ruimte('factuur')!, { ...basis, soort: 'zondag', vandaag: ZO, nu, rand })).toEqual({ lamp: 'wacht', zin: '1 voor jou' });
+    });
+    it('anders zegt hij wat de agents doen, of dat er nog niemand werkt', () => {
+        expect(kamerlamp(ruimte('factuur')!, basis).zin).toBe('Draait op proef');
+        expect(kamerlamp(ruimte('ontvangst')!, basis)).toEqual({ lamp: 'klaar', zin: 'Alles klaar' });
+        expect(kamerlamp(ruimte('keuken')!, basis).zin).toBe('Hier werk je zelf');
+    });
+    it('verzint niets zolang de stand niet bekend is', () => {
+        expect(kamerlamp(ruimte('factuur')!, { ...basis, kamers: null }).zin).toBe('');
+        expect(kamerlamp(ruimte('planning')!, { ...basis, planning: null }).zin).toBe('');
+    });
+});

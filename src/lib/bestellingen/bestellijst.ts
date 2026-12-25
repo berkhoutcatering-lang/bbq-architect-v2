@@ -9,6 +9,7 @@
  * geen verzonnen bedrag.
  */
 import { formatEur } from '@/lib/format';
+import { eindeVanWeek, type Dagsoort } from '@/lib/kantoor/dagsoort';
 import { TEKST_LETOP } from '@/lib/today/bestelling-taken';
 import { plusDagen } from '@/lib/today/vandaagBlokken';
 import { bestellingHref } from '@/lib/winkel/bestellingLink';
@@ -131,7 +132,11 @@ function volgorde(a: Bestelling, b: Bestelling): number {
     return a.tijd.localeCompare(b.tijd) || a.naam.localeCompare(b.naam, 'nl') || a.orderId - b.orderId;
 }
 
-export function bouwBestellijst(orders: readonly BestelOrderRij[], vandaag: string): Bestellijst {
+/**
+ * Op een winkeldag staan vandaag en morgen open. Op zondag alleen de eerste dag
+ * waarop iets opgehaald wordt, op maandag de hele week; lege dagen vallen dan weg.
+ */
+export function bouwBestellijst(orders: readonly BestelOrderRij[], vandaag: string, soort: Dagsoort = 'werk'): Bestellijst {
     const perDag = new Map<string, Bestelling[]>([[vandaag, []], [plusDagen(vandaag, 1), []]]);
     for (const o of orders) {
         if (!(BESTELLING_STATUSSEN as readonly string[]).includes(o.status)) continue;
@@ -150,7 +155,10 @@ export function bouwBestellijst(orders: readonly BestelOrderRij[], vandaag: stri
     }
     /* Vandaag en morgen niets: dan is de eerste dag waarop wel iets staat het nieuws. */
     if (dagen.slice(0, 2).every((d) => d.bestellingen.length === 0) && dagen[2]) dagen[2].open = true;
-    return { eerder, dagen, later: dagen.filter((d) => !d.open).reduce((n, d) => n + d.bestellingen.length, 0) };
+    const tot = eindeVanWeek(vandaag);
+    const vol = dagen.filter((d) => d.bestellingen.length > 0).map((d) => (soort === 'maandag' ? { ...d, open: d.dag <= tot } : d));
+    const zichtbaar = soort === 'werk' || vol.length === 0 ? dagen : vol;
+    return { eerder, dagen: zichtbaar, later: zichtbaar.filter((d) => !d.open).reduce((n, d) => n + d.bestellingen.length, 0) };
 }
 
 /** Wat er in één zin aan de hand is: "5 bestellingen vandaag, 3 nog klaarzetten". */

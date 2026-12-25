@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
+import { soortDag } from '@/lib/kantoor/dagsoort';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { BESTELLIJST_KOLOMMEN, BESTELLING_STATUSSEN, bouwBestellijst, venster, type Bestellijst, type BestelOrderRij } from './bestellijst';
 
@@ -16,7 +17,8 @@ const MAX = 1_000;
 
 export interface BestellijstStand { lijst: Bestellijst | null; vandaag: string; fout: boolean; vol: boolean; verversen: () => Promise<void> }
 
-export function useBestellijst(): BestellijstStand {
+/** `perDagsoort`: op zondag en maandag vooruitkijken naar de winkelweek, zoals op de voordeur. */
+export function useBestellijst(perDagsoort = false): BestellijstStand {
     const { orgId } = useOrg();
     const [stand, setStand] = useState<Omit<BestellijstStand, 'verversen'>>(() => ({ lijst: null, vandaag: amsterdamDag(new Date()), fout: false, vol: false }));
     const levend = useRef(true);
@@ -30,13 +32,13 @@ export function useBestellijst(): BestellijstStand {
                 .gte('winkel_order_regels.klaar_op', venster(vandaag).van).limit(MAX);
             if (error) throw error;
             const rijen = (data ?? []) as unknown as BestelOrderRij[];
-            if (levend.current) setStand({ lijst: bouwBestellijst(rijen, vandaag), vandaag, fout: false, vol: rijen.length >= MAX });
+            if (levend.current) setStand({ lijst: bouwBestellijst(rijen, vandaag, perDagsoort ? soortDag(vandaag) : 'werk'), vandaag, fout: false, vol: rijen.length >= MAX });
         } catch (e) {
             console.error('[bestellijst] lezen mislukt:', e instanceof Error ? e.message : e);
             /* De oude lijst blijft staan, met de melding erbij. */
             if (levend.current) setStand((s) => ({ ...s, fout: true }));
         }
-    }, [orgId]);
+    }, [orgId, perDagsoort]);
 
     /* Elke minuut en bij terugkomen in het venster: de website en de kassa gaan door. */
     useEffect(() => {
