@@ -52,6 +52,30 @@ export function halTaken(kantoor: readonly KantoorTaak[], vandaag: readonly Taak
     return { nu: alle.filter((t) => !t.rand), rand: alle.filter((t) => t.rand) };
 }
 
+const orderVan = (t: HalTaak) => /(?:bestelling|wegzet)-(\d+)$/.exec(t.id)?.[1] ?? null;
+/** Zoveel bestellingen passen los op je tafel; daarna is het één regel. */
+const LOSSE_BESTELLINGEN = 3;
+
+/**
+ * De bestellingen op tafel in de kamer Klant. Eén order geeft soms twee taken
+ * (klaarmaken en apart zetten); dat is één regel. Zijn het er veel, dan één
+ * regel voor alles, behalve waar iets bij staat om op te letten.
+ */
+export function bestellingenSamen(taken: readonly HalTaak[]): HalTaak[] {
+    const per = new Map<string, HalTaak>();
+    const rest: HalTaak[] = [];
+    for (const t of taken) {
+        const id = orderVan(t);
+        if (!id) rest.push(t);
+        else if (!per.has(id) || t.id.includes('bestelling-')) per.set(id, t);
+    }
+    const orders = [...per.values()];
+    if (orders.length <= LOSSE_BESTELLINGEN) return [...orders, ...rest];
+    const letOp = orders.filter((t) => /!|prijs volgt/.test(t.onder)), gewoon = orders.length - letOp.length;
+    if (gewoon < 2) return [...orders, ...rest];
+    return [...letOp, { id: 'bestellingen', titel: `${gewoon} ${letOp.length ? 'andere ' : ''}bestellingen klaarzetten`, onder: 'Ze staan op dag bij Bestellingen', waar: 'Klant', plaatje: orders[0].plaatje, actie: 'Bekijk', href: '/verkoop/bestellingen', ruimte: 'klant', rand: null, tijd: '' }, ...rest];
+}
+
 /** Een bestelling die vandaag weg moet, kan niet wachten. Gedaan = besteld, of dit keer niets nodig. */
 export function besteltaken(dag: PlanningDag | undefined, gedaan: (r: PlanningRegel) => void): HalTaak[] {
     return (dag?.regels ?? []).filter((r) => r.soort === 'bestellen' && !r.klaar).map((r) => ({

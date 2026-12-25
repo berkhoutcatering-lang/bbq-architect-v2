@@ -104,7 +104,7 @@ export default function OnboardingChecklist({ data }: Props) {
         padding: 'var(--space-5) var(--space-6)',
         borderRadius: 'var(--radius-xl)',
         border: '1px solid var(--brand-tint-border)',
-        background: 'linear-gradient(135deg, var(--brand-tint) 0%, var(--card) 70%)',
+        background: 'linear-gradient(135deg, var(--brand-tint) 0%, transparent 70%), var(--card-solid)',
         marginBottom: 'var(--space-4)',
       }}
     >

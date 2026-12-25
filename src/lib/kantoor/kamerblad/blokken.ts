@@ -96,7 +96,7 @@ export function etalageBlokken(b: EtalageBron): Blok[] {
         {
             kop: 'Wat de klant nu ziet',
             rijen: [
-                { id: 'live', titel: b.live === 1 ? '1 product met een eigen pagina' : `${b.live} producten met een eigen pagina`, sub: 'Foto, tekst en prijs zijn door jou goedgekeurd', href: '/verkoop/webshop' },
+                { id: 'live', titel: b.live === 1 ? '1 product met een eigen pagina' : `${b.live} producten met een eigen pagina`, sub: b.live ? 'Foto, tekst en prijs zijn door jou goedgekeurd' : 'Je klanten zien nog geen pagina met foto en tekst', href: '/verkoop/webshop' },
                 b.dicht ? { id: 'dicht', titel: 'De site zegt dat je dicht bent', sub: [b.dicht.reden, b.dicht.tot ? `tot ${DAGTIJD.format(new Date(b.dicht.tot))}` : ''].filter(Boolean).join(', '), rechts: 'Dicht', toon: 'let', href: '/verkoop/website' }
                     : { id: 'dicht', titel: 'Geen bericht dat je dicht bent', sub: 'De gewone openingstijden staan erop', href: '/verkoop/website' },
                 ...(b.uitverkocht.length ? [{ id: 'uitverkocht', titel: b.uitverkocht.length === 1 ? '1 product staat op uitverkocht' : `${b.uitverkocht.length} producten staan op uitverkocht`, sub: b.uitverkocht.slice(0, 4).map((x) => x.replace(/-/g, ' ')).join(', '), rechts: 'Klopt dat nog?', toon: 'let' as const, href: '/verkoop/website' }] : []),

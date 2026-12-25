@@ -6,7 +6,7 @@ import type { OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { KantoorTaak } from './hotel/lijst';
 import type { KamerStand } from './hotel/stand';
 import { ruimte } from './ruimtes';
-import { besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, kamerlamp, type DeurBron } from './voordeur';
+import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, kamerlamp, type DeurBron, type HalTaak } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03', MA = '2027-01-04';
 const taak = (t: Partial<Taak>): Taak => ({ id: 't', urgentie: 'vandaag', tijd: '', titel: 'Taak', detail: '', actie: 'Open', href: '/x', bron: 'aandacht', ...t });
@@ -148,5 +148,17 @@ describe('kamerlamp', () => {
     it('verzint niets zolang de stand niet bekend is', () => {
         expect(kamerlamp(ruimte('factuur')!, { ...basis, kamers: null }).zin).toBe('');
         expect(kamerlamp(ruimte('planning')!, { ...basis, planning: null }).zin).toBe('');
+    });
+});
+
+describe('bestellingen op tafel in de kamer Klant', () => {
+    const t = (id: string, onder = 'Telefoon'): HalTaak => ({ id, titel: id, onder, waar: 'Klant', plaatje: 'doos', actie: 'Bekijk', href: '/', ruimte: 'klant', rand: null, tijd: '' });
+    it('klaarmaken en apart zetten van één order is één regel', () => {
+        expect(bestellingenSamen([t('wegzet-7'), t('bestelling-7'), t('x')]).map((r) => r.id)).toEqual(['bestelling-7', 'x']);
+    });
+    it('veel bestellingen worden één regel, maar een allergie blijft apart staan', () => {
+        const r = bestellingenSamen([1, 2, 3, 4, 5].map((n) => t(`bestelling-${n}`, n === 2 ? '! noten' : 'Telefoon')));
+        expect(r.map((x) => x.titel)).toEqual(['bestelling-2', '4 andere bestellingen klaarzetten']);
+        expect(bestellingenSamen([1, 2, 3].map((n) => t(`wegzet-${n}`)))).toHaveLength(3);
     });
 });

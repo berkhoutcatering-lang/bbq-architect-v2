@@ -18,6 +18,7 @@
 .penthouse { position: relative; z-index: 3; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(270px + env(safe-area-inset-top, 0px)); padding: calc(18px + env(safe-area-inset-top, 0px)) 18px 12px; }
 .penthouse::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(#12110f40, #12110f00 34%, #12110fd9 68%, var(--nacht)), url('/beeld/voordeur/penthouse.webp') 47% 30% / cover; }
 .acties { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 12px; display: flex; align-items: center; gap: 6px; }
+.acties > button[title] { width: 44px !important; height: 44px !important; border: 1px solid #6c5a41 !important; border-radius: 12px !important; background: #1a1713d9 !important; color: var(--ivoor) !important; }
 .acties > :global(.wr-zoek) { width: 44px; height: 44px; justify-content: center; padding: 0; border-color: #6c5a41; background: #1a1713d9; color: var(--ivoor); }
 .datum { font-size: 14px; color: #f0dcae; }
 .penthouse h1 { margin: 4px 0 8px; font: 600 34px/1.05 Georgia, "Times New Roman", serif; letter-spacing: -0.02em; }
