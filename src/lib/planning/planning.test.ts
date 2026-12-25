@@ -54,4 +54,19 @@ describe('bouwPlanning', () => {
         const uit = bouwPlanning({ ...leeg, afhaal: [order(1, '2026-12-23')], notities: [{ id: 'n', tekst: 'Net na middernacht', herinner_at: '2026-12-22T23:30:00Z' }] }, { van: D, tot: D }, true);
         expect(uit).toEqual([{ dag: D, regels: [], afhalen: 0 }]);
     });
+    it('zet verdeelde keukenklussen op hun dag, met de ophaaldag erbij', () => {
+        const [dag] = bouwPlanning({ ...leeg, keuken: [{ id: 5, text: 'Proef: 8× schaal', dagen: 2, status: 'planned', batch_key: 'bestelling:1:2026-12-24' }] }, { van: D, tot: D }, true);
+        expect(dag.regels).toEqual([{ id: 'keuken-5', soort: 'keuken', tijd: '', titel: 'Proef: 8× schaal', detail: 'voor donderdag 24 december', klaar: false, href: null, klusId: 5 }]);
+    });
+    it('besteldagen: een week vooruit, met de tijd, en klaar als er die dag besteld is', () => {
+        const bestellen = { vanaf: D, leveranciers: [{ id: 1, naam: 'Hunze', order_cutoff: 'di do 15:00', lead_time_days: null }], verstuurd: [{ id: 'x', leverancier_id: 1, sent_at: '2026-12-22T10:00:00Z' }] };
+        const uit = bouwPlanning({ ...leeg, bestellen }, { van: '2026-12-15', tot: '2027-01-10' }, false);
+        expect(uit.map((d) => [d.dag, d.regels[0].tijd, d.regels[0].klaar])).toEqual([[D, '15:00', true], ['2026-12-24', '15:00', false]]);
+        expect(uit[1].regels[0]).toMatchObject({ titel: 'Bestellen bij Hunze', detail: 'moet voor 15:00 weg' });
+    });
+    it('een levering staat er zonder tijd, en alleen als de levertijd bekend is', () => {
+        const bestellen = (lead: number | null) => ({ vanaf: D, leveranciers: [{ id: 1, naam: 'Hunze', order_cutoff: null, lead_time_days: lead }], verstuurd: [{ id: 'x', leverancier_id: 1, sent_at: '2026-12-22T10:00:00Z' }] });
+        expect(bouwPlanning({ ...leeg, bestellen: bestellen(2) }, { van: D, tot: '2026-12-28' }, false)).toMatchObject([{ dag: '2026-12-24', regels: [{ soort: 'levering', tijd: '', titel: 'Levering van Hunze' }] }]);
+        expect(bouwPlanning({ ...leeg, bestellen: bestellen(null) }, { van: D, tot: '2026-12-28' }, false)).toEqual([]);
+    });
 });

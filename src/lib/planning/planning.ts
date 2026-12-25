@@ -3,6 +3,9 @@
  * periode. Puur: de rijen en de dag van vandaag komen van buiten. Klussen en
  * afhalen worden op dezelfde manier gebundeld als op Vandaag (planDagen).
  */
+import { leesBesteltijd } from '@/lib/kantoor/bestellen/besteltijd';
+import { verwachteDag } from '@/lib/kantoor/bestellen/blad';
+import { keukenklussen, langeDag, type KlusRij as KeukenklusRij } from '@/lib/kantoor/week/week';
 import { amsterdamDag, planDagen, plusDagen, type AfhaalRij, type KlusRij } from '@/lib/today/vandaagBlokken';
 import { bestellingHref } from '@/lib/winkel/bestellingLink';
 
@@ -45,15 +48,22 @@ export interface PlanningRijen {
     afspraken: { id: string; title: string; date: string; start_time: string | null }[];
     notities: { id: string; tekst: string; herinner_at: string | null }[];
     vlees: { datum: string; stuks: number; gemaakt: number }[];
+    /** Klussen die in de week klaarzetten verdeeld zijn. */
+    keuken?: KeukenklusRij[];
+    /** Bij wie besteld wordt. Vaste besteldagen staan er een week vooruit in, vanaf `vanaf`. */
+    bestellen?: { vanaf: string; leveranciers: { id: number; naam: string; order_cutoff: string | null; lead_time_days: number | null }[]; verstuurd: { id: string; leverancier_id: number | null; sent_at: string | null }[] };
 }
-export type PlanningSoort = 'klus' | 'afspraak' | 'notitie' | 'maken' | 'afhalen';
-export interface PlanningRegel { id: string; soort: PlanningSoort; tijd: string; titel: string; detail: string; klaar: boolean; /** null = er is geen scherm met alleen dit. */ href: string | null }
+export type PlanningSoort = 'bestellen' | 'klus' | 'afspraak' | 'notitie' | 'keuken' | 'maken' | 'levering' | 'afhalen';
+export interface PlanningRegel { id: string; soort: PlanningSoort; tijd: string; titel: string; detail: string; klaar: boolean; /** null = er is geen scherm met alleen dit. */ href: string | null; /** Een keukenklus kun je hier afvinken. */ klusId?: number }
 /** afhalen = bestellingen die nog opgehaald moeten worden. */
 export interface PlanningDag { dag: string; regels: PlanningRegel[]; afhalen: number }
 
-export const SOORT_NAAM: Record<PlanningSoort, string> = { klus: 'Klus', afspraak: 'Afspraak', notitie: 'Notitie', maken: 'Maken', afhalen: 'Afhalen' };
+export const SOORT_NAAM: Record<PlanningSoort, string> = { bestellen: 'Bestellen', klus: 'Klus', afspraak: 'Afspraak', notitie: 'Notitie', keuken: 'Keuken', maken: 'Maken', levering: 'Levering', afhalen: 'Afhalen' };
 
-const VOLGORDE: PlanningSoort[] = ['klus', 'afspraak', 'notitie', 'maken', 'afhalen'];
+const VOLGORDE: PlanningSoort[] = ['bestellen', 'klus', 'afspraak', 'notitie', 'keuken', 'maken', 'levering', 'afhalen'];
+/** Zo ver vooruit staan vaste besteldagen in de planning; verder is het alleen herhaling. */
+const BESTELDAGEN_VOORUIT = 7;
+const weekdag = (dag: string) => new Date(`${dag}T12:00:00Z`).getUTCDay() || 7;
 const klok = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit', hour12: false });
 
 function volgorde(a: PlanningRegel, b: PlanningRegel): number {
@@ -93,6 +103,29 @@ export function bouwPlanning(rijen: PlanningRijen, { van, tot }: Bereik, legeDag
     for (const [dag, v] of vlees) {
         const nog = v.stuks - v.gemaakt;
         zet(dag, { id: `maken-${dag}`, soort: 'maken', tijd: '', titel: 'Vlees maken', detail: nog > 0 ? `nog ${nog} van ${v.stuks} stuks` : `alle ${v.stuks} klaar`, klaar: nog <= 0, href: '/winkel/speedy?tab=plan' });
+    }
+    for (const k of keukenklussen(rijen.keuken ?? [])) {
+        zet(k.dag, { id: `keuken-${k.id}`, soort: 'keuken', tijd: '', titel: k.tekst, detail: k.dag === k.ophaaldag ? 'wordt vandaag opgehaald' : `voor ${langeDag(k.ophaaldag).toLowerCase()}`, klaar: k.klaar, href: null, klusId: k.id });
+    }
+    const b = rijen.bestellen;
+    if (b) {
+        const levs = new Map(b.leveranciers.map((l) => [l.id, l]));
+        const op = new Set(b.verstuurd.flatMap((v) => (v.sent_at ? [`${v.leverancier_id}|${amsterdamDag(new Date(v.sent_at))}`] : [])));
+        for (const l of b.leveranciers) {
+            const t = leesBesteltijd(l.order_cutoff);
+            for (let n = 0; t && n < BESTELDAGEN_VOORUIT; n++) {
+                const dag = plusDagen(b.vanaf, n);
+                if (!t.dagen.includes(weekdag(dag))) continue;
+                const klaar = op.has(`${l.id}|${dag}`);
+                zet(dag, { id: `bestellen-${l.id}-${dag}`, soort: 'bestellen', tijd: t.tijd ?? '', titel: `Bestellen bij ${l.naam}`, detail: klaar ? 'besteld' : t.tijd ? `moet voor ${t.tijd} weg` : '', klaar, href: '/kantoor/ruimte/bestellen' });
+            }
+        }
+        /* Een groothandel komt niet op een vaste tijd: alleen de dag, en alleen als de levertijd bekend is. */
+        for (const v of b.verstuurd) {
+            const l = v.leverancier_id === null ? undefined : levs.get(v.leverancier_id);
+            const dag = v.sent_at && l ? verwachteDag(v.sent_at, l.lead_time_days) : null;
+            if (dag) zet(dag, { id: `levering-${v.id}`, soort: 'levering', tijd: '', titel: `Levering van ${l!.naam}`, detail: 'in de loop van de dag', klaar: false, href: '/kantoor/ruimte/ontvangst' });
+        }
     }
     return [...dagen].sort(([a], [b]) => a.localeCompare(b)).map(([dag, regels]) => ({
         dag, regels: regels.sort(volgorde), afhalen: regels.filter((r) => r.soort === 'afhalen' && !r.klaar).length,
