@@ -91,6 +91,10 @@ html[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) { background: v
     --bg: #fff !important; --bg-primary: #fff !important; --card: #fff !important; --card-solid: #fff !important; --surface: #fff !important; --bg-subtle: #fff !important;
     --text: #111 !important; --muted: #444 !important; --muted-light: #333 !important; --color-text-primary: #111 !important; --color-text-secondary: #333 !important; --color-text-muted: #444 !important;
     --border: #bbb !important; --border-strong: #888 !important; --vd-rand: #bbb; --vd-gloed: none;
+    --status-success-text: #2f6b1d; --status-warning-text: #8a5200; --status-danger-text: #a02914; --status-brand-text: #6b4a00;
     background: #fff;
   }
+  /* Op papier heb je geen knoppen om weg te klikken. */
+  [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.wr-balk, .vb-balk, .vb-dok) { display: none; }
+  [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.btn-ghost, .wb-chip, .page-hint) { background: #fff !important; color: #111; transition: none; }
 }

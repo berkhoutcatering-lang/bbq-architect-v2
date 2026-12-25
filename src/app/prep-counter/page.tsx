@@ -57,7 +57,7 @@ const DAY_LABELS: Record<number, { titel: string; korte: string; subtitel: strin
     },
     [0]: {
         titel: 'D-0 · Event-dag', korte: 'D-0', subtitel: 'Event-dag zelf',
-        icon: Target, color: 'var(--red)',
+        icon: Target, color: '#c9472f',
         tip: 'Showtime. Smoker aansteken, vlees op tijd erop, service-tijden bewaken. Geen tijd voor surprises — alles is voorbereid.',
     },
 };
