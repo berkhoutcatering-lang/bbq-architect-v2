@@ -268,7 +268,12 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
 /* De kop met tekening zegt al waar je bent; een kruimel erboven zegt het dubbel. */
 [data-thema="kantoor"] body:has([data-kamer]) .wr-kruimels, [data-thema="kantoor"]:has([data-kamer]) .wr-kruimels { display: none; }
 
-/* Eén rand op de telefoon: #main-content geeft al 16 px, dus een pagina met een eigen .main-content telt die niet dubbel. */
-@media (max-width: 767px) { #main-content .main-content { padding-left: 0; padding-right: 0; } }
-/* Een icoon in een krappe knop blijft heel. */
-.btn > svg { flex-shrink: 0; }
+/* Zoekvak naast sorteren en weergave (Componenten): op de telefoon een eigen regel. */
+.wb-zoekvak { flex: 1; min-width: 220px; max-width: 320px; }
+/* Kaarten op de telefoon: twee naast elkaar over de volle breedte, niet één smalle rij. */
+@media (max-width: 767px) {
+    .wb-zoekvak { flex: 1 1 100%; max-width: none; }
+    .wb .mr-grid-wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* De kaart zet zijn breedte zelf in de pagina, vandaar !important. */
+    .wb .mr-grid-card { width: auto !important; min-width: 0; }
+}

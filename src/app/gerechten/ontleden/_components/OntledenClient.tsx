@@ -284,7 +284,7 @@ export default function OntledenClient() {
     const openstaand = controle ? openstaandeVragen(controle, invulling.antwoorden) : [];
 
     return (
-        <div style={{ maxWidth: 940, margin: '0 auto', padding: '32px 20px 96px' }}>
+        <div style={{ maxWidth: 940, margin: '0 auto', padding: '32px var(--space-mobile-edge, 20px) 96px' }}>
             {fout && <Melding soort="fout">{fout}</Melding>}
 
             {herkomst && fase !== 'kiezen' && (

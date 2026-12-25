@@ -343,7 +343,7 @@
   scrollbar-width: none;
 }
 .wr-kruimels::-webkit-scrollbar { display: none; }
-.wr-kruimels a { color: var(--muted); text-decoration: none; }
+.wr-kruimels a { display: inline-flex; align-items: center; color: var(--muted); text-decoration: none; }
 .wr-kruimels a:hover { color: var(--text); }
 .wr-kruimels [aria-current="page"] {
   color: var(--text);
@@ -601,3 +601,12 @@
 :root:has(.vb-dok) :is(.mr-bulk-bar, .mr-ai-fab-mobile) { bottom: calc(20px + var(--dok)); }
 /* Het gesprek vult de hoogte en schuift met de pagina mee. */
 .wr-app #main-content:has([data-gesprek]) { display: flex; overflow: clip; padding: 0; }
+
+/* Eén rand op de telefoon: #main-content geeft al 16 px, dus een pagina met een eigen .main-content telt die niet dubbel. */
+@media (max-width: 767px) {
+    #main-content :is(.main-content, .wk-pagina, .redesign-root .main, .mx-auto.px-4, .mx-auto.px-6, .wr-kruimels) { padding-left: 0; padding-right: 0; }
+    /* Dezelfde rand, maar als losse stijl op de pagina gezet. Vaste balken onderaan houden hem. */
+    #main-content [style*="px var(--space-mobile-edge"]:not([style*="fixed"], [style*="sticky"]) { padding-left: 0 !important; padding-right: 0 !important; }
+}
+/* Een icoon in een krappe knop blijft heel. */
+.btn > svg { flex-shrink: 0; }

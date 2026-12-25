@@ -906,7 +906,7 @@ export default function ComponentenPage() {
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                         {/* Zoeken — bewust het BESTAANDE veld, verplaatst en niet
                             vervangen: het id 'component-search' is waar ⌘K aan hangt. */}
-                        <div className="relative" style={{ minWidth: 220, maxWidth: 320, flex: 1 }}>
+                        <div className="relative wb-zoekvak">
                             <Search
                                 size={14}
                                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
