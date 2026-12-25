@@ -15,7 +15,7 @@ import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Eye, ScanBarcode, Undo2 
 import '@/styles/menu-hub.css';
 import Button from '@/components/Button';
 import BarcodeScanner from '@/components/BarcodeScanner';
-import { AFWIJKING_TEKST, klaarOmTeBoeken, type Afwijking } from '@/lib/kantoor/ontvangst/aftik';
+import { AFWIJKING_TEKST, klaarOmTeBoeken, verschilDelen, type Afwijking } from '@/lib/kantoor/ontvangst/aftik';
 import type { ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
 import { verkleinFoto } from '@/app/souschef/_lib/useSouschef';
 import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zoekProduct, type Productkeuze } from '../actions';
@@ -39,6 +39,8 @@ export interface UitpakRegel {
     kapot: number;
     kapotFoto: string | null;
     gekoppeld: boolean;
+    /** De factuur noemt een ander aantal per doos dan de vorige keer. Dan weten we het niet, tot er gekeken is. */
+    andersPer?: { factuur: number; vorige: number } | null;
     ontvangen: number | null;
     afwijking: Afwijking | null;
     notitie: string | null;
@@ -232,7 +234,7 @@ function Productkoppeling({ invoerId, r, onKlaar, onFout }: { invoerId: string; 
 
     async function zoek(t: string) {
         setBezig(true);
-        const u = await zoekProduct({ tekst: t }).catch(() => ({ error: 'Geen verbinding.' }));
+        const u = await zoekProduct({ tekst: t, factuur: r.bron }).catch(() => ({ error: 'Geen verbinding.' }));
         setBezig(false);
         if ('error' in u) { onFout(u.error); return; }
         setGekozen(null); setKeuzes(u.data);
@@ -255,7 +257,8 @@ function Productkoppeling({ invoerId, r, onKlaar, onFout }: { invoerId: string; 
                 <Button type="submit" variant="ghost" loading={bezig && !gekozen}>Zoek</Button>
             </form>
             {keuzes?.length === 0 && <span style={{ fontSize: 14, color: 'var(--muted)' }}>Niets gevonden. Staat het bier nog niet in de winkel, dan kun je wel gewoon tellen.</span>}
-            {keuzes?.map((k) => <Button key={k.id} type="button" variant={gekozen?.id === k.id ? 'brand' : 'ghost'} aria-pressed={gekozen?.id === k.id} onClick={() => setGekozen(k)} style={{ justifyContent: 'flex-start', minHeight: 44, textAlign: 'left' }}>{k.naam}</Button>)}
+            {keuzes?.map((k) => <Button key={k.id} type="button" variant={gekozen?.id === k.id ? 'brand' : 'ghost'} aria-pressed={gekozen?.id === k.id} onClick={() => setGekozen(k)} style={{ justifyContent: 'flex-start', minHeight: 44, textAlign: 'left' }}>{k.naam}{k.letOp ? ` · let op: ${k.letOp}` : ''}</Button>)}
+            {gekozen?.letOp && <span role="status" style={{ fontSize: 14, color: 'var(--warning)' }}>Op de factuur staat {gekozen.letOp}. Dit is waarschijnlijk een ander product.</span>}
             {gekozen && <>
                 <Getal label={`Hoeveel stuks zitten er in één ${los}?`} waarde={per} zet={setPer} />
                 <Button type="button" style={{ justifyContent: 'center', minHeight: 48 }} disabled={Number(per) <= 0} loading={bezig} onClick={() => void bewaar()}>Bewaar</Button>
@@ -303,7 +306,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
     }
 
     const status = r.afgetikt
-        ? (r.afwijking ? `${r.ontvangen} binnen · ${AFWIJKING_TEKST[r.afwijking]}` : `${r.ontvangen} binnen`)
+        ? (r.afwijking ? `${r.ontvangen} binnen · ${verschilDelen(g, r.ontvangen ?? 0, r.kapot).join(' · ') || AFWIJKING_TEKST[r.afwijking]}` : `${r.ontvangen} binnen`)
         : g === null ? `${r.opFactuur ?? '?'} ${r.eenheid ?? ''} op de factuur, aantal stuks onbekend` : `${g} op de factuur`;
 
     return (
@@ -341,6 +344,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                         </div>
                     ) : magTellen && (
                         <>
+                            {r.andersPer && <p role="status" style={{ fontSize: 14, color: 'var(--warning)', margin: '12px 0 0' }}>Op de factuur staan er {r.andersPer.factuur} in een {(r.eenheid ?? 'doos').toLowerCase()}, de vorige keer waren het er {r.andersPer.vorige}. Kijk in de doos en vul in wat je telt.</p>}
                             {g !== null && g > 0 && Number.isInteger(g) && (
                                 <Button style={{ width: '100%', justifyContent: 'center', minHeight: 52, marginTop: 12 }} loading={bezig} disabled={ingevuld || kapot !== ''} onClick={() => void tik(perDoos && r.opFactuur !== null && Number.isInteger(r.opFactuur) && r.opFactuur * r.inhoud! === g ? { dozen: r.opFactuur, inhoud: r.inhoud!, los: 0, kapot: 0 } : { dozen: 0, inhoud: 0, los: g, kapot: 0 })}>
                                     Geteld: alle {g} heel binnen
@@ -368,7 +372,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                             )}
                             {ingevuld && (
                                 <div style={{ fontSize: 14, marginTop: 10, color: heel === g && !Number(kapot) ? 'var(--muted)' : 'var(--warning)' }}>
-                                    {heel} heel binnen{g === null ? '' : heel < g ? `, ${g - heel} minder dan op de factuur` : heel > g ? `, ${heel - g} meer dan op de factuur` : ', klopt met de factuur'}
+                                    {[`${heel} heel binnen`, ...verschilDelen(g, heel, Number(kapot))].join(', ')}{g !== null && heel === g && !Number(kapot) ? ', klopt met de factuur' : ''}
                                 </div>
                             )}
                             <Button variant="ghost" style={{ width: '100%', justifyContent: 'center', minHeight: 48, marginTop: 10 }} disabled={!ingevuld || heel < 0} loading={bezig} onClick={() => void tik({ dozen: Number(dozen), inhoud: Number(inh), los: Number(los), kapot: Number(kapot) })}>

@@ -138,4 +138,22 @@ BEGIN
     PERFORM pg_temp.eis(t AND (pg_temp.regel(dx, 1)).winkel_product_id = pg_temp.p(2) AND (SELECT aantal = 48 AND bron = 'mathijs' AND winkel_product_id = pg_temp.p(2) FROM kantoor_plafonds WHERE dossier_id = dx), 'Koppelen: zette je zelf al een aantal, dan blijft dat staan en komt het product erbij');
     PERFORM pg_temp.eis(pg_temp.klaar(d3, R, 'server', pg_temp.ketting(d1)) = 'fout:22023', 'Tellen: met de ketting van een ander dossier krijg je niet diens levering');
     PERFORM pg_temp.eis(pg_temp.als('server', format('DELETE FROM winkel_producten WHERE id = %L', pg_temp.p(1))) = 'fout:23503', 'Koppelen: een gekoppeld product kan niet gewist worden');
+
+    -- 2f: het aantal per doos hoort bij de levering
+    dx := pg_temp.dossier('T-30'); d2 := pg_temp.dossier('T-31'); d3 := pg_temp.dossier('T-32');
+    PERFORM pg_temp.klaar(dx, '[{"nr":1,"naam":"Wissel","code":"0030","aantal":2,"eenheid":"Doos","inhoud":12}]');
+    PERFORM pg_temp.koppel('baas', (pg_temp.regel(dx, 1)).id, pg_temp.p(1), '12');
+    PERFORM pg_temp.klaar(d2, '[{"nr":1,"naam":"Wissel","code":"0030","aantal":2,"eenheid":"Doos","inhoud":24}]');
+    PERFORM pg_temp.eis((pg_temp.regel(d2, 1)).gefactureerd_aantal IS NULL AND (pg_temp.regel(d2, 1)).omrekening IS NULL AND (pg_temp.regel(d2, 1)).winkel_product_id = pg_temp.p(1)
+        AND (pg_temp.regel(d2, 1)).concept = '{"factuur_inhoud": 24, "onthouden_inhoud": 12}' AND NOT EXISTS (SELECT 1 FROM kantoor_plafonds WHERE dossier_id = d2), 'Inhoud: vorige keer 12 en nu 24 op de factuur, dan leeg en vragen, en niets te boeken');
+    PERFORM pg_temp.koppel('baas', (pg_temp.regel(d2, 1)).id, pg_temp.p(1), '24');
+    PERFORM pg_temp.eis((pg_temp.regel(d2, 1)).gefactureerd_aantal = 48 AND (SELECT aantal = 48 FROM kantoor_plafonds WHERE dossier_id = d2), 'Inhoud: na het antwoord weten we het');
+    PERFORM pg_temp.eis((pg_temp.regel(dx, 1)).gefactureerd_aantal = 24 AND (pg_temp.regel(dx, 1)).omrekening = 12 AND (SELECT aantal = 24 FROM kantoor_plafonds WHERE dossier_id = dx), 'Inhoud: de eerdere levering met 12 per doos blijft 12 per doos');
+    PERFORM pg_temp.klaar(d3, '[{"nr":1,"naam":"Wissel","code":"0030","aantal":3,"eenheid":"Doos"}]');
+    PERFORM pg_temp.eis((pg_temp.regel(d3, 1)).gefactureerd_aantal = 72, 'Inhoud: zegt de factuur niets, dan geldt wat je het laatst bevestigde');
+    -- Het papier zegt steeds 24, maar er zitten er 20 in. Eén keer verbeteren is genoeg.
+    PERFORM pg_temp.koppel('baas', (pg_temp.regel(d2, 1)).id, pg_temp.p(1), '20');
+    dx := pg_temp.dossier('T-33');
+    PERFORM pg_temp.klaar(dx, '[{"nr":1,"naam":"Wissel","code":"0030","aantal":1,"eenheid":"Doos","inhoud":24}]');
+    PERFORM pg_temp.eis((pg_temp.regel(dx, 1)).gefactureerd_aantal = 20, 'Inhoud: een verbeterd aantal vraagt hij niet elke keer opnieuw');
 END $$;

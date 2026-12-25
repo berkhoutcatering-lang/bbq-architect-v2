@@ -9,7 +9,7 @@ import type { BesluitRegel, DossierBesluiten, Kaart, Lijst } from './laad';
 import s from './besluiten.module.css';
 
 type Actie = (invoer: unknown) => Promise<Uit>;
-export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed' | 'zetKlaar' | 'vulFactuurIn', Actie>;
+export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed' | 'zetKlaar' | 'wasAlIngevoerd' | 'vulFactuurIn', Actie>;
 type Doe = (actie: Actie, invoer: unknown) => void;
 
 const STAND: Record<Kaart['stand'], string> = {
@@ -110,6 +110,7 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
             )}
 
             {k.telling ? <Link className={s.link} href={`/m/uitpakken/${k.telling}`}>Naar het uitpakken</Link>
+                : k.alIngevoerd ? <Link className={s.link} href={`/voorraad/ontvangst/${k.alIngevoerd}`}>Zelf al ingevoerd. Bekijk de ontvangst</Link>
                 : k.magKlaar ? <>
                     {k.stand === 'klopt_niet' && <p className={s.klein}>De factuur telt nog niet op, maar je kunt de levering gewoon tellen.</p>}
                     <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: k.id })}>Zet klaar om te tellen</Button>
@@ -171,7 +172,11 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
     const [uit, setUit] = useState<Uit | null>(null);
     const doe: Doe = (actie, invoer) => start(async () => {
         setUit(null);
-        try { setUit(await actie(invoer)); } catch { setUit({ fout: 'Geen verbinding. Ververs de lijst en kijk of het gedaan is.' }); }
+        try {
+            const u = await actie(invoer);
+            setUit(u);
+            if ('vraag' in u) window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch { setUit({ fout: 'Geen verbinding. Ververs de lijst en kijk of het gedaan is.' }); }
     });
     const voorJou = lijst.kaarten.filter((k) => k.vraag !== null || k.nieuweNummers !== null || k.vraagjes.length > 0);
     const rest = lijst.kaarten.filter((k) => !voorJou.includes(k));
@@ -181,7 +186,13 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
         <main className={s.pagina} aria-busy={bezig}>
             <h1 className={s.titel}>Besluiten</h1>
             <p className={s.klein}>{n === 0 ? 'Er wacht niets op jou.' : n === 1 ? 'Er wacht 1 ding op jou.' : `Er wachten ${n} dingen op jou.`} Het kantoor kijkt alleen mee: de voorraad verandert hier niet.</p>
-            <div aria-live="polite" className={s.melding}>{uit && ('fout' in uit ? <p className={s.fout}>{uit.fout}</p> : <p className={s.gelukt}>{uit.ok}</p>)}</div>
+            <div aria-live="polite" className={s.melding}>{uit && ('fout' in uit ? <p className={s.fout}>{uit.fout}</p> : 'ok' in uit ? <p className={s.gelukt}>{uit.ok}</p> : <div className={s.kaart}>
+                <p className={s.vraagtekst}>{uit.vraag}</p>
+                <p className={s.klein}>Zo ja, dan zet ik de factuur niet nog eens klaar. Anders telt dezelfde doos dubbel.</p>
+                <Link className={s.link} href={`/voorraad/ontvangst/${uit.invoerId}`}>Bekijk die ontvangst</Link>
+                <Button type="button" disabled={bezig} onClick={() => doe(acties.wasAlIngevoerd, { ketenId: uit.ketenId, invoerId: uit.invoerId })}>Ja, dezelfde levering</Button>
+                <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: uit.ketenId, tochApart: true })}>Nee, zet klaar om te tellen</Button>
+            </div>)}</div>
             {n > 0 && <ul className={s.lijst}>
                 {lijst.besluiten.map((d) => <Dossier key={d.dossierId} d={d} {...deel} />)}
                 {voorJou.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} {...deel} />)}

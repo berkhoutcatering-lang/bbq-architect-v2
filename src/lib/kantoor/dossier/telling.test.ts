@@ -34,6 +34,9 @@ it('besteProducten: getypte woorden gaan voor, en niets lijkt erop geeft niets',
     const p = ['Testtripel', 'Kade Testblond', 'Testblond'].map((naam) => ({ naam }));
     expect(besteProducten('testblond', p).map((x) => x.naam)).toEqual(['Testblond', 'Kade Testblond']);
     expect(besteProducten('limonade', p)).toEqual([]);
+    const v = ['Testblond fles 33cl', 'Testblond blik 33cl'].map((naam) => ({ naam }));
+    expect(besteProducten('Testblond', v, 'Testblond BLIK 24x33CL')[0].naam).toBe('Testblond blik 33cl');
+    expect(besteProducten('Testblond', v, 'Testblond FLES 24x33CL')[0].naam).toBe('Testblond fles 33cl');
 });
 
 /* De database in het klein: taken en besluiten met dezelfde regels voor versie en status. */
@@ -78,6 +81,21 @@ describe('zetTellingKlaar', () => {
         expect(await zetTellingKlaar(maakSb(), 'org', 'k')).toHaveProperty('reden');
         expect(roepen).toEqual([]);
     });
+    describe('al zelf ingevoerd terwijl de factuur er nog niet was', () => {
+        const eigen = (o: object = {}) => { nep.db.voorraad_invoer = [{ id: 'zelf', organization_id: 'org', status: 'geboekt', dossier_id: null, leverancier_id: 1, leverancier_naam: null, factuurnummer: null, datum: '2026-12-19', created_at: '2026-12-19T10:00:00Z', voorraad_invoer_regels: [{ count: 3 }], ...o }]; };
+        const doe = (toch = false) => zetTellingKlaar(maakSb(), 'org', 'k', toch);
+        it('vraagt eerst, en zet niets klaar', async () => {
+            start({}); eigen();
+            expect(await doe()).toEqual({ misschienDezelfde: { invoerId: 'zelf', vraag: 'Op 19 december voerde je zelf al een ontvangst in van Test. Is dat deze levering?' } });
+            expect(roepen).toEqual([]);
+        });
+        it('zegt Mathijs dat het een andere is, dan gaat hij gewoon door', async () => { start({}); eigen(); expect(await doe(true)).toEqual({ invoerId: 'inv', nieuw: true }); });
+        it('zegt hij dat het dezelfde is, dan komt hij er ook later niet nog eens in', async () => { start({ al_ingevoerd: { invoer_id: 'zelf' } }); eigen(); expect(await doe(true)).toHaveProperty('reden'); });
+        it('zonder leverancier ingevoerd: ook vragen', async () => { start({}); eigen({ leverancier_id: null }); expect(await doe()).toHaveProperty('misschienDezelfde'); });
+        it('hetzelfde factuurnummer weegt zwaarder dan de datum', async () => { start({}); eigen({ factuurnummer: 'vf 1', datum: '2026-10-01' }); expect(await doe()).toHaveProperty('misschienDezelfde'); });
+        it.each([['weken geleden', { datum: '2026-11-20' }], ['een ander factuurnummer', { factuurnummer: 'VF-2' }], ['een andere leverancier', { leverancier_id: 2 }], ['weggegooid', { status: 'verworpen' }], ['leeg begonnen', { voorraad_invoer_regels: [{ count: 0 }] }], ['van een ander bedrijf', { organization_id: 'ander' }]])('%s: geen vraag', async (_, o) => { start({}); eigen(o); expect(await doe()).toEqual({ invoerId: 'inv', nieuw: true }); });
+        it('stond deze factuur al klaar, dan die levering terug zonder vraag', async () => { start({}); eigen(); nep.db.voorraad_invoer.push({ id: 'inv', organization_id: 'org', status: 'concept', dossier_id: 'd' }); expect(await doe()).toHaveProperty('invoerId'); });
+    });
     it('van een andere organisatie: niet klaarzetten', async () => { start({}); expect(await zetTellingKlaar(maakSb(), 'ander', 'k')).toHaveProperty('reden'); });
 });
 
@@ -87,8 +105,11 @@ describe('verschillen', () => {
     beforeEach(() => { nep = nepSupabase({}); roepen = []; stuk = null; });
     it('zegt in gewone taal wat er anders is', () => {
         expect(verschilVraag(regel({ ontvangen: 12 }), 'i')).toBeNull();
-        expect(verschilVraag(regel({ kapot: 1 }), 'i')?.vraag).toBe('Testblond: 12 op de factuur, 10 heel binnen. 1 kapot. Klopt deze telling?');
+        expect(verschilVraag(regel({ kapot: 1 }), 'i')?.vraag).toBe('Testblond: 12 op de factuur, 10 heel binnen, 1 kapot, 1 niet geleverd. Klopt deze telling?');
         expect(verschilVraag(regel({ ontvangen: 13 }), 'i')?.waarschuwing).toContain('meer binnen');
+        /* 24 besteld, 22 in de doos, waarvan 1 kapot. */
+        expect(verschilVraag(regel({ gefactureerd: 24, ontvangen: 21, kapot: 1 }), 'i')?.vraag).toBe('Testblond: 24 op de factuur, 21 heel binnen, 1 kapot, 2 niet geleverd. Klopt deze telling?');
+        expect(verschilVraag(regel({ gefactureerd: 24, ontvangen: 24, kapot: 1 }), 'i')).toMatchObject({ vraag: expect.stringContaining('1 kapot, 1 te veel'), waarschuwing: expect.stringContaining('meer binnen') });
     });
     it('één besluit per verschil, en nog eens klaar geeft niets dubbel', async () => {
         expect(await leg(regel(), regel({ regel: 2, ontvangen: 12 }), regel({ regel: 11 }))).toBe(2);

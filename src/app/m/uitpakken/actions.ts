@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { besteProducten, legVerschillenVoor, werkVragenBij } from '@/lib/kantoor/dossier/telling';
+import { verpakkingBotst } from '@/lib/voorraad/invoer';
 import { aftikken } from '@/lib/kantoor/ontvangst/aftik';
 import { magKoppelen, verwerkScan, type BekendProduct, type ScanRegel, type ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
 
@@ -137,11 +138,11 @@ export async function tikAf(input: unknown): Promise<Uit<{ regelId: string }>> {
 
 /* ---------- Koppelen: welk product is dit? Alleen de eigenaar, de database controleert dat. ---------- */
 
-export interface Productkeuze { id: string; naam: string }
+export interface Productkeuze { id: string; naam: string; /** Waarom dit het waarschijnlijk niet is: blik tegenover fles, of een andere maat. */ letOp?: string }
 
 /** De producten die het meest lijken op de naam of zoekwoorden. */
 export async function zoekProduct(input: unknown): Promise<Uit<Productkeuze[]>> {
-    const p = z.object({ tekst: z.string().trim().min(1).max(200) }).safeParse(input);
+    const p = z.object({ tekst: z.string().trim().min(1).max(200), factuur: z.string().max(500).optional() }).safeParse(input);
     if (!p.success) return { error: 'Typ een naam.' };
     const s = await sessie();
     if (!s) return { error: 'Log opnieuw in.' };
@@ -152,7 +153,8 @@ export async function zoekProduct(input: unknown): Promise<Uit<Productkeuze[]>> 
         alle.push(...((data ?? []) as Productkeuze[]));
         if ((data ?? []).length < 1000) break;
     }
-    return { data: besteProducten(p.data.tekst, alle) };
+    const factuur = p.data.factuur ?? p.data.tekst;
+    return { data: besteProducten(p.data.tekst, alle, factuur).map((x) => { const letOp = verpakkingBotst(factuur, x.naam); return letOp ? { ...x, letOp } : x; }) };
 }
 
 export async function koppelProduct(input: unknown): Promise<Uit<{ regels: number }>> {

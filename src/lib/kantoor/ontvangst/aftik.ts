@@ -17,6 +17,12 @@ export const AFWIJKING_TEKST: Record<Afwijking, string> = {
     niet_geleverd: 'niet geleverd',
 };
 
+/** Kapot en niet geleverd zijn twee dingen: voor kapot vraag je iets anders dan voor wat nooit kwam. In stuks. */
+export function verschilDelen(gefactureerd: number | null, heel: number, kapot: number): string[] {
+    const mist = gefactureerd === null ? 0 : gefactureerd - heel - kapot;
+    return [...(kapot > 0 ? [`${kapot} kapot`] : []), ...(mist > 0 ? [`${mist} niet geleverd`] : mist < 0 ? [`${-mist} te veel`] : [])];
+}
+
 export interface Aftik {
     ontvangen: number;
     afwijking: Afwijking | null;

@@ -28,6 +28,6 @@ const LIJST: Lijst = {
     ],
 };
 const goed = async () => ({ ok: 'Bewaard.' });
-const acties: Acties = { kiesLeverancier: goed, isAndere: goed, hoortBij: goed, isDubbel: goed, bewaarFactuurnummers: async () => ({ fout: 'Dit nummer hoort al bij een andere leverancier.' }), beslis: goed, allesGoed: goed, zetKlaar: goed, vulFactuurIn: goed };
+const acties: Acties = { kiesLeverancier: goed, isAndere: goed, hoortBij: goed, isDubbel: goed, bewaarFactuurnummers: async () => ({ fout: 'Dit nummer hoort al bij een andere leverancier.' }), beslis: goed, allesGoed: goed, wasAlIngevoerd: goed, zetKlaar: async (i) => ((i as { tochApart?: boolean }).tochApart ? { ok: 'Staat klaar bij Uitpakken.' } : { vraag: 'Op 18 december voerde je zelf al een ontvangst in van Groothandel Proef. Is dat deze levering?', ketenId: 'h', invoerId: 'x' }), vulFactuurIn: goed };
 
 export default function Proef() { return <Besluiten lijst={LIJST} acties={acties} />; }

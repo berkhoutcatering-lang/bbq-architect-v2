@@ -192,3 +192,22 @@ describe('een gemist gegeven zelf invullen', () => {
         expect(await vul('50,00')).toEqual({ fout: 'Alleen de eigenaar kan dit beslissen.' });
     });
 });
+
+describe('wasAlIngevoerd', () => {
+    const Z = '55555555-1111-4111-8111-111111111111';
+    const doe = () => a.wasAlIngevoerd({ ketenId: K1, invoerId: Z });
+    const plan = () => nep.db.kantoor_ketens[0].plan as { al_ingevoerd?: unknown; lezing?: unknown };
+    beforeEach(() => { nep.db.voorraad_invoer = [{ id: Z, organization_id: 'org', dossier_id: null }]; nep.db.kantoor_ketens[0].updated_at = 't0'; });
+    it('onthoudt welke ontvangst het was, raakt de factuur niet, en de knop om klaar te zetten verdwijnt', async () => {
+        expect(await doe()).toHaveProperty('ok');
+        expect(plan()).toMatchObject({ al_ingevoerd: { door: 'u', invoer_id: Z }, lezing: { kop } });
+        expect((await laadLijst(metRpc('server') as never, 'org')).kaarten[0]).toMatchObject({ magKlaar: false, alIngevoerd: Z });
+        expect(roepen.filter((r) => r.f !== 'kantoor_besluiten_lees').map((r) => r.f)).not.toContain('kantoor_telling_klaarzetten');
+    });
+    it.each([
+        ['een medewerker', () => { rol = 'Medewerker'; nep.db.organization_members[0].role = 'Medewerker'; }],
+        ['een ontvangst van een ander bedrijf', () => { nep.db.voorraad_invoer[0].organization_id = 'ander'; }],
+        ['een levering van het kantoor zelf', () => { nep.db.voorraad_invoer[0].dossier_id = D2; }],
+        ['de factuur staat intussen al klaar', () => { nep.db.voorraad_invoer.push({ id: 'k', organization_id: 'org', dossier_id: D1 }); }],
+    ])('%s: niets bewaard', async (_, zet) => { zet(); expect(await doe()).toHaveProperty('fout'); expect(plan().al_ingevoerd).toBeUndefined(); });
+});
