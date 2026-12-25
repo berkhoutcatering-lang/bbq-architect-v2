@@ -160,3 +160,35 @@ describe('tikken', () => {
         expect(await a.allesGoed([{ id: B1, versie: 1 }])).toEqual({ fout: '0 goedgekeurd, 1 niet: die is intussen veranderd.' });
     });
 });
+
+describe('een gemist gegeven zelf invullen', () => {
+    const regel = { nr: 1, omschrijving: 'Testbier', aantal: 2, eenheid: 'doos', inhoud: 24, prijsCents: null, regeltotaalCents: 10000, btwPct: 21 };
+    const zet = (plan: object = {}) => Object.assign(nep.db.kantoor_ketens[0], { updated_at: 'nu', plan: { stap: 'geplaatst', dossier_id: D1, natelling: { sluit: false, waar: ['x'] },
+        lezing: { kop: { ...kop, totaalExclCents: 10000, btwCents: [{ pct: 21, cents: 2100 }] }, regels: [regel], nietGevonden: [] }, ...plan } });
+    const vul = (waarde: string) => a.vulFactuurIn({ ketenId: K1, antwoorden: [{ veld: 'regel1.prijsCents', waarde }] });
+    it('bewaart het antwoord, rekent na en onthoudt wie het was', async () => {
+        zet();
+        expect(await vul('50,00')).toEqual({ ok: expect.stringContaining('telt nu op') });
+        expect(nep.db.kantoor_ketens[0].plan).toMatchObject({ natelling: { sluit: true }, verbeterd: [{ veld: 'regel1.prijsCents', oud: null, nieuw: 5000, wie: 'u' }] });
+        expect(roepen).toEqual([]);
+    });
+    it('een fout getal wordt bewaard maar sluit niet; onzin verandert niets', async () => {
+        zet(); expect(await vul('5,00')).toEqual({ ok: expect.stringContaining('nog niet op') });
+        zet(); const voor = JSON.stringify(nep.db.kantoor_ketens[0]);
+        expect(await vul('vijf')).toHaveProperty('fout');
+        expect(JSON.stringify(nep.db.kantoor_ketens[0])).toBe(voor);
+    });
+    it('is er tussendoor iets veranderd, dan wint dat', async () => {
+        zet(); let keer = 0;
+        Object.defineProperty(nep.db.kantoor_ketens[0], 'updated_at', { enumerable: true, get: () => (keer++ ? 'later' : 'nu') });
+        const voor = JSON.stringify(nep.db.kantoor_ketens[0].plan);
+        expect(await vul('50,00')).toHaveProperty('fout');
+        expect(JSON.stringify(nep.db.kantoor_ketens[0].plan)).toBe(voor);
+    });
+    it('niet voor een medewerker, een andere organisatie of een factuur die al klopt', async () => {
+        zet({ natelling: { sluit: true } }); expect(await vul('50,00')).toHaveProperty('fout');
+        zet(); nep.db.kantoor_ketens[0].organization_id = 'ander'; expect(await vul('50,00')).toHaveProperty('fout');
+        nep.db.kantoor_ketens[0].organization_id = 'org'; nep.db.organization_members[0].role = 'Medewerker';
+        expect(await vul('50,00')).toEqual({ fout: 'Alleen de eigenaar kan dit beslissen.' });
+    });
+});

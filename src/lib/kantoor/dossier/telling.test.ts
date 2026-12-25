@@ -66,7 +66,14 @@ describe('zetTellingKlaar', () => {
         nep = nepSupabase({ kantoor_ketens: [{ id: 'k', organization_id: 'org', soort: 'levering', bron_type: 'kantoor_post', plan: { ...plan, ...p } }], kantoor_dossiers: [{ id: 'd', organization_id: 'org', status, leverancier_id: 1 }], leveranciers: [{ id: 1, organization_id: 'org', naam: 'Test' }] });
     };
     it('zet een kloppende factuur klaar', async () => { start({}); expect(await zetTellingKlaar(maakSb(), 'org', 'k')).toEqual({ invoerId: 'inv', nieuw: true }); });
-    it.each([['telt niet op', { natelling: { sluit: false } }, 'open'], ['creditnota', { lezing: lezing([r(1, {})], { credit: true }) }, 'open'], ['dubbel', { dubbel: { door: 'x' } }, 'open'], ['open vraag', {}, 'voorlopig'], ['niet gelezen', { lezing: undefined }, 'open']])('%s: niet klaarzetten', async (_, p, status) => {
+    it('telt de factuur niet op, dan gaat de levering toch door: alleen een bewezen aantal gaat mee', async () => {
+        start({ natelling: { sluit: false }, lezing: lezing([r(1, { aantal: 2, prijsCents: 50 }), r(2, { aantal: 3, prijsCents: 50, regeltotaalCents: 140 }), r(3, { aantal: 4, prijsCents: null })]) });
+        const sb = maakSb(); const rpc = (sb as unknown as { rpc: (f: string, v: unknown) => unknown }).rpc; let mee: { nr: number; aantal: number | null }[] = [];
+        Object.assign(sb, { rpc: (f: string, v: { p_regels?: typeof mee }) => { if (v.p_regels) mee = v.p_regels; return rpc(f, v); } });
+        expect(await zetTellingKlaar(sb, 'org', 'k')).toEqual({ invoerId: 'inv', nieuw: true });
+        expect(mee.map((x) => [x.nr, x.aantal])).toEqual([[1, 2], [2, null], [3, null]]);
+    });
+    it.each([['telt niet op en niets te tellen', { natelling: { sluit: false }, lezing: lezing([]) }, 'open'], ['creditnota', { lezing: lezing([r(1, {})], { credit: true }) }, 'open'], ['dubbel', { dubbel: { door: 'x' } }, 'open'], ['open vraag', {}, 'voorlopig'], ['niet gelezen', { lezing: undefined }, 'open']])('%s: niet klaarzetten', async (_, p, status) => {
         start(p, status);
         expect(await zetTellingKlaar(maakSb(), 'org', 'k')).toHaveProperty('reden');
         expect(roepen).toEqual([]);

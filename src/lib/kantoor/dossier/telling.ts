@@ -8,25 +8,31 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { naamGelijkenis } from '@/lib/voorraad/invoer';
 import { rekenOm } from './artikel';
-import { leesDatum, type Lezing, type Natelling } from './lees';
+import { leesDatum, prijsBasis, type Lezing, type Natelling } from './lees';
 import { maakTaken, vraagBesluit, wijzigBesluit, zetTaak, type Voorstel } from './opslag';
 import type { Status } from './register';
 
 export interface Telregel { nr: number; naam: string; code: string | null; aantal: number | null; eenheid: string | null; inhoud: number | null; prijs_cents: number | null; btw_pct: number | null }
 
-/** Retour of niet geleverd: er valt niets uit te pakken. De kaart op de besluitenlijst meldt het. */
-export const nietGeleverd = (r: { aantal: number | null; bijkomend?: boolean }) => !r.bijkomend && r.aantal !== null && r.aantal <= 0;
+/** Retour, niet geleverd, of een korting (bedrag onder nul): er valt niets uit te pakken. De kaart op de besluitenlijst meldt het. */
+export const nietGeleverd = (r: { aantal: number | null; bijkomend?: boolean; regeltotaalCents?: number | null }) => !r.bijkomend && ((r.aantal !== null && r.aantal <= 0) || (r.regeltotaalCents ?? 0) < 0);
+
+/**
+ * Bewijst de regel zichzelf? Aantal, prijs en regeltotaal staan alle drie op het papier en kloppen met elkaar.
+ * Sluit de factuur niet, dan mag alleen zo'n regel zeggen hoeveel er hoort te zijn.
+ */
+const bewezenRegel = (r: Lezing['regels'][number]) => prijsBasis(r) !== null;
 
 /** Alleen wat je kunt tellen. Een regel valt weg als de software zelf ziet dat het geen product is, nooit alleen omdat de AI dat zegt. */
-export function telregels(l: Lezing): Telregel[] {
+export function telregels(l: Lezing, sluit = true): Telregel[] {
     return l.regels.filter((r) => !r.bijkomend && !nietGeleverd(r)).map((r) => {
         const om = rekenOm(1, r.eenheid, { koppeling: null, factuurInhoud: r.inhoud });
         return {
             nr: r.nr,
             /* Het factuurnummer erbij: anders zou een koppeling op "Regel 3" ook op een andere factuur slaan. */
             naam: r.omschrijving.trim() || `Regel ${r.nr} van factuur ${l.kop.factuurnummer ?? 'zonder nummer'} (naam niet gelezen)`,
-            code: r.leverancierscode, aantal: r.aantal, eenheid: r.eenheid,
-            inhoud: 'factor' in om ? om.factor : null, prijs_cents: r.prijsCents, btw_pct: r.btwPct,
+            code: r.leverancierscode, aantal: sluit || bewezenRegel(r) ? r.aantal : null, eenheid: r.eenheid,
+            inhoud: 'factor' in om ? om.factor : null, prijs_cents: Number.isInteger(r.prijsCents) ? r.prijsCents : null, btw_pct: r.btwPct,
         };
     });
 }
@@ -36,7 +42,11 @@ function eis<T>(r: { data: unknown; error: { message: string } | null }, wat: st
     return r.data as T;
 }
 
-/** Zet één gelezen factuur op het uitpakscherm. Nog eens aanroepen geeft dezelfde levering terug. */
+/**
+ * Zet één gelezen factuur op het uitpakscherm. Nog eens aanroepen geeft dezelfde levering terug.
+ * Sluit de factuur niet, dan gaat de levering toch door (besluit Mathijs 21-12: boeken hangt niet af van de factuur).
+ * Aantallen die niet bewezen zijn blijven dan leeg: er wordt geteld, niet geraden.
+ */
 export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId: string): Promise<{ invoerId: string; nieuw: boolean } | { reden: string }> {
     const k = eis<{ plan: { dossier_id?: string; dubbel?: unknown; lezing?: Lezing; natelling?: Natelling } } | null>(
         await sb.from('kantoor_ketens').select('plan').eq('id', ketenId).eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').maybeSingle(), 'ketting lezen');
@@ -44,14 +54,15 @@ export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId
     if (!dossierId || !lezing) return { reden: 'Deze factuur is nog niet gelezen.' };
     if (dubbel) return { reden: 'Deze factuur staat er al.' };
     if (lezing.credit) return { reden: 'Een creditnota pak je niet uit.' };
-    if (!natelling?.sluit) return { reden: 'Deze factuur telt niet op. Die zet ik niet klaar.' };
+    const regels = telregels(lezing, natelling?.sluit === true);
+    if (!regels.length) return { reden: 'Van deze factuur is geen enkel product gelezen. Voer de levering zelf in bij Voorraad.' };
     const d = eis<{ status: string; leverancier_id: number | null } | null>(await sb.from('kantoor_dossiers').select('status, leverancier_id').eq('id', dossierId).eq('organization_id', orgId).maybeSingle(), 'dossier lezen');
     if (d?.status !== 'open') return { reden: 'Beantwoord eerst de vraag bij deze factuur.' };
     const lev = eis<{ naam: string } | null>(await sb.from('leveranciers').select('naam').eq('id', d.leverancier_id).eq('organization_id', orgId).maybeSingle(), 'leverancier lezen');
     await maakTaken(sb, orgId, dossierId);
     const { data, error } = await sb.rpc('kantoor_telling_klaarzetten', {
         p_org: orgId, p_dossier: dossierId, p_ketting: ketenId, p_leverancier_naam: lev?.naam ?? null, p_datum: leesDatum(lezing.kop.datum),
-        p_totaal_cents: lezing.kop.totaalInclCents, p_regels: telregels(lezing),
+        p_totaal_cents: lezing.kop.totaalInclCents, p_regels: regels,
     });
     if (error) throw error;
     const r = data as { ok: boolean; invoer_id: string; nieuw: boolean };

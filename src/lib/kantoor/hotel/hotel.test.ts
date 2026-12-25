@@ -42,7 +42,7 @@ describe('register', () => {
 describe('gelezen facturen op het bord', () => {
     const kaart = (o: Partial<Bordkaart> = {}): Bordkaart => ({
         id: 'k', dossierId: 'd', afzender: 'a@b.test', factuurnummer: 'VF-1', datum: null, totaalCents: null, credit: false, stand: 'klopt', punten: [], leverancier: 'Brouwerij Test',
-        vraag: null, vraagtekst: null, magKlaar: true, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '2026-12-20T10:00:00Z', telling: null, verschillen: 0, ...o,
+        vraag: null, vraagtekst: null, vraagjes: [], zelfInvoeren: false, magKlaar: true, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '2026-12-20T10:00:00Z', telling: null, verschillen: 0, ...o,
     });
     const kamer = (slug: string, ...k: Bordkaart[]) => bouwStand(leeg({ facturen: factuurbord(k) })).kamers.find((x) => x.slug === slug)!;
     it('een open vraag wacht op jou bij het Secretariaat', () => {
