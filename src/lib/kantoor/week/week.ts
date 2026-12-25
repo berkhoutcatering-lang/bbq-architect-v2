@@ -14,10 +14,10 @@ import type { Wensen } from '@/lib/winkel/store';
 export interface WeekRegel { id: number; naam: string; aantal: number; klaar_op: string; klaargezet_at: string | null; opgehaald_at: string | null; alcohol: boolean | null; event_id: number | null }
 export interface WeekOrder {
     id: number; nummer: string; contact_naam: string | null; contact_email: string | null; contact_telefoon: string | null;
-    opmerking: string | null; wensen: Wensen | null; navraag_verstuurd_at: string | null; aantal_onzeker: boolean | null;
+    opmerking: string | null; wensen: Wensen | null;
     winkel_order_regels: WeekRegel[];
 }
-export const WEEKORDER_KOLOMMEN = 'id, nummer, contact_naam, contact_email, contact_telefoon, opmerking, wensen, navraag_verstuurd_at, aantal_onzeker, '
+export const WEEKORDER_KOLOMMEN = 'id, nummer, contact_naam, contact_email, contact_telefoon, opmerking, wensen, '
     + 'winkel_order_regels!inner(id, naam, aantal, klaar_op, klaargezet_at, opgehaald_at, alcohol, event_id)';
 /** Zo ver vooruit kijkt de week: allergieën vraag je op tijd na. */
 export const WEKEN_VOORUIT_DAGEN = 14;
@@ -40,13 +40,21 @@ function teMaken(o: WeekOrder): Map<string, WeekRegel[]> {
 
 /* ── Keukenklussen ─────────────────────────────────────────────────────── */
 
-/** Een klus is een taak op de keukenlijst (prep_tasks); de sleutel zegt bij welke bestelling en ophaaldag hij hoort. */
-export interface KlusRij { id: number; text: string | null; dagen: number | null; status: string | null; batch_key: string | null }
+/**
+ * Een klus is een taak op de keukenlijst (prep_tasks); de sleutel zegt bij welke
+ * bestelling en ophaaldag hij hoort. Ook "allergieën gevraagd" en "deze
+ * bestelronde is gedaan" staan daar, als taak die meteen af is.
+ */
+export interface KlusRij { id: number; text: string | null; dagen: number | null; status: string | null; batch_key: string | null; completed_at?: string | null }
+export const KLUS_KOLOMMEN = 'id, text, dagen, status, batch_key, completed_at';
+/** Filter voor PostgREST: alleen de taken van het kantoor. */
+export const KANTOORTAKEN = 'batch_key.like."bestelling:*",batch_key.like."allergie:*",batch_key.like."bestelronde:*"';
+export const allergieSleutel = (orderId: number) => `allergie:${orderId}`;
+export const rondeSleutel = (leverancierId: number, dag: string) => `bestelronde:${leverancierId}:${dag}`;
 export interface KlusVoorstel { sleutel: string; orderId: number; eventId: number | null; titel: string; wat: string; ophaaldag: string; /** Voorgestelde dag om het te maken. */ dag: string; dagen: string[] }
 export interface Keukenklus { id: number; orderId: number; ophaaldag: string; dag: string; tekst: string; klaar: boolean }
 
-export const KLUS_VOORVOEGSEL = 'bestelling:';
-export const klusSleutel = (orderId: number, ophaaldag: string) => `${KLUS_VOORVOEGSEL}${orderId}:${ophaaldag}`;
+export const klusSleutel = (orderId: number, ophaaldag: string) => `bestelling:${orderId}:${ophaaldag}`;
 export const dagenTussen = (van: string, tot: string) => Math.round((Date.parse(`${tot}T12:00:00Z`) - Date.parse(`${van}T12:00:00Z`)) / 86_400_000);
 
 /** De laatste winkeldag voor het ophalen; is die er niet meer, dan de ophaaldag zelf. */
@@ -87,7 +95,8 @@ const GROEP = 4;
 
 const ietsBekend = (o: WeekOrder) => Boolean(o.wensen && (o.wensen.allergenen.length || o.wensen.glutenvrij > 0 || o.wensen.overig.length)) || TEKST_LETOP.test(o.opmerking ?? '');
 
-export function allergieVragen(orders: readonly WeekOrder[], vandaag: string): AllergieVraag[] {
+export function allergieVragen(orders: readonly WeekOrder[], taken: readonly KlusRij[], vandaag: string): AllergieVraag[] {
+    const gevraagd = new Map(taken.map((t) => [t.batch_key, t.completed_at ? amsterdamDag(new Date(t.completed_at)) : vandaag]));
     const tot = plusDagen(vandaag, WEKEN_VOORUIT_DAGEN);
     return orders.flatMap((o): AllergieVraag[] => {
         if (ietsBekend(o)) return [];
@@ -97,8 +106,7 @@ export function allergieVragen(orders: readonly WeekOrder[], vandaag: string): A
         return [{
             orderId: o.id, nummer: o.nummer, naam: naamVan(o), dag: eerste[0], wat: watVan(eerste[1]), email, telefoon,
             hoe: email ? 'mail' : telefoon ? 'bel' : 'niets',
-            /* Was het aantal nog onzeker, dan ging die navraag over het aantal en niet over allergieën. */
-            gevraagd: o.navraag_verstuurd_at && !o.aantal_onzeker ? amsterdamDag(new Date(o.navraag_verstuurd_at)) : null,
+            gevraagd: gevraagd.get(allergieSleutel(o.id)) ?? null,
         }];
     }).sort((a, b) => Number(Boolean(a.gevraagd)) - Number(Boolean(b.gevraagd)) || a.dag.localeCompare(b.dag) || a.naam.localeCompare(b.naam, 'nl'));
 }

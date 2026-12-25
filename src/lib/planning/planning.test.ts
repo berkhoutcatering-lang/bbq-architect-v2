@@ -58,11 +58,19 @@ describe('bouwPlanning', () => {
         const [dag] = bouwPlanning({ ...leeg, keuken: [{ id: 5, text: 'Proef: 8× schaal', dagen: 2, status: 'planned', batch_key: 'bestelling:1:2026-12-24' }] }, { van: D, tot: D }, true);
         expect(dag.regels).toEqual([{ id: 'keuken-5', soort: 'keuken', tijd: '', titel: 'Proef: 8× schaal', detail: 'voor donderdag 24 december', klaar: false, href: null, klusId: 5 }]);
     });
+    it('een klus van een geannuleerde of verzette bestelling staat er niet meer', () => {
+        const keuken = [{ id: 5, text: 'x', dagen: 1, status: 'planned', batch_key: 'bestelling:1:2026-12-23' }, { id: 6, text: 'y', dagen: 1, status: 'planned', batch_key: 'bestelling:2:2026-12-23' }];
+        const uit = bouwPlanning({ ...leeg, keuken, afhaal: [order(2, '2026-12-23')] }, { van: D, tot: '2026-12-23' }, true);
+        expect(uit[0].regels.map((r) => r.id)).toEqual(['keuken-6']);
+    });
     it('besteldagen: een week vooruit, met de tijd, en klaar als er die dag besteld is', () => {
         const bestellen = { vanaf: D, leveranciers: [{ id: 1, naam: 'Hunze', order_cutoff: 'di do 15:00', lead_time_days: null }], verstuurd: [{ id: 'x', leverancier_id: 1, sent_at: '2026-12-22T10:00:00Z' }] };
         const uit = bouwPlanning({ ...leeg, bestellen }, { van: '2026-12-15', tot: '2027-01-10' }, false);
         expect(uit.map((d) => [d.dag, d.regels[0].tijd, d.regels[0].klaar])).toEqual([[D, '15:00', true], ['2026-12-24', '15:00', false]]);
-        expect(uit[1].regels[0]).toMatchObject({ titel: 'Bestellen bij Hunze', detail: 'moet voor 15:00 weg' });
+        expect(uit[1].regels[0]).toMatchObject({ titel: 'Bestellen bij Hunze', detail: 'moet voor 15:00 weg', ronde: { leverancierId: 1, dag: '2026-12-24' } });
+        const taak = { id: 8, text: 'x', dagen: null, status: 'done', batch_key: 'bestelronde:1:2026-12-24' };
+        expect(bouwPlanning({ ...leeg, bestellen, keuken: [taak] }, { van: '2026-12-24', tot: '2026-12-24' }, false)[0].regels[0]).toMatchObject({ klaar: true, detail: 'gedaan' });
+        expect(bouwPlanning({ ...leeg, bestellen, keuken: [{ ...taak, status: 'skipped' }] }, { van: '2026-12-24', tot: '2026-12-24' }, false)[0].regels[0].klaar).toBe(false);
     });
     it('een levering staat er zonder tijd, en alleen als de levertijd bekend is', () => {
         const bestellen = (lead: number | null) => ({ vanaf: D, leveranciers: [{ id: 1, naam: 'Hunze', order_cutoff: null, lead_time_days: lead }], verstuurd: [{ id: 'x', leverancier_id: 1, sent_at: '2026-12-22T10:00:00Z' }] });

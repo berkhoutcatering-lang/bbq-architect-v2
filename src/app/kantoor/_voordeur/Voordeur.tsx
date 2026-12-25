@@ -23,7 +23,7 @@ import { KAMERTEGELS, ruimteHref, schermenVan } from '@/lib/kantoor/ruimtes';
 import type { Deur } from '@/lib/kantoor/useVoordeur';
 import { bewaard, dagLijn, groet, halzin, kamerlamp, type DagRij, type DeurId, type HalTaak } from '@/lib/kantoor/voordeur';
 import type { ZichtbaarheidOpties } from '@/lib/navigation';
-import type { PlanningDag } from '@/lib/planning/planning';
+import type { PlanningDag, PlanningRegel } from '@/lib/planning/planning';
 import Randlijst from './Randlijst';
 import s from './voordeur.module.css';
 
@@ -48,6 +48,8 @@ export interface VoordeurProps {
     acties?: ReactNode;
     /** Maandag: de week klaarzetten. */
     week?: ReactNode;
+    /** Een keukenklus van vandaag afvinken. */
+    klusKlaar?: (r: PlanningRegel) => void;
     /** null = de souschef staat uit. */
     vraag: { voorbeelden: string[]; stuur: (tekst: string, bijlagen?: Bijlage[]) => void } | null;
 }
@@ -60,16 +62,16 @@ function Regel({ r }: { r: DagRij }) {
     const tijd = r.tijd && <time>{r.tijd}</time>;
     return (
         <li className={s.regel} data-klaar={r.klaar || undefined}>
-            {r.href ? <Link href={r.href}>{tijd}{tekst}{r.klaar ? <Check aria-label="klaar" /> : <ChevronRight aria-hidden />}</Link>
-                : <div>{tijd}{tekst}{r.opKlik && <Button variant="ghost" className={s.stil} onClick={r.opKlik} aria-label={`${r.actie}: ${r.titel}`}>{r.actie}</Button>}</div>}
+            {r.href && !r.opKlik ? <Link href={r.href}>{tijd}{tekst}{r.klaar ? <Check aria-label="klaar" /> : <ChevronRight aria-hidden />}</Link>
+                : <div>{r.href ? <Link href={r.href} className={s.regellink}>{tijd}{tekst}</Link> : <>{tijd}{tekst}</>}{r.klaar && !r.opKlik && <Check aria-label="klaar" />}{r.opKlik && <Button variant="ghost" className={s.stil} onClick={r.opKlik} aria-label={`${r.actie}: ${r.titel}`}>{r.actie}</Button>}</div>}
         </li>
     );
 }
 
-export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen, nu, rand, planning, feiten, deuren, kamers, opties, mist, acties, week, vraag }: VoordeurProps) {
+export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen, nu, rand, planning, feiten, deuren, kamers, opties, mist, acties, week, klusKlaar, vraag }: VoordeurProps) {
     const soort = soortDag(vandaag);
     const laadt = nu === null || rand === null;
-    const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), nu ?? [], klok);
+    const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), nu ?? [], klok, klusKlaar);
     const leeg = !lijn.eerder.length && !lijn.straks.length && !lijn.zonderTijd.length;
     const randen = rand ?? [];
     const dringend = soort !== 'werk' && !leeg;
@@ -126,6 +128,7 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
                     <section className={`${s.lijstje} ${s.randen}`} aria-labelledby="hal-rand">
                         <h2 id="hal-rand">Randzaken{randen.length > 0 && <b>{randen.length}</b>}</h2>
                         {laadt ? <p className={s.leeg}>Laden…</p> : <Randlijst taken={randen} hoogstens={5} leeg={mist.length ? 'Niets gevonden.' : 'Er ligt niets.'} />}
+                        {soort === 'zondag' && <Link href="/kantoor/week" className={s.verder}>Zet de week alvast klaar<ChevronRight aria-hidden /></Link>}
                         <Link href="/kantoor/planning" className={s.verder}>Bekijk de week die komt<ChevronRight aria-hidden /></Link>
                     </section>
                 )}

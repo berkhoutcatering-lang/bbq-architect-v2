@@ -48,6 +48,9 @@
 .dagkop + .planregel { margin-top: 0.3em; }
 .planregel:hover b { color: var(--gold); }
 .planregel[data-klaar] { opacity: 0.55; }
+.planregel:has(> .vink) { grid-template-columns: 4.3em minmax(0, 1fr) auto; }
+.planregel .vink.vink { min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: none; color: inherit; font: inherit; font-weight: 600; }
+.planregel .vink.vink:hover { border-color: var(--gold); }
 .plansoort { color: var(--gold); font-size: 0.86em; font-variant-numeric: tabular-nums; }
 .plantekst { min-width: 0; }
 .plantekst b { font-weight: 600; display: block; overflow-wrap: anywhere; }

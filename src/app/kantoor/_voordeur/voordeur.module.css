@@ -50,6 +50,7 @@
 .regel { border-top: 1px solid var(--rand); }
 .nu + .regel { border-top: 0; }
 .regel > :is(a, div) { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 60px; padding: 9px 0; }
+.regellink { display: flex; align-items: center; gap: 13px; flex: 1; min-width: 0; min-height: 44px; }
 .regeltekst { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .regel strong { display: block; font-size: 16px; line-height: 1.25; }
 .regel small { display: block; font-size: 14px; color: var(--zacht); }
@@ -68,6 +69,9 @@
 .hal :is(.verder, .stillink) svg { width: 18px; height: 18px; }
 .hal .stil.stil { flex: none; min-height: 44px; padding: 0 13px; border: 1px solid #6c5a41; border-radius: 9px; background: #2b261e; color: var(--ivoor); font: inherit; font-size: 15px; font-weight: 600; }
 .hal .stil.stil:hover { border-color: var(--goud); }
+
+.weekzin { margin-top: 4px !important; color: var(--zacht) !important; }
+.weekkaart ul { margin-top: 8px; }
 
 /* Kamers */
 .kamers { padding: 0 16px; }
@@ -120,6 +124,8 @@
     .zij > * { margin-inline: 0 !important; }
     .lijstje { padding: 18px 20px; }
     .week { grid-column: 1; }
+    .week .weekkaart { margin-inline: 0; }
+    .weekkaart ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
     .kamers { grid-column: 1; padding: 0; }
     .kamers ul { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }

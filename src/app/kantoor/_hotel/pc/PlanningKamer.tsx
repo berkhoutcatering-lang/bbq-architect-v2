@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import { CalendarClock, ChevronRight } from 'lucide-react';
 import Button from '@/components/Button';
-import { PLANNING_KEUZES, SOORT_NAAM, bereik, bouwPlanning, dagNaam, type Bereik, type PlanningDag, type PlanningKeuze } from '@/lib/planning/planning';
+import { PLANNING_KEUZES, SOORT_NAAM, bereik, bouwPlanning, dagNaam, type Bereik, type PlanningDag, type PlanningKeuze, type PlanningRegel } from '@/lib/planning/planning';
 import type { PlanningStand } from '@/lib/planning/usePlanning';
 import s from './pc.module.css';
 
@@ -22,7 +22,7 @@ export function PeriodeKnoppen({ keuze, kies }: { keuze: PlanningKeuze; kies: (k
 }
 
 /** `zonderAfhalen`: de bestellijst staat ernaast, dan alleen het aantal en niet elke bestelling nog een keer. */
-export function PlanningDagen({ dagen: alle, vandaag, max, zonderAfhalen }: { dagen: PlanningDag[]; vandaag: string; max: number; zonderAfhalen?: boolean }) {
+export function PlanningDagen({ dagen: alle, vandaag, max, zonderAfhalen, vink }: { dagen: PlanningDag[]; vandaag: string; max: number; zonderAfhalen?: boolean; /** Een keukenklus klaarmelden of weer openzetten. */ vink?: (r: PlanningRegel) => void }) {
     const dagen = zonderAfhalen ? alle.map((d) => ({ ...d, regels: d.regels.filter((r) => r.soort !== 'afhalen') })) : alle;
     return dagen.map((d) => (
         <li key={d.dag} className={s.dag}>
@@ -37,6 +37,7 @@ export function PlanningDagen({ dagen: alle, vandaag, max, zonderAfhalen }: { da
                     <span className={s.plantekst}><b>{r.titel}</b>{r.klaar && r.soort === 'afhalen' ? <small>opgehaald</small> : r.detail && <small>{r.detail}</small>}</span>
                 </>;
                 const vast = { className: s.planregel, 'data-klaar': r.klaar || undefined };
+                if (vink && r.klusId) return <div key={r.id} {...vast}>{inhoud}<Button variant="ghost" className={s.vink} aria-pressed={r.klaar} onClick={() => vink(r)}>{r.klaar ? 'Toch niet' : 'Klaar'}</Button></div>;
                 return r.href ? <Link key={r.id} href={r.href} {...vast}>{inhoud}</Link> : <div key={r.id} {...vast}>{inhoud}</div>;
             })}
             {d.regels.length > max && <p className={s.leeg}>en nog {d.regels.length - max}</p>}

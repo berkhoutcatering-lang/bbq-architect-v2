@@ -7,10 +7,13 @@ import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { useOnderdelen } from '@/lib/useOnderdelen';
 import RuimteBeeld from '../../_voordeur/RuimteBeeld';
 import { useHal } from '../../_voordeur/useHal';
+import BestelRuimte from '../../_werk/BestelRuimte';
 
 export default function RuimteLive({ id }: { id: RuimteId }) {
     const { opties } = useOnderdelen();
     const { nu, rand, mist, klokNu } = useHal(useVandaag(), null);
     const taken = nu && rand ? [...nu, ...rand].filter((t) => t.ruimte === id) : null;
-    return <RuimteBeeld ruimte={ruimte(id)!} taken={taken} mist={mist} opties={opties} werkdag={soortDag(amsterdamDag(klokNu)) === 'werk'} />;
+    const vandaag = amsterdamDag(klokNu);
+    if (id === 'bestellen') return <BestelRuimte taken={taken} mist={mist} opties={opties} vandaag={vandaag} />;
+    return <RuimteBeeld ruimte={ruimte(id)!} taken={taken} mist={mist} opties={opties} werkdag={soortDag(vandaag) === 'werk'} />;
 }

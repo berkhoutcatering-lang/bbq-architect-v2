@@ -10,14 +10,14 @@
 import type { Bestellijst } from '@/lib/bestellingen/bestellijst';
 import { bestelzin } from '@/lib/bestellingen/bestellijst';
 import { formatEur } from '@/lib/format';
-import { dagNaam, type PlanningDag } from '@/lib/planning/planning';
+import { dagNaam, type PlanningDag, type PlanningRegel } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { plusDagen, type OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { MailTelling } from '@/lib/today/vandaagCijfers';
 import { eindeVanWeek, volgendeWerkdag, type Dagsoort } from './dagsoort';
 import { vanKantoor, vanVandaag, type KantoorTaak, type LijstTaak } from './hotel/lijst';
 import type { KamerStand } from './hotel/stand';
-import { RUIMTES, type Ruimte, type RuimteId } from './ruimtes';
+import { RUIMTES, ruimteHref, type Ruimte, type RuimteId } from './ruimtes';
 
 /* ── Wat er op je wacht ────────────────────────────────────────────────── */
 
@@ -52,18 +52,26 @@ export function halTaken(kantoor: readonly KantoorTaak[], vandaag: readonly Taak
     return { nu: alle.filter((t) => !t.rand), rand: alle.filter((t) => t.rand) };
 }
 
+/** Een bestelling die vandaag weg moet, kan niet wachten. Gedaan = besteld, of dit keer niets nodig. */
+export function besteltaken(dag: PlanningDag | undefined, gedaan: (r: PlanningRegel) => void): HalTaak[] {
+    return (dag?.regels ?? []).filter((r) => r.soort === 'bestellen' && !r.klaar).map((r) => ({
+        id: r.id, titel: r.titel, onder: r.detail, waar: 'Bestellen', plaatje: 'steekwagen', actie: 'Gedaan', href: ruimteHref('bestellen'), opKlik: () => gedaan(r),
+        ruimte: 'bestellen', rand: null, tijd: r.tijd,
+    }));
+}
+
 /* ── De dag ────────────────────────────────────────────────────────────── */
 
 export interface DagRij { id: string; tijd: string; titel: string; onder: string; klaar: boolean; href: string | null; actie?: string; opKlik?: () => void }
 export interface DagLijn { eerder: DagRij[]; straks: DagRij[]; /** Geen tijd bekend: nooit een verzonnen tijd erbij. */ zonderTijd: DagRij[] }
 
 /** Wat er vandaag moet, op volgorde van de klok. Bestellingen staan al in hun eigen lijst. */
-export function dagLijn(planning: PlanningDag | undefined, nu: readonly HalTaak[], klok: string): DagLijn {
+export function dagLijn(planning: PlanningDag | undefined, nu: readonly HalTaak[], klok: string, klusKlaar?: (r: PlanningRegel) => void): DagLijn {
     const rijen: DagRij[] = [
         ...nu.map((t) => ({ id: t.id, tijd: t.tijd, titel: t.titel, onder: t.onder === t.tijd ? '' : t.onder.replace(`${t.tijd} · `, ''), klaar: false, href: t.href, actie: t.opKlik ? t.actie : undefined, opKlik: t.opKlik })),
-        /* Notities komen hierboven al binnen, met hun knop Afvinken. */
-        ...(planning?.regels ?? []).filter((r) => r.soort !== 'afhalen' && r.soort !== 'notitie')
-            .map((r) => ({ id: r.id, tijd: r.tijd, titel: r.titel, onder: r.detail, klaar: r.klaar, href: r.href })),
+        /* Notities en open bestelrondes komen hierboven al binnen, met hun knop. */
+        ...(planning?.regels ?? []).filter((r) => r.soort !== 'afhalen' && r.soort !== 'notitie' && (r.soort !== 'bestellen' || r.klaar))
+            .map((r) => ({ id: r.id, tijd: r.tijd, titel: r.titel, onder: r.detail, klaar: r.klaar, href: r.href, ...(klusKlaar && r.klusId && !r.klaar ? { actie: 'Klaar', opKlik: () => klusKlaar(r) } : {}) })),
     ];
     const metTijd = rijen.filter((r) => r.tijd).sort((a, b) => a.tijd.localeCompare(b.tijd));
     return {

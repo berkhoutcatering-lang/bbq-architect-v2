@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { allergieMail, allergieVragen, bijnaOp, keukenklussen, klusSleutel, klusVoorstellen, weekstappen, type KlusRij, type WeekOrder } from './week';
+import { allergieMail, allergieSleutel, allergieVragen, bijnaOp, keukenklussen, klusSleutel, klusVoorstellen, weekstappen, type KlusRij, type WeekOrder } from './week';
 
 const MA = '2027-01-04'; // maandag
 const GEEN = { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, allergenen: [] as string[], overig: [] as string[] };
 const regel = (over: Partial<WeekOrder['winkel_order_regels'][number]> = {}) => ({ id: 1, naam: 'Gourmetschaal basis', aantal: 8, klaar_op: '2027-01-07', klaargezet_at: null, opgehaald_at: null, alcohol: false, event_id: 40, ...over });
 const order = (id: number, over: Partial<WeekOrder> = {}, regels = [regel()]): WeekOrder => ({
-    id, nummer: `HB-${id}`, contact_naam: `Proef ${id}`, contact_email: `proef${id}@example.com`, contact_telefoon: null, opmerking: null, wensen: GEEN,
-    navraag_verstuurd_at: null, aantal_onzeker: false, winkel_order_regels: regels, ...over,
+    id, nummer: `HB-${id}`, contact_naam: `Proef ${id}`, contact_email: `proef${id}@example.com`, contact_telefoon: null, opmerking: null, wensen: GEEN, winkel_order_regels: regels, ...over,
 });
 
 describe('keukenklussen voorstellen', () => {
@@ -49,25 +48,25 @@ describe('verdeelde klussen', () => {
 
 describe('allergieën navragen', () => {
     it('vraagt het bij een groep waar niets bekend is', () => {
-        const [v] = allergieVragen([order(1)], MA);
+        const [v] = allergieVragen([order(1)], [], MA);
         expect(v).toMatchObject({ orderId: 1, naam: 'Proef 1', dag: '2027-01-07', wat: '8× Gourmetschaal basis', hoe: 'mail', gevraagd: null });
     });
     it('niet als er al iets bekend is, in het vak of in de opmerking', () => {
-        expect(allergieVragen([order(1, { wensen: { ...GEEN, allergenen: ['noten'] } }), order(2, { wensen: { ...GEEN, glutenvrij: 2 } }), order(3, { opmerking: 'Eén persoon met notenallergie' })], MA)).toEqual([]);
+        expect(allergieVragen([order(1, { wensen: { ...GEEN, allergenen: ['noten'] } }), order(2, { wensen: { ...GEEN, glutenvrij: 2 } }), order(3, { opmerking: 'Eén persoon met notenallergie' })], [], MA)).toEqual([]);
     });
     it('niet bij een los product, drank of iets dat al weg is', () => {
-        expect(allergieVragen([order(1, {}, [regel({ aantal: 1 })]), order(2, {}, [regel({ alcohol: true })]), order(3, {}, [regel({ opgehaald_at: '2027-01-04T10:00:00Z' })])], MA)).toEqual([]);
+        expect(allergieVragen([order(1, {}, [regel({ aantal: 1 })]), order(2, {}, [regel({ alcohol: true })]), order(3, {}, [regel({ opgehaald_at: '2027-01-04T10:00:00Z' })])], [], MA)).toEqual([]);
     });
     it('zonder mail bellen, zonder allebei zegt het dat', () => {
-        const v = allergieVragen([order(1, { contact_email: null, contact_telefoon: '0600000000' }), order(2, { contact_email: ' ', contact_telefoon: null })], MA);
+        const v = allergieVragen([order(1, { contact_email: null, contact_telefoon: '0600000000' }), order(2, { contact_email: ' ', contact_telefoon: null })], [], MA);
         expect(v.map((x) => x.hoe)).toEqual(['bel', 'niets']);
     });
-    it('onthoudt dat het gevraagd is, behalve als die vraag over het aantal ging', () => {
-        const at = '2027-01-04T10:00:00Z';
-        expect(allergieVragen([order(1, { navraag_verstuurd_at: at }), order(2, { navraag_verstuurd_at: at, aantal_onzeker: true })], MA).map((v) => v.gevraagd)).toEqual([null, '2027-01-04']);
+    it('onthoudt dat het gevraagd is en zet die achteraan', () => {
+        const taak: KlusRij = { id: 3, text: 'x', dagen: null, status: 'done', batch_key: allergieSleutel(1), completed_at: '2027-01-03T23:30:00Z' };
+        expect(allergieVragen([order(1), order(2)], [taak], MA).map((v) => [v.orderId, v.gevraagd])).toEqual([[2, null], [1, '2027-01-04']]);
     });
     it('kijkt twee weken vooruit', () => {
-        expect(allergieVragen([order(1, {}, [regel({ klaar_op: '2027-01-18' })]), order(2, {}, [regel({ klaar_op: '2027-01-19' })])], MA).map((v) => v.orderId)).toEqual([1]);
+        expect(allergieVragen([order(1, {}, [regel({ klaar_op: '2027-01-18' })]), order(2, {}, [regel({ klaar_op: '2027-01-19' })])], [], MA).map((v) => v.orderId)).toEqual([1]);
     });
     it('schrijft een korte vraag zonder iets te beloven', () => {
         const m = allergieMail({ dag: '2027-01-07', wat: '8× Gourmetschaal basis' }, 'Mathijs');

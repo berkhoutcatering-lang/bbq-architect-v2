@@ -7,15 +7,18 @@ import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import type { MailActies } from './mailActies';
 
-interface Props { acties: Pick<MailActies, 'nieuweMail' | 'zoekOntvangers'>; adressen: { adres: string; naam: string | null }[]; vanAdres: string; sluit: (verstuurd: boolean) => void }
+/** Een bericht dat het kantoor heeft klaargezet; Mathijs leest het na en verstuurt zelf. */
+export interface Klaargezet { aan: string; naam: string | null; onderwerp: string; tekst: string; /** De bestelling waarbij naar allergieën gevraagd wordt. */ allergieOrder: number }
 
-export default function NieuweMailLade({ acties, adressen, vanAdres: beginVan, sluit }: Props) {
+interface Props { klaargezet?: Klaargezet | null; acties: Pick<MailActies, 'nieuweMail' | 'zoekOntvangers'>; adressen: { adres: string; naam: string | null }[]; vanAdres: string; sluit: (verstuurd: boolean) => void }
+
+export default function NieuweMailLade({ klaargezet, acties, adressen, vanAdres: beginVan, sluit }: Props) {
     const toast = useToast();
-    const [aan, setAan] = useState('');
+    const [aan, setAan] = useState(klaargezet?.aan ?? '');
     const [klant, setKlant] = useState<{ id: number; naam: string } | null>(null);
     const [tips, setTips] = useState<{ id: number; naam: string; email: string }[]>([]);
-    const [onderwerp, setOnderwerp] = useState('');
-    const [tekst, setTekst] = useState('');
+    const [onderwerp, setOnderwerp] = useState(klaargezet?.onderwerp ?? '');
+    const [tekst, setTekst] = useState(klaargezet?.tekst ?? '');
     const [van, setVan] = useState(beginVan);
     const [bezig, setBezig] = useState(false);
     const [fout, setFout] = useState<string | null>(null);
@@ -41,7 +44,7 @@ export default function NieuweMailLade({ acties, adressen, vanAdres: beginVan, s
     const stuur = async () => {
         if (bezig) return;
         setFout(null); setBezig(true);
-        const r = await acties.nieuweMail({ aan: aan.trim(), aanNaam: klant?.naam ?? null, onderwerp, tekst, vanAdres: van, klantId: klant?.id ?? null });
+        const r = await acties.nieuweMail({ aan: aan.trim(), aanNaam: klant?.naam ?? (klaargezet && aan.trim() === klaargezet.aan ? klaargezet.naam : null), onderwerp, tekst, vanAdres: van, klantId: klant?.id ?? null });
         setBezig(false);
         if (r.ok === false) { setFout(r.fout); return; }
         toast(`Verstuurd aan ${klant?.naam ?? aan.trim()}`, 'success');

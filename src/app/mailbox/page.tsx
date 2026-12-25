@@ -1,8 +1,11 @@
 // /mailbox — één deur voor mail. Met een Gmail-koppeling het mailscherm; zonder (andere cateraars) de mailbox zoals hij was.
 import { redirect } from 'next/navigation';
 import '@/styles/mail.css';
+import { laadWeekOrder } from '@/lib/kantoor/week/laden';
+import { allergieMail, allergieVragen } from '@/lib/kantoor/week/week';
 import { mailSessie } from '@/lib/mail/sessie';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { laadLijst } from './acties';
 import MailScherm from './_components/MailScherm';
 import OudeMailbox from './_components/OudeMailbox';
@@ -14,8 +17,8 @@ export const maxDuration = 120;
 const OUDE_TABS = ['verzonden', 'nieuw', 'templates', 'schrijfstijl'] as const;
 type OudeTab = (typeof OUDE_TABS)[number];
 
-export default async function MailboxPagina({ searchParams }: { searchParams: Promise<{ tab?: string; mail?: string }> }) {
-    const { tab, mail } = await searchParams;
+export default async function MailboxPagina({ searchParams }: { searchParams: Promise<{ tab?: string; mail?: string; allergie?: string }> }) {
+    const { tab, mail, allergie } = await searchParams;
     const s = await mailSessie();
     if (s.ok === false && s.reden === 'niet_ingelogd') redirect('/login?redirect=/mailbox');
 
@@ -39,8 +42,18 @@ export default async function MailboxPagina({ searchParams }: { searchParams: Pr
     const naam = String(user?.user_metadata?.name ?? '').trim().split(/\s+/)[0] || null;
     const bedrijf = String(instellingen.data?.bedrijfsnaam ?? '').trim();
 
+    /* ?allergie=<bestelling> vanaf de week klaarzetten: het bericht staat dan ingevuld. Adres en tekst komen uit de database, nooit uit de link. */
+    let klaargezet = null;
+    if (allergie && /^\d{1,12}$/.test(allergie) && s.ok) {
+        const vandaag = amsterdamDag(new Date());
+        const order = await laadWeekOrder(sb, s.orgId, Number(allergie), vandaag);
+        const vraag = order ? allergieVragen([order], [], vandaag)[0] : undefined;
+        if (vraag?.email) klaargezet = { aan: vraag.email, naam: vraag.naam, allergieOrder: vraag.orderId, ...allergieMail(vraag, naam ?? bedrijf) };
+    }
+
     return (
         <MailScherm
+            klaargezet={klaargezet}
             begin={lijst.ok ? lijst.mails : []}
             afgehandeldVandaag={lijst.ok ? lijst.afgehandeldVandaag : 0}
             naam={naam}

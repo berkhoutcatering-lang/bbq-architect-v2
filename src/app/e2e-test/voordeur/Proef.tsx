@@ -7,6 +7,9 @@ import type { Bubbel } from '@/app/souschef/_lib/useSouschef';
 import GesprekBeeld from '@/app/kantoor/gesprek/GesprekBeeld';
 import Randzaken from '@/app/kantoor/_voordeur/Randzaken';
 import RuimteBeeld from '@/app/kantoor/_voordeur/RuimteBeeld';
+import Bestelblad from '@/app/kantoor/_werk/Bestelblad';
+import WeekBeeld from '@/app/kantoor/_werk/WeekBeeld';
+import WeekKaart from '@/app/kantoor/_werk/WeekKaart';
 import Schermlijst from '@/app/kantoor/_voordeur/Schermlijst';
 import Voordeur from '@/app/kantoor/_voordeur/Voordeur';
 import Vraagbalk from '@/components/kantoor/Vraagbalk';
@@ -15,15 +18,16 @@ import VoordeurBalk from '@/components/werkruimte/VoordeurBalk';
 import ZoekKnop from '@/components/werkruimte/ZoekKnop';
 import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { AppProvider } from '@/lib/AppContext';
-import { soortDag } from '@/lib/kantoor/dagsoort';
+import { eindeVanWeek, soortDag } from '@/lib/kantoor/dagsoort';
 import type { HotelStand } from '@/lib/kantoor/hotel/stand';
 import { ruimte } from '@/lib/kantoor/ruimtes';
 import type { Deur } from '@/lib/kantoor/useVoordeur';
 import { HALVRAGEN } from '@/lib/kantoor/wieZoekt';
-import { deurFeiten, halTaken } from '@/lib/kantoor/voordeur';
+import { besteltaken, deurFeiten, halTaken } from '@/lib/kantoor/voordeur';
 import { bereik, bouwPlanning, type PlanningRijen } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { ProefBestellijst, useProefBestellingen } from '../_bestellingen';
+import { proefBlad, proefWeek, proefWeekRijen } from './week';
 
 const DAGEN: Record<string, [string, string]> = { werk: ['2027-01-05', '11:20'], zondag: ['2027-01-03', '14:15'], maandag: ['2027-01-04', '09:30'] };
 const DEUREN: Deur[] = [
@@ -57,15 +61,20 @@ export default function Proef({ stand, dag, leeg, laden, scherm, kamer, pad }: {
     ], [leeg, af, soort]);
     const { nu, rand } = useMemo(() => halTaken(leeg ? [] : stand.taken.filter((t) => soort === 'werk' || t.soort !== 'tellen'), taken), [leeg, stand, taken, soort]);
     const week = bereik('week', vandaag);
-    const planning = laden ? null : bouwPlanning(leeg ? LEEG : rijen('2027-01-05'), week, true);
+    const bron = leeg ? LEEG : { ...rijen('2027-01-05'), ...proefWeekRijen(vandaag) };
+    const planning = laden ? null : bouwPlanning(bron, week, true);
+    const rondes = besteltaken(planning?.find((d) => d.dag === vandaag), () => setGevraagd('ronde'));
+    const klaargezet = laden ? null : proefWeek(vandaag, klok, leeg);
+    const zeker = (wat: string) => async () => { setGevraagd(wat); await new Promise((r) => setTimeout(r, 300)); return leeg ? 'Dat lukte niet. Probeer het nog eens.' : null; };
     const bestel = useProefBestellingen(vandaag, leeg, soort);
     const omzet = laden ? null : { vandaag: deel(soort === 'werk' ? 51_150 : 0, soort === 'werk' ? 12 : 0), gisteren: deel(0, 0), week: deel(0, 0), maand: deel(0, 0), dagen: [{ dag: '2027-01-02', cents: 128_450 }, { dag: vandaag, cents: 0 }] };
     const mist = leeg && dag === 'zondag' ? ['mail', 'het kantoor'] : [];
 
     const binnen = scherm === 'schermen' ? <Werkblad><WerkbladKop plek="Kantoor" titel="Alle schermen" zin="Per kamer. Wat je bij Onderdelen uitzet, staat hier niet." /><Schermlijst opties={OPTIES} /></Werkblad>
         : scherm === 'gesprek' ? <GesprekBeeld berichten={leeg ? [] : laden ? [...GESPREK, zeg('jij', 'Hoe staat de btw ervoor?'), zeg('souschef', '', 'btw')] : GESPREK} bezig={laden} stuur={setGevraagd} />
+        : scherm === 'week' ? <WeekBeeld week={klaargezet} fout={false} planning={laden ? null : bouwPlanning(bron, { van: vandaag, tot: eindeVanWeek(vandaag) }, true)} mist={mist} vandaag={vandaag} acties={{ verdeel: zeker('verdeel'), opnieuw: zeker('opnieuw'), klusKlaar: zeker('klaar'), opLijst: zeker('lijst'), gevraagd: zeker('gevraagd') }} />
         : scherm === 'randzaken' ? <Randzaken rand={laden ? null : rand} mist={mist} />
-        : scherm === 'kamer' ? <RuimteBeeld ruimte={ruimte(kamer)!} taken={laden ? null : [...nu, ...rand].filter((t) => t.ruimte === kamer)} mist={mist} opties={OPTIES} werkdag={soort === 'werk'} /> : null;
+        : scherm === 'kamer' ? <RuimteBeeld ruimte={ruimte(kamer)!} taken={laden ? null : [...rondes.map((t) => ({ ...t, href: null })), ...nu, ...rand].filter((t) => t.ruimte === kamer)} mist={mist} opties={OPTIES} werkdag={soort === 'werk'}>{kamer === 'bestellen' && <Bestelblad blad={laden ? null : proefBlad(vandaag, klok, leeg)} fout={false} vandaag={vandaag} bewaar={zeker('tijd')} />}</RuimteBeeld> : null;
 
     return (
         <AppProvider>
@@ -75,8 +84,9 @@ export default function Proef({ stand, dag, leeg, laden, scherm, kamer, pad }: {
                     {binnen ?? (
                         <Voordeur
                             vandaag={vandaag} klok={klok} voornaam="Mathijs" lijst={laden ? null : bestel.lijst} bestellingen={<ProefBestellijst vandaag={vandaag} vorm="donker" stand={bestel} />}
-                            nu={laden ? null : nu} rand={laden ? null : rand} planning={planning} deuren={DEUREN} kamers={laden ? null : stand.kamers} opties={OPTIES} mist={mist}
+                            nu={laden ? null : [...rondes, ...nu]} rand={laden ? null : rand} planning={planning} deuren={DEUREN} kamers={laden ? null : stand.kamers} opties={OPTIES} mist={mist}
                             feiten={deurFeiten({ soort, vandaag, omzet, planning, mail: laden ? null : { totaal: 3, mappen: [{ map: 'aanvragen', naam: 'Aanvragen', aantal: soort === 'werk' ? 2 : 0 }] } })}
+                            week={<WeekKaart week={klaargezet} fout={false} />} klusKlaar={() => setGevraagd('klus')}
                             vraag={{ voorbeelden: HALVRAGEN, stuur: setGevraagd }}
                             acties={<><ZoekKnop /><GebruikerMenu /></>}
                         />

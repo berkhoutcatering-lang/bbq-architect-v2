@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
 import { createServiceSupabase } from '@/lib/supabase-server';
+import { klusSleutel } from '@/lib/kantoor/week/week';
 import { zetOphaaltijdVan } from '@/lib/bestellingen/ophaaltijd';
 import { evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { verversNaAfloop } from '@/lib/website/verversSignaal';
@@ -60,6 +61,12 @@ export async function zetBestellingKlaar(input: unknown): Promise<ActionResult<{
     if (gedaan) revalidatePath(PAD);
     const alKlaar = regels.filter((r) => r.klaargezet_at || r.opgehaald_at).length;
     const nuKlaar = klaar ? alKlaar + gedaan : alKlaar - gedaan;
+    /* Staat alles klaar, dan is de keukenklus van deze bestelling ook klaar. Bijzaak: mislukt dit, dan blijft alleen het vinkje staan. */
+    if (gedaan && !fout) {
+        const { error: klusFout } = await supabase.from('prep_tasks').update(klaar ? { status: 'done', completed_at: new Date().toISOString() } : { status: 'planned', completed_at: null })
+            .eq('organization_id', orgId).eq('batch_key', klusSleutel(orderId, dag)).eq('status', klaar ? 'planned' : 'done');
+        if (klusFout) console.warn('[bestellijst] keukenklus bijwerken mislukt:', klusFout.message);
+    }
     if (fout) return { error: regels.length > 1 ? `${fout} Er staan nu ${nuKlaar} van de ${regels.length} klaar.` : fout };
     return { data: { klaar: nuKlaar, totaal: regels.length } };
 }

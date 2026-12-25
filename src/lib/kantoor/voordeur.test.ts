@@ -6,7 +6,7 @@ import type { OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { KantoorTaak } from './hotel/lijst';
 import type { KamerStand } from './hotel/stand';
 import { ruimte } from './ruimtes';
-import { bewaard, dagLijn, deurFeiten, halTaken, halzin, kamerlamp, type DeurBron } from './voordeur';
+import { besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, kamerlamp, type DeurBron } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03', MA = '2027-01-04';
 const taak = (t: Partial<Taak>): Taak => ({ id: 't', urgentie: 'vandaag', tijd: '', titel: 'Taak', detail: '', actie: 'Open', href: '/x', bron: 'aandacht', ...t });
@@ -53,6 +53,29 @@ describe('dagLijn', () => {
         expect([...l.eerder, ...l.straks, ...l.zonderTijd]).toHaveLength(5);
     });
     it('de tijd staat niet nog een keer in de tekst eronder', () => expect(l.straks[0].onder).toBe(''));
+});
+
+describe('bestelrondes en keukenklussen', () => {
+    const ronde = { leverancierId: 4, dag: DI };
+    const plan = dag(DI, regel({ id: 'b', soort: 'bestellen', tijd: '15:00', titel: 'Bestellen bij Proef', detail: 'moet voor 15:00 weg', ronde }), regel({ id: 'b2', soort: 'bestellen', klaar: true, titel: 'Bestellen bij Noord' }),
+        regel({ id: 'keuken-5', soort: 'keuken', klusId: 5, titel: 'Schaal maken' }), regel({ id: 'keuken-6', soort: 'keuken', klusId: 6, klaar: true }));
+    it('wat vandaag besteld moet worden kan niet wachten, en is af te vinken', () => {
+        const gedaan: unknown[] = [];
+        const t = besteltaken(plan, (r) => gedaan.push(r.ronde));
+        expect(t).toHaveLength(1);
+        expect(t[0]).toMatchObject({ id: 'b', ruimte: 'bestellen', rand: null, tijd: '15:00', titel: 'Bestellen bij Proef', actie: 'Gedaan', href: '/kantoor/ruimte/bestellen' });
+        t[0].opKlik!();
+        expect(gedaan).toEqual([ronde]);
+        expect(besteltaken(undefined, () => {})).toEqual([]);
+    });
+    it('staat één keer op de daglijn, en een klus krijgt een knop zolang hij open is', () => {
+        const klik: number[] = [];
+        const l = dagLijn(plan, besteltaken(plan, () => {}), '11:20', (r) => klik.push(r.klusId!));
+        expect(l.straks.map((r) => r.id)).toEqual(['b']);
+        expect(l.zonderTijd.map((r) => [r.id, r.klaar, r.actie])).toEqual([['keuken-5', false, 'Klaar'], ['b2', true, undefined], ['keuken-6', true, undefined]]);
+        l.zonderTijd[0].opKlik!();
+        expect(klik).toEqual([5]);
+    });
 });
 
 const omzet = (vandaagCents: number, bonnen: number, dagen: [string, number][] = []): OmzetOverzicht => {
