@@ -6,11 +6,13 @@
  * niets geboekt: de voorraad verandert niet.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { naamGelijkenis } from '@/lib/voorraad/invoer';
+import { naamGelijkenis, verpakkingBotst } from '@/lib/voorraad/invoer';
+import { verschilDelen } from '../ontvangst/aftik';
 import { rekenOm } from './artikel';
 import { leesDatum, prijsBasis, type Lezing, type Natelling } from './lees';
 import { maakTaken, vraagBesluit, wijzigBesluit, zetTaak, type Voorstel } from './opslag';
 import type { Status } from './register';
+import { alIngevoerd, type Ingevoerd } from './zelfingevoerd';
 
 export interface Telregel { nr: number; naam: string; code: string | null; aantal: number | null; eenheid: string | null; inhoud: number | null; prijs_cents: number | null; btw_pct: number | null }
 
@@ -47,18 +49,23 @@ function eis<T>(r: { data: unknown; error: { message: string } | null }, wat: st
  * Sluit de factuur niet, dan gaat de levering toch door (besluit Mathijs 21-12: boeken hangt niet af van de factuur).
  * Aantallen die niet bewezen zijn blijven dan leeg: er wordt geteld, niet geraden.
  */
-export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId: string): Promise<{ invoerId: string; nieuw: boolean } | { reden: string }> {
-    const k = eis<{ plan: { dossier_id?: string; dubbel?: unknown; lezing?: Lezing; natelling?: Natelling } } | null>(
+export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId: string, tochApart = false): Promise<{ invoerId: string; nieuw: boolean } | { reden: string } | { misschienDezelfde: { invoerId: string; vraag: string } }> {
+    const k = eis<{ plan: { dossier_id?: string; dubbel?: unknown; al_ingevoerd?: unknown; lezing?: Lezing; natelling?: Natelling } } | null>(
         await sb.from('kantoor_ketens').select('plan').eq('id', ketenId).eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').maybeSingle(), 'ketting lezen');
-    const { dossier_id: dossierId, lezing, natelling, dubbel } = k?.plan ?? {};
+    const { dossier_id: dossierId, lezing, natelling, dubbel, al_ingevoerd } = k?.plan ?? {};
     if (!dossierId || !lezing) return { reden: 'Deze factuur is nog niet gelezen.' };
     if (dubbel) return { reden: 'Deze factuur staat er al.' };
+    if (al_ingevoerd) return { reden: 'Deze levering heb je zelf al ingevoerd.' };
     if (lezing.credit) return { reden: 'Een creditnota pak je niet uit.' };
     const regels = telregels(lezing, natelling?.sluit === true);
     if (!regels.length) return { reden: 'Van deze factuur is geen enkel product gelezen. Voer de levering zelf in bij Voorraad.' };
     const d = eis<{ status: string; leverancier_id: number | null } | null>(await sb.from('kantoor_dossiers').select('status, leverancier_id').eq('id', dossierId).eq('organization_id', orgId).maybeSingle(), 'dossier lezen');
     if (d?.status !== 'open') return { reden: 'Beantwoord eerst de vraag bij deze factuur.' };
     const lev = eis<{ naam: string } | null>(await sb.from('leveranciers').select('naam').eq('id', d.leverancier_id).eq('organization_id', orgId).maybeSingle(), 'leverancier lezen');
+    if (!tochApart) {
+        const m = await zoekIngevoerd(sb, orgId, dossierId, { leverancierId: d.leverancier_id, leverancier: lev?.naam ?? null, factuurnummer: lezing.kop.factuurnummer, datum: leesDatum(lezing.kop.datum) });
+        if (m) return { misschienDezelfde: m };
+    }
     await maakTaken(sb, orgId, dossierId);
     const { data, error } = await sb.rpc('kantoor_telling_klaarzetten', {
         p_org: orgId, p_dossier: dossierId, p_ketting: ketenId, p_leverancier_naam: lev?.naam ?? null, p_datum: leesDatum(lezing.kop.datum),
@@ -69,11 +76,23 @@ export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId
     return r.ok ? { invoerId: r.invoer_id, nieuw: r.nieuw } : { reden: 'Deze factuur kan niet geteld worden.' };
 }
 
-/** Hooguit acht: eerst waar elk getypt woord in zit, dan wat het meest lijkt. Niets lijkt erop: een lege lijst. */
-export function besteProducten<P extends { naam: string }>(tekst: string, producten: P[]): P[] {
+/** Ligt deze levering er al, zelf ingevoerd zonder op de factuur te wachten? Dan zou hij twee keer in de voorraad komen. */
+async function zoekIngevoerd(sb: SupabaseClient, orgId: string, dossierId: string, f: Parameters<typeof alIngevoerd>[0]) {
+    const al = eis<{ id: string } | null>(await sb.from('voorraad_invoer').select('id').eq('organization_id', orgId).eq('dossier_id', dossierId).limit(1).maybeSingle(), 'levering lezen');
+    if (al) return null;
+    const rijen = eis<Ingevoerd[]>(await sb.from('voorraad_invoer').select('id, status, leverancier_id, leverancier_naam, factuurnummer, datum, created_at, voorraad_invoer_regels(count)')
+        .eq('organization_id', orgId).is('dossier_id', null).neq('status', 'verworpen').order('created_at', { ascending: false }).limit(500), 'eigen ontvangsten lezen');
+    return alIngevoerd(f, rijen);
+}
+
+/**
+ * Hooguit acht: eerst waar elk getypt woord in zit, dan wat het meest lijkt. Niets lijkt erop: een lege lijst.
+ * factuur: de naam op het papier. Staat daar blik en is het product een fles, dan staat dat product onderaan.
+ */
+export function besteProducten<P extends { naam: string }>(tekst: string, producten: P[], factuur = tekst): P[] {
     const woorden = tekst.toLowerCase().split(/\s+/).filter(Boolean);
     return producten.map((p) => ({ p, score: naamGelijkenis(tekst, p.naam) + (woorden.every((w) => p.naam.toLowerCase().includes(w)) ? 1 : 0) }))
-        .filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.p.naam.localeCompare(b.p.naam)).slice(0, 8).map((x) => x.p);
+        .filter((x) => x.score > 0).sort((a, b) => Number(verpakkingBotst(factuur, a.p.naam) !== null) - Number(verpakkingBotst(factuur, b.p.naam) !== null) || b.score - a.score || a.p.naam.localeCompare(b.p.naam)).slice(0, 8).map((x) => x.p);
 }
 
 /* ---------- Verschillen ---------- */
@@ -83,11 +102,10 @@ export interface Getelderegel { regel: number; naam: string; /** Null: we weten 
 /** Null: alles is heel binnen, er valt niets te beslissen. */
 export function verschilVraag(r: Getelderegel, invoerId: string): Voorstel | null {
     if (r.ontvangen === r.gefactureerd && r.kapot === 0) return null;
-    const kapot = r.kapot > 0 ? ` ${r.kapot} kapot.` : '';
     return {
-        vraag: `${r.naam}: ${r.gefactureerd === null ? '' : `${r.gefactureerd} op de factuur, `}${r.ontvangen} heel binnen.${kapot} Klopt deze telling?`,
+        vraag: `${r.naam}: ${r.gefactureerd === null ? '' : `${r.gefactureerd} op de factuur, `}${[`${r.ontvangen} heel binnen`, ...verschilDelen(r.gefactureerd, r.ontvangen, r.kapot)].join(', ')}. Klopt deze telling?`,
         waarschuwing: r.gefactureerd === null ? 'Hoeveel stuks er op de factuur staan is niet bekend. Koppel het product bij het uitpakken, dan rekent het kantoor het na.'
-            : r.ontvangen > r.gefactureerd ? 'Er is meer binnen dan op de factuur staat.' : null,
+            : r.ontvangen + r.kapot > r.gefactureerd ? 'Er is meer binnen dan op de factuur staat.' : null,
         voorstel: { invoer_id: invoerId, regel: r.regel, geteld: r.ontvangen, gefactureerd: r.gefactureerd, kapot: r.kapot },
     };
 }

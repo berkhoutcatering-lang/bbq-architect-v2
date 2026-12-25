@@ -2,7 +2,7 @@
  * Product en verpakking herkennen: ART-01 t/m 06. Zuiver.
  * Een barcode komt alleen uit een scan bij het uitpakken (huisregel).
  */
-import { naamGelijkenis } from '@/lib/voorraad/invoer';
+import { inhoudInNaam, naamGelijkenis, verpakkingInNaam } from '@/lib/voorraad/invoer';
 import { verouder, type Register } from './register';
 
 export interface Variant { id: string; artikelId: string; naam: string; verpakking: 'fles' | 'blik' | 'vat' | 'overig'; inhoudCl: number | null; barcode: string | null }
@@ -31,32 +31,38 @@ export function zoekOpCode(leverancierId: string, code: string | null, koppeling
 export const BOVENGRENS = 0.9; // voorstel, na de proef bij te stellen
 export const ONDERGRENS = 0.7;
 
-export function verpakkingVan(naam: string): Variant['verpakking'] | null {
-    if (/\bblik(je|ken)?\b|\bcan\b/i.test(naam)) return 'blik';
-    if (/\bfles(je|sen)?\b|\bbottle\b|\b\d{2}\s?cl\b/i.test(naam)) return 'fles';
-    if (/\bvat\b|\bfust\b/i.test(naam)) return 'vat';
-    return null;
-}
-
 export type Naamuitslag =
     | { soort: 'treffer'; variant: Variant; score: number }
     | { soort: 'nieuwe_variant'; artikelId: string; reden: string }
     | { soort: 'twijfel'; kandidaten: Variant[] }
     | { soort: 'nieuw' };
 
-/** Boven de bovengrens met dezelfde verpakking: treffer. Zelfde naam, andere verpakking: nieuwe variant ter bevestiging. */
+/** Waarom deze variant het niet kan zijn. Wat er niet staat, spreekt niets tegen. */
+function botst(naam: string, v: Variant): string | null {
+    const vp = verpakkingInNaam(naam); const cl = inhoudInNaam(naam);
+    if (vp && v.verpakking !== 'overig' && vp !== v.verpakking) return `${vp} in plaats van ${v.verpakking}`;
+    if (cl !== null && v.inhoudCl !== null && cl !== v.inhoudCl) return `${cl} cl in plaats van ${v.inhoudCl} cl`;
+    return null;
+}
+
+/**
+ * Een treffer is alleen zeker als de naam sterk lijkt, de verpakking op het papier staat en er precies één past.
+ * Zegt het papier niet of het blik of fles is, of passen er twee even goed, dan is het twijfel: die beslist Mathijs.
+ */
 export function vergelijkNaam(naam: string, varianten: Variant[]): Naamuitslag {
-    const vp = verpakkingVan(naam);
-    // Verpakkingswoord eruit (dat vergelijken we apart) en "33 cl" gelijk aan "33cl".
-    const kaal = (n: string) => n.replace(/\b(blik|fles)\w*\b/gi, '').replace(/(\d+)\s*(cl|ml|l)\b/gi, '$1$2');
+    const vp = verpakkingInNaam(naam);
+    // Verpakking en maat eruit: die vergelijken we apart.
+    const kaal = (n: string) => n.replace(/\b(?:blik|fles|vat|fust)\w*\b|\b(?:cans?|bottles?|kegs?)\b/gi, ' ').replace(/(?:\d+\s*[x×]\s*)?\d+(?:[.,]\d+)?\s*(?:cl|ml|l|liter)\b/gi, ' ');
     const scores = varianten.map((v) => ({ v, s: naamGelijkenis(kaal(naam), kaal(v.naam)) })).sort((a, b) => b.s - a.s);
-    const beste = scores[0];
-    if (!beste || beste.s < ONDERGRENS) return { soort: 'nieuw' };
-    if (beste.s >= BOVENGRENS) {
-        if (vp && vp !== beste.v.verpakking) return { soort: 'nieuwe_variant', artikelId: beste.v.artikelId, reden: `${vp} in plaats van ${beste.v.verpakking}` };
-        return { soort: 'treffer', variant: beste.v, score: beste.s };
-    }
-    return { soort: 'twijfel', kandidaten: scores.filter((x) => x.s >= ONDERGRENS).map((x) => x.v) };
+    if (!scores.length || scores[0].s < ONDERGRENS) return { soort: 'nieuw' };
+    const twijfel = { soort: 'twijfel' as const, kandidaten: scores.filter((x) => x.s >= ONDERGRENS && !botst(naam, x.v)).map((x) => x.v) };
+    if (scores[0].s < BOVENGRENS) return twijfel.kandidaten.length ? twijfel : { soort: 'nieuw' };
+    const top = scores.filter((x) => x.s === scores[0].s);
+    const past = top.filter((x) => !botst(naam, x.v));
+    /* Twee verschillende bieren die even goed lijken: dan weten we ook niet waarvan dit een variant is. */
+    if (!past.length) return new Set(top.map((x) => x.v.artikelId)).size === 1 ? { soort: 'nieuwe_variant', artikelId: top[0].v.artikelId, reden: botst(naam, top[0].v)! } : { soort: 'twijfel', kandidaten: top.map((x) => x.v) };
+    if (past.length === 1 && vp && past[0].v.verpakking === vp) return { soort: 'treffer', variant: past[0].v, score: past[0].s };
+    return twijfel;
 }
 
 /* ---------- ART-04 Verpakkingslezer ---------- */

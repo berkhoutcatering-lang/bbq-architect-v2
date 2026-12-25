@@ -13,6 +13,11 @@ describe('Eén kaart per gelezen factuur', () => {
         expect(maakKaarten([keten(goed)], [d()], lev)).toEqual([expect.objectContaining({ id: 'k1', dossierId: 'd1', afzender: 'Elings', factuurnummer: 'VF-9', totaalCents: 12100, stand: 'klopt', vraag: 'leverancier', leverancier: null, punten: [], nummers: { kvk: '12345678', btw: null, iban: null },
             regels: [{ omschrijving: 'Testbier', aantal: 2, eenheid: 'doos', totaalCents: 10000 }] })]);
     });
+    it('zelf al ingevoerd: niet nog eens klaarzetten, wel te vinden', () => {
+        const open = [d({ status: 'open', leverancier_id: 7 })];
+        expect(maakKaarten([keten(goed)], open, lev)[0].magKlaar).toBe(true);
+        expect(maakKaarten([keten({ ...goed, al_ingevoerd: { door: 'x', op: 'y', invoer_id: 'z' } })], open, lev)[0]).toMatchObject({ magKlaar: false, zelfInvoeren: false, alIngevoerd: 'z' });
+    });
     it('is hij van iemand, dan is er geen vraag; staat er een vraag bij het dossier, dan die', () => {
         expect(maakKaarten([keten(goed)], [d({ status: 'open', leverancier_id: 7 })], lev)[0]).toMatchObject({ vraag: null, leverancier: 'Testgroothandel' });
         expect(maakKaarten([keten(goed)], [d({ status: 'voorlopig', leverancier_id: 7, vraag: 'is deze al geboekt?' })], lev)[0]).toMatchObject({ vraag: 'dubbel', vraagtekst: 'is deze al geboekt?' });

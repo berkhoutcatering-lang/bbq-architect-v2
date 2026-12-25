@@ -17,7 +17,7 @@ import { MAX_VRAGEN, vulIn } from '@/lib/kantoor/dossier/navraag';
 import { leesLeveranciers, nieuweNummers } from './laad';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 
-export type Uit = { ok: string } | { fout: string };
+export type Uit = { ok: string } | { fout: string } | { /** Eerst antwoord van Mathijs nodig. */ vraag: string; ketenId: string; invoerId: string };
 
 const ONGELDIG = { fout: 'Dit klopt niet. Ververs de lijst.' };
 const VERANDERD = 'Dit is intussen veranderd. Ververs de lijst.';
@@ -169,10 +169,31 @@ export async function vulFactuurIn(invoer: unknown): Promise<Uit> {
 
 /** Van gelezen factuur naar het uitpakscherm. De voorraad verandert niet. */
 export async function zetKlaar(invoer: unknown): Promise<Uit> {
-    return tik(z.object({ ketenId: z.uuid() }), invoer, async (s, v) => {
-        const r = await zetTellingKlaar(createServiceSupabase(), s.orgId, v.ketenId);
+    return tik(z.object({ ketenId: z.uuid(), tochApart: z.boolean().optional() }), invoer, async (s, v) => {
+        const r = await zetTellingKlaar(createServiceSupabase(), s.orgId, v.ketenId, v.tochApart);
+        if ('misschienDezelfde' in r) return { ...r.misschienDezelfde, ketenId: v.ketenId };
         revalidatePath('/m/uitpakken');
         return 'reden' in r ? { fout: r.reden } : { ok: r.nieuw ? 'Staat klaar bij Uitpakken.' : 'Stond al klaar bij Uitpakken.' };
+    });
+}
+
+/** Dezelfde levering, al met de hand ingevoerd. De factuur komt niet nog eens op het uitpakscherm. */
+export async function wasAlIngevoerd(invoer: unknown): Promise<Uit> {
+    return tik(z.object({ ketenId: z.uuid(), invoerId: z.uuid() }), invoer, async (s, v) => {
+        const sb = createServiceSupabase();
+        const { data: k, error } = await sb.from('kantoor_ketens').select('plan, updated_at').eq('id', v.ketenId).eq('organization_id', s.orgId).eq('soort', 'levering').maybeSingle();
+        if (error) throw error;
+        const plan = k?.plan as KetenRij['plan'] | undefined;
+        const { data: i, error: e2 } = await sb.from('voorraad_invoer').select('id').eq('id', v.invoerId).eq('organization_id', s.orgId).is('dossier_id', null).maybeSingle();
+        if (e2) throw e2;
+        /* Staat hij intussen toch klaar om te tellen, dan niet stil verbergen. */
+        const { data: al, error: e3 } = await sb.from('voorraad_invoer').select('id').eq('organization_id', s.orgId).eq('dossier_id', plan?.dossier_id ?? v.ketenId).limit(1).maybeSingle();
+        if (e3) throw e3;
+        if (!k || !i || al || plan?.stap !== 'geplaatst') return { fout: VERANDERD };
+        const op = new Date().toISOString();
+        const { data: mijn, error: e4 } = await sb.from('kantoor_ketens').update({ plan: { ...plan, al_ingevoerd: { door: s.wie, op, invoer_id: v.invoerId } }, updated_at: op }).eq('id', v.ketenId).eq('organization_id', s.orgId).eq('updated_at', k.updated_at).select('id');
+        if (e4) throw e4;
+        return mijn?.length ? { ok: 'Bewaard. Deze levering telt niet dubbel.' } : { fout: VERANDERD };
     });
 }
 
