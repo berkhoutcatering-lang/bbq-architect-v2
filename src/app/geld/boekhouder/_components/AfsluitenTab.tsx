@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Lock, Unlock, Copy, Check, ShieldCheck, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
+import { currentQuarterPeriod } from '@/lib/financeAnalytics';
 import { fmt } from '@/lib/utils';
 import VoorbelastingLijst from './VoorbelastingLijst';
 
@@ -31,7 +32,8 @@ interface KassaDag { datum: string; orders: number; betaald: number; omzet: numb
 interface Kwartaal { kwartaal: number; rubrieken: Rubrieken; vastgezet: boolean; alle_maanden_afgesloten: boolean; wachtend_vergrendeld: number; kassa_dagen: KassaDag[]; }
 
 export default function AfsluitenTab() {
-    const [year, setYear] = useState(new Date().getFullYear());
+    /* In januari gaat het nog over het vierde kwartaal van vorig jaar. */
+    const [year, setYear] = useState(() => currentQuarterPeriod().year);
     const [maanden, setMaanden] = useState<Maand[]>([]);
     const [kwartalen, setKwartalen] = useState<Kwartaal[]>([]);
     const [loading, setLoading] = useState(true);

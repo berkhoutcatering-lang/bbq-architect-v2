@@ -120,13 +120,24 @@ export const SOUSCHEF = {
     /* Een tekstballon, geen koksmuts: die is al van Keuken. */
     icon: <MessageCircle size={18} />,
     description: "Vraag het, stuur een foto of een bon: de souschef zoekt het op of zet het klaar.",
-    /* Olijf uit de souschef zelf (souschef.module.css). */
-    kleur: "#6B7A3F",
+    /* Goud, de hoofdkleur van het kantoor. */
+    kleur: "#eab750",
 };
 
 export function isSouschefZichtbaar(opties: ZichtbaarheidOpties): boolean {
     return !opties.verborgen.includes(SOUSCHEF.href);
 }
+
+/* De nieuwe binnenkomst (het kantoor als voordeur, met de vaste deuren en de
+   knop terug). Geen eigen adres: het is het beginscherm zelf. Uitzetten geeft
+   de vorige binnenkomst terug. Alleen de eigenaar ziet hem (useVoordeur). */
+export const VOORDEUR = {
+    sleutel: "voordeur",
+    title: "Nieuwe binnenkomst",
+    icon: <Building2 size={18} />,
+    description: "Het kantoor als beginscherm: bestellingen, wat vandaag moet en alle kamers. Uit: de vorige binnenkomst.",
+    kleur: "var(--brand)",
+};
 
 /** Ben je in de souschef? */
 export function isSouschefPad(pathname: string | null | undefined): boolean {
@@ -412,6 +423,13 @@ export function isTabZichtbaar(child: NavChild, opties: ZichtbaarheidOpties): bo
     return !opties.verborgen.includes(child.href);
 }
 
+/** Is dit tabblad te openen voor deze gebruiker? Kijkt ook of zijn hele onderdeel uit staat. */
+export function schermZichtbaar(href: string, opties: ZichtbaarheidOpties): boolean {
+    const section = navSections.find((s) => s.children.some((c) => c.href === href));
+    const tab = section?.children.find((c) => c.href === href);
+    return !!section && !!tab && isTabZichtbaar(tab, opties) && (section.vast || !opties.verborgen.includes(section.slug));
+}
+
 /**
  * De werkruimtes zoals deze gebruiker ze ziet: uitgezette onderdelen en
  * tabbladen eruit, en een werkruimte zonder zichtbare tabbladen ook.
@@ -437,11 +455,11 @@ export function werkruimteStart(section: NavSection): string {
 }
 
 /** Alle sleutels die een bedrijf mag uitzetten: werkruimte-slugs (behalve
- *  vaste), tab-hrefs (behalve vaste en platform-only) en de tegels van de
- *  Toonbank, Mail en de Souschef. De server-actie
+ *  vaste), tab-hrefs (behalve vaste en platform-only), de tegels van de
+ *  Toonbank, Mail en de Souschef, en de nieuwe binnenkomst. De server-actie
  *  laat alleen deze door. */
 export function uitzetbareSleutels(): Set<string> {
-    const sleutels = new Set<string>([TOONBANK.slug, MAIL.href, SOUSCHEF.href]);
+    const sleutels = new Set<string>([TOONBANK.slug, MAIL.href, SOUSCHEF.href, VOORDEUR.sleutel]);
     for (const s of navSections) {
         if (!s.vast) sleutels.add(s.slug);
         for (const c of s.children) {

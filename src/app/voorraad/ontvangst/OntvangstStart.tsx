@@ -12,6 +12,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Camera, ChevronRight, FileText, PenLine, ScanBarcode, Truck } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import { useToast } from '@/components/Toast';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import MultiFormatDropZone, { type ExtractResult } from '@/app/bonnen/_components/MultiFormatDropZone';
 import { nieuweOntvangst, ontvangstVanBon, ontvangstVanInkooporder } from './actions';
 
@@ -83,10 +84,7 @@ export default function OntvangstStart({ concepten, orders, recent, factuurOpen 
 
     return (
         <div className="mobile-safe-bottom" style={{ padding: '20px var(--space-mobile-edge, 16px) 48px', maxWidth: 820, margin: '0 auto' }}>
-            <h1 className="chassis-titel" style={{ margin: '0 0 6px' }}>Ontvangst</h1>
-            <p style={{ fontSize: 14, color: 'var(--muted)', lineHeight: 1.6, margin: '0 0 20px' }}>
-                Voorraad erbij, op de manier die nu uitkomt. Je ziet altijd eerst wat er geboekt gaat worden.
-            </p>
+            <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Ontvangst" zin="Voorraad erbij. Je ziet eerst wat er geboekt wordt." /></div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginBottom: 18 }}>
                 {tegels.map((t, i) => (

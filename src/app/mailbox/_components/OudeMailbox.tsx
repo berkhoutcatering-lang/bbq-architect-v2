@@ -8,12 +8,13 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import MetallicCard from '@/components/MetallicCard';
 import EmptyState from '@/components/EmptyState';
 import PageHint from '@/components/PageHint';
-import PageHeader from '@/components/PageHeader';
 import { sendEmail, wrapHtml } from '@/lib/emailHelper';
 import { Flame, Send, ArrowLeft, Plus, Pencil, Trash2, Search, Mail, FileText, X, Inbox } from 'lucide-react';
-import PageGuideNote from '@/components/PageGuideNote';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import BinnenTab from './BinnenTab';
 import SchrijfstijlTab from './SchrijfstijlTab';
+import type { Klaargezet } from './NieuweMailLade';
+import { naVersturen } from './naVersturen';
 import type { Email, EmailTemplate, Klant } from '@/types';
 
 type Tab = 'binnen' | 'verzonden' | 'nieuw' | 'templates' | 'schrijfstijl';
@@ -37,7 +38,7 @@ const TYPE_COLORS: Record<string, string> = {
  * - zonder Gmail-koppeling (andere cateraars): het hele scherm, met Binnen via de doorstuurregel;
  * - met Gmail (metGmail): alleen Templates, Schrijfstijl en wat via BBQ Architect verstuurd is; lezen en antwoorden zit in het mailscherm.
  */
-export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: { beginTab?: Tab; metGmail?: boolean }) {
+export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, klaargezet }: { beginTab?: Tab; metGmail?: boolean; klaargezet?: Klaargezet | null }) {
     const { data: emails, loading: loadingEmails, insert: insertEmail } = useSupabase<Email>('emails', []);
     const { data: templates, loading: loadingTemplates, insert: insertTemplate, update: updateTemplate, remove: removeTemplate } = useSupabase<EmailTemplate>('email_templates', []);
     const { data: klanten } = useSupabase<Klant>('klanten', []);
@@ -53,7 +54,7 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
     const settings = settingsArr[0] || {};
     const bedrijfsnaam: string = settings.bedrijfsnaam || 'BBQ Architect';
 
-    const [tab, setTab] = useState<Tab>(metGmail && beginTab === 'binnen' ? 'schrijfstijl' : beginTab);
+    const [tab, setTab] = useState<Tab>(klaargezet ? 'nieuw' : metGmail && beginTab === 'binnen' ? 'schrijfstijl' : beginTab);
     const [binnenAantal, setBinnenAantal] = useState(0);
     const [search, setSearch] = useState('');
     const [filterType, setFilterType] = useState<FilterType>('alle');
@@ -61,10 +62,11 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
 
     // ── Compose state ──
     const [composeKlantId, setComposeKlantId] = useState('');
-    const [composeEmail, setComposeEmail] = useState('');
-    const [composeNaam, setComposeNaam] = useState('');
-    const [composeOnderwerp, setComposeOnderwerp] = useState('');
-    const [composeBericht, setComposeBericht] = useState('');
+    const [concept, setConcept] = useState(klaargezet ?? null);
+    const [composeEmail, setComposeEmail] = useState(klaargezet?.aan ?? '');
+    const [composeNaam, setComposeNaam] = useState(klaargezet?.naam ?? '');
+    const [composeOnderwerp, setComposeOnderwerp] = useState(klaargezet?.onderwerp ?? '');
+    const [composeBericht, setComposeBericht] = useState(klaargezet?.tekst ?? '');
     const [composeTemplateId, setComposeTemplateId] = useState('');
     const [sending, setSending] = useState(false);
 
@@ -162,6 +164,8 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
 
             if (result.success) {
                 showToast(result.fallback ? 'E-mail geopend in je mailclient' : 'E-mail verzonden!', 'success');
+                /* Opende alleen je eigen mailprogramma, dan weten we niet of hij echt weg is. */
+                if (!result.fallback && concept?.aan === composeEmail) void naVersturen(concept, function (t) { showToast(t, 'error'); });
                 resetCompose();
                 setTab('verzonden');
             } else {
@@ -174,6 +178,7 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
     }
 
     function resetCompose() {
+        setConcept(null);
         setComposeKlantId('');
         setComposeEmail('');
         setComposeNaam('');
@@ -234,31 +239,27 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false }: {
 
     return (
         <>
-            <PageHeader
-                title="Mailbox"
-                description="Verstuur e-mails naar klanten, bekijk je verzendhistorie en beheer e-mail templates"
-                actions={tab !== 'nieuw' ? (
-                    <Button icon={<Send size={14} />} onClick={function () { resetCompose(); setTab('nieuw'); }}>Nieuwe e-mail</Button>
-                ) : undefined}
-            />
-
-            <PageGuideNote
-                id="mailbox"
-                accent="#0ea5e9"
-                icon={<Inbox size={14} />}
-                intro="Klant-mails versturen vanuit BBQ Architect zelf — met templates die je niet elke keer opnieuw hoeft te schrijven."
-                actions={[
-                    { lead: 'Klik Nieuwe e-mail', text: 'om een mail te schrijven — kies een template of begin blanco.' },
-                    { lead: 'Verzendhistorie', text: 'laat zien wat er naar wie is gegaan en wanneer — handig als een klant zegt iets niet ontvangen te hebben.' },
-                    { lead: 'Templates beheer je apart', text: '— pas ze aan met variabelen zoals {{naam}} en {{datum}} en gebruik ze overal.' },
-                ]}
-            />
+            <div className="wb vd wb-breed wb-alleenkop">
+                <WerkbladKop
+                    titel="Mail"
+                    zin="Schrijven, versturen en terugzien."
+                    actie={tab !== 'nieuw' ? <Button icon={<Send size={14} />} onClick={function () { resetCompose(); setTab('nieuw'); }}>Nieuwe e-mail</Button> : undefined}
+                    uitleg={{
+                        intro: 'Mail aan klanten versturen vanuit BBQ Architect, met vaste teksten die je niet elke keer opnieuw hoeft te schrijven.',
+                        punten: [
+                            { lead: 'Nieuwe e-mail', text: 'kies een vaste tekst of begin leeg.' },
+                            { lead: 'Verzonden', text: 'laat zien wat er naar wie is gegaan en wanneer.' },
+                            { lead: 'Templates', text: 'pas je hier aan, met variabelen zoals {{naam}} en {{datum}}.' },
+                        ],
+                    }}
+                />
+            </div>
 
             {inboxAddress ? (
                 <div
                     style={{
-                        background: 'linear-gradient(135deg, rgba(196,163,90,0.08), rgba(196,163,90,0.02))',
-                        border: '1px solid rgba(196,163,90,0.3)',
+                        background: 'linear-gradient(135deg, rgba(234,183,80,0.08), rgba(234,183,80,0.02))',
+                        border: '1px solid rgba(234,183,80,0.3)',
                         borderRadius: 'var(--radius-md, 12px)',
                         padding: 16,
                         marginBottom: 16,

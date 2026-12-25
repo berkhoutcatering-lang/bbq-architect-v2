@@ -105,9 +105,9 @@ export function ActiveFilterPills({ filteredCount, filteredTotal }: Props) {
                         key={p.key}
                         className="inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-1 text-[11px] font-semibold transition"
                         style={{
-                            background: 'rgba(255,191,0,.08)',
+                            background: 'rgba(234,183,80,.08)',
                             color: 'var(--brand)',
-                            borderColor: 'rgba(255,191,0,.25)',
+                            borderColor: 'rgba(234,183,80,.25)',
                         }}
                     >
                         {p.label}

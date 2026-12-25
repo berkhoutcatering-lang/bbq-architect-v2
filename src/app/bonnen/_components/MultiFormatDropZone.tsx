@@ -517,8 +517,8 @@ export default function MultiFormatDropZone(props: DropZoneProps) {
                         height: 72,
                         borderRadius: 18,
                         marginBottom: 20,
-                        background: 'rgba(255,191,0,.08)',
-                        border: '1px solid rgba(255,191,0,.2)',
+                        background: 'rgba(234,183,80,.08)',
+                        border: '1px solid rgba(234,183,80,.2)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -743,7 +743,7 @@ function BundleChoiceDialog(props: {
         >
             <div
                 style={{
-                    background: 'var(--card, #1c1c20)',
+                    background: 'var(--card, #201d19)',
                     borderRadius: 16,
                     border: '1px solid var(--border)',
                     padding: 24,
@@ -758,7 +758,7 @@ function BundleChoiceDialog(props: {
                             width: 40,
                             height: 40,
                             borderRadius: 10,
-                            background: 'rgba(255,191,0,.12)',
+                            background: 'rgba(234,183,80,.12)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -914,8 +914,8 @@ function DzButton(props: {
                 cursor: 'pointer',
             }}
             onMouseEnter={e => {
-                (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,191,0,.08)';
-                (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(255,191,0,.25)';
+                (e.currentTarget as HTMLButtonElement).style.background = 'rgba(234,183,80,.08)';
+                (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(234,183,80,.25)';
             }}
             onMouseLeave={e => {
                 (e.currentTarget as HTMLButtonElement).style.background = 'rgba(130,130,130,.06)';

@@ -1,0 +1,101 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Eén stijl voor de hele app: het kantoor (25 dec 2026).
+   De kleuren zelf staan in src/lib/themes.ts (thema 'kantoor'). Hier staat
+   wat een thema niet kan regelen: de rand en schaduw van blokken, de
+   hoofdknop, de titels en de schermen die eerst een eigen wit eiland waren.
+   Geldt alleen als het thema 'kantoor' gekozen is; elk ander thema blijft.
+   Pagina's die een klant ziet (offerte, aanvraag, bestellen) vallen erbuiten:
+   AppShell zet daar data-klantpagina omheen.
+   ═══════════════════════════════════════════════════════════════════════ */
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) {
+  color-scheme: dark;
+  --vd-rand: #645239;
+  --vd-rand-zacht: #4a3e2d;
+  --vd-gloed: 0 14px 30px -24px #000;
+  --vd-gloed-sterk: 0 0 0 1px #8a7347, 0 16px 32px -22px #000;
+  --vd-gloed-zacht: none;
+  --brand-contrast: var(--op-merk);
+  --brand-gold: var(--brand);
+  /* Elke afdeling had een eigen kleur (blauw, oranje, paars); hier is alles goud. */
+  --afdeling: var(--brand);
+  --op-afdeling: var(--op-merk);
+  /* Rood, groen en blauw zoals de stippen op de voordeur, niet fel op warm hout. */
+  --red: #f0705a;
+  --red-glow: transparent;
+  --green: #a9cf78;
+  --amber: #edb342;
+  --blue: #7fb2e2;
+  --melding: #bf3a26;
+  --status-success-text: #a9cf78;
+  --status-success-bg: #a9cf7818;
+  --status-success-border: #a9cf7848;
+  --status-warning-text: #ffc46b;
+  --status-warning-bg: #ffb84a1a;
+  --status-warning-border: #ffb84a4d;
+  --status-danger-text: #ff9b85;
+  --status-danger-bg: #ff7a5c1a;
+  --status-danger-border: #ff7a5c4d;
+  --status-brand-text: var(--brand);
+  --status-brand-bg: color-mix(in srgb, var(--brand) 10%, transparent);
+  --status-brand-border: color-mix(in srgb, var(--brand) 32%, transparent);
+}
+
+html[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) { background: var(--bg); scrollbar-color: #645239 transparent; }
+
+/* Titels in dezelfde letter als "Goedemorgen" op de voordeur. */
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .wr-main h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -.02em; }
+
+/* De hoofdknop is goud met donkere letters. */
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.btn-brand, .btn-gold) { background: var(--brand); border-color: var(--brand); color: var(--op-merk); }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.btn-brand, .btn-gold):hover { background: var(--brand-hover); border-color: var(--brand-hover); color: var(--op-merk); opacity: 1; }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .btn-ghost { border-color: #6c5a41; background: #2b261e; color: var(--text); }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .btn-ghost:hover { border-color: var(--brand); color: var(--text); }
+
+/* De balk: iets donkerder dan de blokken; de weg terug in goud op hout. */
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.wr-balk, .vb-balk) { background: #191714; }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .vb-terug { border: 1px solid #8a7347; background: #2b261e; color: #ffe7ab; }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .vb-terug:hover { border-color: var(--brand); opacity: 1; }
+
+/* Uitlegbalken: goud in plaats van blauw. */
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .page-hint { background: #2b261e; border-color: var(--border-strong); border-left-color: var(--brand); }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .page-hint__icon { color: var(--brand); }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .marges-analyse-bg { display: none; }
+
+/* Offertes en facturen hadden een eigen zwart-goud palet; dat volgt nu ook het thema. */
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .hopbites-theme {
+  --hb-gold: var(--brand);
+  --hb-gold-light: var(--brand-tint-subtle);
+  --hb-gold-glow: transparent;
+  --hb-bg: var(--bg);
+  --hb-card: var(--card-solid);
+  --hb-border: var(--border);
+  --hb-border-strong: var(--border-strong);
+  --hb-text: var(--text);
+  --hb-muted: var(--muted);
+}
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.ai-mode-tab.active, .ai-studio-bubble.user, .ai-chat-header, .user-bubble, .bk-btn--primary) { color: var(--op-merk); }
+
+/* Mail: geen eigen wit eiland meer. */
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.mailscherm, .m-lade) {
+  --m-bg: var(--bg); --m-kaart: var(--card-solid); --m-tekst: var(--text); --m-zacht: var(--muted); --m-lijn: var(--border); --m-vlak: #2b261e;
+  --m-rand: var(--vd-rand); --m-gloed: var(--vd-gloed);
+  --m-let-vlak: var(--status-warning-bg); --m-let-rand: var(--status-warning-border); --m-let-tekst: var(--status-warning-text);
+  --m-fout-vlak: var(--status-danger-bg); --m-fout-rand: var(--status-danger-border); --m-fout-tekst: var(--status-danger-text);
+}
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .mailscherm { padding: 6px 0 0; border-radius: 0; }
+@media (max-width: 767px) { [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .mailscherm { padding-top: 14px; } }
+
+/* Afdrukken: altijd donkere letters op wit papier. */
+@media print {
+  [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))), [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) body {
+    color-scheme: light;
+    --bg: #fff !important; --bg-primary: #fff !important; --card: #fff !important; --card-solid: #fff !important; --surface: #fff !important; --bg-subtle: #fff !important;
+    --text: #111 !important; --muted: #444 !important; --muted-light: #333 !important; --color-text-primary: #111 !important; --color-text-secondary: #333 !important; --color-text-muted: #444 !important;
+    --border: #bbb !important; --border-strong: #888 !important; --vd-rand: #bbb; --vd-gloed: none;
+    --status-success-text: #2f6b1d; --status-warning-text: #8a5200; --status-danger-text: #a02914; --status-brand-text: #6b4a00;
+    background: #fff;
+  }
+  /* Op papier heb je geen knoppen om weg te klikken. */
+  [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.wr-balk, .vb-balk, .vb-dok) { display: none; }
+  [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.btn-ghost, .wb-chip, .page-hint) { background: #fff !important; color: #111; transition: none; }
+}

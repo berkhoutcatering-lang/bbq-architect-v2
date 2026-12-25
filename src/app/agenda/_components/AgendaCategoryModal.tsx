@@ -157,9 +157,9 @@ export default function AgendaCategoryModal({ open, editing, onClose, onSaved }:
                                     aria-pressed={icon === name}
                                     style={{
                                         padding: '8px 4px', borderRadius: 8,
-                                        background: icon === name ? 'rgba(255,191,0,.08)' : 'rgba(0,0,0,.2)',
-                                        border: `1px solid ${icon === name ? 'rgba(255,191,0,.4)' : 'var(--border)'}`,
-                                        color: icon === name ? '#FFBF00' : 'var(--muted)',
+                                        background: icon === name ? 'rgba(234,183,80,.08)' : 'rgba(0,0,0,.2)',
+                                        border: `1px solid ${icon === name ? 'rgba(234,183,80,.4)' : 'var(--border)'}`,
+                                        color: icon === name ? '#eab750' : 'var(--muted)',
                                         fontSize: 10, cursor: 'pointer',
                                     }}
                                     title={name}
@@ -175,7 +175,7 @@ export default function AgendaCategoryModal({ open, editing, onClose, onSaved }:
                             type="checkbox"
                             checked={defaultVisible}
                             onChange={e => setDefaultVisible(e.target.checked)}
-                            style={{ width: 16, height: 16, accentColor: '#FFBF00' }}
+                            style={{ width: 16, height: 16, accentColor: '#eab750' }}
                         />
                         <span style={{ fontSize: 12, color: 'var(--text)' }}>
                             Standaard zichtbaar in agenda
@@ -249,7 +249,7 @@ const inputStyle: React.CSSProperties = {
 };
 const primaryBtnStyle: React.CSSProperties = {
     padding: '8px 14px', borderRadius: 7,
-    background: '#FFBF00', color: '#000',
+    background: '#eab750', color: '#000',
     border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer',
     display: 'inline-flex', alignItems: 'center', gap: 6,
     minHeight: 36,

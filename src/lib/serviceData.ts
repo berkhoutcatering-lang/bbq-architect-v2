@@ -70,7 +70,7 @@ function bannerForType(type: string | undefined | null): string {
     if (t.includes('bruiloft')) return 'linear-gradient(135deg, #6b3410, #2a1a0a)';
     if (t.includes('bedrijf')) return 'linear-gradient(135deg, #1e3a8a, #0f1e3a)';
     if (t.includes('verjaard') || t.includes('particulier')) return 'linear-gradient(135deg, #5b2148, #1a0a1a)';
-    return 'linear-gradient(135deg, #3f3f46, #18181b)';
+    return 'linear-gradient(135deg, #474037, #1b1815)';
 }
 
 /** Default emoji per type. */
@@ -99,7 +99,7 @@ function dbCourseToCourse(c: DbCourse, gerechten: GerechtAllergenLookup[] = []):
         num: c.num,
         title: c.title,
         emoji: c.emoji || '🍽️',
-        imgGradient: c.image_gradient || 'linear-gradient(135deg, #3f3f46, #18181b)',
+        imgGradient: c.image_gradient || 'linear-gradient(135deg, #474037, #1b1815)',
         fotoUrl,
         gerechten: courseGerechten.length > 0 ? courseGerechten : undefined,
         prepTime: c.prep_time_minutes || 0,

@@ -13,7 +13,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { listMenuTemplatesShallow } from '@/lib/dal/menuTemplates';
 import { formatEur } from '@/lib/format';
 
-import HubHeader from '@/components/chassis/HubHeader';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 /* De Keuken-tabbladen staan in de werkruimtebalk (AppShell) — hier geen
    eigen tablist. */
 
@@ -33,11 +33,15 @@ export default async function MenukaartenListPage() {
     return (
         <div>
             <div style={{ padding: 16, maxWidth: 1100, margin: '0 auto' }}>
-                <HubHeader
-                    titel="Menukaarten"
-                    onderschrift="Kies per gang welke gerechten uit je bibliotheek erop staan. Sla ze op als sjabloon; je laadt ze later met één klik in een offerte."
-                    actie={<Link href="/gerechten/menukaarten/nieuw" className="btn btn-primary"><Plus size={14} /> Nieuwe menukaart</Link>}
-                />
+                <div className="wb vd wb-breed wb-alleenkop">
+                    <WerkbladKop
+                        titel="Menukaarten"
+                        aantal={templates.length || null}
+                        zin="Eén klik en hij staat in je offerte."
+                        actie={<Link href="/gerechten/menukaarten/nieuw" className="btn btn-brand"><Plus size={14} /> Nieuwe menukaart</Link>}
+                        uitleg={{ intro: 'Kies per gang welke gerechten uit je bibliotheek erop staan. Sla ze op als sjabloon; je laadt ze later met één klik in een offerte.' }}
+                    />
+                </div>
 
                 {loadError && (
                     <div style={{

@@ -27,6 +27,7 @@ import {
     MetalCard, Eyebrow, Hint, BtnPrimary, BtnGhost, ModelToggle, Pill, SectionExplain,
 } from './_atoms';
 import { resolveBtwPct } from '@/lib/btw-rules';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import { formatEur, formatEurInt, formatPercent } from '@/lib/format';
 import {
     fmt2, normalizeLeverancier, normalizeFactuurnummer,
@@ -109,7 +110,7 @@ function ErrorBanner({ error, onRetry, onDismiss }: { error: string; onRetry?: (
                 <div style={{ fontWeight: 600, marginBottom: 4 }}>AI kon het document niet lezen</div>
                 <div style={{ color: 'var(--muted)', lineHeight: 1.5 }}>{error}</div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                    {onRetry && <button onClick={onRetry} style={{ padding: '6px 12px', borderRadius: 6, background: 'rgba(255,191,0,.15)', border: '1px solid rgba(255,191,0,.4)', color: 'var(--brand)', cursor: 'pointer', fontSize: 11, fontWeight: 600 }}>Opnieuw proberen</button>}
+                    {onRetry && <button onClick={onRetry} style={{ padding: '6px 12px', borderRadius: 6, background: 'rgba(234,183,80,.15)', border: '1px solid rgba(234,183,80,.4)', color: 'var(--brand)', cursor: 'pointer', fontSize: 11, fontWeight: 600 }}>Opnieuw proberen</button>}
                     {onDismiss && <button onClick={onDismiss} style={{ padding: '6px 12px', borderRadius: 6, background: 'transparent', border: '1px solid var(--border)', color: 'var(--muted)', cursor: 'pointer', fontSize: 11 }}>Sluiten</button>}
                 </div>
             </div>
@@ -149,7 +150,7 @@ function FolderTabs({ active, onChange }: { active: Folder; onChange: (f: Folder
                         style={{
                             position: 'relative', display: 'flex', alignItems: 'center', gap: 12,
                             padding: '14px 16px',
-                            background: isActive ? 'linear-gradient(180deg, rgba(255,191,0,.08), rgba(196,163,90,.03))' : 'transparent',
+                            background: isActive ? 'linear-gradient(180deg, rgba(234,183,80,.08), rgba(234,183,80,.03))' : 'transparent',
                             border: 'none', color: isActive ? 'var(--text)' : 'var(--muted)',
                             cursor: 'pointer', borderRadius: 10, transition: 'all .18s ease', textAlign: 'left',
                             boxShadow: isActive ? `inset 0 0 0 1px ${GOLD}40` : 'none',
@@ -212,14 +213,7 @@ export default function PriceIntelligenceClient() {
     return (
         <RequireTier feature="price_intelligence">
         <div className="page-container-compact mobile-safe-bottom pi-inkoopprijzen" style={{ padding: '24px var(--space-mobile-edge) 32px', maxWidth: 1440, margin: '0 auto' }}>
-            <div style={{ marginBottom: 20, minWidth: 0 }}>
-                <h1 className="chassis-titel" style={{ margin: '0 0 4px' }}>
-                    Inkoopprijzen
-                </h1>
-                <div style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5 }}>
-                    Mail je leveranciers-PDF naar één adres — wij lezen ′m uit.
-                </div>
-            </div>
+            <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Inkoopprijzen" zin="Mail een prijslijst, wij lezen hem uit." /></div>
 
             <FolderTabs active={folder} onChange={changeFolder} />
 
@@ -1692,7 +1686,7 @@ function ReceiptReview({ parsed, setParsed, preview, onSave, onCancel }: { parse
    FOLDER 3 — BOEKHOUDING (inzichten per leverancier + CSV-import)
    ═══════════════════════════════════════════════════════════════════ */
 
-const SUPPLIER_COLORS = ['#FFBF00', '#c4a35a', '#4ECDC4', '#22c55e', '#a78bfa', '#3b82f6', '#f97316', 'var(--red)', '#10b981', '#8b8bf0'];
+const SUPPLIER_COLORS = ['#eab750', '#eab750', '#4ECDC4', '#22c55e', '#a78bfa', '#3b82f6', '#f97316', 'var(--red)', '#10b981', '#8b8bf0'];
 
 /** KPI-tegel in design-stijl: eyebrow-label, groot cijfer, sub */
 function BoekKPI({ label, value, sub, tone, icon: I }: { label: string; value: string | number; sub?: string; tone?: 'ok' | 'warn' | 'bad'; icon?: any }) {
@@ -1838,7 +1832,7 @@ function AiTipBuilder({ tips, onOpenSupplier }: { tips: AiTip[]; onOpenSupplier:
                     {tips.map((t, idx) => (
                         <div key={t.id} style={{
                             padding: 16, borderRadius: 12, border: '1px solid var(--border)',
-                            background: 'linear-gradient(180deg, rgba(30,30,34,.6), rgba(20,20,22,.4))',
+                            background: 'linear-gradient(180deg, rgba(34,31,26,.6), rgba(22,20,17,.4))',
                             position: 'relative', overflow: 'hidden', animation: `fadeInUp .4s ease both ${idx * 80}ms`,
                         }}>
                             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, background: t.supplierColor, opacity: 0.75 }} />
@@ -3566,7 +3560,7 @@ function CategoryBreakdown({ data, onCategoryClick }: { data: [string, number][]
                 );
             })}
             {onCategoryClick && <div style={{ fontSize: 10, color: 'var(--muted)', textAlign: 'center', marginTop: 6 }}>Klik op een categorie voor productoverzicht + prijshistorie</div>}
-            <style>{`.hover-bg:hover{background:rgba(196,163,90,.08);}`}</style>
+            <style>{`.hover-bg:hover{background:rgba(234,183,80,.08);}`}</style>
         </div>
     );
 }

@@ -58,16 +58,18 @@ const KANTOOR: Record<KantoorTaak['soort'], { plaatje: Plaatje; actie: string }>
     tellen: { plaatje: 'krat', actie: 'Levering bekijken' },
 };
 
-function vanVandaag(t: Taak): LijstTaak {
+export function vanVandaag(t: Taak): LijstTaak {
     const [waar, plaatje]: [string, Plaatje] = t.bron === 'winkel' ? ['Winkel', 'doos']
         : t.bron === 'notitie' ? ['Notitie', 'boek']
         : t.href === '/mailbox' ? ['Mail', 'brief'] : ['Facturen', 'reken'];
     return { id: t.id, titel: t.titel, onder: [t.tijd, t.detail].filter(Boolean).join(' · '), waar, plaatje, actie: t.actie, href: t.opKlik ? null : t.href, opKlik: t.opKlik };
 }
 
+export function vanKantoor(t: KantoorTaak): LijstTaak {
+    return { id: t.id, titel: t.titel, onder: t.onder, waar: t.kamer === 'penthouse' ? 'Penthouse' : KAMERS.find((k) => k.slug === t.kamer)?.naam ?? 'Kantoor', ...KANTOOR[t.soort], href: t.href };
+}
+
 export function mijnLijst(kantoor: readonly KantoorTaak[], vandaag: readonly Taak[]): LijstTaak[] {
-    const eigen = kantoor.map((t): LijstTaak => ({
-        id: t.id, titel: t.titel, onder: t.onder, waar: t.kamer === 'penthouse' ? 'Penthouse' : KAMERS.find((k) => k.slug === t.kamer)?.naam ?? 'Kantoor', ...KANTOOR[t.soort], href: t.href,
-    }));
+    const eigen = kantoor.map(vanKantoor);
     return [...vandaag.filter((t) => t.urgentie === 'nu').map(vanVandaag), ...eigen, ...vandaag.filter((t) => t.urgentie !== 'nu').map(vanVandaag)];
 }

@@ -11,7 +11,7 @@ import { Building2, Check, ChevronDown, CloudUpload, Database, Eye, FileText, La
 import Button from '@/components/Button';
 import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { updateSettings } from './actions';
-import { THEMES, type ThemePreset, type ThemeMode, findPresetBySignature } from '@/lib/themes';
+import { THEMES, type ThemePreset, type ThemeMode, findPresetBySignature, velden } from '@/lib/themes';
 import { PORTAL_THEMES } from '@/lib/portalThemes';
 import { perceivedLightness, tintToward, contrastRatio, wcagLevel, autoFixContrast } from '@/lib/colorMath';
 import MenukaartStijl from './_components/MenukaartStijl';
@@ -671,12 +671,7 @@ function AdvancedColorEditor({ activePreset, form, setForm }: {
         setTints(ZERO_TINTS);
         setForm((prev: any) => ({
             ...prev,
-            brand_background: activePreset!.bg,
-            brand_card: activePreset!.card,
-            brand_text: activePreset!.text,
-            brand_primary: activePreset!.primary,
-            brand_accent: activePreset!.accent,
-            brand_secondary: activePreset!.secondary,
+            ...velden(activePreset!),
         }));
     }
 
@@ -936,12 +931,7 @@ function ThemePresetPicker({ form, setForm }: { form: any; setForm: (fn: any) =>
     function applyPreset(t: ThemePreset) {
         setForm((prev: any) => ({
             ...prev,
-            brand_background: t.bg,
-            brand_text: t.text,
-            brand_card: t.card,
-            brand_primary: t.primary,
-            brand_accent: t.accent,
-            brand_secondary: t.secondary,
+            ...velden(t),
         }));
         setEditorBaseId(t.id);
     }
@@ -952,7 +942,8 @@ function ThemePresetPicker({ form, setForm }: { form: any; setForm: (fn: any) =>
     // from the raw values; mode is recomputed from bg lightness.
     const liveBg = (form.brand_background as string | undefined) ?? '#121214';
     const liveMode: ThemeMode = perceivedLightness(liveBg) > 0.5 ? 'light' : 'dark';
-    const livePreset: ThemePreset = {
+    const gekozen = THEMES.find(t => t.id === currentId);
+    const livePreset: ThemePreset = gekozen?.alleenApp ? gekozen : {
         id: currentId ?? 'custom',
         name: currentId ?? 'Eigen kleuren',
         description: '',

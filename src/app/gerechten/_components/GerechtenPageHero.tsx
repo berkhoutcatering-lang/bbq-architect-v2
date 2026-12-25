@@ -213,7 +213,7 @@ function ToggleBtn({
         borderRadius: 8,
         border: 'none',
         background: active ? 'var(--brand)' : 'transparent',
-        color: active ? '#0a0a0c' : 'var(--muted)',
+        color: active ? '#0c0b09' : 'var(--muted)',
         fontSize: 12,
         fontWeight: 600,
         cursor: 'pointer',

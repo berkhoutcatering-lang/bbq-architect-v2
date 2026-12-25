@@ -105,7 +105,7 @@ export default function KiaScenarioModal({ open, onClose, initialAmount = 0, onS
                     position: 'fixed', top: '50%', left: '50%',
                     transform: 'translate(-50%,-50%)', width: 960,
                     maxWidth: '95vw', maxHeight: '90vh', overflowY: 'auto',
-                    background: 'var(--bg-elevated, #16161a)',
+                    background: 'var(--bg-elevated, #191714)',
                     border: '1px solid var(--border)',
                     borderRadius: 'var(--radius-2xl, 18px)', zIndex: 9999,
                     boxShadow: '0 32px 80px rgba(0,0,0,.6)',

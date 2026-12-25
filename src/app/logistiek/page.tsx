@@ -3,12 +3,13 @@
 /**
  * /logistiek — Dashboard Hub (Claude Design v2)
  *
- * Bouwt 3 kolommen:
- *   - KPI-strip (events deze week / open checks vandaag / bus-check ready)
- *   - Events Timeline grid (cards met 6-mini-progress-bars per categorie)
- *   - Side-rail "Recent AI-voorstellen" historie
+ * Bouwt:
+ *   - Op jouw tafel en de cijfers van deze week
+ *   - Kaart per klus, met 6 voortgangsbalkjes per categorie
+ *   - Rechts de eerdere voorstellen, alleen als die er zijn
  *
- * Sticky bottom: gouden "Open Veldmodus" CTA.
+ * "Veldmodus openen" is de hoofdknop in de kop. Hij stond in een vaste balk
+ * onderaan, bovenop de vraagbalk van het kantoor.
  *
  * Lege state: "Geen events deze week — zodra een offerte geaccepteerd is,
  * krijg je hier een AI-voorstel."
@@ -20,7 +21,7 @@ import { ArrowRight, ChevronRight, ClipboardCheck, LayoutDashboard, Sparkles, Sm
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import { RequireTier } from '@/components/PaywallPrompt';
-import PageHeader from '@/components/PageHeader';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
 import { LOGISTIEK_SECTIONS, type LogistiekCategory, type DbChecklistItem } from '@/lib/logistiek/sections';
 import { AiProposalModalAutoOpen } from '@/components/logistiek/AiProposalModal';
 
@@ -54,11 +55,11 @@ interface EventWithChecklist extends EventRow {
 const ISO_TODAY = () => new Date().toISOString().slice(0, 10);
 
 function tBadge(daysLeft: number): { label: string; color: string } {
-    if (daysLeft < 0) return { label: `T+${Math.abs(daysLeft)}`, color: '#64748b' };
+    if (daysLeft < 0) return { label: `T+${Math.abs(daysLeft)}`, color: '#a99d8a' };
     if (daysLeft === 0) return { label: 'T-0', color: '#22c55e' };
     if (daysLeft <= 2) return { label: `T-${daysLeft}`, color: '#f59e0b' };
     if (daysLeft <= 4) return { label: `T-${daysLeft}`, color: '#3b82f6' };
-    return { label: `T-${daysLeft}`, color: '#64748b' };
+    return { label: `T-${daysLeft}`, color: '#a99d8a' };
 }
 
 function daysFromToday(dateStr: string | null): number {
@@ -225,36 +226,45 @@ function LogistiekInner() {
         return { count, eventCount };
     }, [kpiEventsThisWeek]);
 
+    const metVoorstel = events.filter(e => e.aiPending);
+    const klusNaam = (e: EventRow) => e.client_naam || e.name || `Klus #${e.id}`;
+
     return (
         <>
-            <PageHeader title="Logistiek" description="Auto-checklists, AI-voorstellen, veldmodus — alles voor event-dag" />
+            <Werkblad>
+            <WerkbladKop
+                titel="Logistiek"
+                zin="Alles mee naar de klus."
+                actie={<Link href="/logistiek/field" className="btn btn-brand"><Smartphone size={14} /> Veldmodus openen</Link>}
+                uitleg={{
+                    intro: 'Per klus een lijst van wat er mee moet en wat er geregeld moet zijn.',
+                    punten: [
+                        { lead: '1.', text: 'Een offerte wordt geaccepteerd.' },
+                        { lead: '2.', text: 'Er komt een voorstel voor de lijst klaar te staan.' },
+                        { lead: '3.', text: 'Jij kijkt het per onderdeel na.' },
+                        { lead: '4.', text: 'In de veldmodus vink je alles af, met grote knoppen en ook zonder internet.' },
+                    ],
+                }}
+            />
+            <Tafel laden={loading} taken={[
+                metVoorstel.length > 0 && {
+                    titel: `Bij ${metVoorstel.length} ${metVoorstel.length === 1 ? 'klus staat een voorstel' : 'klussen staan voorstellen'} klaar om na te kijken`,
+                    sub: metVoorstel.slice(0, 3).map(klusNaam).join(', '),
+                    href: `/logistiek?proposal=${metVoorstel[0].id}`,
+                },
+                kpiOpenToday.count > 0 && {
+                    titel: `${kpiOpenToday.count} ${kpiOpenToday.count === 1 ? 'punt moet' : 'punten moeten'} vandaag nog afgevinkt`,
+                    sub: `Bij ${kpiOpenToday.eventCount} ${kpiOpenToday.eventCount === 1 ? 'klus' : 'klussen'}`,
+                    href: '/logistiek/field',
+                },
+            ]} />
+            <Cijfers>
+                <Cijfer kop="Klussen deze week" waarde={loading ? null : kpiEventsThisWeek.length} sub={`${kpiEventsThisWeek.filter(e => e.checks.length === 0 || !e.checks.every(c => c.done) || e.aiPending).length} nog niet klaar`} />
+                <Cijfer kop="Bus klaar" waarde={loading || busOk.total === 0 ? null : `${busOk.ready} van ${busOk.total}`} sub={busOk.total === 0 ? 'nog geen lijst met materieel' : 'materieel helemaal afgevinkt'} />
+            </Cijfers>
 
-            <div className="flex items-center gap-2 text-[12px] mb-4" style={{ color: 'var(--muted)' }}>
-                <LayoutDashboard size={14} />
-                <ChevronRight size={11} />
-                <span className="font-medium" style={{ color: 'var(--text)' }}>Logistiek</span>
-            </div>
-
-            {/* Body grid — main + side-rail */}
-            <div className="grid gap-5" style={{ gridTemplateColumns: 'minmax(0,1fr) 320px' }}>
-                <div className="min-w-0 pb-24">
-                    {/* KPI strip */}
-                    <div className="grid gap-3 mb-7" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-                        <KpiCard icon={<CalendarIcon size={18} />} label="Events deze week" value={String(kpiEventsThisWeek.length)}
-                            sub={`${kpiEventsThisWeek.filter(e => !e.checks.every(c => c.done) || e.aiPending).length} nog niet klaar`}
-                            accent="#3b82f6" />
-                        <KpiCard icon={<ClipboardCheck size={18} />} label="Open checks vandaag" value={String(kpiOpenToday.count)}
-                            sub={`Uit ${kpiOpenToday.eventCount} events`} accent="#f59e0b" />
-                        <KpiCard icon={<Truck size={18} />} label="Bus-check ready" value={`${busOk.ready}/${busOk.total || 0}`}
-                            sub={busOk.total === 0 ? 'Geen materieel-checks live' : `${Math.round((busOk.ready / Math.max(1, busOk.total)) * 100)}% klaar voor vertrek`}
-                            accent="var(--green)" />
-                    </div>
-
-                    {/* Events Timeline */}
-                    <div className="text-[10px] font-bold tracking-[0.2em] uppercase mb-3" style={{ color: 'var(--muted-light)' }}>
-                        Events Timeline
-                    </div>
-
+            <div className={notifs.length > 0 ? 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]' : undefined}>
+                <div className="min-w-0">
                     {loading && (
                         <div className="rounded-2xl px-6 py-12 text-center" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
                             <span className="text-[13px]" style={{ color: 'var(--muted)' }}>Events laden…</span>
@@ -265,10 +275,10 @@ function LogistiekInner() {
                         <div className="rounded-2xl px-8 py-12 text-center"
                             style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
                             <div className="w-14 h-14 rounded-2xl mx-auto mb-4 grid place-items-center"
-                                style={{ background: 'rgba(255,191,0,.08)', border: '1px solid rgba(255,191,0,.2)', color: 'var(--brand)' }}>
+                                style={{ background: 'rgba(234,183,80,.08)', border: '1px solid rgba(234,183,80,.2)', color: 'var(--brand)' }}>
                                 <CalendarIcon size={28} />
                             </div>
-                            <div className="text-[16px] font-semibold mb-2">Geen events deze week</div>
+                            <div className="text-[16px] font-semibold mb-2">Geen klussen de komende 30 dagen</div>
                             <p className="text-[13px] mb-5 max-w-md mx-auto leading-relaxed" style={{ color: 'var(--muted)' }}>
                                 Zodra een offerte geaccepteerd is, krijg je hier een AI-voorstel klaar.
                                 Wil je vast handmatig planning maken? Maak eerst een event aan.
@@ -281,62 +291,26 @@ function LogistiekInner() {
                     )}
 
                     {!loading && events.length > 0 && (
-                        <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))' }}>
+                        <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))' }}>
                             {events.map(ev => <EventTimelineCard key={ev.id} ev={ev} />)}
                         </div>
                     )}
                 </div>
 
-                {/* Side-rail — Recent AI-voorstellen */}
-                <aside className="hidden lg:block">
-                    <div className="text-[10px] font-bold tracking-[0.2em] uppercase mb-3" style={{ color: 'var(--muted-light)' }}>
-                        Recent AI-voorstellen
-                    </div>
-                    {notifs.length === 0 && (
-                        <div className="rounded-xl p-4 text-[12px]" style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--muted)' }}>
-                            Nog geen voorstellen. Zodra een offerte geaccepteerd wordt, verschijnt hier het AI-voorstel.
-                        </div>
-                    )}
-                    {notifs.map(n => (
-                        <NotifCard
-                            key={n.id}
-                            n={n}
-                            eventDatum={eventDatums.get((n.metadata as { event_id?: number } | null)?.event_id ?? -1)}
-                        />
-                    ))}
-
-                    <div className="mt-5 rounded-xl p-4" style={{ background: 'rgba(130,130,130,.03)', border: '1px solid rgba(130,130,130,.06)' }}>
-                        <div className="text-[9px] font-bold tracking-[0.15em] uppercase mb-2.5" style={{ color: 'var(--muted-weak)' }}>Hoe werkt het</div>
-                        {[
-                            'Offerte geaccepteerd',
-                            'AI genereert voorstel',
-                            'Jij reviewt per sectie',
-                            'Checks live → je crew pakt af in het veld',
-                        ].map((t, i) => (
-                            <div key={i} className="flex items-center gap-2 text-[11px] py-1" style={{ color: 'var(--muted)' }}>
-                                <div className="w-4 h-4 rounded grid place-items-center text-[9px] font-bold flex-shrink-0"
-                                    style={{ background: 'rgba(255,191,0,.08)', border: '1px solid rgba(255,191,0,.2)', color: 'var(--brand)' }}>{i + 1}</div>
-                                {t}
-                            </div>
+                {notifs.length > 0 && (
+                    <aside className="hidden lg:block">
+                        <h2 className="vd-blokkop">Eerdere voorstellen</h2>
+                        {notifs.map(n => (
+                            <NotifCard
+                                key={n.id}
+                                n={n}
+                                eventDatum={eventDatums.get((n.metadata as { event_id?: number } | null)?.event_id ?? -1)}
+                            />
                         ))}
-                    </div>
-                </aside>
+                    </aside>
+                )}
             </div>
-
-            {/* Sticky bottom — Open Veldmodus */}
-            <div className="fixed bottom-0 left-0 right-0 z-40 px-4 py-3 backdrop-blur-md"
-                style={{ background: 'rgba(10,10,12,.9)', borderTop: '1px solid var(--border)' }}>
-                <div className="max-w-[1300px] mx-auto flex items-center justify-between gap-3">
-                    <div className="hidden md:block text-[12px]" style={{ color: 'var(--muted)' }}>
-                        Veldmodus: handschoen-vriendelijke check vóór vertrek — 72px tap-targets, swipe, offline.
-                    </div>
-                    <Link href="/logistiek/field"
-                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-[14px] font-bold w-full md:w-auto justify-center"
-                        style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(255,191,0,.35)' }}>
-                        <Smartphone size={16} /> Open Veldmodus
-                    </Link>
-                </div>
-            </div>
+            </Werkblad>
 
             {/* Auto-open modal when ?proposal=<event_id> in URL */}
             <AiProposalModalAutoOpen />
@@ -345,25 +319,6 @@ function LogistiekInner() {
 }
 
 /* ────────────────────────── Subcomponents ────────────────────────── */
-
-function KpiCard({ icon, label, value, sub, accent }: {
-    icon: React.ReactNode; label: string; value: string; sub?: string; accent: string;
-}) {
-    return (
-        <div className="rounded-2xl px-5 py-4 relative overflow-hidden"
-            style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
-            <div className="flex items-center gap-2.5 mb-2.5">
-                <div className="w-9 h-9 rounded-lg grid place-items-center"
-                    style={{ background: `${accent}15`, border: `1px solid ${accent}30`, color: accent }}>
-                    {icon}
-                </div>
-                <span className="text-[11px] font-semibold tracking-[0.08em] uppercase" style={{ color: 'var(--muted)' }}>{label}</span>
-            </div>
-            <div className="text-[26px] font-bold tabular-nums leading-tight" style={{ fontFamily: 'var(--font-display)' }}>{value}</div>
-            {sub && <div className="text-[11px] mt-1" style={{ color: 'var(--muted)' }}>{sub}</div>}
-        </div>
-    );
-}
 
 function EventTimelineCard({ ev }: { ev: EventWithChecklist }) {
     const dl = daysFromToday(ev.date);
@@ -403,7 +358,7 @@ function EventTimelineCard({ ev }: { ev: EventWithChecklist }) {
                 )}
                 {ev.aiPending && !allDone && (
                     <span className="px-2 py-1 rounded-full text-[10px] font-semibold inline-flex items-center gap-1"
-                        style={{ background: 'rgba(255,191,0,.12)', color: 'var(--brand)', border: '1px solid rgba(255,191,0,.3)' }}>
+                        style={{ background: 'rgba(234,183,80,.12)', color: 'var(--brand)', border: '1px solid rgba(234,183,80,.3)' }}>
                         <Sparkles size={10} /> AI-voorstel klaar
                     </span>
                 )}
@@ -441,13 +396,13 @@ function EventTimelineCard({ ev }: { ev: EventWithChecklist }) {
                 {ev.aiPending ? (
                     <Link href={`/logistiek?proposal=${ev.id}`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-semibold"
-                        style={{ background: 'rgba(255,191,0,.06)', border: '1px solid rgba(255,191,0,.25)', color: 'var(--brand)' }}>
+                        style={{ background: 'rgba(234,183,80,.06)', border: '1px solid rgba(234,183,80,.25)', color: 'var(--brand)' }}>
                         <Sparkles size={12} /> Bekijk AI-voorstel
                     </Link>
                 ) : (
                     <Link href={`/events/${ev.id}/logistiek`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-semibold"
-                        style={{ background: 'rgba(255,191,0,.06)', border: '1px solid rgba(255,191,0,.25)', color: 'var(--brand)' }}>
+                        style={{ background: 'rgba(234,183,80,.06)', border: '1px solid rgba(234,183,80,.25)', color: 'var(--brand)' }}>
                         Open checklist <ArrowRight size={12} />
                     </Link>
                 )}
@@ -487,7 +442,7 @@ function NotifCard({ n, eventDatum }: { n: NotificationRow; eventDatum?: string 
                     </span>
                 ) : (
                     <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold inline-flex items-center gap-1"
-                        style={{ background: 'rgba(255,191,0,.12)', color: 'var(--brand)', border: '1px solid rgba(255,191,0,.3)' }}>
+                        style={{ background: 'rgba(234,183,80,.12)', color: 'var(--brand)', border: '1px solid rgba(234,183,80,.3)' }}>
                         <Clock size={9} /> Wacht op review
                     </span>
                 )}

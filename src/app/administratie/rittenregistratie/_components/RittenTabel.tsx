@@ -73,7 +73,7 @@ export default function RittenTabel({ ritten, voertuigen, activeId }: Props) {
                 display: 'flex',
                 justifyContent: 'space-between',
                 padding: '10px 16px',
-                background: 'rgba(255,191,0,0.03)',
+                background: 'rgba(234,183,80,0.03)',
                 borderTop: '1px solid var(--border)',
                 borderBottom: '1px solid var(--border)',
                 fontSize: 11,
@@ -104,7 +104,7 @@ export default function RittenTabel({ ritten, voertuigen, activeId }: Props) {
                     gap: 12,
                     padding: '12px 16px',
                     borderTop: '1px solid var(--border)',
-                    background: isActive ? 'rgba(255,191,0,0.06)' : 'transparent',
+                    background: isActive ? 'rgba(234,183,80,0.06)' : 'transparent',
                     color: 'var(--text)',
                     textDecoration: 'none',
                     cursor: 'pointer',
@@ -161,7 +161,7 @@ export default function RittenTabel({ ritten, voertuigen, activeId }: Props) {
       </div>
       <style jsx>{`
         :global(.ritten-row:hover) {
-          background: rgba(255, 191, 0, 0.04) !important;
+          background: rgba(234,183,80, 0.04) !important;
         }
       `}</style>
     </div>

@@ -20,11 +20,11 @@ const STORAGE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/p
 
 /* ── Shared styles ── */
 const S = {
-    btn: 'px-4 py-2 rounded-lg text-sm font-medium bg-[var(--blue)] text-[var(--text)] hover:bg-[#2563eb] transition-colors',
-    btnSm: 'px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--blue)] text-[var(--text)] hover:bg-[#2563eb] transition-colors',
+    btn: 'px-4 py-2 rounded-lg text-sm font-medium bg-[var(--brand)] text-[var(--op-merk,#fff)] hover:brightness-110 transition',
+    btnSm: 'px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--brand)] text-[var(--op-merk,#fff)] hover:brightness-110 transition',
     btnOutline: 'px-4 py-2 rounded-lg text-sm font-medium border border-[var(--color-text-ghost)] text-[var(--muted)] hover:text-[var(--text)] hover:border-[var(--color-text-muted)] transition-colors',
     btnIcon: 'w-8 h-8 rounded-lg flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] hover:bg-white/10 transition-colors',
-    inp: 'w-full bg-[var(--color-bg-primary)] border border-[var(--color-border)] rounded-lg px-3 py-2.5 text-[var(--text)] text-sm placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--blue)]/50 transition-colors',
+    inp: 'w-full bg-[var(--color-bg-primary)] border border-[var(--color-border)] rounded-lg px-3 py-2.5 text-[var(--text)] text-sm placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--brand)]/50 transition-colors',
     lbl: 'block text-xs font-semibold uppercase tracking-wider text-[var(--muted)] mb-1.5',
     card: 'bg-[var(--color-bg-primary)] border border-[var(--sidebar-bg-hover)] rounded-xl',
 };
@@ -252,7 +252,7 @@ function AfbeeldingenTab({ hero, gallery, showToast, showConfirm, S }: any) {
             {uploading && (
                 <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
                     <div className={`${S.card} p-6 flex items-center gap-3`}>
-                        <div className="w-5 h-5 border-2 border-[var(--blue)] border-t-transparent rounded-full animate-spin"></div>
+                        <div className="w-5 h-5 border-2 border-[var(--brand)] border-t-transparent rounded-full animate-spin"></div>
                         <span className="text-[var(--text)] text-sm">Uploading...</span>
                     </div>
                 </div>
@@ -273,7 +273,7 @@ function AfbeeldingenTab({ hero, gallery, showToast, showConfirm, S }: any) {
 
                 {/* Drop zone */}
                 <div
-                    className={`border-2 border-dashed rounded-xl p-6 mb-4 transition-colors text-center cursor-pointer ${dragOverHero ? 'border-[var(--blue)] bg-[var(--blue)]/5' : 'border-[var(--color-text-ghost)] hover:border-[var(--color-text-muted)]'}`}
+                    className={`border-2 border-dashed rounded-xl p-6 mb-4 transition-colors text-center cursor-pointer ${dragOverHero ? 'border-[var(--brand)] bg-[var(--brand)]/5' : 'border-[var(--color-text-ghost)] hover:border-[var(--color-text-muted)]'}`}
                     onClick={() => heroInputRef.current?.click()}
                     onDrop={e => onDrop(e, handleHeroUpload, setDragOverHero)}
                     onDragOver={e => onDragOver(e, setDragOverHero)}
@@ -305,7 +305,7 @@ function AfbeeldingenTab({ hero, gallery, showToast, showConfirm, S }: any) {
                                         <div className="flex gap-2">
                                             <input className={`${S.inp} w-20`} type="number" value={heroForm.volgorde ?? 0} onChange={e => setHeroForm(p => ({ ...p, volgorde: parseInt(e.target.value) || 0 }))} />
                                             <label className="flex items-center gap-1.5 cursor-pointer text-xs text-[var(--text)]">
-                                                <input type="checkbox" checked={heroForm.actief ?? true} onChange={e => setHeroForm(p => ({ ...p, actief: e.target.checked }))} className="accent-[var(--blue)]" />Actief
+                                                <input type="checkbox" checked={heroForm.actief ?? true} onChange={e => setHeroForm(p => ({ ...p, actief: e.target.checked }))} className="accent-[var(--brand)]" />Actief
                                             </label>
                                         </div>
                                         <div className="flex gap-1">
@@ -361,7 +361,7 @@ function AfbeeldingenTab({ hero, gallery, showToast, showConfirm, S }: any) {
 
                 {/* Drop zone */}
                 <div
-                    className={`border-2 border-dashed rounded-xl p-6 mb-4 transition-colors text-center cursor-pointer ${dragOverGallery ? 'border-[var(--blue)] bg-[var(--blue)]/5' : 'border-[var(--color-text-ghost)] hover:border-[var(--color-text-muted)]'}`}
+                    className={`border-2 border-dashed rounded-xl p-6 mb-4 transition-colors text-center cursor-pointer ${dragOverGallery ? 'border-[var(--brand)] bg-[var(--brand)]/5' : 'border-[var(--color-text-ghost)] hover:border-[var(--color-text-muted)]'}`}
                     onClick={() => galleryInputRef.current?.click()}
                     onDrop={e => onDrop(e, handleGalleryUpload, setDragOverGallery)}
                     onDragOver={e => onDragOver(e, setDragOverGallery)}
@@ -402,7 +402,7 @@ function AfbeeldingenTab({ hero, gallery, showToast, showConfirm, S }: any) {
                                                     <div className="flex gap-2">
                                                         <input className={`${S.inp} w-20`} type="number" value={galleryForm.volgorde ?? 0} onChange={e => setGalleryForm(p => ({ ...p, volgorde: parseInt(e.target.value) || 0 }))} placeholder="Volgorde" />
                                                         <label className="flex items-center gap-1.5 cursor-pointer text-xs text-[var(--text)]">
-                                                            <input type="checkbox" checked={galleryForm.actief ?? true} onChange={e => setGalleryForm(p => ({ ...p, actief: e.target.checked }))} className="accent-[var(--blue)]" />Actief
+                                                            <input type="checkbox" checked={galleryForm.actief ?? true} onChange={e => setGalleryForm(p => ({ ...p, actief: e.target.checked }))} className="accent-[var(--brand)]" />Actief
                                                         </label>
                                                     </div>
                                                     <div className="flex gap-1">
@@ -467,7 +467,7 @@ function FaqTab({ faq, editId, form, f, startEdit, cancelEdit, saveItem, toggleA
             </div>
 
             {editId !== null && (
-                <div className={`${S.card} p-5 mb-6 border-[var(--blue)]/30`}>
+                <div className={`${S.card} p-5 mb-6 border-[var(--brand)]/30`}>
                     <h4 className="text-[var(--text)] font-semibold mb-4">{editId === -1 ? 'Nieuwe FAQ' : 'FAQ Bewerken'}</h4>
                     <div className="space-y-3">
                         <div><label className={S.lbl}>Vraag</label><input className={S.inp} value={form.vraag || ''} onChange={(e: any) => f('vraag', e.target.value)} /></div>
@@ -475,7 +475,7 @@ function FaqTab({ faq, editId, form, f, startEdit, cancelEdit, saveItem, toggleA
                         <div className="flex gap-4">
                             <div className="flex-1"><label className={S.lbl}>Volgorde</label><input className={S.inp} type="number" value={form.volgorde ?? 0} onChange={(e: any) => f('volgorde', parseInt(e.target.value) || 0)} /></div>
                             <div className="flex items-end pb-1">
-                                <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.actief ?? true} onChange={(e: any) => f('actief', e.target.checked)} className="accent-[var(--blue)]" /><span className="text-sm text-[var(--text)]">Zichtbaar</span></label>
+                                <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.actief ?? true} onChange={(e: any) => f('actief', e.target.checked)} className="accent-[var(--brand)]" /><span className="text-sm text-[var(--text)]">Zichtbaar</span></label>
                             </div>
                         </div>
                         <div className="flex gap-2 pt-2">
@@ -526,7 +526,7 @@ function GalerijTab({ gallery, editId, form, f, startEdit, cancelEdit, saveItem,
             </div>
 
             {editId !== null && (
-                <div className={`${S.card} p-5 mb-6 border-[var(--blue)]/30`}>
+                <div className={`${S.card} p-5 mb-6 border-[var(--brand)]/30`}>
                     <h4 className="text-[var(--text)] font-semibold mb-4">{editId === -1 ? 'Nieuwe foto' : 'Foto Bewerken'}</h4>
                     <div className="space-y-3">
                         <div><label className={S.lbl}>Afbeelding URL</label><input className={S.inp} value={form.src || ''} onChange={(e: any) => f('src', e.target.value)} placeholder="https://..." /></div>
@@ -538,7 +538,7 @@ function GalerijTab({ gallery, editId, form, f, startEdit, cancelEdit, saveItem,
                                 </select>
                             </div>
                             <div className="w-24"><label className={S.lbl}>Volgorde</label><input className={S.inp} type="number" value={form.volgorde ?? 0} onChange={(e: any) => f('volgorde', parseInt(e.target.value) || 0)} /></div>
-                            <div className="flex items-end pb-1"><label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.actief ?? true} onChange={(e: any) => f('actief', e.target.checked)} className="accent-[var(--blue)]" /><span className="text-sm text-[var(--text)]">Zichtbaar</span></label></div>
+                            <div className="flex items-end pb-1"><label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.actief ?? true} onChange={(e: any) => f('actief', e.target.checked)} className="accent-[var(--brand)]" /><span className="text-sm text-[var(--text)]">Zichtbaar</span></label></div>
                         </div>
                         <div className="flex gap-2 pt-2">
                             <button className={S.btn} onClick={() => saveItem(gallery, 'Foto')}>Opslaan</button>
@@ -667,7 +667,7 @@ function MenuTab({ gangen, gerechten, editId, form, f, cancelEdit, toggleActief,
         <div>
             {uploading && (
                 <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-                    <div className={`${S.card} p-6 flex items-center gap-3`}><div className="w-5 h-5 border-2 border-[var(--blue)] border-t-transparent rounded-full animate-spin"></div><span className="text-[var(--text)] text-sm">Foto uploaden...</span></div>
+                    <div className={`${S.card} p-6 flex items-center gap-3`}><div className="w-5 h-5 border-2 border-[var(--brand)] border-t-transparent rounded-full animate-spin"></div><span className="text-[var(--text)] text-sm">Foto uploaden...</span></div>
                 </div>
             )}
 
@@ -689,7 +689,7 @@ function MenuTab({ gangen, gerechten, editId, form, f, cancelEdit, toggleActief,
 
             {/* Gang edit form */}
             {editId !== null && form._type === 'gang' && (
-                <div className={`${S.card} p-5 mb-6 border-[var(--blue)]/30`}>
+                <div className={`${S.card} p-5 mb-6 border-[var(--brand)]/30`}>
                     <h4 className="text-[var(--text)] font-semibold mb-4">Gang bewerken</h4>
                     <div className="space-y-3">
                         <div className="flex gap-4">
@@ -700,7 +700,7 @@ function MenuTab({ gangen, gerechten, editId, form, f, cancelEdit, toggleActief,
                             <div className="w-32"><label className={S.lbl}>Extra € p.p.</label><input className={S.inp} type="number" step="0.25" value={form.extra_prijs_pp ?? 0} onChange={(e: any) => f('extra_prijs_pp', parseFloat(e.target.value) || 0)} /></div>
                         </div>
                         <div className="flex items-center gap-4">
-                            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.actief ?? true} onChange={(e: any) => f('actief', e.target.checked)} className="accent-[var(--blue)]" /><span className="text-sm text-[var(--text)]">Actief op website</span></label>
+                            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.actief ?? true} onChange={(e: any) => f('actief', e.target.checked)} className="accent-[var(--brand)]" /><span className="text-sm text-[var(--text)]">Actief op website</span></label>
                         </div>
                         <div className="flex gap-2 pt-2">
                             <button className={S.btn} onClick={async () => {
@@ -714,7 +714,7 @@ function MenuTab({ gangen, gerechten, editId, form, f, cancelEdit, toggleActief,
 
             {/* Gerecht edit form — met foto, extra_info, allergenen */}
             {editId !== null && form._type === 'gerecht' && (
-                <div className={`${S.card} p-5 mb-6 border-[var(--blue)]/30`}>
+                <div className={`${S.card} p-5 mb-6 border-[var(--brand)]/30`}>
                     <h4 className="text-[var(--text)] font-semibold mb-4">{editId === -1 ? 'Nieuw gerecht' : 'Gerecht bewerken'}</h4>
                     <div className="space-y-4">
                         <div className="flex gap-4">
@@ -769,7 +769,7 @@ function MenuTab({ gangen, gerechten, editId, form, f, cancelEdit, toggleActief,
 
                         <div className="flex gap-4">
                             <div className="w-24"><label className={S.lbl}>Volgorde</label><input className={S.inp} type="number" value={form.volgorde ?? 1} onChange={(e: any) => f('volgorde', parseInt(e.target.value) || 0)} /></div>
-                            <div className="flex items-end pb-1"><label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.actief ?? true} onChange={(e: any) => f('actief', e.target.checked)} className="accent-[var(--blue)]" /><span className="text-sm text-[var(--text)]">Zichtbaar op website</span></label></div>
+                            <div className="flex items-end pb-1"><label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.actief ?? true} onChange={(e: any) => f('actief', e.target.checked)} className="accent-[var(--brand)]" /><span className="text-sm text-[var(--text)]">Zichtbaar op website</span></label></div>
                         </div>
                         <p className="text-[var(--muted)] text-xs"><Info size={14} />Volgorde &lt; 10 = normaal menu | ≥ 10 = dieet/verborgen optie</p>
                         <div className="flex gap-2 pt-2">

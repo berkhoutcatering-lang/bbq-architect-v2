@@ -52,7 +52,7 @@ export const STATUS_VISUAL: Record<DisplayStatus, StatusVisual> = {
         display: 'twijfel',
         icon: 'alert-triangle',
         color: 'amber',
-        pillClass: 'bg-[rgba(255,191,0,.12)] text-[var(--brand)] border-[rgba(255,191,0,.3)]',
+        pillClass: 'bg-[rgba(234,183,80,.12)] text-[var(--brand)] border-[rgba(234,183,80,.3)]',
         dotClass: 'bg-[var(--brand)]',
     },
     vergrendeld: {

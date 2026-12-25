@@ -45,7 +45,7 @@ export default function LibrarySidebar({
                 display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px',
                 borderBottom: '1px solid var(--border)',
             }}>
-                <UtensilsCrossed size={16} style={{ color: 'var(--brand, #c4a35a)' }} />
+                <UtensilsCrossed size={16} style={{ color: 'var(--brand, #eab750)' }} />
                 <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', flex: 1 }}>Gerechten-library</span>
                 <button
                     type="button"
@@ -124,8 +124,8 @@ export default function LibrarySidebar({
                                             }}
                                             onMouseEnter={(e) => {
                                                 if (!alreadyAdded) {
-                                                    e.currentTarget.style.background = 'rgba(196,163,90,.08)';
-                                                    e.currentTarget.style.borderColor = 'rgba(196,163,90,.4)';
+                                                    e.currentTarget.style.background = 'rgba(234,183,80,.08)';
+                                                    e.currentTarget.style.borderColor = 'rgba(234,183,80,.4)';
                                                 }
                                             }}
                                             onMouseLeave={(e) => {

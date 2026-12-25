@@ -1,16 +1,16 @@
 'use client';
 
 /**
- * Het overzicht van de winkel in blokken, zoals Vandaag en de mail: bovenaan vier
- * cijfers, daaronder de afdelingen en (alleen als er iets is) wat er nu moet gebeuren. De afdelingen als rustige lijst met de omzet van de
+ * Het overzicht van de winkel in blokken, zoals Vandaag en de mail: eerst wat
+ * er op je tafel ligt, dan de omzet, daaronder de afdelingen. De afdelingen als rustige lijst met de omzet van de
  * laatste 7 dagen en een pijl tegen de week ervoor. Geen verzonnen getallen:
  * zonder verkoop staat er een streepje, niet € 0 met een pijl.
  */
 import Link from 'next/link';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Barcode, Beef, Beer, ChevronRight, ClipboardList, Cookie, MapPinned, Minus, Nut, Package, Salad, Sandwich, Snowflake, Sparkles, Wine } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Beef, Beer, Cookie, Minus, Nut, Package, Salad, Sandwich, Snowflake, Sparkles, Wine } from 'lucide-react';
 import '@/styles/menu-hub.css';
 import '@/styles/winkel.css';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer, Blok } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Blok } from '@/components/werkblad/Werkblad';
 import type { Omzet } from '@/lib/today/vandaagCijfers';
 import VoorraadBel from '@/components/voorraad/VoorraadBel';
 import { formatEur } from '@/lib/format';
@@ -40,16 +40,6 @@ function TrendPijl({ trend }: { trend: Trend }) {
     return null;
 }
 
-function Taak({ href, Icoon, kleur, children }: { href: string; Icoon: typeof Beer; kleur?: string; children: React.ReactNode }) {
-    return (
-        <Link href={href} className="wk-rij wk-taak">
-            <Icoon size={17} style={{ color: kleur ?? 'var(--muted)' }} />
-            <span style={{ minWidth: 0 }}>{children}</span>
-            <ChevronRight size={15} style={{ color: 'var(--muted)' }} />
-        </Link>
-    );
-}
-
 export default function OverzichtClient({ webshop, toonbank, tegels, heeftWinkel, plekkenOntbreken, zonderPlek, nietGeteld, zonderCode, nietsGeteld, urgent, thtProducten, pakketOmzet7_cents, heeftVerkoop }: {
     /** Betaalde webshop-bestellingen laatste 30 dagen; null als het laden mislukte. */
     webshop: Omzet | null;
@@ -68,22 +58,23 @@ export default function OverzichtClient({ webshop, toonbank, tegels, heeftWinkel
     heeftVerkoop: boolean;
 }) {
     const totaal7 = tegels.reduce((s, t) => s + t.omzet7_cents, 0) + pakketOmzet7_cents;
-    const heeftTaken = urgent.over > 0 || urgent.bijna > 0 || thtProducten.over > 0 || thtProducten.bijna > 0 || nietGeteld > 0 || zonderPlek > 0 || zonderCode > 0;
-
-    /* Zoveel regels staan er in het blok Nu te doen. */
-    const aantalTaken = [urgent.over, urgent.bijna, thtProducten.over, thtProducten.bijna, nietGeteld, zonderPlek, zonderCode].filter((n) => n > 0).length;
-
-    const overDatum = urgent.over + thtProducten.over;
-    const bijnaDatum = urgent.bijna + thtProducten.bijna;
-
     return (
         <Werkblad>
             <WerkbladKop
                 titel="Winkel"
-                zin={heeftTaken ? `${aantalTaken} ${aantalTaken === 1 ? 'ding' : 'dingen'} te doen.` : 'Niets wat nu moet. De winkel loopt.'}
+                zin="Hoe de afdelingen lopen en wat er moet gebeuren."
                 acties={<VoorraadBel />}
             />
 
+            <Tafel taken={[
+                urgent.over > 0 && { titel: `${urgent.over} ${urgent.over === 1 ? 'stuk is' : 'stuks zijn'} over de datum`, sub: 'Eruit halen.', href: '/winkel/leveringen' },
+                urgent.bijna > 0 && { titel: `${urgent.bijna} ${urgent.bijna === 1 ? 'stuk gaat' : 'stuks gaan'} binnen twee dagen over de datum`, href: '/winkel/leveringen' },
+                thtProducten.over > 0 && { titel: `${thtProducten.over} ${thtProducten.over === 1 ? 'product is' : 'producten zijn'} over de datum`, sub: 'Eruit halen.', href: '/voorraad/winkel?toon=datum' },
+                thtProducten.bijna > 0 && { titel: `${thtProducten.bijna} ${thtProducten.bijna === 1 ? 'product gaat' : 'producten gaan'} binnen twee dagen over de datum`, href: '/voorraad/winkel?toon=datum' },
+                nietGeteld > 0 && { titel: nietsGeteld ? 'De winkel tellen' : `${nietGeteld} ${nietGeteld === 1 ? 'product' : 'producten'} nog tellen`, href: '/voorraad/winkel/tellen' },
+                zonderPlek > 0 && { titel: `${zonderPlek} ${zonderPlek === 1 ? 'product' : 'producten'} een plek geven`, href: '/voorraad/winkel/vloer' },
+                zonderCode > 0 && { titel: `${zonderCode} ${zonderCode === 1 ? 'product' : 'producten'} nog een streepjescode geven`, href: '/voorraad/winkel/codes' },
+            ]} />
             <Cijfers>
                 <Cijfer
                     kop="Toonbank · 7 dagen"
@@ -100,23 +91,10 @@ export default function OverzichtClient({ webshop, toonbank, tegels, heeftWinkel
                     sub={webshop ? `${webshop.aantal} ${webshop.aantal === 1 ? 'bestelling' : 'bestellingen'} betaald` : 'Niet geladen'}
                     href="/verkoop/webshop"
                 />
-                <Cijfer
-                    kop="Over de datum"
-                    waarde={String(overDatum)}
-                    sub={bijnaDatum > 0 ? `en ${bijnaDatum} binnen twee dagen` : overDatum > 0 ? 'eruit halen of afprijzen' : 'niets over de datum'}
-                    href={urgent.over + urgent.bijna > 0 ? '/winkel/leveringen' : '/voorraad/winkel?toon=datum'}
-                    let={overDatum > 0}
-                />
-                <Cijfer
-                    kop="Nog tellen"
-                    waarde={String(nietGeteld)}
-                    sub={nietsGeteld && nietGeteld > 0 ? 'de winkel is nog niet geteld' : nietGeteld > 0 ? `${nietGeteld === 1 ? 'product' : 'producten'} zonder telling` : 'alles geteld'}
-                    href="/voorraad/winkel/tellen"
-                />
             </Cijfers>
 
             <div className="vd-raster">
-                <Blok kop="Afdelingen · laatste 7 dagen" breed={heeftTaken ? 8 : 12} className="vd-telefoon-2">
+                <Blok kop="Afdelingen · laatste 7 dagen" breed={12}>
                     {plekkenOntbreken ? (
                         <div className="kf-empty"><p>De winkel heeft nog geen afdelingen in de database. Eerst moet de update voor plekken in de winkel draaien (migratie 20261102120000).</p></div>
                     ) : !heeftWinkel || tegels.length === 0 ? (
@@ -152,20 +130,6 @@ export default function OverzichtClient({ webshop, toonbank, tegels, heeftWinkel
                         </div>
                     )}
                 </Blok>
-
-                {heeftTaken && (
-                    <Blok kop="Nu te doen" breed={4} className="vd-telefoon-1">
-                        <div className="wk-lijst">
-                            {urgent.over > 0 && <Taak href="/winkel/leveringen" Icoon={AlertTriangle} kleur="var(--red, #dc2626)">{urgent.over} {urgent.over === 1 ? 'stuk is' : 'stuks zijn'} over de datum</Taak>}
-                            {urgent.bijna > 0 && <Taak href="/winkel/leveringen" Icoon={AlertTriangle} kleur="#D9A520">{urgent.bijna} {urgent.bijna === 1 ? 'stuk gaat' : 'stuks gaan'} binnen twee dagen over de datum</Taak>}
-                            {thtProducten.over > 0 && <Taak href="/voorraad/winkel?toon=datum" Icoon={AlertTriangle} kleur="var(--red, #dc2626)">{thtProducten.over} {thtProducten.over === 1 ? 'product is' : 'producten zijn'} over de datum</Taak>}
-                            {thtProducten.bijna > 0 && <Taak href="/voorraad/winkel?toon=datum" Icoon={AlertTriangle} kleur="#D9A520">{thtProducten.bijna} {thtProducten.bijna === 1 ? 'product gaat' : 'producten gaan'} binnen twee dagen over de datum</Taak>}
-                            {nietGeteld > 0 && <Taak href="/voorraad/winkel/tellen" Icoon={ClipboardList}>{nietsGeteld ? 'De winkel tellen' : `${nietGeteld} ${nietGeteld === 1 ? 'product' : 'producten'} nog tellen`}</Taak>}
-                            {zonderPlek > 0 && <Taak href="/voorraad/winkel/vloer" Icoon={MapPinned}>{zonderPlek} {zonderPlek === 1 ? 'product' : 'producten'} een plek geven</Taak>}
-                            {zonderCode > 0 && <Taak href="/voorraad/winkel/codes" Icoon={Barcode}>{zonderCode} {zonderCode === 1 ? 'product' : 'producten'} nog een streepjescode geven</Taak>}
-                        </div>
-                    </Blok>
-                )}
             </div>
         </Werkblad>
     );

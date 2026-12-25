@@ -267,7 +267,7 @@ export default function HaccpFieldPage() {
               <button
                 type="button"
                 onClick={voiceListening ? stopVoiceCapture : startVoiceCapture}
-                className={`inline-flex items-center justify-center gap-2 rounded-xl text-[14px] font-bold transition-all touch-manipulation ${voiceListening ? 'bg-red-500/15 text-red-400 border-2 border-red-500/40 animate-pulse' : 'bg-[var(--color-accent-gold)]/15 text-[var(--color-accent-gold)] border-2 border-[var(--color-accent-gold)]/40 hover:bg-[var(--color-accent-gold)]/25'}`}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl text-[14px] font-bold transition-all touch-manipulation ${voiceListening ? 'bg-red-500/15 text-red-300 border-2 border-red-500/40 animate-pulse' : 'bg-[var(--color-accent-gold)]/15 text-[var(--color-accent-gold)] border-2 border-[var(--color-accent-gold)]/40 hover:bg-[var(--color-accent-gold)]/25'}`}
                 style={{ minHeight: 56, minWidth: 56, paddingInline: 16 }}
                 aria-label={voiceListening ? 'Stop spraak-opname' : 'Start spraak-opname voor temperatuur-log'}
               >

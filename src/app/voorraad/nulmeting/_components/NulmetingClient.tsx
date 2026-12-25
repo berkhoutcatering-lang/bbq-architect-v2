@@ -35,7 +35,7 @@ import {
 } from '@/lib/voorraadTelling';
 import { telProduct } from '../actions';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 const EENHEDEN = ['kg', 'g', 'liter', 'ml', 'stuks'] as const;
 
 /* globals.css definieert wel @keyframes spin, maar nergens een .spin-regel die

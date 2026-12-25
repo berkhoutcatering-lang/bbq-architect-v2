@@ -40,9 +40,9 @@ export default function ServiceZoneShape({
     const labelX = (cx / 100) * canvasWidth;
     const labelY = (cy / 100) * canvasHeight;
 
-    const color = zone.color || '#FFBF00';
+    const color = zone.color || '#eab750';
     const fillColor = hexWithAlpha(color, 0.18);
-    const strokeColor = selected ? '#FFBF00' : color;
+    const strokeColor = selected ? '#eab750' : color;
 
     const display = assigneeName
         ? `${zone.name} · ${initialsOf(assigneeName)}`
@@ -78,7 +78,7 @@ function hexWithAlpha(hex: string, alpha: number): string {
     // Accepteer #rgb of #rrggbb
     let h = hex.replace('#', '');
     if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-    if (!/^[0-9a-f]{6}$/i.test(h)) return `rgba(255, 191, 0, ${alpha})`;
+    if (!/^[0-9a-f]{6}$/i.test(h)) return `rgba(234,183,80, ${alpha})`;
     const r = parseInt(h.slice(0, 2), 16);
     const g = parseInt(h.slice(2, 4), 16);
     const b = parseInt(h.slice(4, 6), 16);

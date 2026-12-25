@@ -9,7 +9,7 @@ import Button from '@/components/Button';
 const MAX_BIJLAGEN = 8;
 
 /** Onderaan: foto's of een pdf (galerij, camera of bestanden), typen of inspreken, en de ronde olijfgroene knop. */
-export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (tekst: string, bijlagen?: Bijlage[]) => void }) {
+export default function Invoer({ bezig, onStuur, tekstje = 'Vraag de souschef…' }: { bezig: boolean; onStuur: (tekst: string, bijlagen?: Bijlage[]) => void; tekstje?: string }) {
     const [tekst, setTekst] = useState('');
     const [bijlagen, setBijlagen] = useState<Bijlage[]>([]);
     const [fotoFout, setFotoFout] = useState<string | null>(null);
@@ -77,7 +77,7 @@ export default function Invoer({ bezig, onStuur }: { bezig: boolean; onStuur: (t
                 {/* Geen capture: dan kiest de telefoon zelf tussen fotobibliotheek, camera en bestanden. */}
                 <input ref={kiezer} className={s.verborgen} type="file" accept="image/*,application/pdf" multiple onChange={kies} />
                 <textarea
-                    ref={vak} className={s.tekstvak} rows={1} value={tekst} placeholder="Vraag de souschef…"
+                    ref={vak} className={s.tekstvak} rows={1} value={tekst} placeholder={tekstje} aria-label={tekstje}
                     enterKeyHint="send"
                     onChange={(e) => setTekst(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); verstuur(); } }}

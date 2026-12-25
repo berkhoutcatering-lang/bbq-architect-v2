@@ -79,40 +79,8 @@ export default function InstapView({ onSelectEvent, onOpenDossier }: Props) {
     };
 
     return (
-        <div style={{ maxWidth: 780, margin: '0 auto', paddingTop: 36 }}>
-            <div style={{ textAlign: 'center', marginBottom: 36 }}>
-                <div className={styles.heroIcon}>
-                    <ShieldCheck size={30} color="var(--brand)" />
-                </div>
-                <h1
-                    className="chassis-titel"
-                    style={{
-                        margin: 0,
-                        marginBottom: 6,
-                    }}
-                >
-                    Wat ga je vandaag{' '}
-                    <em
-                        style={{
-                            fontWeight: 400,
-                            fontStyle: 'normal',
-                            color: 'var(--brand-gold)',
-                        }}
-                    >
-                        loggen
-                    </em>
-                    ?
-                </h1>
-                <p
-                    style={{
-                        color: 'var(--muted)',
-                        fontSize: 14,
-                        margin: 0,
-                    }}
-                >
-                    Kies een event of gerecht — Pitmaster AI bouwt je HACCP-checklist
-                </p>
-            </div>
+        <div style={{ maxWidth: 780, margin: '0 auto', paddingTop: 8 }}>
+            <h2 className="chassis-titel" style={{ margin: '0 0 16px', fontSize: 22, textAlign: 'center' }}>Wat ga je vandaag loggen?</h2>
 
             <div
                 className="haccp-instap-grid"

@@ -81,7 +81,7 @@ export default function PunchPanel({ me, myActiveLog, events, myYearTotalHours, 
         padding: '24px 28px',
         borderRadius: 16,
         background: isActive
-          ? 'linear-gradient(135deg, rgba(34,197,94,.10), rgba(196,163,90,.04))'
+          ? 'linear-gradient(135deg, rgba(34,197,94,.10), rgba(234,183,80,.04))'
           : 'var(--panel)',
         border: '1px solid ' + (isActive ? 'rgba(34,197,94,.35)' : 'var(--border)'),
         display: 'grid',
@@ -103,14 +103,14 @@ export default function PunchPanel({ me, myActiveLog, events, myYearTotalHours, 
           cursor: busy ? 'wait' : 'pointer',
           background: isActive
             ? 'linear-gradient(135deg, #ef4444, #b91c1c)'
-            : 'linear-gradient(135deg, #FFBF00, #c4a35a)',
-          color: isActive ? '#fff' : '#0a0a0c',
+            : 'linear-gradient(135deg, #eab750, #eab750)',
+          color: isActive ? '#fff' : '#0c0b09',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           boxShadow: isActive
             ? '0 4px 24px rgba(239,68,68,.4)'
-            : '0 4px 24px rgba(255,191,0,.4), inset 0 1px 0 rgba(255,255,255,.2)',
+            : '0 4px 24px rgba(234,183,80,.4), inset 0 1px 0 rgba(255,255,255,.2)',
           transition: 'transform .15s ease, box-shadow .2s ease',
         }}
         onMouseDown={function (e) { e.currentTarget.style.transform = 'scale(.95)'; }}

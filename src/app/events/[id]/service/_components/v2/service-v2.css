@@ -11,7 +11,7 @@
   /* theme-mapping → app-tokens (fallbacks = Smoke & Steel preview) */
   --primary: var(--brand, #e78a45);
   --accent: var(--brand-accent, #5c8f9f);
-  --secondary: var(--brand-secondary, #050302);
+  --secondary: var(--brand-secondary, #040303);
   --on-primary: #16100a;
 
   /* afgeleiden */

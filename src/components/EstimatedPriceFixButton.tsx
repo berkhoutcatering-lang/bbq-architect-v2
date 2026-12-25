@@ -16,7 +16,7 @@ import { useToast } from '@/components/Toast';
 
 import { formatEur } from '@/lib/format';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 interface ExtractedPrice {
   found: boolean;
@@ -158,7 +158,7 @@ export default function EstimatedPriceFixButton({
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           width: 24, height: 24, padding: 0,
-          background: 'rgba(196,163,90,.12)', color: GOLD,
+          background: 'rgba(234,183,80,.12)', color: GOLD,
           border: `1px solid ${GOLD}66`, borderRadius: 6,
           cursor: 'pointer',
         }}
@@ -340,7 +340,7 @@ export default function EstimatedPriceFixButton({
                     style={{
                       display: 'inline-flex', alignItems: 'center', gap: 6,
                       padding: '9px 16px', fontSize: 12, fontWeight: 700,
-                      background: '#22c55e', color: '#0a0a0c',
+                      background: '#22c55e', color: '#0c0b09',
                       border: 'none', borderRadius: 8, cursor: 'pointer',
                     }}
                   >

@@ -15,6 +15,10 @@ import WerkruimteBalk from '@/components/werkruimte/WerkruimteBalk';
 import TegelschermHost from '@/components/werkruimte/TegelschermHost';
 import ErrorBoundaryLogger from '@/components/ErrorBoundaryLogger';
 import { useActivityTracker } from '@/lib/useActivityTracker';
+import { useVoordeur } from '@/lib/kantoor/useVoordeur';
+import { heeftVraagbalk } from '@/lib/kantoor/wieZoekt';
+import { isSouschefZichtbaar } from '@/lib/navigation';
+import { useOnderdelen } from '@/lib/useOnderdelen';
 import '@/styles/werkruimte.css';
 import type { ReactNode } from 'react';
 
@@ -29,8 +33,11 @@ const CommandPalette = dynamic(() => import('@/components/CommandPalette'), { ss
 const OnboardingWizard = dynamic(() => import('@/components/OnboardingWizard'), { ssr: false });
 const ContextualHelp = dynamic(() => import('@/components/ContextualHelp'), { ssr: false });
 const FAB = dynamic(() => import('@/components/FAB'), { ssr: false });
+const Vraagdok = dynamic(() => import('@/components/kantoor/Vraagdok'), { ssr: false });
 
 const AUTH_PAGES = ['/login', '/signup', '/auth/', '/onboarding'];
+/** Wat een klant ziet: eigen, lichte huisstijl. De kantoorstijl (kantoorstijl.css) blijft daarbuiten. */
+const KLANT_PAGES = ['/q/', '/aanvraag/', '/arrangement/', '/bestellen/'];
 const PUBLIC_PAGES = ['/q/', '/invite', '/aanvraag/', '/arrangement/', '/bestellen/', '/welkom', '/pricing', '/legal/', '/share/', '/m/', '/toonbank/', '/scherm'];
 
 // KDS-pagina's = fullscreen kookbord. Geen sidebar, geen breadcrumb, geen tabs.
@@ -65,6 +72,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // Public pages (quote view) — no sidebar, no auth needed
   const isPublicPage = PUBLIC_PAGES.some(function (p) { return pathname.startsWith(p); });
   if (isPublicPage) {
+    if (KLANT_PAGES.some(function (p) { return pathname.startsWith(p); })) return <div data-klantpagina style={{ display: 'contents' }}>{children}</div>;
     return <>{children}</>;
   }
 
@@ -220,6 +228,13 @@ function PlatformAdminShell({ children }: { children: ReactNode }) {
 function AppShellInner({ children }: { children: ReactNode }) {
   // Track activity for health scores
   useActivityTracker();
+  /* In de hal van het kantoor staat alles al op het scherm: geen zwevende knoppen eroverheen. */
+  const voordeur = useVoordeur();
+  const { opties } = useOnderdelen();
+  const pad = usePathname() ?? '';
+  const inHal = pad === '/' && voordeur !== false;
+  /* De vraagbalk doet wat de plusknop deed: een bon afgeven, iets inplannen, een vraag stellen. */
+  const vragen = voordeur === true && isSouschefZichtbaar(opties);
 
   return (
     <ErrorBoundaryLogger>
@@ -241,14 +256,15 @@ function AppShellInner({ children }: { children: ReactNode }) {
               <ChatPanel />
               <AiStudioOverlay />
             </div>
+            {vragen && heeftVraagbalk(pad) && <Vraagdok />}
           </div>
           <BottomNav />
           <TegelschermHost />
           <CommandPalette />
-          <FAB />
+          {!inHal && !vragen && voordeur !== null && <FAB />}
           <OnboardingWizard />
           <OfflineIndicator />
-          <ContextualHelp />
+          {!inHal && <ContextualHelp />}
         </AiStudioProvider>
       </ActiveResourceProvider>
     </ErrorBoundaryLogger>

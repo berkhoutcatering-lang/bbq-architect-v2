@@ -707,12 +707,7 @@ export function Portal({ offer, settings, carbon, showCo2 = true, betalenMogelij
         {/* HERO */}
         <div className="pp-hero">
           <div className="pp-hero-media" ref={heroMediaRef}>
-            <div className="ph ph-hero" style={{ width: '100%', height: '100%' }}>
-              <span className="ph-label">
-                <Icon name="image" size={11} stroke={1.6} />
-                BBQ-feest · sfeerfoto van {tenant.naam}
-              </span>
-            </div>
+            <div className="ph ph-hero" style={{ width: '100%', height: '100%' }} />
           </div>
           <div className="pp-hero-scrim" />
           <div className="pp-hero-logo">

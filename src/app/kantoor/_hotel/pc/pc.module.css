@@ -5,7 +5,7 @@
     --gold: #eab750; --ivory: #f9f1e2; --muted: #c7bcaa; --edge: #4a3e2d; --panel: #1e1b17;
     --gap: clamp(15px, 1.52vw, 28px); --pad: clamp(17px, 1.9vw, 38px); --vp: clamp(14px, 2.2vh, 26px);
     color-scheme: dark; background: #12110f; color: var(--ivory);
-    font: clamp(15px, 1.06vw, 18px)/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    font: clamp(15px, 1.06vw, 18px)/1.4 var(--font-sans);
 }
 .pagina { padding: var(--vp) var(--pad) 10px; }
 .pagina h2, .pagina h3, .pagina p, .planpagina h1, .planpagina h3, .planpagina p { margin: 0; font-family: inherit; color: inherit; }
@@ -48,6 +48,9 @@
 .dagkop + .planregel { margin-top: 0.3em; }
 .planregel:hover b { color: var(--gold); }
 .planregel[data-klaar] { opacity: 0.55; }
+.planregel:has(> .vink) { grid-template-columns: 4.3em minmax(0, 1fr) auto; }
+.planregel .vink.vink { min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: none; color: inherit; font: inherit; font-weight: 600; }
+.planregel .vink.vink:hover { border-color: var(--gold); }
 .plansoort { color: var(--gold); font-size: 0.86em; font-variant-numeric: tabular-nums; }
 .plantekst { min-width: 0; }
 .plantekst b { font-weight: 600; display: block; overflow-wrap: anywhere; }
@@ -61,7 +64,7 @@
 .pagina .tussen h2, .pagina .zijkop h2 { font-size: clamp(21px, 1.8vw, 32px); letter-spacing: -0.025em; font-weight: 700; line-height: 1.2; }
 .kiezer { position: relative; display: flex; align-items: center; gap: 0.6em; padding: 0.45em 0.7em; border: 1px solid #554935; border-radius: 8px; background: #1a1815; font-size: 0.93em; }
 .kiezer select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.kiezer select option { color: #1d170f; background: #fff; }
+.kiezer select option { color: var(--ivory); background: var(--panel); }
 .kiezer:focus-within { outline: 2px solid var(--gold); }
 .wissel { display: flex; border: 1px solid #554935; border-radius: 8px; background: #1a1815; overflow: hidden; }
 .wissel .wisselknop.wisselknop { width: clamp(41px, 3vw, 51px); height: 37px; min-height: 0; padding: 0; justify-content: center; border: 0; border-radius: 6px; background: none; color: #d4c2a3; }
@@ -92,6 +95,15 @@
 .alslijst .kamer { flex-direction: row; align-items: center; }
 .alslijst .beeld { flex: none; width: 31%; height: 100%; }
 .alslijst .kamervoet { flex: 1; min-width: 0; }
+
+/* Rechts: de bestellijst bovenaan, daaronder Mijn lijstje */
+.zijkolom { display: grid; grid-template-rows: minmax(0, 2fr) minmax(0, 1fr); gap: var(--gap); min-width: 0; min-height: 0; }
+.zijalleen { display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.bestelpaneel { background: #1d1b17; border: 1px solid #645239; border-radius: 12px; min-height: 0; overflow-y: auto; padding: clamp(11px, 1.9vh, 20px) clamp(14px, 1.2vw, 24px) 0; scrollbar-width: thin; scrollbar-color: #554935 transparent; }
+.zijkolom .regels > :first-child { border-top: 0; }
+.zijkolom .zijkop { position: sticky; top: 0; background: #1d1b17; }
+.zijkolom .regels { flex: none; }
+.zijkolom .zij { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #554935 transparent; }
 
 /* Mijn lijstje */
 .zij { display: flex; flex-direction: column; padding: 0 clamp(16px, 1.5vw, 28px); background: #1d1b17; }
@@ -137,7 +149,14 @@ a.regel:hover strong { color: var(--gold); }
 .log span { display: flex; align-items: baseline; gap: 0.55em; }
 
 /* De planning als eigen pagina */
-.planpagina { padding: var(--vp) var(--pad) 90px; min-height: calc(100dvh - 60px); }
+.planpagina { padding: var(--vp) var(--pad) 90px; min-height: calc(100dvh - 60px);
+    /* Dit scherm is in elk thema donker, dus de gedeelde kop en knoppen krijgen hier ook de donkere kleuren. */
+    --text: var(--ivory); --card: var(--panel); --card-solid: var(--panel); --border: var(--edge); --bg: #12110f; --brand: var(--gold); }
+@media print {
+    .planpagina { --gold: #7a5a10; --ivory: #111; --muted: #555; --edge: #bbb; --panel: #fff; --bg: #fff; color-scheme: light; background: #fff; padding: 0; min-height: 0; }
+    .planpagina :is(.periodes, .vink, .datums) { display: none; }
+    .planpagina .planregel { border-color: #ddd; }
+}
 .plankop { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-bottom: 18px; }
 .planpagina h1 { font: 600 clamp(26px, 2.2vw, 40px)/1.1 Georgia, serif; letter-spacing: -0.03em; }
 .plankop .periodes { width: min(420px, 100%); margin: 0; }

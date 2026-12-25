@@ -143,9 +143,9 @@ export function DeelLinkSheet({ open, onClose, currentFilters }: Props) {
                                             style={
                                                 ttl === d
                                                     ? {
-                                                          background: 'rgba(255,191,0,.1)',
+                                                          background: 'rgba(234,183,80,.1)',
                                                           color: 'var(--brand)',
-                                                          borderColor: 'rgba(255,191,0,.3)',
+                                                          borderColor: 'rgba(234,183,80,.3)',
                                                       }
                                                     : {
                                                           background: 'rgba(130,130,130,.06)',

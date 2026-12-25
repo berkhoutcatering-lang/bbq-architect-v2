@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Flame, RotateCcw, ChevronDown } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, RotateCcw, ChevronDown } from 'lucide-react';
 import { ACCENT } from './mep-ui';
 
 type UpcomingEvent = { id: number; name: string; date: string; guests: number; status: string };
@@ -54,37 +55,32 @@ export default function MepTopBar({ events, selectedEventId, onEventChange, prog
   };
 
   return (
-    <header style={{ flex: '0 0 auto', height: 68, display: 'flex', alignItems: 'center', gap: 20, padding: '0 22px', background: 'rgba(16,16,18,.82)', backdropFilter: 'blur(18px)', borderBottom: '1px solid rgba(130,130,130,.13)', zIndex: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 210 }}>
-        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(160deg,#22201b,#121214)', border: '1px solid rgba(196,163,90,.42)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 12px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.04)' }}>
-          <Flame size={18} color="#d8b863" strokeWidth={1.8} />
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.16 }}>
-          <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 600, fontSize: 13.5, letterSpacing: '.03em', color: '#f3f3f3' }}>Hop &amp; Bites</span>
-          <span style={{ fontSize: 9, letterSpacing: '.26em', textTransform: 'uppercase', color: '#8b8b8f', fontWeight: 700 }}>Mise · en · place</span>
-        </div>
+    <header className="mep-balk" style={{ background: 'rgba(18,16,14,.82)', backdropFilter: 'blur(18px)', borderBottom: '1px solid rgba(138,115,71,.13)', zIndex: 6 }}>
+      <div className="mep-links">
+        <Link href="/" className="mep-terug"><ArrowLeft size={18} aria-hidden="true" />Kantoor</Link>
+        <span className="mep-titel">Kookbord</span>
       </div>
 
       <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
         <div style={{ position: 'relative' }}>
-          <div className="mep-ghost" style={{ display: 'flex', alignItems: 'center', gap: 13, height: 46, padding: '0 8px 0 16px', borderRadius: 13, background: 'rgba(30,30,34,.66)', border: '1px solid rgba(130,130,130,.16)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.03)' }}>
+          <div className="mep-ghost" style={{ display: 'flex', alignItems: 'center', gap: 13, height: 46, padding: '0 8px 0 16px', borderRadius: 13, background: 'rgba(34,31,26,.66)', border: '1px solid rgba(138,115,71,.16)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.03)' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {huidig ? (
                 <>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: '#f3f3f3', letterSpacing: '.01em' }}>
-                    {naam.pre && <span style={{ color: '#8b8b8f', fontWeight: 500 }}>{naam.pre} </span>}{naam.rest}
+                  <span style={{ fontSize: 13, fontWeight: 600, color: '#faefdb', letterSpacing: '.01em' }}>
+                    {naam.pre && <span style={{ color: '#918a7e', fontWeight: 500 }}>{naam.pre} </span>}{naam.rest}
                   </span>
-                  <span style={{ width: 4, height: 4, borderRadius: 999, background: '#5a5a5e' }} />
-                  <span style={{ fontSize: 13, color: '#b9b9bd', fontWeight: 500 }}>{datum(huidig.date)}</span>
-                  <span style={{ width: 4, height: 4, borderRadius: 999, background: '#5a5a5e' }} />
-                  <span style={{ fontSize: 13, color: '#b9b9bd', fontWeight: 500 }}>{huidig.guests} pers</span>
+                  <span style={{ width: 4, height: 4, borderRadius: 999, background: '#635a4d' }} />
+                  <span style={{ fontSize: 13, color: '#c0b8a8', fontWeight: 500 }}>{datum(huidig.date)}</span>
+                  <span style={{ width: 4, height: 4, borderRadius: 999, background: '#635a4d' }} />
+                  <span style={{ fontSize: 13, color: '#c0b8a8', fontWeight: 500 }}>{huidig.guests} pers</span>
                 </>
               ) : (
-                <span style={{ fontSize: 13, color: '#8b8b8f' }}>Geen events</span>
+                <span style={{ fontSize: 13, color: '#918a7e' }}>Geen events</span>
               )}
             </span>
-            <span style={{ display: 'flex', width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', background: 'rgba(130,130,130,.1)', color: '#9aa0a8' }}>
-              <ChevronDown size={16} color="#9aa0a8" strokeWidth={2} />
+            <span style={{ display: 'flex', width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', background: 'rgba(138,115,71,.1)', color: '#a59e91' }}>
+              <ChevronDown size={16} color="#a59e91" strokeWidth={2} />
             </span>
           </div>
           <select
@@ -105,16 +101,16 @@ export default function MepTopBar({ events, selectedEventId, onEventChange, prog
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 210, justifyContent: 'flex-end' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
           <svg width="42" height="42" viewBox="0 0 42 42" style={{ transform: 'rotate(-90deg)', flex: '0 0 auto' }}>
-            <circle cx="21" cy="21" r={R} fill="none" stroke="rgba(130,130,130,.16)" strokeWidth="4" />
+            <circle cx="21" cy="21" r={R} fill="none" stroke="rgba(138,115,71,.16)" strokeWidth="4" />
             <circle cx="21" cy="21" r={R} fill="none" stroke={ringColor} strokeWidth="4" strokeLinecap="round" strokeDasharray={C.toFixed(2)} strokeDashoffset={(C * (1 - pct)).toFixed(2)} style={{ transition: 'stroke-dashoffset .45s cubic-bezier(.16,1,.3,1)' }} />
           </svg>
           <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
-            <span style={{ fontSize: 9, letterSpacing: '.2em', textTransform: 'uppercase', color: '#8b8b8f', fontWeight: 700 }}>Voortgang</span>
-            <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontSize: 15, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#f3f3f3' }}>{done}/{total} klaar</span>
+            <span style={{ fontSize: 9, letterSpacing: '.2em', textTransform: 'uppercase', color: '#918a7e', fontWeight: 700 }}>Voortgang</span>
+            <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontSize: 15, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#faefdb' }}>{done}/{total} klaar</span>
           </div>
         </div>
         {afTeMaken > 0 ? (
-          <span title="Bereid, nog geen sticker" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 11px', borderRadius: 999, background: 'rgba(224,180,90,.14)', border: '1px solid rgba(224,180,90,.45)', color: '#e0b45a', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
+          <span title="Bereid, nog geen sticker" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 11px', borderRadius: 999, background: 'rgba(224,180,90,.14)', border: '1px solid rgba(224,180,90,.45)', color: '#eab750', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
             {afTeMaken} af te maken
           </span>
         ) : null}
@@ -123,9 +119,9 @@ export default function MepTopBar({ events, selectedEventId, onEventChange, prog
           onClick={handleReset}
           disabled={resetting}
           className="mep-ghost"
-          style={{ display: 'flex', alignItems: 'center', gap: 7, height: 38, padding: '0 13px', borderRadius: 10, background: bevestig ? 'rgba(239,68,68,.16)' : 'rgba(130,130,130,.07)', border: `1px solid ${bevestig ? 'rgba(239,68,68,.5)' : 'rgba(130,130,130,.16)'}`, color: bevestig ? '#f8a3a3' : '#9aa0a8', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', opacity: resetting ? 0.6 : 1 }}
+          style={{ display: 'flex', alignItems: 'center', gap: 7, height: 38, padding: '0 13px', borderRadius: 10, background: bevestig ? 'rgba(239,68,68,.16)' : 'rgba(138,115,71,.07)', border: `1px solid ${bevestig ? 'rgba(239,68,68,.5)' : 'rgba(138,115,71,.16)'}`, color: bevestig ? '#f8a3a3' : '#a59e91', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', opacity: resetting ? 0.6 : 1 }}
         >
-          <RotateCcw size={14} color={bevestig ? '#f8a3a3' : '#9aa0a8'} strokeWidth={2} />
+          <RotateCcw size={14} color={bevestig ? '#f8a3a3' : '#a59e91'} strokeWidth={2} />
           <span>{resetting ? 'Resetten…' : bevestig ? 'Zeker?' : 'Reset'}</span>
         </button>
       </div>

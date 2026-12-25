@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-    Brush, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, ClockAlert,
+    ArrowLeft, Brush, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, ClockAlert,
     Flame, HandPlatter, ListChecks, MessageSquare, OctagonAlert, Package, Sparkles, BookOpen,
 } from 'lucide-react';
 import type { ServiceEvent, Course, AllergyEntry } from '../../_types/service';
@@ -92,6 +92,7 @@ export function SBRookStrip({ bericht, open, onToggle }: {
 export function SBTabBarV2({ eventId }: { eventId: number }) {
     return (
         <nav className="sb-tabbar" aria-label="Service-weergave">
+            <Link className="sb-tab" href="/"><ArrowLeft size={16} aria-hidden="true" style={{ marginRight: 6 }} />Kantoor</Link>
             <span className="sb-tab is-actief" aria-current="page">Gangen</span>
             <Link className="sb-tab" href={`/events/${eventId}/service/plattegrond`}>Plattegrond</Link>
         </nav>

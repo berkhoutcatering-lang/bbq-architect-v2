@@ -92,7 +92,7 @@ const STATUS_KLEUR: Record<Voorraadstatus, string> = {
     niet_bijgehouden: 'var(--muted)',
     tekort: 'var(--red, #dc2626)',
     op: 'var(--red, #dc2626)',
-    laag: 'var(--brand-gold, #c4a35a)',
+    laag: 'var(--brand-gold, #eab750)',
     ok: 'var(--green, #22c55e)',
 };
 
@@ -232,10 +232,10 @@ export default function WinkelVoorraadClient({ data, openProductId, openAfdeling
                     {filter === 'pakketten' ? (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
                             {pakketten.map(({ a, n, door }) => {
-                                const kleur = n == null ? 'var(--muted)' : n === 0 ? 'var(--red, #dc2626)' : n <= 5 ? 'var(--brand-gold, #c4a35a)' : 'var(--green, #22c55e)';
+                                const kleur = n == null ? 'var(--muted)' : n === 0 ? 'var(--red, #dc2626)' : n <= 5 ? 'var(--brand-gold, #eab750)' : 'var(--green, #22c55e)';
                                 return (
                                     <div key={a.id} style={{ ...kaart, padding: 16, borderColor: n === 0 ? 'rgba(220,38,38,.45)' : 'var(--border)' }}>
-                                        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 7 }}><Gift size={14} style={{ color: 'var(--brand-gold, #c4a35a)' }} />{a.naam}</div>
+                                        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 7 }}><Gift size={14} style={{ color: 'var(--brand-gold, #eab750)' }} />{a.naam}</div>
                                         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                                             <span style={{ fontFamily: 'var(--font-display, Outfit)', fontSize: 34, fontWeight: 300, lineHeight: 1, fontVariantNumeric: 'tabular-nums', color: kleur }}>{n == null ? '—' : n}</span>
                                             <span style={{ fontSize: 12, color: 'var(--muted)' }}>{a.telt === 'personen' ? 'personen' : 'pakketten'}</span>
@@ -509,7 +509,7 @@ function ProductDrawer({ p, data, actief, onClose }: { p: WinkelProductRij; data
                                 <span style={{ color: s.urgentie === 'later' ? 'var(--muted)' : s.urgentie === 'over' || s.urgentie === 'vandaag' ? 'var(--red, #dc2626)' : '#D9A520' }}>THT {thtTekst(s.tht.slice(0, 10))}</span>
                             </div>
                         ))}
-                        <Link href="/winkel/leveringen" style={{ fontSize: 12.5, color: 'var(--brand-gold, #c4a35a)', display: 'inline-block', marginTop: 8 }}>Naar de keuken of weggooien</Link>
+                        <Link href="/winkel/leveringen" style={{ fontSize: 12.5, color: 'var(--brand-gold, #eab750)', display: 'inline-block', marginTop: 8 }}>Naar de keuken of weggooien</Link>
                     </div>
                 )}
 

@@ -75,7 +75,7 @@ export function MREmptyState({ children }: { children?: React.ReactNode }) {
         }}>
             <div style={{
                 width: 56, height: 56, borderRadius: 14,
-                background: 'rgba(255,191,0,.08)', border: '1px solid rgba(255,191,0,.2)',
+                background: 'rgba(234,183,80,.08)', border: '1px solid rgba(234,183,80,.2)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
                 <ChefHat size={24} color="var(--brand)" />

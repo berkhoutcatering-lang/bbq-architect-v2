@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, LayoutGrid } from "lucide-react";
 import { vindWerkruimte, werkruimteStart } from "@/lib/navigation";
+import { useVoordeur } from "@/lib/kantoor/useVoordeur";
 import { useOnderdelen } from "@/lib/useOnderdelen";
 import { openTegelscherm } from "@/components/werkruimte/events";
 
@@ -20,7 +21,12 @@ const VOORKEUR = ["plannen", "verkoop", "gerechten", "voorraad", "geld", "team"]
 /* Vijf vakken op 375 px: lange namen passen niet onder een icoon. */
 const KORT: Record<string, string> = { "Inkoop & Voorraad": "Voorraad", "Team & Operatie": "Team" };
 
+/* Met de nieuwe binnenkomst staan de vaste deuren bovenin; dan is deze balk dubbel. */
 export default function BottomNav() {
+    return useVoordeur() === false ? <Onderbalk /> : null;
+}
+
+function Onderbalk() {
     const pathname = usePathname();
     const { werkruimtes } = useOnderdelen();
     const huidige = vindWerkruimte(pathname)?.section.slug ?? null;

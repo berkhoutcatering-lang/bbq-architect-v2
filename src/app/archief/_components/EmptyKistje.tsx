@@ -111,8 +111,8 @@ export function EmptyKistje({ orgSlug }: Props) {
                 <div
                     className="flex items-start gap-2.5 rounded-[10px] border px-4 py-3 text-left text-[12px] leading-[1.6] text-[var(--muted)]"
                     style={{
-                        background: 'rgba(196,163,90,.06)',
-                        borderColor: 'rgba(196,163,90,.15)',
+                        background: 'rgba(234,183,80,.06)',
+                        borderColor: 'rgba(234,183,80,.15)',
                     }}
                 >
                     <Lightbulb size={16} className="mt-0.5 flex-shrink-0" style={{ color: 'var(--brand-gold)' }} />

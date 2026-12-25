@@ -27,7 +27,7 @@ function toFcEvent(ev: AgendaEvent, year: number, month: number, colors: Record<
     const startMin = Math.round((ev.start - startHour) * 60);
     const start = new Date(year, month, day, startHour, startMin, 0);
     const end = new Date(start.getTime() + ev.duration * 60 * 60 * 1000);
-    const color = ev.color || colors[ev.calId] || '#FFBF00';
+    const color = ev.color || colors[ev.calId] || '#eab750';
     return {
         id: ev.id,
         title: ev.title,

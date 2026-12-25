@@ -4,8 +4,8 @@
    + keyframes. Uniek geprefixt (lead-*) zodat niks app-breed botst. */
 
 .leads-root {
-  --gold-gradient: linear-gradient(135deg, #FFCF33 0%, #c4a35a 100%);
-  --lampion-glow: radial-gradient(circle at 50% 0%, rgba(255,191,0,.12), transparent 70%);
+  --gold-gradient: linear-gradient(135deg, #FFCF33 0%, #eab750 100%);
+  --lampion-glow: radial-gradient(circle at 50% 0%, rgba(234,183,80,.12), transparent 70%);
 }
 
 /* uppercase eyebrow-label (verving van ds-eyebrow) */

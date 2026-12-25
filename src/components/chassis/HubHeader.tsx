@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ChevronLeft, MoreHorizontal } from 'lucide-react';
+import { kamerdecor } from '@/components/werkblad/kamerdecor';
+import '@/styles/werkblad.css';
 
 /**
  * HubHeader — kruimelpad, titel, ondertitel, en rechtsboven precies één
@@ -43,6 +46,7 @@ interface Props {
 }
 
 export default function HubHeader({ kruimels, titel, onderschrift, actie, meer, toonKruimelpad = false }: Props) {
+  const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -65,7 +69,8 @@ export default function HubHeader({ kruimels, titel, onderschrift, actie, meer, 
   const ouder = kruimels && kruimels.length > 0 ? kruimels[kruimels.length - 1] : null;
 
   return (
-    <div className="chassis-hubheader">
+    /* Een detailscherm (met een ouder in het pad) blijft rustig: zonder tekening. */
+    <div className="chassis-hubheader" {...(ouder ? {} : kamerdecor(pathname))}>
       {/* Kruimelpad — desktop: hele pad. Telefoon: alleen terug naar de ouder. */}
       {kruimels && kruimels.length > 0 && (
         <>

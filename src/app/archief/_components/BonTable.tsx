@@ -220,9 +220,9 @@ export function BonTable({
                         style={
                             density === d
                                 ? {
-                                      background: 'rgba(255,191,0,.1)',
+                                      background: 'rgba(234,183,80,.1)',
                                       color: 'var(--brand)',
-                                      borderColor: 'rgba(255,191,0,.25)',
+                                      borderColor: 'rgba(234,183,80,.25)',
                                   }
                                 : {
                                       background: 'transparent',
@@ -249,7 +249,7 @@ export function BonTable({
                 <div
                     className="absolute top-0 left-[10%] right-[10%] z-10 h-px"
                     style={{
-                        background: 'linear-gradient(90deg,transparent,rgba(196,163,90,.3),transparent)',
+                        background: 'linear-gradient(90deg,transparent,rgba(234,183,80,.3),transparent)',
                     }}
                 />
 
@@ -297,7 +297,7 @@ export function BonTable({
                                         key={row.id}
                                         onClick={() => onBonClick(row.original)}
                                         className="ar-table-row cursor-pointer transition"
-                                        style={{ background: sel ? 'rgba(255,191,0,.04)' : 'transparent' }}
+                                        style={{ background: sel ? 'rgba(234,183,80,.04)' : 'transparent' }}
                                     >
                                         {row.getVisibleCells().map((cell) => (
                                             <td

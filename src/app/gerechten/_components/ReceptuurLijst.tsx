@@ -183,7 +183,7 @@ function Stap({ stap, laatste }: { stap: StapRegel; laatste: boolean }) {
             <div
                 className="receptuur-stap__tijd"
                 style={{
-                    borderLeft: `1px solid ${stap.getal?.amber ? 'rgba(255,191,0,.25)' : 'rgba(245,245,245,.07)'}`,
+                    borderLeft: `1px solid ${stap.getal?.amber ? 'rgba(234,183,80,.25)' : 'rgba(245,245,245,.07)'}`,
                     color: '#8a8f98',
                 }}
             >
@@ -191,7 +191,7 @@ function Stap({ stap, laatste }: { stap: StapRegel; laatste: boolean }) {
                     <div>
                         <span style={{
                             fontFamily: "'IBM Plex Mono',monospace", fontSize: 28,
-                            color: stap.getal.amber ? '#FFBF00' : '#f5f5f5',
+                            color: stap.getal.amber ? '#eab750' : '#f5f5f5',
                         }}>{stap.getal.waarde}</span>
                         {' '}
                         <span style={{ fontSize: 15, color: '#8a8f98' }}>{stap.getal.eenheid}</span>

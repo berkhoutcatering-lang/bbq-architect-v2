@@ -52,12 +52,12 @@ const DAY_LABELS: Record<number, { titel: string; korte: string; subtitel: strin
     },
     [-1]: {
         titel: 'D-1 · Mise-en-place', korte: 'D-1', subtitel: 'Dag voor het event',
-        icon: ChefHat, color: '#FFBF00',
+        icon: ChefHat, color: '#eab750',
         tip: 'Alles klaarzetten. Smoker testen, bus/auto inladen, service-materiaal checken. Eind-van-dag moet alles startklaar staan.',
     },
     [0]: {
         titel: 'D-0 · Event-dag', korte: 'D-0', subtitel: 'Event-dag zelf',
-        icon: Target, color: 'var(--red)',
+        icon: Target, color: '#e07a62',
         tip: 'Showtime. Smoker aansteken, vlees op tijd erop, service-tijden bewaken. Geen tijd voor surprises — alles is voorbereid.',
     },
 };
@@ -237,14 +237,14 @@ export default function PrepCounter() {
                 {/* Timeline-dots: 4 stages connected door progress-lijn */}
                 <div style={{ position: 'relative', marginBottom: SP.md, paddingTop: SP.xs }}>
                     {/* connector-line achter de dots */}
-                    <div style={{ position: 'absolute', top: 'calc(50% - 2px)', left: '12.5%', right: '12.5%', height: 2, background: 'color-mix(in srgb, var(--text) 8%, transparent)', zIndex: 0 }} />
+                    <div style={{ position: 'absolute', top: SP.xs + 15, left: '12.5%', right: '12.5%', height: 2, background: 'color-mix(in srgb, var(--text) 8%, transparent)', zIndex: 0 }} />
                     {/* progress-line voor — vol op basis van currentStage */}
                     <div style={{
-                        position: 'absolute', top: 'calc(50% - 2px)',
+                        position: 'absolute', top: SP.xs + 15,
                         left: '12.5%',
                         width: `${(KNOWN_DAYS.indexOf(currentStage) / (KNOWN_DAYS.length - 1)) * 75}%`,
                         height: 2,
-                        background: 'linear-gradient(90deg, #a78bfa, #f59e0b, #FFBF00, var(--red))',
+                        background: 'linear-gradient(90deg, #a78bfa, #f59e0b, #eab750, var(--red))',
                         zIndex: 0, transition: 'width .4s',
                     }} />
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', position: 'relative', zIndex: 1 }}>
@@ -257,18 +257,20 @@ export default function PrepCounter() {
                             const allDone = items.length > 0 && itemDone === items.length;
                             return (
                                 <div key={d} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                                    <div style={{ height: 32, display: 'flex', alignItems: 'center' }}>
                                     <div style={{
                                         width: isActive ? 32 : 24, height: isActive ? 32 : 24, borderRadius: RADIUS.xl,
-                                        background: allDone ? '#22c55e' : isActive ? meta.color : isPast ? `${meta.color}66` : 'var(--card-solid)',
+                                        background: allDone ? '#22c55e' : isActive ? meta.color : isPast ? `color-mix(in srgb, ${meta.color} 40%, var(--card-solid))` : 'var(--card-solid)',
                                         border: isActive ? `2px solid ${meta.color}` : `1px solid ${meta.color}66`,
                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                                         boxShadow: isActive ? `0 0 0 4px ${meta.color}22, 0 0 16px ${meta.color}66` : 'none',
                                         transition: 'all .3s', color: 'white',
                                     }}>
-                                        {allDone ? <Check size={14} /> : <span style={{ fontSize: 10, fontWeight: 800, color: isActive || isPast ? 'white' : meta.color }}>{/* Stond op korte.replace('D',''), dus in het bolletje "-3" met
+                                        {allDone ? <Check size={14} /> : <span style={{ fontSize: 10, fontWeight: 800, color: isActive ? '#1a130c' : isPast ? 'white' : meta.color }}>{/* Stond op korte.replace('D',''), dus in het bolletje "-3" met
                                                 daaronder "D-3" — hetzelfde twee keer, en "-3"
                                                 op zichzelf leest als min drie. */}
                                             {meta.korte.replace('D-', '')}</span>}
+                                    </div>
                                     </div>
                                     <div style={{ textAlign: 'center' }}>
                                         <div style={{ fontSize: 11, fontWeight: 700, color: isActive ? meta.color : 'var(--text)' }}>{meta.korte}</div>
@@ -287,9 +289,9 @@ export default function PrepCounter() {
                 <div style={{ height: 6, background: 'var(--color-bg-deep)', borderRadius: RADIUS.sm, overflow: 'hidden' }}>
                     <div style={{
                         height: '100%', width: `${progress}%`,
-                        background: progress >= 100 ? '#22c55e' : 'linear-gradient(90deg, var(--brand), #FFBF00)',
+                        background: progress >= 100 ? '#22c55e' : 'linear-gradient(90deg, var(--brand), #eab750)',
                         transition: 'width .4s',
-                        boxShadow: progress < 100 && progress > 0 ? '0 0 12px rgba(255,191,0,.5)' : 'none',
+                        boxShadow: progress < 100 && progress > 0 ? '0 0 12px rgba(234,183,80,.5)' : 'none',
                     }} />
                 </div>
             </div>

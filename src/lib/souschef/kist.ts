@@ -4,11 +4,12 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Kist } from './gereedschap';
 import { laadAgenda, laadBestellingen, laadKostprijs, laadNotities, laadOmzet, laadRecept, laadSchermStand, laadVoorraad, laadWerklijst, laadProductInfo, zoekArtikelen, zoekProducten, zoekKlanten, zoekRecept } from './lezen';
+import { laadBord, laadBtw, laadFacturen, laadPrijzen } from './kantoorLezen';
 import { zetOpSchermVanOrg } from './schermServer';
 import { GmailToegangFout, haalBericht, leesBericht, vindBijlage, zoekMails } from './gmail';
 import { gmailToegang } from './gmailServer';
 
-export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: string; userId: string; gesprekId: string | null; nu: Date; bijlage?: boolean; fotos?: number }): Kist {
+export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: string; userId: string; gesprekId: string | null; nu: Date; bijlage?: boolean; fotos?: number; eigenaar?: boolean }): Kist {
     const { sb, svc, orgId } = o;
     return {
         omzet: (van, tot) => laadOmzet(sb, orgId, van, tot),
@@ -28,6 +29,12 @@ export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: st
         producten: (tekst) => zoekProducten(sb, orgId, tekst),
         product: (id) => laadProductInfo(sb, orgId, id),
         laatsteFoto: () => (o.gesprekId && o.fotos ? { gesprekId: o.gesprekId, nr: o.fotos } : null),
+        eigenaar: () => o.eigenaar === true,
+        facturen: () => laadFacturen(sb, orgId, o.nu),
+        prijzen: (tekst) => laadPrijzen(sb, orgId, tekst),
+        btw: (v) => laadBtw(sb, orgId, v, o.nu),
+        /* Leest met de serversleutel (de kantoortabellen hebben geen eigen toegangsregels): dus hier nog een keer op slot. */
+        kantoor: async () => { if (!o.eigenaar) throw new Error('Alleen voor de eigenaar.'); return laadBord(svc, orgId); },
         zetOpScherm: (stand, scherm) => zetOpSchermVanOrg(svc, orgId, stand, { naam: scherm }),
         async zoekMail(zoek, aantal) {
             const t = await gmailToegang(svc, o.userId, orgId);

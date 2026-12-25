@@ -206,7 +206,7 @@ export function IngredientAlternatieven({ naam, qtyPp, unit, huidige, onKies, on
     return (
         <div style={{
             marginTop: 8, padding: 12, borderRadius: 10,
-            background: 'rgba(255,191,0,.05)', border: '1px solid rgba(255,191,0,.2)',
+            background: 'rgba(234,183,80,.05)', border: '1px solid rgba(234,183,80,.2)',
         }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <MREyebrow>
@@ -318,7 +318,7 @@ export function IngredientAlternatieven({ naam, qtyPp, unit, huidige, onKies, on
                                         onClick={() => void kiesEigenHit(h)}
                                         style={{
                                             textAlign: 'left', padding: '6px 10px', borderRadius: 8, cursor: 'pointer',
-                                            background: 'rgba(255,191,0,.06)', border: '1px solid rgba(255,191,0,.25)', color: 'var(--text)',
+                                            background: 'rgba(234,183,80,.06)', border: '1px solid rgba(234,183,80,.25)', color: 'var(--text)',
                                             display: 'flex', gap: 10, alignItems: 'center', fontFamily: 'var(--font-sans)',
                                         }}
                                     >

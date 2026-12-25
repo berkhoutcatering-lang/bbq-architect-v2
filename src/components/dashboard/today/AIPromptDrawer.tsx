@@ -229,10 +229,10 @@ function DrawerPanel({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 4px 14px rgba(255,191,0,.3)',
+                boxShadow: '0 4px 14px rgba(234,183,80,.3)',
               }}
             >
-              <Sparkles size={16} color="#0a0a0c" />
+              <Sparkles size={16} color="#0c0b09" />
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div

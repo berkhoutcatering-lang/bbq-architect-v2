@@ -27,7 +27,7 @@ export default function AiSuggestionsSheet({ gangNaam, loading, error, suggestie
                     padding: 14, borderBottom: '1px solid var(--border)',
                     display: 'flex', alignItems: 'center', gap: 10,
                 }}>
-                    <Sparkles size={16} color="var(--brand, #c4a35a)" />
+                    <Sparkles size={16} color="var(--brand, #eab750)" />
                     <h3 style={{ margin: 0, flex: 1, fontSize: 15 }}>AI-voorstellen voor {gangNaam}</h3>
                     <button type="button" onClick={onClose} style={{ border: 'none', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', padding: 4 }}>
                         <X size={16} />
@@ -70,8 +70,8 @@ export default function AiSuggestionsSheet({ gangNaam, loading, error, suggestie
                                     disabled={!g}
                                     style={{
                                         padding: '6px 10px', border: 'none', borderRadius: 4,
-                                        background: g ? 'var(--brand, #c4a35a)' : 'var(--muted)',
-                                        color: '#1a1a1e', cursor: g ? 'pointer' : 'not-allowed', fontSize: 12, fontWeight: 600,
+                                        background: g ? 'var(--brand, #eab750)' : 'var(--muted)',
+                                        color: '#1e1b17', cursor: g ? 'pointer' : 'not-allowed', fontSize: 12, fontWeight: 600,
                                     }}
                                 >
                                     Voeg toe

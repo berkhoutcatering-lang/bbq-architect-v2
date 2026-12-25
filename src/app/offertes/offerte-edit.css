@@ -10,7 +10,7 @@
 
 .off-page {
   --accent-gold-text: #cbab6a;
-  --gold-gradient: linear-gradient(180deg, #c4a35a, #9e781c);
+  --gold-gradient: linear-gradient(180deg, #eab750, #9e781c);
   min-height: 100%;
 }
 [data-theme-mode="light"] .off-page { --accent-gold-text: #8a6a14; }

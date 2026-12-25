@@ -17,6 +17,7 @@ import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import { ALLERGENEN, DIEETWENSEN } from '@/lib/constants';
 import PageHint from '@/components/PageHint';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 
 const STEPS = [
   { label: 'Klant', icon: <Users size={16} /> },
@@ -37,7 +38,7 @@ const labelStyle: React.CSSProperties = {
   fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em',
 };
 
-function PillSelect({ options, value, onChange, color = 'var(--blue)' }: { options: string[]; value: string; onChange: (v: string) => void; color?: string }) {
+function PillSelect({ options, value, onChange, color = 'var(--brand)' }: { options: string[]; value: string; onChange: (v: string) => void; color?: string }) {
   return (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       {options.map(function (opt) {
@@ -310,16 +311,7 @@ export default function KlantGesprek() {
 
   return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px 100px' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(196,163,90,.1)', border: '1px solid rgba(196,163,90,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <HeartHandshake className="w-5 h-5 text-[var(--color-accent-gold)]" />
-        </div>
-        <div>
-          <h1 className="chassis-titel">Klantgesprek</h1>
-          <p className="chassis-onderschrift">Intake bij een potentiële klant</p>
-        </div>
-      </div>
+      <div className="wb vd wb-breed wb-alleenkop wb-smal"><WerkbladKop titel="Klantgesprek" zin="Het eerste gesprek met een nieuwe klant." /></div>
 
       <PageHint id="klantgesprek" title="Klantgesprek" description="Voer een gestructureerd intakegesprek met een potentiele klant. Gegevens worden automatisch opgeslagen." />
 
@@ -341,15 +333,15 @@ export default function KlantGesprek() {
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8,
                   fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', border: 'none', cursor: i <= step ? 'pointer' : 'default',
-                  background: i === step ? 'rgba(59,130,246,.1)' : 'transparent',
-                  color: i === step ? 'var(--blue)' : i < step ? 'var(--emerald)' : 'var(--muted-light)',
+                  background: i === step ? 'color-mix(in srgb, var(--brand) 12%, transparent)' : 'transparent',
+                  color: i === step ? 'var(--brand)' : i < step ? 'var(--emerald)' : 'var(--muted-light)',
                 }}>
                 <span style={{
                   width: 22, height: 22, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
                   fontSize: 12, fontWeight: 700, border: '1.5px solid',
-                  borderColor: i === step ? 'var(--blue)' : i < step ? 'var(--emerald)' : 'var(--border)',
-                  background: i < step ? 'rgba(16,185,129,.1)' : i === step ? 'rgba(59,130,246,.1)' : 'transparent',
-                  color: i === step ? 'var(--blue)' : i < step ? 'var(--emerald)' : 'var(--muted-light)',
+                  borderColor: i === step ? 'var(--brand)' : i < step ? 'var(--emerald)' : 'var(--border)',
+                  background: i < step ? 'rgba(16,185,129,.1)' : i === step ? 'color-mix(in srgb, var(--brand) 12%, transparent)' : 'transparent',
+                  color: i === step ? 'var(--brand)' : i < step ? 'var(--emerald)' : 'var(--muted-light)',
                 }}>
                   {i < step ? <Check size={10} /> : i + 1}
                 </span>
@@ -394,9 +386,9 @@ export default function KlantGesprek() {
 
       {/* ═══════════════ STAP 2: EVENT ═══════════════ */}
       {step === 1 && (
-        <MetallicCard className="p-5 md:p-7" hover={false} accent="var(--blue)">
+        <MetallicCard className="p-5 md:p-7" hover={false} accent="var(--brand)">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
-            <Calendar size={16} className="text-[var(--blue)]" />
+            <Calendar size={16} className="text-[var(--brand)]" />
             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--muted)' }}>Eventdetails</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -414,7 +406,7 @@ export default function KlantGesprek() {
               <div><label style={labelStyle}>Eindtijd</label><input type="time" value={event.eindTijd} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { eindTijd: e.target.value }); }); }} style={inputStyle} /></div>
             </div>
             <div><label style={labelStyle}>Binnen of buiten?</label>
-              <PillSelect options={['Buiten', 'Binnen', 'Combinatie']} value={event.binnenBuiten} onChange={function (v) { setEvent(function (p) { return Object.assign({}, p, { binnenBuiten: v }); }); }} color="var(--blue)" />
+              <PillSelect options={['Buiten', 'Binnen', 'Combinatie']} value={event.binnenBuiten} onChange={function (v) { setEvent(function (p) { return Object.assign({}, p, { binnenBuiten: v }); }); }} color="var(--brand)" />
             </div>
           </div>
         </MetallicCard>
@@ -431,9 +423,9 @@ export default function KlantGesprek() {
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--emerald)' }}>{totalMenuDishes} gekozen</span>
           </div>
           {/* AI-menu suggestie banner */}
-          <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(196,163,90,.12), color-mix(in srgb, var(--text) 2%, transparent))', border: '1px solid rgba(196,163,90,.25)', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
-            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(196,163,90,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Sparkles size={16} style={{ color: '#c4a35a' }} />
+          <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(234,183,80,.12), color-mix(in srgb, var(--text) 2%, transparent))', border: '1px solid rgba(234,183,80,.25)', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(234,183,80,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Sparkles size={16} style={{ color: '#eab750' }} />
             </div>
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 2 }}>Claude stelt menu voor</div>
@@ -491,7 +483,7 @@ export default function KlantGesprek() {
               } finally {
                 setAiSuggesting(false);
               }
-            }} disabled={aiSuggesting} style={{ padding: '8px 14px', borderRadius: 8, background: '#c4a35a', color: 'var(--brand-background)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+            }} disabled={aiSuggesting} style={{ padding: '8px 14px', borderRadius: 8, background: '#eab750', color: 'var(--op-merk)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
               <Sparkles size={13} /> {aiSuggesting ? 'Rook denkt na...' : 'Stel menu voor'}
             </button>
           </div>
@@ -663,7 +655,7 @@ export default function KlantGesprek() {
                     <button key={item.key} onClick={function () { setBudget(function (p) { return Object.assign({}, p, { [item.key]: !checked }); }); }}
                       style={{
                         padding: '10px 16px', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                        background: checked ? 'rgba(196,163,90,.1)' : 'transparent',
+                        background: checked ? 'rgba(234,183,80,.1)' : 'transparent',
                         border: checked ? '2px solid var(--color-accent-gold)' : '1px solid var(--border)',
                         color: checked ? 'var(--color-accent-gold)' : 'var(--muted)',
                       }}>
@@ -707,7 +699,7 @@ export default function KlantGesprek() {
 
             {[
               { icon: <Users size={14} className="text-[var(--color-accent-gold)]" />, label: klant.naam + (klant.bedrijf ? ' (' + klant.bedrijf + ')' : ''), sub: [klant.telefoon, klant.email, klant.type].filter(Boolean).join(' • ') },
-              { icon: <Calendar size={14} className="text-[var(--blue)]" />, label: event.naam || klant.naam, sub: event.datum + ' • ' + event.gasten + ' gasten • ' + event.locatie },
+              { icon: <Calendar size={14} className="text-[var(--brand)]" />, label: event.naam || klant.naam, sub: event.datum + ' • ' + event.gasten + ' gasten • ' + event.locatie },
               { icon: <Clock size={14} className="text-[var(--muted)]" />, label: event.startTijd + ' – ' + event.eindTijd, sub: event.binnenBuiten },
               { icon: <UtensilsCrossed size={14} className="text-emerald-400" />, label: totalMenuDishes + ' gerechten', sub: Object.entries(menuSelectie).map(function (e) { return e[1].length + '× ' + e[0]; }).join(', ') || 'Geen menu gekozen' },
               { icon: <Euro size={14} className="text-[var(--color-accent-gold)]" />, label: fmt(totaalBedrag), sub: event.gasten + ' × ' + fmt(budget.ppp) + ' • ' + budget.dranken + ' • ' + budget.serveerwijze },
@@ -772,7 +764,7 @@ export default function KlantGesprek() {
             <button onClick={saveAsConceptOfferte} disabled={saving}
               style={{
                 width: '100%', padding: '16px 24px', borderRadius: 14, fontSize: 15, fontWeight: 700,
-                background: 'linear-gradient(135deg, var(--color-accent-gold), #a8893e)', color: 'var(--brand-background)',
+                background: 'linear-gradient(135deg, var(--color-accent-gold), #a8893e)', color: 'var(--op-merk)',
                 border: 'none', cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1,
               }}>
               {saving ? 'Bezig...' : 'Opslaan als Concept Offerte + Event'}
@@ -816,9 +808,9 @@ export default function KlantGesprek() {
           }} disabled={!canProceed()}
             style={{
               display: 'flex', alignItems: 'center', gap: 6, padding: '10px 20px', borderRadius: 10, fontSize: 13, fontWeight: 600,
-              background: canProceed() ? 'linear-gradient(135deg, var(--blue), #2563eb)' : 'var(--card-solid)',
+              background: canProceed() ? 'var(--brand)' : 'var(--card-solid)',
               border: canProceed() ? 'none' : '1px solid var(--border)',
-              color: canProceed() ? 'white' : 'var(--muted)', cursor: canProceed() ? 'pointer' : 'not-allowed',
+              color: canProceed() ? 'var(--op-merk)' : 'var(--muted)', cursor: canProceed() ? 'pointer' : 'not-allowed',
             }}>
             Volgende <ChevronRight size={14} />
           </button>

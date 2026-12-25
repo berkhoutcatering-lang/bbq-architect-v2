@@ -153,7 +153,7 @@ export default function FloorPlanCanvas({
                                     (p.x_pct / 100) * size.width,
                                     (p.y_pct / 100) * size.height,
                                 ])}
-                                stroke="#FFBF00"
+                                stroke="#eab750"
                                 strokeWidth={2}
                                 dash={[8, 4]}
                                 closed={false}
@@ -164,8 +164,8 @@ export default function FloorPlanCanvas({
                                     x={(p.x_pct / 100) * size.width}
                                     y={(p.y_pct / 100) * size.height}
                                     radius={5}
-                                    fill="#FFBF00"
-                                    stroke="#0a0a0c"
+                                    fill="#eab750"
+                                    stroke="#0b0a09"
                                     strokeWidth={2}
                                 />
                             ))}

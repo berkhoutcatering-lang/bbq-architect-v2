@@ -155,7 +155,7 @@ export default function MenukaartStijl({ initialTemplateId, initialOverrides }: 
                                             height: 20,
                                             borderRadius: '50%',
                                             background: 'var(--brand)',
-                                            color: '#fff',
+                                            color: 'var(--op-merk, #fff)',
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',

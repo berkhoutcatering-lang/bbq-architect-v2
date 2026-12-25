@@ -189,7 +189,7 @@ export function SBMiniMap({ zones, tafels, tafelStatus, href, leeg }: {
                     {zones.map(z => {
                         const pts = (z.geometry?.points || []).map(p => `${p.x_pct},${p.y_pct}`).join(' ');
                         if (!pts) return null;
-                        const kleur = z.color || '#FFBF00';
+                        const kleur = z.color || '#eab750';
                         return <polygon key={z.id} points={pts} fill={kleur} fillOpacity={0.16} stroke={kleur} strokeOpacity={0.5} strokeWidth={0.6} strokeDasharray="3 2" />;
                     })}
                 </svg>

@@ -1,0 +1,98 @@
+/* Bestellen en de week klaarzetten. Volgt het thema: alleen kleuren uit de tokens. */
+.zijde { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.rij { display: grid; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border); }
+.rij:first-child { border-top: 0; }
+.tekst { min-width: 0; overflow-wrap: anywhere; }
+.tekst :is(h3, strong) { display: block; margin: 0; color: var(--text); font: inherit; font-size: 16px; font-weight: 650; line-height: 1.3; }
+.tekst :is(p, small) { display: block; margin: 2px 0 0; color: var(--muted); font-size: 14.5px; line-height: 1.4; }
+:is(.tekst, .klein) a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.kop { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; }
+.moment { color: var(--muted); font-size: 15px; font-weight: 600; }
+.moment[data-nu] { padding: 2px 9px; border-radius: 7px; background: var(--status-warning-bg); color: var(--status-warning-text); }
+.regels { display: grid; gap: 3px; max-width: 560px; margin: 0; padding: 0; list-style: none; font-size: 15px; color: var(--text); }
+.regels li { display: flex; justify-content: space-between; gap: 14px; }
+.regels span { min-width: 0; overflow-wrap: anywhere; }
+.regels em { flex: none; color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
+.knoppen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.knoppen :is(a, button).knop { min-height: 44px; font-size: 15px; }
+.knoppen .stil.stil { padding: 0 12px; border-color: transparent; background: none; color: var(--muted); font-weight: 600; }
+.knoppen .stil.stil:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.veld { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
+.veld :is(input, select) { width: auto; min-width: 0; height: 44px; margin: 0; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-solid); color: var(--text); font: inherit; font-size: 16px; }
+.veld input[type=number], .veld input[inputmode=decimal] { width: 84px; }
+.veld :is(input, select):focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.dagen { display: flex; flex-wrap: wrap; gap: 6px; }
+.dagen .dagknop.dagknop { min-width: 46px; min-height: 44px; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-solid); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; justify-content: center; }
+.dagen .dagknop.dagknop[aria-pressed=true] { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast, var(--card-solid)); }
+.voet { padding: 14px 20px 16px; border-top: 1px solid var(--border); }
+.klein { margin: 0; padding: 12px 20px 16px; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.gedaan { display: flex; align-items: center; gap: 9px; margin: 0; padding: 14px 20px 16px; color: var(--text); font-size: 15.5px; }
+.gedaan svg { flex: none; width: 19px; height: 19px; color: var(--status-success-text); }
+.fout { margin: 0; color: var(--status-danger-text); font-size: 15px; }
+.stap { scroll-margin-top: 70px; }
+
+.week { display: grid; gap: 16px; }
+.bord { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.bord > li { min-width: 0; padding: 14px 16px; border: 1px solid var(--vd-rand); border-radius: 16px; background: var(--card-solid); }
+.bord h3 { margin: 0; color: var(--text); font: inherit; font-size: 17px; font-weight: 700; }
+.bord h3 small { display: block; color: var(--muted); font-size: 14px; font-weight: 500; }
+.bord h4 { margin: 12px 0 4px; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; }
+.bord ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.bord ul li { overflow-wrap: anywhere; color: var(--text); font-size: 15px; line-height: 1.35; }
+.bord ul strong { font-weight: 600; }
+.bord ul small { display: block; color: var(--muted); font-size: 14px; }
+.bord time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bord [data-klaar] { opacity: 0.6; }
+.voorstel { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--text); font-size: 13px; font-style: normal; font-weight: 600; }
+.niets { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+
+/* Op de telefoon eerst de stappen, daarna het bord. */
+@media (max-width: 1099px) { .week > .bordvak { order: 1; } }
+@media (min-width: 700px) and (max-width: 1099px) { .bord { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 700px) { .naast { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; } }
+@media (min-width: 1100px) {
+    .week { grid-template-columns: minmax(0, 1fr) clamp(380px, 32%, 470px); align-items: start; }
+    .week .naast { grid-template-columns: minmax(0, 1fr); }
+    .bordvak { position: sticky; top: 66px; }
+    .bord { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--vd-rand); border-radius: 18px; background: var(--card-solid); box-shadow: var(--vd-gloed); overflow: hidden; }
+    .bord > li { min-height: 300px; padding: 16px 14px 20px; border: 0; border-left: 1px solid var(--border); border-radius: 0; background: none; }
+    .bord > li:first-child { border-left: 0; }
+}
+@media (max-width: 599px) {
+    .rij, .voet { padding-left: 14px; padding-right: 14px; }
+    .klein, .gedaan { padding-left: 14px; padding-right: 14px; }
+    .knoppen :is(a, button).breed { flex: 1 1 100%; justify-content: center; }
+}
+
+/* Cijfers */
+.strook { display: grid; gap: 12px 24px; margin: 0; padding: 16px 20px; }
+.strook dt { color: var(--muted); font-size: 14.5px; }
+.strook dd { margin: 1px 0 0; color: var(--text); font-size: 25px; font-weight: 650; line-height: 1.2; }
+.strook small { color: var(--muted); font-size: 14px; }
+.vakken { display: grid; gap: 18px 36px; padding: 4px 20px 18px; }
+.vakken h3 { margin: 0 0 8px; color: var(--text); font: inherit; font-size: 16px; font-weight: 650; }
+.staven { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.staven li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: baseline; font-size: 15px; color: var(--text); }
+.staven span { min-width: 0; overflow-wrap: anywhere; }
+.staven em { font-style: normal; font-variant-numeric: tabular-nums; }
+.staven i { grid-column: 1 / -1; order: 3; height: 8px; border-radius: 0 4px 4px 0; background: var(--brand); }
+@media (min-width: 700px) { .strook { grid-template-columns: repeat(3, minmax(0, 1fr)); } .vakken { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .strook { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; } .strook > :first-child { grid-column: 1 / -1; } .strook dd { font-size: 22px; } .vakken { padding: 2px 14px 16px; } }
+
+/* Kamerblokken en aanvragen */
+.toon { flex: none; max-width: 100%; color: var(--muted); font-size: 14.5px; font-weight: 600; text-align: right; }
+.toon[data-toon=goed] { color: var(--status-success-text); }
+.toon[data-toon=let] { color: var(--status-warning-text); }
+.toon[data-toon=fout] { color: var(--status-danger-text); }
+.blokken :global(:is(.wb-rij-titel, .wb-rij-sub)) { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+.blokken :global(.wb-rij-sub) { font-size: 14px; line-height: 1.4; }
+.verder { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 20px; border-top: 1px solid var(--border); color: var(--text); font-size: 15px; font-weight: 600; text-decoration: none; }
+.verder:hover { text-decoration: underline; text-underline-offset: 3px; }
+.verder svg { width: 16px; height: 16px; color: var(--muted); }
+.tekst .wat { margin: 0; color: var(--text); font-size: 15.5px; }
+.tekst .citaat { display: -webkit-box; margin: 6px 0; padding-left: 12px; border-left: 2px solid var(--border); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; max-width: 70ch; }
+@media (max-width: 599px) {
+    .kop .toon { text-align: left; }
+    .knoppen .stil.stil { padding: 0 6px; }
+    .verder { padding: 0 14px; }
+}

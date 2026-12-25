@@ -66,11 +66,11 @@ export default function AllergenBadges({
                             fontWeight: 600,
                             background: isManual && !isAuto
                                 ? 'color-mix(in srgb, var(--amber) 15%, transparent)'
-                                : 'color-mix(in srgb, var(--brand-gold, #c4a35a) 14%, transparent)',
-                            color: isManual && !isAuto ? 'var(--amber)' : 'var(--brand-gold, #c4a35a)',
+                                : 'color-mix(in srgb, var(--brand-gold, #eab750) 14%, transparent)',
+                            color: isManual && !isAuto ? 'var(--amber)' : 'var(--brand-gold, #eab750)',
                             border: `1px solid ${isManual && !isAuto
                                 ? 'color-mix(in srgb, var(--amber) 30%, transparent)'
-                                : 'color-mix(in srgb, var(--brand-gold, #c4a35a) 30%, transparent)'}`,
+                                : 'color-mix(in srgb, var(--brand-gold, #eab750) 30%, transparent)'}`,
                             cursor: tooltip ? 'help' : 'default',
                         }}
                     >

@@ -265,8 +265,8 @@ export function BonPreview({ bon, onClose, onAuditLoad, onStockLoad }: Props) {
                             href={`/bonnen?prefill=${bon.id}`}
                             className="inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-[12px] font-semibold transition hover:bg-white/[0.04]"
                             style={{
-                                borderColor: 'rgba(196,163,90,0.35)',
-                                background: 'rgba(196,163,90,0.06)',
+                                borderColor: 'rgba(234,183,80,0.35)',
+                                background: 'rgba(234,183,80,0.06)',
                                 color: 'var(--brand-gold)',
                             }}
                         >
@@ -456,8 +456,8 @@ function NoFileState({
                     href={`/bonnen?prefill=${bonId}`}
                     className="inline-flex items-center gap-2 rounded-[10px] border px-3.5 py-2 text-[12px] font-semibold text-[var(--text)] transition hover:bg-white/[0.05]"
                     style={{
-                        borderColor: 'rgba(196,163,90,0.3)',
-                        background: 'rgba(196,163,90,0.05)',
+                        borderColor: 'rgba(234,183,80,0.3)',
+                        background: 'rgba(234,183,80,0.05)',
                     }}
                 >
                     Scan opnieuw om PDF toe te voegen →
@@ -658,7 +658,7 @@ function VoorbelastingPanel({ bon }: { bon: BonRow }) {
                         disabled={pending}
                         onClick={() => submit(true)}
                         className="rounded-[6px] px-3 py-1.5 text-[12px] font-semibold text-black disabled:opacity-50"
-                        style={{ background: 'var(--brand-gold, #c4a35a)' }}
+                        style={{ background: 'var(--brand-gold, #eab750)' }}
                     >
                         {pending ? 'Bezig…' : `Bevestig ${fmtEur(aftrekbaar)}`}
                     </button>

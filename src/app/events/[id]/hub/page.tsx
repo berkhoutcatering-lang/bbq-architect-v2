@@ -679,7 +679,7 @@ export default function EventHubPage() {
                       router.push(`/events/${event.id}/service?fullscreen=1`);
                     }
                   }}
-                  style={{ background: 'var(--brand)', color: '#0a0a0c', fontWeight: 700 }}
+                  style={{ background: 'var(--brand)', color: '#0c0b09', fontWeight: 700 }}
                 >
                   <Flame size={14} />Start service
                 </button>
@@ -938,14 +938,14 @@ export default function EventHubPage() {
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>{stages.filter(s => s.status === 'done').length} / {stages.length} afgerond</span>
               </div>
               <div style={{ padding: 20, display: 'grid', gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))`, gap: 10, position: 'relative' }}>
-                <div style={{ position: 'absolute', left: '8%', right: '8%', top: 36, height: 2, background: 'linear-gradient(90deg, rgba(196,163,90,.35), rgba(196,163,90,.08))', zIndex: 0 }} />
+                <div style={{ position: 'absolute', left: '8%', right: '8%', top: 36, height: 2, background: 'linear-gradient(90deg, rgba(234,183,80,.35), rgba(234,183,80,.08))', zIndex: 0 }} />
                 {stages.map(s => {
                   const color = s.status === 'done' ? 'var(--green)' : s.status === 'active' ? 'var(--brand)' : 'var(--muted)';
-                  const bg = s.status === 'done' ? 'var(--green)' : s.status === 'active' ? 'rgba(255,191,0,.14)' : 'rgba(130,130,130,.08)';
+                  const bg = s.status === 'done' ? 'var(--green)' : s.status === 'active' ? 'rgba(234,183,80,.14)' : 'rgba(130,130,130,.08)';
                   return (
                     <div key={s.key} style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-                      <div style={{ width: 32, height: 32, borderRadius: '50%', background: bg, border: '2px solid ' + color, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: s.status === 'active' ? '0 0 0 4px rgba(255,191,0,.15)' : 'none' }}>
-                        {s.status === 'done' && <Check size={14} style={{ color: 'var(--brand-background)' }} />}
+                      <div style={{ width: 32, height: 32, borderRadius: '50%', background: bg, border: '2px solid ' + color, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: s.status === 'active' ? '0 0 0 4px rgba(234,183,80,.15)' : 'none' }}>
+                        {s.status === 'done' && <Check size={14} style={{ color: 'var(--op-merk)' }} />}
                         {s.status === 'active' && <div style={{ width: 8, height: 8, borderRadius: '50%', background: color }} />}
                       </div>
                       <div style={{ textAlign: 'center' }}>
@@ -1070,7 +1070,7 @@ export default function EventHubPage() {
                   };
                   return (
                     <div style={{ position: 'relative', paddingLeft: 28 }}>
-                      <div style={{ position: 'absolute', left: 9, top: 10, bottom: 10, width: 2, background: 'linear-gradient(180deg, rgba(196,163,90,.35), rgba(196,163,90,.08))', borderRadius: 1 }} />
+                      <div style={{ position: 'absolute', left: 9, top: 10, bottom: 10, width: 2, background: 'linear-gradient(180deg, rgba(234,183,80,.35), rgba(234,183,80,.08))', borderRadius: 1 }} />
                       {sortedDagen.map((d) => {
                         const tasks = buckets.get(d)!;
                         const doneCount = tasks.filter(t => prepState[t.id]).length;
@@ -1086,8 +1086,8 @@ export default function EventHubPage() {
                         const dotColor = pct === 100 ? 'var(--green)' : isToday ? 'var(--brand)' : isOnDeck ? 'var(--amber)' : 'var(--brand-gold)';
                         return (
                           <div key={d} style={{ position: 'relative', marginBottom: 18 }}>
-                            <div style={{ position: 'absolute', left: -28 + 2, top: 4, width: 16, height: 16, borderRadius: '50%', background: pct === 100 ? dotColor : 'var(--bg-subtle, #0e0e10)', border: '2px solid ' + dotColor, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2, boxShadow: isToday ? '0 0 0 4px rgba(255,191,0,.18)' : 'none' }}>
-                              {pct === 100 && <Check size={9} style={{ color: 'var(--brand-background)' }} />}
+                            <div style={{ position: 'absolute', left: -28 + 2, top: 4, width: 16, height: 16, borderRadius: '50%', background: pct === 100 ? dotColor : 'var(--bg-subtle, #100e0c)', border: '2px solid ' + dotColor, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2, boxShadow: isToday ? '0 0 0 4px rgba(234,183,80,.18)' : 'none' }}>
+                              {pct === 100 && <Check size={9} style={{ color: 'var(--op-merk)' }} />}
                             </div>
                             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 6 }}>
                               <span style={{ fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 16, color: dotColor, letterSpacing: '-.005em' }}>{dayLabel(d)}</span>
@@ -1113,7 +1113,7 @@ export default function EventHubPage() {
                                       aria-label={`${c.text || 'Taak'} — ${dayLabel(d)}${badge ? ` · ${badge}` : ''}`}
                                       style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}
                                     />
-                                    <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 5, border: '1.5px solid ' + (done ? 'var(--green)' : isPast ? 'var(--amber)' : 'var(--muted)'), background: done ? 'var(--green)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand-background)' }}>
+                                    <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 5, border: '1.5px solid ' + (done ? 'var(--green)' : isPast ? 'var(--amber)' : 'var(--muted)'), background: done ? 'var(--green)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--op-merk)' }}>
                                       {done && <Check size={12} />}
                                     </span>
                                     <span style={{ fontSize: 13, fontWeight: 500, color: done ? 'var(--muted)' : 'var(--text)', textDecoration: done ? 'line-through' : 'none' }}>{c.text || '—'}</span>
@@ -1198,7 +1198,7 @@ export default function EventHubPage() {
                   </div>
                 </div>
                 {(event.status === 'completed' || reflectie) && (
-                  <div style={{ padding: '14px 18px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, background: 'rgba(255,191,0,.04)' }}>
+                  <div style={{ padding: '14px 18px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, background: 'rgba(234,183,80,.04)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <Star size={16} color="var(--brand)" />
                       <div>
@@ -1299,7 +1299,7 @@ export default function EventHubPage() {
                   </div>
                 ) : (event.team as string[]).map((p, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px', borderTop: i === 0 ? 'none' : '1px solid rgba(130,130,130,.08)' }}>
-                    <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'linear-gradient(135deg, #c4a35a, #9e781c)', color: '#0a0a0c', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-display)' }}>{p.slice(0, 2).toUpperCase()}</div>
+                    <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'linear-gradient(135deg, #eab750, #9e781c)', color: '#0c0b09', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-display)' }}>{p.slice(0, 2).toUpperCase()}</div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 12.5, fontWeight: 500 }}>{p}</div>
                       <div style={{ fontSize: 10.5, color: 'var(--muted)' }}>Crew</div>

@@ -104,7 +104,7 @@ export default function OnboardingChecklist({ data }: Props) {
         padding: 'var(--space-5) var(--space-6)',
         borderRadius: 'var(--radius-xl)',
         border: '1px solid var(--brand-tint-border)',
-        background: 'linear-gradient(135deg, var(--brand-tint) 0%, var(--card) 70%)',
+        background: 'linear-gradient(135deg, var(--brand-tint) 0%, transparent 70%), var(--card-solid)',
         marginBottom: 'var(--space-4)',
       }}
     >
@@ -205,7 +205,7 @@ export default function OnboardingChecklist({ data }: Props) {
                 >
                   {item.title}
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{item.desc}</div>
+                <div style={{ fontSize: 12, color: 'var(--text)' }}>{item.desc}</div>
               </div>
               {!done && <ArrowRight size={14} style={{ color: 'var(--muted)', flexShrink: 0 }} />}
             </Link>

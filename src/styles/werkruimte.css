@@ -94,7 +94,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--op-afdeling, #fff);
   flex-shrink: 0;
 }
 .wr-icoon svg { width: 17px; height: 17px; }
@@ -166,7 +166,7 @@
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--danger, #ef4444);
+  background: var(--melding, #ef4444);
   color: #fff;
   font-size: 10.5px;
   font-weight: 700;
@@ -298,6 +298,37 @@
   .wr-tab { padding: 0 11px; font-size: 13px; }
 }
 
+/* ── De balk van de nieuwe binnenkomst ───────────────────────────────────
+   Rij één: de weg terug en de vaste deuren. Rij twee: de kamer en zijn
+   schermen. Op de telefoon staan de deuren als icoon. */
+.vb-balk { position: sticky; top: 0; z-index: 40; padding-top: env(safe-area-inset-top, 0px); background: var(--card-solid); border-bottom: 1px solid var(--border); }
+.vb-balk:has(.wr-menu) { z-index: 75; }
+.vb-rij { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 16px; }
+.vb-terug { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 14px 0 10px; border-radius: 9px; background: var(--text); color: var(--card-solid); font-size: 15px; font-weight: 650; text-decoration: none; }
+.vb-terug:hover { opacity: .88; }
+.vb-deuren { display: flex; gap: 2px; min-width: 0; margin-left: 8px; }
+.vb-deur { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; min-height: 44px; padding: 0 13px; border-radius: 9px; color: var(--muted); font-size: 15px; font-weight: 600; text-decoration: none; }
+.vb-deur:hover { background: var(--hover-strong, rgba(127, 127, 127, .12)); color: var(--text); }
+.vb-deur[aria-current="page"] { background: color-mix(in srgb, var(--brand) 18%, transparent); color: var(--text); }
+.vb-balk .wr-acties { margin-left: auto; }
+.vb-balk .wr-zoek { width: 44px; height: 44px; padding: 0; justify-content: center; border-color: transparent; }
+.vb-kamer { min-height: 44px; gap: 0; border-top: 1px solid var(--border); }
+.vb-naam { display: inline-flex; align-items: center; flex: none; min-height: 44px; padding-right: 14px; color: var(--text); font-size: 15px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.vb-naam:hover { text-decoration: underline; text-underline-offset: 3px; }
+.vb-kamer .wr-tabs { flex: 1; margin: 0; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid var(--border); }
+.vb-naam:only-of-type + .wr-tabs:empty { border: 0; }
+.vb-terug:focus-visible, .vb-deur:focus-visible, .vb-naam:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (max-width: 767px) {
+  .vb-rij { padding: 0 12px; gap: 4px; }
+  .vb-rij:not(.vb-kamer) { min-height: 54px; }
+  .vb-deuren { margin-left: auto; gap: 0; }
+  .vb-deur { padding: 0; }
+  .vb-deur span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Zoeken en je menu staan op de telefoon in de hal; hier telt elke pixel. */
+  .vb-balk .wr-acties { display: none; }
+  .vb-kamer .wr-tab { font-size: 14px; }
+}
+
 /* ── Kruimelpad (alleen op detailpagina's) ───────────────────────────── */
 
 .wr-kruimels {
@@ -312,7 +343,7 @@
   scrollbar-width: none;
 }
 .wr-kruimels::-webkit-scrollbar { display: none; }
-.wr-kruimels a { color: var(--muted); text-decoration: none; }
+.wr-kruimels a { display: inline-flex; align-items: center; color: var(--muted); text-decoration: none; }
 .wr-kruimels a:hover { color: var(--text); }
 .wr-kruimels [aria-current="page"] {
   color: var(--text);
@@ -454,7 +485,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--op-afdeling, #fff);
   background: var(--wr-kleur);
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .12);
 }
@@ -522,7 +553,7 @@
    volgen, zoals Besluiten, krijgen dat dus niet. Alleen vanaf pc-breedte. */
 @media (min-width: 1024px) {
   .wr-app:has([data-kantoor]) { background: #12110f; }
-  .wr-app:has([data-kantoor]) :is(.wr-balk, .wr-kruimels) {
+  .wr-app:has([data-kantoor]) :is(.wr-balk, .vb-balk, .wr-kruimels) {
     --card-solid: #191714;
     --card: #1e1b17;
     --border: #4a3e2d;
@@ -532,3 +563,50 @@
     --brand: #eab750;
   }
 }
+
+/* De hal van de nieuwe binnenkomst is overal donker, ook op de telefoon. */
+.wr-app:has([data-voordeur]) { background: #12110f; }
+[data-voordeur] {
+  --card-solid: #1e1b17;
+  --card: #1e1b17;
+  --border: #4a3e2d;
+  --text: #f9f1e2;
+  --muted: #c7bcaa;
+  --bg: #12110f;
+  --brand: #eab750;
+}
+
+/* ── De vraagbalk onderaan elke pagina ─────────────────────────────────────
+   Hij neemt zijn eigen plek in (sticky, niet zwevend), dus er schuift nooit
+   iets onder. --dok = zijn hoogte, voor de paar onderdelen die zelf vast
+   onderaan het scherm hangen. */
+:root:has(.vb-dok) { --dok: calc(75px + env(safe-area-inset-bottom, 0px)); }
+.vb-dok {
+  position: sticky;
+  bottom: 0;
+  z-index: 39;
+  flex: none;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.vb-dok > * { max-width: 760px; margin: 0 auto; }
+@media (min-width: 1000px) { .vb-dok > * { max-width: 704px; } }
+@media print { .vb-dok { display: none; } }
+/* De onderbalk van vroeger is weg; de ruimte die daarvoor vrij bleef ook. */
+@media (max-width: 767px) {
+  .wr-app:has(.vb-dok) .mobile-safe-bottom { padding-bottom: var(--mobile-safe-bottom-extra, 16px); }
+  :root:has(.vb-dok) .sticky-mobile-cta { bottom: var(--dok); }
+}
+:root:has(.vb-dok) :is(.mr-bulk-bar, .mr-ai-fab-mobile) { bottom: calc(20px + var(--dok)); }
+/* Het gesprek vult de hoogte en schuift met de pagina mee. */
+.wr-app #main-content:has([data-gesprek]) { display: flex; overflow: clip; padding: 0; }
+
+/* Eén rand op de telefoon: #main-content geeft al 16 px, dus een pagina met een eigen .main-content telt die niet dubbel. */
+@media (max-width: 767px) {
+    #main-content :is(.main-content, .wk-pagina, .redesign-root .main, .mx-auto.px-4, .mx-auto.px-6, .wr-kruimels) { padding-left: 0; padding-right: 0; }
+    /* Dezelfde rand, maar als losse stijl op de pagina gezet. Vaste balken onderaan houden hem. */
+    #main-content [style*="px var(--space-mobile-edge"]:not([style*="fixed"], [style*="sticky"]) { padding-left: 0 !important; padding-right: 0 !important; }
+}
+/* Een icoon in een krappe knop blijft heel. */
+.btn > svg { flex-shrink: 0; }

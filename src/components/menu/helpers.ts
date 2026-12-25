@@ -20,7 +20,7 @@ export interface GangVisual {
 
 export const GANG_VISUALS: Record<string, GangVisual> = {
     bite:      { gradient: 'linear-gradient(135deg, #B55720 0%, #8A3E14 100%)', icon: 'Drumstick' },
-    voor:      { gradient: 'linear-gradient(135deg, #C4B07A 0%, #9E8A56 100%)', icon: 'Salad' },
+    voor:      { gradient: 'linear-gradient(135deg, #857142 0%, #584927 100%)', icon: 'Salad' },
     hoofd:     { gradient: 'linear-gradient(135deg, #6B1F1F 0%, #3D0F0F 100%)', icon: 'Beef' },
     bij:       { gradient: 'linear-gradient(135deg, #9A612B 0%, #6E451C 100%)', icon: 'Wheat' },
     dessert:   { gradient: 'linear-gradient(135deg, #E8B5A2 0%, #B57858 100%)', icon: 'IceCream2' },
@@ -30,7 +30,7 @@ export const GANG_VISUALS: Record<string, GangVisual> = {
        toont welke categorie waar zit. */
     borrelhap: { gradient: 'linear-gradient(135deg, #D67A3A 0%, #A05A1F 100%)', icon: 'Cookie' },
     hapje:     { gradient: 'linear-gradient(135deg, #C49A4E 0%, #8E6D2D 100%)', icon: 'Sandwich' },
-    anders:    { gradient: 'linear-gradient(135deg, #5B6470 0%, #3A4148 100%)', icon: 'Soup' },
+    anders:    { gradient: 'linear-gradient(135deg, #5B6470 0%, #464037 100%)', icon: 'Soup' },
     /* Fallback */
     default:   { gradient: 'linear-gradient(135deg, #8C8A80 0%, #66645C 100%)', icon: 'UtensilsCrossed' },
 };
@@ -106,7 +106,7 @@ export const fmtPct = (n: number | null | undefined): string => {
 /* ── Margin tone (kleur op basis van marge%) ───────────────── */
 export function marginTone(margin: number): { color: string; cssVar: string } {
     if (margin > 75) return { color: '#22c55e', cssVar: 'var(--green)' };
-    if (margin > 60) return { color: '#FFBF00', cssVar: 'var(--brand)' };
+    if (margin > 60) return { color: '#eab750', cssVar: 'var(--brand)' };
     return { color: '#f59e0b', cssVar: '#f59e0b' };
 }
 

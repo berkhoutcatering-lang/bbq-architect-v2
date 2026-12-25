@@ -17,17 +17,18 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { RequireTier } from '@/components/PaywallPrompt';
 import Link from 'next/link';
 import {
-    Plus, Search, Store, AlertTriangle, Loader2, Trash2, RefreshCw, X, History,
+    Camera, Plus, Search, Store, AlertTriangle, Loader2, Trash2, RefreshCw, X, History,
     Globe, Mail, Upload, PenTool, ChevronRight, Sparkles, ExternalLink, Chrome, FileText, Clock, Package, Fingerprint,
 } from 'lucide-react';
 import ExtensionConnectPanel from './_components/ExtensionConnectPanel';
 import LeverancierReviewSheet from './_components/LeverancierReviewSheet';
 import NummersLade from './_components/NummersLade';
 import MargeAlertBanner from '@/components/voorraad/MargeAlertBanner';
+import { useBonScan } from '@/components/voorraad/useBonScan';
 import Button from '@/components/Button';
-import { Werkblad, WerkbladKop, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type MeerItem } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type MeerItem } from '@/components/werkblad/Werkblad';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 interface Leverancier {
     id: number;
@@ -74,6 +75,7 @@ function fmtRelative(iso: string | null): string {
 
 export default function LeveranciersPage() {
     const showToast = useToast();
+    const bonScan = useBonScan();
     const showConfirm = useConfirm();
     const searchParams = useSearchParams();
     const router = useRouter();
@@ -86,6 +88,7 @@ export default function LeveranciersPage() {
     /* Zoeken en filteren gebeurt in de lijst die al geladen is. */
     const [zoek, setZoek] = useState('');
     const [soort, setSoort] = useState<string>('alle');
+    const [toon, setToon] = useState<'alles' | 'nakijken' | 'mail'>('alles');
     /* Na een scan op prijswijzigingen haalt de melding de alerts opnieuw op. */
     const [margeVersie, setMargeVersie] = useState(0);
 
@@ -159,8 +162,12 @@ export default function LeveranciersPage() {
     const soorten = Array.from(new Set(leveranciers.map(l => l.type).filter((t): t is string => !!t))).sort();
     const q = zoek.trim().toLowerCase();
     const gefilterd = leveranciers.filter(l =>
-        (soort === 'alle' || l.type === soort) && (!q || (l.naam || '').toLowerCase().includes(q)),
+        (soort === 'alle' || l.type === soort) && (!q || (l.naam || '').toLowerCase().includes(q))
+        && (toon === 'alles' || (toon === 'nakijken' ? (l.pendingMutations ?? 0) > 0 : !l.email)),
     );
+    const teNakijken = leveranciers.filter(l => (l.pendingMutations ?? 0) > 0);
+    const zonderMail = leveranciers.filter(l => !l.email);
+    const namen = (lijst: Leverancier[]) => `${lijst.slice(0, 3).map(l => l.naam).join(', ')}${lijst.length > 3 ? ` en nog ${lijst.length - 3}` : ''}`;
     const eersteKeer = loading && leveranciers.length === 0;
 
     return (
@@ -171,6 +178,7 @@ export default function LeveranciersPage() {
                     aantal={eersteKeer ? null : gefilterd.length !== leveranciers.length ? `${gefilterd.length} van ${leveranciers.length}` : leveranciers.length}
                     actie={<Button icon={<Plus size={14} />} onClick={() => setWizardOpen(true)}>Leverancier toevoegen</Button>}
                     meer={[
+                        { label: 'Bon scannen', icon: <Camera size={15} />, onClick: bonScan.scan },
                         { label: 'Prijslijsten uploaden (pdf)', icon: <FileText size={15} />, href: '/leveranciers/bulk-upload' },
                         { label: 'Extensie verbinden', icon: <Chrome size={15} />, onClick: () => setExtPanelOpen(true) },
                         { label: 'Controleer op prijswijzigingen', icon: <RefreshCw size={15} />, onClick: scanMarge },
@@ -187,6 +195,20 @@ export default function LeveranciersPage() {
 
                 <MargeAlertBanner versie={margeVersie} />
 
+                {leveranciers.length > 0 && (
+                    <Tafel taken={[
+                        teNakijken.length > 0 && {
+                            titel: `Bij ${teNakijken.length} ${teNakijken.length === 1 ? 'leverancier' : 'leveranciers'} zijn nieuwe prijzen gevonden`,
+                            sub: `Nakijken bij ${namen(teNakijken)}`,
+                            onClick: () => setToon(toon === 'nakijken' ? 'alles' : 'nakijken'), aan: toon === 'nakijken',
+                        },
+                        zonderMail.length > 0 && {
+                            titel: `${zonderMail.length} ${zonderMail.length === 1 ? 'leverancier heeft' : 'leveranciers hebben'} geen e-mailadres`,
+                            sub: 'Zonder adres kun je hier geen bestelling versturen.',
+                            onClick: () => setToon(toon === 'mail' ? 'alles' : 'mail'), aan: toon === 'mail',
+                        },
+                    ]} />
+                )}
                 {leveranciers.length > 0 && (
                     <Werkbalk zoek={zoek} onZoek={setZoek} zoekTekst="Zoek leverancier">
                         {soorten.length > 1 && (
@@ -593,7 +615,7 @@ function AddWizard({ onClose, onCreated }: { onClose: () => void; onCreated: () 
                                     display: 'inline-flex', alignItems: 'center', gap: 6,
                                     padding: '11px 16px', borderRadius: 10, flexShrink: 0,
                                     background: canDetect ? GOLD : 'var(--card)',
-                                    color: canDetect ? '#0a0a0c' : 'var(--muted)',
+                                    color: canDetect ? '#0c0b09' : 'var(--muted)',
                                     border: `1px solid ${canDetect ? GOLD : 'var(--border)'}`,
                                     cursor: canDetect ? 'pointer' : 'not-allowed',
                                     fontWeight: 700, fontSize: 13, transition: 'all .15s',
@@ -860,7 +882,7 @@ function primaryBtn(disabled?: boolean): React.CSSProperties {
     return {
         display: 'inline-flex', alignItems: 'center', gap: 6,
         padding: '10px 14px', borderRadius: 10,
-        background: GOLD, color: '#0a0a0c', border: 'none',
+        background: GOLD, color: '#0c0b09', border: 'none',
         cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1,
         fontWeight: 700, fontSize: 13,
     };

@@ -6,7 +6,7 @@ interface KitchenModeStepperProps {
     titel: string;
     stappen: string[];
     onClose: () => void;
-    /* Accent kleur voor progress + Volgende-knop. Default: gold (#c4a35a). */
+    /* Accent kleur voor progress + Volgende-knop. Default: gold (#eab750). */
     gold?: string;
 }
 
@@ -17,7 +17,7 @@ interface KitchenModeStepperProps {
 
    Geëxtraheerd uit /recepten/page.tsx omdat zowel /gerechten als /recepten
    (legacy) nu dezelfde stepper hergebruiken — single source. */
-export default function KitchenModeStepper({ titel, stappen, onClose, gold = '#c4a35a' }: KitchenModeStepperProps) {
+export default function KitchenModeStepper({ titel, stappen, onClose, gold = '#eab750' }: KitchenModeStepperProps) {
     const [idx, setIdx] = useState(0);
     const total = stappen.length;
 
@@ -34,8 +34,8 @@ export default function KitchenModeStepper({ titel, stappen, onClose, gold = '#c
     if (total === 0) {
         return (
             <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.9)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 16 }}>
-                <div style={{ color: '#fff', fontSize: 16 }}>Geen bereiding-stappen</div>
-                <button onClick={onClose} style={{ padding: '10px 18px', borderRadius: 10, background: '#fff', color: '#000', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Sluiten</button>
+                <div style={{ color: '#f9f1e2', fontSize: 16 }}>Geen bereiding-stappen</div>
+                <button onClick={onClose} style={{ padding: '10px 18px', borderRadius: 10, background: gold, color: '#231704', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Sluiten</button>
             </div>
         );
     }
@@ -43,15 +43,15 @@ export default function KitchenModeStepper({ titel, stappen, onClose, gold = '#c
     const progress = ((idx + 1) / total) * 100;
 
     return (
-        <div style={{ position: 'fixed', inset: 0, background: '#000', zIndex: 2000, display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '16px 24px', borderBottom: '1px solid #222', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ position: 'fixed', inset: 0, background: '#12110f', zIndex: 2000, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '16px 24px', borderBottom: '1px solid #4a3e2d', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                     <div style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.15em', fontWeight: 700 }}>Kitchen mode</div>
-                    <div style={{ fontSize: 16, color: '#fff', fontWeight: 600 }}>{titel}</div>
+                    <div style={{ fontSize: 16, color: '#f9f1e2', fontWeight: 600 }}>{titel}</div>
                 </div>
-                <button onClick={onClose} aria-label="Sluiten" style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer', padding: 8 }}><X size={20} /></button>
+                <button onClick={onClose} aria-label="Sluiten" style={{ background: 'transparent', border: 'none', color: '#f9f1e2', cursor: 'pointer', padding: 8 }}><X size={20} /></button>
             </div>
-            <div style={{ height: 4, background: '#222' }}>
+            <div style={{ height: 4, background: '#2b261e' }}>
                 <div style={{ height: '100%', width: progress + '%', background: gold, transition: 'width .3s' }} />
             </div>
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 40 }}>
@@ -59,14 +59,14 @@ export default function KitchenModeStepper({ titel, stappen, onClose, gold = '#c
                     <div style={{ fontSize: 14, color: gold, fontWeight: 700, marginBottom: 16, letterSpacing: '.15em', textTransform: 'uppercase' }}>
                         Stap {idx + 1} van {total}
                     </div>
-                    <div style={{ fontSize: 32, fontWeight: 400, color: '#fff', lineHeight: 1.3, fontFamily: 'Outfit, sans-serif' }}>
+                    <div style={{ fontSize: 32, fontWeight: 400, color: '#f9f1e2', lineHeight: 1.3, fontFamily: 'Outfit, sans-serif' }}>
                         {stappen[idx]}
                     </div>
                 </div>
             </div>
-            <div style={{ padding: 24, display: 'flex', gap: 10, justifyContent: 'center', borderTop: '1px solid #222' }}>
+            <div style={{ padding: 24, display: 'flex', gap: 10, justifyContent: 'center', borderTop: '1px solid #4a3e2d' }}>
                 <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0}
-                    style={{ padding: '12px 20px', borderRadius: 10, border: '1px solid #333', background: idx > 0 ? '#1a1a1a' : '#0a0a0a', color: idx > 0 ? '#fff' : '#444', fontSize: 13, fontWeight: 600, cursor: idx > 0 ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    style={{ padding: '12px 20px', borderRadius: 10, border: '1px solid #645239', background: idx > 0 ? '#2b261e' : '#12110f', color: idx > 0 ? '#f9f1e2' : '#444', fontSize: 13, fontWeight: 600, cursor: idx > 0 ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <ChevronLeft size={14} /> Vorige
                 </button>
                 <button onClick={() => idx === total - 1 ? onClose() : setIdx(i => i + 1)}

@@ -244,8 +244,8 @@ export default function RitForm({ rit, prefilledEvent }: Props) {
 
       <div className="metal" style={{ padding: 22 }}>
         <Section title="Voertuig & datum">
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
-            <Field label="Voertuig">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 130px), 1fr))', gap: 14 }}>
+            <Field label="Voertuig" breed>
               <div style={{ display: 'flex', gap: 8 }}>
                 <select
                   value={voertuigId ?? ''}
@@ -329,7 +329,7 @@ export default function RitForm({ rit, prefilledEvent }: Props) {
         </Section>
 
         <Section title="Kilometers">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 130px), 1fr))', gap: 14 }}>
             <Field label="Begin km-stand">
               <input
                 type="number"
@@ -495,8 +495,8 @@ const addButtonStyle: React.CSSProperties = {
   width: 38,
   height: 38,
   borderRadius: 8,
-  background: 'rgba(255,191,0,0.08)',
-  border: '1px solid rgba(255,191,0,0.3)',
+  background: 'rgba(234,183,80,0.08)',
+  border: '1px solid rgba(234,183,80,0.3)',
   color: 'var(--brand)',
   cursor: 'pointer',
   display: 'flex',
@@ -516,9 +516,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, breed, children }: { label: string; /** Twee vakken breed, zodat een keuzelijst leesbaar blijft op de telefoon. */ breed?: boolean; children: React.ReactNode }) {
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, gridColumn: breed ? 'span 2' : undefined }}>
       <span className="eyebrow">{label}</span>
       {children}
     </label>

@@ -10,6 +10,7 @@ import ReceptKaart from './ReceptKaart';
 import VoorstelKaart, { type KaartStaat } from './VoorstelKaart';
 import s from './souschef.module.css';
 import Button from '@/components/Button';
+import { wieZoekt } from '@/lib/kantoor/wieZoekt';
 
 function Voorlees({ tekst }: { tekst: string }) {
     const kan = useSyncExternalStore(() => () => {}, () => 'speechSynthesis' in window, () => false);
@@ -47,16 +48,25 @@ function AllesKlopt({ ids, bevestig, bezig, uitslag }: { ids: string[]; bevestig
     );
 }
 
+/** "Gevraagd aan Cijfers", en zolang hij zoekt wat hij doet. */
+function Wie({ zoekt, nu }: { zoekt?: string; nu: boolean }) {
+    const w = wieZoekt(zoekt);
+    if (!w) return null;
+    return <div className={s.wie}>{nu ? `${w.zoekt}…` : `Gevraagd aan ${w.kamer.naam}`}</div>;
+}
+
 /** Het gesprek van vandaag. Scrolt mee naar beneden terwijl het antwoord binnenkomt. */
-/** `ingebed`: de chat staat als blok op een pagina (Vandaag). Dan schuift alleen de lijst zelf mee, niet de hele pagina. */
-export default function Berichten({ berichten, bezig, leeg, ingebed = false }: { berichten: Bubbel[]; bezig: boolean; leeg: React.ReactNode; ingebed?: boolean }) {
+/** `ingebed`: de chat staat als blok op een pagina (Vandaag). Dan schuift alleen de lijst zelf mee, niet de hele pagina.
+    `kantoor`: het gesprek op /kantoor/gesprek, met erbij welke kamer het uitzocht. */
+export default function Berichten({ berichten, bezig, leeg, ingebed = false, kantoor = false }: { berichten: Bubbel[]; bezig: boolean; leeg: React.ReactNode; ingebed?: boolean; kantoor?: boolean }) {
     const einde = useRef<HTMLDivElement>(null);
     const laatste = berichten.at(-1);
     useEffect(() => {
+        if (kantoor && berichten.length === 0) return;
         if (!ingebed) { einde.current?.scrollIntoView({ block: 'end' }); return; }
         const lijst = einde.current?.parentElement;
         if (lijst && berichten.length > 0) lijst.scrollTop = lijst.scrollHeight;
-    }, [ingebed, berichten.length, laatste?.tekst, laatste?.kaarten.length]);
+    }, [ingebed, kantoor, berichten.length, laatste?.tekst, laatste?.kaarten.length]);
 
     /* Per kaartje: open, aan het aanpassen of klaar (de kaartjes melden het zelf). */
     const [staat, setStaat] = useState<Record<string, KaartStaat>>({});
@@ -101,6 +111,7 @@ export default function Berichten({ berichten, bezig, leeg, ingebed = false }: {
                 </div>
             ) : (
                 <div key={i} className={s.souschef}>
+                    {kantoor && <Wie zoekt={b.zoekt} nu={bezig && i === berichten.length - 1} />}
                     {b.tekst && <div className={s.antwoord}>{b.tekst}</div>}
                     {b.kaarten.map((k, j) => k.soort === 'recept'
                         ? <ReceptKaart key={`${i}-${j}`} recept={k} />
@@ -117,7 +128,7 @@ export default function Berichten({ berichten, bezig, leeg, ingebed = false }: {
                     {!(bezig && i === berichten.length - 1) && <Voorlees tekst={b.tekst} />}
                 </div>
             ))}
-            <div ref={einde} />
+            <div ref={einde} className={s.einde} />
         </div>
     );
 }

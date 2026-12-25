@@ -58,5 +58,7 @@ export type SouschefGebeurtenis =
     | { type: 'kaart'; kaart: Kaart }
     /** De foto of pdf van dit bericht is een bon: de telefoon stuurt het origineel naar de bonnenlezer. */
     | { type: 'bon' }
+    /** Welk gereedschap hij nu gebruikt; het kantoor laat zien welke kamer dat is (kantoor/wieZoekt.ts). */
+    | { type: 'zoekt'; naam: string }
     | { type: 'klaar'; gesprekId: string }
     | { type: 'fout'; bericht: string };

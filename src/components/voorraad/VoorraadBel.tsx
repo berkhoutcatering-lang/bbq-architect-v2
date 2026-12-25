@@ -21,11 +21,11 @@ const ICOON: Record<string, typeof Bell> = {
     kassa_onbekend: ScanBarcode,
 };
 const KLEUR: Record<string, string> = {
-    voorraad_laag: 'var(--brand-gold, #c4a35a)',
+    voorraad_laag: 'var(--brand-gold, #eab750)',
     voorraad_op: 'var(--red, #dc2626)',
     artikel_dicht: 'var(--red, #dc2626)',
-    voorraad_tekort_vooruit: 'var(--brand-gold, #c4a35a)',
-    voorraad_tellen: 'var(--brand-gold, #c4a35a)',
+    voorraad_tekort_vooruit: 'var(--brand-gold, #eab750)',
+    voorraad_tellen: 'var(--brand-gold, #eab750)',
     kassa_onbekend: 'var(--red, #dc2626)',
 };
 

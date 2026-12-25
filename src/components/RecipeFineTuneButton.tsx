@@ -18,7 +18,7 @@ import { useToast } from '@/components/Toast';
 
 import { formatEur } from '@/lib/format';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 export type FineTuneFocus = 'smaak' | 'kostprijs' | 'textuur' | 'preptijd' | 'presentatie' | 'schaalbaarheid';
 
@@ -377,7 +377,7 @@ export default function RecipeFineTuneButton({ recept, onApply, disabled }: Prop
                       display: 'inline-flex', alignItems: 'center', gap: 6,
                       padding: '10px 18px', fontSize: 13, fontWeight: 700,
                       background: loading ? 'rgba(252,211,77,.5)' : '#fbbf24',
-                      color: '#0a0a0c', border: 'none', borderRadius: 8,
+                      color: '#0c0b09', border: 'none', borderRadius: 8,
                       cursor: loading ? 'wait' : 'pointer',
                     }}
                   >
@@ -494,7 +494,7 @@ export default function RecipeFineTuneButton({ recept, onApply, disabled }: Prop
                                       title="Accepteer en pas direct toe"
                                       style={{
                                         width: 28, height: 28, padding: 0,
-                                        background: '#22c55e', color: '#0a0a0c',
+                                        background: '#22c55e', color: '#0c0b09',
                                         border: 'none', borderRadius: 6,
                                         cursor: applying != null ? 'wait' : 'pointer',
                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -554,7 +554,7 @@ export default function RecipeFineTuneButton({ recept, onApply, disabled }: Prop
                         disabled={applying != null}
                         style={{
                           padding: '8px 14px', fontSize: 12, fontWeight: 700,
-                          background: GOLD, color: '#0a0a0c',
+                          background: GOLD, color: '#0c0b09',
                           border: 'none', borderRadius: 8, cursor: 'pointer',
                         }}
                       >

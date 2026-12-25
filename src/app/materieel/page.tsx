@@ -11,9 +11,9 @@ import { useFormValidation } from '@/hooks/useFormValidation';
 import FieldError from '@/components/FieldError';
 import EmptyState from '@/components/EmptyState';
 import MetallicCard from '@/components/MetallicCard';
-import HubHeader from '@/components/chassis/HubHeader';
+import { Werkblad, WerkbladKop, Tafel, Werkbalk, FilterChips } from '@/components/werkblad/Werkblad';
 import type { Materieel as MatType } from '@/types';
-import { ArrowLeft, Calendar, ClipboardList, Loader2, Plus, Save, Trash2, MapPin, Camera, X, Search, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeft, Calendar, ClipboardList, Loader2, Plus, Save, Trash2, MapPin, Camera, X, Sparkles, Upload } from 'lucide-react';
 import { RequireTier } from '@/components/PaywallPrompt';
 
 /* Vaste volgorde voor de categorieën die we kennen; alles wat de tenant verder
@@ -22,6 +22,7 @@ import { RequireTier } from '@/components/PaywallPrompt';
    daardoor niet te filteren — terwijl Linnen, Meubilair en Overig leeg bleven. */
 const VOORKEURSVOLGORDE = ['BBQ', 'Servies', 'Apparatuur', 'Gereedschap', 'Koeling', 'Transport', 'Linnen', 'Meubilair', 'Overig'];
 const BUCKET = 'materieel';
+const vraagtAandacht = (m: { status?: string | null }) => Boolean(m.status) && m.status !== 'ok';
 
 interface NewLogEntry {
     actie: string;
@@ -42,6 +43,7 @@ export default function Materieel() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [filter, setFilter] = useState<string>('Alles');
     const [search, setSearch] = useState('');
+    const [alleenAandacht, setAlleenAandacht] = useState(false);
     // Scan-flow state: foto upload → AI Vision parse → preview → user-keur → insert
     const [scanOpen, setScanOpen] = useState(false);
     const [scanLoading, setScanLoading] = useState(false);
@@ -58,8 +60,10 @@ export default function Materieel() {
         const q = search.toLowerCase().trim();
         return list
             .filter(m => filter === 'Alles' || m.type === filter)
+            .filter(m => !alleenAandacht || vraagtAandacht(m))
             .filter(m => !q || m.naam?.toLowerCase().includes(q) || m.locatie?.toLowerCase().includes(q) || m.notitie?.toLowerCase().includes(q));
-    }, [materieel, filter, search]);
+    }, [materieel, filter, search, alleenAandacht]);
+    const aandacht = ((materieel || []) as any[]).filter(vraagtAandacht);
 
     const counts = useMemo(() => {
         const list = (materieel || []) as any[];
@@ -347,50 +351,26 @@ export default function Materieel() {
 
     return (
         <RequireTier feature="materieel">
-        <>
-            {/* Eerste adoptie van het pagina-chassis: kruimelpad, één zin wat dit
-                is, één primaire knop en de rest in het overloopmenu. Zie
-                docs/design-brief-chassis-2026-09-03.md. */}
-            <HubHeader
-                kruimels={[{ label: 'Team & Operatie', href: '/uren' }]}
+        <Werkblad>
+            <WerkbladKop
                 titel="Materieel"
-                onderschrift={`${materieel.length} stuks — wat je bezit, waar het staat en wat er onderhoud nodig heeft.`}
+                aantal={materieel.length || null}
+                zin="Wat je bezit en waar het staat."
                 actie={<button className="btn btn-brand" onClick={newItem}><Plus size={14} /> Nieuw</button>}
-                meer={[
-                    { label: 'Scan product uit foto', onClick: openScan },
-                ]}
+                meer={[{ label: 'Scan product uit foto', onClick: openScan }]}
             />
-
-            {/* ZOEKBALK */}
-            <div style={{ position: 'relative', marginBottom: 14 }}>
-                <Search size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek op naam of locatie..."
-                    style={{ width: '100%', padding: '12px 40px 12px 42px', borderRadius: 10, border: '1px solid var(--card-solid)', background: 'var(--card)', color: 'var(--text)', fontSize: 14, outline: 'none' }} />
-                {search && (
-                    <button onClick={() => setSearch('')} aria-label="Wissen"
-                        style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', width: 26, height: 26, borderRadius: 6, background: 'var(--color-bg-deep)', border: 'none', color: 'var(--muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}>×</button>
-                )}
-            </div>
-
-            {/* FILTER TABS */}
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
-                {CATEGORIES.map(c => {
-                    const active = filter === c;
-                    const count = c === 'Alles' ? counts.total : (counts.byType[c] || 0);
-                    return (
-                        <button key={c} onClick={() => setFilter(c)}
-                            style={{
-                                padding: '8px 14px', borderRadius: 8,
-                                border: active ? '1px solid var(--brand-primary)' : '1px solid var(--card-solid)',
-                                background: active ? 'var(--brand-primary)' : 'var(--card)',
-                                color: active ? 'var(--brand-background, #000)' : 'var(--text)',
-                                fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                            }}>
-                            {c}{count > 0 && <span style={{ opacity: 0.5, fontWeight: 500, marginLeft: 4 }}>· {count}</span>}
-                        </button>
-                    );
-                })}
-            </div>
+            <Tafel taken={[
+                aandacht.length > 0 && {
+                    titel: `${aandacht.length} ${aandacht.length === 1 ? 'stuk heeft' : 'stuks hebben'} aandacht nodig`,
+                    sub: `${aandacht.slice(0, 3).map((m) => m.naam).join(', ')}${aandacht.length > 3 ? ` en nog ${aandacht.length - 3}` : ''}`,
+                    onClick: () => setAlleenAandacht((v) => !v), aan: alleenAandacht,
+                },
+            ]} />
+            {materieel.length > 0 && (
+                <Werkbalk zoek={search} onZoek={setSearch} zoekTekst="Zoek op naam of locatie">
+                    <FilterChips opties={CATEGORIES.map((c) => ({ id: c, label: c, aantal: c === 'Alles' ? counts.total : (counts.byType[c] || 0) }))} actief={filter} onKies={setFilter} label="Soort" />
+                </Werkbalk>
+            )}
 
             {materieel.length === 0 && <EmptyState page="/materieel" onAction={newItem} />}
             {materieel.length > 0 && filtered.length === 0 && (
@@ -560,7 +540,7 @@ export default function Materieel() {
                     </div>
                 </div>
             )}
-        </>
+        </Werkblad>
         </RequireTier>
     );
 }

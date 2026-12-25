@@ -171,7 +171,7 @@ export function ResponsiveTable<T>({
                     style={{
                       textAlign: 'left',
                       padding: '10px 12px',
-                      borderBottom: '1px solid var(--border, #2a2a30)',
+                      borderBottom: '1px solid var(--border, #302b25)',
                       fontWeight: 600,
                       color: 'var(--muted, #888)',
                       fontSize: 11,
@@ -181,7 +181,7 @@ export function ResponsiveTable<T>({
                       whiteSpace: 'nowrap',
                       position: 'sticky',
                       top: 0,
-                      background: 'var(--card, #16161a)',
+                      background: 'var(--card, #191714)',
                       zIndex: 1,
                     }}
                   >
@@ -202,7 +202,7 @@ export function ResponsiveTable<T>({
               onClick={onRowSelect ? () => onRowSelect(row.original) : undefined}
               style={{
                 cursor: onRowSelect ? 'pointer' : 'default',
-                borderBottom: '1px solid var(--border, #2a2a30)',
+                borderBottom: '1px solid var(--border, #302b25)',
               }}
             >
               {row.getVisibleCells().map((cell) => (
@@ -288,8 +288,8 @@ function CardStack<T>({
               style={{
                 width: '100%',
                 textAlign: 'left',
-                background: 'var(--card, #16161a)',
-                border: '1px solid var(--border, #2a2a30)',
+                background: 'var(--card, #191714)',
+                border: '1px solid var(--border, #302b25)',
                 borderRadius: 12,
                 padding: '14px 14px',
                 minHeight: 56,
@@ -334,8 +334,8 @@ function CardStack<T>({
                 style={{
                   margin: '4px 4px 0',
                   padding: '10px 14px',
-                  background: 'var(--bg, #0c0c0e)',
-                  border: '1px solid var(--border, #2a2a30)',
+                  background: 'var(--bg, #0e0c0b)',
+                  border: '1px solid var(--border, #302b25)',
                   borderRadius: 10,
                   display: 'grid',
                   gridTemplateColumns: 'auto 1fr',
@@ -375,7 +375,7 @@ function CardSkeletonStack({ count }: { count: number }) {
           style={{
             height: 64,
             borderRadius: 12,
-            background: 'linear-gradient(90deg, var(--card, #16161a) 0%, var(--bg, #0c0c0e) 50%, var(--card, #16161a) 100%)',
+            background: 'linear-gradient(90deg, var(--card, #191714) 0%, var(--bg, #0e0c0b) 50%, var(--card, #191714) 100%)',
             backgroundSize: '200% 100%',
             animation: 'mobileSkeletonShimmer 1.4s linear infinite',
           }}
@@ -397,7 +397,7 @@ function TableSkeleton({ columns, rows }: { columns: number; rows: number }) {
                   style={{
                     height: 14,
                     borderRadius: 4,
-                    background: 'linear-gradient(90deg, var(--card, #16161a) 0%, var(--bg, #0c0c0e) 50%, var(--card, #16161a) 100%)',
+                    background: 'linear-gradient(90deg, var(--card, #191714) 0%, var(--bg, #0e0c0b) 50%, var(--card, #191714) 100%)',
                     backgroundSize: '200% 100%',
                     animation: 'mobileSkeletonShimmer 1.4s linear infinite',
                   }}

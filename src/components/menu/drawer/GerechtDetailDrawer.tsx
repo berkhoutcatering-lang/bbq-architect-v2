@@ -136,7 +136,7 @@ export function GerechtDetailDrawer({
                                 fontWeight: 600, margin: 0,
                             }}>{gerecht.naam}</h2>
                             <MRStatusPill status={status} />
-                            {gerecht.tags?.includes('Signature') && <MRTag color="#c4a35a">Signature</MRTag>}
+                            {gerecht.tags?.includes('Signature') && <MRTag color="#eab750">Signature</MRTag>}
                         </div>
                         <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
                             {gangLabel}{gerecht.beschrijving ? ' · ' + gerecht.beschrijving : ''}
@@ -204,7 +204,7 @@ export function GerechtDetailDrawer({
                                                 >
                                                     <div style={{
                                                         width: 28, height: 28, borderRadius: 7,
-                                                        background: a.ai ? 'rgba(255,191,0,.1)' : 'rgba(255,255,255,.04)',
+                                                        background: a.ai ? 'rgba(234,183,80,.1)' : 'rgba(255,255,255,.04)',
                                                         border: '1px solid var(--border)',
                                                         display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                                                     }}>
@@ -374,10 +374,10 @@ function TabBouw({ gerecht, cost, price, onEdit }: { gerecht: Gerecht; cost: num
             )}
             <div style={{
                 marginTop: 16, padding: 14,
-                background: 'rgba(255,191,0,.04)', border: '1px solid rgba(255,191,0,.15)', borderRadius: 10,
+                background: 'rgba(234,183,80,.04)', border: '1px solid rgba(234,183,80,.15)', borderRadius: 10,
             }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--brand-gold, #c4a35a)' }}>Kostprijs rollup</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--brand-gold, #eab750)' }}>Kostprijs rollup</span>
                     <span style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
                         {cost > 0 ? fmtEuro(cost) : 'nog geen kostprijs'}
                     </span>
@@ -462,7 +462,7 @@ function TabService({ gerecht }: { gerecht: Gerecht }) {
                 <div>
                     <MREyebrow style={{ marginBottom: 8 }}>Wijnsuggestie</MREyebrow>
                     <div style={{ padding: 12, background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 13 }}>
-                        <Wine size={14} color="var(--brand-gold, #c4a35a)" style={{ marginRight: 6, verticalAlign: 'middle' }} />
+                        <Wine size={14} color="var(--brand-gold, #eab750)" style={{ marginRight: 6, verticalAlign: 'middle' }} />
                         Malbec of Zinfandel — vol, fruitig, lichte eik
                     </div>
                 </div>
@@ -477,8 +477,8 @@ function TabService({ gerecht }: { gerecht: Gerecht }) {
             <div>
                 <MREyebrow style={{ marginBottom: 8 }}>Battle plan</MREyebrow>
                 <div style={{
-                    padding: 14, background: 'rgba(255,191,0,.04)',
-                    border: '1px solid rgba(255,191,0,.12)', borderRadius: 10,
+                    padding: 14, background: 'rgba(234,183,80,.04)',
+                    border: '1px solid rgba(234,183,80,.12)', borderRadius: 10,
                 }}>
                     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                         {[
@@ -490,7 +490,7 @@ function TabService({ gerecht }: { gerecht: Gerecht }) {
                             const I = s.Icon;
                             return (
                                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                                    <I size={13} color="var(--brand-gold, #c4a35a)" />
+                                    <I size={13} color="var(--brand-gold, #eab750)" />
                                     <span style={{ color: 'var(--muted)' }}>{s.label}:</span>
                                     <span style={{ fontWeight: 600 }}>{s.value}</span>
                                 </div>

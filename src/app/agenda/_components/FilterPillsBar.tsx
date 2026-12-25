@@ -135,8 +135,8 @@ export default function FilterPillsBar({ calendars, value, onChange }: FilterPil
                     style={{
                         display: 'inline-flex', alignItems: 'center', gap: 6,
                         padding: '6px 4px 6px 10px',
-                        background: p.accent ? `${p.accent}1f` : 'rgba(255,191,0,.08)',
-                        border: `1px solid ${p.accent ? `${p.accent}55` : 'rgba(255,191,0,.35)'}`,
+                        background: p.accent ? `${p.accent}1f` : 'rgba(234,183,80,.08)',
+                        border: `1px solid ${p.accent ? `${p.accent}55` : 'rgba(234,183,80,.35)'}`,
                         borderRadius: 999,
                         flexShrink: 0,
                         minHeight: 28,
@@ -148,7 +148,7 @@ export default function FilterPillsBar({ calendars, value, onChange }: FilterPil
                         aria-label={`Bewerk filter: ${p.label}`}
                         style={{
                             background: 'transparent', border: 'none',
-                            color: p.accent || '#FFBF00', fontSize: 11, fontWeight: 600,
+                            color: p.accent || '#eab750', fontSize: 11, fontWeight: 600,
                             padding: 0, cursor: 'pointer', fontFamily: 'inherit',
                         }}
                     >

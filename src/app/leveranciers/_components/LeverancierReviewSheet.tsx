@@ -15,7 +15,7 @@ import {
 import CutChip, { cutFromNotes, type CutInfo } from '@/components/voorraad/CutChip';
 import { formatEur, formatPercent } from '@/lib/format';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 const PAGE_SIZE = 100;
 
 interface MutationRow {
@@ -510,7 +510,7 @@ function MutationRowItem({
         <label style={{
             display: 'flex', alignItems: 'center', gap: 12,
             padding: '8px 10px', borderRadius: 8, marginBottom: 4,
-            background: selected ? 'rgba(196,163,90,.06)' : 'transparent',
+            background: selected ? 'rgba(234,183,80,.06)' : 'transparent',
             border: `1px solid ${selected ? `${GOLD}33` : 'transparent'}`,
             cursor: 'pointer',
         }}>
@@ -612,9 +612,9 @@ function primaryBtn(disabled?: boolean): React.CSSProperties {
     return {
         display: 'inline-flex', alignItems: 'center', gap: 6,
         padding: '10px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-        background: GOLD, color: '#0a0a0c', border: 'none',
+        background: GOLD, color: '#0c0b09', border: 'none',
         cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1,
-        boxShadow: disabled ? 'none' : '0 4px 16px rgba(196,163,90,.3)',
+        boxShadow: disabled ? 'none' : '0 4px 16px rgba(234,183,80,.3)',
     };
 }
 function ghostBtn(disabled?: boolean): React.CSSProperties {

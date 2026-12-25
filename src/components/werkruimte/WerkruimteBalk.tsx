@@ -4,15 +4,18 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { Flame, LayoutGrid, Search } from 'lucide-react';
+import { Flame, LayoutGrid } from 'lucide-react';
 import { KANTOOR, MAIL, VANDAAG, kantoorTab, isMailPad, isTabZichtbaar, vindWerkruimte, werkruimteStart } from '@/lib/navigation';
+import { useVoordeur } from '@/lib/kantoor/useVoordeur';
 import { useOnderdelen } from '@/lib/useOnderdelen';
 import { usePc } from '@/lib/usePc';
 import { useOrg } from '@/lib/OrgContext';
 import { useApp } from '@/lib/AppContext';
 import ActiveResourcePill from '@/components/ActiveResourcePill';
 import GebruikerMenu from './GebruikerMenu';
-import { openTegelscherm, openZoekvenster } from './events';
+import VoordeurBalk from './VoordeurBalk';
+import ZoekKnop from './ZoekKnop';
+import { openTegelscherm } from './events';
 
 /* Nieuws-belletje: bijzaak, eigen stukje JavaScript dat na de pagina komt. */
 const Changelog = dynamic(() => import('@/components/Changelog'), { ssr: false });
@@ -28,6 +31,15 @@ const Changelog = dynamic(() => import('@/components/Changelog'), { ssr: false }
  * regel onder de titel (zie werkruimte.css).
  */
 export default function WerkruimteBalk() {
+    const voordeur = useVoordeur();
+    const inHal = usePathname() === '/';
+    if (voordeur === false) return <GewoneBalk />;
+    /* In de hal staan de deuren op het scherm zelf. Instellingen nog onderweg: een lege balk, zodat er niets verspringt. */
+    if (inHal) return null;
+    return voordeur ? <VoordeurBalk /> : <header role="banner" className="vb-balk"><div className="vb-rij" /></header>;
+}
+
+function GewoneBalk() {
     const pathname = usePathname();
     const { organization, isAdmin } = useOrg();
     const { badges } = useApp();
@@ -67,7 +79,7 @@ export default function WerkruimteBalk() {
         <header
             role="banner"
             className="wr-balk"
-            style={{ ['--wr-kleur' as string]: kleur }}
+            style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + kleur + ')' }}
         >
             <button
                 type="button"
@@ -80,7 +92,7 @@ export default function WerkruimteBalk() {
             </button>
 
             <Link href={start} className="wr-titel">
-                <span className="wr-icoon" style={{ background: kleur }} aria-hidden="true">{icoon}</span>
+                <span className="wr-icoon" style={{ background: 'var(--wr-kleur)' }} aria-hidden="true">{icoon}</span>
                 <span className="wr-titel-tekst">
                     {titel}
                     {organization?.name ? <span className="wr-org">{organization.name}</span> : null}
@@ -109,11 +121,7 @@ export default function WerkruimteBalk() {
 
             <div className="wr-acties">
                 <ActiveResourcePill />
-                <button type="button" className="wr-zoek" onClick={openZoekvenster} aria-label="Zoeken">
-                    <Search size={16} />
-                    <span className="wr-zoek-tekst">Zoeken</span>
-                    <kbd>⌘K</kbd>
-                </button>
+                <ZoekKnop><span className="wr-zoek-tekst">Zoeken</span><kbd>⌘K</kbd></ZoekKnop>
                 <span className="wr-nieuws"><Changelog /></span>
                 <GebruikerMenu />
             </div>

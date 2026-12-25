@@ -13,8 +13,9 @@ import { heeftOpenPlek } from '@/lib/mail/tekst';
 import type { MailRij, OpenMail } from '../acties';
 import { ECHTE_ACTIES, type MailActies } from './mailActies';
 import BijlageKijker from './BijlageKijker';
+import { naVersturen } from './naVersturen';
 import KoppelKaart, { type KoppelWaarom } from './KoppelKaart';
-import NieuweMailLade from './NieuweMailLade';
+import NieuweMailLade, { type Klaargezet } from './NieuweMailLade';
 
 const MAPPEN: { id: Weergave; naam: string; icoon: typeof Inbox }[] = [
     { id: 'belangrijk', naam: 'Belangrijk vandaag', icoon: Star },
@@ -36,9 +37,9 @@ const AFGEHANDELD: Record<string, string> = {
 const wanneer = (iso: string) => wanneerKort(iso, new Date());
 const dagLang = (iso: string) => new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso + 'T12:00:00Z'));
 
-interface Props { begin: MailRij[]; afgehandeldVandaag: number; naam: string | null; koppelen: KoppelWaarom | null; vragenNaam: string; openMail?: string | null; acties?: MailActies }
+interface Props { begin: MailRij[]; afgehandeldVandaag: number; naam: string | null; koppelen: KoppelWaarom | null; vragenNaam: string; openMail?: string | null; klaargezet?: Klaargezet | null; acties?: MailActies }
 
-export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, koppelen: beginKoppelen, vragenNaam, openMail, acties: a = ECHTE_ACTIES }: Props) {
+export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, koppelen: beginKoppelen, vragenNaam, openMail, klaargezet, acties: a = ECHTE_ACTIES }: Props) {
     const toast = useToast();
     const [mails, setMails] = useState<MailRij[]>(begin);
     const [afVandaag, setAfVandaag] = useState(beginAf);
@@ -67,7 +68,9 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const [vanAdres, setVanAdres] = useState<string | null>(null);
     const [zoek, setZoek] = useState('');
     const [gevonden, setGevonden] = useState<MailRij[] | null>(null);
-    const [nieuw, setNieuw] = useState(false);
+    const [nieuw, setNieuw] = useState(!!klaargezet);
+    /** Het bericht van het kantoor hoort bij één keer openen; daarna is Nieuwe mail weer leeg. */
+    const [concept, setConcept] = useState(klaargezet ?? null);
     const [los, setLos] = useState<MailRij | null>(null);
     const gestart = useRef(false);
     /** De mail waar hij het laatst om vroeg: een antwoord van de server dat later binnenkomt voor een andere mail telt niet meer. */
@@ -456,7 +459,13 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                 </article>
             </div>
 
-            {nieuw && vanAdres && <NieuweMailLade acties={a} adressen={adressen} vanAdres={vanAdres} sluit={(verstuurd) => { setNieuw(false); if (verstuurd) void haalOp(false); }} />}
+            {nieuw && vanAdres && <NieuweMailLade klaargezet={concept} acties={a} adressen={adressen} vanAdres={vanAdres} sluit={(verstuurd) => {
+                setNieuw(false); setConcept(null);
+                if (!verstuurd) return;
+                void haalOp(false);
+                /* Onthouden dat er gevraagd is, dan staat hij niet meer op de lijst van de week. */
+                void naVersturen(concept, (t) => toast(t, 'error'));
+            }} />}
         </div>
     );
 }

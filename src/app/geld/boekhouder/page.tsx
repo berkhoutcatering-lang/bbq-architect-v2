@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { RGS_CATERING_CATEGORIES, RGS_BY_CODE } from '@/lib/rgsCategories';
 import Button from '@/components/Button';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer, Tabs, Werkbalk, FilterChips, Lijst, Leeg, Melding } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Tabs, Werkbalk, FilterChips, Lijst, Leeg, Melding } from '@/components/werkblad/Werkblad';
 import './boekhouder.css';
 import BonAddSheet from './_components/BonAddSheet';
 import AfsluitenTab from './_components/AfsluitenTab';
@@ -344,24 +344,14 @@ export default function BoekhouderPage() {
         </Melding>
       )}
 
-      {/* Vier cijfers, over de periode in de kop. /geld/boekhouder meldde ooit
+      {/* Tafel en cijfers, over de periode in de kop. /geld/boekhouder meldde ooit
           1 bon te classificeren terwijl /archief en het dashboard er 21
           telden: beide klopten, over een andere periode. */}
+      <Tafel laden={teDoen === null || twijfelAantal === null} taken={[
+        (teDoen ?? 0) > 0 && { titel: `${teDoen} ${teDoen === 1 ? 'bon heeft' : 'bonnen hebben'} nog geen categorie`, sub: 'Laat de AI een voorstel doen met de gouden knop, of kies zelf.', onClick: toonTeDoen, aan: tab === 'stapel' && statusFilter === 'pending' },
+        (twijfelAantal ?? 0) > 0 && { titel: `Bij ${twijfelAantal} ${twijfelAantal === 1 ? 'bon' : 'bonnen'} twijfelt de AI`, sub: 'Kies jij de categorie?', onClick: () => kiesTab(tab === 'twijfel' ? 'stapel' : 'twijfel'), aan: tab === 'twijfel' },
+      ]} />
       <Cijfers>
-        <Cijfer
-          kop="Nog te classificeren"
-          waarde={teDoen}
-          let={(teDoen ?? 0) > 0}
-          onClick={toonTeDoen}
-          aan={tab === 'stapel' && statusFilter === 'pending'}
-        />
-        <Cijfer
-          kop="Twijfel"
-          waarde={twijfelAantal}
-          let={(twijfelAantal ?? 0) > 0}
-          onClick={() => kiesTab('twijfel')}
-          aan={tab === 'twijfel'}
-        />
         <Cijfer kop="Totaal" waarde={totaal} sub="bonnen in deze periode" />
         <Cijfer kop="Vergrendeld" waarde={vergrendeld} sub="vast in een pakket" />
       </Cijfers>
@@ -517,7 +507,7 @@ function BonRow({ row, expanded, onToggle, onPatch, onReclassify, onOpenFile }: 
             <span>BTW 21%: <strong>{fmtEur(row.btw_hoog_bedrag)}</strong></span>
             {row.leverancier?.type && <span>Type: <strong>{row.leverancier.type}</strong></span>}
             {row.leverancier?.id && (
-              <Link href={`/leveranciers/${row.leverancier.id}`} style={{ color: 'var(--gold, #c4a35a)' }}>leverancierskaart ↗</Link>
+              <Link href={`/leveranciers/${row.leverancier.id}`} style={{ color: 'var(--gold, #eab750)' }}>leverancierskaart ↗</Link>
             )}
           </div>
 
@@ -800,7 +790,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
               <strong style={{ color: margelek.total_impact_eur < 0 ? 'var(--red, #ef4444)' : 'var(--green, #22c55e)' }}>
                 € {Math.abs(margelek.total_impact_eur).toFixed(2)}{margelek.total_impact_eur < 0 ? ' verlies' : ' winst'}
               </strong>.{' '}
-              <Link href="/leveranciers" style={{ color: 'var(--gold, #c4a35a)' }}>open alerts ↗</Link>
+              <Link href="/leveranciers" style={{ color: 'var(--gold, #eab750)' }}>open alerts ↗</Link>
             </div>
           </div>
         )}

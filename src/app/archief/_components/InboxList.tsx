@@ -61,15 +61,15 @@ export function InboxList({ items, orgEmail }: Props) {
             <div
                 className="mb-5 flex items-center gap-3.5 rounded-[12px] border px-5 py-4"
                 style={{
-                    background: 'linear-gradient(135deg, rgba(255,191,0,.04), rgba(196,163,90,.02))',
-                    borderColor: 'rgba(196,163,90,.2)',
+                    background: 'linear-gradient(135deg, rgba(234,183,80,.04), rgba(234,183,80,.02))',
+                    borderColor: 'rgba(234,183,80,.2)',
                 }}
             >
                 <div
                     className="flex h-[42px] w-[42px] flex-shrink-0 items-center justify-center rounded-[10px] border"
                     style={{
-                        background: 'rgba(196,163,90,.12)',
-                        borderColor: 'rgba(196,163,90,.25)',
+                        background: 'rgba(234,183,80,.12)',
+                        borderColor: 'rgba(234,183,80,.25)',
                     }}
                 >
                     <Mail size={18} style={{ color: 'var(--brand-gold)' }} />
@@ -164,7 +164,7 @@ function InboxRow({ item, onProcess, disabled, processed, error }: RowProps) {
             <div
                 className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[8px]"
                 style={{
-                    background: processed ? 'rgba(34,197,94,.08)' : 'rgba(255,191,0,.08)',
+                    background: processed ? 'rgba(34,197,94,.08)' : 'rgba(234,183,80,.08)',
                 }}
             >
                 {processed ? (

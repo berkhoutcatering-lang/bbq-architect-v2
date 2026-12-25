@@ -77,7 +77,7 @@ export default function EventHero({ event, onOpen, onNewEvent }: Props): React.R
       className="event-hero"
       style={{
         background:
-          'linear-gradient(135deg, rgba(255,191,0,.04), rgba(196,163,90,.015) 50%), var(--card-solid)',
+          'linear-gradient(135deg, rgba(234,183,80,.04), rgba(234,183,80,.015) 50%), var(--card-solid)',
         border: '1px solid var(--border)',
         borderRadius: 18,
         padding: '28px 30px',
@@ -94,7 +94,7 @@ export default function EventHero({ event, onOpen, onNewEvent }: Props): React.R
           left: 0,
           right: 0,
           height: 1,
-          background: 'linear-gradient(90deg, transparent, rgba(196,163,90,.4), transparent)',
+          background: 'linear-gradient(90deg, transparent, rgba(234,183,80,.4), transparent)',
         }}
       />
 
@@ -179,7 +179,7 @@ export default function EventHero({ event, onOpen, onNewEvent }: Props): React.R
               />
               <defs>
                 <linearGradient id="hero-ring-grad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#c4a35a" />
+                  <stop offset="0%" stopColor="#eab750" />
                   <stop offset="100%" stopColor="#fbbf24" />
                 </linearGradient>
               </defs>
@@ -340,7 +340,7 @@ export default function EventHero({ event, onOpen, onNewEvent }: Props): React.R
               style={{
                 width: `${progress * 100}%`,
                 height: '100%',
-                background: 'linear-gradient(90deg, var(--brand), #c4a35a)',
+                background: 'linear-gradient(90deg, var(--brand), #eab750)',
                 borderRadius: 2,
                 transition: 'width .4s',
               }}
@@ -360,8 +360,8 @@ export default function EventHero({ event, onOpen, onNewEvent }: Props): React.R
                     gap: 12,
                     padding: '12px 14px',
                     minHeight: 44,
-                    background: isCurrent ? 'rgba(255,191,0,.06)' : 'transparent',
-                    border: '1px solid ' + (isCurrent ? 'rgba(255,191,0,.25)' : 'transparent'),
+                    background: isCurrent ? 'rgba(234,183,80,.06)' : 'transparent',
+                    border: '1px solid ' + (isCurrent ? 'rgba(234,183,80,.25)' : 'transparent'),
                     borderRadius: 8,
                     transition: 'background .15s',
                   }}
@@ -374,7 +374,7 @@ export default function EventHero({ event, onOpen, onNewEvent }: Props): React.R
                       background: isPast
                         ? '#86efac'
                         : isCurrent
-                          ? 'rgba(255,191,0,.15)'
+                          ? 'rgba(234,183,80,.15)'
                           : 'rgba(255,255,255,.03)',
                       border:
                         '1px solid ' +
@@ -385,7 +385,7 @@ export default function EventHero({ event, onOpen, onNewEvent }: Props): React.R
                       flexShrink: 0,
                     }}
                   >
-                    {isPast && <Check size={13} color="#0a0a0c" />}
+                    {isPast && <Check size={13} color="#0c0b09" />}
                     {isCurrent && (
                       <span
                         style={{

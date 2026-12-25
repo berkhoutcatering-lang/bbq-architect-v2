@@ -44,7 +44,7 @@ function bewaar(v: Record<string, Voorstel>) {
 }
 
 const STIP: Record<'hoog' | 'middel' | 'laag', string> = {
-    hoog: 'var(--green, #22c55e)', middel: 'var(--brand, #FFBF00)', laag: 'var(--red, #ef4444)',
+    hoog: 'var(--green, #22c55e)', middel: 'var(--brand, #eab750)', laag: 'var(--red, #ef4444)',
 };
 
 export default function KoppelrondeClient() {
@@ -171,7 +171,7 @@ Alle {totaal} ingrediënten uit je gerechten, één keer aan een product{leveran
                 <div style={{ flex: 1, minWidth: 200 }}>
                     <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>{beoordeeld} van {totaal} beoordeeld · {pct}%{aiCent > 0 ? ` · AI-kosten ${fmtEuro(aiCent / 100)}` : ''}</div>
                     <div style={{ height: 6, borderRadius: 999, background: 'var(--bg-subtle)', overflow: 'hidden' }}>
-                        <div style={{ width: `${pct}%`, height: '100%', background: 'var(--brand, #FFBF00)', transition: 'width .3s' }} />
+                        <div style={{ width: `${pct}%`, height: '100%', background: 'var(--brand, #eab750)', transition: 'width .3s' }} />
                     </div>
                 </div>
                 {groenTeDoen > 0 && (

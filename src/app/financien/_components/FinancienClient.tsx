@@ -616,7 +616,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                     )}
                                 </div>
                             </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 18px', borderTop: '1px solid var(--border)', background: 'rgba(255,191,0,.03)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 18px', borderTop: '1px solid var(--border)', background: 'rgba(234,183,80,.03)' }}>
                                 <span style={{ fontSize: 14, fontWeight: 800 }}>Netto positie</span>
                                 <span style={{ fontSize: 20, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: balans.netto >= 0 ? 'var(--green)' : 'var(--red)' }}>{fmt(balans.netto)}</span>
                             </div>
@@ -653,9 +653,9 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                         <XAxis dataKey="naam" tick={{ fill: 'var(--zinc)', fontSize: 10 }} axisLine={false} tickLine={false} />
                                         <YAxis yAxisId="left" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
                                         <YAxis yAxisId="right" orientation="right" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
-                                        <Tooltip formatter={(v: number, name: string) => ['€' + v.toLocaleString('nl-NL'), name === 'omzet' ? 'Maandomzet' : 'Cumulatief']} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(255,191,0,.06)' }} />
+                                        <Tooltip formatter={(v: number, name: string) => ['€' + v.toLocaleString('nl-NL'), name === 'omzet' ? 'Maandomzet' : 'Cumulatief']} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(234,183,80,.06)' }} />
                                         <Bar yAxisId="left" dataKey="omzet" radius={[4, 4, 0, 0]}>
-                                            {realisatie.omzetChartData.map((d, i) => <Cell key={i} fill={d.omzet > 0 ? 'var(--brand)' : '#27272a'} />)}
+                                            {realisatie.omzetChartData.map((d, i) => <Cell key={i} fill={d.omzet > 0 ? 'var(--brand)' : '#2b2722'} />)}
                                         </Bar>
                                         <Line yAxisId="right" type="monotone" dataKey="cumulatief" stroke="var(--purple)" strokeWidth={2} dot={false} />
                                     </ComposedChart>
@@ -853,7 +853,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                         <BarChart data={realisatie.topClients} layout="vertical" margin={{ top: 4, right: 32, left: 80, bottom: 4 }} barCategoryGap="25%">
                                             <XAxis type="number" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
                                             <YAxis type="category" dataKey="naam" tick={{ fill: 'var(--text)', fontSize: 11, fontWeight: 600 }} axisLine={false} tickLine={false} width={76} />
-                                            <Tooltip formatter={(v: number) => ['€' + v.toLocaleString('nl-NL'), 'Omzet']} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(255,191,0,.06)' }} />
+                                            <Tooltip formatter={(v: number) => ['€' + v.toLocaleString('nl-NL'), 'Omzet']} contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }} cursor={{ fill: 'rgba(234,183,80,.06)' }} />
                                             <Bar dataKey="omzet" radius={[0, 4, 4, 0]} fill="var(--brand)" />
                                         </BarChart>
                                     </ResponsiveContainer>

@@ -74,7 +74,7 @@ export default function GreetingStrip({ greeting, brandName, currentTime, daysTo
           <span
             style={{
               fontWeight: 500,
-              background: 'linear-gradient(90deg, var(--brand) 0%, #c4a35a 60%)',
+              background: 'linear-gradient(90deg, var(--brand) 0%, #eab750 60%)',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               backgroundClip: 'text',

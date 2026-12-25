@@ -113,7 +113,7 @@ export default function RitDetailClient({ id }: Props) {
   const stops = [
     { type: 'start', label: rit.vertrek_adres, time: null, icon: 'circle-dot' as const, color: 'var(--brand-gold)' },
     ...(km > 30 ? [{ type: 'waypoint', label: 'Doorgaande route', time: null, icon: 'milestone' as const, color: 'var(--muted)' }] : []),
-    { type: 'end', label: rit.aankomst_adres, time: null, icon: 'flag' as const, color: '#FFBF00' },
+    { type: 'end', label: rit.aankomst_adres, time: null, icon: 'flag' as const, color: '#eab750' },
   ];
 
   const datum = new Date(rit.datum);
@@ -244,7 +244,7 @@ export default function RitDetailClient({ id }: Props) {
                   fontSize: 10,
                   padding: '2px 8px',
                   borderRadius: 999,
-                  background: rit.status === 'goedgekeurd' ? 'rgba(34,197,94,0.12)' : 'rgba(255,191,0,0.12)',
+                  background: rit.status === 'goedgekeurd' ? 'rgba(34,197,94,0.12)' : 'rgba(234,183,80,0.12)',
                   color: rit.status === 'goedgekeurd' ? 'var(--green)' : 'var(--brand)',
                   border: '1px solid currentColor',
                   fontWeight: 600,
@@ -371,9 +371,9 @@ export default function RitDetailClient({ id }: Props) {
                 cursor: 'pointer',
                 fontSize: 12,
                 fontWeight: 600,
-                border: '1px solid ' + (isActive ? 'rgba(255,191,0,0.3)' : 'transparent'),
+                border: '1px solid ' + (isActive ? 'rgba(234,183,80,0.3)' : 'transparent'),
                 color: isActive ? 'var(--brand)' : 'var(--muted)',
-                background: isActive ? 'rgba(255,191,0,0.08)' : 'transparent',
+                background: isActive ? 'rgba(234,183,80,0.08)' : 'transparent',
                 fontFamily: 'inherit',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -432,7 +432,7 @@ export default function RitDetailClient({ id }: Props) {
                               bottom: -14,
                               width: 1,
                               background:
-                                'linear-gradient(180deg, rgba(196,163,90,0.6), rgba(196,163,90,0.1))',
+                                'linear-gradient(180deg, rgba(234,183,80,0.6), rgba(234,183,80,0.1))',
                             }}
                           />
                         )}
@@ -468,8 +468,8 @@ export default function RitDetailClient({ id }: Props) {
                   style={{
                     padding: 14,
                     borderRadius: 10,
-                    background: 'rgba(255,191,0,0.04)',
-                    border: '1px dashed rgba(255,191,0,0.2)',
+                    background: 'rgba(234,183,80,0.04)',
+                    border: '1px dashed rgba(234,183,80,0.2)',
                     fontSize: 12,
                     color: 'var(--muted)',
                   }}
@@ -520,7 +520,7 @@ export default function RitDetailClient({ id }: Props) {
                     alignItems: 'center',
                     padding: '14px 18px',
                     borderTop: '1px solid var(--border)',
-                    background: 'rgba(255,191,0,0.04)',
+                    background: 'rgba(234,183,80,0.04)',
                   }}
                 >
                   <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Totaal werkelijke kosten</div>
@@ -632,7 +632,7 @@ export default function RitDetailClient({ id }: Props) {
                   style={{
                     padding: '12px 14px',
                     borderRadius: 8,
-                    background: '#0a0a0c',
+                    background: '#0c0b09',
                     border: '1px solid var(--border)',
                     fontFamily: 'ui-monospace, monospace',
                     fontSize: 12,
@@ -662,8 +662,8 @@ export default function RitDetailClient({ id }: Props) {
                     lineHeight: 1.6,
                     padding: 12,
                     borderRadius: 8,
-                    background: 'rgba(255,191,0,0.03)',
-                    border: '1px dashed rgba(255,191,0,0.15)',
+                    background: 'rgba(234,183,80,0.03)',
+                    border: '1px dashed rgba(234,183,80,0.15)',
                   }}
                 >
                   <Info size={11} style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--brand)' }} />
@@ -841,8 +841,8 @@ export default function RitDetailClient({ id }: Props) {
                   style={{
                     padding: 12,
                     borderRadius: 10,
-                    background: 'rgba(255,191,0,0.05)',
-                    border: '1px solid rgba(255,191,0,0.25)',
+                    background: 'rgba(234,183,80,0.05)',
+                    border: '1px solid rgba(234,183,80,0.25)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
@@ -877,14 +877,14 @@ export default function RitDetailClient({ id }: Props) {
                       height: 40,
                       borderRadius: 10,
                       flexShrink: 0,
-                      background: 'rgba(255,191,0,0.16)',
-                      border: '1px solid rgba(255,191,0,0.36)',
+                      background: 'rgba(234,183,80,0.16)',
+                      border: '1px solid rgba(234,183,80,0.36)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    <Truck size={16} color="#FFBF00" />
+                    <Truck size={16} color="#eab750" />
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>

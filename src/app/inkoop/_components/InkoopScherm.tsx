@@ -134,7 +134,7 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                     titel={summary.vakje ? 'Wat je hiervoor bestelt' : opWinkel ? 'Bestellijst' : 'Inkoop'}
                     zin={summary.vakje
                         ? 'Alleen wat dit vakje nodig heeft, afgerond op wat je kunt bestellen.'
-                        : opWinkel ? undefined : `Minimale voorraad aanvullen en bestellen voor de events van de komende ${summary.totals.window_days} dagen.`}
+                        : opWinkel ? undefined : `Aanvullen en bestellen voor de events van de komende ${summary.totals.window_days} dagen.`}
                     actie={!summary.vakje && !opWinkel ? <FactuurNaarVoorraadButton /> : undefined}
                     uitleg={opWinkel ? undefined : {
                         intro: 'Per leverancier zie je wat er besteld moet worden voor je events.',

@@ -157,7 +157,7 @@ function UnboundRow({ inventoryId, winkelProductId, naam, qty, unit, estTotal, l
                         padding: '7px 28px 7px 12px',
                         borderRadius: 8,
                         border: done ? '1px solid var(--green, #22c55e)' : '1px solid var(--border)',
-                        background: done ? 'rgba(34,197,94,.08)' : 'var(--card-solid, #1e1e22)',
+                        background: done ? 'rgba(34,197,94,.08)' : 'var(--card-solid, #221f1a)',
                         color: picked ? 'var(--text)' : 'var(--muted)',
                         fontSize: 12,
                         fontFamily: 'inherit',

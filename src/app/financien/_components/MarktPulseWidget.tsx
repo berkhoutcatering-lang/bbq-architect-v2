@@ -97,7 +97,7 @@ export default function MarktPulseWidget() {
                                 padding: '2px 6px',
                                 borderRadius: 4,
                                 background: 'var(--color-accent-gold, #d97706)',
-                                color: '#fff',
+                                color: 'var(--op-merk, #fff)',
                                 letterSpacing: 0.5,
                                 textTransform: 'uppercase',
                             }}
@@ -164,7 +164,7 @@ export default function MarktPulseWidget() {
                         style={{
                             padding: '8px 16px',
                             background: 'var(--color-accent-gold, #d97706)',
-                            color: '#fff',
+                            color: 'var(--op-merk, #fff)',
                             border: 'none',
                             borderRadius: 6,
                             fontSize: 13,

@@ -24,6 +24,8 @@ import { useOrg } from '@/lib/OrgContext';
 import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import RelatedEntityPills from '@/components/RelatedEntityPills';
+import Button from '@/components/Button';
+import { WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
 import { upsertLead, updateLeadStatus, deleteLead, saveLeadConcept } from './actions';
 import './leads.css';
 
@@ -65,7 +67,7 @@ type LeadStatus = 'nieuw' | 'in_gesprek' | 'offerte' | 'gewonnen' | 'verloren';
    DB-statuswaarden. Nieuw=amber · In gesprek=blauw · Offerte=goud · Gewonnen=groen
    · Verloren=rood. Kleur verdient z'n plek via dot (+glow) + icoon. */
 const LEAD_STATUS: Record<LeadStatus, { label: string; Icon: typeof Inbox; dot: string; text: string; bg: string; border: string; glow?: boolean }> = {
-  nieuw:      { label: 'Nieuw',      Icon: Inbox,         dot: '#FFBF00', text: '#FFCF33', bg: 'rgba(255,191,0,.10)',  border: 'rgba(255,191,0,.28)',  glow: true },
+  nieuw:      { label: 'Nieuw',      Icon: Inbox,         dot: '#eab750', text: '#FFCF33', bg: 'rgba(234,183,80,.10)',  border: 'rgba(234,183,80,.28)',  glow: true },
   in_gesprek: { label: 'In gesprek', Icon: MessageCircle, dot: '#60a5fa', text: '#7cb6ff', bg: 'rgba(59,130,246,.10)', border: 'rgba(59,130,246,.30)', glow: true },
   offerte:    { label: 'Offerte',    Icon: FileText,      dot: '#f59e0b', text: '#fbbf24', bg: 'rgba(245,158,11,.10)', border: 'rgba(245,158,11,.28)', glow: true },
   gewonnen:   { label: 'Gewonnen',   Icon: CheckCircle2,  dot: '#22c55e', text: '#4ade80', bg: 'rgba(34,197,94,.10)',  border: 'rgba(34,197,94,.28)' },
@@ -312,41 +314,33 @@ export default function LeadsPage() {
     navigator.clipboard?.writeText(url).then(() => showToast('Formulier-link gekopieerd', 'success')).catch(() => {});
   }
 
+  /* Wat op antwoord wacht, de oudste eerst: die open je vanaf je tafel. */
+  const nieuw = leads.filter((l) => statusOf(l) === 'nieuw').sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')));
+  const oudsteNieuw = nieuw[0];
   const isEmpty = !loading && leads.length === 0;
   const total = leads.length;
 
   return (
     <div className="leads-root" style={{ padding: '8px 28px 40px', maxWidth: 1340, margin: '0 auto' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 18 }}>
-        <div style={{ minWidth: 0 }}>
-          <h1 className="chassis-titel" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            Aanvragen
-            {!isEmpty && total > 0 && (
-              <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-light)', background: 'var(--card-solid)', border: '1px solid var(--border)', borderRadius: 999, padding: '3px 10px' }}>{total}</span>
-            )}
-          </h1>
-          <p className="chassis-onderschrift" style={{ maxWidth: 540, lineHeight: 1.45 }}>Inkomende aanvragen — van eerste contact tot gewonnen offerte.</p>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-          {!isEmpty && (
-            <div style={{ display: 'flex', gap: 0, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--card-solid)', overflow: 'hidden' }}>
-              {[
-                { label: 'Open leads', value: String(kpi.open), sub: `${formatEur(kpi.openValue)} in pijplijn`, tone: 'var(--text)' },
-                { label: 'Win-ratio', value: kpi.winRatio == null ? '—' : kpi.winRatio + '%', sub: `${kpi.won} gewonnen · ${kpi.lost} verloren`, tone: 'var(--green)' },
-                { label: 'Gewonnen waarde', value: formatEur(kpi.wonValue), sub: 'dit seizoen', tone: 'var(--brand-gold, var(--brand))' },
-                { label: 'Te lang stil', value: String(kpi.stale), sub: 'nieuw · >24u', tone: kpi.stale > 0 ? 'var(--orange, #f97316)' : 'var(--muted)' },
-              ].map((s) => (
-                <div key={s.label} style={{ padding: '10px 16px', borderLeft: '1px solid var(--border)', minWidth: 108 }}>
-                  <div className="lead-eyebrow" style={{ fontSize: 9.5, marginBottom: 3 }}>{s.label}</div>
-                  <div className="mono" style={{ fontSize: 19, fontWeight: 800, color: s.tone, lineHeight: 1.1 }}>{s.value}</div>
-                  <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 2, whiteSpace: 'nowrap' }}>{s.sub}</div>
-                </div>
-              ))}
-            </div>
-          )}
-          <button className="btn btn-brand" onClick={openNew} style={{ flexShrink: 0, minHeight: 42 }}><Plus size={15} /> Nieuwe aanvraag</button>
-        </div>
+      <div className="wb vd wb-breed wb-alleenkop">
+        <WerkbladKop titel="Aanvragen" aantal={total || null} zin="Van eerste contact tot gewonnen offerte."
+          actie={<Button icon={<Plus size={15} />} onClick={openNew}>Nieuwe aanvraag</Button>} />
+        {!isEmpty && (
+          <>
+            <Tafel laden={loading && total === 0} taken={[
+              oudsteNieuw && {
+                titel: `${nieuw.length} ${nieuw.length === 1 ? 'aanvraag wacht' : 'aanvragen wachten'} op je antwoord`,
+                sub: `${nieuw.length === 1 ? 'Van' : 'De oudste is van'} ${oudsteNieuw.naam || 'iemand zonder naam'}${kpi.stale > 0 ? `. ${kpi.stale === 1 ? 'Eén wacht' : `${kpi.stale} wachten`} al langer dan een dag.` : ''}`,
+                onClick: () => openLead(oudsteNieuw),
+              },
+            ]} />
+            <Cijfers>
+              <Cijfer breed={4} kop="Lopend" waarde={formatEur(kpi.openValue)} sub={`${kpi.open} ${kpi.open === 1 ? 'aanvraag' : 'aanvragen'}`} />
+              <Cijfer breed={4} kop="Gewonnen" waarde={formatEur(kpi.wonValue)} sub={`${kpi.won} ${kpi.won === 1 ? 'aanvraag' : 'aanvragen'}`} />
+              <Cijfer breed={4} kop="Hoe vaak gewonnen" waarde={kpi.winRatio == null ? null : `${kpi.winRatio}%`} sub={kpi.winRatio == null ? 'nog niets beslist' : `${kpi.won} gewonnen, ${kpi.lost} verloren`} />
+            </Cijfers>
+          </>
+        )}
       </div>
 
       {isEmpty ? (
@@ -368,7 +362,7 @@ export default function LeadsPage() {
                   <button key={t || 'alle'} onClick={() => setEventFilter(t)}
                     style={{
                       padding: '7px 13px', borderRadius: 999, fontSize: 12, fontWeight: on ? 700 : 500, cursor: 'pointer',
-                      border: on ? '1px solid rgba(255,191,0,.4)' : '1px solid var(--border)',
+                      border: on ? '1px solid rgba(234,183,80,.4)' : '1px solid var(--border)',
                       background: on ? 'var(--brand-tint)' : 'transparent',
                       color: on ? 'var(--brand)' : 'var(--muted)', transition: 'all .12s', whiteSpace: 'nowrap',
                     }}>{label}</button>
@@ -645,7 +639,7 @@ function ArrangementLeadBlock({ lead }: { lead: Lead }) {
 function AIConceptBlock({ lead, concept, loading, onGenerate, onUse }: { lead: Lead; concept: AiConcept | null; loading: boolean; onGenerate: () => void; onUse: () => void }) {
   const phase = loading ? 'loading' : concept ? 'done' : 'empty';
   return (
-    <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', flexShrink: 0, background: 'linear-gradient(155deg, rgba(255,191,0,.13), rgba(196,163,90,.05) 55%, rgba(255,191,0,.02))', border: '1px solid var(--brand-tint-border, var(--border))', boxShadow: 'inset 0 0 28px rgba(255,191,0,.05)' }}>
+    <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', flexShrink: 0, background: 'linear-gradient(155deg, rgba(234,183,80,.13), rgba(234,183,80,.05) 55%, rgba(234,183,80,.02))', border: '1px solid var(--brand-tint-border, var(--border))', boxShadow: 'inset 0 0 28px rgba(234,183,80,.05)' }}>
       <div style={{ padding: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: phase === 'empty' ? 10 : 14 }}>
           <span style={{ width: 28, height: 28, borderRadius: 8, background: 'var(--brand-tint)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Sparkles size={15} color="var(--brand)" /></span>
@@ -655,7 +649,7 @@ function AIConceptBlock({ lead, concept, loading, onGenerate, onUse }: { lead: L
         {phase === 'empty' && (
           <>
             <p style={{ fontSize: 12.5, color: 'var(--muted-light)', lineHeight: 1.5, margin: '0 0 14px' }}>Wij stellen op basis van type, gasten en wensen een passend menu samen — gegrond in je eigen recepten. Jij past het daarna aan.</p>
-            <button onClick={onGenerate} style={{ width: '100%', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 46, border: 'none', borderRadius: 10, cursor: 'pointer', background: 'var(--gold-gradient)', color: '#0a0a0c', fontSize: 13.5, fontWeight: 700, boxShadow: '0 4px 16px rgba(196,163,90,.28)' }}><Sparkles size={16} color="#0a0a0c" /> Genereer concept-menu</button>
+            <button onClick={onGenerate} style={{ width: '100%', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 46, border: 'none', borderRadius: 10, cursor: 'pointer', background: 'var(--gold-gradient)', color: '#0c0b09', fontSize: 13.5, fontWeight: 700, boxShadow: '0 4px 16px rgba(234,183,80,.28)' }}><Sparkles size={16} color="#0c0b09" /> Genereer concept-menu</button>
           </>
         )}
 

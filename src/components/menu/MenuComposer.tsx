@@ -436,8 +436,8 @@ export default function MenuComposer({ initial, gerechten, gangen }: Props) {
                     disabled={saving || !dirty}
                     style={{
                         padding: '8px 14px', border: 'none', borderRadius: 6,
-                        background: dirty ? 'var(--brand, #c4a35a)' : 'var(--muted)',
-                        color: '#1a1a1e', fontWeight: 600, cursor: dirty ? 'pointer' : 'not-allowed',
+                        background: dirty ? 'var(--brand, #eab750)' : 'var(--muted)',
+                        color: '#1e1b17', fontWeight: 600, cursor: dirty ? 'pointer' : 'not-allowed',
                         display: 'inline-flex', alignItems: 'center', gap: 6,
                     }}
                 >
@@ -453,8 +453,8 @@ export default function MenuComposer({ initial, gerechten, gangen }: Props) {
             {/* ── Draft-restored banner ─────────────────────────────────── */}
             {draftRestored && (
                 <div style={{
-                    margin: 12, padding: 12, background: 'rgba(255,191,0,.1)',
-                    border: '1px solid rgba(255,191,0,.3)', borderRadius: 8,
+                    margin: 12, padding: 12, background: 'rgba(234,183,80,.1)',
+                    border: '1px solid rgba(234,183,80,.3)', borderRadius: 8,
                     display: 'flex', alignItems: 'center', gap: 12, fontSize: 13,
                 }}>
                     <AlertTriangle size={16} color="var(--brand)" />
@@ -725,7 +725,7 @@ function GangPanel({ gang, items, gangen, gerechten, gerechtById, unlinkedNames,
                     style={{
                         display: 'inline-flex', alignItems: 'center', gap: 6,
                         padding: '6px 10px', border: 'none', borderRadius: 6,
-                        background: 'transparent', color: 'var(--brand, #c4a35a)',
+                        background: 'transparent', color: 'var(--brand, #eab750)',
                         cursor: 'pointer', fontSize: 12, fontWeight: 600,
                     }}
                 >
@@ -870,8 +870,8 @@ function btnSmall(primary: boolean): React.CSSProperties {
         padding: '6px 10px',
         border: '1px solid var(--border)',
         borderRadius: 5,
-        background: primary ? 'var(--brand, #c4a35a)' : 'transparent',
-        color: primary ? '#1a1a1e' : 'var(--text)',
+        background: primary ? 'var(--brand, #eab750)' : 'transparent',
+        color: primary ? '#1e1b17' : 'var(--text)',
         cursor: 'pointer',
         fontSize: 12,
         fontWeight: primary ? 600 : 400,
@@ -903,17 +903,17 @@ function ComposerHero({
             {/* Horizontal scrim — text-zijde donkerder */}
             <div style={{
                 position: 'absolute', inset: 0,
-                background: 'linear-gradient(95deg, rgba(10,10,12,.97) 0%, rgba(10,10,12,.86) 34%, rgba(12,10,8,.42) 100%)',
+                background: 'linear-gradient(95deg, rgba(12,10,9,.97) 0%, rgba(12,10,9,.86) 34%, rgba(12,10,8,.42) 100%)',
             }} />
             {/* Vertical scrim — bodem-fade */}
             <div style={{
                 position: 'absolute', inset: 0,
-                background: 'linear-gradient(0deg, rgba(8,8,10,.7) 0%, transparent 60%)',
+                background: 'linear-gradient(0deg, rgba(9,8,7,.7) 0%, transparent 60%)',
             }} />
             {/* Brand-tinted glow rechtsboven */}
             <div style={{
                 position: 'absolute', inset: 0,
-                background: 'radial-gradient(120% 90% at 88% 18%, rgba(196,163,90,.18), transparent 60%)',
+                background: 'radial-gradient(120% 90% at 88% 18%, rgba(234,183,80,.18), transparent 60%)',
                 pointerEvents: 'none',
             }} />
 
@@ -927,14 +927,14 @@ function ComposerHero({
                         <span style={{
                             width: 30, height: 30, borderRadius: 8, flexShrink: 0,
                             background: 'rgba(20,18,16,.6)', backdropFilter: 'blur(6px)',
-                            border: '1px solid rgba(196,163,90,.3)', color: '#c4a35a',
+                            border: '1px solid rgba(234,183,80,.3)', color: '#eab750',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}>
                             <ChefHat size={17} />
                         </span>
                         <span style={{
                             fontSize: 10, fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase',
-                            color: '#c4a35a',
+                            color: '#eab750',
                         }}>Menukaart</span>
                     </div>
 
@@ -973,8 +973,8 @@ function ComposerHero({
                             style={{
                                 display: 'inline-flex', alignItems: 'center', gap: 6,
                                 padding: '8px 12px', borderRadius: 8, cursor: 'pointer',
-                                background: 'linear-gradient(180deg, #c4a35a 0%, #9e781c 100%)',
-                                color: '#1a1a1e', border: 'none', fontSize: 13, fontWeight: 700,
+                                background: 'linear-gradient(180deg, #eab750 0%, #9e781c 100%)',
+                                color: '#1e1b17', border: 'none', fontSize: 13, fontWeight: 700,
                                 boxShadow: 'inset 0 1px 0 rgba(255,255,255,.2), 0 2px 6px rgba(0,0,0,.3)',
                             }}
                         >
@@ -1023,12 +1023,12 @@ function KpiTile({ icon, label, value, sub, valueColor, accent }: {
     return (
         <div style={{
             padding: '14px 16px', minHeight: 84,
-            border: '1px solid ' + (accent ? 'rgba(196,163,90,.3)' : 'var(--border)'),
+            border: '1px solid ' + (accent ? 'rgba(234,183,80,.3)' : 'var(--border)'),
             borderRadius: 12,
-            background: accent ? 'rgba(196,163,90,.06)' : 'transparent',
+            background: accent ? 'rgba(234,183,80,.06)' : 'transparent',
         }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                <span style={{ color: accent ? '#c4a35a' : 'var(--muted)', display: 'inline-flex' }}>{icon}</span>
+                <span style={{ color: accent ? '#eab750' : 'var(--muted)', display: 'inline-flex' }}>{icon}</span>
                 <span style={KPI_TILE_LABEL}>{label}</span>
             </div>
             <div style={{ ...KPI_TILE_VALUE, color: valueColor || 'var(--text)' }}>{value}</div>
@@ -1045,7 +1045,7 @@ function KpiStrip({ stats }: {
             display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
             gap: 12, padding: '16px 20px 0',
         }}>
-            <KpiTile icon={<Utensils size={13} />} label="Gerechten" value={String(stats.gerechten)} sub={stats.gerechten === 1 ? 'gerecht' : 'gerechten'} valueColor="#c4a35a" accent />
+            <KpiTile icon={<Utensils size={13} />} label="Gerechten" value={String(stats.gerechten)} sub={stats.gerechten === 1 ? 'gerecht' : 'gerechten'} valueColor="#eab750" accent />
             <KpiTile icon={<UtensilsCrossed size={13} />} label="Gangen" value={String(stats.gangenCount)} sub={stats.gangenCount === 1 ? 'gang' : 'gangen'} />
             <KpiTile icon={<ShieldAlert size={13} />} label="Allergenen" value={String(stats.allergenen)} sub="soorten in menu" />
         </div>
@@ -1065,16 +1065,16 @@ function AddDishButton({ gangNaam, open, onClick }: { gangNaam: string; open: bo
             style={{
                 width: '100%', minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
                 padding: '12px 16px', borderRadius: 12, cursor: 'pointer',
-                border: '1.5px dashed ' + (open ? 'var(--brand, #c4a35a)' : 'var(--border)'),
-                background: open ? 'rgba(196,163,90,.06)' : 'transparent',
-                color: open ? 'var(--brand, #c4a35a)' : 'var(--text)',
+                border: '1.5px dashed ' + (open ? 'var(--brand, #eab750)' : 'var(--border)'),
+                background: open ? 'rgba(234,183,80,.06)' : 'transparent',
+                color: open ? 'var(--brand, #eab750)' : 'var(--text)',
                 fontSize: 14, fontWeight: 700,
                 transition: 'border-color .15s, background .15s, color .15s',
             }}
             onMouseEnter={(e) => {
                 if (!open) {
-                    e.currentTarget.style.borderColor = 'var(--brand, #c4a35a)';
-                    e.currentTarget.style.background = 'rgba(196,163,90,.04)';
+                    e.currentTarget.style.borderColor = 'var(--brand, #eab750)';
+                    e.currentTarget.style.background = 'rgba(234,183,80,.04)';
                 }
             }}
             onMouseLeave={(e) => {

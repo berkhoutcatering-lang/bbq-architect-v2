@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { CalendarDays, Check, ChevronDown, ChevronUp, CircleAlert, ClipboardList, Flame, IdCard, Loader2, MailWarning, MapPin, RotateCcw, Search, Send, ShoppingCart, Sparkles, TriangleAlert, Truck, AlertTriangle, Mail, ScanLine, Wallet } from 'lucide-react';
 import Button from '@/components/Button';
+import { Tafel } from '@/components/werkblad/Werkblad';
 import { formatEur } from '@/lib/format';
 import { leesWebshopHash, zonderPrijs } from '@/lib/winkel/bestellingLink';
 import { wensenSamenvatting } from '@/lib/winkel/plaatsing';
@@ -40,6 +41,9 @@ interface Props {
     vandaag: string;
     herlaad: () => Promise<void>;
     melding: Melding;
+    /** Bestellingen met winkelwaar die nog apart gezet moet worden. */
+    apart?: number;
+    naarApart?: () => void;
 }
 
 type Filter = 'alles' | 'nietGeplaatst' | 'nietGelezen';
@@ -47,7 +51,7 @@ type Filter = 'alles' | 'nietGeplaatst' | 'nietGelezen';
 const eur = (c: number) => formatEur(c / 100);
 const refundOpen = (o: OrderRij) => o.refund_status === 'mislukt' || o.refund_status === 'nodig';
 
-export default function VakjesPaneel({ gelezen, orders, artikelen, momenten, componenten, vandaag, herlaad, melding }: Props) {
+export default function VakjesPaneel({ gelezen, orders, artikelen, momenten, componenten, vandaag, apart = 0, naarApart, herlaad, melding }: Props) {
     const [filter, setFilter] = useState<Filter>('alles');
     const [openSleutel, setOpenSleutel] = useState<string | null>(null);
     const [bezig, setBezig] = useState<string | null>(null);
@@ -106,24 +110,31 @@ export default function VakjesPaneel({ gelezen, orders, artikelen, momenten, com
 
     return (
         <>
+            {gelezen && <Tafel taken={[
+                tel.nietGeplaatst > 0 && {
+                    titel: `${tel.nietGeplaatst} ${tel.nietGeplaatst === 1 ? 'bestelling is' : 'bestellingen zijn'} niet geplaatst`,
+                    sub: 'Betaald, maar nog niet in de agenda gezet.',
+                    onClick: () => setFilter(filter === 'nietGeplaatst' ? 'alles' : 'nietGeplaatst'), aan: filter === 'nietGeplaatst',
+                },
+                tel.nietGelezen > 0 && {
+                    titel: `${tel.nietGelezen} ${tel.nietGelezen === 1 ? 'opmerking' : 'opmerkingen'} nog niet gelezen`,
+                    sub: 'Een klant schreef iets bij de bestelling.',
+                    onClick: () => setFilter(filter === 'nietGelezen' ? 'alles' : 'nietGelezen'), aan: filter === 'nietGelezen',
+                },
+                (prijsloos.length > 0 || link.prijs) && {
+                    titel: prijsloos.length === 0 ? 'Alle bestellingen hebben een prijs' : `${prijsloos.length} ${prijsloos.length === 1 ? 'bestelling heeft' : 'bestellingen hebben'} nog geen prijs`,
+                    sub: 'De klant hoort de prijs nog van je.',
+                    onClick: () => zetLink({ order: null, prijs: !link.prijs }), aan: link.prijs,
+                },
+                apart > 0 && {
+                    titel: `${apart} ${apart === 1 ? 'bestelling moet' : 'bestellingen moeten'} nog uit het schap`,
+                    sub: 'Winkelwaar uit de webshop die je apart zet.',
+                    onClick: naarApart,
+                },
+            ]} />}
             <BalieScan herlaad={herlaad} melding={melding} />
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <div className="ws-zoek" style={{ height: 36, minWidth: 260 }}><Search size={14} style={{ color: 'var(--muted)' }} /><input placeholder="Zoek order: HB-2026-0042 of naam" value={zoek} onChange={(e) => setZoek(e.target.value)} /></div>
-                {tel.nietGeplaatst > 0 && (
-                    <button type="button" className="ws-teller ws-teller-vuur" aria-pressed={filter === 'nietGeplaatst'} onClick={() => setFilter(filter === 'nietGeplaatst' ? 'alles' : 'nietGeplaatst')}>
-                        <b>{tel.nietGeplaatst}</b> niet geplaatst
-                    </button>
-                )}
-                {tel.nietGelezen > 0 && (
-                    <button type="button" className="ws-teller ws-teller-warn" aria-pressed={filter === 'nietGelezen'} onClick={() => setFilter(filter === 'nietGelezen' ? 'alles' : 'nietGelezen')}>
-                        <b>{tel.nietGelezen}</b> {tel.nietGelezen === 1 ? 'opmerking' : 'opmerkingen'} niet gelezen
-                    </button>
-                )}
-                {(prijsloos.length > 0 || link.prijs) && (
-                    <Button variant="ghost" className="ws-teller ws-teller-warn" aria-pressed={link.prijs} onClick={() => zetLink({ order: null, prijs: !link.prijs })}>
-                        <b>{prijsloos.length}</b> prijs volgt
-                    </Button>
-                )}
+                <div className="ws-zoek" style={{ height: 44, width: 340, maxWidth: '100%' }}><Search size={14} style={{ color: 'var(--muted)' }} /><input placeholder="Zoek order: HB-2026-0042 of naam" value={zoek} onChange={(e) => setZoek(e.target.value)} /></div>
             </div>
 
             {!gelezen && <div className="ws-leeg" role="alert">De bestellingen konden niet geladen worden. Ververs de pagina.</div>}

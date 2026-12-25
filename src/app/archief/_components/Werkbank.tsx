@@ -2,19 +2,19 @@
 /**
  * Werkbank — bovenaan het kistje staat alleen wat nog moet.
  *
- * Drie tegels, elk met de actie erbij:
+ * Drie regels op je tafel, elk met de actie erbij:
  *   1. Zonder leverancierskaart → "Koppel alle N" (met bevestiging welke
  *      kaarten er komen — mens blijft de baas over de lijst)
  *   2. Nog te classificeren → laat de AI van de boekhouder direct draaien
  *   3. Twijfel van de boekhouder → naar de twijfel-stapel
  *
- * Is alles klaar, dan verdwijnt de werkbank: geen sier-stat, alleen actie-stat.
+ * Is alles klaar, dan staat er dat er niets voor je is.
  */
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Link2, Sparkles, AlertTriangle, Loader2, ChevronRight } from 'lucide-react';
+import { Link2, Sparkles, Loader2 } from 'lucide-react';
+import { Tafel } from '@/components/werkblad/Werkblad';
 import type { Werkbank as WerkbankData } from '@/lib/dal/bonnen';
 import { useToast } from '@/components/Toast';
 import { linkAllLosseLeveranciersAction } from '../actions';
@@ -43,8 +43,6 @@ export function Werkbank({ data }: { data: WerkbankData }) {
     const nLos = data.losse.length;
     const nPending = data.pending.length;
     const nTwijfel = data.twijfel.count;
-    if (nLos === 0 && nPending === 0 && nTwijfel === 0) return null;
-
     function koppelAlles() {
         startTransition(async () => {
             const res = await linkAllLosseLeveranciersAction();
@@ -85,16 +83,12 @@ export function Werkbank({ data }: { data: WerkbankData }) {
     const pendingNamen = Array.from(new Set(data.pending.map((p) => p.naam).filter(Boolean))) as string[];
 
     return (
-        <section className="bk-werkbank" aria-label="Nog te doen">
-            {nLos > 0 && (
-                <div className="bk-wb bk-wb--todo">
-                    <div className="bk-wb__lbl">Zonder leverancierskaart</div>
-                    <div className="bk-wb__row">
-                        <div className="bk-wb__num">
-                            {nLos}
-                            <small>{nLos === 1 ? 'factuur' : 'facturen'} · {data.losseNamen.length} {data.losseNamen.length === 1 ? 'leverancier' : 'leveranciers'}</small>
-                        </div>
-                        <div className="bk-pop" ref={popRef}>
+        <div className="wb vd wb-breed wb-alleenkop bk-tafel">
+            <Tafel taken={[
+                nLos > 0 && {
+                    titel: `${nLos} ${nLos === 1 ? 'factuur' : 'facturen'} zonder leverancier`,
+                    sub: `${data.losseNamen.slice(0, 3).join(', ')}${data.losseNamen.length > 3 ? ` en nog ${data.losseNamen.length - 3}` : ''}`,
+                    knop: (<div className="bk-pop" ref={popRef}>
                             <button
                                 type="button"
                                 className="bk-btn bk-btn--amber bk-btn--sm"
@@ -130,45 +124,22 @@ export function Werkbank({ data }: { data: WerkbankData }) {
                                     </div>
                                 </div>
                             )}
-                        </div>
-                    </div>
-                    <div className="bk-namen">
-                        {data.losseNamen.slice(0, 6).map((n) => <span key={n}>{n}</span>)}
-                        {data.losseNamen.length > 6 && <span>+{data.losseNamen.length - 6}</span>}
-                    </div>
-                </div>
-            )}
-
-            {nPending > 0 && (
-                <div className="bk-wb">
-                    <div className="bk-wb__lbl">Nog te classificeren</div>
-                    <div className="bk-wb__row">
-                        <div className="bk-wb__num">
-                            {nPending}
-                            <small>{pendingNamen.slice(0, 3).join(', ')}{pendingNamen.length > 3 ? ` +${pendingNamen.length - 3}` : ''}</small>
-                        </div>
-                        <button type="button" className="bk-btn bk-btn--sm" onClick={classificeer} disabled={classifying}>
+                        </div>),
+                },
+                nPending > 0 && {
+                    titel: `${nPending} ${nPending === 1 ? 'bon heeft' : 'bonnen hebben'} nog geen categorie`,
+                    sub: `${pendingNamen.slice(0, 3).join(', ')}${pendingNamen.length > 3 ? ` en nog ${pendingNamen.length - 3}` : ''}`,
+                    knop: (<button type="button" className="bk-btn bk-btn--sm" onClick={classificeer} disabled={classifying}>
                             {classifying ? <Loader2 size={13} className="bh-spin" /> : <Sparkles size={13} />}
                             {classifying ? 'AI kijkt…' : 'Classificeer'}
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {nTwijfel > 0 && (
-                <div className="bk-wb">
-                    <div className="bk-wb__lbl">Twijfel van de boekhouder</div>
-                    <div className="bk-wb__row">
-                        <div className="bk-wb__num">
-                            {nTwijfel}
-                            <small>samen {fmtEur(data.twijfel.totaal_bedrag)}</small>
-                        </div>
-                        <Link href="/geld/boekhouder?tab=twijfel" className="bk-btn bk-btn--sm">
-                            <AlertTriangle size={13} /> Bekijk <ChevronRight size={13} />
-                        </Link>
-                    </div>
-                </div>
-            )}
-        </section>
+                        </button>),
+                },
+                nTwijfel > 0 && {
+                    titel: `Bij ${nTwijfel} ${nTwijfel === 1 ? 'bon' : 'bonnen'} twijfelt de boekhouder`,
+                    sub: `Samen ${fmtEur(data.twijfel.totaal_bedrag)}`,
+                    href: '/geld/boekhouder?tab=twijfel',
+                },
+            ]} />
+        </div>
     );
 }

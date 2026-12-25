@@ -30,6 +30,7 @@ import StatusBadge from '@/components/StatusBadge';
 import { formatEur } from '@/lib/format';
 import { formatteerAfhaalmoment, kortTijd } from '@/lib/bestelstroom';
 import { magMailVerstuurd } from '@/lib/mailPoort';
+import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import type { DoosSnapshot } from '@/lib/boxLabel';
 import { markeerAllergieGelezen, zetBestellingStatus, zetVoornaam, noteerStickerGeprint } from './actions';
 import { printCanvas, usePrinters, werkstationPrinter } from '@/lib/labelprinter/client';
@@ -252,20 +253,7 @@ export default function BestellingenPagina() {
 
   return (
     <div className="bst-root" style={{ padding: '18px 32px 48px', maxWidth: 1180, margin: '0 auto' }}>
-      {/* Kop */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div>
-          <h1 className="chassis-titel" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            Bestellingen
-            {rijen.length > 0 && (
-              <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-light)', background: 'var(--card-solid)', border: '1px solid var(--border)', borderRadius: 999, padding: '3px 10px' }}>{rijen.length}</span>
-            )}
-          </h1>
-          <p className="chassis-onderschrift" style={{ maxWidth: 560, lineHeight: 1.45 }}>
-            Gourmetboxen van het bestelformulier — van genoteerd tot opgehaald.
-          </p>
-        </div>
-      </div>
+      <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Gourmetboxen" aantal={rijen.length || null} zin="Van genoteerd tot opgehaald." /></div>
 
       {/* Tellers: alleen zichtbaar boven nul, klikken filtert. */}
       <div className="bst-tellers">

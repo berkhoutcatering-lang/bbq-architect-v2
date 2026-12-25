@@ -124,10 +124,10 @@ export function BCGMatrix({ dishes, medianPop, medianMargin }: { dishes: DishAna
           </ScatterChart>
         </ResponsiveContainer>
 
-        <div style={{ position: 'absolute', top: 8, left: 50, fontSize: 12, color: 'rgba(96,165,250,.5)', fontWeight: 700 }}>🧩 Puzzles</div>
-        <div style={{ position: 'absolute', top: 8, right: 30, fontSize: 12, color: 'rgba(74,222,128,.5)', fontWeight: 700 }}>{'\u2B50'} Stars</div>
-        <div style={{ position: 'absolute', bottom: 28, left: 50, fontSize: 12, color: 'rgba(248,113,113,.5)', fontWeight: 700 }}>🐕 Dogs</div>
-        <div style={{ position: 'absolute', bottom: 28, right: 30, fontSize: 12, color: 'rgba(251,191,36,.5)', fontWeight: 700 }}>🐎 Plowhorses</div>
+        <div style={{ position: 'absolute', top: 8, left: 50, fontSize: 12, color: 'rgba(96,165,250,.9)', fontWeight: 700 }}>🧩 Puzzles</div>
+        <div style={{ position: 'absolute', top: 8, right: 30, fontSize: 12, color: 'rgba(74,222,128,.9)', fontWeight: 700 }}>{'\u2B50'} Stars</div>
+        <div style={{ position: 'absolute', bottom: 28, left: 50, fontSize: 12, color: 'rgba(248,113,113,.9)', fontWeight: 700 }}>🐕 Dogs</div>
+        <div style={{ position: 'absolute', bottom: 28, right: 30, fontSize: 12, color: 'rgba(251,191,36,.9)', fontWeight: 700 }}>🐎 Plowhorses</div>
       </div>
 
       <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 8, flexWrap: 'wrap' }}>

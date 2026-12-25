@@ -71,7 +71,7 @@ function MobileMargeBar({ margin }: { margin: number }) {
     return (
         <div className={styles.marge}>
             <div className={styles.margeTrack} aria-hidden>
-                <div style={{ flex: left, background: '#2a2a2e', borderRadius: '3px 0 0 3px' }} />
+                <div style={{ flex: left, background: 'var(--border)', borderRadius: '3px 0 0 3px' }} />
                 <div style={{ flex: margin, background: c, borderRadius: '0 3px 3px 0' }} />
             </div>
             <span className={styles.margePct} style={{ color: c }}>

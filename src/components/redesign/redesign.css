@@ -1109,7 +1109,7 @@
 }
 .redesign-root .mk-template-tabs {
   display: flex; gap: 4px; margin-top: 18px;
-  background: rgba(20,20,24,.7); border: 1px solid var(--border); border-radius: 10px; padding: 4px;
+  background: rgba(23,21,18,.7); border: 1px solid var(--border); border-radius: 10px; padding: 4px;
   backdrop-filter: blur(8px);
 }
 .redesign-root .mk-template-tabs button {

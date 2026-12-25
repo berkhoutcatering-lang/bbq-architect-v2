@@ -268,7 +268,7 @@ export default function ReflectiePage() {
             {!isVoltooid ? (
                 <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 340px', gap: 16 }} className="responsive-grid">
                     <div className="panel" style={{ display: 'flex', gap: 16, alignItems: 'flex-start', padding: 28 }}>
-                        <span style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(196,163,90,.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <span style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(234,183,80,.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                             <Lock size={20} style={{ color: 'var(--brand-gold)' }} />
                         </span>
                         <div>
@@ -309,8 +309,8 @@ export default function ReflectiePage() {
                                             <button key={i} title={'Score ' + (i + 1)} onClick={function () { setScore(i + 1); }}
                                                 style={{
                                                     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-                                                    background: on ? 'rgba(255,191,0,.10)' : 'transparent',
-                                                    border: on ? '1px solid rgba(255,191,0,.35)' : '1px solid transparent',
+                                                    background: on ? 'rgba(234,183,80,.10)' : 'transparent',
+                                                    border: on ? '1px solid rgba(234,183,80,.35)' : '1px solid transparent',
                                                     borderRadius: 8, padding: '4px 6px', cursor: 'pointer', minWidth: 34,
                                                 }}>
                                                 <span style={{ fontSize: 15, filter: on ? 'none' : 'grayscale(.6)', opacity: on ? 1 : .6 }} aria-hidden="true">{em}</span>
@@ -614,7 +614,7 @@ function HistorieCard({ historie, trendBars, histAvg }: {
                                         height: `${(b.score ?? 0) * 7}%`, minHeight: 2,
                                         background: b.score == null ? 'rgba(130,130,130,.18)' : scoreTone(b.score),
                                         opacity: b.now ? 1 : 0.75,
-                                        outline: b.now ? '1px solid rgba(255,191,0,.4)' : 'none',
+                                        outline: b.now ? '1px solid rgba(234,183,80,.4)' : 'none',
                                     }} />
                                     <span style={{ fontSize: 9, color: b.now ? 'var(--brand)' : 'var(--muted-light)', fontWeight: b.now ? 700 : 400, whiteSpace: 'nowrap' }}>{b.label}</span>
                                 </div>

@@ -4,7 +4,9 @@ import { useEffect } from 'react';
 import { useSettings } from '@/lib/useSupabase';
 import { perceivedLightness } from '@/lib/colorMath';
 import { themeCssVars } from '@/lib/themeTokens';
-import { findPresetBySignature } from '@/lib/themes';
+import { DEFAULT_PRESET_ID, findPresetBySignature, THEMES } from '@/lib/themes';
+
+const BASIS = THEMES.find((t) => t.id === DEFAULT_PRESET_ID)!;
 
 /**
  * Hydrates :root CSS variables from the tenant's saved brand_* settings.
@@ -28,28 +30,31 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     const { settings } = useSettings();
 
     useEffect(() => {
-        if (typeof document === 'undefined') return;
-        const s: any = settings || {};
-        const bg = s.brand_background || '#121214';
-        const text = s.brand_text || '#f8f8f8';
-        const card = s.brand_card || '#1e1e22';
-        const primary = s.brand_primary || '#c4a35a';
+        /* Nog geen instellingen: laat staan wat de server al goed zette, anders knippert de kleur. */
+        if (typeof document === 'undefined' || !settings) return;
+        const s: any = settings;
+        const bg = s.brand_background || BASIS.bg;
+        const text = s.brand_text || BASIS.text;
+        const card = s.brand_card || BASIS.card;
+        const primary = s.brand_primary || BASIS.primary;
         const accent = s.brand_accent || primary;
         const secondary = s.brand_secondary || bg;
 
         const mode: 'light' | 'dark' = perceivedLightness(bg) > 0.5 ? 'light' : 'dark';
+        const matched = findPresetBySignature(bg, primary);
 
         const root = document.documentElement;
-        for (const [name, value] of themeCssVars({ bg, text, card, primary, accent, secondary, mode })) {
+        /* Het kantoorthema kleurt alleen de app en neemt dus niet de merkkleur over. */
+        for (const [name, value] of themeCssVars(matched?.alleenApp ? matched : { bg, text, card, primary, accent, secondary, mode })) {
             root.style.setProperty(name, value);
         }
         root.setAttribute('data-theme-mode', mode);
+        root.setAttribute('data-thema', matched?.id ?? 'eigen');
 
         // Persist for SSR first-paint. Preset id is only written when the
         // tenant's hex signature exact-matches a curated preset; custom-hex
         // tenants leave the existing cookie (or none) alone and accept a
         // brief flash of the default preset before hydration.
-        const matched = findPresetBySignature(bg, primary);
         const oneYear = 60 * 60 * 24 * 365;
         document.cookie = `theme-mode=${mode}; max-age=${oneYear}; path=/; SameSite=Lax`;
         if (matched) {

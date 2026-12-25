@@ -87,8 +87,8 @@ export function BulkExportSheet({ open, onClose, selectedBonnen }: Props) {
                     <div
                         className="flex h-9 w-9 items-center justify-center rounded-[10px] border"
                         style={{
-                            background: 'rgba(196,163,90,.12)',
-                            borderColor: 'rgba(196,163,90,.25)',
+                            background: 'rgba(234,183,80,.12)',
+                            borderColor: 'rgba(234,183,80,.25)',
                         }}
                     >
                         <FileArchive size={18} style={{ color: 'var(--brand-gold)' }} />

@@ -73,7 +73,7 @@ export default function RittenregistratieClient() {
   }, [filtered]);
 
   const markers: MapMarker[] = useMemo(() => {
-    const out: MapMarker[] = [{ coord: HQ_COORD, kind: 'home', color: '#FFBF00', label: 'HQ Borger' }];
+    const out: MapMarker[] = [{ coord: HQ_COORD, kind: 'home', color: '#eab750', label: 'HQ Borger' }];
     const seen = new Set<string>([HQ_COORD.join(',')]);
     filtered.slice(0, 12).forEach((r) => {
       const c = adresNaarCoord(r.aankomst_adres);
@@ -96,7 +96,7 @@ export default function RittenregistratieClient() {
     <div className="main-content">
       <PageGuideNote
         id="rittenregistratie"
-        accent="#64748b"
+        accent="#a99d8a"
         icon={<Car size={14} />}
         intro="Sluitende kilometeradministratie voor de Belastingdienst — €0,23 per zakelijke kilometer (2026)."
         actions={[
@@ -145,8 +145,8 @@ export default function RittenregistratieClient() {
               width: 56,
               height: 56,
               borderRadius: 16,
-              background: 'rgba(255,191,0,0.10)',
-              border: '1px solid rgba(255,191,0,0.25)',
+              background: 'rgba(234,183,80,0.10)',
+              border: '1px solid rgba(234,183,80,0.25)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -223,7 +223,7 @@ function RittenSidebar({ ritten, voertuigen }: { ritten: Rit[]; voertuigen: Voer
                   style={{
                     padding: '10px 12px',
                     borderRadius: 10,
-                    background: 'rgba(255,191,0,0.03)',
+                    background: 'rgba(234,183,80,0.03)',
                     border: '1px solid var(--border)',
                   }}
                 >

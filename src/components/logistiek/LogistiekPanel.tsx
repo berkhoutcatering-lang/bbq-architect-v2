@@ -181,7 +181,7 @@ export default function LogistiekPanel({ eventId }: Props) {
             <div className="rounded-2xl px-8 py-12 text-center"
                 style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
                 <div className="w-14 h-14 rounded-2xl mx-auto mb-4 grid place-items-center"
-                    style={{ background: 'rgba(255,191,0,.08)', border: '1px solid rgba(255,191,0,.2)', color: 'var(--brand)' }}>
+                    style={{ background: 'rgba(234,183,80,.08)', border: '1px solid rgba(234,183,80,.2)', color: 'var(--brand)' }}>
                     <ClipboardCheck size={26} />
                 </div>
                 <div className="text-[16px] font-semibold mb-2">Nog geen logistiek-checklist</div>
@@ -282,7 +282,7 @@ export default function LogistiekPanel({ eventId }: Props) {
                 </div>
                 <Link href="/logistiek/field"
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-bold"
-                    style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 16px rgba(255,191,0,.3)' }}>
+                    style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 16px rgba(234,183,80,.3)' }}>
                     <Smartphone size={14} /> Open Veldmodus
                 </Link>
             </div>
@@ -364,7 +364,7 @@ function SortableRow({ item, onToggle, onEdit }: {
             {/* AI / Eigen badge */}
             {isAi ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                    style={{ background: 'rgba(255,191,0,.1)', color: 'var(--brand)', border: '1px solid rgba(255,191,0,.25)' }}
+                    style={{ background: 'rgba(234,183,80,.1)', color: 'var(--brand)', border: '1px solid rgba(234,183,80,.25)' }}
                     title={item.ai_citation?.src || 'AI-voorstel'}
                 >
                     <Sparkles size={10} /> AI
@@ -478,7 +478,7 @@ function EditDrawer({ item, onClose, onSaved }: { item: DbChecklistItem; onClose
                     </div>
 
                     {item.source === 'ai' && item.ai_citation && (
-                        <div className="rounded-lg px-3 py-3" style={{ background: 'rgba(255,191,0,.04)', border: '1px solid rgba(255,191,0,.18)' }}>
+                        <div className="rounded-lg px-3 py-3" style={{ background: 'rgba(234,183,80,.04)', border: '1px solid rgba(234,183,80,.18)' }}>
                             <div className="flex items-center gap-2 mb-1.5">
                                 <Info size={12} style={{ color: 'var(--brand)' }} />
                                 <span className="text-[10px] font-bold uppercase tracking-[0.1em]" style={{ color: 'var(--brand)' }}>AI-bron</span>

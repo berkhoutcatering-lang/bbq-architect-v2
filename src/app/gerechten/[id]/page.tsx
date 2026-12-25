@@ -127,7 +127,7 @@ export default async function GerechtDetailPage({ params }: PageProps) {
             {(stappenCount ?? 0) === 0 && (
                 <section style={{
                     marginTop: 24, padding: '14px 18px', borderRadius: 12,
-                    background: 'rgba(255,191,0,.06)', border: '1px solid rgba(255,191,0,.22)',
+                    background: 'rgba(234,183,80,.06)', border: '1px solid rgba(234,183,80,.22)',
                     display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap',
                 }}>
                     <div style={{ flex: 1, minWidth: 240 }}>
@@ -142,7 +142,7 @@ export default async function GerechtDetailPage({ params }: PageProps) {
                         href={`/gerechten/ontleden?gerecht=${gerecht.id}`}
                         style={{
                             padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, textDecoration: 'none',
-                            background: 'var(--brand, #FFBF00)', color: '#1a1a1a',
+                            background: 'var(--brand, #eab750)', color: '#1c1916',
                         }}
                     >
                         Zet op onze werkwijze

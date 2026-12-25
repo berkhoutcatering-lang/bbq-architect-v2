@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { allergieMail, allergieSleutel, allergieVragen, bijnaOp, keukenklussen, klusSleutel, klusVoorstellen, weekstappen, type KlusRij, type WeekOrder } from './week';
+
+const MA = '2027-01-04'; // maandag
+const GEEN = { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, allergenen: [] as string[], overig: [] as string[] };
+const regel = (over: Partial<WeekOrder['winkel_order_regels'][number]> = {}) => ({ id: 1, naam: 'Gourmetschaal basis', aantal: 8, klaar_op: '2027-01-07', klaargezet_at: null, opgehaald_at: null, alcohol: false, event_id: 40, ...over });
+const order = (id: number, over: Partial<WeekOrder> = {}, regels = [regel()]): WeekOrder => ({
+    id, nummer: `HB-${id}`, contact_naam: `Proef ${id}`, contact_email: `proef${id}@example.com`, contact_telefoon: null, opmerking: null, wensen: GEEN, winkel_order_regels: regels, ...over,
+});
+
+describe('keukenklussen voorstellen', () => {
+    it('legt het maken op de laatste winkeldag voor het ophalen', () => {
+        const [v] = klusVoorstellen([order(1)], [], MA);
+        expect(v).toMatchObject({ orderId: 1, eventId: 40, ophaaldag: '2027-01-07', dag: '2027-01-06', titel: 'Proef 1', wat: '8× Gourmetschaal basis' });
+        expect(v.dagen).toEqual(['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07']);
+    });
+    it('op dinsdag ophalen: op dinsdag zelf, want maandag is geen winkeldag', () => {
+        expect(klusVoorstellen([order(1, {}, [regel({ klaar_op: '2027-01-05' })])], [], MA)[0].dag).toBe('2027-01-05');
+    });
+    it('dinsdag na het weekend hoort nog bij de zaterdag van deze week, woensdag niet meer', () => {
+        const v = klusVoorstellen([order(1, {}, [regel({ klaar_op: '2027-01-12' })]), order(2, {}, [regel({ klaar_op: '2027-01-13' })])], [], MA);
+        expect(v.map((x) => [x.orderId, x.dag])).toEqual([[1, '2027-01-09']]);
+    });
+    it('drank hoeft niemand te maken, en wat klaarstaat ook niet meer', () => {
+        expect(klusVoorstellen([order(1, {}, [regel({ alcohol: true })]), order(2, {}, [regel({ klaargezet_at: '2027-01-04T09:00:00Z' })]), order(3, {}, [regel({ klaar_op: '2027-01-02' })])], [], MA)).toEqual([]);
+    });
+    it('bundelt de regels van één dag en houdt twee ophaaldagen uit elkaar', () => {
+        const v = klusVoorstellen([order(1, {}, [regel(), regel({ id: 2, naam: 'Satésaus', aantal: 1 }), regel({ id: 3, klaar_op: '2027-01-08' })])], [], MA);
+        expect(v.map((x) => [x.ophaaldag, x.wat])).toEqual([['2027-01-07', '8× Gourmetschaal basis, Satésaus'], ['2027-01-08', '8× Gourmetschaal basis']]);
+    });
+    it('stelt niet nog eens voor wat al verdeeld is of niet nodig was', () => {
+        const rij = (status: string): KlusRij => ({ id: 9, text: 'x', dagen: 1, status, batch_key: klusSleutel(1, '2027-01-07') });
+        expect(klusVoorstellen([order(1)], [rij('planned')], MA)).toEqual([]);
+        expect(klusVoorstellen([order(1)], [rij('skipped')], MA)).toEqual([]);
+    });
+});
+
+describe('verdeelde klussen', () => {
+    const rij = (over: Partial<KlusRij> = {}): KlusRij => ({ id: 9, text: 'Proef 1: 8× Gourmetschaal basis', dagen: 1, status: 'planned', batch_key: klusSleutel(1, '2027-01-07'), ...over });
+    it('rekent de dag uit vanaf de ophaaldag', () => {
+        expect(keukenklussen([rij()])).toEqual([{ id: 9, orderId: 1, ophaaldag: '2027-01-07', dag: '2027-01-06', tekst: 'Proef 1: 8× Gourmetschaal basis', klaar: false }]);
+        expect(keukenklussen([rij({ status: 'done', dagen: 0 })])[0]).toMatchObject({ dag: '2027-01-07', klaar: true });
+    });
+    it('laat weg wat niet nodig was of niet van een bestelling is', () => {
+        expect(keukenklussen([rij({ status: 'skipped' }), rij({ batch_key: null }), rij({ batch_key: 'comp-12' })])).toEqual([]);
+    });
+});
+
+describe('allergieën navragen', () => {
+    it('vraagt het bij een groep waar niets bekend is', () => {
+        const [v] = allergieVragen([order(1)], [], MA);
+        expect(v).toMatchObject({ orderId: 1, naam: 'Proef 1', dag: '2027-01-07', wat: '8× Gourmetschaal basis', hoe: 'mail', gevraagd: null });
+    });
+    it('niet als er al iets bekend is, in het vak of in de opmerking', () => {
+        expect(allergieVragen([order(1, { wensen: { ...GEEN, allergenen: ['noten'] } }), order(2, { wensen: { ...GEEN, glutenvrij: 2 } }), order(3, { opmerking: 'Eén persoon met notenallergie' })], [], MA)).toEqual([]);
+    });
+    it('niet bij een los product, drank of iets dat al weg is', () => {
+        expect(allergieVragen([order(1, {}, [regel({ aantal: 1 })]), order(2, {}, [regel({ alcohol: true })]), order(3, {}, [regel({ opgehaald_at: '2027-01-04T10:00:00Z' })])], [], MA)).toEqual([]);
+    });
+    it('zonder mail bellen, zonder allebei zegt het dat', () => {
+        const v = allergieVragen([order(1, { contact_email: null, contact_telefoon: '0600000000' }), order(2, { contact_email: ' ', contact_telefoon: null })], [], MA);
+        expect(v.map((x) => x.hoe)).toEqual(['bel', 'niets']);
+    });
+    it('onthoudt dat het gevraagd is en zet die achteraan', () => {
+        const taak: KlusRij = { id: 3, text: 'x', dagen: null, status: 'done', batch_key: allergieSleutel(1), completed_at: '2027-01-03T23:30:00Z' };
+        expect(allergieVragen([order(1), order(2)], [taak], MA).map((v) => [v.orderId, v.gevraagd])).toEqual([[2, null], [1, '2027-01-04']]);
+    });
+    it('kijkt twee weken vooruit', () => {
+        expect(allergieVragen([order(1, {}, [regel({ klaar_op: '2027-01-18' })]), order(2, {}, [regel({ klaar_op: '2027-01-19' })])], [], MA).map((v) => v.orderId)).toEqual([1]);
+    });
+    it('schrijft een korte vraag zonder iets te beloven', () => {
+        const m = allergieMail({ dag: '2027-01-07', wat: '8× Gourmetschaal basis' }, 'Mathijs');
+        expect(m.onderwerp).toBe('Je bestelling voor donderdag 7 januari: allergieën?');
+        expect(m.tekst).toBe('Hoi,\n\nDonderdag 7 januari staat dit voor je klaar: 8× Gourmetschaal basis.\n\nIs er iemand met een allergie, of iets wat iemand niet eet? Laat het even weten, dan kijken we wat we kunnen doen.\n\nGroet,\nMathijs');
+    });
+});
+
+describe('bijna op', () => {
+    const p = (id: string, voorraad: number, eenheid: 'stuk' | 'gram' = 'stuk') => ({ id, naam: id, eenheid, voorraad, bestel_handmatig: null });
+    const NU = new Date('2027-01-04T09:00:00Z');
+    it('rekent met wat er per week echt weggaat', () => {
+        const uit = bijnaOp([p('saus', 5), p('bier', 40)], [{ winkel_product_id: 'saus', hoeveelheid: -40 }, { winkel_product_id: 'bier', hoeveelheid: -40 }], '2026-12-01', NU);
+        expect(uit).toEqual([{ productId: 'saus', naam: 'saus', eenheid: 'stuk', voorraad: 5, perWeek: 10, dagen: 3, voorstel: 15 }]);
+    });
+    it('korter dan vier weken bijgehouden: dan telt die kortere tijd', () => {
+        expect(bijnaOp([p('saus', 5)], [{ winkel_product_id: 'saus', hoeveelheid: -20 }], '2026-12-21', NU)[0]).toMatchObject({ perWeek: 10 });
+    });
+    it('minder dan een week cijfers is te weinig om iets te zeggen', () => {
+        expect(bijnaOp([p('saus', 1)], [{ winkel_product_id: 'saus', hoeveelheid: -20 }], '2026-12-30', NU)).toEqual([]);
+        expect(bijnaOp([p('saus', 1)], [], null, NU)).toEqual([]);
+    });
+    it('staat het al op de bestellijst, dan niet nog eens', () => {
+        expect(bijnaOp([{ ...p('saus', 1), bestel_handmatig: 12 }], [{ winkel_product_id: 'saus', hoeveelheid: -40 }], '2026-12-01', NU)).toEqual([]);
+    });
+});
+
+describe('de stappen', () => {
+    it('telt per stap wat er nog open is', () => {
+        const s = weekstappen({ voorstellen: 3, verdeeld: 2, teBestellen: 0, bijnaOp: 1, allergie: 0 });
+        expect(s.map((x) => [x.id, x.open])).toEqual([['klussen', 3], ['bestellen', 0], ['aanvullen', 1], ['allergie', 0]]);
+        expect(s[0].zin).toBe('3 bestellingen nog verdelen');
+        expect(s[1].zin).toBe('Niets te bestellen');
+        expect(s[3].zin).toBe('Alles bekend of gevraagd');
+    });
+    it('alles verdeeld is iets anders dan niets te maken', () => {
+        expect(weekstappen({ voorstellen: 0, verdeeld: 2, teBestellen: 0, bijnaOp: 0, allergie: 0 })[0].zin).toBe('2 klussen verdeeld');
+        expect(weekstappen({ voorstellen: 0, verdeeld: 0, teBestellen: 0, bijnaOp: 0, allergie: 0 })[0].zin).toBe('Niets te maken deze week');
+    });
+});

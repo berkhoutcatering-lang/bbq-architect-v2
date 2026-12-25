@@ -1,3 +1,4 @@
+import { contrastRatio } from './colorMath';
 import type { ThemeMode, ThemePreset } from './themes';
 
 /**
@@ -36,7 +37,8 @@ export function themeCssVars(input: ThemePreset | RawTokens): CssVar[] {
     const wMutedLight = mode === 'light' ? '78%' : '70%';
     const wGhost = mode === 'light' ? '50%' : '35%';
 
-    return [
+    const vast = 'vast' in input ? input.vast ?? {} : {};
+    const vars: CssVar[] = [
         // ── source tokens ─────────────────────────────────────────────
         ['--bg', bg],
         ['--text', text],
@@ -47,6 +49,8 @@ export function themeCssVars(input: ThemePreset | RawTokens): CssVar[] {
         ['--brand-accent', accent],
         ['--brand-secondary', secondary],
         ['--hb-gold', primary],
+        // Letters op een vlak in de merkkleur: wit op olijf, donker op goud.
+        ['--op-merk', contrastRatio('#ffffff', primary) >= 3 ? '#ffffff' : '#231704'],
         ['--color-accent-gold', primary],
 
         // ── legacy semantic aliases ───────────────────────────────────
@@ -88,6 +92,7 @@ export function themeCssVars(input: ThemePreset | RawTokens): CssVar[] {
         ['--brand-light', `color-mix(in oklch, ${primary} 12%, transparent)`],
         ['--brand-hover', `color-mix(in oklch, ${primary}, ${mode === 'light' ? 'black' : 'white'} 15%)`],
     ];
+    return vars.map(([naam, waarde]): CssVar => [naam, vast[naam] ?? waarde]);
 }
 
 /** Serialize to a `:root{...}` block — for server-side injection in layout.tsx. */

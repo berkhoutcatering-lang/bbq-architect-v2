@@ -3,8 +3,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Sparkles, ChefHat, Send, Volume2, VolumeX, Minimize2, Maximize2, Loader2, X } from 'lucide-react';
 
-const GOLD = '#c4a35a';
-const BRAND = '#FFBF00';
+const GOLD = '#eab750';
+const BRAND = '#eab750';
 
 /*
  * AI Chef Assistant — open AI-platform side-dock
@@ -259,7 +259,7 @@ export default function AIChefAssistant({
         <aside className="rook-assistant-aside" style={{
             zIndex: 8500,
             display: 'flex', flexDirection: 'column',
-            background: 'linear-gradient(180deg, #15151a, #0d0d10)',
+            background: 'linear-gradient(180deg, #181613, #0f0e0c)',
             borderLeft: `1px solid ${c.border}`,
             boxShadow: '-8px 0 40px rgba(0,0,0,.4)',
         }}>

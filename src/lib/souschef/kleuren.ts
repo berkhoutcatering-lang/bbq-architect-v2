@@ -1,12 +1,9 @@
-// De kleuren van de souschef op één plek: het donkere keukenscherm en de kleur
-// van de telefoonbalk. (De telefoonapp zelf haalt ze uit souschef.module.css.)
+// De kleuren van het donkere keukenscherm: dezelfde als het thema 'kantoor' in themes.ts.
+// (De telefoonapp volgt het thema van de app, zie souschef.module.css.)
 // Ontwerp: borden "Advies · keukenscherm" en "Advies · telefoon".
 
 export const KEUKEN = {
-    bg: '#111214', kaart: '#1c1d21', knop: '#2c2d32', rand: '#3a3b40',
-    wit: '#ffffff', grijs: '#a1a1a6', zacht: '#c7c7cc', stil: '#8e8e93', klaar: '#5d5d62',
-    oranje: '#f5a524', groen: '#30b05a',
+    bg: '#12110f', kaart: '#1e1b17', knop: '#2b261e', rand: '#4a3e2d',
+    wit: '#f9f1e2', grijs: '#c0b5a3', zacht: '#d3c8b6', stil: '#a99d8a', klaar: '#6f6555',
+    oranje: '#eab750', groen: '#8eb951',
 } as const;
-
-/** Kleur van de statusbalk van de telefoon, licht en donker. */
-export const TELEFOON_BALK = { licht: '#ffffff', donker: '#111214' } as const;

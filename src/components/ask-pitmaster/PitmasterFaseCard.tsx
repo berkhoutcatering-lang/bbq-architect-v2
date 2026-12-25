@@ -68,11 +68,11 @@ export default function PitmasterFaseCard({ event, daysLeft }: Props) {
     return (
         <div style={{
             borderRadius: 'var(--radius-xl, 14px)', overflow: 'hidden',
-            background: 'linear-gradient(155deg, rgba(255,191,0,.10), rgba(196,163,90,.03) 60%, transparent)',
-            border: '1px solid rgba(255,191,0,.18)',
+            background: 'linear-gradient(155deg, rgba(234,183,80,.10), rgba(234,183,80,.03) 60%, transparent)',
+            border: '1px solid rgba(234,183,80,.18)',
         }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px 10px' }}>
-                <span style={{ width: 30, height: 30, borderRadius: 9, flexShrink: 0, background: 'rgba(255,191,0,.14)', border: '1px solid rgba(255,191,0,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <span style={{ width: 30, height: 30, borderRadius: 9, flexShrink: 0, background: 'rgba(234,183,80,.14)', border: '1px solid rgba(234,183,80,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Sparkles size={15} color="var(--brand)" />
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -91,7 +91,7 @@ export default function PitmasterFaseCard({ event, daysLeft }: Props) {
                                 background: 'transparent', color: 'var(--text)', fontSize: 13, fontFamily: 'inherit',
                                 transition: 'background .12s',
                             }}
-                            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,191,0,.06)'; }}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(234,183,80,.06)'; }}
                             onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
                             <I size={15} color="var(--brand-gold)" style={{ flexShrink: 0 }} />
                             <span style={{ flex: 1 }}>{c.label}</span>
@@ -103,7 +103,7 @@ export default function PitmasterFaseCard({ event, daysLeft }: Props) {
             <button onClick={() => openChat(`Ik heb een vraag over ${naam}.`)}
                 style={{
                     width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '11px 16px',
-                    borderTop: '1px solid rgba(255,191,0,.12)', background: 'transparent', cursor: 'pointer',
+                    borderTop: '1px solid rgba(234,183,80,.12)', background: 'transparent', cursor: 'pointer',
                     color: 'var(--muted)', fontSize: 12.5, fontFamily: 'inherit',
                 }}>
                 <Sparkles size={13} color="var(--brand-gold)" /> Vraag de Pitmaster iets over dit event…

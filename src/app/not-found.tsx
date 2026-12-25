@@ -21,9 +21,9 @@ export default function NotFound() {
         }}>
             <div style={{
                 width: 72, height: 72, borderRadius: 18,
-                background: 'rgba(196,163,90,.12)',
-                border: '1px solid rgba(196,163,90,.3)',
-                color: 'var(--brand, #c4a35a)',
+                background: 'rgba(234,183,80,.12)',
+                border: '1px solid rgba(234,183,80,.3)',
+                color: 'var(--brand, #eab750)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
                 <SearchX size={32} />
@@ -37,7 +37,7 @@ export default function NotFound() {
             </p>
             <Link href="/" style={{
                 marginTop: 8, padding: '10px 18px', borderRadius: 10,
-                background: 'var(--brand, #c4a35a)', color: '#1a1a1e',
+                background: 'var(--brand, #eab750)', color: '#1e1b17',
                 fontWeight: 600, fontSize: 14, textDecoration: 'none',
                 display: 'inline-flex', alignItems: 'center', gap: 8,
             }}>

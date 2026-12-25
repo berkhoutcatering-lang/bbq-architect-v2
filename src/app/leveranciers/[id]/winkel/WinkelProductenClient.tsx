@@ -113,7 +113,7 @@ function ToevoegenLade({ leverancier, afdelingen, producten, onClose }: { levera
                         const aan = gekozen.has(p.id);
                         return (
                             <button key={p.id} type="button" className="wk-rij" aria-pressed={aan} style={{ gridTemplateColumns: '24px minmax(0,1fr)', minHeight: 48 }} onClick={() => wissel(p.id)}>
-                                <span style={{ width: 22, height: 22, borderRadius: 6, border: '1px solid var(--border)', display: 'grid', placeItems: 'center', background: aan ? 'var(--brand-gold, #c4a35a)' : 'transparent', color: '#1a1a1a' }}>{aan && <Check size={14} />}</span>
+                                <span style={{ width: 22, height: 22, borderRadius: 6, border: '1px solid var(--border)', display: 'grid', placeItems: 'center', background: aan ? 'var(--brand-gold, #eab750)' : 'transparent', color: '#1c1916' }}>{aan && <Check size={14} />}</span>
                                 <span style={{ minWidth: 0 }}>
                                     <span className="wk-naam" style={{ display: 'block' }}>{p.naam}</span>
                                     {p.leverancier && <span className="wk-klein" style={{ display: 'block' }}>nu bij {p.leverancier}</span>}

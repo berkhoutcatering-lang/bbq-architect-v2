@@ -48,7 +48,7 @@ interface Props {
   style?: React.CSSProperties;
 }
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 function normalize(s: string): string {
   return (s || '').toLowerCase().trim();
@@ -210,9 +210,9 @@ export default function InventoryAutocomplete({
         />
         <style jsx>{`
           .inv-ac-input:focus-visible {
-            outline: 2px solid #c4a35a;
+            outline: 2px solid #eab750;
             outline-offset: 1px;
-            border-color: #c4a35a;
+            border-color: #eab750;
           }
         `}</style>
       </div>

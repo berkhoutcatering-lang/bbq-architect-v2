@@ -22,9 +22,9 @@ describe('naarWeergave', () => {
         const w = naarWeergave(gesprek, {});
         expect(w).toEqual([
             { rol: 'jij', tekst: 'Recept pulled pork', foto: false, kaarten: [] },
-            { rol: 'souschef', tekst: 'Hier is hij.', foto: false, kaarten: [{ soort: 'recept', id: '6', bron: 'recept', naam: 'Classic Pulled Pork', ondertitel: null, ingredienten: ['1000 gram Pulled Pork'], stappen: [{ nr: 1, tekst: 'Roken' }] }] },
+            { rol: 'souschef', tekst: 'Hier is hij.', foto: false, kaarten: [{ soort: 'recept', id: '6', bron: 'recept', naam: 'Classic Pulled Pork', ondertitel: null, ingredienten: ['1000 gram Pulled Pork'], stappen: [{ nr: 1, tekst: 'Roken' }] }], zoekt: 'recept' },
             { rol: 'jij', tekst: 'Zet dit erin', foto: true, kaarten: [] },
-            { rol: 'souschef', tekst: 'Kaartje staat klaar.', foto: false, kaarten: [{ ...kaartVoorstel, status: 'open' }] },
+            { rol: 'souschef', tekst: 'Kaartje staat klaar.', foto: false, kaarten: [{ ...kaartVoorstel, status: 'open' }], zoekt: 'stel_notitie_voor' },
         ]);
     });
     it('status van een voorstel komt uit de database', () => {
@@ -45,7 +45,7 @@ describe('naarWeergave', () => {
             { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'g1', content: JSON.stringify({ gekoppeld: false, reden: 'niet_gekoppeld', uitleg: '…' }) }] },
             { role: 'assistant', content: [{ type: 'text', text: 'Koppel eerst Gmail.' }] },
         ];
-        expect(naarWeergave(g, {})[1]).toEqual({ rol: 'souschef', tekst: 'Koppel eerst Gmail.', foto: false, kaarten: [{ soort: 'gmail', reden: 'niet_gekoppeld' }] });
+        expect(naarWeergave(g, {})[1]).toEqual({ rol: 'souschef', tekst: 'Koppel eerst Gmail.', foto: false, kaarten: [{ soort: 'gmail', reden: 'niet_gekoppeld' }], zoekt: 'zoek_mail' });
     });
     it('niet ingesteld: geen koppelkaartje', () => {
         const g: Anthropic.MessageParam[] = [

@@ -233,7 +233,7 @@ export default function InventoryHistoriePage() {
               })}
             </ul>
             <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 12 }}>
-              <Link href="/leveranciers" style={{ color: 'var(--gold, #c4a35a)' }}>Open marge-alert dashboard ↗</Link>
+              <Link href="/leveranciers" style={{ color: 'var(--gold, #eab750)' }}>Open marge-alert dashboard ↗</Link>
             </p>
           </section>
         )}

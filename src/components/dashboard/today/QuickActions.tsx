@@ -88,9 +88,9 @@ export default function QuickActions({ actions = DEFAULT_QUICK_ACTIONS }: Props)
                 style={{
                   width: '100%',
                   background: qa.primary
-                    ? 'linear-gradient(135deg, rgba(255,191,0,.05), transparent)'
+                    ? 'linear-gradient(135deg, rgba(234,183,80,.05), transparent)'
                     : 'rgba(255,255,255,.015)',
-                  border: `1px solid ${qa.primary ? 'rgba(255,191,0,.25)' : 'var(--border)'}`,
+                  border: `1px solid ${qa.primary ? 'rgba(234,183,80,.25)' : 'var(--border)'}`,
                   borderRadius: 12,
                   padding: '16px 12px',
                   cursor: 'pointer',
@@ -105,12 +105,12 @@ export default function QuickActions({ actions = DEFAULT_QUICK_ACTIONS }: Props)
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.transform = 'translateY(-2px)';
-                  e.currentTarget.style.borderColor = 'rgba(255,191,0,.5)';
+                  e.currentTarget.style.borderColor = 'rgba(234,183,80,.5)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.transform = '';
                   e.currentTarget.style.borderColor = qa.primary
-                    ? 'rgba(255,191,0,.25)'
+                    ? 'rgba(234,183,80,.25)'
                     : 'var(--border)';
                 }}
               >
@@ -119,8 +119,8 @@ export default function QuickActions({ actions = DEFAULT_QUICK_ACTIONS }: Props)
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    background: qa.primary ? 'rgba(255,191,0,.1)' : 'rgba(0,0,0,.3)',
-                    border: `1px solid ${qa.primary ? 'rgba(255,191,0,.3)' : 'var(--border)'}`,
+                    background: qa.primary ? 'rgba(234,183,80,.1)' : 'rgba(0,0,0,.3)',
+                    border: `1px solid ${qa.primary ? 'rgba(234,183,80,.3)' : 'var(--border)'}`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',

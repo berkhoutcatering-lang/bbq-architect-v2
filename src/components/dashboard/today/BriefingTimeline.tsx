@@ -225,7 +225,7 @@ export default function BriefingTimeline({ items }: Props): React.ReactElement |
                                       letterSpacing: '.1em',
                                       padding: '2px 5px',
                                       borderRadius: 4,
-                                      background: 'rgba(255,191,0,.15)',
+                                      background: 'rgba(234,183,80,.15)',
                                       color: 'var(--brand)',
                                       fontWeight: 700,
                                     }}

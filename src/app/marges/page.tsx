@@ -4,7 +4,6 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase';
 import { useConfirm } from '@/components/ConfirmDialog';
 import EmptyState from '@/components/EmptyState';
-import PageGuideNote from '@/components/PageGuideNote';
 import { CheckSquare, CheckCheck, Trash2, Loader2, Search, ArrowRight, Sparkles, Plus, X, BarChart3, LayoutGrid, Wand2, UtensilsCrossed } from 'lucide-react';
 import { RequireTier } from '@/components/PaywallPrompt';
 
@@ -14,8 +13,9 @@ import { MapStation, GangPickerModal } from './MapStation';
 import { BCGMatrix, QuadrantCards, type DishAnalysis, calcDishFoodcost, countDishPopularity, median } from './BCGMatrix';
 import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
 import MargesBackground from './_components/MargesBackground';
-import MargesPageHero from './_components/MargesPageHero';
-import MargesKpiTiles from './_components/MargesKpiTiles';
+import Link from 'next/link';
+import { WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
+import { formatEurInt } from '@/lib/format';
 import WinnerSpotlight from './_components/WinnerSpotlight';
 
 export default function MenuEngineering() {
@@ -390,7 +390,7 @@ export default function MenuEngineering() {
       {toast && (
         <div style={{
           position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)',
-          background: '#1a1a1a', border: '1px solid var(--border)', borderRadius: 10,
+          background: '#1c1916', border: '1px solid var(--border)', borderRadius: 10,
           padding: '10px 20px', fontSize: 13, fontWeight: 600, zIndex: 999,
           boxShadow: '0 8px 24px rgba(0,0,0,.5)', whiteSpace: 'nowrap'
         }}>
@@ -398,28 +398,35 @@ export default function MenuEngineering() {
         </div>
       )}
 
-      <PageGuideNote
-        id="marges"
-        accent="#22c55e"
-        icon={<BarChart3 size={14} />}
-        intro="Hier zie je per gerecht en per gang welke verdiener is en welke geld kost — gebaseerd op je echte verkoop- en kostprijsdata."
-        actions={[
-          { lead: 'Bekijk de BCG-matrix', text: 'om te zien welke gerechten sterren zijn (hoge marge + populair) en welke honden (lage marge + onpopulair).' },
-          { lead: 'Filter op gang of zoek', text: 'om snel een gerecht te vinden waarvan je de marge wilt aanscherpen.' },
-          { lead: 'Te lage marge?', text: 'Open het gerecht en pas verkoopprijs of receptuur aan — de impact zie je hier direct terug.' },
-        ]}
-      />
-
-      <MargesPageHero totaalGerechten={stats.totaal} metKostprijs={stats.metKostprijs} />
-
-      <MargesKpiTiles
-        totaalGerechten={stats.totaal}
-        metKostprijs={stats.metKostprijs}
-        gemMarge={stats.gemMarge}
-        bcgStars={bcgStats?.stars || 0}
-        bcgDogs={bcgStats?.dogs || 0}
-        menuPrice={avgVerkoopprijs}
-      />
+      <div className="wb vd wb-breed wb-alleenkop">
+        <WerkbladKop
+          titel="Marges"
+          zin="Welk gerecht verdient, en welk kost geld."
+          actie={<Link href="/gerechten" className="btn btn-brand"><Plus size={14} /> Nieuw gerecht</Link>}
+          acties={<Link href="/gerechten?view=menus" className="btn btn-ghost">Stel menu samen</Link>}
+          uitleg={{
+            intro: 'Hier zie je per gerecht en per gang welke verdiener is en welke geld kost, op basis van je echte verkoop- en kostprijzen.',
+            punten: [
+              { lead: 'Winnaars en verliezers', text: 'laat zien wat veel oplevert en vaak gekozen wordt, en wat geen van beide doet.' },
+              { lead: 'Filter op gang of zoek', text: 'om snel een gerecht te vinden waarvan je de marge wilt aanscherpen.' },
+              { lead: 'Te lage marge?', text: 'Open het gerecht en pas de verkoopprijs of het recept aan.' },
+            ],
+          }}
+        />
+        <Tafel taken={[
+          stats.totaal > stats.metKostprijs && {
+            titel: `${stats.totaal - stats.metKostprijs} ${stats.totaal - stats.metKostprijs === 1 ? 'gerecht heeft' : 'gerechten hebben'} nog geen kostprijs`,
+            sub: 'Zonder kostprijs tellen ze niet mee in de marge.',
+            href: '/gerechten',
+          },
+        ]} />
+        <Cijfers>
+          <Cijfer kop="Gerechten" waarde={stats.totaal} sub={`${stats.metKostprijs} met kostprijs`} />
+          <Cijfer kop="Gemiddelde marge" waarde={stats.gemMarge > 0 ? `${Math.round(stats.gemMarge)}%` : null} sub={avgVerkoopprijs > 0 ? `op ${formatEurInt(avgVerkoopprijs)} gemiddelde verkoopprijs` : 'nog geen verkoopprijs bekend'} />
+          <Cijfer kop="Winnaars" waarde={bcgStats?.stars ?? null} sub="veel marge en vaak gekozen" />
+          <Cijfer kop="Verliezers" waarde={bcgStats?.dogs ?? null} sub="weinig marge en weinig gekozen" />
+        </Cijfers>
+      </div>
 
       {winner && (
         <WinnerSpotlight
@@ -444,7 +451,7 @@ export default function MenuEngineering() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Zoek gerechten..."
-            style={{ width: '100%', padding: '10px 14px 10px 36px', borderRadius: 10, border: '1px solid var(--border-strong)', background: 'rgba(10,10,12,.5)', color: 'var(--text)', fontSize: 13, outline: 'none' }}
+            style={{ width: '100%', padding: '10px 14px 10px 36px', borderRadius: 10, border: '1px solid var(--border-strong)', background: 'rgba(12,10,9,.5)', color: 'var(--text)', fontSize: 13, outline: 'none' }}
           />
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
@@ -457,7 +464,7 @@ export default function MenuEngineering() {
           <button
             onClick={() => { setSelectionMode(!selectionMode); if (selectionMode) setSelectedIds([]); }}
             className="marges-action-btn"
-            style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border-strong)', background: selectionMode ? '#fff' : 'var(--card)', color: selectionMode ? 'var(--brand-background)' : 'var(--text)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}>
+            style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border-strong)', background: selectionMode ? 'var(--brand)' : 'var(--card)', color: selectionMode ? 'var(--op-merk)' : 'var(--text)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}>
             {selectionMode ? <CheckCheck size={14} /> : <CheckSquare size={14} />}
             Selecteer
           </button>
@@ -600,7 +607,7 @@ export default function MenuEngineering() {
                 <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, marginTop: 2 }}>{alleMapGerechten} gerechten ingedeeld · {gerechten.length - alleMapGerechten} in pool</p>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={aiAutoSort} style={{ padding: '8px 14px', borderRadius: 8, background: '#c4a35a', color: 'var(--brand-background)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <button onClick={aiAutoSort} style={{ padding: '8px 14px', borderRadius: 8, background: 'var(--brand)', color: 'var(--op-merk)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <Sparkles size={13} /> AI auto-sort
                 </button>
                 <button onClick={() => { const m: Record<string, GerechtData[]> = {}; GANGEN.forEach(g => { m[g.slug] = []; }); setMapData(m); }} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--card-solid)', background: 'var(--card)', color: 'var(--text)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Reset</button>

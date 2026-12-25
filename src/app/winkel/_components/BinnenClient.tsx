@@ -99,7 +99,7 @@ export default function BinnenLade({ producten, leveranciers, onClose }: {
                         <div key={p.id} className="wk-rij" style={{ gridTemplateColumns: 'auto minmax(0,1fr)', cursor: 'default' }}>
                             <button type="button" onClick={() => zet(p.id, { aan: !r.aan })} aria-pressed={r.aan} aria-label={`${p.naam} ${r.aan ? 'niet' : ''} binnen`}
                                 style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--border)', display: 'grid', placeItems: 'center', cursor: 'pointer',
-                                    background: r.aan ? 'var(--brand-gold, #c4a35a)' : 'transparent', color: r.aan ? '#1a1a1a' : 'var(--muted)' }}>
+                                    background: r.aan ? 'var(--brand-gold, #eab750)' : 'transparent', color: r.aan ? '#1c1916' : 'var(--muted)' }}>
                                 {r.aan && <Check size={16} />}
                             </button>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', minWidth: 0 }}>

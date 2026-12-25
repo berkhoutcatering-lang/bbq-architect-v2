@@ -1,40 +1,41 @@
 /**
  * De kleuren en maten van het wandscherm.
  *
- * Overgenomen uit het design-systeem (Keukenscherm v2). Bewust hier als
- * constanten en niet als Tailwind-klassen: dit scherm heeft een eigen palet
- * dat niets met de rest van de app te maken heeft, en één plek om het te
- * veranderen is hier meer waard dan hergebruik.
+ * Dezelfde kleuren als het thema 'kantoor' (src/lib/themes.ts), hier als vaste
+ * waarden: dit scherm hangt aan de wand en volgt niet het thema dat iemand op
+ * zijn eigen telefoon of pc kiest.
  *
- * De ondergrond is mat zwart omdat dit ding vierentwintig uur per dag aan
+ * De ondergrond is bijna zwart omdat dit ding vierentwintig uur per dag aan
  * staat. Een wit vlak van 1920 × 1080 is in een werkruimte een lamp.
  */
 
 export const K = {
     /** De wand. */
-    zwart: '#17181A',
+    zwart: '#12110f',
     /** De statusbalk, een tint dieper. */
-    balk: '#131415',
+    balk: '#0c0b09',
     /** Een vlak dat iets draagt. */
-    vlak: '#1F2022',
+    vlak: '#1e1b17',
     /** Wat hij nu moet weten. */
-    wit: '#EDE9E1',
+    wit: '#f9f1e2',
     /** Wat kan schuiven. */
-    stof: '#8C8B84',
+    stof: '#a99d8a',
     /** Nog verder naar achter. */
-    stofDiep: '#5F5E58',
+    stofDiep: '#7d7362',
     /** Nu, en de vrije ruimte. */
-    olijf: '#6B7A3F',
-    olijfLicht: '#A6BA6A',
-    olijfDonker: '#4A5330',
-    olijfDiep: '#3A4227',
+    goud: '#eab750',
+    goudLicht: '#f3cf7e',
+    /** Letters op goud. */
+    opGoud: '#231704',
+    /** Echt gemeten, dus zeker. */
+    groen: '#a9cf78',
     /** Herplant, maar haalbaar. */
-    waarschuwing: '#C9A14A',
+    waarschuwing: '#f0935a',
     /** Niet haalbaar, of het scherm klopt niet. */
-    alarm: '#B4442F',
-    grijs: '#2A2B2C',
-    lijn: 'rgba(237,233,225,.12)',
-    lijnSterk: 'rgba(237,233,225,.3)',
+    alarm: '#bf3a26',
+    grijs: '#3f3527',
+    lijn: '#3f3527',
+    lijnSterk: '#645239',
 } as const;
 
 /* De app laadt Outfit, DM Sans en IBM Plex Mono al via next/font (zie
@@ -58,11 +59,11 @@ export const BRON_LABEL: Record<string, string> = {
 
 /** Alleen `gemeten` krijgt kleur; de rest blijft bewust ingetogen. */
 export function bronKleur(bron: string): string {
-    return bron === 'gemeten' ? K.olijfLicht : K.stof;
+    return bron === 'gemeten' ? K.groen : K.stof;
 }
 
 export function bronRand(bron: string): string {
-    return bron === 'gemeten' ? 'rgba(166,186,106,.45)' : K.lijnSterk;
+    return bron === 'gemeten' ? 'rgba(169,207,120,.45)' : K.lijnSterk;
 }
 
 /** De kop boven NU: het antwoord op "ben ik bezig of ben ik vrij". */

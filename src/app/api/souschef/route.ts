@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Log opnieuw in.' }, { status: 401 });
-    const { data: lid } = await sb.from('organization_members').select('organization_id')
+    const { data: lid } = await sb.from('organization_members').select('organization_id, role')
         .eq('user_id', user.id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
     const orgId = lid?.organization_id as string | undefined;
     if (!orgId) return NextResponse.json({ error: 'Je bent geen lid van een organisatie.' }, { status: 403 });
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     if (verzoek.ok === false) return NextResponse.json({ error: verzoek.fout }, { status: 400 });
 
     const gesprek = await zorgVoorGesprek(sb, orgId, user.id, amsterdamDatum(nu));
-    const kist = maakKist({ sb, svc: createServiceSupabase(), orgId, userId: user.id, gesprekId: gesprek.id, nu, bijlage: verzoek.bijlage, fotos: telFotos(gesprek.berichten) + (verzoek.foto ? 1 : 0) });
+    const kist = maakKist({ sb, svc: createServiceSupabase(), orgId, userId: user.id, gesprekId: gesprek.id, nu, bijlage: verzoek.bijlage, fotos: telFotos(gesprek.berichten) + (verzoek.foto ? 1 : 0), eigenaar: lid?.role === 'Admin' });
     const client = new Anthropic({ apiKey });
 
     const encoder = new TextEncoder();

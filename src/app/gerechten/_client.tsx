@@ -11,7 +11,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import FieldError from '@/components/FieldError';
 import Button from '@/components/Button';
-import { Werkblad, WerkbladKop, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Leeg } from '@/components/werkblad/Werkblad';
+import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Leeg } from '@/components/werkblad/Werkblad';
 import PageHeader from '@/components/PageHeader';
 import PageSection from '@/components/PageSection';
 import MargeBar from '@/components/chips/MargeBar';
@@ -887,30 +887,28 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
             />
 
             {gerechten.length > 0 && (
+                <Tafel taken={[
+                    aantalZonderKostprijs > 0 && {
+                        titel: `${aantalZonderKostprijs} ${aantalZonderKostprijs === 1 ? 'gerecht heeft' : 'gerechten hebben'} geen kostprijs`,
+                        sub: 'Zonder kostprijs weet je niet wat je eraan verdient.',
+                        onClick: () => setMist(mist === 'kostprijs' ? null : 'kostprijs'), aan: mist === 'kostprijs',
+                    },
+                    aantalZonderAllergenen > 0 && {
+                        titel: `Bij ${aantalZonderAllergenen} ${aantalZonderAllergenen === 1 ? 'gerecht' : 'gerechten'} ontbreken de allergenen`,
+                        sub: 'Die vul je zelf in, dat doet het kantoor niet.',
+                        onClick: () => setMist(mist === 'allergenen' ? null : 'allergenen'), aan: mist === 'allergenen',
+                    },
+                ]} />
+            )}
+            {gerechten.length > 0 && (
                 <Cijfers>
                     <Cijfer
-                        kop="Zonder kostprijs"
-                        waarde={aantalZonderKostprijs}
-                        let={aantalZonderKostprijs > 0}
-                        sub={mist === 'kostprijs' ? 'Je ziet alleen deze gerechten' : aantalZonderKostprijs > 0 ? 'Klik om ze te tonen' : 'Elk gerecht heeft een kostprijs'}
-                        onClick={() => setMist(mist === 'kostprijs' ? null : 'kostprijs')}
-                        aan={mist === 'kostprijs'}
-                    />
-                    <Cijfer
-                        kop="Allergenen ontbreken"
-                        waarde={aantalZonderAllergenen}
-                        let={aantalZonderAllergenen > 0}
-                        sub={mist === 'allergenen' ? 'Je ziet alleen deze gerechten' : aantalZonderAllergenen > 0 ? 'Klik om ze te tonen' : 'Overal ingevuld'}
-                        onClick={() => setMist(mist === 'allergenen' ? null : 'allergenen')}
-                        aan={mist === 'allergenen'}
-                    />
-                    <Cijfer
-                        kop="Gem. verkoop"
+                        kop="Gemiddelde verkoopprijs"
                         waarde={kpiData.gemVerkoop > 0 ? formatEur(kpiData.gemVerkoop) : null}
                         sub={kpiData.gemVerkoop > 0 ? 'per portie, gerechten met eigen prijs' : 'nog geen gerecht met eigen prijs'}
                     />
                     <Cijfer
-                        kop="Gem. brutomarge"
+                        kop="Gemiddelde brutomarge"
                         waarde={margeToonbaar ? `${Math.round(kpiData.gemMargePct)}%` : null}
                         /* Noemer altijd tonen: een gemiddelde over 1 van de 13 gerechten mag
                            nooit als cijfer voor de hele kaart gelezen worden. */
@@ -1059,7 +1057,7 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
                                                 display: 'inline-flex', alignItems: 'center', gap: 6,
                                                 marginTop: 8, padding: '6px 10px', borderRadius: 8,
                                                 background: 'transparent', border: '1px solid var(--border)',
-                                                color: 'var(--brand, #c4a35a)', fontSize: 12, fontWeight: 600,
+                                                color: 'var(--brand, #eab750)', fontSize: 12, fontWeight: 600,
                                                 cursor: 'pointer',
                                             }}
                                             title={editing === 'new' ? 'Sla het gerecht eerst op' : 'Vraag AI om een foto-prompt voor Poe / Sora / Nano Banana'}
@@ -1074,8 +1072,8 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
                             <div style={{
                                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                                 gap: 12, marginBottom: 12, padding: '12px 14px', borderRadius: 12,
-                                background: 'linear-gradient(135deg, rgba(196,163,90,.10), rgba(196,163,90,.02))',
-                                border: '1px solid rgba(196,163,90,.28)',
+                                background: 'linear-gradient(135deg, rgba(234,183,80,.10), rgba(234,183,80,.02))',
+                                border: '1px solid rgba(234,183,80,.28)',
                                 flexWrap: 'wrap',
                             }}>
                                 <div style={{ minWidth: 200, flex: 1 }}>
@@ -1221,7 +1219,7 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
                                                     .filter(Boolean);
                                                 setKitchenMode({ titel: form.naam || 'Gerecht', stappen });
                                             }}
-                                            style={{ padding: '6px 12px', borderRadius: 8, background: 'rgba(196,163,90,.15)', border: '1px solid rgba(196,163,90,.35)', color: 'var(--color-accent-gold)', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, textTransform: 'none', letterSpacing: 'normal' }}
+                                            style={{ padding: '6px 12px', borderRadius: 8, background: 'rgba(234,183,80,.15)', border: '1px solid rgba(234,183,80,.35)', color: 'var(--color-accent-gold)', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, textTransform: 'none', letterSpacing: 'normal' }}
                                             title="Open de stappen full-screen voor in de keuken"
                                         >
                                             <Flame size={12} /> Kitchen Mode
@@ -1646,7 +1644,7 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
                                         <div style={{ fontSize: 12, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>{okCount} / {total}</div>
                                     </div>
                                     <div style={{ height: 6, background: 'var(--color-bg-deep)', borderRadius: 3, overflow: 'hidden', marginBottom: 10 }}>
-                                        <div style={{ height: '100%', width: pct + '%', background: pct >= 100 ? '#22c55e' : pct >= 60 ? '#FFBF00' : '#f59e0b', transition: 'width .3s' }} />
+                                        <div style={{ height: '100%', width: pct + '%', background: pct >= 100 ? '#22c55e' : pct >= 60 ? '#eab750' : '#f59e0b', transition: 'width .3s' }} />
                                     </div>
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                                         {checks.map(c => (
@@ -1730,14 +1728,14 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
                                 style={{
                                     display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 'auto',
                                     padding: '6px 10px', borderRadius: 8, fontSize: 11, fontWeight: 700, cursor: 'pointer',
-                                    background: aiAllergenEnabled ? 'rgba(196,163,90,.12)' : 'rgba(255,255,255,.04)',
-                                    border: '1px solid ' + (aiAllergenEnabled ? 'rgba(196,163,90,.35)' : 'rgba(255,255,255,.12)'),
-                                    color: aiAllergenEnabled ? '#c4a35a' : 'var(--muted)',
+                                    background: aiAllergenEnabled ? 'rgba(234,183,80,.12)' : 'rgba(255,255,255,.04)',
+                                    border: '1px solid ' + (aiAllergenEnabled ? 'rgba(234,183,80,.35)' : 'rgba(255,255,255,.12)'),
+                                    color: aiAllergenEnabled ? '#eab750' : 'var(--muted)',
                                 }}
                             >
                                 <span style={{
                                     width: 28, height: 16, borderRadius: 8, position: 'relative', transition: 'background .15s',
-                                    background: aiAllergenEnabled ? '#c4a35a' : 'rgba(255,255,255,.2)', flexShrink: 0,
+                                    background: aiAllergenEnabled ? '#eab750' : 'rgba(255,255,255,.2)', flexShrink: 0,
                                 }}>
                                     <span style={{
                                         position: 'absolute', top: 2, left: aiAllergenEnabled ? 14 : 2, width: 12, height: 12,
