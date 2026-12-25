@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
     ArrowLeft, Play, Check, Clock, Flame, CheckCircle, Award, AlertTriangle,
@@ -1616,6 +1617,7 @@ export default function ServiceMode() {
                         background: 'transparent', color: 'var(--text)', border: '1px solid var(--border)', cursor: 'pointer',
                     }}>Alle events</button>
                 </div>
+                <Link href="/" onClick={() => exitFullscreen()} style={{ color: 'var(--muted)', fontSize: 14, padding: '12px 16px' }}>← Kantoor</Link>
             </div>
         );
     }

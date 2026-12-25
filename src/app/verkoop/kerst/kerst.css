@@ -6,7 +6,7 @@
 /* Afhalen per dag: één kaartje per afhaaldag. */
 .kr-dagen { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 12px; }
 .kr-dag { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 14px; background: color-mix(in oklch, var(--bg), var(--card-solid) 55%); }
-.kr-dag-leeg { opacity: .6; }
+.kr-dag-leeg { opacity: .8; }
 .kr-dag-tekst { min-width: 0; display: flex; flex-direction: column; }
 .kr-dag-tekst b { font-size: 16px; font-weight: 650; }
 .kr-dag-tekst .vd-sub { margin-top: 2px; }

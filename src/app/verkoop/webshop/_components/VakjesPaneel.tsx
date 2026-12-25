@@ -134,7 +134,7 @@ export default function VakjesPaneel({ gelezen, orders, artikelen, momenten, com
             ]} />}
             <BalieScan herlaad={herlaad} melding={melding} />
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <div className="ws-zoek" style={{ height: 36, minWidth: 260 }}><Search size={14} style={{ color: 'var(--muted)' }} /><input placeholder="Zoek order: HB-2026-0042 of naam" value={zoek} onChange={(e) => setZoek(e.target.value)} /></div>
+                <div className="ws-zoek" style={{ height: 44, width: 340, maxWidth: '100%' }}><Search size={14} style={{ color: 'var(--muted)' }} /><input placeholder="Zoek order: HB-2026-0042 of naam" value={zoek} onChange={(e) => setZoek(e.target.value)} /></div>
             </div>
 
             {!gelezen && <div className="ws-leeg" role="alert">De bestellingen konden niet geladen worden. Ververs de pagina.</div>}

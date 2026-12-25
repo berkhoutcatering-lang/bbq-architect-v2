@@ -205,7 +205,7 @@ export default function OnboardingChecklist({ data }: Props) {
                 >
                   {item.title}
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{item.desc}</div>
+                <div style={{ fontSize: 12, color: 'var(--text)' }}>{item.desc}</div>
               </div>
               {!done && <ArrowRight size={14} style={{ color: 'var(--muted)', flexShrink: 0 }} />}
             </Link>

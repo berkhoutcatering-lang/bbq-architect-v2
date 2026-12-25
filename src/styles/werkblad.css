@@ -264,6 +264,11 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
     [data-thema="kantoor"] .wb-kop[data-kamer] .wb-zin { color: #333; }
 }
 [data-thema="kantoor"] .chassis-hubheader[data-kamer] .chassis-onderschrift { color: #efe4d2; font-size: 15px; max-width: 60ch; }
-[data-thema="kantoor"] .wb-kop[data-kamer] .wb-acties a:has(> .wb-label), [data-thema="kantoor"] .wb-kop[data-kamer] .wb-acties > .wb-label { align-self: center; background: #15130f; border-radius: 999px; }
+[data-thema="kantoor"] .wb-kop[data-kamer] .wb-acties a:has(> .wb-label), [data-thema="kantoor"] .wb-kop[data-kamer] .wb-acties > .wb-label { display: inline-flex; align-items: center; align-self: center; background: #15130f; border-radius: 999px; }
 /* De kop met tekening zegt al waar je bent; een kruimel erboven zegt het dubbel. */
 [data-thema="kantoor"] body:has([data-kamer]) .wr-kruimels, [data-thema="kantoor"]:has([data-kamer]) .wr-kruimels { display: none; }
+
+/* Eén rand op de telefoon: #main-content geeft al 16 px, dus een pagina met een eigen .main-content telt die niet dubbel. */
+@media (max-width: 767px) { #main-content .main-content { padding-left: 0; padding-right: 0; } }
+/* Een icoon in een krappe knop blijft heel. */
+.btn > svg { flex-shrink: 0; }
