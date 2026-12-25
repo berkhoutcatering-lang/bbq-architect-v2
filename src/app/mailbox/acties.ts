@@ -10,6 +10,7 @@ import { leesFeiten, leesTekst, vanMij, vindMailBijlage } from '@/lib/mail/beric
 import { schrijfMailConcept } from '@/lib/mail/concepten';
 import { maakDeur } from '@/lib/mail/deur';
 import { adresKop } from '@/lib/mail/mime';
+import type { KistjeStand } from '@/lib/mail/kistje';
 import { factuurNaarKistje } from '@/lib/mail/factuurServer';
 import { maakOpslag } from '@/lib/mail/opslag';
 import { haalTreffers, type NieuweRij } from '@/lib/mail/ophalen';
@@ -23,12 +24,13 @@ import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, zet
 import { entityHref } from '@/lib/related-entities';
 import { createServerSupabase } from '@/lib/supabase-server';
 
-const LIJST_VELDEN = 'id, van_naam, van_email, aan, onderwerp, ontvangen_at, stukje, heeft_bijlage, map, map_reden, prio, status, afgehandeld_hoe, factuur_bedrag_cents, factuur_datum, factuur_gelezen_at';
+const LIJST_VELDEN = 'id, van_naam, van_email, aan, onderwerp, ontvangen_at, stukje, heeft_bijlage, map, map_reden, prio, status, afgehandeld_hoe, factuur_bedrag_cents, factuur_datum, factuur_gelezen_at, kistje:factuur_uitlezing->kistje';
 
 export interface MailRij {
     id: string; van_naam: string | null; van_email: string; aan: string; onderwerp: string; ontvangen_at: string; stukje: string;
     heeft_bijlage: boolean; map: Map; map_reden: string | null; prio: number; status: 'open' | 'bezig' | 'afgehandeld'; afgehandeld_hoe: string | null;
     factuur_bedrag_cents: number | null; factuur_datum: string | null; factuur_gelezen_at: string | null;
+    kistje?: KistjeStand | null;
 }
 
 type Sessie = Extract<MailSessie, { ok: true }>;
