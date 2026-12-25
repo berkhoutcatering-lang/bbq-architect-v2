@@ -12,7 +12,7 @@ const COLOR_OPTIONS = [
   { value: '#10b981', label: 'Groen' },
   { value: '#60a5fa', label: 'Blauw' },
   { value: '#ef6c4d', label: 'Oranje' },
-  { value: '#FFBF00', label: 'Goud' },
+  { value: '#eab750', label: 'Goud' },
 ];
 
 interface Props {

@@ -32,7 +32,7 @@ interface Props {
     onApply: (shapes: AiShape[]) => void;
 }
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 export default function FloorPlanAiSuggestButton({ eventId, defaultHeadcount, onApply }: Props) {
     const [open, setOpen] = useState(false);
@@ -110,14 +110,14 @@ export default function FloorPlanAiSuggestButton({ eventId, defaultHeadcount, on
                         onClick={function (e) { e.stopPropagation(); }}
                         style={{
                             width: 'min(560px, 96vw)', maxHeight: '90vh',
-                            background: 'var(--card-solid, #15151a)',
-                            border: '1px solid var(--border, #2a2a30)',
+                            background: 'var(--card-solid, #181613)',
+                            border: '1px solid var(--border, #302b25)',
                             borderRadius: 16, overflow: 'hidden',
                             display: 'flex', flexDirection: 'column',
                         }}
                     >
                         <div style={{
-                            padding: '16px 20px', borderBottom: '1px solid var(--border, #2a2a30)',
+                            padding: '16px 20px', borderBottom: '1px solid var(--border, #302b25)',
                             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -179,8 +179,8 @@ export default function FloorPlanAiSuggestButton({ eventId, defaultHeadcount, on
                             {preview && (
                                 <div style={{
                                     padding: 12, borderRadius: 10,
-                                    background: 'rgba(196,163,90,.05)',
-                                    border: '1px solid rgba(196,163,90,.25)',
+                                    background: 'rgba(234,183,80,.05)',
+                                    border: '1px solid rgba(234,183,80,.25)',
                                 }}>
                                     <div style={{ fontSize: 10, fontWeight: 700, color: GOLD, textTransform: 'uppercase', letterSpacing: '.15em', marginBottom: 8 }}>
                                         Voorstel — {preview.shapes.length} shape{preview.shapes.length === 1 ? '' : 's'}
@@ -212,7 +212,7 @@ export default function FloorPlanAiSuggestButton({ eventId, defaultHeadcount, on
                         </div>
 
                         <div style={{
-                            padding: 16, borderTop: '1px solid var(--border, #2a2a30)',
+                            padding: 16, borderTop: '1px solid var(--border, #302b25)',
                             display: 'flex', gap: 8, justifyContent: 'flex-end',
                         }}>
                             <button
@@ -270,7 +270,7 @@ export default function FloorPlanAiSuggestButton({ eventId, defaultHeadcount, on
 
 const inputStyle: React.CSSProperties = {
     width: '100%', padding: '10px 12px', borderRadius: 8,
-    background: 'var(--bg, #0a0a0d)', color: 'var(--text)',
+    background: 'var(--bg, #0c0b09)', color: 'var(--text)',
     border: '1px solid var(--border)', fontSize: 13, outline: 'none',
 };
 

@@ -87,7 +87,7 @@ export function BonkSnippet({ bon, onClick }: Props) {
                             <span
                                 className="inline-flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[9px] font-semibold"
                                 style={{
-                                    background: 'rgba(196,163,90,.1)',
+                                    background: 'rgba(234,183,80,.1)',
                                     color: 'var(--brand-gold)',
                                 }}
                             >

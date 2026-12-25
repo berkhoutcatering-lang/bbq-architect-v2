@@ -37,7 +37,7 @@ interface MonthlyBucket {
     [actionType: string]: number | string;
 }
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 const ACTION_COLORS: Record<string, string> = {
     offerte_wizard: GOLD,
     chat: '#3b82f6',

@@ -25,7 +25,7 @@ import {
 import { MailFilterButton } from './MailFilterSheet';
 import { formatEur, formatPercent } from '@/lib/format';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 /* ── Heuristiek "afzender is geverifieerd?" ───────────────────────
    We doen geen echte SPF/DKIM-check in de UI (dat gebeurt server-side
@@ -377,7 +377,7 @@ function AddressCard({ address, onCopy }: { address: string; onCopy: () => void 
                         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                         gap: 8, padding: '10px 14px', borderRadius: 10,
                         background: address ? GOLD : 'var(--card)',
-                        color: address ? '#0a0a0c' : 'var(--muted)',
+                        color: address ? '#0c0b09' : 'var(--muted)',
                         fontWeight: 700, fontSize: 13, border: 'none', minHeight: 40,
                         cursor: address ? 'pointer' : 'not-allowed',
                         flexShrink: 0, fontFamily: 'inherit',
@@ -389,7 +389,7 @@ function AddressCard({ address, onCopy }: { address: string; onCopy: () => void 
             {/* Filter-knoppen — Gmail / Outlook regel-handleiding */}
             <div style={{
                 display: 'flex', gap: 8, flexWrap: 'wrap',
-                paddingTop: 10, borderTop: '1px solid rgba(196,163,90,.18)',
+                paddingTop: 10, borderTop: '1px solid rgba(234,183,80,.18)',
             }}>
                 <MailFilterButton provider="gmail" inboxAddress={address} />
                 <MailFilterButton provider="outlook" inboxAddress={address} />
@@ -732,11 +732,11 @@ function ReviewSheet({ inboxId, onClose }: { inboxId: string; onClose: () => voi
                             disabled={submitting || totalSelected === 0}
                             style={{
                                 padding: '10px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-                                background: GOLD, border: 'none', color: '#0a0a0c',
+                                background: GOLD, border: 'none', color: '#0c0b09',
                                 cursor: (submitting || totalSelected === 0) ? 'not-allowed' : 'pointer',
                                 opacity: (submitting || totalSelected === 0) ? 0.5 : 1,
                                 display: 'inline-flex', alignItems: 'center', gap: 6,
-                                boxShadow: '0 4px 16px rgba(196,163,90,.3)',
+                                boxShadow: '0 4px 16px rgba(234,183,80,.3)',
                             }}
                         >
                             {submitting ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
@@ -767,7 +767,7 @@ function MutationRowItem({ mutation, selected, onToggle }: { mutation: MutationR
         <label style={{
             display: 'flex', alignItems: 'center', gap: 12,
             padding: '10px 12px', borderRadius: 10,
-            background: selected ? 'rgba(196,163,90,.06)' : 'var(--card)',
+            background: selected ? 'rgba(234,183,80,.06)' : 'var(--card)',
             border: `1px solid ${selected ? `${GOLD}44` : 'var(--border)'}`,
             cursor: 'pointer', transition: 'all .15s',
         }}>

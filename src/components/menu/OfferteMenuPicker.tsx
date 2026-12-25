@@ -35,7 +35,7 @@ const DRAWER_SCRIM: CSSProperties = {
 const DRAWER_PANEL: CSSProperties = {
     position: 'fixed', right: 0, top: 0, height: '100vh',
     width: 560, maxWidth: '94vw', zIndex: 201,
-    background: 'var(--bg-elevated, var(--surface, #1a1a1e))',
+    background: 'var(--bg-elevated, var(--surface, #1e1b17))',
     borderLeft: '1px solid var(--border)',
     boxShadow: '-20px 0 40px rgba(0,0,0,.4)',
     display: 'flex', flexDirection: 'column',
@@ -55,7 +55,7 @@ const DRAWER_BODY: CSSProperties = { flex: 1, overflowY: 'auto', minHeight: 0 };
 const DRAWER_FOOTER: CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
     padding: '14px 24px', borderTop: '1px solid var(--border)',
-    background: 'var(--bg-elevated, var(--surface, #1a1a1e))', flexShrink: 0,
+    background: 'var(--bg-elevated, var(--surface, #1e1b17))', flexShrink: 0,
 };
 
 type MenuTemplate = {
@@ -223,7 +223,7 @@ export default function OfferteMenuPicker({
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                             fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase',
-                            color: 'var(--brand, #c4a35a)', fontWeight: 700, marginBottom: 4,
+                            color: 'var(--brand, #eab750)', fontWeight: 700, marginBottom: 4,
                         }}>
                             Menukaart
                         </div>
@@ -313,7 +313,7 @@ export default function OfferteMenuPicker({
                                         onClick={() => setExcluded(new Map())}
                                         style={{
                                             background: 'transparent', border: 'none', cursor: 'pointer',
-                                            color: 'var(--brand, #c4a35a)', fontSize: 12, fontWeight: 600,
+                                            color: 'var(--brand, #eab750)', fontSize: 12, fontWeight: 600,
                                         }}
                                     >
                                         Alles weer aanvinken
@@ -357,7 +357,7 @@ export default function OfferteMenuPicker({
                                                             style={{
                                                                 width: 16, height: 16, flexShrink: 0,
                                                                 cursor: 'pointer',
-                                                                accentColor: 'var(--brand, #c4a35a)',
+                                                                accentColor: 'var(--brand, #eab750)',
                                                             }}
                                                         />
                                                         <span style={{
@@ -402,7 +402,7 @@ export default function OfferteMenuPicker({
                         style={{
                             display: 'inline-flex', alignItems: 'center', gap: 6,
                             padding: '8px 16px', borderRadius: 8, border: 'none',
-                            background: 'var(--brand, #c4a35a)', color: '#1a1a1e',
+                            background: 'var(--brand, #eab750)', color: '#1e1b17',
                             fontSize: 13, fontWeight: 700, cursor: 'pointer',
                             minHeight: 36,
                             opacity: (!selectedTemplate || remainingDishes === 0) ? 0.5 : 1,
@@ -426,7 +426,7 @@ function EmptyTemplatesState() {
         }}>
             <span style={{
                 width: 44, height: 44, borderRadius: 12,
-                background: 'rgba(196,163,90,.1)', color: 'var(--brand, #c4a35a)',
+                background: 'rgba(234,183,80,.1)', color: 'var(--brand, #eab750)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
                 <BookOpen size={22} />
@@ -445,7 +445,7 @@ function EmptyTemplatesState() {
                 style={{
                     display: 'inline-flex', alignItems: 'center', gap: 6,
                     padding: '8px 14px', borderRadius: 8, border: 'none',
-                    background: 'var(--brand, #c4a35a)', color: '#1a1a1e',
+                    background: 'var(--brand, #eab750)', color: '#1e1b17',
                     fontSize: 13, fontWeight: 600, textDecoration: 'none',
                 }}
             >

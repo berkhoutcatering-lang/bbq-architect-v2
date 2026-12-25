@@ -188,7 +188,7 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
                     height: '100%',
                     display: 'flex',
                     flexDirection: 'column',
-                    background: 'var(--card-solid, #1e1e22)',
+                    background: 'var(--card-solid, #221f1a)',
                     borderLeft: '1px solid var(--border)',
                     boxShadow: '-24px 0 64px rgba(0,0,0,.5)',
                 }}
@@ -203,7 +203,7 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
                     }}
                 >
                     <div>
-                        <div style={{ fontSize: 10, color: 'var(--brand-gold, #c4a35a)', letterSpacing: 1.4, textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>
+                        <div style={{ fontSize: 10, color: 'var(--brand-gold, #eab750)', letterSpacing: 1.4, textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>
                             Ontvangst boeken
                         </div>
                         <div style={{ fontWeight: 700, fontSize: 16 }}>{order.leverancier_naam}</div>
@@ -242,7 +242,7 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
                                             padding: '6px 8px',
                                             borderRadius: 8,
                                             border: `1px solid ${afwijkt ? 'var(--warning, #d08700)' : 'var(--border)'}`,
-                                            background: 'var(--input-bg, #16161a)',
+                                            background: 'var(--input-bg, #191714)',
                                             color: 'var(--text)',
                                             fontVariantNumeric: 'tabular-nums',
                                         }}
@@ -268,7 +268,7 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
                                             padding: '6px 10px',
                                             borderRadius: 8,
                                             border: '1px solid var(--border)',
-                                            background: 'var(--input-bg, #16161a)',
+                                            background: 'var(--input-bg, #191714)',
                                             color: 'var(--text)',
                                             fontSize: 12,
                                         }}

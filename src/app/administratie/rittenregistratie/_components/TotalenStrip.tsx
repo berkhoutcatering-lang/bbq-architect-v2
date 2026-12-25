@@ -88,7 +88,7 @@ export default function TotalenStrip({ ritten, periode, onPeriode }: Props) {
                 borderRadius: 6,
                 cursor: 'pointer',
                 background: periode === p ? 'var(--brand)' : 'transparent',
-                color: periode === p ? '#0a0a0c' : 'var(--muted)',
+                color: periode === p ? '#0c0b09' : 'var(--muted)',
                 fontFamily: 'inherit',
               }}
             >

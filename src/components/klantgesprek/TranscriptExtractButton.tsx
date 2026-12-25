@@ -36,7 +36,7 @@ interface Props {
     onApply: (extracted: ExtractedFields) => void;
 }
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 export default function TranscriptExtractButton({ onApply }: Props) {
     const [open, setOpen] = useState(false);
@@ -141,9 +141,9 @@ export default function TranscriptExtractButton({ onApply }: Props) {
                 style={{
                     minHeight: 44,
                     paddingInline: 14,
-                    background: 'rgba(196,163,90,.12)',
+                    background: 'rgba(234,183,80,.12)',
                     color: GOLD,
-                    border: '1px solid rgba(196,163,90,.3)',
+                    border: '1px solid rgba(234,183,80,.3)',
                 }}
                 aria-label="Vul wizard via spraak of plak-transcript"
             >
@@ -166,15 +166,15 @@ export default function TranscriptExtractButton({ onApply }: Props) {
                         onClick={function (e) { e.stopPropagation(); }}
                         style={{
                             width: 'min(680px, 96vw)', maxHeight: '90vh',
-                            background: 'var(--card-solid, #15151a)',
-                            border: '1px solid var(--border, #2a2a30)',
+                            background: 'var(--card-solid, #181613)',
+                            border: '1px solid var(--border, #302b25)',
                             borderRadius: 16, overflow: 'hidden',
                             display: 'flex', flexDirection: 'column',
                         }}
                     >
                         {/* Header */}
                         <div style={{
-                            padding: '16px 20px', borderBottom: '1px solid var(--border, #2a2a30)',
+                            padding: '16px 20px', borderBottom: '1px solid var(--border, #302b25)',
                             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -209,9 +209,9 @@ export default function TranscriptExtractButton({ onApply }: Props) {
                                         style={{
                                             padding: '10px 14px', borderRadius: 8,
                                             minHeight: 44,
-                                            background: voiceListening ? 'rgba(239,68,68,.12)' : 'rgba(196,163,90,.1)',
+                                            background: voiceListening ? 'rgba(239,68,68,.12)' : 'rgba(234,183,80,.1)',
                                             color: voiceListening ? 'var(--red)' : GOLD,
-                                            border: '1px solid ' + (voiceListening ? 'rgba(239,68,68,.4)' : 'rgba(196,163,90,.3)'),
+                                            border: '1px solid ' + (voiceListening ? 'rgba(239,68,68,.4)' : 'rgba(234,183,80,.3)'),
                                             fontSize: 12, fontWeight: 600,
                                             animation: voiceListening ? 'pulse 1.6s ease-in-out infinite' : undefined,
                                         }}
@@ -241,7 +241,7 @@ export default function TranscriptExtractButton({ onApply }: Props) {
                                 placeholder="Plak hier het gesprek, of typ: 'Klant Mariel Velema 0612345678. BBQ voor 80 mensen op 12 juli in Drenthe. Budget €40 per persoon. 4 vega, 1 noten-allergie...'"
                                 style={{
                                     width: '100%', padding: '12px 14px', borderRadius: 8,
-                                    background: 'var(--bg, #0a0a0d)', color: 'var(--text)',
+                                    background: 'var(--bg, #0c0b09)', color: 'var(--text)',
                                     border: '1px solid var(--border)', fontSize: 13, lineHeight: 1.5,
                                     fontFamily: 'inherit', resize: 'vertical', outline: 'none',
                                 }}
@@ -262,8 +262,8 @@ export default function TranscriptExtractButton({ onApply }: Props) {
                             {result && (
                                 <div style={{
                                     padding: 14, borderRadius: 10,
-                                    background: 'rgba(196,163,90,.05)',
-                                    border: '1px solid rgba(196,163,90,.25)',
+                                    background: 'rgba(234,183,80,.05)',
+                                    border: '1px solid rgba(234,183,80,.25)',
                                 }}>
                                     <div style={{ fontSize: 10, fontWeight: 700, color: GOLD, textTransform: 'uppercase', letterSpacing: '.15em', marginBottom: 10 }}>
                                         Geëxtraheerd
@@ -288,7 +288,7 @@ export default function TranscriptExtractButton({ onApply }: Props) {
 
                         {/* Footer */}
                         <div style={{
-                            padding: 16, borderTop: '1px solid var(--border, #2a2a30)',
+                            padding: 16, borderTop: '1px solid var(--border, #302b25)',
                             display: 'flex', gap: 8, justifyContent: 'flex-end',
                         }}>
                             <button

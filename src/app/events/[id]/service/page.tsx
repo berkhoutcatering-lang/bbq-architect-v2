@@ -24,8 +24,8 @@ import { useFullscreen } from '@/hooks/useFullscreen';
 import { useIsPhone } from '@/hooks/useIsMobile';
 import type { DbEvent, DbCourse, DbEventAllergy, FloorPlan, ServiceZone, FloorPlanGuest } from '@/types';
 
-const GOLD = '#c4a35a';
-const BRAND = '#FFBF00';
+const GOLD = '#eab750';
+const BRAND = '#eab750';
 
 /* ═══════════════════════════════════════════════════════════════════
    STATE: deep-clone event op selectie + persist mutaties in localStorage
@@ -187,7 +187,7 @@ function ServiceModeBoard({ event, eventDbId, tableZones, onOpenCourse, onAdvanc
                     <button onClick={onWrapup} style={{
                         padding: '8px 14px', borderRadius: 10, fontSize: 12, fontWeight: 700,
                         background: progressPct === 100 ? `linear-gradient(180deg, ${BRAND}, #d97706)` : 'transparent',
-                        color: progressPct === 100 ? '#0f0f0f' : BRAND,
+                        color: progressPct === 100 ? '#100f0d' : BRAND,
                         border: progressPct === 100 ? 'none' : `1px solid ${BRAND}66`,
                         cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
                         boxShadow: progressPct === 100 ? `0 0 14px ${BRAND}66` : 'none',
@@ -244,7 +244,7 @@ function ServiceAIBar({ event }: { event: ServiceEvent | null }) {
     return (
         <div style={{ background: sevBg, borderBottom: `1px solid ${sevColor}40`, padding: '10px 28px', display: 'flex', alignItems: 'center', gap: 14 }}>
             <div style={{ width: 28, height: 28, background: sevColor, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                {d.severity === 'critical' ? <AlertTriangle size={14} style={{ color: '#0f0f0f' }} /> : d.severity === 'opportunity' ? <Sparkles size={14} style={{ color: '#0f0f0f' }} /> : <Clock size={14} style={{ color: '#0f0f0f' }} />}
+                {d.severity === 'critical' ? <AlertTriangle size={14} style={{ color: '#100f0d' }} /> : d.severity === 'opportunity' ? <Sparkles size={14} style={{ color: '#100f0d' }} /> : <Clock size={14} style={{ color: '#100f0d' }} />}
             </div>
             <div style={{ flex: 1 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: sevColor, marginRight: 10 }}>{d.title}</span>
@@ -394,7 +394,7 @@ const advanceBtnStyle = (status: CourseStatus): React.CSSProperties => {
     };
     if (status === 'queued') return { ...base, background: 'var(--color-bg-deep)', color: 'var(--text)' };
     if (status === 'active') return { ...base, background: 'rgba(34,197,94,.15)', color: '#34d399', border: '1px solid rgba(34,197,94,.4)' };
-    if (status === 'ready') return { ...base, background: BRAND, color: '#0f0f0f', border: 'none' };
+    if (status === 'ready') return { ...base, background: BRAND, color: '#100f0d', border: 'none' };
     return { ...base, background: 'var(--color-bg-deep)', color: 'var(--text)' };
 };
 
@@ -498,7 +498,7 @@ function ServiceModeDetail({ event, courseId, tableZones, onBack, onAdvance, onT
                 )}
                 <button onClick={onAdvance} style={{
                     background: course.status === 'ready' ? BRAND : course.status === 'active' ? 'rgba(34,197,94,.2)' : 'var(--color-bg-deep)',
-                    color: course.status === 'ready' ? '#0f0f0f' : course.status === 'active' ? '#34d399' : 'var(--text)',
+                    color: course.status === 'ready' ? '#100f0d' : course.status === 'active' ? '#34d399' : 'var(--text)',
                     border: course.status === 'ready' ? 'none' : '1px solid var(--border)',
                     padding: '10px 18px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer',
                     display: 'inline-flex', alignItems: 'center', gap: 8,
@@ -558,7 +558,7 @@ function StepsView({ course, completedSteps, toggleStep, onApplyActieplan }: { c
                                     <div style={{
                                         width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
                                         background: done ? '#34d399' : 'var(--color-bg-deep)',
-                                        color: done ? '#0f0f0f' : BRAND,
+                                        color: done ? '#100f0d' : BRAND,
                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                                         fontSize: 16, fontWeight: 700, border: done ? 'none' : `2px solid ${BRAND}`,
                                     }}>{done ? <Check size={18} /> : step.n}</div>
@@ -656,7 +656,7 @@ function ActieplanGeneratorBlock({ course, onApply }: { course: Course; onApply:
                 </div>
                 <button onClick={generate} disabled={busy} style={{
                     padding: '12px 20px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-                    background: busy ? 'var(--color-bg-deep)' : BRAND, color: busy ? 'var(--muted)' : '#0f0f0f',
+                    background: busy ? 'var(--color-bg-deep)' : BRAND, color: busy ? 'var(--muted)' : '#100f0d',
                     border: 'none', cursor: busy ? 'default' : 'pointer',
                     display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44,
                 }}>
@@ -688,7 +688,7 @@ function ActieplanGeneratorBlock({ course, onApply }: { course: Course; onApply:
                 <button
                     onClick={async () => { setApplying(true); try { await onApply(proposal); } finally { setApplying(false); } }}
                     disabled={applying}
-                    style={{ flex: 1, padding: '12px', borderRadius: 8, fontWeight: 700, fontSize: 13, background: BRAND, color: '#0f0f0f', border: 'none', cursor: 'pointer', minHeight: 44 }}
+                    style={{ flex: 1, padding: '12px', borderRadius: 8, fontWeight: 700, fontSize: 13, background: BRAND, color: '#100f0d', border: 'none', cursor: 'pointer', minHeight: 44 }}
                 >
                     {applying ? 'Opslaan…' : `Gebruik dit actieplan (${proposal.steps.length} stappen)`}
                 </button>
@@ -763,7 +763,7 @@ function TablesView({ course, tableZones, onToggleItem }: { course: Course; tabl
                                 <div style={{ position: 'absolute', top: 8, right: 8, background: '#dc2626', color: '#fff', padding: '2px 6px', borderRadius: 4, fontSize: 9, fontWeight: 700 }}>⚠ ALLERGIE</div>
                             )}
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                                <div style={{ width: 34, height: 34, background: BRAND, color: '#0f0f0f', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>T{item.table}</div>
+                                <div style={{ width: 34, height: 34, background: BRAND, color: '#100f0d', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>T{item.table}</div>
                                 <div>
                                     <div style={{ fontSize: 11, color: 'var(--muted)' }}>Tafel {item.table}</div>
                                     <div style={{ fontSize: 15, fontWeight: 700 }}>{item.count} pers.</div>
@@ -785,7 +785,7 @@ function TablesView({ course, tableZones, onToggleItem }: { course: Course; tabl
                             <button onClick={() => onToggleItem(course.id, item.id)} style={{
                                 width: '100%', padding: '8px',
                                 background: status === 'served' ? 'transparent' : status === 'ready' ? BRAND : 'var(--color-bg-deep)',
-                                color: status === 'ready' ? '#0f0f0f' : status === 'served' ? colors.text : 'var(--text)',
+                                color: status === 'ready' ? '#100f0d' : status === 'served' ? colors.text : 'var(--text)',
                                 border: status === 'ready' ? 'none' : `1px solid ${colors.border}`,
                                 borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: 'pointer',
                             }}>
@@ -846,7 +846,7 @@ function QualityView({ course }: { course: Course }) {
                             display: 'flex', alignItems: 'center', gap: 12,
                         }}>
                             <div style={{ width: 26, height: 26, borderRadius: 8, background: done ? '#34d399' : 'var(--color-bg-deep)', border: done ? 'none' : '2px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                {done && <Check size={15} style={{ color: '#0f0f0f' }} />}
+                                {done && <Check size={15} style={{ color: '#100f0d' }} />}
                             </div>
                             <div style={{ fontSize: 14, fontWeight: 600, textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.6 : 1 }}>{check}</div>
                         </div>
@@ -856,7 +856,7 @@ function QualityView({ course }: { course: Course }) {
             <div style={{ background: `linear-gradient(135deg, ${BRAND}14, ${BRAND}03)`, border: `1px solid ${BRAND}40`, borderRadius: 14, padding: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                     <div style={{ width: 36, height: 36, background: BRAND, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Sparkles size={17} style={{ color: '#0f0f0f' }} />
+                        <Sparkles size={17} style={{ color: '#100f0d' }} />
                     </div>
                     <div>
                         <div style={{ fontSize: 13.5, fontWeight: 700 }}>AI Kwaliteits-assistent</div>
@@ -864,7 +864,7 @@ function QualityView({ course }: { course: Course }) {
                     </div>
                 </div>
                 <button onClick={aiCheck} disabled={aiLoading} style={{
-                    width: '100%', padding: 12, background: BRAND, color: '#0f0f0f', border: 'none', borderRadius: 10,
+                    width: '100%', padding: 12, background: BRAND, color: '#100f0d', border: 'none', borderRadius: 10,
                     fontSize: 13.5, fontWeight: 700, cursor: aiLoading ? 'not-allowed' : 'pointer',
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: aiLoading ? 0.7 : 1,
                 }}>
@@ -1590,7 +1590,7 @@ export default function ServiceMode() {
                 <p style={{ color: 'var(--muted)', textAlign: 'center', maxWidth: 400 }}>Dit event bestaat niet of je hebt geen toegang.</p>
                 <button onClick={() => router.push('/events')} style={{
                     padding: '10px 20px', borderRadius: 10, fontSize: 13, fontWeight: 600,
-                    background: BRAND, color: '#0f0f0f', border: 'none', cursor: 'pointer',
+                    background: BRAND, color: '#100f0d', border: 'none', cursor: 'pointer',
                 }}>Terug naar events</button>
             </div>
         );
@@ -1609,7 +1609,7 @@ export default function ServiceMode() {
                 <div style={{ display: 'flex', gap: 10 }}>
                     <button onClick={() => { exitFullscreen(); router.push(`/events/${urlEventId}/hub`); }} style={{
                         padding: '10px 20px', borderRadius: 10, fontSize: 13, fontWeight: 600,
-                        background: BRAND, color: '#0f0f0f', border: 'none', cursor: 'pointer',
+                        background: BRAND, color: '#100f0d', border: 'none', cursor: 'pointer',
                     }}>Open Event Hub</button>
                     <button onClick={() => { exitFullscreen(); router.push('/events'); }} style={{
                         padding: '10px 20px', borderRadius: 10, fontSize: 13, fontWeight: 600,

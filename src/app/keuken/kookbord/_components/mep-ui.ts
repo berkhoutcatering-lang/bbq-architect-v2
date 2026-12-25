@@ -1,5 +1,5 @@
 /* Gedeelde visuele helpers voor het MEP-keukenscherm.
-   Smoke & Ember-thema: amber-goud basis (#FFBF00) + ember-gloed voor "bezig".
+   Smoke & Ember-thema: amber-goud basis (#eab750) + ember-gloed voor "bezig".
    Geen React — puur stijl/format-logica, gedeeld tussen kaart, sheet en client. */
 
 type Status = 'todo' | 'bezig' | 'klaar';
@@ -38,21 +38,21 @@ export function pal(status: Status): Pal {
     label: 'Klaar', pillBg: 'rgba(34,197,94,.14)', pillBd: 'rgba(34,197,94,.4)', pillFg: '#74e29a', glow: false,
   };
   return {
-    rail: 'linear-gradient(180deg,rgba(150,164,184,.7),rgba(110,124,144,.55))', tintTop: 'rgba(124,140,160,.045)', border: 'rgba(130,130,130,.16)',
+    rail: 'linear-gradient(180deg,rgba(150,164,184,.7),rgba(110,124,144,.55))', tintTop: 'rgba(124,140,160,.045)', border: 'rgba(138,115,71,.16)',
     label: 'Te doen', pillBg: 'rgba(124,140,160,.1)', pillBd: 'rgba(124,140,160,.28)', pillFg: '#aab3c0', glow: false,
   };
 }
 
-export const ACCENT = '#FFBF00';
+export const ACCENT = '#eab750';
 export const ACCENT_DARK = '#231a05';
 
 export interface BtnSpec { bg: string; fg: string; border: string; shadow: string; label: string; }
 
 /** Statusknop op de kaart: amber start → groen klaar → grijs terug. */
 export function btnSpec(status: Status): BtnSpec {
-  if (status === 'todo') return { label: 'Start bereiding', bg: ACCENT, fg: ACCENT_DARK, border: 'none', shadow: '0 5px 16px rgba(255,191,0,.3)' };
+  if (status === 'todo') return { label: 'Start bereiding', bg: ACCENT, fg: ACCENT_DARK, border: 'none', shadow: '0 5px 16px rgba(234,183,80,.3)' };
   if (status === 'bezig') return { label: 'Markeer klaar', bg: 'linear-gradient(180deg,#37d56e,#1fa852)', fg: '#06210f', border: 'none', shadow: '0 5px 16px rgba(34,197,94,.26)' };
-  return { label: 'Zet terug', bg: 'rgba(130,130,130,.08)', fg: '#9aa0a8', border: '1px solid rgba(130,130,130,.22)', shadow: 'none' };
+  return { label: 'Zet terug', bg: 'rgba(138,115,71,.08)', fg: '#a59e91', border: '1px solid rgba(138,115,71,.22)', shadow: 'none' };
 }
 
 /** Statische CSS (keyframes, scrollbar, hover) — eenmalig geïnjecteerd. Geen interpolatie. */
@@ -64,14 +64,14 @@ export const MEP_CSS = `
 @keyframes mepFade{from{opacity:0}to{opacity:1}}
 @keyframes mepRise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 .mep-sc::-webkit-scrollbar{width:11px;height:11px}
-.mep-sc::-webkit-scrollbar-thumb{background:rgba(130,130,130,.22);border-radius:8px;border:3px solid transparent;background-clip:content-box}
-.mep-sc::-webkit-scrollbar-thumb:hover{background:rgba(130,130,130,.4);background-clip:content-box}
+.mep-sc::-webkit-scrollbar-thumb{background:rgba(138,115,71,.22);border-radius:8px;border:3px solid transparent;background-clip:content-box}
+.mep-sc::-webkit-scrollbar-thumb:hover{background:rgba(138,115,71,.4);background-clip:content-box}
 .mep-card{transition:transform .18s ease,box-shadow .28s ease,border-color .2s}
 .mep-card:hover{transform:translateY(-2px)}
 .mep-cta{transition:filter .15s ease,transform .1s ease,background .15s ease}
 .mep-cta:hover{filter:brightness(1.07)}
 .mep-cta:active{transform:scale(.975)}
 .mep-ghost{transition:background .15s ease,color .15s ease,border-color .15s ease}
-.mep-ghost:hover{background:rgba(130,130,130,.14);color:#cfcfcf}
+.mep-ghost:hover{background:rgba(138,115,71,.14);color:#d5ccba}
 .mep-flash{animation:mepPop .5s ease}
 `;

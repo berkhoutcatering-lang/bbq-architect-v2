@@ -95,7 +95,7 @@ function MRBarChart({ items, maxVal }: { items: BarItem[]; maxVal: number }) {
                         <div style={{
                             height: '100%',
                             width: `${maxVal > 0 ? (it.value / maxVal) * 100 : 0}%`,
-                            background: it.color || 'var(--brand-gold, #c4a35a)',
+                            background: it.color || 'var(--brand-gold, #eab750)',
                             borderRadius: 4, transition: 'width .3s',
                             display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 6,
                         }}>
@@ -169,7 +169,7 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
     const bucketBars: BarItem[] = [
         { label: '< 50%',   value: stats.buckets.lt50,   color: '#ef4444' },
         { label: '50-65%',  value: stats.buckets.r50_65, color: '#f59e0b' },
-        { label: '65-75%',  value: stats.buckets.r65_75, color: '#FFBF00' },
+        { label: '65-75%',  value: stats.buckets.r65_75, color: '#eab750' },
         { label: '75-85%',  value: stats.buckets.r75_85, color: '#22c55e' },
         { label: '> 85%',   value: stats.buckets.gte85,  color: '#10b981' },
     ];
@@ -185,7 +185,7 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
 
     const kpiTiles = [
         { label: 'Gerechten', value: gerechten.length, Icon: ChefHat, color: 'var(--brand)' },
-        { label: 'Componenten', value: componentCount, Icon: UtensilsCrossed, color: 'var(--brand-gold, #c4a35a)' },
+        { label: 'Componenten', value: componentCount, Icon: UtensilsCrossed, color: 'var(--brand-gold, #eab750)' },
         { label: 'Unieke allergenen', value: Object.keys(stats.allergenCount).length, Icon: AlertTriangle, color: 'var(--amber, #f59e0b)' },
     ];
 

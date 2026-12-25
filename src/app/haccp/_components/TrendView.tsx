@@ -156,7 +156,7 @@ export default function TrendView({ days: initialDays = 90 }: Props) {
                         <div className={styles.statTile}>
                             <div
                                 className={styles.statTileIcon}
-                                style={{ background: 'rgba(196,163,90,.12)' }}
+                                style={{ background: 'rgba(234,183,80,.12)' }}
                             >
                                 <TrendingUp size={16} color="var(--brand-gold)" />
                             </div>

@@ -21,8 +21,8 @@ function btnSmall(primary: boolean): React.CSSProperties {
         padding: '6px 10px',
         border: '1px solid var(--border)',
         borderRadius: 5,
-        background: primary ? 'var(--brand, #c4a35a)' : 'transparent',
-        color: primary ? '#1a1a1e' : 'var(--text)',
+        background: primary ? 'var(--brand, #eab750)' : 'transparent',
+        color: primary ? '#1e1b17' : 'var(--text)',
         cursor: 'pointer',
         fontSize: 12,
         fontWeight: primary ? 600 : 400,
@@ -70,7 +70,7 @@ export default function InlinePicker({
                 style={{
                     position: 'absolute', top: 'calc(100% + 8px)', left: 0, right: 0, zIndex: 31,
                     maxHeight: 380, display: 'flex', flexDirection: 'column',
-                    background: 'var(--card, var(--surface, #1e1e22))',
+                    background: 'var(--card, var(--surface, #221f1a))',
                     border: '1px solid var(--border)', borderRadius: 14,
                     boxShadow: '0 12px 40px rgba(0,0,0,.5), inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent)',
                     overflow: 'hidden',
@@ -101,7 +101,7 @@ export default function InlinePicker({
                         }}>
                             <span style={{
                                 width: 44, height: 44, borderRadius: 12,
-                                background: 'rgba(196,163,90,.1)', color: 'var(--brand, #c4a35a)',
+                                background: 'rgba(234,183,80,.1)', color: 'var(--brand, #eab750)',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                             }}>
                                 <UtensilsCrossed size={22} />
@@ -121,7 +121,7 @@ export default function InlinePicker({
                                     style={{
                                         display: 'inline-flex', alignItems: 'center', gap: 6,
                                         padding: '7px 12px', borderRadius: 8, border: 'none',
-                                        background: 'var(--brand, #c4a35a)', color: '#1a1a1e',
+                                        background: 'var(--brand, #eab750)', color: '#1e1b17',
                                         fontSize: 13, fontWeight: 600, cursor: 'pointer', marginTop: 2,
                                     }}
                                 >
@@ -148,7 +148,7 @@ export default function InlinePicker({
                                         background: 'transparent', color: 'var(--text)',
                                         transition: 'background .12s',
                                     }}
-                                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(196,163,90,.06)'; }}
+                                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(234,183,80,.06)'; }}
                                     onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                                 >
                                     {g.foto_url ? (
@@ -199,7 +199,7 @@ export default function InlinePicker({
                             style={{
                                 display: 'inline-flex', alignItems: 'center', gap: 6,
                                 background: 'transparent', border: 'none', cursor: 'pointer',
-                                color: 'var(--brand, #c4a35a)', fontSize: 13, fontWeight: 600,
+                                color: 'var(--brand, #eab750)', fontSize: 13, fontWeight: 600,
                                 padding: '6px 4px',
                             }}
                         >

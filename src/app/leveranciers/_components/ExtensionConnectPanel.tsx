@@ -12,7 +12,7 @@ import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { Download, Key, Copy, Check, X, Loader2, Trash2, Chrome } from 'lucide-react';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 interface KeyRow {
     id: string;
@@ -156,7 +156,7 @@ export default function ExtensionConnectPanel({ onClose }: { onClose: () => void
                                     <span style={{ flex: 1, color: 'var(--text)' }}>{newKey}</span>
                                     <button onClick={copyKey} style={{
                                         padding: '6px 10px', borderRadius: 6,
-                                        background: copied ? '#7ec97a' : GOLD, color: '#0a0a0c', border: 'none',
+                                        background: copied ? '#7ec97a' : GOLD, color: '#0c0b09', border: 'none',
                                         cursor: 'pointer', fontSize: 11, fontWeight: 700, flexShrink: 0,
                                         display: 'inline-flex', alignItems: 'center', gap: 4,
                                     }}>
@@ -182,7 +182,7 @@ export default function ExtensionConnectPanel({ onClose }: { onClose: () => void
                                     style={{
                                         display: 'inline-flex', alignItems: 'center', gap: 6,
                                         padding: '10px 14px', borderRadius: 10,
-                                        background: GOLD, color: '#0a0a0c', border: 'none',
+                                        background: GOLD, color: '#0c0b09', border: 'none',
                                         cursor: generating ? 'wait' : 'pointer', opacity: generating ? 0.5 : 1,
                                         fontWeight: 700, fontSize: 13,
                                     }}
@@ -247,7 +247,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
         <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
                 <div style={{
-                    width: 24, height: 24, borderRadius: 6, background: GOLD, color: '#0a0a0c',
+                    width: 24, height: 24, borderRadius: 6, background: GOLD, color: '#0c0b09',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: 12, fontWeight: 700, flexShrink: 0,
                 }}>

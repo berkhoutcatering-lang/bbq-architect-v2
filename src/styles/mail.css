@@ -3,7 +3,7 @@
 .mailscherm {
     --m-bg: #dedcd5;
     --m-kaart: #ffffff;
-    --m-tekst: #1a1a1a;
+    --m-tekst: #1c1916;
     --m-zacht: #5f5f5f;
     --m-lijn: rgba(0, 0, 0, .08);
     --m-vlak: #f4f3ef;
@@ -40,8 +40,8 @@
 .mailscherm .btn { gap: 0; }
 .m-knop:hover, .mailscherm .btn:hover { background: var(--m-vlak); color: var(--m-tekst); border-color: var(--m-lijn); opacity: 1; }
 .mailscherm .btn:disabled { opacity: .5; }
-.m-knop.hoofd, .mailscherm .btn-brand { background: var(--m-merk); border-color: var(--m-merk); color: #fff; font-weight: 650; }
-.m-knop.hoofd:hover, .mailscherm .btn-brand:hover { filter: brightness(1.06); background: var(--m-merk); border-color: var(--m-merk); color: #fff; }
+.m-knop.hoofd, .mailscherm .btn-brand { background: var(--m-merk); border-color: var(--m-merk); color: var(--op-merk, #fff); font-weight: 650; }
+.m-knop.hoofd:hover, .mailscherm .btn-brand:hover { filter: brightness(1.06); background: var(--m-merk); border-color: var(--m-merk); color: var(--op-merk, #fff); }
 .mailscherm .btn-sm { min-height: 36px; padding: 0 10px; font-size: 13px; font-weight: 500; border-radius: 10px; }
 .m-knop:focus-visible, .mailscherm .btn:focus-visible, .m-rij:focus-visible, .m-map:focus-visible { outline: 2px solid var(--m-merk); outline-offset: 2px; }
 
@@ -52,7 +52,7 @@
 .m-map:hover { background: var(--m-vlak); }
 .m-map.aan { background: color-mix(in srgb, var(--m-merk) 13%, transparent); font-weight: 650; }
 .m-map .m-ic { width: 28px; height: 28px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--m-vlak); }
-.m-map.aan .m-ic { background: var(--m-merk); color: #fff; }
+.m-map.aan .m-ic { background: var(--m-merk); color: var(--op-merk, #fff); }
 .m-tel { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--m-zacht); }
 .m-map.aan .m-tel { color: var(--m-tekst); }
 .m-streep { height: 1px; background: var(--m-lijn); margin: 8px 6px; }
@@ -92,16 +92,16 @@ a.m-pil:hover { border-color: var(--m-merk); }
 /* Hoogte, geen min-hoogte: de app zet op telefoon en tablet zelf een min-hoogte van 44 px op elk invoerveld. */
 textarea.m-veld { height: 240px; resize: vertical; line-height: 1.55; font-size: 15px; }
 .m-veld:focus { outline: 2px solid color-mix(in srgb, var(--m-merk) 55%, transparent); border-color: transparent; }
-.m-let { padding: 10px 12px; border-radius: 10px; background: #fff7e0; border: 1px solid #ecd58a; font-size: 13px; color: #5c4400; }
-.m-fout { padding: 10px 12px; border-radius: 10px; background: #fdecec; border: 1px solid #f1b5b5; font-size: 13px; color: #7a1c1c; }
+.m-let { padding: 10px 12px; border-radius: 10px; background: var(--m-let-vlak, #fff7e0); border: 1px solid var(--m-let-rand, #ecd58a); font-size: 13px; color: var(--m-let-tekst, #5c4400); }
+.m-fout { padding: 10px 12px; border-radius: 10px; background: var(--m-fout-vlak, #fdecec); border: 1px solid var(--m-fout-rand, #f1b5b5); font-size: 13px; color: var(--m-fout-tekst, #7a1c1c); }
 .mailscherm .btn.m-terug { display: none; }
 .m-koppel { padding: 26px; display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
 
 /* Lade voor een nieuwe mail */
 .m-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 100; }
-.m-lade { position: fixed; right: 0; top: 0; height: 100dvh; width: min(520px, 100vw); z-index: 101; background: #fff; color: #1a1a1a; box-shadow: -20px 0 40px rgba(0, 0, 0, .25); display: flex; flex-direction: column; gap: 12px; padding: 22px; overflow-y: auto; }
+.m-lade { position: fixed; right: 0; top: 0; height: 100dvh; width: min(520px, 100vw); z-index: 101; background: var(--m-kaart, #fff); color: var(--m-tekst, #1c1916); box-shadow: -20px 0 40px rgba(0, 0, 0, .25); display: flex; flex-direction: column; gap: 12px; padding: 22px; overflow-y: auto; }
 
-.m-tips { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; margin-top: 4px; background: #fff; border: 1px solid var(--m-lijn); border-radius: 12px; box-shadow: 0 12px 28px -14px rgba(0, 0, 0, .35); overflow: hidden; }
+.m-tips { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; margin-top: 4px; background: var(--m-kaart, #fff); border: 1px solid var(--m-lijn); border-radius: 12px; box-shadow: 0 12px 28px -14px rgba(0, 0, 0, .35); overflow: hidden; }
 .m-tip { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--m-lijn); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .m-tip:last-child { border-bottom: 0; }
 .m-tip:hover, .m-tip:focus-visible { background: var(--m-vlak); outline: 0; }

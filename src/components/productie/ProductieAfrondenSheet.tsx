@@ -73,8 +73,8 @@ interface Props {
 type Stand = 'invoer' | 'bezig' | 'resultaat';
 
 const D = {
-    achter: 'rgba(8,8,10,.92)', vlak: '#141416', vlakLicht: '#1d1d21', lijn: 'rgba(255,255,255,.1)',
-    tekst: '#f4f4f4', stof: '#9a9aa2', goud: '#e0b45a', groen: '#74e29a', rood: '#f27474',
+    achter: 'rgba(12,10,9,.92)', vlak: '#1e1b17', vlakLicht: '#2b261e', lijn: '#4a3e2d',
+    tekst: '#f9f1e2', stof: '#c0b5a3', goud: '#eab750', groen: '#74e29a', rood: '#f27474',
 };
 
 function nieuweSleutel(): string {
@@ -368,19 +368,19 @@ export default function ProductieAfrondenSheet({ open, onClose, product, bestaan
 
             <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 12, borderTop: `1px solid ${D.lijn}`, maxWidth: 760, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
                 {stand !== 'resultaat' ? (
-                    <button type="button" disabled={!kan} onClick={() => void doeAfronden()} style={{ height: 96, borderRadius: 16, border: 'none', background: kan ? D.goud : D.vlakLicht, color: kan ? '#141414' : D.stof, fontSize: 24, fontWeight: 700, cursor: kan ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+                    <button type="button" disabled={!kan} onClick={() => void doeAfronden()} style={{ height: 96, borderRadius: 16, border: 'none', background: kan ? D.goud : D.vlakLicht, color: kan ? '#161411' : D.stof, fontSize: 24, fontWeight: 700, cursor: kan ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
                         <Printer size={26} />
                         {stand === 'bezig' ? 'Bezig…' : aantal > 0 ? `Afronden en ${aantal} label${aantal === 1 ? '' : 's'} printen` : 'Afronden'}
                     </button>
                 ) : (
                     <>
                         {partij?.id && ontbrekend.length > 0 && (
-                            <button type="button" disabled={printBezig} onClick={() => void doePrint(partij.id!, ontbrekend.map((e) => e.id))} style={{ height: 88, borderRadius: 16, border: 'none', background: D.goud, color: '#141414', fontSize: 22, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+                            <button type="button" disabled={printBezig} onClick={() => void doePrint(partij.id!, ontbrekend.map((e) => e.id))} style={{ height: 88, borderRadius: 16, border: 'none', background: D.goud, color: '#161411', fontSize: 22, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
                                 <Printer size={24} /> Print ontbrekende {ontbrekend.length}
                             </button>
                         )}
                         {partij?.id && ontbrekend.length === 0 && geprint === 0 && (
-                            <button type="button" disabled={printBezig} onClick={() => void doePrint(partij.id!, null)} style={{ height: 88, borderRadius: 16, border: 'none', background: D.goud, color: '#141414', fontSize: 22, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+                            <button type="button" disabled={printBezig} onClick={() => void doePrint(partij.id!, null)} style={{ height: 88, borderRadius: 16, border: 'none', background: D.goud, color: '#161411', fontSize: 22, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
                                 <Printer size={24} /> Print {totaal} labels
                             </button>
                         )}

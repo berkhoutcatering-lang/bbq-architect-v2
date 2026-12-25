@@ -101,7 +101,7 @@ export default function CashflowTab({ offertes, facturen, events, bonnen, initia
                             <Tooltip
                                 formatter={(v: number, name: string) => ['€' + Math.abs(v).toLocaleString('nl-NL'), name]}
                                 contentStyle={{ background: 'var(--card-solid)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, fontSize: 11 }}
-                                cursor={{ fill: 'rgba(255,191,0,.06)' }}
+                                cursor={{ fill: 'rgba(234,183,80,.06)' }}
                             />
                             <ReferenceLine yAxisId="right" y={cashflow.buffer_grens} stroke="var(--red)" strokeDasharray="3 3" />
                             <Bar yAxisId="left" dataKey="Inkomend" radius={[4, 4, 0, 0]}>
@@ -164,7 +164,7 @@ export default function CashflowTab({ offertes, facturen, events, bonnen, initia
             {editOpen && (
                 <>
                     <div onClick={() => setEditOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', backdropFilter: 'blur(4px)', zIndex: 9998 }} />
-                    <aside style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 380, maxWidth: '90vw', background: 'var(--bg-elevated, #16161a)', borderLeft: '1px solid var(--border)', zIndex: 9999, animation: 'slideInRight .35s cubic-bezier(.16,1,.3,1)', display: 'flex', flexDirection: 'column' }}>
+                    <aside style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 380, maxWidth: '90vw', background: 'var(--bg-elevated, #191714)', borderLeft: '1px solid var(--border)', zIndex: 9999, animation: 'slideInRight .35s cubic-bezier(.16,1,.3,1)', display: 'flex', flexDirection: 'column' }}>
                         <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                             <h3 style={{ fontSize: 16, fontWeight: 600 }}>Cashflow-instellingen</h3>
                             <button onClick={() => setEditOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', padding: 8, minWidth: 44, minHeight: 44 }}>

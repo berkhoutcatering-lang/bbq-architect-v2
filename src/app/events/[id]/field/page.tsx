@@ -265,7 +265,7 @@ export default function EventFieldPage({ params }: { params: Promise<{ id: strin
             <button
               onClick={startTimer}
               disabled={busy}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500 text-[var(--text)] font-bold disabled:opacity-40"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500 text-black font-bold disabled:opacity-40"
               style={{ minHeight: 72 }}
             >
               <Play className="w-5 h-5" />

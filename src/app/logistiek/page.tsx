@@ -54,11 +54,11 @@ interface EventWithChecklist extends EventRow {
 const ISO_TODAY = () => new Date().toISOString().slice(0, 10);
 
 function tBadge(daysLeft: number): { label: string; color: string } {
-    if (daysLeft < 0) return { label: `T+${Math.abs(daysLeft)}`, color: '#64748b' };
+    if (daysLeft < 0) return { label: `T+${Math.abs(daysLeft)}`, color: '#a99d8a' };
     if (daysLeft === 0) return { label: 'T-0', color: '#22c55e' };
     if (daysLeft <= 2) return { label: `T-${daysLeft}`, color: '#f59e0b' };
     if (daysLeft <= 4) return { label: `T-${daysLeft}`, color: '#3b82f6' };
-    return { label: `T-${daysLeft}`, color: '#64748b' };
+    return { label: `T-${daysLeft}`, color: '#a99d8a' };
 }
 
 function daysFromToday(dateStr: string | null): number {
@@ -265,7 +265,7 @@ function LogistiekInner() {
                         <div className="rounded-2xl px-8 py-12 text-center"
                             style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
                             <div className="w-14 h-14 rounded-2xl mx-auto mb-4 grid place-items-center"
-                                style={{ background: 'rgba(255,191,0,.08)', border: '1px solid rgba(255,191,0,.2)', color: 'var(--brand)' }}>
+                                style={{ background: 'rgba(234,183,80,.08)', border: '1px solid rgba(234,183,80,.2)', color: 'var(--brand)' }}>
                                 <CalendarIcon size={28} />
                             </div>
                             <div className="text-[16px] font-semibold mb-2">Geen events deze week</div>
@@ -315,7 +315,7 @@ function LogistiekInner() {
                         ].map((t, i) => (
                             <div key={i} className="flex items-center gap-2 text-[11px] py-1" style={{ color: 'var(--muted)' }}>
                                 <div className="w-4 h-4 rounded grid place-items-center text-[9px] font-bold flex-shrink-0"
-                                    style={{ background: 'rgba(255,191,0,.08)', border: '1px solid rgba(255,191,0,.2)', color: 'var(--brand)' }}>{i + 1}</div>
+                                    style={{ background: 'rgba(234,183,80,.08)', border: '1px solid rgba(234,183,80,.2)', color: 'var(--brand)' }}>{i + 1}</div>
                                 {t}
                             </div>
                         ))}
@@ -325,14 +325,14 @@ function LogistiekInner() {
 
             {/* Sticky bottom — Open Veldmodus */}
             <div className="fixed bottom-0 left-0 right-0 z-40 px-4 py-3 backdrop-blur-md"
-                style={{ background: 'rgba(10,10,12,.9)', borderTop: '1px solid var(--border)' }}>
+                style={{ background: 'rgba(12,10,9,.9)', borderTop: '1px solid var(--border)' }}>
                 <div className="max-w-[1300px] mx-auto flex items-center justify-between gap-3">
                     <div className="hidden md:block text-[12px]" style={{ color: 'var(--muted)' }}>
                         Veldmodus: handschoen-vriendelijke check vóór vertrek — 72px tap-targets, swipe, offline.
                     </div>
                     <Link href="/logistiek/field"
                         className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-[14px] font-bold w-full md:w-auto justify-center"
-                        style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(255,191,0,.35)' }}>
+                        style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(234,183,80,.35)' }}>
                         <Smartphone size={16} /> Open Veldmodus
                     </Link>
                 </div>
@@ -403,7 +403,7 @@ function EventTimelineCard({ ev }: { ev: EventWithChecklist }) {
                 )}
                 {ev.aiPending && !allDone && (
                     <span className="px-2 py-1 rounded-full text-[10px] font-semibold inline-flex items-center gap-1"
-                        style={{ background: 'rgba(255,191,0,.12)', color: 'var(--brand)', border: '1px solid rgba(255,191,0,.3)' }}>
+                        style={{ background: 'rgba(234,183,80,.12)', color: 'var(--brand)', border: '1px solid rgba(234,183,80,.3)' }}>
                         <Sparkles size={10} /> AI-voorstel klaar
                     </span>
                 )}
@@ -441,13 +441,13 @@ function EventTimelineCard({ ev }: { ev: EventWithChecklist }) {
                 {ev.aiPending ? (
                     <Link href={`/logistiek?proposal=${ev.id}`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-semibold"
-                        style={{ background: 'rgba(255,191,0,.06)', border: '1px solid rgba(255,191,0,.25)', color: 'var(--brand)' }}>
+                        style={{ background: 'rgba(234,183,80,.06)', border: '1px solid rgba(234,183,80,.25)', color: 'var(--brand)' }}>
                         <Sparkles size={12} /> Bekijk AI-voorstel
                     </Link>
                 ) : (
                     <Link href={`/events/${ev.id}/logistiek`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-semibold"
-                        style={{ background: 'rgba(255,191,0,.06)', border: '1px solid rgba(255,191,0,.25)', color: 'var(--brand)' }}>
+                        style={{ background: 'rgba(234,183,80,.06)', border: '1px solid rgba(234,183,80,.25)', color: 'var(--brand)' }}>
                         Open checklist <ArrowRight size={12} />
                     </Link>
                 )}
@@ -487,7 +487,7 @@ function NotifCard({ n, eventDatum }: { n: NotificationRow; eventDatum?: string 
                     </span>
                 ) : (
                     <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold inline-flex items-center gap-1"
-                        style={{ background: 'rgba(255,191,0,.12)', color: 'var(--brand)', border: '1px solid rgba(255,191,0,.3)' }}>
+                        style={{ background: 'rgba(234,183,80,.12)', color: 'var(--brand)', border: '1px solid rgba(234,183,80,.3)' }}>
                         <Clock size={9} /> Wacht op review
                     </span>
                 )}

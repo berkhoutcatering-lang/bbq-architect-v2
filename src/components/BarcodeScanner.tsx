@@ -134,7 +134,7 @@ export default function BarcodeScanner({ onScan, isOpen, onClose }: BarcodeScann
             {error ? (
                 <div style={{
                     maxWidth: 340, padding: 24, textAlign: 'center',
-                    background: 'rgba(30,30,34,.9)', borderRadius: 16,
+                    background: 'rgba(34,31,26,.9)', borderRadius: 16,
                     border: '1px solid var(--border)',
                 }}>
                     <AlertTriangle size={32} style={{ color: 'var(--amber)', marginBottom: 12 }} />

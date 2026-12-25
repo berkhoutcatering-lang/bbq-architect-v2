@@ -104,7 +104,7 @@ export default function AgingPanel({ facturen }: Props) {
             {detailBucket && (
                 <>
                     <div onClick={() => setOpenBucket(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', backdropFilter: 'blur(4px)', zIndex: 9998 }} />
-                    <aside style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 540, maxWidth: '95vw', background: 'var(--bg-elevated, #16161a)', borderLeft: '1px solid var(--border)', zIndex: 9999, animation: 'slideInRight .35s cubic-bezier(.16,1,.3,1)', display: 'flex', flexDirection: 'column' }}>
+                    <aside style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 540, maxWidth: '95vw', background: 'var(--bg-elevated, #191714)', borderLeft: '1px solid var(--border)', zIndex: 9999, animation: 'slideInRight .35s cubic-bezier(.16,1,.3,1)', display: 'flex', flexDirection: 'column' }}>
                         <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                             <div>
                                 <div style={{ fontSize: 16, fontWeight: 600 }}>

@@ -200,8 +200,8 @@ export function BonFilters({ leveranciers, tags, rgs, onClose, isMobile }: Props
                 <div
                     className="mb-2 flex items-center justify-between rounded-[10px] border px-3 py-2"
                     style={{
-                        background: 'rgba(255,191,0,.06)',
-                        borderColor: 'rgba(255,191,0,.25)',
+                        background: 'rgba(234,183,80,.06)',
+                        borderColor: 'rgba(234,183,80,.25)',
                     }}
                 >
                     <span
@@ -274,7 +274,7 @@ export function BonFilters({ leveranciers, tags, rgs, onClose, isMobile }: Props
                                         ? 'rgba(255,255,255,.04)'
                                         : 'transparent',
                                     borderColor: active
-                                        ? 'rgba(255,191,0,.35)'
+                                        ? 'rgba(234,183,80,.35)'
                                         : 'transparent',
                                 }}
                             >
@@ -358,7 +358,7 @@ export function BonFilters({ leveranciers, tags, rgs, onClose, isMobile }: Props
                                 className="flex cursor-pointer items-center gap-2 rounded-[6px] px-1.5 py-1.5 text-[12px] transition hover:bg-white/[0.03]"
                                 style={{
                                     color: active ? 'var(--text)' : 'var(--muted)',
-                                    background: active ? 'rgba(255,191,0,.04)' : undefined,
+                                    background: active ? 'rgba(234,183,80,.04)' : undefined,
                                 }}
                             >
                                 <input
@@ -432,7 +432,7 @@ export function BonFilters({ leveranciers, tags, rgs, onClose, isMobile }: Props
                                 <span
                                     className="rounded-[4px] px-1.5 py-0.5 text-[9px] font-bold"
                                     style={{
-                                        background: 'rgba(255,191,0,.14)',
+                                        background: 'rgba(234,183,80,.14)',
                                         color: 'var(--brand)',
                                     }}
                                 >
@@ -457,7 +457,7 @@ export function BonFilters({ leveranciers, tags, rgs, onClose, isMobile }: Props
                                         style={{
                                             color: active ? 'var(--text)' : 'var(--muted)',
                                             background: active
-                                                ? 'rgba(255,191,0,.04)'
+                                                ? 'rgba(234,183,80,.04)'
                                                 : undefined,
                                         }}
                                     >
@@ -527,8 +527,8 @@ export function BonFilters({ leveranciers, tags, rgs, onClose, isMobile }: Props
             <div
                 className="mt-3 mb-1 flex items-start gap-2 rounded-[10px] border px-3 py-2.5"
                 style={{
-                    background: 'rgba(196,163,90,.06)',
-                    borderColor: 'rgba(196,163,90,.18)',
+                    background: 'rgba(234,183,80,.06)',
+                    borderColor: 'rgba(234,183,80,.18)',
                 }}
             >
                 <ShieldCheck
@@ -569,7 +569,7 @@ function FilterSection({ title, icon: Icon, activeCount = 0, children }: Section
                     <span
                         className="rounded-[4px] px-1.5 py-0.5 text-[9px] font-bold"
                         style={{
-                            background: 'rgba(255,191,0,.14)',
+                            background: 'rgba(234,183,80,.14)',
                             color: 'var(--brand)',
                         }}
                     >
@@ -600,9 +600,9 @@ function Chip({ active, onClick, children, small }: ChipProps) {
             style={
                 active
                     ? {
-                          background: 'rgba(255,191,0,.10)',
+                          background: 'rgba(234,183,80,.10)',
                           color: 'var(--brand)',
-                          borderColor: 'rgba(255,191,0,.30)',
+                          borderColor: 'rgba(234,183,80,.30)',
                       }
                     : {
                           background: 'rgba(130,130,130,.04)',

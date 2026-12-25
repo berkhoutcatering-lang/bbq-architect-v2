@@ -262,7 +262,7 @@ function Klanten() {
                             )}
                             {form.email && (
                                 <a href={'mailto:' + form.email}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, fontSize: 12, fontWeight: 600, background: 'rgba(196,163,90,.1)', border: '1px solid rgba(196,163,90,.25)', color: 'var(--color-accent-gold)', textDecoration: 'none' }}>
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, fontSize: 12, fontWeight: 600, background: 'rgba(234,183,80,.1)', border: '1px solid rgba(234,183,80,.25)', color: 'var(--color-accent-gold)', textDecoration: 'none' }}>
                                     <Mail size={12} /> Email
                                 </a>
                             )}

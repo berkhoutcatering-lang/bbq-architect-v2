@@ -390,7 +390,7 @@ export default function MenuEngineering() {
       {toast && (
         <div style={{
           position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)',
-          background: '#1a1a1a', border: '1px solid var(--border)', borderRadius: 10,
+          background: '#1c1916', border: '1px solid var(--border)', borderRadius: 10,
           padding: '10px 20px', fontSize: 13, fontWeight: 600, zIndex: 999,
           boxShadow: '0 8px 24px rgba(0,0,0,.5)', whiteSpace: 'nowrap'
         }}>
@@ -444,7 +444,7 @@ export default function MenuEngineering() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Zoek gerechten..."
-            style={{ width: '100%', padding: '10px 14px 10px 36px', borderRadius: 10, border: '1px solid var(--border-strong)', background: 'rgba(10,10,12,.5)', color: 'var(--text)', fontSize: 13, outline: 'none' }}
+            style={{ width: '100%', padding: '10px 14px 10px 36px', borderRadius: 10, border: '1px solid var(--border-strong)', background: 'rgba(12,10,9,.5)', color: 'var(--text)', fontSize: 13, outline: 'none' }}
           />
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
@@ -457,7 +457,7 @@ export default function MenuEngineering() {
           <button
             onClick={() => { setSelectionMode(!selectionMode); if (selectionMode) setSelectedIds([]); }}
             className="marges-action-btn"
-            style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border-strong)', background: selectionMode ? '#fff' : 'var(--card)', color: selectionMode ? 'var(--brand-background)' : 'var(--text)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}>
+            style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border-strong)', background: selectionMode ? 'var(--brand)' : 'var(--card)', color: selectionMode ? 'var(--op-merk)' : 'var(--text)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}>
             {selectionMode ? <CheckCheck size={14} /> : <CheckSquare size={14} />}
             Selecteer
           </button>
@@ -600,7 +600,7 @@ export default function MenuEngineering() {
                 <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, marginTop: 2 }}>{alleMapGerechten} gerechten ingedeeld · {gerechten.length - alleMapGerechten} in pool</p>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={aiAutoSort} style={{ padding: '8px 14px', borderRadius: 8, background: '#c4a35a', color: 'var(--brand-background)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <button onClick={aiAutoSort} style={{ padding: '8px 14px', borderRadius: 8, background: 'var(--brand)', color: 'var(--op-merk)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <Sparkles size={13} /> AI auto-sort
                 </button>
                 <button onClick={() => { const m: Record<string, GerechtData[]> = {}; GANGEN.forEach(g => { m[g.slug] = []; }); setMapData(m); }} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--card-solid)', background: 'var(--card)', color: 'var(--text)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Reset</button>

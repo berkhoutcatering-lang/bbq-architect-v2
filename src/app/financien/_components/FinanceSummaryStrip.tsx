@@ -105,13 +105,13 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
                 <div style={{
                     width: 30, height: 30, borderRadius: 9, flexShrink: 0,
-                    background: 'rgba(255,191,0,.14)', border: '1px solid rgba(255,191,0,.3)',
+                    background: 'rgba(234,183,80,.14)', border: '1px solid rgba(234,183,80,.3)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                     <Sparkles size={15} color="var(--brand)" />
                 </div>
                 <span style={{ fontSize: 14, fontWeight: 700 }}>Pitmaster Copilot</span>
-                <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'rgba(255,191,0,.10)', border: '1px solid rgba(255,191,0,.25)', color: 'var(--brand)' }}>
+                <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'rgba(234,183,80,.10)', border: '1px solid rgba(234,183,80,.25)', color: 'var(--brand)' }}>
                     Claude Sonnet
                 </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, color: 'var(--muted)', padding: '3px 8px', borderRadius: 999, border: '1px solid var(--border)' }}>
@@ -153,10 +153,10 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
                                     padding: primary ? '8px 15px' : '6px 12px', borderRadius: 999, minHeight: 32,
                                     background: primary ? 'var(--brand)' : 'rgba(255,255,255,.04)',
                                     border: primary ? '1px solid var(--brand)' : '1px solid var(--border)',
-                                    color: primary ? '#0a0a0c' : 'var(--text)',
+                                    color: primary ? '#0c0b09' : 'var(--text)',
                                     fontSize: 12, fontWeight: primary ? 700 : 500, cursor: 'pointer', fontFamily: 'inherit', transition: '.15s',
                                 }}>
-                                {primary && <Sparkles size={12} color="#0a0a0c" />}
+                                {primary && <Sparkles size={12} color="#0c0b09" />}
                                 {chip.label}
                             </button>
                         );

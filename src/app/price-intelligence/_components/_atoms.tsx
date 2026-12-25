@@ -15,7 +15,7 @@ import React, { useState, type ComponentType } from 'react';
 import { HelpCircle, Info, type LucideProps } from 'lucide-react';
 
 /* Brand-accent voor deze hub. Houden we hier zodat atoms self-contained zijn. */
-export const GOLD = '#c4a35a';
+export const GOLD = '#eab750';
 
 type IconComponent = ComponentType<LucideProps>;
 
@@ -64,9 +64,9 @@ export function BtnPrimary({ children, icon: I, right: R, onClick, style, disabl
     return (
         <button type={type || 'button'} onClick={onClick} disabled={disabled} style={{
             display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 14px', borderRadius: 10,
-            background: 'var(--brand)', color: 'var(--brand-background)', fontWeight: 700, fontSize: 13,
+            background: 'var(--brand)', color: 'var(--op-merk)', fontWeight: 700, fontSize: 13,
             border: 'none', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1,
-            boxShadow: '0 4px 20px rgba(255,191,0,.25), inset 0 1px 0 rgba(255,255,255,.2)',
+            boxShadow: '0 4px 20px rgba(234,183,80,.25), inset 0 1px 0 rgba(255,255,255,.2)',
             ...style,
         }}>
             {I && <I size={14} />} {children} {R && <R size={14} />}
@@ -116,7 +116,7 @@ export function ModelToggle({ value, onChange }: { value: 'haiku' | 'sonnet' | '
 
 export function Pill({ variant = 'draft', children, onClick }: { variant?: 'brand' | 'draft' | 'ok' | 'warn' | 'danger'; children: React.ReactNode; onClick?: () => void }) {
     const map: Record<string, React.CSSProperties> = {
-        brand: { background: 'rgba(255,191,0,.12)', color: 'var(--brand)', borderColor: 'rgba(255,191,0,.3)' },
+        brand: { background: 'rgba(234,183,80,.12)', color: 'var(--brand)', borderColor: 'rgba(234,183,80,.3)' },
         draft: { background: 'rgba(130,130,130,.14)', color: 'var(--muted)', borderColor: 'var(--border)' },
         ok: { background: 'rgba(34,197,94,.12)', color: 'var(--green)', borderColor: 'rgba(34,197,94,.25)' },
         warn: { background: 'rgba(245,158,11,.12)', color: 'var(--amber)', borderColor: 'rgba(245,158,11,.3)' },

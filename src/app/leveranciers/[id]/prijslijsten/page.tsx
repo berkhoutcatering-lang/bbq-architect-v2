@@ -16,7 +16,7 @@ import {
     Upload, FileText, Loader2, CheckCircle2, AlertTriangle, X, FileCheck2, RefreshCw, ArrowRight, Ban, Trash2,
 } from 'lucide-react';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 interface UploadRow {
     id: string;
@@ -210,7 +210,7 @@ export default function PrijslijstenPage() {
                                 style={{
                                     display: 'inline-flex', alignItems: 'center', gap: 6,
                                     padding: '8px 14px', borderRadius: 8,
-                                    background: GOLD, color: '#0a0a0c', border: 'none',
+                                    background: GOLD, color: '#0c0b09', border: 'none',
                                     cursor: polling ? 'wait' : 'pointer', fontWeight: 700, fontSize: 12,
                                     opacity: polling ? 0.6 : 1,
                                 }}
@@ -517,7 +517,7 @@ function UploadRowItem({
                         title="PDF opnieuw door AI laten verwerken"
                         style={{
                             padding: '7px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700,
-                            background: GOLD, color: '#0a0a0c', border: 'none',
+                            background: GOLD, color: '#0c0b09', border: 'none',
                             cursor: retrying ? 'wait' : 'pointer', opacity: retrying ? 0.6 : 1,
                             display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
                         }}
@@ -533,7 +533,7 @@ function UploadRowItem({
                         href={`/leveranciers?review=${levId}`}
                         style={{
                             padding: '7px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700,
-                            background: GOLD, color: '#0a0a0c', textDecoration: 'none',
+                            background: GOLD, color: '#0c0b09', textDecoration: 'none',
                             display: 'inline-flex', alignItems: 'center', gap: 4,
                         }}
                     >
@@ -777,7 +777,7 @@ function ChunkProgressStrip({ parentId, levId }: { parentId: string; levId: numb
                             disabled={retryingId === c.id}
                             style={{
                                 fontSize: 11, padding: '3px 8px', borderRadius: 6,
-                                background: GOLD, color: '#0a0a0c', border: 'none',
+                                background: GOLD, color: '#0c0b09', border: 'none',
                                 cursor: retryingId === c.id ? 'wait' : 'pointer',
                                 opacity: retryingId === c.id ? 0.6 : 1,
                                 display: 'inline-flex', alignItems: 'center', gap: 3,

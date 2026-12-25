@@ -263,8 +263,8 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, kla
             {inboxAddress ? (
                 <div
                     style={{
-                        background: 'linear-gradient(135deg, rgba(196,163,90,0.08), rgba(196,163,90,0.02))',
-                        border: '1px solid rgba(196,163,90,0.3)',
+                        background: 'linear-gradient(135deg, rgba(234,183,80,0.08), rgba(234,183,80,0.02))',
+                        border: '1px solid rgba(234,183,80,0.3)',
                         borderRadius: 'var(--radius-md, 12px)',
                         padding: 16,
                         marginBottom: 16,

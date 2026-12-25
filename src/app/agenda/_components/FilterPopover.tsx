@@ -70,9 +70,9 @@ export default function FilterPopover({ calendars, value, onChange }: FilterPopo
                 data-agenda-filter-trigger
                 style={{
                     padding: '7px 12px', borderRadius: 8,
-                    background: activeCount > 0 ? 'rgba(255,191,0,.08)' : 'rgba(255,255,255,.04)',
-                    border: `1px solid ${activeCount > 0 ? 'rgba(255,191,0,.35)' : 'var(--border)'}`,
-                    color: activeCount > 0 ? '#FFBF00' : 'var(--muted)',
+                    background: activeCount > 0 ? 'rgba(234,183,80,.08)' : 'rgba(255,255,255,.04)',
+                    border: `1px solid ${activeCount > 0 ? 'rgba(234,183,80,.35)' : 'var(--border)'}`,
+                    color: activeCount > 0 ? '#eab750' : 'var(--muted)',
                     fontSize: 11, fontWeight: 600, cursor: 'pointer',
                     display: 'inline-flex', alignItems: 'center', gap: 6,
                 }}
@@ -81,7 +81,7 @@ export default function FilterPopover({ calendars, value, onChange }: FilterPopo
                 {activeCount > 0 && (
                     <span style={{
                         marginLeft: 2, padding: '1px 6px', borderRadius: 999,
-                        background: '#FFBF00', color: '#000',
+                        background: '#eab750', color: '#000',
                         fontSize: 10, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
                     }}>{activeCount}</span>
                 )}
@@ -170,7 +170,7 @@ export default function FilterPopover({ calendars, value, onChange }: FilterPopo
                             onClick={() => setOpen(false)}
                             style={{
                                 padding: '6px 14px', borderRadius: 7,
-                                background: '#FFBF00', color: '#000',
+                                background: '#eab750', color: '#000',
                                 border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer',
                                 display: 'inline-flex', alignItems: 'center', gap: 6,
                             }}
@@ -209,8 +209,8 @@ function CheckRow({ label, color, checked, onClick }: { label: string; color?: s
         >
             <span style={{
                 width: 14, height: 14, borderRadius: 3,
-                border: `1px solid ${checked ? '#FFBF00' : 'var(--border)'}`,
-                background: checked ? '#FFBF00' : 'transparent',
+                border: `1px solid ${checked ? '#eab750' : 'var(--border)'}`,
+                background: checked ? '#eab750' : 'transparent',
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                 flexShrink: 0,
             }}>

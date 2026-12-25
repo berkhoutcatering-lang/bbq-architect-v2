@@ -89,7 +89,7 @@
 .ws-klaar { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; gap: 10px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .ws-klaar:last-child { border-bottom: 0; }
 .ws-vink { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: none; cursor: pointer; padding: 0; }
-.ws-vink span { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--border-strong); display: flex; align-items: center; justify-content: center; color: #0a0a0c; }
+.ws-vink span { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--border-strong); display: flex; align-items: center; justify-content: center; color: #0c0b09; }
 .ws-vink[aria-checked="true"] span { background: var(--green); border-color: var(--green); }
 .ws-klaar-af { color: var(--muted-weak); }
 .ws-klaar-af .ws-klaar-titel { text-decoration: line-through; }

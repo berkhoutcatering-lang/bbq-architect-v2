@@ -65,7 +65,7 @@ button.vd-stat:hover { transform: translateY(-1px); }
 .wb-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .wb .wb-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; min-width: 0; padding: 0 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-solid); color: var(--muted); font: 600 13px var(--font-sans, inherit); cursor: pointer; white-space: nowrap; transition: color .12s, border-color .12s, background .12s; }
 .wb .wb-chip:hover { color: var(--text); border-color: var(--vd-rand); }
-.wb .wb-chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.wb .wb-chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--op-merk, #fff); }
 .wb .wb-chip[aria-pressed="true"] b { background: rgba(255, 255, 255, .22); }
 .wb-chip-stip { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .wb-balk-rechts { margin-left: auto; display: flex; align-items: center; gap: 8px; }

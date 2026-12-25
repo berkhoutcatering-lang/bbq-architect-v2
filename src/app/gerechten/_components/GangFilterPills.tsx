@@ -63,7 +63,7 @@ export default function GangFilterPills({ gangen, active, onSelect }: Props) {
       <style jsx>{`
         :global(.gang-pill:hover) {
           border-color: var(--brand) !important;
-          background: rgba(255, 191, 0, 0.06) !important;
+          background: rgba(234,183,80, 0.06) !important;
         }
       `}</style>
     </div>

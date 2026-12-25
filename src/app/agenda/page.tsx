@@ -34,8 +34,8 @@ import { useAgendaFilter, applyFilter } from './_lib/useAgendaFilter';
 import { useAgendaCategories, type AgendaCategoryRow } from './_lib/useAgendaCategories';
 import { useAgendaView, type AgendaViewMode } from './_lib/useAgendaView';
 
-const GOLD = '#c4a35a';
-const BRAND = '#FFBF00';
+const GOLD = '#eab750';
+const BRAND = '#eab750';
 
 /* Module-scope timer voor de keyboard-shortcut toast. Single Agenda-instance,
    dus geen race-conditions tussen mounts. */
@@ -200,8 +200,8 @@ function CalendarLegend({
                     role="status"
                     style={{
                         padding: 12, borderRadius: 10,
-                        background: 'rgba(255,191,0,.06)',
-                        border: '1px solid rgba(255,191,0,.2)',
+                        background: 'rgba(234,183,80,.06)',
+                        border: '1px solid rgba(234,183,80,.2)',
                         marginBottom: 12, textAlign: 'center',
                     }}
                 >
@@ -299,11 +299,11 @@ function CalendarLegend({
                                 style={{
                                     minHeight: 32, padding: '4px 8px', borderRadius: 6,
                                     background: 'transparent', border: 'none',
-                                    color: '#FFBF00', fontSize: 11, fontWeight: 600,
+                                    color: '#eab750', fontSize: 11, fontWeight: 600,
                                     display: 'inline-flex', alignItems: 'center', gap: 4,
                                     cursor: 'pointer',
                                 }}
-                                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,191,0,.08)'; }}
+                                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(234,183,80,.08)'; }}
                                 onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
                             >
                                 <Plus size={12} aria-hidden /> Nieuwe agenda
@@ -387,7 +387,7 @@ function CalendarLegend({
                                 textAlign: 'left', color: 'var(--text)', width: '100%',
                                 minHeight: 60,
                             }}
-                            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,191,0,.4)'; }}
+                            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = 'rgba(234,183,80,.4)'; }}
                             onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--border)'; }}
                         >
                             <div style={{
@@ -507,7 +507,7 @@ function DayCell({ day, isWeekend, isToday, events, isLastCol, onSelectEvent, on
                         width: isToday ? 24 : 'auto',
                         height: isToday ? 24 : 'auto',
                         borderRadius: '50%',
-                        background: isToday ? 'rgba(255,191,0,.15)' : 'transparent',
+                        background: isToday ? 'rgba(234,183,80,.15)' : 'transparent',
                         border: isToday ? `1.5px solid ${BRAND}` : 'none',
                         display: 'inline-flex',
                         alignItems: 'center',

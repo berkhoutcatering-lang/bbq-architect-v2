@@ -25,7 +25,7 @@ function footLabel(s: MepStatus): string {
   return s === 'todo' ? 'Start voorbereiding' : s === 'bezig' ? 'Markeer klaar' : 'Zet terug';
 }
 
-const hdr: CSSProperties = { fontFamily: "var(--font-outfit), sans-serif", fontWeight: 500, fontSize: 16, letterSpacing: '.01em', color: '#f0f0f0', margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 8 };
+const hdr: CSSProperties = { fontFamily: "var(--font-outfit), sans-serif", fontWeight: 500, fontSize: 16, letterSpacing: '.01em', color: '#f7ecd8', margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 8 };
 
 export default function MepItemSheet({ open, item, guests, gerecht, onClose, onStatusChange, onSaveNotes, savingNotes = false, onAfmaken }: MepItemSheetProps) {
   const [note, setNote] = useState('');
@@ -59,26 +59,26 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 40 }}>
       <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.62)', backdropFilter: 'blur(3px)', animation: 'mepFade .22s ease' }} />
-      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '92vh', display: 'flex', flexDirection: 'column', background: 'linear-gradient(180deg,#161518,#0f0f11)', borderTop: '1px solid rgba(130,130,130,.18)', borderRadius: '20px 20px 0 0', boxShadow: '0 -24px 70px rgba(0,0,0,.6)', animation: 'mepUp .34s cubic-bezier(.16,1,.3,1)' }}>
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '92vh', display: 'flex', flexDirection: 'column', background: 'linear-gradient(180deg,#181613,#110f0d)', borderTop: '1px solid rgba(138,115,71,.18)', borderRadius: '20px 20px 0 0', boxShadow: '0 -24px 70px rgba(0,0,0,.6)', animation: 'mepUp .34s cubic-bezier(.16,1,.3,1)' }}>
         <div style={{ display: 'flex', justifyContent: 'center', padding: '10px 0 2px', flex: '0 0 auto' }}>
-          <span style={{ width: 42, height: 4, borderRadius: 999, background: 'rgba(130,130,130,.3)' }} />
+          <span style={{ width: 42, height: 4, borderRadius: 999, background: 'rgba(138,115,71,.3)' }} />
         </div>
 
-        <div style={{ flex: '0 0 auto', padding: '14px 30px 18px', display: 'flex', alignItems: 'flex-start', gap: 16, borderBottom: '1px solid rgba(130,130,130,.1)' }}>
+        <div style={{ flex: '0 0 auto', padding: '14px 30px 18px', display: 'flex', alignItems: 'flex-start', gap: 16, borderBottom: '1px solid rgba(138,115,71,.1)' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase', color: '#83838a', marginBottom: 6 }}>
-              <TypeIcon size={11} color="#83838a" strokeWidth={2} />
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase', color: '#898378', marginBottom: 6 }}>
+              <TypeIcon size={11} color="#898378" strokeWidth={2} />
               <span>{isIngekocht ? 'Ingekocht' : 'Bereid'}</span>
-              {gerecht ? <><span style={{ color: '#5a5a5e' }}>·</span><span style={{ color: '#83838a', letterSpacing: '.06em' }}>{gerecht}</span></> : null}
+              {gerecht ? <><span style={{ color: '#635a4d' }}>·</span><span style={{ color: '#898378', letterSpacing: '.06em' }}>{gerecht}</span></> : null}
             </span>
-            <h2 style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 500, fontSize: 27, letterSpacing: '-.015em', margin: 0, color: '#f6f6f6', lineHeight: 1.1 }}>{item.name}</h2>
+            <h2 style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 500, fontSize: 27, letterSpacing: '-.015em', margin: 0, color: '#fdf2dd', lineHeight: 1.1 }}>{item.name}</h2>
           </div>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 13px 0 11px', borderRadius: 999, background: p.pillBg, border: `1px solid ${p.pillBd}`, color: p.pillFg, fontSize: 12.5, fontWeight: 700, letterSpacing: '.02em', flex: '0 0 auto', whiteSpace: 'nowrap', marginTop: 4 }}>
             <PillIcon size={13} color={p.pillFg} strokeWidth={status === 'klaar' ? 2.4 : 2} {...(status === 'bezig' ? { fill: p.pillFg } : {})} />
             <span>{p.label}</span>
           </span>
-          <button onClick={onClose} className="mep-ghost" style={{ width: 42, height: 42, borderRadius: 11, background: 'rgba(130,130,130,.08)', border: '1px solid rgba(130,130,130,.16)', color: '#b3b3b9', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: '0 0 auto' }}>
-            <X size={18} color="#b3b3b9" strokeWidth={2.2} />
+          <button onClick={onClose} className="mep-ghost" style={{ width: 42, height: 42, borderRadius: 11, background: 'rgba(138,115,71,.08)', border: '1px solid rgba(138,115,71,.16)', color: '#bab2a3', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: '0 0 auto' }}>
+            <X size={18} color="#bab2a3" strokeWidth={2.2} />
           </button>
         </div>
 
@@ -86,17 +86,17 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
           <div style={{ maxWidth: 1060, margin: '0 auto' }}>
             <div style={{ display: 'flex', gap: 34, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 26 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '.2em', textTransform: 'uppercase', color: '#83838a' }}>Te maken</span>
+                <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '.2em', textTransform: 'uppercase', color: '#898378' }}>Te maken</span>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
                   <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontSize: 52, fontWeight: 800, fontVariantNumeric: 'tabular-nums', lineHeight: 0.9, letterSpacing: '.01em', color: '#ffffff' }}>{q.value}</span>
-                  <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontSize: 22, fontWeight: 500, color: '#9aa0a8' }}>{q.unit}</span>
+                  <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontSize: 22, fontWeight: 500, color: '#a59e91' }}>{q.unit}</span>
                 </div>
               </div>
               {tags.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '.2em', textTransform: 'uppercase', color: '#83838a' }}>Smaakprofiel</span>
+                  <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '.2em', textTransform: 'uppercase', color: '#898378' }}>Smaakprofiel</span>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-                    {tags.map(t => <span key={t} style={{ display: 'inline-flex', alignItems: 'center', height: 28, padding: '0 12px', borderRadius: 999, background: 'rgba(196,163,90,.1)', border: '1px solid rgba(196,163,90,.26)', color: '#d8c08a', fontSize: 12.5, fontWeight: 600 }}>{t}</span>)}
+                    {tags.map(t => <span key={t} style={{ display: 'inline-flex', alignItems: 'center', height: 28, padding: '0 12px', borderRadius: 999, background: 'rgba(234,183,80,.1)', border: '1px solid rgba(234,183,80,.26)', color: '#d8c08a', fontSize: 12.5, fontWeight: 600 }}>{t}</span>)}
                   </div>
                 </div>
               )}
@@ -108,13 +108,13 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
                 {stappen.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     {stappen.map((s, i) => (
-                      <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '11px 0', borderBottom: '1px solid rgba(130,130,130,.08)' }}>
-                        <span style={{ flex: '0 0 auto', width: 28, height: 28, borderRadius: 9, background: 'rgba(196,163,90,.12)', border: '1px solid rgba(196,163,90,.28)', color: '#d8c08a', fontFamily: "var(--font-outfit), sans-serif", fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>{i + 1}</span>
-                        <span style={{ fontSize: 15, lineHeight: 1.55, color: '#dcdcdc', paddingTop: 2 }}>{s}</span>
+                      <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '11px 0', borderBottom: '1px solid rgba(138,115,71,.08)' }}>
+                        <span style={{ flex: '0 0 auto', width: 28, height: 28, borderRadius: 9, background: 'rgba(234,183,80,.12)', border: '1px solid rgba(234,183,80,.28)', color: '#d8c08a', fontFamily: "var(--font-outfit), sans-serif", fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>{i + 1}</span>
+                        <span style={{ fontSize: 15, lineHeight: 1.55, color: '#e3d9c6', paddingTop: 2 }}>{s}</span>
                       </div>
                     ))}
                   </div>
-                ) : <p style={{ fontSize: 14, color: '#7a7a7e', margin: 0 }}>Nog geen bereidingsstappen vastgelegd.</p>}
+                ) : <p style={{ fontSize: 14, color: '#7f796f', margin: 0 }}>Nog geen bereidingsstappen vastgelegd.</p>}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
@@ -126,7 +126,7 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
                         const drempel = h.threshold_value != null ? `${h.threshold_value}${h.threshold_unit ? ` ${h.threshold_unit}` : ''}` : (h.note ?? '');
                         return (
                           <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '11px 14px', borderRadius: 11, background: 'rgba(34,197,94,.05)', border: '1px solid rgba(34,197,94,.16)', borderLeft: '3px solid rgba(34,197,94,.6)' }}>
-                            <span style={{ fontSize: 13.5, fontWeight: 500, color: '#cfd6cf' }}>{h.type}</span>
+                            <span style={{ fontSize: 13.5, fontWeight: 500, color: '#d8cebc' }}>{h.type}</span>
                             {drempel ? <span style={{ fontFamily: "ui-monospace,'SF Mono',Menlo,monospace", fontSize: 13, fontWeight: 600, color: '#7fe0a3', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{drempel}</span> : null}
                           </div>
                         );
@@ -145,16 +145,16 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
                         </span>
                       ))}
                     </div>
-                  ) : <span style={{ fontSize: 14, color: '#7a7a7e' }}>Geen allergenen — veilig voor alle gasten.</span>}
+                  ) : <span style={{ fontSize: 14, color: '#7f796f' }}>Geen allergenen — veilig voor alle gasten.</span>}
                 </div>
 
                 <div>
-                  <h3 style={hdr}><SquarePen size={16} color="#9aa0a8" strokeWidth={2} /><span>Notities</span></h3>
+                  <h3 style={hdr}><SquarePen size={16} color="#a59e91" strokeWidth={2} /><span>Notities</span></h3>
                   <textarea
                     value={note}
                     onChange={e => { setNote(e.target.value); setJustSaved(false); }}
                     placeholder="Bijv. extra rub op tafel 1 · kerntemp checken om 16:00…"
-                    style={{ width: '100%', minHeight: 84, resize: 'vertical', padding: '12px 14px', borderRadius: 11, background: 'rgba(30,30,34,.6)', border: '1px solid rgba(130,130,130,.18)', color: '#e6e6e6', fontSize: 13.5, lineHeight: 1.5, outline: 'none', fontFamily: "var(--font-dm-sans), sans-serif" }}
+                    style={{ width: '100%', minHeight: 84, resize: 'vertical', padding: '12px 14px', borderRadius: 11, background: 'rgba(34,31,26,.6)', border: '1px solid rgba(138,115,71,.18)', color: '#ede3cf', fontSize: 13.5, lineHeight: 1.5, outline: 'none', fontFamily: "var(--font-dm-sans), sans-serif" }}
                   />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 9 }}>
                     <button
@@ -162,9 +162,9 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
                       onClick={() => { if (!onSaveNotes) return; void onSaveNotes(itemId, note); setJustSaved(true); window.setTimeout(() => setJustSaved(false), 2200); }}
                       disabled={!onSaveNotes || savingNotes}
                       className="mep-ghost"
-                      style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 14px', borderRadius: 9, background: 'rgba(130,130,130,.08)', border: '1px solid rgba(130,130,130,.2)', color: '#cfcfcf', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', opacity: (!onSaveNotes || savingNotes) ? 0.6 : 1 }}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 14px', borderRadius: 9, background: 'rgba(138,115,71,.08)', border: '1px solid rgba(138,115,71,.2)', color: '#d5ccba', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', opacity: (!onSaveNotes || savingNotes) ? 0.6 : 1 }}
                     >
-                      <Save size={13} color="#cfcfcf" strokeWidth={2} />
+                      <Save size={13} color="#d5ccba" strokeWidth={2} />
                       <span>{savingNotes ? 'Opslaan…' : 'Opslaan'}</span>
                     </button>
                     {justSaved && !savingNotes ? (
@@ -179,7 +179,7 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
           </div>
         </div>
 
-        <div style={{ flex: '0 0 auto', padding: '15px 30px', borderTop: '1px solid rgba(130,130,130,.1)', display: 'flex', gap: 12, alignItems: 'center', background: 'rgba(10,10,12,.7)' }}>
+        <div style={{ flex: '0 0 auto', padding: '15px 30px', borderTop: '1px solid rgba(138,115,71,.1)', display: 'flex', gap: 12, alignItems: 'center', background: 'rgba(11,10,9,.7)' }}>
           {(vraagtOmSticker(item) || item.partij) && onAfmaken ? (
             <button
               type="button"
@@ -200,7 +200,7 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
             <FootIcon size={status === 'bezig' ? 21 : status === 'todo' ? 20 : 19} color={bs.fg} strokeWidth={status === 'bezig' ? 2.6 : status === 'todo' ? 2.2 : 2.1} {...(status === 'todo' ? { fill: ACCENT_DARK } : {})} />
             <span>{footLabel(status)}</span>
           </button>
-          <button type="button" onClick={onClose} className="mep-ghost" style={{ height: 56, padding: '0 22px', borderRadius: 13, background: 'rgba(130,130,130,.07)', border: '1px solid rgba(130,130,130,.18)', color: '#9aa0a8', fontSize: 14, fontWeight: 600, cursor: 'pointer', flex: '0 0 auto' }}>Sluiten</button>
+          <button type="button" onClick={onClose} className="mep-ghost" style={{ height: 56, padding: '0 22px', borderRadius: 13, background: 'rgba(138,115,71,.07)', border: '1px solid rgba(138,115,71,.18)', color: '#a59e91', fontSize: 14, fontWeight: 600, cursor: 'pointer', flex: '0 0 auto' }}>Sluiten</button>
         </div>
       </div>
     </div>

@@ -357,7 +357,7 @@ function StepIntro({ eventLabel, guests, eventDate, onStart, onSkip }: {
         <div className="max-w-[560px] mx-auto py-10 text-center">
             <div
                 className="w-16 h-16 rounded-2xl mx-auto mb-6 grid place-items-center"
-                style={{ background: 'rgba(255,191,0,.1)', border: '1px solid rgba(255,191,0,.25)' }}
+                style={{ background: 'rgba(234,183,80,.1)', border: '1px solid rgba(234,183,80,.25)' }}
             >
                 <Sparkles size={28} style={{ color: 'var(--brand)' }} />
             </div>
@@ -394,7 +394,7 @@ function StepIntro({ eventLabel, guests, eventDate, onStart, onSkip }: {
                 <button
                     onClick={onStart}
                     className="inline-flex items-center gap-2 px-7 py-3 rounded-xl text-[14px] font-bold"
-                    style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(255,191,0,.35)' }}
+                    style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(234,183,80,.35)' }}
                 >
                     Bekijken & aanpassen <ArrowRight size={16} />
                 </button>
@@ -460,7 +460,7 @@ function StepReview(props: {
             {/* Stream-status */}
             {streaming && (
                 <div className="rounded-xl px-4 py-3 mb-4 flex items-center gap-3"
-                    style={{ background: 'rgba(255,191,0,.05)', border: '1px solid rgba(255,191,0,.18)' }}>
+                    style={{ background: 'rgba(234,183,80,.05)', border: '1px solid rgba(234,183,80,.18)' }}>
                     <Loader2 size={14} className="animate-spin" style={{ color: 'var(--brand)' }} />
                     <span className="text-[13px]">AI genereert ({checks.length} checks tot nu toe)…</span>
                 </div>
@@ -596,7 +596,7 @@ function StepReview(props: {
                 <span className="text-[12px] mr-auto" style={{ color: 'var(--muted)' }}>{totalToCommit} items worden opgeslagen</span>
                 <button onClick={onConfirm} disabled={saving || streaming || totalToCommit === 0}
                     className="inline-flex items-center gap-2 px-7 py-3 rounded-xl text-[14px] font-bold disabled:opacity-40 disabled:cursor-not-allowed"
-                    style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(255,191,0,.35)' }}
+                    style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(234,183,80,.35)' }}
                 >
                     {saving ? <><Loader2 size={16} className="animate-spin" /> Opslaan…</> : <>Opslaan & bevestigen <Check size={16} /></>}
                 </button>
@@ -637,7 +637,7 @@ function StepConfirm({ acceptedCount, skippedCount, committed, onGoHub, onStayLo
             <div className="flex gap-3 justify-center flex-wrap">
                 <button onClick={onGoHub}
                     className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-[14px] font-bold"
-                    style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(255,191,0,.35)' }}>
+                    style={{ background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(234,183,80,.35)' }}>
                     Open event-logistiek <ArrowRight size={16} />
                 </button>
                 <button onClick={onStayLogistiek}

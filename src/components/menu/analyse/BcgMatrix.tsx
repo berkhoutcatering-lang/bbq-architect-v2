@@ -46,7 +46,7 @@ interface QuadDef {
 
 const QUADRANTS: QuadDef[] = [
     { id: 'stars',  label: 'Sterren',      emoji: '⭐', bg: 'rgba(34,197,94,.04)', border: 'rgba(34,197,94,.15)', color: '#22c55e' },
-    { id: 'puzzle', label: 'Puzzels',      emoji: '🧩', bg: 'rgba(255,191,0,.04)', border: 'rgba(255,191,0,.15)', color: '#FFBF00' },
+    { id: 'puzzle', label: 'Puzzels',      emoji: '🧩', bg: 'rgba(234,183,80,.04)', border: 'rgba(234,183,80,.15)', color: '#eab750' },
     { id: 'plow',   label: 'Ploegpaarden', emoji: '🐴', bg: 'rgba(59,130,246,.04)', border: 'rgba(59,130,246,.15)', color: '#3b82f6' },
     { id: 'dogs',   label: 'Honden',       emoji: '🐕', bg: 'rgba(239,68,68,.04)',  border: 'rgba(239,68,68,.15)', color: '#ef4444' },
 ];

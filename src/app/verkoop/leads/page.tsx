@@ -65,7 +65,7 @@ type LeadStatus = 'nieuw' | 'in_gesprek' | 'offerte' | 'gewonnen' | 'verloren';
    DB-statuswaarden. Nieuw=amber · In gesprek=blauw · Offerte=goud · Gewonnen=groen
    · Verloren=rood. Kleur verdient z'n plek via dot (+glow) + icoon. */
 const LEAD_STATUS: Record<LeadStatus, { label: string; Icon: typeof Inbox; dot: string; text: string; bg: string; border: string; glow?: boolean }> = {
-  nieuw:      { label: 'Nieuw',      Icon: Inbox,         dot: '#FFBF00', text: '#FFCF33', bg: 'rgba(255,191,0,.10)',  border: 'rgba(255,191,0,.28)',  glow: true },
+  nieuw:      { label: 'Nieuw',      Icon: Inbox,         dot: '#eab750', text: '#FFCF33', bg: 'rgba(234,183,80,.10)',  border: 'rgba(234,183,80,.28)',  glow: true },
   in_gesprek: { label: 'In gesprek', Icon: MessageCircle, dot: '#60a5fa', text: '#7cb6ff', bg: 'rgba(59,130,246,.10)', border: 'rgba(59,130,246,.30)', glow: true },
   offerte:    { label: 'Offerte',    Icon: FileText,      dot: '#f59e0b', text: '#fbbf24', bg: 'rgba(245,158,11,.10)', border: 'rgba(245,158,11,.28)', glow: true },
   gewonnen:   { label: 'Gewonnen',   Icon: CheckCircle2,  dot: '#22c55e', text: '#4ade80', bg: 'rgba(34,197,94,.10)',  border: 'rgba(34,197,94,.28)' },
@@ -368,7 +368,7 @@ export default function LeadsPage() {
                   <button key={t || 'alle'} onClick={() => setEventFilter(t)}
                     style={{
                       padding: '7px 13px', borderRadius: 999, fontSize: 12, fontWeight: on ? 700 : 500, cursor: 'pointer',
-                      border: on ? '1px solid rgba(255,191,0,.4)' : '1px solid var(--border)',
+                      border: on ? '1px solid rgba(234,183,80,.4)' : '1px solid var(--border)',
                       background: on ? 'var(--brand-tint)' : 'transparent',
                       color: on ? 'var(--brand)' : 'var(--muted)', transition: 'all .12s', whiteSpace: 'nowrap',
                     }}>{label}</button>
@@ -645,7 +645,7 @@ function ArrangementLeadBlock({ lead }: { lead: Lead }) {
 function AIConceptBlock({ lead, concept, loading, onGenerate, onUse }: { lead: Lead; concept: AiConcept | null; loading: boolean; onGenerate: () => void; onUse: () => void }) {
   const phase = loading ? 'loading' : concept ? 'done' : 'empty';
   return (
-    <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', flexShrink: 0, background: 'linear-gradient(155deg, rgba(255,191,0,.13), rgba(196,163,90,.05) 55%, rgba(255,191,0,.02))', border: '1px solid var(--brand-tint-border, var(--border))', boxShadow: 'inset 0 0 28px rgba(255,191,0,.05)' }}>
+    <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', flexShrink: 0, background: 'linear-gradient(155deg, rgba(234,183,80,.13), rgba(234,183,80,.05) 55%, rgba(234,183,80,.02))', border: '1px solid var(--brand-tint-border, var(--border))', boxShadow: 'inset 0 0 28px rgba(234,183,80,.05)' }}>
       <div style={{ padding: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: phase === 'empty' ? 10 : 14 }}>
           <span style={{ width: 28, height: 28, borderRadius: 8, background: 'var(--brand-tint)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Sparkles size={15} color="var(--brand)" /></span>
@@ -655,7 +655,7 @@ function AIConceptBlock({ lead, concept, loading, onGenerate, onUse }: { lead: L
         {phase === 'empty' && (
           <>
             <p style={{ fontSize: 12.5, color: 'var(--muted-light)', lineHeight: 1.5, margin: '0 0 14px' }}>Wij stellen op basis van type, gasten en wensen een passend menu samen — gegrond in je eigen recepten. Jij past het daarna aan.</p>
-            <button onClick={onGenerate} style={{ width: '100%', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 46, border: 'none', borderRadius: 10, cursor: 'pointer', background: 'var(--gold-gradient)', color: '#0a0a0c', fontSize: 13.5, fontWeight: 700, boxShadow: '0 4px 16px rgba(196,163,90,.28)' }}><Sparkles size={16} color="#0a0a0c" /> Genereer concept-menu</button>
+            <button onClick={onGenerate} style={{ width: '100%', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 46, border: 'none', borderRadius: 10, cursor: 'pointer', background: 'var(--gold-gradient)', color: '#0c0b09', fontSize: 13.5, fontWeight: 700, boxShadow: '0 4px 16px rgba(234,183,80,.28)' }}><Sparkles size={16} color="#0c0b09" /> Genereer concept-menu</button>
           </>
         )}
 

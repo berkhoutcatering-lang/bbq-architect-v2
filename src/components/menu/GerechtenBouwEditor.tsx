@@ -356,7 +356,7 @@ export default function GerechtenBouwEditor({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                <Layers size={14} color="var(--brand-gold, #c4a35a)" />
+                <Layers size={14} color="var(--brand-gold, #eab750)" />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <strong style={{ color: 'var(--text)' }}>{row.components?.name ?? 'Onbekende component'}</strong>

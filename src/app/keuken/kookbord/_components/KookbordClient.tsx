@@ -363,12 +363,12 @@ export default function KookbordClient() {
   };
 
   return (
-    <div style={{ height: '100vh', width: '100%', display: 'flex', flexDirection: 'column', background: 'radial-gradient(150% 120% at 50% -20%, #161518 0%, #0d0d0f 55%, #0a0a0c 100%)', fontFamily: "var(--font-dm-sans), sans-serif", color: '#f8f8f8', overflow: 'hidden', position: 'relative' }}>
+    <div style={{ height: '100vh', width: '100%', display: 'flex', flexDirection: 'column', background: 'radial-gradient(150% 120% at 50% -20%, #181613 0%, #0f0d0b 55%, #0b0a09 100%)', fontFamily: "var(--font-dm-sans), sans-serif", color: '#fff4df', overflow: 'hidden', position: 'relative' }}>
       <style>{MEP_CSS}</style>
 
       {melding ? (
         <div style={{ position: 'fixed', left: 0, right: 0, top: 14, zIndex: 60, display: 'flex', justifyContent: 'center', pointerEvents: 'none', padding: '0 16px' }}>
-          <div style={{ background: 'rgba(16,16,18,.92)', backdropFilter: 'blur(16px)', border: '1px solid rgba(130,130,130,.2)', borderRadius: 12, padding: '10px 18px', fontSize: 13, color: '#e6e6e6', boxShadow: '0 10px 34px rgba(0,0,0,.5)' }}>{melding}</div>
+          <div style={{ background: 'rgba(18,16,14,.92)', backdropFilter: 'blur(16px)', border: '1px solid rgba(138,115,71,.2)', borderRadius: 12, padding: '10px 18px', fontSize: 13, color: '#ede3cf', boxShadow: '0 10px 34px rgba(0,0,0,.5)' }}>{melding}</div>
         </div>
       ) : null}
 
@@ -391,44 +391,44 @@ export default function KookbordClient() {
           {showSkeleton ? (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
-                <div style={{ width: 180, height: 20, borderRadius: 6, background: 'linear-gradient(90deg,rgba(40,40,46,.5) 25%,rgba(64,64,72,.65) 37%,rgba(40,40,46,.5) 63%)', backgroundSize: '800px 100%', animation: 'mepShimmer 1.25s linear infinite' }} />
-                <div style={{ flex: 1, height: 1, background: 'rgba(130,130,130,.1)' }} />
+                <div style={{ width: 180, height: 20, borderRadius: 6, background: 'linear-gradient(90deg,rgba(45,41,35,.5) 25%,rgba(72,65,56,.65) 37%,rgba(45,41,35,.5) 63%)', backgroundSize: '800px 100%', animation: 'mepShimmer 1.25s linear infinite' }} />
+                <div style={{ flex: 1, height: 1, background: 'rgba(138,115,71,.1)' }} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(330px,1fr))', gap: 16, marginBottom: 34 }}>
-                {[1, 2, 3].map(i => <div key={i} style={{ height: 214, borderRadius: 14, background: 'linear-gradient(90deg,rgba(34,34,40,.5) 25%,rgba(52,52,60,.6) 37%,rgba(34,34,40,.5) 63%)', backgroundSize: '900px 100%', animation: 'mepShimmer 1.3s linear infinite', border: '1px solid rgba(130,130,130,.1)' }} />)}
+                {[1, 2, 3].map(i => <div key={i} style={{ height: 214, borderRadius: 14, background: 'linear-gradient(90deg,rgba(39,35,30,.5) 25%,rgba(59,54,46,.6) 37%,rgba(39,35,30,.5) 63%)', backgroundSize: '900px 100%', animation: 'mepShimmer 1.3s linear infinite', border: '1px solid rgba(138,115,71,.1)' }} />)}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
-                <div style={{ width: 140, height: 20, borderRadius: 6, background: 'linear-gradient(90deg,rgba(40,40,46,.5) 25%,rgba(64,64,72,.65) 37%,rgba(40,40,46,.5) 63%)', backgroundSize: '800px 100%', animation: 'mepShimmer 1.25s linear infinite' }} />
-                <div style={{ flex: 1, height: 1, background: 'rgba(130,130,130,.1)' }} />
+                <div style={{ width: 140, height: 20, borderRadius: 6, background: 'linear-gradient(90deg,rgba(45,41,35,.5) 25%,rgba(72,65,56,.65) 37%,rgba(45,41,35,.5) 63%)', backgroundSize: '800px 100%', animation: 'mepShimmer 1.25s linear infinite' }} />
+                <div style={{ flex: 1, height: 1, background: 'rgba(138,115,71,.1)' }} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(330px,1fr))', gap: 16 }}>
-                {[1, 2, 3].map(i => <div key={i} style={{ height: 214, borderRadius: 14, background: 'linear-gradient(90deg,rgba(34,34,40,.5) 25%,rgba(52,52,60,.6) 37%,rgba(34,34,40,.5) 63%)', backgroundSize: '900px 100%', animation: 'mepShimmer 1.3s linear infinite', border: '1px solid rgba(130,130,130,.1)' }} />)}
+                {[1, 2, 3].map(i => <div key={i} style={{ height: 214, borderRadius: 14, background: 'linear-gradient(90deg,rgba(39,35,30,.5) 25%,rgba(59,54,46,.6) 37%,rgba(39,35,30,.5) 63%)', backgroundSize: '900px 100%', animation: 'mepShimmer 1.3s linear infinite', border: '1px solid rgba(138,115,71,.1)' }} />)}
               </div>
             </div>
           ) : null}
 
           {showEmptyEvents ? (
             <div style={{ minHeight: '62vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 40, animation: 'mepRise .35s ease' }}>
-              <div style={{ width: 96, height: 96, borderRadius: 24, background: 'radial-gradient(120% 120% at 50% 25%, rgba(196,163,90,.14), rgba(28,28,32,.6))', border: '1px solid rgba(196,163,90,.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 22, boxShadow: '0 12px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.04)' }}>
+              <div style={{ width: 96, height: 96, borderRadius: 24, background: 'radial-gradient(120% 120% at 50% 25%, rgba(234,183,80,.14), rgba(32,29,25,.6))', border: '1px solid rgba(234,183,80,.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 22, boxShadow: '0 12px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.04)' }}>
                 <Flame size={38} color="rgba(216,184,99,.7)" strokeWidth={1.6} />
               </div>
-              <h2 style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 300, fontSize: 26, letterSpacing: '-.01em', margin: '0 0 10px', color: '#f3f3f3' }}>Geen aankomend event</h2>
-              <p style={{ fontSize: 14.5, lineHeight: 1.6, color: '#949494', maxWidth: 400, margin: '0 0 22px' }}>Zodra een offerte bevestigd is, verschijnt hier automatisch je mise-en-place — opgesplitst per gerecht en per component.</p>
-              <Link href="/agenda" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 46, padding: '0 20px', borderRadius: 11, background: 'rgba(130,130,130,.08)', border: '1px solid rgba(130,130,130,.2)', color: '#cfcfcf', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>
-                <Calendar size={16} color="#cfcfcf" strokeWidth={2} /><span>Bekijk de agenda</span>
+              <h2 style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 300, fontSize: 26, letterSpacing: '-.01em', margin: '0 0 10px', color: '#faefdb' }}>Geen aankomend event</h2>
+              <p style={{ fontSize: 14.5, lineHeight: 1.6, color: '#989285', maxWidth: 400, margin: '0 0 22px' }}>Zodra een offerte bevestigd is, verschijnt hier automatisch je mise-en-place — opgesplitst per gerecht en per component.</p>
+              <Link href="/agenda" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 46, padding: '0 20px', borderRadius: 11, background: 'rgba(138,115,71,.08)', border: '1px solid rgba(138,115,71,.2)', color: '#d5ccba', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>
+                <Calendar size={16} color="#d5ccba" strokeWidth={2} /><span>Bekijk de agenda</span>
               </Link>
             </div>
           ) : null}
 
           {showEmptyMenu ? (
             <div style={{ minHeight: '62vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 40, animation: 'mepRise .35s ease' }}>
-              <div style={{ width: 96, height: 96, borderRadius: 24, background: 'radial-gradient(120% 120% at 50% 25%, rgba(196,163,90,.14), rgba(28,28,32,.6))', border: '1px solid rgba(196,163,90,.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 22, boxShadow: '0 12px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.04)' }}>
+              <div style={{ width: 96, height: 96, borderRadius: 24, background: 'radial-gradient(120% 120% at 50% 25%, rgba(234,183,80,.14), rgba(32,29,25,.6))', border: '1px solid rgba(234,183,80,.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 22, boxShadow: '0 12px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.04)' }}>
                 <ChefHat size={38} color="rgba(216,184,99,.7)" strokeWidth={1.6} />
               </div>
-              <h2 style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 300, fontSize: 26, letterSpacing: '-.01em', margin: '0 0 10px', color: '#f3f3f3' }}>Nog geen componenten</h2>
-              <p style={{ fontSize: 14.5, lineHeight: 1.6, color: '#949494', maxWidth: 420, margin: '0 0 22px' }}>De gerechten van dit event hebben nog geen onderdelen. Koppel componenten aan een gerecht, dan verschijnen ze hier als MEP-kaarten.</p>
-              <Link href="/gerechten" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 46, padding: '0 20px', borderRadius: 11, background: 'rgba(130,130,130,.08)', border: '1px solid rgba(130,130,130,.2)', color: '#cfcfcf', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>
-                <ChefHat size={16} color="#cfcfcf" strokeWidth={2} /><span>Naar gerechten</span>
+              <h2 style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 300, fontSize: 26, letterSpacing: '-.01em', margin: '0 0 10px', color: '#faefdb' }}>Nog geen componenten</h2>
+              <p style={{ fontSize: 14.5, lineHeight: 1.6, color: '#989285', maxWidth: 420, margin: '0 0 22px' }}>De gerechten van dit event hebben nog geen onderdelen. Koppel componenten aan een gerecht, dan verschijnen ze hier als MEP-kaarten.</p>
+              <Link href="/gerechten" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 46, padding: '0 20px', borderRadius: 11, background: 'rgba(138,115,71,.08)', border: '1px solid rgba(138,115,71,.2)', color: '#d5ccba', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>
+                <ChefHat size={16} color="#d5ccba" strokeWidth={2} /><span>Naar gerechten</span>
               </Link>
             </div>
           ) : null}
@@ -436,16 +436,16 @@ export default function KookbordClient() {
           {showBoard ? (
             <div>
               {allesKlaar ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '18px 22px', marginBottom: 26, borderRadius: 15, background: 'linear-gradient(180deg,rgba(34,197,94,.12),rgba(26,26,30,.7))', border: '1px solid rgba(34,197,94,.3)', boxShadow: '0 10px 34px rgba(34,197,94,.1),inset 0 1px 0 rgba(255,255,255,.04)', animation: 'mepRise .4s ease' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '18px 22px', marginBottom: 26, borderRadius: 15, background: 'linear-gradient(180deg,rgba(34,197,94,.12),rgba(30,27,23,.7))', border: '1px solid rgba(34,197,94,.3)', boxShadow: '0 10px 34px rgba(34,197,94,.1),inset 0 1px 0 rgba(255,255,255,.04)', animation: 'mepRise .4s ease' }}>
                   <div style={{ width: 48, height: 48, borderRadius: 14, background: 'rgba(34,197,94,.16)', border: '1px solid rgba(34,197,94,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto' }}>
                     <Check size={24} color="#74e29a" strokeWidth={2.6} />
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 500, fontSize: 19, letterSpacing: '-.01em', color: '#f3f3f3' }}>Alles MEP klaar</span>
+                    <span style={{ fontFamily: "var(--font-outfit), sans-serif", fontWeight: 500, fontSize: 19, letterSpacing: '-.01em', color: '#faefdb' }}>Alles MEP klaar</span>
                     <span style={{ fontSize: 13.5, color: '#9fb8a6' }}>{progress.done} van de {progress.total} componenten gereed — klaar voor uitgifte, van het vuur.</span>
                   </div>
                   <span style={{ flex: 1 }} />
-                  {mepData ? <span style={{ fontSize: 13, color: '#8b8b8f', fontWeight: 500, letterSpacing: '.02em' }}>{mepData.event.name} · {fmtDate(mepData.event.date)} · {mepData.event.guests} pers</span> : null}
+                  {mepData ? <span style={{ fontSize: 13, color: '#918a7e', fontWeight: 500, letterSpacing: '.02em' }}>{mepData.event.name} · {fmtDate(mepData.event.date)} · {mepData.event.guests} pers</span> : null}
                 </div>
               ) : null}
 

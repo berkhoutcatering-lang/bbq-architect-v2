@@ -15,7 +15,7 @@ import { formatEur, formatPercent } from '@/lib/format';
 const DRAFT_KEY = 'bbq_ai_offerte_wizard_draft';
 const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 type Props = {
     open: boolean;
@@ -272,8 +272,8 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
 
     return (
         <div className="ai-wizard-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: 60, overflow: 'auto' }} onClick={onClose}>
-            <div className="ai-wizard-panel" onClick={(e) => e.stopPropagation()} style={{ width: 'min(780px, 94vw)', background: 'var(--bg, #0a0a0d)', border: '1px solid var(--card-solid, #1a1a1e)', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '85vh', marginBottom: 60 }}>
-                <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--card-solid, #1a1a1e)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="ai-wizard-panel" onClick={(e) => e.stopPropagation()} style={{ width: 'min(780px, 94vw)', background: 'var(--bg, #0c0b09)', border: '1px solid var(--card-solid, #1e1b17)', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '85vh', marginBottom: 60 }}>
+                <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--card-solid, #1e1b17)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <Sparkles size={16} style={{ color: GOLD }} />
@@ -286,7 +286,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
 
                 {/* Step-indicator — mapt de 3 interne stappen naar de design-fases.
                     Brief = input · Opzet/Menu = generating · Versturen = preview. */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 0, padding: '14px 24px', borderBottom: '1px solid var(--card-solid, #1a1a1e)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 0, padding: '14px 24px', borderBottom: '1px solid var(--card-solid, #1e1b17)' }}>
                     {(() => {
                         const fases = ['Brief', 'Menu', 'Versturen'];
                         const activeIdx = step === 'input' ? 0 : step === 'generating' ? 1 : 2;
@@ -301,7 +301,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                             fontSize: 11, fontWeight: 700, flexShrink: 0,
                                             background: done ? 'rgba(34,197,94,.15)' : active ? GOLD : 'transparent',
                                             border: done ? '1px solid var(--green)' : active ? `1px solid ${GOLD}` : '1px solid var(--border)',
-                                            color: done ? 'var(--green)' : active ? '#0a0a0c' : 'var(--muted)',
+                                            color: done ? 'var(--green)' : active ? '#0c0b09' : 'var(--muted)',
                                         }}>{done ? <Check size={12} /> : i + 1}</span>
                                         <span style={{ fontSize: 12.5, fontWeight: active ? 700 : 500, color: active ? 'var(--text)' : done ? 'var(--muted)' : 'var(--muted-light, #777)' }}>{f}</span>
                                     </span>
@@ -389,7 +389,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                     'Lichte zomerse opzet',
                                 ].map(ex => (
                                     <button key={ex} onClick={() => setPrompt(ex)}
-                                        style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--card-solid, #1a1a1e)', background: 'var(--card, #15151a)', color: 'var(--muted, #999)', fontSize: 11, cursor: 'pointer' }}>
+                                        style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--card-solid, #1e1b17)', background: 'var(--card, #181613)', color: 'var(--muted, #999)', fontSize: 11, cursor: 'pointer' }}>
                                         {ex}
                                     </button>
                                 ))}
@@ -403,7 +403,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                             )}
 
                             <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                                <button onClick={onClose} style={{ padding: '10px 16px', borderRadius: 10, border: '1px solid var(--card-solid, #1a1a1e)', background: 'var(--card, #15151a)', color: 'var(--text)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Annuleren</button>
+                                <button onClick={onClose} style={{ padding: '10px 16px', borderRadius: 10, border: '1px solid var(--card-solid, #1e1b17)', background: 'var(--card, #181613)', color: 'var(--text)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Annuleren</button>
                                 <button onClick={generate} disabled={!clientName.trim()}
                                     style={{ flex: 1, padding: '10px 16px', borderRadius: 10, background: clientName.trim() ? '#fff' : 'rgba(255,255,255,.3)', color: '#000', fontSize: 12, fontWeight: 700, cursor: clientName.trim() ? 'pointer' : 'not-allowed', border: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                                     <Sparkles size={14} /> Genereer offerte
@@ -453,7 +453,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                 const aangepast = prijsPp !== null && Math.round(prijsPp) !== Math.round(aiSuggest);
                                 const adjust = (delta: number) => setPrijsPp(Math.max(0, Math.round((huidig + delta) * 100) / 100));
                                 return (
-                                    <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(196,163,90,.12), color-mix(in srgb, var(--text) 2%, transparent))', border: '1px solid rgba(196,163,90,.25)' }}>
+                                    <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(234,183,80,.12), color-mix(in srgb, var(--text) 2%, transparent))', border: '1px solid rgba(234,183,80,.25)' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                                             <div style={{ fontSize: 10, fontWeight: 700, color: GOLD, textTransform: 'uppercase', letterSpacing: '.15em' }}>Prijs per persoon</div>
                                             {kost > 0 && (
@@ -464,7 +464,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                         </div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                                             <button type="button" onClick={() => adjust(-2.5)} aria-label="€2,50 minder"
-                                                style={{ minWidth: 44, height: 44, borderRadius: 10, border: '1px solid rgba(196,163,90,.3)', background: 'rgba(196,163,90,.08)', color: GOLD, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                style={{ minWidth: 44, height: 44, borderRadius: 10, border: '1px solid rgba(234,183,80,.3)', background: 'rgba(234,183,80,.08)', color: GOLD, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                                                 <Minus size={16} />
                                             </button>
                                             <div style={{ flex: 1, position: 'relative' }}>
@@ -473,11 +473,11 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                                     type="number" min={0} step={0.5}
                                                     value={huidig}
                                                     onChange={(e) => setPrijsPp(parseFloat(e.target.value) || 0)}
-                                                    style={{ width: '100%', height: 44, paddingLeft: 30, paddingRight: 12, borderRadius: 10, border: '1px solid rgba(196,163,90,.3)', background: 'rgba(0,0,0,.25)', color: GOLD, fontSize: 22, fontFamily: 'Outfit, sans-serif', fontWeight: 500, fontVariantNumeric: 'tabular-nums', textAlign: 'center', outline: 'none' }}
+                                                    style={{ width: '100%', height: 44, paddingLeft: 30, paddingRight: 12, borderRadius: 10, border: '1px solid rgba(234,183,80,.3)', background: 'rgba(0,0,0,.25)', color: GOLD, fontSize: 22, fontFamily: 'Outfit, sans-serif', fontWeight: 500, fontVariantNumeric: 'tabular-nums', textAlign: 'center', outline: 'none' }}
                                                 />
                                             </div>
                                             <button type="button" onClick={() => adjust(2.5)} aria-label="€2,50 meer"
-                                                style={{ minWidth: 44, height: 44, borderRadius: 10, border: '1px solid rgba(196,163,90,.3)', background: 'rgba(196,163,90,.08)', color: GOLD, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                style={{ minWidth: 44, height: 44, borderRadius: 10, border: '1px solid rgba(234,183,80,.3)', background: 'rgba(234,183,80,.08)', color: GOLD, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                                                 <Plus size={16} />
                                             </button>
                                         </div>
@@ -550,7 +550,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                     {(generated.gerechten || []).map((g: any, i: number) => {
                                         const sources: string[] = Array.isArray(g.inspired_by) ? g.inspired_by.filter((s: any) => typeof s === 'string' && s.trim()) : [];
                                         return (
-                                            <div key={i} style={{ padding: 10, borderRadius: 8, background: 'var(--card, #15151a)', border: '1px solid var(--card-solid, #1a1a1e)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                                            <div key={i} style={{ padding: 10, borderRadius: 8, background: 'var(--card, #181613)', border: '1px solid var(--card-solid, #1e1b17)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                                                 <div style={{ flex: 1 }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
                                                         <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', padding: '1px 5px', borderRadius: 3, background: 'color-mix(in srgb, var(--text) 5%, transparent)', border: '1px solid color-mix(in srgb, var(--text) 10%, transparent)', color: 'var(--muted, #999)' }}>{g.gang || g.categorie || '—'}</span>
@@ -562,7 +562,7 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
                                                             {sources.slice(0, 3).map((src, j) => (
                                                                 <span key={j}
                                                                     title={`Bron uit jouw repertoire: ${src}`}
-                                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 4, background: 'rgba(196,163,90,.08)', border: '1px solid rgba(196,163,90,.25)', color: GOLD }}>
+                                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 4, background: 'rgba(234,183,80,.08)', border: '1px solid rgba(234,183,80,.25)', color: GOLD }}>
                                                                     <BookOpen size={8} /> {src}
                                                                 </span>
                                                             ))}
@@ -584,13 +584,13 @@ export default function AiOfferteWizard({ open, onClose, onSaved }: Props) {
 
                             {/* BTW-disclaimer — hard rule: AI suggereert prijs, BTW-splits worden
                                 server-side berekend uit BTW_RULES_2026, nooit door het model. */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '9px 12px', borderRadius: 8, background: 'rgba(196,163,90,.06)', border: '1px solid rgba(196,163,90,.2)', fontSize: 11.5, color: 'var(--muted)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '9px 12px', borderRadius: 8, background: 'rgba(234,183,80,.06)', border: '1px solid rgba(234,183,80,.2)', fontSize: 11.5, color: 'var(--muted)' }}>
                                 <Check size={13} style={{ color: GOLD, flexShrink: 0 }} />
                                 <span>BTW (9% eten · 21% drank &amp; service) wordt <strong style={{ color: 'var(--text)' }}>server-side berekend</strong> bij het opslaan — niet door de AI.</span>
                             </div>
 
-                            <div style={{ display: 'flex', gap: 8, position: 'sticky', bottom: 0, paddingTop: 10, background: 'var(--bg, #0a0a0d)' }}>
-                                <button onClick={() => setStep('input')} style={{ padding: '10px 16px', borderRadius: 10, border: '1px solid var(--card-solid, #1a1a1e)', background: 'var(--card, #15151a)', color: 'var(--text)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Opnieuw</button>
+                            <div style={{ display: 'flex', gap: 8, position: 'sticky', bottom: 0, paddingTop: 10, background: 'var(--bg, #0c0b09)' }}>
+                                <button onClick={() => setStep('input')} style={{ padding: '10px 16px', borderRadius: 10, border: '1px solid var(--card-solid, #1e1b17)', background: 'var(--card, #181613)', color: 'var(--text)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Opnieuw</button>
                                 <button onClick={saveAsOfferte} disabled={saving}
                                     style={{ flex: 1, padding: '10px 16px', borderRadius: 10, background: GOLD, color: '#000', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                                     {saving ? <><Loader2 size={14} className="spin" /> Offerte opslaan...</> : <><ArrowRight size={14} /> Opslaan als concept-offerte</>}
@@ -610,7 +610,7 @@ function Label({ children }: { children: React.ReactNode }) {
 
 function Stat({ icon: Icon, label, value, highlight }: { icon: any; label: string; value: string; highlight?: boolean }) {
     return (
-        <div style={{ padding: 10, borderRadius: 8, background: 'var(--card, #15151a)', border: '1px solid var(--card-solid, #1a1a1e)' }}>
+        <div style={{ padding: 10, borderRadius: 8, background: 'var(--card, #181613)', border: '1px solid var(--card-solid, #1e1b17)' }}>
             <div style={{ fontSize: 9, fontWeight: 700, color: 'var(--muted, #999)', textTransform: 'uppercase', letterSpacing: '.1em', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
                 <Icon size={10} /> {label}
             </div>
@@ -623,8 +623,8 @@ const inputStyle: React.CSSProperties = {
     width: '100%',
     padding: '8px 12px',
     borderRadius: 8,
-    border: '1px solid var(--card-solid, #1a1a1e)',
-    background: 'var(--color-bg-deep, #0d0d10)',
+    border: '1px solid var(--card-solid, #1e1b17)',
+    background: 'var(--color-bg-deep, #0f0e0c)',
     color: 'var(--text)',
     fontSize: 13,
     outline: 'none',

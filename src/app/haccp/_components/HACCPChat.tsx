@@ -69,7 +69,7 @@ export default function HACCPChat({ open, onClose, step, eventTitle }: Props) {
                                 width: 34,
                                 height: 34,
                                 borderRadius: 10,
-                                background: 'rgba(196,163,90,.14)',
+                                background: 'rgba(234,183,80,.14)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',

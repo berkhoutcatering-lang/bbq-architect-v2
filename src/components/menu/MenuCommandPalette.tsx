@@ -285,10 +285,10 @@ export function MenuCommandPalette({
                                             <>
                                                 <div style={{
                                                     width: 28, height: 28, borderRadius: 6,
-                                                    background: 'rgba(196,163,90,.08)', border: '1px solid rgba(196,163,90,.2)',
+                                                    background: 'rgba(234,183,80,.08)', border: '1px solid rgba(234,183,80,.2)',
                                                     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                                                 }}>
-                                                    <Package size={14} color="var(--brand-gold, #c4a35a)" />
+                                                    <Package size={14} color="var(--brand-gold, #eab750)" />
                                                 </div>
                                                 <div style={{ flex: 1 }}>
                                                     <div style={{ fontSize: 13, fontWeight: 500 }}>{item.data.name}</div>
@@ -304,7 +304,7 @@ export function MenuCommandPalette({
                                             <>
                                                 <div style={{
                                                     width: 28, height: 28, borderRadius: 6,
-                                                    background: 'rgba(255,191,0,.08)',
+                                                    background: 'rgba(234,183,80,.08)',
                                                     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                                                 }}>
                                                     <item.Icon size={14} color="var(--brand)" />

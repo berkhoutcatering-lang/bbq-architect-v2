@@ -14,7 +14,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, X, Loader2, AlertTriangle, Wand2 } from 'lucide-react';
 import { useToast } from '@/components/Toast';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 export interface IngredientMatch {
   source: 'component' | 'inventory' | 'supplier' | 'supplier_product';
@@ -243,9 +243,9 @@ export default function RecipeAiButton({ defaultName = '', defaultPorties = 10, 
           display: 'inline-flex', alignItems: 'center', gap: 8,
           padding: '10px 16px', fontSize: 13, fontWeight: 700,
           background: `linear-gradient(135deg, ${GOLD}, #d4b67a)`,
-          color: '#0a0a0c', border: 'none', borderRadius: 10,
+          color: '#0c0b09', border: 'none', borderRadius: 10,
           cursor: 'pointer',
-          boxShadow: '0 4px 18px rgba(196,163,90,.32), inset 0 1px 0 rgba(255,255,255,.2)',
+          boxShadow: '0 4px 18px rgba(234,183,80,.32), inset 0 1px 0 rgba(255,255,255,.2)',
         }}
         aria-label="AI vult recept in"
       >
@@ -420,10 +420,10 @@ export default function RecipeAiButton({ defaultName = '', defaultPorties = 10, 
                   style={{
                     display: 'inline-flex', alignItems: 'center', gap: 8,
                     padding: '10px 18px', fontSize: 13, fontWeight: 700,
-                    background: loading ? 'rgba(196,163,90,.5)' : `linear-gradient(135deg, ${GOLD}, #d4b67a)`,
-                    color: '#0a0a0c', border: 'none', borderRadius: 8,
+                    background: loading ? 'rgba(234,183,80,.5)' : `linear-gradient(135deg, ${GOLD}, #d4b67a)`,
+                    color: '#0c0b09', border: 'none', borderRadius: 8,
                     cursor: loading ? 'wait' : 'pointer',
-                    boxShadow: loading ? 'none' : '0 4px 14px rgba(196,163,90,.32)',
+                    boxShadow: loading ? 'none' : '0 4px 14px rgba(234,183,80,.32)',
                   }}
                 >
                   {loading ? (

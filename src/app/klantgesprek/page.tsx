@@ -312,7 +312,7 @@ export default function KlantGesprek() {
     <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px 100px' }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(196,163,90,.1)', border: '1px solid rgba(196,163,90,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(234,183,80,.1)', border: '1px solid rgba(234,183,80,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <HeartHandshake className="w-5 h-5 text-[var(--color-accent-gold)]" />
         </div>
         <div>
@@ -431,9 +431,9 @@ export default function KlantGesprek() {
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--emerald)' }}>{totalMenuDishes} gekozen</span>
           </div>
           {/* AI-menu suggestie banner */}
-          <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(196,163,90,.12), color-mix(in srgb, var(--text) 2%, transparent))', border: '1px solid rgba(196,163,90,.25)', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
-            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(196,163,90,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Sparkles size={16} style={{ color: '#c4a35a' }} />
+          <div style={{ padding: 14, borderRadius: 10, background: 'linear-gradient(135deg, rgba(234,183,80,.12), color-mix(in srgb, var(--text) 2%, transparent))', border: '1px solid rgba(234,183,80,.25)', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(234,183,80,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Sparkles size={16} style={{ color: '#eab750' }} />
             </div>
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 2 }}>Claude stelt menu voor</div>
@@ -491,7 +491,7 @@ export default function KlantGesprek() {
               } finally {
                 setAiSuggesting(false);
               }
-            }} disabled={aiSuggesting} style={{ padding: '8px 14px', borderRadius: 8, background: '#c4a35a', color: 'var(--brand-background)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+            }} disabled={aiSuggesting} style={{ padding: '8px 14px', borderRadius: 8, background: '#eab750', color: 'var(--op-merk)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
               <Sparkles size={13} /> {aiSuggesting ? 'Rook denkt na...' : 'Stel menu voor'}
             </button>
           </div>
@@ -663,7 +663,7 @@ export default function KlantGesprek() {
                     <button key={item.key} onClick={function () { setBudget(function (p) { return Object.assign({}, p, { [item.key]: !checked }); }); }}
                       style={{
                         padding: '10px 16px', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                        background: checked ? 'rgba(196,163,90,.1)' : 'transparent',
+                        background: checked ? 'rgba(234,183,80,.1)' : 'transparent',
                         border: checked ? '2px solid var(--color-accent-gold)' : '1px solid var(--border)',
                         color: checked ? 'var(--color-accent-gold)' : 'var(--muted)',
                       }}>
@@ -772,7 +772,7 @@ export default function KlantGesprek() {
             <button onClick={saveAsConceptOfferte} disabled={saving}
               style={{
                 width: '100%', padding: '16px 24px', borderRadius: 14, fontSize: 15, fontWeight: 700,
-                background: 'linear-gradient(135deg, var(--color-accent-gold), #a8893e)', color: 'var(--brand-background)',
+                background: 'linear-gradient(135deg, var(--color-accent-gold), #a8893e)', color: 'var(--op-merk)',
                 border: 'none', cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1,
               }}>
               {saving ? 'Bezig...' : 'Opslaan als Concept Offerte + Event'}

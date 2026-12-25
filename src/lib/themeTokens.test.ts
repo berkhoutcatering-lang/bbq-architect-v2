@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { themeCssVars } from './themeTokens';
-import { THEMES } from './themes';
+import { contrastRatio } from './colorMath';
+import { DEFAULT_PRESET_ID, findPresetBySignature, THEMES, velden } from './themes';
 
 const licht = THEMES.find((t) => t.mode === 'light')!;
 const vars = new Map(themeCssVars(licht));
@@ -39,11 +40,16 @@ describe('thema-kleuren', () => {
         expect(missend).toEqual([]);
     });
 
-    it('de hoofdknop is op een licht thema olijfgroen met witte tekst, zoals in de mail', () => {
+    it('de hoofdknop heeft de merkkleur, met letters die daarop leesbaar zijn', () => {
         // Op donker is .btn-brand wit (de tekstkleur als achtergrond). Op licht werd dat zwart met zwarte tekst.
         const regel = css.match(/\[data-theme-mode="light"\]\s+\.btn-brand\s*\{([^}]*)\}/)?.[1] ?? '';
         expect(regel).toMatch(/background:\s*var\(--brand\)/);
-        expect(regel).toMatch(/color:\s*#fff/);
+        expect(regel).toMatch(/color:\s*var\(--op-merk/);
+        for (const t of THEMES) {
+            const letters = new Map(themeCssVars(t)).get('--op-merk')!;
+            expect(contrastRatio(letters, t.primary), t.id).toBeGreaterThanOrEqual(3);
+        }
+        expect(vars.get('--op-merk')).toBe('#ffffff');
     });
 
     it('de offerteschermen (oud zwart-goud) volgen op een licht thema de themakleuren', () => {
@@ -58,5 +64,30 @@ describe('thema-kleuren', () => {
     it('heeft het lichte slagerij-thema van het mailscherm', () => {
         const t = THEMES.find((x) => x.id === 'slagerij');
         expect(t).toMatchObject({ mode: 'light', bg: '#dedcd5', card: '#ffffff', primary: '#6b7a3f' });
+    });
+
+    describe('het kantoor: één stijl voor de hele app', () => {
+        const kantoor = THEMES.find((t) => t.id === 'kantoor')!;
+
+        it('is donker en het uitgangspunt, dus er is geen witte flits bij het openen', () => {
+            expect(kantoor.mode).toBe('dark');
+            expect(DEFAULT_PRESET_ID).toBe('kantoor');
+        });
+
+        it('wordt herkend aan de achtergrond, welke merkkleur er ook staat', () => {
+            expect(findPresetBySignature(kantoor.bg, '#6b7a3f')?.id).toBe('kantoor');
+            expect(findPresetBySignature('#dedcd5', '#6b7a3f')?.id).toBe('slagerij');
+        });
+
+        it('laat de merkkleur voor offertes en facturen met rust', () => {
+            expect(velden(kantoor)).toEqual({ brand_background: kantoor.bg, brand_card: kantoor.card, brand_text: kantoor.text, brand_secondary: kantoor.secondary });
+            expect(velden(licht)).toMatchObject({ brand_primary: licht.primary, brand_accent: licht.accent });
+        });
+
+        it('gebruikt de warme randen van de voordeur in plaats van een afgeleide grijze', () => {
+            const k = new Map(themeCssVars(kantoor));
+            expect(k.get('--border')).toBe('#3f3527');
+            expect(contrastRatio(k.get('--muted')!, kantoor.card)).toBeGreaterThanOrEqual(4.5);
+        });
     });
 });

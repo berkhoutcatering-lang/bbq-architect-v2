@@ -171,7 +171,7 @@ export default function LeverancierProductenPage() {
             {/* Header */}
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 42, height: 42, borderRadius: 11, display: 'grid', placeItems: 'center', background: 'var(--brand-tint, rgba(255,191,0,.14))', border: '1px solid var(--brand-tint-border, rgba(255,191,0,.3))', flexShrink: 0 }}>
+                    <div style={{ width: 42, height: 42, borderRadius: 11, display: 'grid', placeItems: 'center', background: 'var(--brand-tint, rgba(234,183,80,.14))', border: '1px solid var(--brand-tint-border, rgba(234,183,80,.3))', flexShrink: 0 }}>
                         <Package size={20} style={{ color: BRAND }} />
                     </div>
                     <div>
@@ -196,8 +196,8 @@ export default function LeverancierProductenPage() {
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder="Zoek op naam, artikelnummer of EAN…"
-                    style={{ width: '100%', padding: '12px 14px 12px 40px', borderRadius: 12, background: 'var(--card-solid, #1e1e22)', color: 'var(--text)', border: '1px solid var(--border)', fontSize: 14, outline: 'none' }}
-                    onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--brand-tint-border, rgba(255,191,0,.4))'; }}
+                    style={{ width: '100%', padding: '12px 14px 12px 40px', borderRadius: 12, background: 'var(--card-solid, #221f1a)', color: 'var(--text)', border: '1px solid var(--border)', fontSize: 14, outline: 'none' }}
+                    onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--brand-tint-border, rgba(234,183,80,.4))'; }}
                     onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; }}
                 />
             </div>
@@ -217,11 +217,11 @@ export default function LeverancierProductenPage() {
                     {q ? `Geen producten gevonden voor “${q}”.` : 'Nog geen gesynchroniseerde producten voor deze leverancier.'}
                 </div>
             ) : (
-                <div style={{ border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden', background: 'var(--card, rgba(30,30,34,.7))' }}>
+                <div style={{ border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden', background: 'var(--card, rgba(34,31,26,.7))' }}>
                     <div style={{ overflowX: 'auto' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
                             <thead>
-                                <tr style={{ textAlign: 'left', color: 'var(--muted)', background: 'var(--bg-elevated, #151518)' }}>
+                                <tr style={{ textAlign: 'left', color: 'var(--muted)', background: 'var(--bg-elevated, #181612)' }}>
                                     <th style={thStyle}>Product</th>
                                     <th style={thStyle}>Artikelnr.</th>
                                     <th style={thStyle}>Verpakking</th>
@@ -233,7 +233,7 @@ export default function LeverancierProductenPage() {
                                 {products.map((p) => (
                                     <tr key={p.id} onClick={() => openDetail(p)}
                                         style={{ borderTop: '1px solid var(--border)', cursor: 'pointer', transition: 'background .12s' }}
-                                        onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--brand-tint-subtle, rgba(255,191,0,.06))'; }}
+                                        onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--brand-tint-subtle, rgba(234,183,80,.06))'; }}
                                         onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
                                         <td style={{ ...tdStyle, color: 'var(--text)', fontWeight: 500 }}>
                                             {p.name}
@@ -257,8 +257,8 @@ export default function LeverancierProductenPage() {
             {sel && (
                 <>
                     <div onClick={closeDrawer} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 40 }} />
-                    <div style={{ position: 'fixed', top: 0, right: 0, height: '100%', width: '100%', maxWidth: 440, background: 'var(--surface, #1e1e22)', borderLeft: '1px solid var(--border)', boxShadow: '-8px 0 40px rgba(0,0,0,.4)', zIndex: 50, overflowY: 'auto', color: 'var(--text)' }}>
-                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: 18, borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--surface, #1e1e22)', zIndex: 1 }}>
+                    <div style={{ position: 'fixed', top: 0, right: 0, height: '100%', width: '100%', maxWidth: 440, background: 'var(--surface, #221f1a)', borderLeft: '1px solid var(--border)', boxShadow: '-8px 0 40px rgba(0,0,0,.4)', zIndex: 50, overflowY: 'auto', color: 'var(--text)' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: 18, borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--surface, #221f1a)', zIndex: 1 }}>
                             <div>
                                 <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', margin: 0, lineHeight: 1.3 }}>{sel.name}</h2>
                                 {sel.supplier_sku && <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>Art. {sel.supplier_sku}</p>}
@@ -268,7 +268,7 @@ export default function LeverancierProductenPage() {
 
                         <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 18 }}>
                             {/* Prijs-hero */}
-                            <div style={{ borderRadius: 14, padding: '16px 18px', background: 'var(--brand-tint-subtle, rgba(255,191,0,.06))', border: '1px solid var(--brand-tint-border, rgba(255,191,0,.25))' }}>
+                            <div style={{ borderRadius: 14, padding: '16px 18px', background: 'var(--brand-tint-subtle, rgba(234,183,80,.06))', border: '1px solid var(--brand-tint-border, rgba(234,183,80,.25))' }}>
                                 <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Prijs per eenheid</div>
                                 <div style={{ fontSize: 26, fontWeight: 800, color: BRAND, letterSpacing: '-.01em' }}>{perUnitLabel(sel)}</div>
                                 <div style={{ fontSize: 13, color: 'var(--muted-light, #b4b4b4)', marginTop: 4 }}>
@@ -284,7 +284,7 @@ export default function LeverancierProductenPage() {
 
                             <button onClick={() => makeComponent(sel)} disabled={makingComponent}
                                 title="Maak er een ingrediënt van dat je in gerechten kunt gebruiken; de kostprijs volgt automatisch deze leveranciersprijs."
-                                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 14, fontWeight: 700, padding: '12px 16px', borderRadius: 11, width: '100%', color: '#151518', background: BRAND, border: 'none', cursor: makingComponent ? 'default' : 'pointer', opacity: makingComponent ? .6 : 1 }}>
+                                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 14, fontWeight: 700, padding: '12px 16px', borderRadius: 11, width: '100%', color: '#181612', background: BRAND, border: 'none', cursor: makingComponent ? 'default' : 'pointer', opacity: makingComponent ? .6 : 1 }}>
                                 {makingComponent ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
                                 Maak ingrediënt
                             </button>

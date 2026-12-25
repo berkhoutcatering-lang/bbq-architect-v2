@@ -147,7 +147,7 @@ export default function PartijenPagina() {
                                     return (
                                         <li key={e.id}>
                                             <button type="button" onClick={() => setGekozen((g) => { const n = new Set(g); if (n.has(e.id)) n.delete(e.id); else n.add(e.id); return n; })}
-                                                className={`w-full text-left p-3 rounded-lg border text-[12px] ${aan ? 'border-[var(--brand)] bg-[rgba(255,191,0,.08)]' : 'border-[var(--border)] bg-[var(--card)]'}`}>
+                                                className={`w-full text-left p-3 rounded-lg border text-[12px] ${aan ? 'border-[var(--brand)] bg-[rgba(234,183,80,.08)]' : 'border-[var(--border)] bg-[var(--card)]'}`}>
                                                 <div className="flex justify-between"><span className="font-mono text-[var(--text)]">{e.code}</span><span className="text-[var(--muted)]">{formatInhoud(Number(e.inhoud), normaliseerEenheid(e.eenheid) ?? 'kg')}</span></div>
                                                 <div className="flex justify-between mt-1 text-[11px]">
                                                     <span className={e.status === 'op_voorraad' ? 'text-emerald-400' : 'text-[var(--muted)]'}>{STATUS_TEKST[e.status] ?? e.status}</span>

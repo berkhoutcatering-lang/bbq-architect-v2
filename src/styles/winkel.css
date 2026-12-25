@@ -53,7 +53,7 @@
 .wk-instel { grid-template-columns: 20px minmax(170px, 1fr) 170px 80px 92px 92px 92px; min-width: 780px; min-height: 52px; padding: 6px 14px; cursor: default; }
 .wk-instel:hover { background: none; }
 .wk-instel .kf-input { padding: 7px 9px; font-size: 13px; }
-.wk-bulk { position: sticky; top: 8px; z-index: 10; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; background: var(--color-bg-elevated); border: 1px solid var(--brand-gold, #c4a35a); border-radius: 12px; }
+.wk-bulk { position: sticky; top: 8px; z-index: 10; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; background: var(--color-bg-elevated); border: 1px solid var(--brand-gold, #eab750); border-radius: 12px; }
 
 /* Streepjescodes koppelen (/voorraad/winkel/codes): scanvak rechts, lijst links; smal: scanvak boven. */
 .wk-codes { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }

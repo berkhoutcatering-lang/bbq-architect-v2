@@ -176,7 +176,7 @@ export default function GuestPinSheet({
                                         style={active ? {
                                             background: `var(--${meta.color}, var(--brand))`,
                                             borderColor: `var(--${meta.color}, var(--brand))`,
-                                            color: '#0a0a0c',
+                                            color: '#0b0a09',
                                         } : { borderColor: `var(--${meta.color}, var(--muted))` }}
                                         onClick={() => toggleAllergen(meta.code)}
                                         title={meta.description}

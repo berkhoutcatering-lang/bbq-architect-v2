@@ -81,7 +81,7 @@ export default function Changelog() {
           <span style={{
             position: 'absolute', top: 2, right: 2,
             width: 16, height: 16, borderRadius: '50%',
-            background: 'var(--red)', color: '#fff',
+            background: 'var(--melding, var(--red))', color: '#fff',
             fontSize: 9, fontWeight: 800,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             border: '2px solid var(--card)',

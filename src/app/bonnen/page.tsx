@@ -605,7 +605,7 @@ function ResultCard({
                 padding: 16,
                 borderRadius: 12,
                 border: '1px solid var(--border)',
-                background: 'var(--card, rgba(30,30,34,.5))',
+                background: 'var(--card, rgba(34,31,26,.5))',
             }}
         >
             <div
@@ -925,15 +925,15 @@ function ReconciliationBanner({
                     padding: '8px 12px',
                     marginBottom: 12,
                     borderRadius: 8,
-                    background: 'rgba(196,163,90,.06)',
-                    border: '1px solid rgba(196,163,90,.2)',
+                    background: 'rgba(234,183,80,.06)',
+                    border: '1px solid rgba(234,183,80,.2)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
                     fontSize: 12,
                 }}
             >
-                <AlertTriangle size={14} style={{ color: 'var(--brand-gold, #C4A35A)', flexShrink: 0 }} />
+                <AlertTriangle size={14} style={{ color: 'var(--brand-gold, #eab750)', flexShrink: 0 }} />
                 <span style={{ flex: 1, color: 'var(--muted)' }}>{rec.explanation}</span>
             </div>
         );
@@ -990,7 +990,7 @@ function ReconciliationBanner({
                             padding: '8px 14px',
                             borderRadius: 8,
                             background: accentColor,
-                            color: 'var(--bg, #0f0f12)',
+                            color: 'var(--bg, #11100d)',
                             border: 'none',
                             fontSize: 12,
                             fontWeight: 600,
@@ -1087,7 +1087,7 @@ function LeverancierStep({
                                     fontSize: 10,
                                     padding: '2px 6px',
                                     borderRadius: 4,
-                                    background: 'rgba(255,191,0,.14)',
+                                    background: 'rgba(234,183,80,.14)',
                                     color: 'var(--brand)',
                                     fontWeight: 700,
                                     letterSpacing: '.05em',

@@ -120,8 +120,8 @@ export const SOUSCHEF = {
     /* Een tekstballon, geen koksmuts: die is al van Keuken. */
     icon: <MessageCircle size={18} />,
     description: "Vraag het, stuur een foto of een bon: de souschef zoekt het op of zet het klaar.",
-    /* Olijf uit de souschef zelf (souschef.module.css). */
-    kleur: "#6B7A3F",
+    /* Goud, de hoofdkleur van het kantoor. */
+    kleur: "#eab750",
 };
 
 export function isSouschefZichtbaar(opties: ZichtbaarheidOpties): boolean {

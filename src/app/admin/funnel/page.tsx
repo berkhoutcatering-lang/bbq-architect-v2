@@ -434,7 +434,7 @@ function FunnelChart({ steps }: { steps: { label: string; count: number; target:
                       ? 'linear-gradient(90deg, rgba(52,211,153,0.7), rgba(52,211,153,0.4))'
                       : targetMet === false
                         ? 'linear-gradient(90deg, rgba(251,191,36,0.7), rgba(251,191,36,0.4))'
-                        : 'linear-gradient(90deg, rgba(196,163,90,0.7), rgba(196,163,90,0.4))',
+                        : 'linear-gradient(90deg, rgba(234,183,80,0.7), rgba(234,183,80,0.4))',
                   }}
                 />
               </div>

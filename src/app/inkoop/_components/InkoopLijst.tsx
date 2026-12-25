@@ -203,7 +203,7 @@ export default function InkoopLijst(props: InkoopLijstProps) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {vakje && <VakjeStrook vakje={vakje} />}
             {props.letOp && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderRadius: 12, border: '1px solid rgba(196,163,90,.4)', background: 'rgba(196,163,90,.08)', fontSize: 13 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderRadius: 12, border: '1px solid rgba(234,183,80,.4)', background: 'rgba(234,183,80,.08)', fontSize: 13 }}>
                     <Filter size={15} style={{ color: 'var(--brand-gold)', flexShrink: 0 }} />
                     <span style={{ flex: 1, minWidth: 0 }}>
                         <b>{props.letOp.label}</b>{' '}
@@ -283,7 +283,7 @@ function VakjeStrook({ vakje }: { vakje: NonNullable<BestelvoorstelSummary['vakj
     return (
         <div style={{
             display: 'flex', alignItems: 'center', gap: 14, padding: '12px 16px', borderRadius: 12,
-            border: '1px solid rgba(196,163,90,.4)', background: 'rgba(196,163,90,.08)',
+            border: '1px solid rgba(234,183,80,.4)', background: 'rgba(234,183,80,.08)',
         }}>
             <Filter size={16} style={{ color: 'var(--brand-gold)', flexShrink: 0 }} />
             <div style={{ flex: 1, minWidth: 0, fontSize: 14 }}>
@@ -392,9 +392,9 @@ function WinkelKeuzeBalk({ summary }: { summary: BestelvoorstelSummary }) {
                 style={{
                     display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1,
                     padding: '8px 14px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit',
-                    background: on ? 'rgba(255,191,0,.10)' : 'transparent',
-                    border: on ? '1px solid rgba(255,191,0,.35)' : '1px solid var(--border)',
-                    color: on ? 'var(--brand, #FFBF00)' : 'var(--text)',
+                    background: on ? 'rgba(234,183,80,.10)' : 'transparent',
+                    border: on ? '1px solid rgba(234,183,80,.35)' : '1px solid var(--border)',
+                    color: on ? 'var(--brand, #eab750)' : 'var(--text)',
                 }}
             >
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{label}</span>
@@ -503,12 +503,12 @@ function KpiTile({ icon, value, sub }: { icon: React.ReactNode; value: React.Rea
                     width: 38,
                     height: 38,
                     borderRadius: 10,
-                    background: 'var(--brand-tint-subtle, rgba(196,163,90,.08))',
-                    border: '1px solid var(--brand-tint-border, rgba(196,163,90,.2))',
+                    background: 'var(--brand-tint-subtle, rgba(234,183,80,.08))',
+                    border: '1px solid var(--brand-tint-border, rgba(234,183,80,.2))',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: 'var(--brand-gold, #c4a35a)',
+                    color: 'var(--brand-gold, #eab750)',
                     flexShrink: 0,
                 }}
             >
@@ -589,12 +589,12 @@ function SupplierCard({ bucket, leveranciers, applyPatch, onPDF, onAfterSend, le
                         width: 40,
                         height: 40,
                         borderRadius: 10,
-                        background: isManual ? 'rgba(239,68,68,.08)' : 'rgba(255,191,0,.10)',
-                        border: isManual ? '1px solid rgba(239,68,68,.22)' : '1px solid rgba(255,191,0,.22)',
+                        background: isManual ? 'rgba(239,68,68,.08)' : 'rgba(234,183,80,.10)',
+                        border: isManual ? '1px solid rgba(239,68,68,.22)' : '1px solid rgba(234,183,80,.22)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        color: isManual ? 'var(--red, #ef4444)' : 'var(--brand, #FFBF00)',
+                        color: isManual ? 'var(--red, #ef4444)' : 'var(--brand, #eab750)',
                         flexShrink: 0,
                     }}
                 >
@@ -775,7 +775,7 @@ function WinkelItemRow({ item, isLast }: { item: BestelvoorstelItem; isLast: boo
                 <Link href={`/voorraad/winkel?product=${item.winkel_product_id}`} style={{ color: 'var(--brand)', fontSize: 12 }}>aanpassen</Link>
             </div>
             {item.uitleg && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{item.uitleg}</div>}
-            {item.rounding_reason === 'no_pack' && <div style={{ fontSize: 12, color: 'var(--brand-gold, #c4a35a)', marginTop: 4 }}>Besteleenheid nog niet ingevuld: nu 1-op-1. Vul hem in bij het product (krat, doos, wiel).</div>}
+            {item.rounding_reason === 'no_pack' && <div style={{ fontSize: 12, color: 'var(--brand-gold, #eab750)', marginTop: 4 }}>Besteleenheid nog niet ingevuld: nu 1-op-1. Vul hem in bij het product (krat, doos, wiel).</div>}
         </div>
     );
 }
@@ -906,8 +906,8 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                 gap: 14,
                 opacity: isPending ? 0.7 : 1,
                 transition: 'opacity .15s',
-                boxShadow: letOp ? 'inset 3px 0 0 var(--brand-gold, #c4a35a)' : undefined,
-                background: letOp ? 'rgba(196,163,90,.05)' : undefined,
+                boxShadow: letOp ? 'inset 3px 0 0 var(--brand-gold, #eab750)' : undefined,
+                background: letOp ? 'rgba(234,183,80,.05)' : undefined,
             }}
         >
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -920,8 +920,8 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                                 fontSize: 9,
                                 padding: '2px 6px',
                                 borderRadius: 999,
-                                background: 'rgba(255,191,0,.12)',
-                                color: 'var(--brand, #FFBF00)',
+                                background: 'rgba(234,183,80,.12)',
+                                color: 'var(--brand, #eab750)',
                                 fontWeight: 700,
                                 letterSpacing: 0.4,
                                 textTransform: 'uppercase',
@@ -965,9 +965,9 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                                 fontVariantNumeric: 'tabular-nums',
                                 padding: '3px 10px',
                                 borderRadius: 6,
-                                background: item.override_applied ? 'rgba(255,191,0,.10)' : 'rgba(255,255,255,.04)',
+                                background: item.override_applied ? 'rgba(234,183,80,.10)' : 'rgba(255,255,255,.04)',
                                 border: item.override_applied
-                                    ? '1px solid rgba(255,191,0,.3)'
+                                    ? '1px solid rgba(234,183,80,.3)'
                                     : '1px solid var(--border)',
                                 cursor: 'text',
                                 color: 'var(--text)',
@@ -1001,7 +1001,7 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                         <span style={{
                             display: 'inline-block', width: 7, height: 7, borderRadius: 999,
                             background: item.winkel_product.confidence === 'hoog' ? 'var(--green, #22c55e)'
-                                : item.winkel_product.confidence === 'middel' ? 'var(--brand, #FFBF00)' : 'var(--red, #ef4444)',
+                                : item.winkel_product.confidence === 'middel' ? 'var(--brand, #eab750)' : 'var(--red, #ef4444)',
                         }} />
                         <span style={{ color: 'var(--muted)' }}>bij {firstWord(bucket.leverancier_naam)}:</span>
                         <span style={{ color: 'var(--text)' }}>{item.winkel_product.name}</span>
@@ -1046,9 +1046,9 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                         style={{
                             marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 7,
                             fontSize: 12.5, fontWeight: 700, padding: '7px 13px', borderRadius: 9,
-                            background: 'var(--brand-tint-subtle, rgba(255,191,0,.08))',
-                            border: '1px solid var(--brand-tint-border, rgba(255,191,0,.3))',
-                            color: 'var(--brand, #FFBF00)', textDecoration: 'none', width: 'fit-content',
+                            background: 'var(--brand-tint-subtle, rgba(234,183,80,.08))',
+                            border: '1px solid var(--brand-tint-border, rgba(234,183,80,.3))',
+                            color: 'var(--brand, #eab750)', textDecoration: 'none', width: 'fit-content',
                         }}
                     >
                         <ShoppingCart size={13} /> Bestel {item.packs ?? Math.max(1, Math.ceil(item.qty))}× op {firstWord(bucket.leverancier_naam)}
@@ -1091,12 +1091,12 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                                             style={{
                                                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
                                                 textAlign: 'left', padding: '8px 10px', borderRadius: 8,
-                                                background: 'var(--card-solid, #1e1e22)', border: '1px solid var(--border)',
+                                                background: 'var(--card-solid, #221f1a)', border: '1px solid var(--border)',
                                                 color: 'var(--text)', cursor: linking ? 'default' : 'pointer', fontSize: 12.5,
                                             }}
                                         >
                                             <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>
-                                            <span style={{ flexShrink: 0, fontWeight: 700, color: 'var(--brand, #FFBF00)', fontVariantNumeric: 'tabular-nums' }}>{sugPerUnit(s)}</span>
+                                            <span style={{ flexShrink: 0, fontWeight: 700, color: 'var(--brand, #eab750)', fontVariantNumeric: 'tabular-nums' }}>{sugPerUnit(s)}</span>
                                         </button>
                                     );
                                 })}
@@ -1110,7 +1110,7 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                         ) : (
                             <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
                                 Geen suggesties gevonden.{' '}
-                                <Link href={`/leveranciers/${bucket.leverancier_id}/producten?q=${encodeURIComponent(item.naam)}`} style={{ color: 'var(--brand, #FFBF00)' }}>Zoek zelf in de catalogus →</Link>
+                                <Link href={`/leveranciers/${bucket.leverancier_id}/producten?q=${encodeURIComponent(item.naam)}`} style={{ color: 'var(--brand, #eab750)' }}>Zoek zelf in de catalogus →</Link>
                             </p>
                         )}
                     </div>
@@ -1181,7 +1181,7 @@ function ItemRow({ item, bucket, otherSuppliers, isLast, applyPatch, letOp }: It
                             </div>
                         )}
                         {item.pack_label && (
-                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0', color: 'var(--brand, #FFBF00)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '2px 0', color: 'var(--brand, #eab750)' }}>
                                 <span>→ afgerond op pak</span>
                                 <span style={{ fontVariantNumeric: 'tabular-nums' }}>{item.pack_label}</span>
                             </div>
@@ -1308,7 +1308,7 @@ function PdfPreviewModal({
                     maxHeight: '90vh',
                     display: 'flex',
                     flexDirection: 'column',
-                    background: 'var(--card-solid, #1e1e22)',
+                    background: 'var(--card-solid, #221f1a)',
                     border: '1px solid var(--border)',
                     borderRadius: 16,
                     overflow: 'hidden',
@@ -1328,7 +1328,7 @@ function PdfPreviewModal({
                         <div
                             style={{
                                 fontSize: 10,
-                                color: 'var(--brand-gold, #c4a35a)',
+                                color: 'var(--brand-gold, #eab750)',
                                 letterSpacing: 1.4,
                                 textTransform: 'uppercase',
                                 fontWeight: 700,
@@ -1349,7 +1349,7 @@ function PdfPreviewModal({
                     </button>
                 </header>
 
-                <div style={{ flex: 1, overflow: 'auto', padding: 24, background: '#0d0d10' }}>
+                <div style={{ flex: 1, overflow: 'auto', padding: 24, background: '#0f0d0b' }}>
                     <div
                         style={{
                             maxWidth: 640,
@@ -1363,7 +1363,7 @@ function PdfPreviewModal({
                         }}
                     >
                         <div style={{ marginBottom: 24 }}>
-                            <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: 1, color: '#c4a35a' }}>
+                            <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: 1, color: '#eab750' }}>
                                 BBQ ARCHITECT
                             </div>
                             <div style={{ fontSize: 10, color: '#888', marginTop: 2 }}>
@@ -1376,7 +1376,7 @@ function PdfPreviewModal({
                         {bucket.leverancier_email && (
                             <div style={{ fontSize: 10, color: '#666' }}>{bucket.leverancier_email}</div>
                         )}
-                        <div style={{ height: 1, background: '#e5e5e5', margin: '14px 0' }} />
+                        <div style={{ height: 1, background: '#ece2ce', margin: '14px 0' }} />
 
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
                             <thead>

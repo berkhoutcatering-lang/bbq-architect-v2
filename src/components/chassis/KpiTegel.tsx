@@ -47,7 +47,7 @@ function Haarlijn() {
       aria-hidden="true"
       style={{
         position: 'absolute', inset: '0 0 auto 0', height: 1,
-        background: 'linear-gradient(90deg,transparent,rgba(196,163,90,.4),transparent)',
+        background: 'linear-gradient(90deg,transparent,rgba(234,183,80,.4),transparent)',
       }}
     />
   );

@@ -211,7 +211,7 @@ export default function AdminPortal() {
       <div style={{ marginBottom: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #c4a35a 0%, #8b6914 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #eab750 0%, #8b6914 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Building2 size={20} style={{ color: 'var(--text)' }} />
             </div>
             <div>

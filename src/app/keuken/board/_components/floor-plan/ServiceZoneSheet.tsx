@@ -18,7 +18,7 @@ interface Props {
 }
 
 const PRESET_COLORS = [
-    '#FFBF00', // brand
+    '#eab750', // brand
     '#3b82f6', // blue
     '#22c55e', // green
     '#a855f7', // purple

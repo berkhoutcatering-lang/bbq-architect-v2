@@ -576,8 +576,8 @@ export function BedenkerModal({ open, onClose, onGenerate, onAccept }: Props) {
                                         style={{
                                             flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
                                             gap: 6, padding: '8px 12px', borderRadius: 7,
-                                            background: active ? 'rgba(255,191,0,.08)' : 'transparent',
-                                            border: active ? '1px solid rgba(255,191,0,.25)' : '1px solid transparent',
+                                            background: active ? 'rgba(234,183,80,.08)' : 'transparent',
+                                            border: active ? '1px solid rgba(234,183,80,.25)' : '1px solid transparent',
                                             color: active ? 'var(--brand)' : 'var(--muted)',
                                             cursor: 'pointer', fontSize: 12, fontWeight: 600,
                                             fontFamily: 'var(--font-sans)', transition: '.15s',
@@ -632,7 +632,7 @@ export function BedenkerModal({ open, onClose, onGenerate, onAccept }: Props) {
                         {result && (
                             <div style={{
                                 padding: 16, borderRadius: 12,
-                                background: 'rgba(255,191,0,.04)', border: '1px solid rgba(255,191,0,.15)',
+                                background: 'rgba(234,183,80,.04)', border: '1px solid rgba(234,183,80,.15)',
                             }}>
                                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 500 }}>{result.name}</div>
                                 <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4, lineHeight: 1.5 }}>{result.desc}</div>
@@ -673,8 +673,8 @@ export function BedenkerModal({ open, onClose, onGenerate, onAccept }: Props) {
                                                 ].filter(Boolean).join(' · ')} style={{
                                                     fontSize: 11, padding: '3px 8px', borderRadius: 5, cursor: 'pointer', fontFamily: 'var(--font-sans)',
                                                     outline: altIdx === i ? '2px solid var(--brand)' : 'none',
-                                                    background: c.matched ? 'rgba(34,197,94,.07)' : 'rgba(196,163,90,.08)',
-                                                    border: c.matched ? '1px solid rgba(34,197,94,.3)' : '1px solid rgba(196,163,90,.2)',
+                                                    background: c.matched ? 'rgba(34,197,94,.07)' : 'rgba(234,183,80,.08)',
+                                                    border: c.matched ? '1px solid rgba(34,197,94,.3)' : '1px solid rgba(234,183,80,.2)',
                                                     color: 'var(--text)',
                                                 }}>
                                                     {c.naam}
@@ -733,7 +733,7 @@ export function BedenkerModal({ open, onClose, onGenerate, onAccept }: Props) {
                                             {(result.inspiredBy ?? []).map((src, i) => (
                                                 <span key={`ib-${i}`} style={{
                                                     fontSize: 11, padding: '3px 8px', borderRadius: 5,
-                                                    background: 'rgba(255,191,0,.08)', border: '1px solid rgba(255,191,0,.25)',
+                                                    background: 'rgba(234,183,80,.08)', border: '1px solid rgba(234,183,80,.25)',
                                                     color: 'var(--brand)', fontWeight: 600,
                                                 }} title="Uit jouw repertoire — AI-bevestigde stijl-bron">
                                                     {src}
@@ -773,7 +773,7 @@ export function BedenkerModal({ open, onClose, onGenerate, onAccept }: Props) {
                         {thinking && (
                             <div style={{
                                 display: 'flex', alignItems: 'center', gap: 10, padding: 14, borderRadius: 10,
-                                background: 'rgba(255,191,0,.04)', border: '1px solid rgba(255,191,0,.12)',
+                                background: 'rgba(234,183,80,.04)', border: '1px solid rgba(234,183,80,.12)',
                             }}>
                                 <div style={{
                                     width: 20, height: 20,
@@ -800,7 +800,7 @@ export function BedenkerModal({ open, onClose, onGenerate, onAccept }: Props) {
                                         style={{
                                             display: 'flex', alignItems: 'center', gap: 8,
                                             padding: '8px 10px', borderRadius: 7,
-                                            background: 'rgba(255,191,0,.04)', border: '1px solid rgba(255,191,0,.08)',
+                                            background: 'rgba(234,183,80,.04)', border: '1px solid rgba(234,183,80,.08)',
                                             fontSize: 11, color: 'var(--muted)',
                                         }}
                                     >

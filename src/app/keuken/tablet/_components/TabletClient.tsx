@@ -201,7 +201,7 @@ export default function TabletClient() {
                 {nu!.toelichting && <div style={{ fontSize: 26, marginTop: 10, color: K.stof }}>{nu!.toelichting}</div>}
 
                 <div style={{ marginTop: 40, display: 'flex', alignItems: 'flex-end', gap: 24 }}>
-                    <div style={{ ...mono, fontSize: 120, lineHeight: .85, color: nu!.resterend ? K.olijfLicht : K.stofDiep }}>
+                    <div style={{ ...mono, fontSize: 120, lineHeight: .85, color: nu!.resterend ? K.goudLicht : K.stofDiep }}>
                         {nu!.resterend ?? '—'}
                     </div>
                     <div style={{
@@ -255,7 +255,7 @@ function AfTeMakenLijst({ regels, onKies }: { regels: AfTeMakenRegel[]; onKies: 
     if (regels.length === 0) return null;
     return (
         <div style={{ marginTop: 'auto', paddingTop: 28 }}>
-            <div style={{ ...mono, fontSize: 22, letterSpacing: '.16em', color: '#e0b45a' }}>
+            <div style={{ ...mono, fontSize: 22, letterSpacing: '.16em', color: '#eab750' }}>
                 AF TE MAKEN MET STICKER
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
@@ -271,7 +271,7 @@ function AfTeMakenLijst({ regels, onKies }: { regels: AfTeMakenRegel[]; onKies: 
                         }}
                     >
                         <span style={{ flex: 1 }}>{r.componentNaam}{r.hoeveelheid != null ? ` · ${r.hoeveelheid} ${r.eenheid ?? ''}` : ''}</span>
-                        <span style={{ fontSize: 22, color: '#e0b45a', fontWeight: 600 }}>Sticker →</span>
+                        <span style={{ fontSize: 22, color: '#eab750', fontWeight: 600 }}>Sticker →</span>
                     </button>
                 ))}
             </div>
@@ -341,7 +341,7 @@ export function LooptUit(props: {
                     disabled={bezig}
                     onClick={() => meld(minuten)}
                     style={{
-                        height: 150, background: K.olijf, color: '#0F1207', border: 'none',
+                        height: 150, background: K.goud, color: K.opGoud, border: 'none',
                         fontFamily: LETTER.tekst, fontSize: 46, fontWeight: 600,
                         opacity: bezig ? .5 : 1, cursor: 'pointer',
                     }}
@@ -468,8 +468,8 @@ function Knop({ label, hoofd, uit, onClick }: { label: string; hoofd?: boolean; 
             onClick={onClick}
             style={{
                 flex: 1, height: 150,
-                background: hoofd ? K.olijf : 'transparent',
-                color: hoofd ? '#0F1207' : K.wit,
+                background: hoofd ? K.goud : 'transparent',
+                color: hoofd ? K.opGoud : K.wit,
                 border: hoofd ? 'none' : `2px solid ${K.lijnSterk}`,
                 fontFamily: LETTER.tekst, fontSize: hoofd ? 46 : 36, fontWeight: hoofd ? 600 : 400,
                 opacity: uit ? .5 : 1, cursor: 'pointer',
@@ -501,14 +501,14 @@ function Keuze({ gekozen, boven, onder, onClick }: { gekozen: boolean; boven: st
             type="button"
             onClick={onClick}
             style={{
-                flex: 1, height: 170, background: gekozen ? K.olijf : K.vlak,
+                flex: 1, height: 170, background: gekozen ? K.goud : K.vlak,
                 border: gekozen ? 'none' : `2px solid ${K.lijnSterk}`,
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8,
                 fontFamily: LETTER.tekst, cursor: 'pointer',
             }}
         >
-            <span style={{ fontSize: 40, color: gekozen ? '#0F1207' : K.wit }}>{boven}</span>
-            <span style={{ fontSize: 24, color: gekozen ? '#243009' : K.stof }}>{onder}</span>
+            <span style={{ fontSize: 40, color: gekozen ? K.opGoud : K.wit }}>{boven}</span>
+            <span style={{ fontSize: 24, color: gekozen ? K.opGoud : K.stof }}>{onder}</span>
         </button>
     );
 }

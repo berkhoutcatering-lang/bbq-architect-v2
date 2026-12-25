@@ -117,8 +117,8 @@ export default function FolderBar({ folders, counts, rootCount, currentFolderId,
                         minHeight: 36,
                     }}
                     onMouseEnter={e => {
-                        (e.currentTarget as HTMLElement).style.color = '#FFBF00';
-                        (e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,191,0,.4)';
+                        (e.currentTarget as HTMLElement).style.color = '#eab750';
+                        (e.currentTarget as HTMLElement).style.borderColor = 'rgba(234,183,80,.4)';
                     }}
                     onMouseLeave={e => {
                         (e.currentTarget as HTMLElement).style.color = 'var(--muted)';
@@ -139,7 +139,7 @@ function FolderChip({
     active: boolean; onClick: () => void; onEdit?: () => void; muted?: boolean;
 }) {
     const Icon = icon ? (ICON_OPTIONS.find(o => o.id === icon)?.Icon ?? Folder) : null;
-    const accentColor = color ?? '#FFBF00';
+    const accentColor = color ?? '#eab750';
     return (
         <div style={{ position: 'relative' }}>
             <button

@@ -23,7 +23,7 @@ import { useToast } from '@/components/Toast';
 import { fmt } from '@/lib/utils';
 import { bewaarGerecht } from '../actions';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 const DRAAIT: React.CSSProperties = { animation: 'spin 1s linear infinite' };
 
 interface CatalogHit {

@@ -16,7 +16,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Copy, Check, ExternalLink, Info } from 'lucide-react';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 type Provider = 'gmail' | 'outlook';
 
@@ -272,9 +272,9 @@ function MailFilterSheet({
                         onClick={onClose}
                         style={{
                             padding: '9px 16px', borderRadius: 10, minHeight: 40,
-                            background: GOLD, color: '#0a0a0c',
+                            background: GOLD, color: '#0c0b09',
                             fontWeight: 700, fontSize: 13, border: 'none', cursor: 'pointer',
-                            boxShadow: '0 4px 16px rgba(196,163,90,.3)',
+                            boxShadow: '0 4px 16px rgba(234,183,80,.3)',
                         }}
                     >
                         Klaar
@@ -313,7 +313,7 @@ function CopyChip({
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 padding: '5px 10px', borderRadius: 8, minHeight: 30,
                 background: copied ? GOLD : 'transparent',
-                color: copied ? '#0a0a0c' : 'var(--text)',
+                color: copied ? '#0c0b09' : 'var(--text)',
                 border: `1px solid ${copied ? GOLD : 'var(--border)'}`,
                 fontWeight: 600, fontSize: 11, cursor: disabled ? 'not-allowed' : 'pointer',
                 opacity: disabled ? 0.5 : 1, transition: 'all .15s', fontFamily: 'inherit',

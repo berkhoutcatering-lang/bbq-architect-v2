@@ -130,7 +130,7 @@ export default function AiFotoPromptDialog({
                     <div className="mr-drawer-header-info" style={{ padding: 0 }}>
                         <div style={{
                             fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase',
-                            color: 'var(--brand, #c4a35a)', fontWeight: 700, marginBottom: 4,
+                            color: 'var(--brand, #eab750)', fontWeight: 700, marginBottom: 4,
                         }}>
                             Foto
                         </div>
@@ -176,11 +176,11 @@ export default function AiFotoPromptDialog({
                                         : 'Engelse beschrijving om te plakken in Poe, Sora of Nano Banana'
                                 }
                                 icon={loading
-                                    ? <Loader2 size={18} className="animate-spin" color="#c4a35a" />
-                                    : <Sparkles size={18} color="#c4a35a" />
+                                    ? <Loader2 size={18} className="animate-spin" color="#eab750" />
+                                    : <Sparkles size={18} color="#eab750" />
                                 }
-                                iconBg="rgba(196,163,90,.12)"
-                                iconBorder="rgba(196,163,90,.3)"
+                                iconBg="rgba(234,183,80,.12)"
+                                iconBorder="rgba(234,183,80,.3)"
                                 tooltip={!gerechtId ? 'Sla het gerecht eerst op' : undefined}
                             />
                             <OptionCard
@@ -236,8 +236,8 @@ export default function AiFotoPromptDialog({
                                     style={{
                                         display: 'inline-flex', alignItems: 'center', gap: 6,
                                         padding: '8px 14px', borderRadius: 8, border: 'none',
-                                        background: copied ? '#22c55e' : 'var(--brand, #c4a35a)',
-                                        color: '#1a1a1e', fontSize: 13, fontWeight: 600,
+                                        background: copied ? '#22c55e' : 'var(--brand, #eab750)',
+                                        color: '#1e1b17', fontSize: 13, fontWeight: 600,
                                         cursor: 'pointer', minHeight: 36,
                                         transition: 'background .15s',
                                     }}
@@ -318,8 +318,8 @@ function OptionCard({
             }}
             onMouseEnter={(e) => {
                 if (!disabled) {
-                    e.currentTarget.style.borderColor = 'var(--brand, #c4a35a)';
-                    e.currentTarget.style.background = 'rgba(196,163,90,.04)';
+                    e.currentTarget.style.borderColor = 'var(--brand, #eab750)';
+                    e.currentTarget.style.background = 'rgba(234,183,80,.04)';
                 }
             }}
             onMouseLeave={(e) => {

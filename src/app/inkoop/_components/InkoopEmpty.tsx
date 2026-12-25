@@ -41,8 +41,8 @@ function EmptyNoEvents() {
                 borderRadius: 'var(--radius-lg, 14px)',
             }}
         >
-            <div style={iconCircleStyle('rgba(196,163,90,.08)', 'rgba(196,163,90,.2)')}>
-                <CalendarX2 size={32} color="var(--brand-gold, #c4a35a)" />
+            <div style={iconCircleStyle('rgba(234,183,80,.08)', 'rgba(234,183,80,.2)')}>
+                <CalendarX2 size={32} color="var(--brand-gold, #eab750)" />
             </div>
             <h3 style={titleStyle}>Geen events gepland</h3>
             <p style={bodyStyle}>

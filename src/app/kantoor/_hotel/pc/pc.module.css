@@ -5,7 +5,7 @@
     --gold: #eab750; --ivory: #f9f1e2; --muted: #c7bcaa; --edge: #4a3e2d; --panel: #1e1b17;
     --gap: clamp(15px, 1.52vw, 28px); --pad: clamp(17px, 1.9vw, 38px); --vp: clamp(14px, 2.2vh, 26px);
     color-scheme: dark; background: #12110f; color: var(--ivory);
-    font: clamp(15px, 1.06vw, 18px)/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    font: clamp(15px, 1.06vw, 18px)/1.4 var(--font-sans);
 }
 .pagina { padding: var(--vp) var(--pad) 10px; }
 .pagina h2, .pagina h3, .pagina p, .planpagina h1, .planpagina h3, .planpagina p { margin: 0; font-family: inherit; color: inherit; }
@@ -64,7 +64,7 @@
 .pagina .tussen h2, .pagina .zijkop h2 { font-size: clamp(21px, 1.8vw, 32px); letter-spacing: -0.025em; font-weight: 700; line-height: 1.2; }
 .kiezer { position: relative; display: flex; align-items: center; gap: 0.6em; padding: 0.45em 0.7em; border: 1px solid #554935; border-radius: 8px; background: #1a1815; font-size: 0.93em; }
 .kiezer select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.kiezer select option { color: #1d170f; background: #fff; }
+.kiezer select option { color: var(--ivory); background: var(--panel); }
 .kiezer:focus-within { outline: 2px solid var(--gold); }
 .wissel { display: flex; border: 1px solid #554935; border-radius: 8px; background: #1a1815; overflow: hidden; }
 .wissel .wisselknop.wisselknop { width: clamp(41px, 3vw, 51px); height: 37px; min-height: 0; padding: 0; justify-content: center; border: 0; border-radius: 6px; background: none; color: #d4c2a3; }

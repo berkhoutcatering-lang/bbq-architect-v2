@@ -36,6 +36,8 @@ const FAB = dynamic(() => import('@/components/FAB'), { ssr: false });
 const Vraagdok = dynamic(() => import('@/components/kantoor/Vraagdok'), { ssr: false });
 
 const AUTH_PAGES = ['/login', '/signup', '/auth/', '/onboarding'];
+/** Wat een klant ziet: eigen, lichte huisstijl. De kantoorstijl (kantoorstijl.css) blijft daarbuiten. */
+const KLANT_PAGES = ['/q/', '/aanvraag/', '/arrangement/', '/bestellen/'];
 const PUBLIC_PAGES = ['/q/', '/invite', '/aanvraag/', '/arrangement/', '/bestellen/', '/welkom', '/pricing', '/legal/', '/share/', '/m/', '/toonbank/', '/scherm'];
 
 // KDS-pagina's = fullscreen kookbord. Geen sidebar, geen breadcrumb, geen tabs.
@@ -70,6 +72,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // Public pages (quote view) — no sidebar, no auth needed
   const isPublicPage = PUBLIC_PAGES.some(function (p) { return pathname.startsWith(p); });
   if (isPublicPage) {
+    if (KLANT_PAGES.some(function (p) { return pathname.startsWith(p); })) return <div data-klantpagina style={{ display: 'contents' }}>{children}</div>;
     return <>{children}</>;
   }
 

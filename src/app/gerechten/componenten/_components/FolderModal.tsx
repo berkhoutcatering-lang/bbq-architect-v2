@@ -21,7 +21,7 @@ const ICON_OPTIONS = [
 ];
 
 const COLOR_OPTIONS = [
-    '#FFBF00', '#a78bfa', '#60a5fa', '#10b981',
+    '#eab750', '#a78bfa', '#60a5fa', '#10b981',
     '#f59e0b', '#ef4444', '#ec4899', '#06b6d4',
 ];
 
@@ -408,7 +408,7 @@ const primaryBtnStyle: React.CSSProperties = {
     padding: '8px 14px', borderRadius: 7,
     /* Merkkleur, niet een vaste amber: bij een olijfgroen merk stond hier
        een felgele knop die nergens anders in de app voorkomt. */
-    background: 'var(--brand)', color: '#0a0a0c',
+    background: 'var(--brand)', color: '#0c0b09',
     border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer',
     display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36,
 };

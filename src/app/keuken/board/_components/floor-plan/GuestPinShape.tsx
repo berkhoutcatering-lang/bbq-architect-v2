@@ -44,7 +44,7 @@ export default function GuestPinShape({
     const primaryMeta = primary ? ALLERGEN_META[primary] : null;
 
     const ringColor = primaryMeta ? colorTokenToHex(primaryMeta.color) : '#ffffff80';
-    const fillColor = guest.severity === 'critical' ? '#7f1d1d' : '#3a3a40';
+    const fillColor = guest.severity === 'critical' ? '#7f1d1d' : '#413b32';
     const isAnonymous = guest.pii_anonymized_at !== null;
     const showName = !displayMode && !isAnonymous && guest.full_name;
 
@@ -69,7 +69,7 @@ export default function GuestPinShape({
                 <Circle
                     radius={r + 6}
                     fill="transparent"
-                    stroke="#FFBF00"
+                    stroke="#eab750"
                     strokeWidth={2}
                     opacity={0.7}
                     listening={false}
@@ -106,7 +106,7 @@ export default function GuestPinShape({
                     text={guest.full_name}
                     fontFamily="var(--font-outfit), sans-serif"
                     fontSize={11}
-                    fill="#cccccc"
+                    fill="#d2c9b8"
                     align="center"
                     verticalAlign="middle"
                     width={120}

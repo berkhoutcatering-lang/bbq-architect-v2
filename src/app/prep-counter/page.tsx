@@ -52,7 +52,7 @@ const DAY_LABELS: Record<number, { titel: string; korte: string; subtitel: strin
     },
     [-1]: {
         titel: 'D-1 · Mise-en-place', korte: 'D-1', subtitel: 'Dag voor het event',
-        icon: ChefHat, color: '#FFBF00',
+        icon: ChefHat, color: '#eab750',
         tip: 'Alles klaarzetten. Smoker testen, bus/auto inladen, service-materiaal checken. Eind-van-dag moet alles startklaar staan.',
     },
     [0]: {
@@ -244,7 +244,7 @@ export default function PrepCounter() {
                         left: '12.5%',
                         width: `${(KNOWN_DAYS.indexOf(currentStage) / (KNOWN_DAYS.length - 1)) * 75}%`,
                         height: 2,
-                        background: 'linear-gradient(90deg, #a78bfa, #f59e0b, #FFBF00, var(--red))',
+                        background: 'linear-gradient(90deg, #a78bfa, #f59e0b, #eab750, var(--red))',
                         zIndex: 0, transition: 'width .4s',
                     }} />
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', position: 'relative', zIndex: 1 }}>
@@ -287,9 +287,9 @@ export default function PrepCounter() {
                 <div style={{ height: 6, background: 'var(--color-bg-deep)', borderRadius: RADIUS.sm, overflow: 'hidden' }}>
                     <div style={{
                         height: '100%', width: `${progress}%`,
-                        background: progress >= 100 ? '#22c55e' : 'linear-gradient(90deg, var(--brand), #FFBF00)',
+                        background: progress >= 100 ? '#22c55e' : 'linear-gradient(90deg, var(--brand), #eab750)',
                         transition: 'width .4s',
-                        boxShadow: progress < 100 && progress > 0 ? '0 0 12px rgba(255,191,0,.5)' : 'none',
+                        boxShadow: progress < 100 && progress > 0 ? '0 0 12px rgba(234,183,80,.5)' : 'none',
                     }} />
                 </div>
             </div>

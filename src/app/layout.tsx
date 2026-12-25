@@ -1,4 +1,5 @@
 import './globals.css';
+import '@/styles/kantoorstijl.css';
 import localFont from 'next/font/local';
 import React from 'react';
 import { cookies } from 'next/headers';
@@ -146,13 +147,21 @@ export const metadata = {
   icons: { apple: '/icons/apple-touch-icon.png' },
 };
 
-export const viewport: Viewport = {
-  themeColor: '#c4a35a', // Keep as hex — viewport meta requires static value
-  width: 'device-width',
-  initialScale: 1,
-  viewportFit: 'cover',
-  // Note: NO maximumScale or userScalable=false — pinch-zoom must work (WCAG 2.2 SC 1.4.4)
-};
+/** Het thema van de vorige keer (cookie), anders dat van het kantoor. */
+async function gekozenThema() {
+  const id = (await cookies()).get('theme-preset-id')?.value ?? DEFAULT_PRESET_ID;
+  return THEMES.find(t => t.id === id) ?? THEMES[0];
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  return {
+    themeColor: (await gekozenThema()).bg, // de balk van de telefoon loopt door in de pagina
+    width: 'device-width',
+    initialScale: 1,
+    viewportFit: 'cover',
+    // Note: NO maximumScale or userScalable=false — pinch-zoom must work (WCAG 2.2 SC 1.4.4)
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Read the persisted preset id from cookie (written by ThemeProvider after
@@ -163,13 +172,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Tenants on custom hex (no exact preset match) get no cookie and fall
   // back to the default preset for first paint — ThemeProvider then writes
   // their real brand_* values on hydration. Brief flash, acceptable for v1.
-  const cookieStore = await cookies();
-  const presetId = cookieStore.get('theme-preset-id')?.value ?? DEFAULT_PRESET_ID;
-  const preset = THEMES.find(t => t.id === presetId) ?? THEMES[0];
+  const preset = await gekozenThema();
   const initialTheme = themeCssVarsBlock(preset);
 
   return (
-    <html lang="nl" data-theme-mode={preset.mode} className={fontVariables} suppressHydrationWarning>
+    <html lang="nl" data-theme-mode={preset.mode} data-thema={preset.id} className={fontVariables} suppressHydrationWarning>
       <head>
         <style dangerouslySetInnerHTML={{ __html: initialTheme }} />
       </head>

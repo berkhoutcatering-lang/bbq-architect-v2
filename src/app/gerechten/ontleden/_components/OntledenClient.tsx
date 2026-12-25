@@ -80,13 +80,13 @@ const LEEG: Invulling = {
 /* ── Kleuren, uit het ontwerpsysteem ────────────────────────────── */
 
 const KLEUR = {
-    paneel: '#1e1e22',
-    lijn: 'rgba(245,245,245,.10)',
-    lijnZacht: 'rgba(245,245,245,.07)',
-    goudlijn: 'rgba(196,163,90,.22)',
-    gedempt: '#8a8f98',
-    amber: '#FFBF00',
-    amberZacht: 'rgba(255,191,0,.14)',
+    paneel: 'var(--card-solid)',
+    lijn: 'var(--border)',
+    lijnZacht: 'var(--border)',
+    goudlijn: 'rgba(234,183,80,.22)',
+    gedempt: 'var(--muted)',
+    amber: '#eab750',
+    amberZacht: 'rgba(234,183,80,.14)',
 } as const;
 
 export default function OntledenClient() {
@@ -722,7 +722,7 @@ function Keuze(props: {
         }}>
             <div style={{ marginBottom: 10, display: 'flex', gap: 8, alignItems: 'baseline' }}>
                 {!isBovensteOpen && (
-                    <span style={{ color: '#c4a35a', fontSize: 18, lineHeight: 1 }} aria-hidden>•</span>
+                    <span style={{ color: '#eab750', fontSize: 18, lineHeight: 1 }} aria-hidden>•</span>
                 )}
                 <span>{vraag}</span>
             </div>
@@ -871,7 +871,7 @@ function StapVraag(props: {
 
     if (akkoord) {
         return (
-            <div style={{ fontSize: 14, color: '#c4a35a' }}>Jij zegt: klopt toch.</div>
+            <div style={{ fontSize: 14, color: '#eab750' }}>Jij zegt: klopt toch.</div>
         );
     }
 
@@ -941,7 +941,7 @@ function Melding({ soort, children }: { soort: 'fout' | 'goed'; children: React.
     return (
         <div style={{
             padding: '12px 14px', borderRadius: 10, marginBottom: 16,
-            background: soort === 'fout' ? 'rgba(180,68,47,.14)' : 'rgba(255,191,0,.12)',
+            background: soort === 'fout' ? 'rgba(180,68,47,.14)' : 'rgba(234,183,80,.12)',
             border: `1px solid ${soort === 'fout' ? '#B4442F' : KLEUR.amber}`,
         }}>{children}</div>
     );
@@ -949,7 +949,7 @@ function Melding({ soort, children }: { soort: 'fout' | 'goed'; children: React.
 
 const knop: React.CSSProperties = {
     padding: '12px 22px', borderRadius: 10, border: 'none',
-    background: KLEUR.amber, color: '#17181A', font: 'inherit',
+    background: KLEUR.amber, color: '#1a1814', font: 'inherit',
     fontWeight: 600, cursor: 'pointer', display: 'inline-block',
 };
 
@@ -960,7 +960,7 @@ const knopLicht: React.CSSProperties = {
 
 const knopKlein: React.CSSProperties = {
     padding: '7px 14px', borderRadius: 8, border: `1px solid ${KLEUR.amber}`,
-    background: KLEUR.amber, color: '#17181A', font: 'inherit', fontSize: 14, cursor: 'pointer',
+    background: KLEUR.amber, color: '#1a1814', font: 'inherit', fontSize: 14, cursor: 'pointer',
 };
 
 const knopKleinUit: React.CSSProperties = {

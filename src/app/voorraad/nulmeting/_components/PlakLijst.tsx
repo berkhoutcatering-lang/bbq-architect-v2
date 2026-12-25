@@ -28,7 +28,7 @@ import {
 import { ZONES, type Zone } from '@/lib/voorraadTelling';
 import { telLijst } from '../actions';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 const EENHEDEN = ['kg', 'g', 'liter', 'ml', 'stuks'] as const;
 const DRAAIT: React.CSSProperties = { animation: 'spin 1s linear infinite' };
 

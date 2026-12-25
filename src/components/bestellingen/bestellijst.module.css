@@ -2,7 +2,7 @@
    en op het lichte Vandaag past. Dubbele klassen winnen van de knopstijl .btn. */
 .lijst { min-width: 0; color: var(--bl-tekst); }
 .donker { --bl-tekst: #f9f1e2; --bl-zacht: #c7bcaa; --bl-lijn: #4a3e2d; --bl-accent: #eab750; --bl-knop: #e8b44e; --bl-knoptekst: #211403; --bl-goed: #a9cf78; --bl-let: #ffb07a; --bl-vlak: #2b261e; --bl-rand: #6c5a41; color-scheme: dark; }
-.licht { --bl-tekst: var(--text); --bl-zacht: var(--muted); --bl-lijn: var(--border); --bl-accent: color-mix(in oklch, var(--brand), var(--text) 25%); --bl-knop: var(--brand); --bl-knoptekst: #fff; --bl-goed: color-mix(in oklch, var(--brand), var(--text) 25%); --bl-let: color-mix(in oklch, var(--red, #dc2626), var(--text) 25%); --bl-vlak: color-mix(in oklch, var(--bg), var(--card-solid) 55%); --bl-rand: var(--border); }
+.licht { --bl-tekst: var(--text); --bl-zacht: var(--muted); --bl-lijn: var(--border); --bl-accent: color-mix(in oklch, var(--brand), var(--text) 25%); --bl-knop: var(--brand); --bl-knoptekst: var(--op-merk, #fff); --bl-goed: color-mix(in oklch, var(--brand), var(--text) 25%); --bl-let: color-mix(in oklch, var(--red, #dc2626), var(--text) 25%); --bl-vlak: color-mix(in oklch, var(--bg), var(--card-solid) 55%); --bl-rand: var(--border); }
 
 .lijst :is(h2, h3, p, ul) { margin: 0; padding: 0; font-family: inherit; color: inherit; }
 .lijst ul { list-style: none; }

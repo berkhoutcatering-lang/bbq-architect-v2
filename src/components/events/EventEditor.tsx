@@ -351,7 +351,7 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
       </div>
 
       {form.offerte_id && (
-        <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(255,191,0,.06)', border: '1px solid rgba(255,191,0,.12)', borderRadius: 10, fontSize: 12, color: 'var(--muted)' }}>
+        <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(234,183,80,.06)', border: '1px solid rgba(234,183,80,.12)', borderRadius: 10, fontSize: 12, color: 'var(--muted)' }}>
           Gekoppeld aan Offerte — data wordt automatisch gesynchroniseerd
         </div>
       )}

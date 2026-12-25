@@ -59,7 +59,7 @@ export default function SyncCascade({ title, steps, onClose, autoClose }: SyncCa
         >
             <div style={{
                 background: 'linear-gradient(135deg, var(--card-solid), var(--sidebar-bg-hover))',
-                border: allDone ? '1px solid rgba(16,185,129,0.2)' : '1px solid rgba(196,163,90,0.2)',
+                border: allDone ? '1px solid rgba(16,185,129,0.2)' : '1px solid rgba(234,183,80,0.2)',
                 borderRadius: 16,
                 padding: '16px 20px',
                 boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
@@ -103,7 +103,7 @@ export default function SyncCascade({ title, steps, onClose, autoClose }: SyncCa
                                 style={{
                                     display: 'flex', alignItems: 'center', gap: 10,
                                     padding: '8px 10px', borderRadius: 8,
-                                    background: step.status === 'in_progress' ? 'rgba(196,163,90,0.05)' : 'transparent',
+                                    background: step.status === 'in_progress' ? 'rgba(234,183,80,0.05)' : 'transparent',
                                     opacity: step.status === 'pending' ? 0.5 : 1,
                                     transition: 'all 0.3s',
                                     animationDelay: (idx * 200) + 'ms',

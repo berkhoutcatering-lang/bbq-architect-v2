@@ -967,7 +967,7 @@ export default function ComponentenPage() {
                                     aria-pressed={viewMode === mode}
                                     className="rounded-lg px-2.5 py-1.5 transition"
                                     style={viewMode === mode
-                                        ? { background: 'var(--brand)', color: '#0a0a0c' }
+                                        ? { background: 'var(--brand)', color: '#0c0b09' }
                                         : { color: 'var(--muted)' }}
                                 >
                                     <Icon size={14} />
@@ -1121,7 +1121,7 @@ export default function ComponentenPage() {
                                             className="rounded px-1 text-[10px] font-semibold tabular-nums"
                                             style={{
                                                 background: active ? 'var(--brand)' : 'var(--bg)',
-                                                color: active ? '#0a0a0c' : 'var(--muted)',
+                                                color: active ? '#0c0b09' : 'var(--muted)',
                                             }}
                                         >
                                             {f.count}
@@ -1193,7 +1193,7 @@ export default function ComponentenPage() {
                                 pointerEvents: 'none', maxWidth: 280,
                             }}>
                                 {draggingComp.type === 'prepared'
-                                    ? <Package size={12} color="var(--brand-gold, #c4a35a)" />
+                                    ? <Package size={12} color="var(--brand-gold, #eab750)" />
                                     : <ShoppingBag size={12} color="var(--muted)" />}
                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {draggingComp.name}
@@ -1311,7 +1311,7 @@ function AddComponentMenu({ onInkoop, onZelfBereid, onScan, onImport }: {
                 aria-haspopup="menu"
                 aria-expanded={open}
                 className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition hover:opacity-90"
-                style={{ background: 'var(--brand)', color: '#0a0a0c' }}
+                style={{ background: 'var(--brand)', color: '#0c0b09' }}
             >
                 <Plus size={15} /> Nieuwe bouwsteen
             </button>

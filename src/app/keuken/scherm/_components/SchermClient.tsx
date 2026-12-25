@@ -70,7 +70,7 @@ export function Wandscherm({
                         height: 64, display: 'flex', alignItems: 'center', padding: '0 56px',
                         borderBottom: `1px solid ${K.lijn}`,
                     }}>
-                        <div style={{ ...mono, fontSize: 24, letterSpacing: '.16em', color: vrij && !leeg ? K.olijfLicht : K.stof }}>
+                        <div style={{ ...mono, fontSize: 24, letterSpacing: '.16em', color: vrij && !leeg ? K.goudLicht : K.stof }}>
                             {leeg ? 'NIETS MEER VOOR VANDAAG' : aandachtKop(data.nu.aandacht, data.nu.wachtNog)}
                         </div>
                         {data.nu.station && (
@@ -122,7 +122,7 @@ export function Wandscherm({
                                 </div>
                                 <div style={{
                                     ...mono, fontSize: 180, lineHeight: .85,
-                                    color: data.nu.resterend == null ? K.stofDiep : K.olijfLicht, letterSpacing: '-.02em',
+                                    color: data.nu.resterend == null ? K.stofDiep : K.goudLicht, letterSpacing: '-.02em',
                                 }}>
                                     {data.nu.resterend ?? '—'}
                                 </div>
@@ -149,7 +149,7 @@ export function Wandscherm({
                             }}>
                                 <div style={{ fontSize: 26, color: K.stof }}>{data.nu.wachtOp}</div>
                                 {data.nu.wachtNog && (
-                                    <div style={{ ...mono, marginLeft: 'auto', fontSize: 30, color: K.olijfLicht }}>
+                                    <div style={{ ...mono, marginLeft: 'auto', fontSize: 30, color: K.goudLicht }}>
                                         nog {data.nu.wachtNog}
                                     </div>
                                 )}
@@ -180,12 +180,12 @@ export function Wandscherm({
                             geen (read-only, bouwregel). */}
                         {(data.afTeMaken ?? []).length > 0 && (
                             <div style={{ display: 'flex', gap: 18 }}>
-                                <div style={{ width: 6, alignSelf: 'stretch', background: '#e0b45a', flex: 'none' }} />
+                                <div style={{ width: 6, alignSelf: 'stretch', background: '#eab750', flex: 'none' }} />
                                 <div>
                                     <div style={{ fontSize: 28, lineHeight: 1.35, color: K.wit }}>
                                         Af te maken met sticker: {data.afTeMaken!.map((r) => `${r.componentNaam}${r.hoeveelheid != null ? ` ${r.hoeveelheid} ${r.eenheid ?? ''}` : ''}`.trim()).join(' · ')}
                                     </div>
-                                    <div style={{ fontSize: 24, color: '#e0b45a', marginTop: 6, fontStyle: 'italic' }}>Op de tablet of het kookbord: Afmaken met sticker →</div>
+                                    <div style={{ fontSize: 24, color: '#eab750', marginTop: 6, fontStyle: 'italic' }}>Op de tablet of het kookbord: Afmaken met sticker →</div>
                                 </div>
                             </div>
                         )}
@@ -197,7 +197,7 @@ export function Wandscherm({
                             meldingen: wat misloopt gaat voor op wat gepland staat. */}
                         {dagplan.map((r) => (
                             <div key={r.kop} style={{ display: 'flex', gap: 18 }}>
-                                <div style={{ width: 6, alignSelf: 'stretch', background: K.olijf, flex: 'none' }} />
+                                <div style={{ width: 6, alignSelf: 'stretch', background: K.goud, flex: 'none' }} />
                                 <div>
                                     <div style={{ fontSize: 28, lineHeight: 1.35, color: K.wit }}>{r.kop}</div>
                                     {r.detail && <div style={{ fontSize: 24, color: K.stof, marginTop: 6 }}>{r.detail}</div>}
@@ -235,11 +235,11 @@ export function Wandscherm({
 
 function StraksRegel({ regel }: { regel: TijdlijnRegel }) {
     /* Tijdkritisch werk ziet er anders uit dan werk dat kan schuiven: een
-       olijf streepje en volle tekst tegenover grijs en gedempt. */
+       gouden streepje en volle tekst tegenover grijs en gedempt. */
     const kritisch = regel.tijdIsVast;
     return (
         <div style={{ display: 'flex', gap: 22, alignItems: 'center', padding: '18px 0' }}>
-            <div style={{ width: 6, height: 44, background: kritisch ? K.olijf : K.grijs }} />
+            <div style={{ width: 6, height: 44, background: kritisch ? K.goud : K.grijs }} />
             <div style={{ ...mono, fontSize: 30, minWidth: 104, color: kritisch ? K.wit : K.stof }}>{regel.tijd}</div>
             <div style={{ fontSize: 30, color: kritisch ? K.wit : K.stof }}>
                 {regel.titel}
@@ -305,16 +305,16 @@ function VerbindingKwijt({
                     </div>
                 </div>
                 <div style={{ background: K.alarm, padding: '48px 56px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-                    <div style={{ fontFamily: LETTER.display, fontWeight: 300, fontSize: 72, lineHeight: 1, color: '#F6EDE9' }}>
+                    <div style={{ fontFamily: LETTER.display, fontWeight: 300, fontSize: 72, lineHeight: 1, color: '#f6ebd7' }}>
                         Geen verbinding
                     </div>
-                    <div style={{ fontSize: 34, color: '#F0D2C9' }}>
+                    <div style={{ fontSize: 34, color: '#f9f1e2' }}>
                         Dit beeld is <strong>{oud}</strong> oud. Wat hier staat klopt niet meer.
                     </div>
-                    <div style={{ fontSize: 30, color: '#F0D2C9' }}>
+                    <div style={{ fontSize: 30, color: '#f9f1e2' }}>
                         Werk verder van de tablet — daar loopt de planning door.
                     </div>
-                    <div style={{ ...mono, fontSize: 26, color: '#F0D2C9', marginTop: 8 }}>
+                    <div style={{ ...mono, fontSize: 26, color: '#f9f1e2', marginTop: 8 }}>
                         laatste contact {laatsteContact ? laatsteContact.toLocaleTimeString('nl-NL') : '—'}
                         {' · '}oud na {OUD_NA_SECONDEN}s
                     </div>
@@ -335,7 +335,7 @@ function Doek({ children }: { children: React.ReactNode }) {
     const schaal = useSchaal();
     return (
         <div style={{
-            position: 'fixed', inset: 0, background: '#0b0b0c', color: K.wit,
+            position: 'fixed', inset: 0, background: '#0c0b09', color: K.wit,
             fontFamily: LETTER.tekst, fontVariantNumeric: 'tabular-nums',
             display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
         }}>

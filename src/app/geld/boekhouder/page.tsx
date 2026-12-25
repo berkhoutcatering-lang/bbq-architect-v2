@@ -517,7 +517,7 @@ function BonRow({ row, expanded, onToggle, onPatch, onReclassify, onOpenFile }: 
             <span>BTW 21%: <strong>{fmtEur(row.btw_hoog_bedrag)}</strong></span>
             {row.leverancier?.type && <span>Type: <strong>{row.leverancier.type}</strong></span>}
             {row.leverancier?.id && (
-              <Link href={`/leveranciers/${row.leverancier.id}`} style={{ color: 'var(--gold, #c4a35a)' }}>leverancierskaart ↗</Link>
+              <Link href={`/leveranciers/${row.leverancier.id}`} style={{ color: 'var(--gold, #eab750)' }}>leverancierskaart ↗</Link>
             )}
           </div>
 
@@ -800,7 +800,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
               <strong style={{ color: margelek.total_impact_eur < 0 ? 'var(--red, #ef4444)' : 'var(--green, #22c55e)' }}>
                 € {Math.abs(margelek.total_impact_eur).toFixed(2)}{margelek.total_impact_eur < 0 ? ' verlies' : ' winst'}
               </strong>.{' '}
-              <Link href="/leveranciers" style={{ color: 'var(--gold, #c4a35a)' }}>open alerts ↗</Link>
+              <Link href="/leveranciers" style={{ color: 'var(--gold, #eab750)' }}>open alerts ↗</Link>
             </div>
           </div>
         )}

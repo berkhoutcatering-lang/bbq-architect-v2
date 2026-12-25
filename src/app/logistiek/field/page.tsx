@@ -244,17 +244,17 @@ export default function LogistiekFieldPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen grid place-items-center" style={{ background: '#0a0a0c' }}>
+            <div className="min-h-screen grid place-items-center" style={{ background: '#12110f' }}>
                 <Loader2 size={32} className="animate-spin" style={{ color: 'var(--brand)' }} />
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen flex flex-col select-none" style={{ background: '#0a0a0c', color: '#f8f8f8' }}>
+        <div className="min-h-screen flex flex-col select-none" style={{ background: '#12110f', color: '#f9f1e2' }}>
             {/* Header */}
             <div className="px-4 pt-3 pb-2 sticky top-0 z-20 backdrop-blur-md"
-                style={{ background: 'rgba(20,20,22,.95)', borderBottom: '1px solid rgba(130,130,130,.12)' }}>
+                style={{ background: 'rgba(22,20,17,.95)', borderBottom: '1px solid rgba(138,115,71,.12)' }}>
 
                 {!isOnline && (
                     <div className="flex items-center gap-2 px-3.5 py-2 rounded-lg mb-2 text-[12px] font-semibold"
@@ -269,7 +269,7 @@ export default function LogistiekFieldPage() {
                 <div className="flex items-center gap-3">
                     <Link href="/logistiek" aria-label="Terug"
                         className="w-12 h-12 rounded-2xl grid place-items-center"
-                        style={{ background: 'transparent', border: '1px solid rgba(130,130,130,.12)' }}>
+                        style={{ background: 'transparent', border: '1px solid rgba(138,115,71,.12)' }}>
                         <ArrowLeft size={22} />
                     </Link>
                     <div className="flex-1 min-w-0">
@@ -282,13 +282,13 @@ export default function LogistiekFieldPage() {
                             {' · '}
                             <span className="tabular-nums">{totalDone}/{totalAll}</span>
                             {' · '}
-                            <span style={{ color: allDone ? '#22c55e' : '#FFBF00' }}>{pct}%</span>
+                            <span style={{ color: allDone ? '#22c55e' : '#eab750' }}>{pct}%</span>
                         </div>
                     </div>
                 </div>
 
                 {/* Progress */}
-                <div className="mt-2.5 h-2 rounded-full overflow-hidden" style={{ background: 'rgba(130,130,130,.1)' }}>
+                <div className="mt-2.5 h-2 rounded-full overflow-hidden" style={{ background: 'rgba(138,115,71,.1)' }}>
                     <div style={{
                         height: '100%',
                         width: `${pct}%`,
@@ -301,7 +301,7 @@ export default function LogistiekFieldPage() {
             {/* Event selector — alleen wanneer er meerdere zijn. */}
             {events.length > 1 && (
                 <div className="px-3 py-2 flex gap-2 overflow-x-auto"
-                    style={{ background: '#0e0e10', borderBottom: '1px solid rgba(130,130,130,.08)' }}>
+                    style={{ background: '#181613', borderBottom: '1px solid rgba(138,115,71,.08)' }}>
                     {events.slice(0, 8).map(e => {
                         const active = e.id === selectedId;
                         const datum = e.date ? new Date(e.date + 'T00:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : '';
@@ -310,9 +310,9 @@ export default function LogistiekFieldPage() {
                                 className="px-3.5 py-2 rounded-lg text-[12px] font-semibold whitespace-nowrap"
                                 style={{
                                     minHeight: 48,
-                                    background: active ? 'var(--brand)' : '#1a1a1d',
-                                    color: active ? '#000' : '#f8f8f8',
-                                    border: active ? '2px solid var(--brand)' : '1px solid rgba(130,130,130,.15)',
+                                    background: active ? 'var(--brand)' : '#28241f',
+                                    color: active ? '#000' : '#f9f1e2',
+                                    border: active ? '2px solid var(--brand)' : '1px solid rgba(138,115,71,.15)',
                                 }}>
                                 <span className="font-bold">{datum}</span>{' '}
                                 <span className="opacity-80">{e.client_naam || e.name || `#${e.id}`}</span>
@@ -330,7 +330,7 @@ export default function LogistiekFieldPage() {
                             minHeight: 72,
                             background: allDone ? '#22c55e' : 'var(--brand)',
                             color: '#000',
-                            boxShadow: allDone ? '0 6px 24px rgba(34,197,94,.4)' : '0 6px 24px rgba(255,191,0,.35), inset 0 1px 0 rgba(255,255,255,.2)',
+                            boxShadow: allDone ? '0 6px 24px rgba(34,197,94,.4)' : '0 6px 24px rgba(234,183,80,.35), inset 0 1px 0 rgba(255,255,255,.2)',
                         }}>
                         {allDone ? <><CheckCircle2 size={24} /> ALLES KLAAR — VERTREK!</>
                                 : <><Truck size={24} /> ALLES OK — VINK ALLES</>}
@@ -351,8 +351,8 @@ export default function LogistiekFieldPage() {
                     return (
                         <div key={sec.id} className="rounded-2xl overflow-hidden"
                             style={{
-                                background: '#141416',
-                                border: '1px solid rgba(130,130,130,.12)',
+                                background: '#1d1a16',
+                                border: '1px solid rgba(138,115,71,.12)',
                                 borderLeft: sectionDone ? '3px solid #22c55e' : '3px solid transparent',
                             }}>
                             <div className="flex items-center gap-3 px-4"
@@ -366,15 +366,15 @@ export default function LogistiekFieldPage() {
                                     </div>
                                     <div className="flex items-center gap-2 mt-1">
                                         <span className="text-[13px] font-semibold tabular-nums"
-                                            style={{ color: sectionDone ? '#22c55e' : '#f8f8f8' }}>
+                                            style={{ color: sectionDone ? '#22c55e' : '#f9f1e2' }}>
                                             {doneCount}/{list.length}
                                         </span>
                                         <div className="flex-1 max-w-[120px] h-1.5 rounded-full overflow-hidden"
-                                            style={{ background: 'rgba(130,130,130,.12)' }}>
+                                            style={{ background: 'rgba(138,115,71,.12)' }}>
                                             <div style={{
                                                 width: `${sectionPct}%`,
                                                 height: '100%',
-                                                background: sectionDone ? '#22c55e' : '#FFBF00',
+                                                background: sectionDone ? '#22c55e' : '#eab750',
                                                 transition: 'width .3s',
                                             }} />
                                         </div>
@@ -396,7 +396,7 @@ export default function LogistiekFieldPage() {
                 })}
 
                 {items.length === 0 && (
-                    <div className="rounded-2xl px-6 py-12 text-center" style={{ background: '#141416', border: '1px solid rgba(130,130,130,.12)' }}>
+                    <div className="rounded-2xl px-6 py-12 text-center" style={{ background: '#1d1a16', border: '1px solid rgba(138,115,71,.12)' }}>
                         <div className="text-[15px] font-bold mb-1">Geen checklist voor dit event</div>
                         <div className="text-[12px]" style={{ color: '#888' }}>
                             Vraag eerst een AI-voorstel via /logistiek, of voeg items handmatig toe in event-hub.
@@ -407,21 +407,21 @@ export default function LogistiekFieldPage() {
 
             {/* Sticky bottom — Bel klant / Maps */}
             <div className="sticky bottom-0 z-20 px-4 py-2.5 flex gap-2.5 backdrop-blur-md"
-                style={{ background: 'rgba(10,10,12,.95)', borderTop: '1px solid rgba(130,130,130,.12)' }}>
+                style={{ background: 'rgba(11,10,9,.95)', borderTop: '1px solid rgba(138,115,71,.12)' }}>
                 <a href="tel:+31612345678"
                     className="flex-1 rounded-2xl font-bold text-[14px] flex items-center justify-center gap-2"
-                    style={{ minHeight: 56, background: 'rgba(30,30,34,.8)', border: '1px solid rgba(130,130,130,.12)', color: '#f8f8f8' }}>
+                    style={{ minHeight: 56, background: 'rgba(40,36,31,.8)', border: '1px solid rgba(138,115,71,.12)', color: '#f9f1e2' }}>
                     <PhoneIcon size={18} /> Bel klant
                 </a>
                 <a href={selectedEvent?.location ? `https://maps.google.com/?q=${encodeURIComponent(selectedEvent.location)}` : '#'}
                     target="_blank" rel="noreferrer noopener"
                     className="flex-1 rounded-2xl font-bold text-[14px] flex items-center justify-center gap-2"
-                    style={{ minHeight: 56, background: 'rgba(30,30,34,.8)', border: '1px solid rgba(130,130,130,.12)', color: '#f8f8f8' }}>
+                    style={{ minHeight: 56, background: 'rgba(40,36,31,.8)', border: '1px solid rgba(138,115,71,.12)', color: '#f9f1e2' }}>
                     <MapIcon size={18} /> Open in Maps
                 </a>
                 <Link href={selectedEvent ? `/events/${selectedEvent.id}/logistiek` : '/logistiek'}
                     className="rounded-2xl font-bold text-[14px] flex items-center justify-center gap-2 px-4"
-                    style={{ minHeight: 56, background: 'rgba(30,30,34,.8)', border: '1px solid rgba(130,130,130,.12)', color: '#f8f8f8' }}>
+                    style={{ minHeight: 56, background: 'rgba(40,36,31,.8)', border: '1px solid rgba(138,115,71,.12)', color: '#f9f1e2' }}>
                     <Smartphone size={18} />
                 </Link>
             </div>
@@ -454,7 +454,7 @@ function FieldRow({ item, onToggle, flash }: { item: DbChecklistItem; onToggle: 
             style={{
                 minHeight: 72,
                 paddingTop: 8, paddingBottom: 8,
-                borderBottom: '1px solid rgba(130,130,130,.06)',
+                borderBottom: '1px solid rgba(138,115,71,.06)',
                 background: flash ? 'rgba(34,197,94,.12)' : item.done ? 'rgba(34,197,94,.03)' : 'transparent',
                 transform: swipeX ? `translateX(${swipeX}px)` : undefined,
                 transition: swipeX ? 'none' : 'background .3s, transform .2s',
@@ -473,7 +473,7 @@ function FieldRow({ item, onToggle, flash }: { item: DbChecklistItem; onToggle: 
 
             <div className="w-9 h-9 rounded-xl grid place-items-center shrink-0 transition-all"
                 style={{
-                    border: item.done ? 'none' : '2.5px solid rgba(255,191,0,.5)',
+                    border: item.done ? 'none' : '2.5px solid rgba(234,183,80,.5)',
                     background: item.done ? '#22c55e' : 'transparent',
                 }}>
                 {item.done && <Check size={22} color="#000" />}
@@ -482,7 +482,7 @@ function FieldRow({ item, onToggle, flash }: { item: DbChecklistItem; onToggle: 
             <div className="flex-1 min-w-0">
                 <div className="text-[17px] font-semibold"
                     style={{
-                        color: item.done ? '#888' : '#f8f8f8',
+                        color: item.done ? '#888' : '#f9f1e2',
                         textDecoration: item.done ? 'line-through' : 'none',
                     }}>
                     {item.label}
@@ -495,7 +495,7 @@ function FieldRow({ item, onToggle, flash }: { item: DbChecklistItem; onToggle: 
             </div>
 
             <div className="w-3 h-3 rounded-full shrink-0"
-                style={{ background: item.done ? '#22c55e' : '#FFBF00' }} />
+                style={{ background: item.done ? '#22c55e' : '#eab750' }} />
         </div>
     );
 }

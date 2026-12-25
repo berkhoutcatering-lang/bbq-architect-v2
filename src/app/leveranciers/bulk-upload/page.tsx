@@ -18,7 +18,7 @@ import {
     Upload, FileText, Loader2, CheckCircle2, AlertTriangle, ArrowRight, X, FileCheck2, RefreshCw,
 } from 'lucide-react';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 const MAX_FILES = 25;
 const MAX_BYTES = 32 * 1024 * 1024;
 
@@ -323,7 +323,7 @@ export default function BulkUploadPage() {
                                         style={{
                                             display: 'inline-flex', alignItems: 'center', gap: 6,
                                             padding: '11px 18px', borderRadius: 10, fontWeight: 700, fontSize: 13,
-                                            background: GOLD, color: '#0a0a0c',
+                                            background: GOLD, color: '#0c0b09',
                                             textDecoration: 'none',
                                         }}
                                     >
@@ -335,7 +335,7 @@ export default function BulkUploadPage() {
                                         disabled={processing}
                                         style={{
                                             padding: '11px 18px', borderRadius: 10, fontWeight: 700, fontSize: 13,
-                                            background: GOLD, color: '#0a0a0c', border: 'none',
+                                            background: GOLD, color: '#0c0b09', border: 'none',
                                             cursor: processing ? 'wait' : 'pointer', opacity: processing ? 0.6 : 1,
                                             display: 'inline-flex', alignItems: 'center', gap: 6,
                                         }}

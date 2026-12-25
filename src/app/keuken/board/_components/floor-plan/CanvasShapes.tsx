@@ -88,7 +88,7 @@ export default function CanvasShapeRenderer({
                 <Rect
                     x={-4} y={-4}
                     width={w + 8} height={h + 8}
-                    stroke="#FFBF00"
+                    stroke="#eab750"
                     strokeWidth={2}
                     cornerRadius={meta.shape === 'circle' ? (w + 8) / 2 : 8}
                     listening={false}
@@ -109,8 +109,8 @@ export default function CanvasShapeRenderer({
                         scaleX={plumeScale / 22}
                         scaleY={plumeScale / 22}
                         data={plumePathString()}
-                        fill="rgba(200, 200, 200, 0.18)"
-                        stroke="rgba(200, 200, 200, 0.32)"
+                        fill="rgba(206,197,180, 0.18)"
+                        stroke="rgba(206,197,180, 0.32)"
                         strokeWidth={0.4}
                         listening={false}
                     />
@@ -185,17 +185,17 @@ interface ShapeMeta {
 }
 
 export const SHAPE_META: Record<ShapeKind, ShapeMeta> = {
-    'round-table-6':  { shape: 'circle', fill: '#2a2a30', stroke: '#94a3b8', defaultLabel: '6p', defaultW: 12, defaultH: 12 },
-    'round-table-8':  { shape: 'circle', fill: '#2a2a30', stroke: '#94a3b8', defaultLabel: '8p', defaultW: 14, defaultH: 14 },
-    'round-table-10': { shape: 'circle', fill: '#2a2a30', stroke: '#94a3b8', defaultLabel: '10p', defaultW: 16, defaultH: 16 },
-    'long-table-6':   { shape: 'rect', fill: '#2a2a30', stroke: '#94a3b8', defaultLabel: 'Tafel 6p', defaultW: 18, defaultH: 6 },
-    'long-table-8':   { shape: 'rect', fill: '#2a2a30', stroke: '#94a3b8', defaultLabel: 'Tafel 8p', defaultW: 22, defaultH: 6 },
-    'long-table-10':  { shape: 'rect', fill: '#2a2a30', stroke: '#94a3b8', defaultLabel: 'Tafel 10p', defaultW: 26, defaultH: 6 },
+    'round-table-6':  { shape: 'circle', fill: '#302b25', stroke: '#94a3b8', defaultLabel: '6p', defaultW: 12, defaultH: 12 },
+    'round-table-8':  { shape: 'circle', fill: '#302b25', stroke: '#94a3b8', defaultLabel: '8p', defaultW: 14, defaultH: 14 },
+    'round-table-10': { shape: 'circle', fill: '#302b25', stroke: '#94a3b8', defaultLabel: '10p', defaultW: 16, defaultH: 16 },
+    'long-table-6':   { shape: 'rect', fill: '#302b25', stroke: '#94a3b8', defaultLabel: 'Tafel 6p', defaultW: 18, defaultH: 6 },
+    'long-table-8':   { shape: 'rect', fill: '#302b25', stroke: '#94a3b8', defaultLabel: 'Tafel 8p', defaultW: 22, defaultH: 6 },
+    'long-table-10':  { shape: 'rect', fill: '#302b25', stroke: '#94a3b8', defaultLabel: 'Tafel 10p', defaultW: 26, defaultH: 6 },
     'smoker':         { shape: 'rect', fill: '#5a1f1f', stroke: '#ef4444', cornerRadius: 6, defaultLabel: 'Smoker', defaultW: 10, defaultH: 6 },
     'grill':          { shape: 'rect', fill: '#7a4a1f', stroke: '#f59e0b', cornerRadius: 4, defaultLabel: 'Grill', defaultW: 10, defaultH: 5 },
     'bar':            { shape: 'rect', fill: '#1f3a5a', stroke: '#3b82f6', cornerRadius: 4, defaultLabel: 'Bar', defaultW: 16, defaultH: 4 },
     'buffet':         { shape: 'rect', fill: '#3a1f5a', stroke: '#a855f7', cornerRadius: 4, defaultLabel: 'Buffet', defaultW: 24, defaultH: 5 },
-    'tent-wall':      { shape: 'rect', fill: '#1a1a1a', stroke: '#666666', defaultLabel: '', defaultW: 30, defaultH: 1 },
+    'tent-wall':      { shape: 'rect', fill: '#1c1916', stroke: '#6e6456', defaultLabel: '', defaultW: 30, defaultH: 1 },
     'danger-zone':    { shape: 'rect-striped', fill: '#5a1f1f44', stroke: '#ef4444', defaultLabel: '⚠', defaultW: 10, defaultH: 6 },
     'note':           { shape: 'rect', fill: '#3a3a1f', stroke: '#eab308', cornerRadius: 4, defaultLabel: 'Notitie', defaultW: 12, defaultH: 4 },
 };

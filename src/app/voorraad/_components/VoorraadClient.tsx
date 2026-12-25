@@ -25,7 +25,7 @@ import { upsertInventory, deleteInventory, adjustStock } from '../actions';
 import { useIsPhone } from '@/hooks/useIsMobile';
 import { formatPercent } from '@/lib/format';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 const CATEGORIEEN = ['Vlees', 'Vis', 'Groenten', 'Zuivel', 'Kruiden', 'Sauzen', 'Dranken', 'Brood', 'Hout', 'Overig'] as const;
 const EENHEDEN = ['kg', 'g', 'L', 'ml', 'stuks', 'bos', 'pot', 'fles', 'zak', 'doos', 'krat', 'bakje'] as const;
@@ -34,11 +34,11 @@ const CAT_META: Record<string, { color: string; icon: any }> = {
     Vlees: { color: 'var(--red)', icon: Beef },
     Vis: { color: '#4ECDC4', icon: Fish },
     Groenten: { color: '#22c55e', icon: Carrot },
-    Zuivel: { color: '#FFBF00', icon: Milk },
+    Zuivel: { color: '#eab750', icon: Milk },
     Kruiden: { color: '#a78bfa', icon: Leaf },
     Sauzen: { color: '#f97316', icon: Flame },
     Dranken: { color: '#3b82f6', icon: CupSoda },
-    Brood: { color: '#c4a35a', icon: Croissant },
+    Brood: { color: '#eab750', icon: Croissant },
     Hout: { color: '#9e781c', icon: Flame },
     Overig: { color: '#949494', icon: Package },
 };
@@ -77,7 +77,7 @@ function coverageDays(item: InventoryItem): number {
 /* Stable kleur-hash voor leverancier-strings (geen hardcoded SUPPLIER lijst) */
 function supplierColor(name: string): string {
     if (!name) return '#949494';
-    const palette = ['#FFBF00', '#c4a35a', '#4ECDC4', '#22c55e', '#a78bfa', 'var(--red)', '#f97316', '#3b82f6'];
+    const palette = ['#eab750', '#eab750', '#4ECDC4', '#22c55e', '#a78bfa', 'var(--red)', '#f97316', '#3b82f6'];
     let h = 0;
     for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
     return palette[Math.abs(h) % palette.length];
@@ -145,7 +145,7 @@ function BtnPrimary({ children, icon: I, right: R, onClick, style, disabled }: {
         <button onClick={onClick} disabled={disabled} style={{
             display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 8,
             background: disabled ? 'var(--muted-light)' : `linear-gradient(180deg, ${GOLD}, #9e781c)`,
-            color: '#0a0a0c', fontWeight: 600, fontSize: 12, border: 'none',
+            color: '#0c0b09', fontWeight: 600, fontSize: 12, border: 'none',
             cursor: disabled ? 'not-allowed' : 'pointer', transition: '.15s', opacity: disabled ? 0.5 : 1, ...style,
         }}>
             {I && <I size={14} />}
@@ -1147,7 +1147,7 @@ function ItemDetailDrawer({ item, supplierPrices, recepten, movements, bonPriceH
                     </div>
 
                     {item.used_in && item.used_in.length > 0 && (
-                        <div style={{ marginTop: 16, padding: '8px 12px', borderRadius: 8, background: 'rgba(255,191,0,.05)', border: '1px solid rgba(255,191,0,.18)', fontSize: 11, color: GOLD, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ marginTop: 16, padding: '8px 12px', borderRadius: 8, background: 'rgba(234,183,80,.05)', border: '1px solid rgba(234,183,80,.18)', fontSize: 11, color: GOLD, display: 'flex', alignItems: 'center', gap: 8 }}>
                             <LinkIcon size={11} />
                             <span>Gebruikt in: <strong style={{ color: 'var(--text)' }}>{item.used_in.join(' · ')}</strong></span>
                         </div>
@@ -1428,7 +1428,7 @@ function AddItemModal({ onClose, onSave, leveranciers }: { onClose: () => void; 
                                 style={{
                                     padding: '6px 12px', borderRadius: 6, border: 'none',
                                     background: tab === t.id ? `linear-gradient(180deg, ${GOLD}, #9e781c)` : 'transparent',
-                                    color: tab === t.id ? '#0a0a0c' : 'var(--muted)',
+                                    color: tab === t.id ? '#0c0b09' : 'var(--muted)',
                                     fontWeight: 600, fontSize: 11, cursor: 'pointer',
                                     display: 'inline-flex', alignItems: 'center', gap: 6,
                                 }}>

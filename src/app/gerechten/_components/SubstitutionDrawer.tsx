@@ -340,7 +340,7 @@ function SuggestionRow({
                 </div>
                 <div style={{ textAlign: 'right' }}>
                     {aiBadge && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10, fontWeight: 700, padding: '2px 6px', background: 'var(--color-accent-gold, #d97706)', color: '#fff', borderRadius: 4 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10, fontWeight: 700, padding: '2px 6px', background: 'var(--color-accent-gold, #d97706)', color: 'var(--op-merk, #fff)', borderRadius: 4 }}>
                             <Sparkles size={10} />
                             AI
                         </span>

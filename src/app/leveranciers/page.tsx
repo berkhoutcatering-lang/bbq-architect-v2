@@ -27,7 +27,7 @@ import MargeAlertBanner from '@/components/voorraad/MargeAlertBanner';
 import Button from '@/components/Button';
 import { Werkblad, WerkbladKop, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type MeerItem } from '@/components/werkblad/Werkblad';
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 interface Leverancier {
     id: number;
@@ -593,7 +593,7 @@ function AddWizard({ onClose, onCreated }: { onClose: () => void; onCreated: () 
                                     display: 'inline-flex', alignItems: 'center', gap: 6,
                                     padding: '11px 16px', borderRadius: 10, flexShrink: 0,
                                     background: canDetect ? GOLD : 'var(--card)',
-                                    color: canDetect ? '#0a0a0c' : 'var(--muted)',
+                                    color: canDetect ? '#0c0b09' : 'var(--muted)',
                                     border: `1px solid ${canDetect ? GOLD : 'var(--border)'}`,
                                     cursor: canDetect ? 'pointer' : 'not-allowed',
                                     fontWeight: 700, fontSize: 13, transition: 'all .15s',
@@ -860,7 +860,7 @@ function primaryBtn(disabled?: boolean): React.CSSProperties {
     return {
         display: 'inline-flex', alignItems: 'center', gap: 6,
         padding: '10px 14px', borderRadius: 10,
-        background: GOLD, color: '#0a0a0c', border: 'none',
+        background: GOLD, color: '#0c0b09', border: 'none',
         cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1,
         fontWeight: 700, fontSize: 13,
     };

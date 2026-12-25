@@ -156,7 +156,7 @@ export default function OfflineEventToggle({ eventId, klantId, variant = 'wide' 
           padding: variant === 'wide' ? '8px 14px' : '6px 10px',
           fontSize: variant === 'wide' ? 13 : 11,
           fontWeight: 600,
-          color: '#0a0a0c',
+          color: '#0c0b09',
           background: isSyncing
             ? 'linear-gradient(135deg, #f59e0b, #d97706)'
             : 'linear-gradient(135deg, #86efac, #22c55e)',
@@ -212,7 +212,7 @@ export default function OfflineEventToggle({ eventId, klantId, variant = 'wide' 
         fontWeight: 600,
         color: snapshotting ? 'var(--muted)' : 'var(--text)',
         background: snapshotting ? 'rgba(255,255,255,.04)' : 'transparent',
-        border: '1px solid ' + (snapshotting ? 'var(--border)' : 'var(--brand-tint-border, rgba(196,163,90,.4))'),
+        border: '1px solid ' + (snapshotting ? 'var(--border)' : 'var(--brand-tint-border, rgba(234,183,80,.4))'),
         borderRadius: 8,
         cursor: snapshotting ? 'wait' : 'pointer',
         fontFamily: 'inherit',

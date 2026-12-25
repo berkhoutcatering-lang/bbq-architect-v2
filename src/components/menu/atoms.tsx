@@ -67,7 +67,7 @@ export function MRPhoto({ src, alt, style, className, fallbackSize = 24 }: {
         return (
             <div className={className} style={{
                 ...style,
-                background: 'linear-gradient(135deg,#1a1a1e 0%,#2a2024 50%,#1a1a1e 100%)',
+                background: 'linear-gradient(135deg,#1e1b17 0%,#2a2024 50%,#1e1b17 100%)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
                 <ImageIcon size={fallbackSize} color="var(--muted-weak, var(--muted))" strokeWidth={1.5} />
@@ -186,7 +186,7 @@ export function MRMarginRing({ pct, size = 40 }: { pct: number; size?: number })
 export function MRCostBar({ cost, price }: { cost: number; price: number }) {
     if (!price || price <= 0) return null;
     const segs = [
-        { pct: (cost * 0.62) / price, color: '#c4a35a', label: 'Food' },
+        { pct: (cost * 0.62) / price, color: '#eab750', label: 'Food' },
         { pct: (cost * 0.28) / price, color: '#8b8b8f', label: 'Labor' },
         { pct: (cost * 0.10) / price, color: '#5a5a5e', label: 'OH' },
         { pct: Math.max(0, (price - cost) / price), color: '#22c55e', label: 'Marge' },
@@ -262,8 +262,8 @@ export function MRViewToggle({ mode, onChange }: { mode: MenuViewMode; onChange:
                         style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             width: 34, height: 30, borderRadius: 7,
-                            background: active ? 'rgba(255,191,0,.08)' : 'transparent',
-                            border: active ? '1px solid rgba(255,191,0,.25)' : '1px solid transparent',
+                            background: active ? 'rgba(234,183,80,.08)' : 'transparent',
+                            border: active ? '1px solid rgba(234,183,80,.25)' : '1px solid transparent',
                             color: active ? 'var(--brand)' : 'var(--muted)',
                             cursor: 'pointer', transition: '.15s',
                         }}
@@ -287,8 +287,8 @@ export function MRFilterPill({ label, active, count, onClick }: {
             style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 padding: '7px 13px', borderRadius: 8,
-                background: active ? 'rgba(255,191,0,.06)' : 'transparent',
-                border: `1px solid ${active ? 'rgba(255,191,0,.25)' : 'transparent'}`,
+                background: active ? 'rgba(234,183,80,.06)' : 'transparent',
+                border: `1px solid ${active ? 'rgba(234,183,80,.25)' : 'transparent'}`,
                 color: active ? 'var(--text)' : 'var(--muted)',
                 fontSize: 12.5, fontWeight: 600,
                 cursor: 'pointer', fontFamily: 'var(--font-sans)',
@@ -299,7 +299,7 @@ export function MRFilterPill({ label, active, count, onClick }: {
             {count != null && (
                 <span style={{
                     fontSize: 10.5, padding: '1px 7px', borderRadius: 999,
-                    background: active ? 'rgba(255,191,0,.18)' : 'rgba(255,255,255,.05)',
+                    background: active ? 'rgba(234,183,80,.18)' : 'rgba(255,255,255,.05)',
                     color: active ? 'var(--brand)' : 'var(--muted)',
                     fontWeight: 700, fontVariantNumeric: 'tabular-nums',
                 }}>{count}</span>
@@ -364,10 +364,10 @@ export function MRButton({
     type?: 'button' | 'submit' | 'reset';
 }) {
     const variants: Record<MRButtonVariant, CSSProperties> = {
-        primary: { background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(255,191,0,.3)' },
+        primary: { background: 'var(--brand)', color: '#000', boxShadow: '0 4px 20px rgba(234,183,80,.3)' },
         ghost:   { background: 'transparent', color: 'var(--text)', borderColor: 'var(--border)' },
         danger:  { background: 'rgba(239,68,68,.1)', color: 'var(--red, #ef4444)', borderColor: 'rgba(239,68,68,.25)' },
-        ai:      { background: 'rgba(255,191,0,.08)', color: 'var(--brand)', borderColor: 'rgba(255,191,0,.25)' },
+        ai:      { background: 'rgba(234,183,80,.08)', color: 'var(--brand)', borderColor: 'rgba(234,183,80,.25)' },
     };
     return (
         <button

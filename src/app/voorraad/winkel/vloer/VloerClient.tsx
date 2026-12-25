@@ -86,7 +86,7 @@ export default function VloerClient({ data }: { data: VloerData | null }) {
         return omhulsel(
             <motion.div initial={stil ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                 style={{ ...kaart, padding: '28px 26px', display: 'flex', gap: 22, alignItems: 'center', flexWrap: 'wrap' }}>
-                <div style={{ width: 64, height: 64, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'rgba(196,163,90,.16)', color: 'var(--brand-gold, #c4a35a)', flexShrink: 0 }}>
+                <div style={{ width: 64, height: 64, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'rgba(234,183,80,.16)', color: 'var(--brand-gold, #eab750)', flexShrink: 0 }}>
                     <LayoutGrid size={30} />
                 </div>
                 <div style={{ flex: '1 1 280px', minWidth: 0 }}>

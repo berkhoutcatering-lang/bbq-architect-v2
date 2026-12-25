@@ -37,7 +37,7 @@ type LoadState =
 export default function RealRouteMap({
   vertrekAdres,
   aankomstAdres,
-  routeColor = '#FFBF00',
+  routeColor = '#eab750',
   height = 460,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -124,8 +124,8 @@ export default function RealRouteMap({
       const startEl = document.createElement('div');
       startEl.style.cssText = `
         width: 16px; height: 16px; border-radius: 50%;
-        background: #FFBF00; border: 3px solid #0a0a0c;
-        box-shadow: 0 0 0 4px rgba(255,191,0,0.25), 0 0 12px rgba(255,191,0,0.6);
+        background: #eab750; border: 3px solid #0c0b09;
+        box-shadow: 0 0 0 4px rgba(234,183,80,0.25), 0 0 12px rgba(234,183,80,0.6);
       `;
       new maplibregl.Marker({ element: startEl })
         .setLngLat([state.from.lng, state.from.lat])
@@ -136,7 +136,7 @@ export default function RealRouteMap({
       const endEl = document.createElement('div');
       endEl.style.cssText = `
         width: 14px; height: 14px; border-radius: 50%;
-        background: ${routeColor}; border: 3px solid #0a0a0c;
+        background: ${routeColor}; border: 3px solid #0c0b09;
         box-shadow: 0 0 0 4px ${routeColor}40, 0 0 12px ${routeColor};
       `;
       new maplibregl.Marker({ element: endEl })
@@ -160,7 +160,7 @@ export default function RealRouteMap({
       { id: 'fallback', from: fallbackFrom, to: fallbackTo, color: routeColor, curvature: 0.18 },
     ];
     const markers: MapMarker[] = [
-      { coord: fallbackFrom, kind: 'home', color: '#FFBF00', label: vertrekAdres.split(',')[0] },
+      { coord: fallbackFrom, kind: 'home', color: '#eab750', label: vertrekAdres.split(',')[0] },
       { coord: fallbackTo, kind: 'stop', color: routeColor, label: aankomstAdres.split(',')[0] },
     ];
     return { route, markers };
@@ -177,8 +177,8 @@ export default function RealRouteMap({
             right: 14,
             padding: '6px 10px',
             borderRadius: 8,
-            background: 'rgba(18,18,21,0.85)',
-            border: '1px solid rgba(196,163,90,0.3)',
+            background: 'rgba(21,19,16,0.85)',
+            border: '1px solid rgba(234,183,80,0.3)',
             fontSize: 10,
             fontWeight: 600,
             letterSpacing: '0.06em',
@@ -200,7 +200,7 @@ export default function RealRouteMap({
           width: '100%',
           height,
           borderRadius: 14,
-          background: 'radial-gradient(ellipse at 30% 20%, #1a1a1f 0%, #0e0e10 50%, #0a0a0c 100%)',
+          background: 'radial-gradient(ellipse at 30% 20%, #1e1b17 0%, #100e0c 50%, #0c0b09 100%)',
           border: '1px solid var(--border)',
           display: 'flex',
           alignItems: 'center',
@@ -225,7 +225,7 @@ export default function RealRouteMap({
         borderRadius: 14,
         overflow: 'hidden',
         border: '1px solid var(--border)',
-        boxShadow: 'inset 0 1px 0 rgba(196,163,90,0.08), 0 8px 32px rgba(0,0,0,0.4)',
+        boxShadow: 'inset 0 1px 0 rgba(234,183,80,0.08), 0 8px 32px rgba(0,0,0,0.4)',
       }}
     >
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
@@ -235,9 +235,9 @@ export default function RealRouteMap({
           top: 14,
           left: 14,
           padding: '5px 11px',
-          background: 'rgba(18,18,21,0.85)',
+          background: 'rgba(21,19,16,0.85)',
           backdropFilter: 'blur(6px)',
-          border: '1px solid rgba(196,163,90,0.3)',
+          border: '1px solid rgba(234,183,80,0.3)',
           borderRadius: 999,
           fontSize: 10,
           letterSpacing: '0.18em',

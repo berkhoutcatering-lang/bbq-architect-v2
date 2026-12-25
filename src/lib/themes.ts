@@ -1,5 +1,5 @@
 /**
- * Curated theme library — 8 presets, 4 dark + 4 light, each tuned for a
+ * Curated theme library — het kantoor plus 4 dark + 5 light, each tuned for a
  * distinct caterer archetype. Single source of truth: imported by the
  * preset picker UI, the server-side FOUC injector in layout.tsx, the
  * ThemeProvider runtime, and the contrast-audit CI job.
@@ -31,9 +31,31 @@ export type ThemePreset = {
     accent: string;
     /** Deep bg variant — sidebar, footer, "below the fold" surfaces. */
     secondary: string;
+    /**
+     * Het thema kleurt alleen de app. De merkkleur in Instellingen blijft staan en
+     * kleurt offertes, facturen en mails. Herkend aan de achtergrond alleen.
+     */
+    alleenApp?: boolean;
+    /** Vaste waarden voor kleuren die anders worden afgeleid (randen, gedempte tekst). */
+    vast?: Record<string, string>;
 };
 
 export const THEMES: readonly ThemePreset[] = [
+    // ── De app zelf: dezelfde kleuren als de voordeur van het kantoor ──
+    {
+        id: 'kantoor',
+        name: 'Kantoor',
+        description: 'Zoals de voordeur — donker hout, goud en ivoor, overal hetzelfde',
+        mode: 'dark',
+        bg: '#12110f', card: '#1e1b17', text: '#f9f1e2',
+        primary: '#eab750', accent: '#a3b86c', secondary: '#0c0b09',
+        alleenApp: true,
+        vast: {
+            '--border': '#3f3527', '--border-strong': '#645239', '--color-border': '#3f3527', '--color-border-hover': '#645239', '--sidebar-border': '#3f3527',
+            '--muted': '#c0b5a3', '--muted-light': '#d3c8b6', '--color-text-muted': '#c0b5a3', '--color-text-secondary': '#d3c8b6',
+            '--muted-weak': '#a99d8a', '--color-text-ghost': '#a99d8a',
+        },
+    },
     // ── 4 dark ────────────────────────────────────────────────────────
     {
         id: 'smoke-and-steel',
@@ -110,12 +132,18 @@ export const THEMES: readonly ThemePreset[] = [
     },
 ] as const;
 
-export const DEFAULT_PRESET_ID = 'smoke-and-steel';
+export const DEFAULT_PRESET_ID = 'kantoor';
 
 /** Find the preset whose (bg, primary) signature matches the saved settings, or null for custom hex. */
 export function findPresetBySignature(bg?: string | null, primary?: string | null): ThemePreset | null {
     if (!bg || !primary) return null;
     const b = bg.toLowerCase();
     const p = primary.toLowerCase();
-    return THEMES.find(t => t.bg.toLowerCase() === b && t.primary.toLowerCase() === p) ?? null;
+    return THEMES.find(t => t.bg.toLowerCase() === b && (t.alleenApp || t.primary.toLowerCase() === p)) ?? null;
+}
+
+/** Wat een keuze in Instellingen opslaat. Een thema voor alleen de app laat de merkkleur met rust. */
+export function velden(t: ThemePreset) {
+    const app = { brand_background: t.bg, brand_text: t.text, brand_card: t.card, brand_secondary: t.secondary };
+    return t.alleenApp ? app : { ...app, brand_primary: t.primary, brand_accent: t.accent };
 }

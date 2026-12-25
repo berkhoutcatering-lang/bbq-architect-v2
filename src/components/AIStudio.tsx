@@ -525,7 +525,7 @@ export default function AIStudio({
                 return <strong key={j}>{part.slice(2, -2)}</strong>;
             }
             if (part.startsWith('`') && part.endsWith('`')) {
-                return <code key={j} style={{ background: 'rgba(255,191,0,.1)', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'monospace' }}>{part.slice(1, -1)}</code>;
+                return <code key={j} style={{ background: 'rgba(234,183,80,.1)', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'monospace' }}>{part.slice(1, -1)}</code>;
             }
             if (part.startsWith('*') && part.endsWith('*') && !part.startsWith('**')) {
                 return <em key={j}>{part.slice(1, -1)}</em>;
@@ -624,8 +624,8 @@ export default function AIStudio({
                 padding: '12px 14px',
                 borderRadius: 12,
                 border: '1px solid',
-                borderColor: isDone ? 'rgba(34,197,94,.4)' : isError ? 'rgba(239,68,68,.4)' : isRejected ? 'rgba(113,113,122,.3)' : 'rgba(255,191,0,.4)',
-                background: isDone ? 'rgba(34,197,94,.06)' : isError ? 'rgba(239,68,68,.06)' : isRejected ? 'rgba(113,113,122,.06)' : 'rgba(255,191,0,.06)',
+                borderColor: isDone ? 'rgba(34,197,94,.4)' : isError ? 'rgba(239,68,68,.4)' : isRejected ? 'rgba(113,113,122,.3)' : 'rgba(234,183,80,.4)',
+                background: isDone ? 'rgba(34,197,94,.06)' : isError ? 'rgba(239,68,68,.06)' : isRejected ? 'rgba(113,113,122,.06)' : 'rgba(234,183,80,.06)',
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                     <Zap size={15} style={{ color: isDone ? 'var(--green)' : isRejected ? 'var(--zinc)' : (action.meta.color || 'var(--brand)') }} />
@@ -644,7 +644,7 @@ export default function AIStudio({
                     <div style={{ display: 'flex', gap: 8 }}>
                         <button
                             onClick={function () { approveAction(msgIdx, action.id); }}
-                            style={{ flex: 1, padding: '8px 0', borderRadius: 8, border: 'none', background: 'var(--green)', color: 'var(--brand-background)', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                            style={{ flex: 1, padding: '8px 0', borderRadius: 8, border: 'none', background: 'var(--green)', color: 'var(--op-merk)', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
                         >
                             <Check size={14} className="mr-1.5" />Goedkeuren & uitvoeren
                         </button>
@@ -692,7 +692,7 @@ export default function AIStudio({
                     </div>
                     <button
                         onClick={function () { setShowNewFolder(function (v) { return !v; }); }}
-                        style={{ background: 'rgba(255,191,0,.15)', border: 'none', color: 'var(--brand)', width: 26, height: 26, borderRadius: 6, cursor: 'pointer', fontSize: 13 }}
+                        style={{ background: 'rgba(234,183,80,.15)', border: 'none', color: 'var(--brand)', width: 26, height: 26, borderRadius: 6, cursor: 'pointer', fontSize: 13 }}
                         title="Nieuwe map"
                     >
                         <Plus size={14} />
@@ -700,7 +700,7 @@ export default function AIStudio({
                 </div>
 
                 {showNewFolder && (
-                    <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'rgba(255,191,0,.04)' }}>
+                    <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'rgba(234,183,80,.04)' }}>
                         <input
                             value={newFolderName}
                             onChange={function (e: React.ChangeEvent<HTMLInputElement>) { setNewFolderName(e.target.value); }}
@@ -722,7 +722,7 @@ export default function AIStudio({
                             })}
                         </div>
                         <div style={{ display: 'flex', gap: 6 }}>
-                            <button onClick={createFolder} style={{ flex: 1, padding: '6px 12px', borderRadius: 6, border: 'none', background: 'var(--brand)', color: 'var(--brand-background)', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Aanmaken</button>
+                            <button onClick={createFolder} style={{ flex: 1, padding: '6px 12px', borderRadius: 6, border: 'none', background: 'var(--brand)', color: 'var(--op-merk)', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Aanmaken</button>
                             <button onClick={function () { setShowNewFolder(false); setNewFolderName(''); }} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'transparent', color: 'var(--muted)', fontSize: 12, cursor: 'pointer' }}>Annuleer</button>
                         </div>
                     </div>
@@ -788,7 +788,7 @@ export default function AIStudio({
                                 <div style={{ flex: 1, cursor: 'pointer', overflow: 'hidden' }} onClick={function () { loadConversation(conv); }}>
                                     <div style={{ fontSize: 12, fontWeight: isActive ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.titel}</div>
                                     <div style={{ fontSize: 12, color: 'var(--muted)', display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
-                                        <span style={{ background: conv.modus === 'brainstorm' ? 'rgba(255,191,0,.2)' : 'rgba(59,130,246,.2)', color: conv.modus === 'brainstorm' ? 'var(--brand)' : 'var(--blue)', padding: '4px 8px', borderRadius: 4, fontSize: 12, fontWeight: 700 }}>
+                                        <span style={{ background: conv.modus === 'brainstorm' ? 'rgba(234,183,80,.2)' : 'rgba(59,130,246,.2)', color: conv.modus === 'brainstorm' ? 'var(--brand)' : 'var(--blue)', padding: '4px 8px', borderRadius: 4, fontSize: 12, fontWeight: 700 }}>
                                             {conv.modus === 'brainstorm' ? 'Brainstorm' : 'Q&A'}
                                         </span>
                                         {new Date(conv.updated_at || conv.created_at).toLocaleDateString('nl-NL')}
@@ -818,7 +818,7 @@ export default function AIStudio({
                     </button>
 
                     <div className="ai-studio-brand" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand-background)', fontSize: 16, flexShrink: 0 }}>
+                        <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--op-merk)', fontSize: 16, flexShrink: 0 }}>
                             <Bot size={14} />
                         </div>
                         <div className="ai-studio-brand__text" style={{ minWidth: 0 }}>
@@ -867,7 +867,7 @@ export default function AIStudio({
                                         padding: '5px 9px',
                                         borderRadius: 6,
                                         background: active ? 'var(--brand)' : 'transparent',
-                                        color: active ? 'var(--brand-background)' : 'var(--muted)',
+                                        color: active ? 'var(--op-merk)' : 'var(--muted)',
                                         border: 'none',
                                         fontSize: 11,
                                         fontWeight: 700,
@@ -1123,7 +1123,7 @@ function SaveButton({ folders, onSave, onRefresh }: { folders: FolderRow[]; onSa
         <div style={{ position: 'relative' }}>
             <button
                 onClick={function () { setOpen(function (v) { return !v; }); }}
-                style={{ background: 'rgba(255,191,0,.15)', border: '1px solid rgba(255,191,0,.3)', color: 'var(--brand)', padding: '6px 12px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
+                style={{ background: 'rgba(234,183,80,.15)', border: '1px solid rgba(234,183,80,.3)', color: 'var(--brand)', padding: '6px 12px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
             >
                 <Save size={14} className="mr-1.5" />Opslaan
             </button>
@@ -1154,7 +1154,7 @@ function SaveButton({ folders, onSave, onRefresh }: { folders: FolderRow[]; onSa
                         <button
                             onClick={doSave}
                             disabled={!titel.trim() || saving}
-                            style={{ flex: 1, padding: '6px 0', borderRadius: 7, border: 'none', background: 'var(--brand)', color: 'var(--brand-background)', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}
+                            style={{ flex: 1, padding: '6px 0', borderRadius: 7, border: 'none', background: 'var(--brand)', color: 'var(--op-merk)', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}
                         >
                             {saving ? 'Opslaan…' : 'Opslaan'}
                         </button>

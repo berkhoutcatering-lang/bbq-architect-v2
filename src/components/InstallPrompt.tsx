@@ -137,7 +137,7 @@ export default function InstallPrompt() {
                 bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
                 width: 'min(420px, calc(100vw - 24px))',
                 zIndex: 9999,
-                background: 'var(--card-solid, #1e1e22)',
+                background: 'var(--card-solid, #221f1a)',
                 color: 'var(--text, #f8f8f8)',
                 border: '1px solid var(--border-strong, rgba(130,130,130,.3))',
                 borderRadius: 14,
@@ -178,11 +178,11 @@ export default function InstallPrompt() {
                         width: 38,
                         height: 38,
                         borderRadius: 10,
-                        background: 'var(--brand-light, rgba(255,191,0,.12))',
+                        background: 'var(--brand-light, rgba(234,183,80,.12))',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        color: 'var(--brand, #FFBF00)',
+                        color: 'var(--brand, #eab750)',
                     }}
                 >
                     <Download size={18} />
@@ -202,8 +202,8 @@ export default function InstallPrompt() {
                                 <button
                                     onClick={handleInstall}
                                     style={{
-                                        background: 'var(--brand, #FFBF00)',
-                                        color: '#121214',
+                                        background: 'var(--brand, #eab750)',
+                                        color: '#141210',
                                         border: 'none',
                                         padding: '8px 14px',
                                         borderRadius: 8,

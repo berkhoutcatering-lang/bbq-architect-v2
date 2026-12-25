@@ -42,7 +42,7 @@ interface Props {
     includeSupplierProducts?: boolean;
 }
 
-const GOLD = '#c4a35a';
+const GOLD = '#eab750';
 
 /* Geld altijd via de canon in lib/format.ts — anders staat er "€7.50" met een punt
    tussen alle andere bedragen die netjes "€ 7,50" schrijven. */
