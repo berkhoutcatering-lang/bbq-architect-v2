@@ -15,6 +15,7 @@ import WerkruimteBalk from '@/components/werkruimte/WerkruimteBalk';
 import TegelschermHost from '@/components/werkruimte/TegelschermHost';
 import ErrorBoundaryLogger from '@/components/ErrorBoundaryLogger';
 import { useActivityTracker } from '@/lib/useActivityTracker';
+import { useVoordeur } from '@/lib/kantoor/useVoordeur';
 import '@/styles/werkruimte.css';
 import type { ReactNode } from 'react';
 
@@ -220,6 +221,9 @@ function PlatformAdminShell({ children }: { children: ReactNode }) {
 function AppShellInner({ children }: { children: ReactNode }) {
   // Track activity for health scores
   useActivityTracker();
+  /* In de hal van het kantoor staat alles al op het scherm: geen zwevende knoppen eroverheen. */
+  const voordeur = useVoordeur();
+  const inHal = usePathname() === '/' && voordeur !== false;
 
   return (
     <ErrorBoundaryLogger>
@@ -245,10 +249,10 @@ function AppShellInner({ children }: { children: ReactNode }) {
           <BottomNav />
           <TegelschermHost />
           <CommandPalette />
-          <FAB />
+          {!inHal && <FAB />}
           <OnboardingWizard />
           <OfflineIndicator />
-          <ContextualHelp />
+          {!inHal && <ContextualHelp />}
         </AiStudioProvider>
       </ActiveResourceProvider>
     </ErrorBoundaryLogger>

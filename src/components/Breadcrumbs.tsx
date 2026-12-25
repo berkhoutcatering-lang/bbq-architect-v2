@@ -82,6 +82,8 @@ export default function Breadcrumbs() {
     const match = vindWerkruimte(pathname);
 
     if (!match || !pathname) return null;
+    /* Pagina's van de voordeur: de balk heeft al een knop terug naar het kantoor. */
+    if (/^\/kantoor\/(schermen|randzaken|ruimte)(\/|$)/.test(pathname)) return null;
     /* Precies een tabblad: de balk zegt het al. */
     if (match.tab && pathname === match.tab.href) return null;
 

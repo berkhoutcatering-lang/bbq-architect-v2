@@ -7,6 +7,7 @@
 import { useMemo, useState } from 'react';
 import Bestellijst, { type BestelActies } from '@/components/bestellingen/Bestellijst';
 import { bouwBestellijst, type BestelOrderRij, type BestelRegelRij } from '@/lib/bestellingen/bestellijst';
+import type { Dagsoort } from '@/lib/kantoor/dagsoort';
 import { plusDagen } from '@/lib/today/vandaagBlokken';
 
 const regel = (id: number, dag: string, naam: string, van: string | null, extra: Partial<BestelRegelRij> = {}): BestelRegelRij => ({
@@ -35,7 +36,7 @@ export function proefBestellingen(vandaag: string): BestelOrderRij[] {
     ];
 }
 
-export function useProefBestellingen(vandaag: string, leeg = false) {
+export function useProefBestellingen(vandaag: string, leeg = false, soort: Dagsoort = 'werk') {
     const [rijen, setRijen] = useState(() => (leeg ? [] : proefBestellingen(vandaag)));
     const acties = useMemo<BestelActies>(() => {
         const wijzig = (id: number, f: (o: BestelOrderRij) => BestelOrderRij) => setRijen((r) => r.map((o) => (o.id === id ? f(o) : o)));
@@ -46,7 +47,7 @@ export function useProefBestellingen(vandaag: string, leeg = false) {
             zetTijd: async (b, tijd) => { wijzig(b.orderId, (o) => regels(o, { winkel_momenten: { van: tijd, tot: null, groep: 'op-maat' } })); return true; },
         };
     }, []);
-    return { lijst: useMemo(() => bouwBestellijst(rijen, vandaag), [rijen, vandaag]), acties };
+    return { lijst: useMemo(() => bouwBestellijst(rijen, vandaag, soort), [rijen, vandaag, soort]), acties };
 }
 
 export function ProefBestellijst({ vandaag, vorm, stand }: { vandaag: string; vorm: 'donker' | 'licht'; stand: ReturnType<typeof useProefBestellingen> }) {

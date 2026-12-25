@@ -298,6 +298,37 @@
   .wr-tab { padding: 0 11px; font-size: 13px; }
 }
 
+/* ── De balk van de nieuwe binnenkomst ───────────────────────────────────
+   Rij één: de weg terug en de vaste deuren. Rij twee: de kamer en zijn
+   schermen. Op de telefoon staan de deuren als icoon. */
+.vb-balk { position: sticky; top: 0; z-index: 40; padding-top: env(safe-area-inset-top, 0px); background: var(--card-solid); border-bottom: 1px solid var(--border); }
+.vb-balk:has(.wr-menu) { z-index: 75; }
+.vb-rij { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 16px; }
+.vb-terug { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 14px 0 10px; border-radius: 9px; background: var(--text); color: var(--card-solid); font-size: 15px; font-weight: 650; text-decoration: none; }
+.vb-terug:hover { opacity: .88; }
+.vb-deuren { display: flex; gap: 2px; min-width: 0; margin-left: 8px; }
+.vb-deur { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; min-height: 44px; padding: 0 13px; border-radius: 9px; color: var(--muted); font-size: 15px; font-weight: 600; text-decoration: none; }
+.vb-deur:hover { background: var(--hover-strong, rgba(127, 127, 127, .12)); color: var(--text); }
+.vb-deur[aria-current="page"] { background: color-mix(in srgb, var(--brand) 18%, transparent); color: var(--text); }
+.vb-balk .wr-acties { margin-left: auto; }
+.vb-balk .wr-zoek { width: 44px; height: 44px; padding: 0; justify-content: center; border-color: transparent; }
+.vb-kamer { min-height: 44px; gap: 0; border-top: 1px solid var(--border); }
+.vb-naam { display: inline-flex; align-items: center; flex: none; min-height: 44px; padding-right: 14px; color: var(--text); font-size: 15px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.vb-naam:hover { text-decoration: underline; text-underline-offset: 3px; }
+.vb-kamer .wr-tabs { flex: 1; margin: 0; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid var(--border); }
+.vb-naam:only-of-type + .wr-tabs:empty { border: 0; }
+.vb-terug:focus-visible, .vb-deur:focus-visible, .vb-naam:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (max-width: 767px) {
+  .vb-rij { padding: 0 12px; gap: 4px; }
+  .vb-rij:not(.vb-kamer) { min-height: 54px; }
+  .vb-deuren { margin-left: auto; gap: 0; }
+  .vb-deur { padding: 0; }
+  .vb-deur span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Zoeken en je menu staan op de telefoon in de hal; hier telt elke pixel. */
+  .vb-balk .wr-acties { display: none; }
+  .vb-kamer .wr-tab { font-size: 14px; }
+}
+
 /* ── Kruimelpad (alleen op detailpagina's) ───────────────────────────── */
 
 .wr-kruimels {
@@ -522,7 +553,7 @@
    volgen, zoals Besluiten, krijgen dat dus niet. Alleen vanaf pc-breedte. */
 @media (min-width: 1024px) {
   .wr-app:has([data-kantoor]) { background: #12110f; }
-  .wr-app:has([data-kantoor]) :is(.wr-balk, .wr-kruimels) {
+  .wr-app:has([data-kantoor]) :is(.wr-balk, .vb-balk, .wr-kruimels) {
     --card-solid: #191714;
     --card: #1e1b17;
     --border: #4a3e2d;
@@ -531,4 +562,16 @@
     --bg: #12110f;
     --brand: #eab750;
   }
+}
+
+/* De hal van de nieuwe binnenkomst is overal donker, ook op de telefoon. */
+.wr-app:has([data-voordeur]) { background: #12110f; }
+[data-voordeur] {
+  --card-solid: #1e1b17;
+  --card: #1e1b17;
+  --border: #4a3e2d;
+  --text: #f9f1e2;
+  --muted: #c7bcaa;
+  --bg: #12110f;
+  --brand: #eab750;
 }

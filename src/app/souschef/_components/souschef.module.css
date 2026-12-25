@@ -136,3 +136,16 @@ a.knop { display: inline-flex; align-items: center; text-decoration: none; }
 @media (min-width: 1101px) { .ingebed .berichten { min-height: 280px; } }
 .ingebed .invoer { padding: 8px 0 0; border-top: 0; background: none; }
 .ingebed .tekstvak { font-size: 15px; }
+
+/* ── De vraagbalk van het kantoor ──────────────────────────────────────────
+   Dezelfde invoer, altijd wit: hij moet op de donkere voordeur en op een
+   lichte pagina even goed te vinden zijn. */
+.vraagbalk { --bg: #fff; --tekst: #1d1b17; --grijs: #4d483f; --vlak: #fff; --rand: #a8a294; --olijf: #5d6c35; --rood: #a5301d; color: #1d1b17; font-size: 16px; }
+.vraagbalk .invoer { padding: 0; }
+.vraagbalk .balk { align-items: center; border-radius: 15px; padding: 4px; }
+.vraagbalk .balk:focus-within { border-color: #5d6c35; box-shadow: 0 0 0 1px #5d6c35; }
+.vraagbalk .tekstvak { font-size: 16px; min-width: 0; padding: 9px 4px; }
+.vraagbalk .tekstvak::placeholder { color: #6a655a; opacity: 1; }
+.ingebed.vraagbalk :is(.ikoon, .stuur) { width: 44px; height: 44px; border-radius: 11px; }
+.vraagbalk .bijlagen, .vraagbalk .voorbeeldFoto { padding: 8px 10px; border-radius: 12px; background: #fff; color: #4d483f; }
+.vraagbalk .fout { color: #a5301d; }

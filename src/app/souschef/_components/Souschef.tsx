@@ -6,6 +6,7 @@ import type { Weergave } from '@/lib/souschef/weergave';
 import { maakBijlage, useSouschef } from '../_lib/useSouschef';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
+import { pakVraag } from '@/lib/kantoor/vraagdoos';
 import { beginschermWijze } from '@/lib/souschef/beginscherm';
 import Beginscherm, { useToestel } from './Beginscherm';
 import Berichten from './Berichten';
@@ -38,6 +39,12 @@ export default function Souschef({ dag, datum, groet, strook, begin, melding, be
     const bonKiezer = useRef<HTMLInputElement>(null);
     const [fotoFout, setFotoFout] = useState<string | null>(null);
     const vraag = (t: string) => { void stuur(t); };
+    /* Een vraag uit de vraagbalk van het kantoor: meteen stellen. Precies één keer; de doos is daarna leeg. */
+    useEffect(() => {
+        const v = pakVraag();
+        if (v) void stuur(v.tekst, v.bijlagen);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     /* Geopend vanaf zijn eigen icoon is de souschef een losse app: dan is er geen BBQ Architect om naar terug te gaan. */
     const toestel = useToestel();
     const terug = toestel !== null && beginschermWijze({ ...toestel, prompt: false }) !== 'staat-er-al';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kantoorTab, navSections, vindWerkruimte, zichtbareWerkruimtes, isTabZichtbaar, uitzetbareSleutels, werkruimteStart, toonbankTegel, TOONBANK, VASTE_TABS, MAIL, isMailZichtbaar, SOUSCHEF, isSouschefZichtbaar, isSouschefPad } from './navigation';
+import { kantoorTab, navSections, vindWerkruimte, zichtbareWerkruimtes, isTabZichtbaar, uitzetbareSleutels, werkruimteStart, toonbankTegel, TOONBANK, VASTE_TABS, MAIL, isMailZichtbaar, SOUSCHEF, isSouschefZichtbaar, isSouschefPad, VOORDEUR, schermZichtbaar } from './navigation';
 
 const iedereen = { verborgen: [] as string[], isPlatformAdmin: false };
 
@@ -239,5 +239,25 @@ describe('het kantoor op de pc', () => {
         expect(kantoorTab('/kantoor/kamer/studio')).toBeNull();
         expect(kantoorTab('/offertes')).toBeUndefined();
         expect(kantoorTab('/vandaag-oud')).toBeUndefined();
+    });
+});
+
+describe('De nieuwe binnenkomst', () => {
+    it('is uit te zetten in Onderdelen en botst met geen werkruimte of tabblad', () => {
+        expect(uitzetbareSleutels().has(VOORDEUR.sleutel)).toBe(true);
+        expect(navSections.some((s) => s.slug === VOORDEUR.sleutel || s.children.some((c) => c.href === VOORDEUR.sleutel))).toBe(false);
+    });
+});
+
+describe('schermZichtbaar', () => {
+    it('ja voor een scherm dat aan staat, nee voor een onbekend adres', () => {
+        expect(schermZichtbaar('/facturen', iedereen)).toBe(true);
+        expect(schermZichtbaar('/bestaat-niet', iedereen)).toBe(false);
+    });
+
+    it('nee als het scherm of zijn hele onderdeel uit staat', () => {
+        const deel = navSections.find((s) => s.children.some((c) => c.href === '/facturen'))!;
+        expect(schermZichtbaar('/facturen', { ...iedereen, verborgen: ['/facturen'] })).toBe(false);
+        expect(schermZichtbaar('/facturen', { ...iedereen, verborgen: [deel.slug] })).toBe(false);
     });
 });

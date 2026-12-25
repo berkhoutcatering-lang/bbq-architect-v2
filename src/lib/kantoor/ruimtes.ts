@@ -4,7 +4,7 @@
  * schermen zelf (naam, icoon, adres, aan of uit); hier staat alleen in welke
  * kamer ze staan. Elk tabblad hoort in precies één kamer (ruimtes.test.ts).
  */
-import { isTabZichtbaar, navSections, vindWerkruimte, type NavChild, type ZichtbaarheidOpties } from '@/lib/navigation';
+import { navSections, schermZichtbaar, vindWerkruimte, type NavChild, type ZichtbaarheidOpties } from '@/lib/navigation';
 
 export type RuimteId = 'factuur' | 'ontvangst' | 'bestellen' | 'cijfers' | 'planning' | 'keuken' | 'klant' | 'etalage' | 'bierkenner' | 'onderhoud' | 'penthouse';
 
@@ -43,13 +43,12 @@ export const ruimte = (id: string): Ruimte | undefined => RUIMTES.find((r) => r.
 export const ruimteHref = (id: RuimteId) => (id === 'penthouse' ? '/' : `/kantoor/ruimte/${id}`);
 
 const TABS = new Map<string, NavChild>(navSections.flatMap((s) => s.children.map((c) => [c.href, c] as const)));
-const SECTIE = new Map<string, string>(navSections.flatMap((s) => s.children.map((c) => [c.href, s.vast ? '' : s.slug] as const)));
 
 /** De schermen van een kamer die deze gebruiker mag zien. */
 export function schermenVan(r: Ruimte, opties: ZichtbaarheidOpties): NavChild[] {
     return r.schermen.flatMap((href) => {
         const tab = TABS.get(href);
-        return tab && isTabZichtbaar(tab, opties) && !opties.verborgen.includes(SECTIE.get(href) || '-') ? [tab] : [];
+        return tab && schermZichtbaar(href, opties) ? [tab] : [];
     });
 }
 

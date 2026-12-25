@@ -17,6 +17,12 @@ export function amsterdamDag(d: Date): string {
     return amsterdam.format(d);
 }
 
+const klok = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** De klok in Nederland, "09:05". */
+export function amsterdamKlok(d: Date): string {
+    return klok.format(d);
+}
+
 export function plusDagen(dag: string, n: number): string {
     return new Date(Date.parse(`${dag}T12:00:00Z`) + n * DAG_MS).toISOString().slice(0, 10);
 }

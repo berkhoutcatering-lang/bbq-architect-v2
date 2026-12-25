@@ -1,0 +1,127 @@
+/* De voordeur, naar de goedgekeurde schets (25 dec 2026). Altijd donker, in elk
+   thema gelijk. Dubbele klassen (.x.x) winnen van de algemene knopstijl .btn. */
+.hal {
+    --goud: #eab750; --ivoor: #f9f1e2; --zacht: #c7bcaa; --rand: #4a3e2d; --paneel: #1e1b17; --nacht: #12110f;
+    --wacht: #edb342; --klaar: #8eb951; --bezig: #5f9fd8; --vast: #e2735d; --vrij: #9e9481;
+    display: grid; gap: 14px; margin: 0 -16px; padding-bottom: 20px; min-width: 0; color-scheme: dark; background: var(--nacht); color: var(--ivoor);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+}
+.hal :is(h1, h2, h3, p, ul) { margin: 0; padding: 0; color: inherit; font-family: inherit; }
+.hal ul { list-style: none; }
+.hal > * { min-width: 0; }
+.hal a { color: inherit; text-decoration: none; }
+.hal svg { width: 20px; height: 20px; flex: none; }
+.hal :is(a, button):focus-visible { outline: 3px solid #ffc96e; outline-offset: 2px; }
+.zij { display: contents; }
+
+/* Penthouse */
+.penthouse { position: relative; z-index: 3; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(270px + env(safe-area-inset-top, 0px)); padding: calc(18px + env(safe-area-inset-top, 0px)) 18px 12px; }
+.penthouse::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(#12110f40, #12110f00 34%, #12110fd9 68%, var(--nacht)), url('/beeld/voordeur/penthouse.webp') 47% 30% / cover; }
+.acties { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 12px; display: flex; align-items: center; gap: 6px; }
+.acties > :global(.wr-zoek) { width: 44px; height: 44px; justify-content: center; padding: 0; border-color: #6c5a41; background: #1a1713d9; color: var(--ivoor); }
+.datum { font-size: 14px; color: #f0dcae; }
+.penthouse h1 { margin: 4px 0 8px; font: 600 34px/1.05 Georgia, "Times New Roman", serif; letter-spacing: -0.02em; }
+.zin { max-width: 34em; min-height: 1.45em; color: #efe4d2; }
+/* Op de telefoon staat de vraagbalk vast onderaan, onder je duim. */
+.vraag { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--rand); background: var(--nacht); }
+.chips { display: none; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hal .chip.chip { min-height: 44px; padding: 0 14px; border: 1px solid #8a7347; border-radius: 22px; background: #1a1713e6; color: var(--ivoor); font: inherit; font-size: 15px; }
+.hal .chip.chip:hover { border-color: var(--goud); color: #ffe7ab; }
+
+/* Vaste deuren */
+.deuren { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 0 16px; }
+.deuren a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 8px 2px; border: 1px solid var(--rand); border-radius: 12px; background: var(--paneel); text-align: center; }
+.deuren a:hover, .kamer:hover { border-color: var(--goud); }
+.hal .deuren svg { width: 23px; height: 23px; color: var(--goud); }
+.deuren span { min-width: 0; }
+.deuren strong { display: block; font-size: 14px; line-height: 1.2; }
+.deuren small { display: none; overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: 1.3; color: var(--zacht); }
+
+/* Lijstjes */
+.lijstje { margin: 0 16px; padding: 16px; border: 1px solid #645239; border-radius: 14px; background: var(--paneel); }
+.hal h2 { font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+.hal h2 b { display: inline-grid; place-items: center; min-width: 27px; height: 27px; margin-left: 8px; padding: 0 6px; border-radius: 7px; background: var(--goud); color: #231704; font-size: 16px; vertical-align: 1px; }
+.lijstje h3 { display: flex; justify-content: space-between; margin-top: 16px; font-size: 15px; font-weight: 700; color: var(--zacht); }
+.lijstje h2 + ul { margin-top: 10px; }
+.lijstje h3 + ul { margin-top: 6px; }
+.leeg { padding: 10px 0 !important; color: var(--zacht) !important; }
+.mist { margin: 0 16px !important; padding: 10px 14px !important; border: 1px solid #a4622c; border-radius: 12px; color: #ffcf9a !important; font-size: 15px; }
+
+.regel { border-top: 1px solid var(--rand); }
+.nu + .regel { border-top: 0; }
+.regel > :is(a, div) { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 60px; padding: 9px 0; }
+.regeltekst { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.regel strong { display: block; font-size: 16px; line-height: 1.25; }
+.regel small { display: block; font-size: 14px; color: var(--zacht); }
+.regel time { flex: none; width: 46px; color: var(--goud); font-weight: 600; font-variant-numeric: tabular-nums; }
+.regel svg { color: var(--zacht); }
+.regel a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.regel[data-klaar] :is(strong, time) { color: var(--zacht); font-weight: 500; }
+.hal .regel[data-klaar] svg { color: var(--klaar); }
+.nu { display: flex; align-items: center; gap: 10px; padding: 5px 0; color: var(--goud); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nu::after { content: ""; flex: 1; height: 2px; background: var(--goud); }
+.plaat { flex: none; width: 44px; height: 44px; border-radius: 8px; background: url('/beeld/taken.webp') 0 0 / 600% 100%; }
+.plaat[data-plaat=reken] { background-position-x: 20%; } .plaat[data-plaat=doos] { background-position-x: 40%; } .plaat[data-plaat=brief] { background-position-x: 60%; }
+.plaat[data-plaat=steekwagen] { background-position-x: 80%; } .plaat[data-plaat=boek] { background-position-x: 100%; }
+.verder, .stillink { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; color: var(--goud) !important; font-size: 15px; font-weight: 600; }
+.verder { width: 100%; justify-content: space-between; border-top: 1px solid var(--rand); }
+.hal :is(.verder, .stillink) svg { width: 18px; height: 18px; }
+.hal .stil.stil { flex: none; min-height: 44px; padding: 0 13px; border: 1px solid #6c5a41; border-radius: 9px; background: #2b261e; color: var(--ivoor); font: inherit; font-size: 15px; font-weight: 600; }
+.hal .stil.stil:hover { border-color: var(--goud); }
+
+/* Kamers */
+.kamers { padding: 0 16px; }
+.kop { display: flex; align-items: center; justify-content: space-between; }
+.kamers ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+.kamer { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--rand); border-radius: 12px; background: #1a1815; overflow: hidden; }
+.kamer[data-lamp=wacht] { border-color: #c48f36; }
+.beeld { position: relative; display: block; aspect-ratio: 3 / 2; overflow: hidden; background: #2c2313; }
+.beeld img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pop { position: absolute; bottom: 5%; left: 50%; height: 58%; aspect-ratio: 340 / 316; translate: -50% 0; background: url('/beeld/voordeur/poppetjes.webp') 0 calc(var(--p) * 100% / 7) / 200% 800%; animation: pop 3s steps(1) infinite; animation-delay: calc(var(--d) * -1); filter: drop-shadow(0 2px 2px #0008); }
+.roept::after { content: "!"; position: absolute; left: 50%; top: -24px; translate: -50% 0; min-width: 24px; height: 24px; border: 2px solid #20160f; border-radius: 5px; background: #fff0c9; color: #1f4f86; font: 800 16px/20px ui-monospace, Menlo, monospace; text-align: center; animation: hup 1.2s ease-in-out infinite; }
+@keyframes pop { 0%, 55% { background-position-x: 0; } 56%, 100% { background-position-x: 100%; } }
+@keyframes hup { 50% { transform: translateY(-4px); } }
+.onder { display: block; padding: 9px 11px 11px; }
+.onder strong { display: block; font-size: 16px; line-height: 1.2; }
+.onder > span { display: flex; align-items: baseline; gap: 7px; margin-top: 3px; font-size: 14px; line-height: 1.3; color: var(--zacht); }
+.lamp { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--vrij); }
+[data-lamp=wacht] .lamp { background: var(--wacht); } [data-lamp=klaar] .lamp { background: var(--klaar); } [data-lamp=bezig] .lamp { background: var(--bezig); } [data-lamp=vast] .lamp { background: var(--vast); }
+
+/* Op zondag en maandag eerst de lijstjes, dan pas de kamers; de randzaken onder het weekwerk. */
+.hal[data-dag=maandag] .randen { order: 1; }
+.hal[data-dag=maandag] .kamers { order: 2; }
+
+@media (min-width: 600px) {
+    .penthouse { min-height: 370px; padding: 22px; }
+    .penthouse h1 { font-size: 40px; }
+    .deuren a { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 8px 12px; text-align: left; }
+    .deuren strong { font-size: 17px; }
+    .deuren small { display: block; }
+    .kamers ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .vraag > :first-child { max-width: 760px; margin: 0 auto; }
+}
+@media (min-width: 768px) { .hal { margin: 0; } }
+@media (min-width: 1024px) {
+    .hal { grid-template-columns: minmax(0, 1fr) clamp(350px, 29vw, 440px); grid-template-rows: auto auto 1fr; align-items: start; gap: 16px; min-height: 100dvh; padding: 16px; }
+    .hal[data-dag=maandag] { grid-template-rows: auto auto auto 1fr; }
+    .penthouse { grid-column: 1; min-height: clamp(300px, 40vh, 460px); padding: 22px 28px; border: 1px solid #645239; border-radius: 15px; }
+    .penthouse::before { background: linear-gradient(75deg, #12110ff2 12%, #12110fb8 45%, #12110f00 74%), url('/beeld/voordeur/penthouse.webp') 50% 36% / cover; }
+    .acties { top: 14px; right: 16px; }
+    .welkom { max-width: 620px; }
+    .penthouse h1 { font-size: 46px; }
+    .vraag { position: static; max-width: 760px; margin-top: 18px; padding: 0; border: 0; background: none; }
+    .vraag > :first-child { margin: 0; }
+    .chips { display: flex; }
+    .deuren { grid-column: 1; padding: 0; }
+    .deuren a { padding: 8px 13px; }
+    .zij { display: grid; grid-column: 2; grid-row: 1 / 4; align-content: start; gap: 16px; }
+    .hal[data-dag=maandag] .zij { grid-row: 1 / 5; }
+    .hal[data-dag=maandag] .randen { order: 0; }
+    .zij > * { margin-inline: 0 !important; }
+    .lijstje { padding: 18px 20px; }
+    .week { grid-column: 1; }
+    .kamers { grid-column: 1; padding: 0; }
+    .kamers ul { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) and (max-width: 1180px) { .kamers ul { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .pop, .roept::after { animation: none; } }
