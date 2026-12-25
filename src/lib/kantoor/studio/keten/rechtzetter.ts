@@ -191,6 +191,8 @@ export interface Rechtgezet {
     tafel: { set: { achter: number; voor: number }; foto: { achter: number; voor: number } };
     /** Het product zoals het in de foto staat (RGBA), voor de Keurmeester. */
     product: Buffer;
+    /** Per pixel hoeveel uit de bronfoto komt (alleen bij natuurlijk). */
+    uitBron?: Float32Array;
 }
 
 /** Zoveel mag het model schuiven, schalen of vervormen voordat zijn foto niet meer als basis dient. */
@@ -225,7 +227,44 @@ export function bedrukking(rgba: Uint8Array | Buffer, metaal: Float32Array, b: n
     return m;
 }
 
-async function zetRechtNatuurlijk(op: Opzet, gTerug: Buffer, u: Uitlijning): Promise<Rechtgezet> {
+/** Kleurverschuiving per rij (som over rood, groen en blauw van het aandeel in de pixel). */
+export function kleurVerschil(echt: Uint8Array | Buffer, foto: Uint8Array | Buffer, b: number, h: number): Float32Array {
+    const verschil = new Float32Array(h);
+    for (let y = 0; y < h; y++) {
+        let l = -1, r = -1, som = 0, n = 0;
+        for (let x = 0; x < b; x++) if (echt[(y * b + x) * 4 + 3] > 200) { if (l < 0) l = x; r = x; }
+        const rand = (r - l) * 0.15;
+        for (let x = Math.ceil(l + rand); l >= 0 && x <= r - rand; x += 2) {
+            const i = (y * b + x) * 4, j = (y * b + x) * 3;
+            const se = echt[i] + echt[i + 1] + echt[i + 2] + 30, sf = foto[j] + foto[j + 1] + foto[j + 2] + 30;
+            for (let c = 0; c < 3; c++) som += Math.abs(echt[i + c] / se - foto[j + c] / sf);
+            n++;
+        }
+        verschil[y] = n ? som / n : 1;
+    }
+    return verschil;
+}
+
+/**
+ * Welke rijen van een fles zijn etiket (1) en welke glas (0)? Glas krijgt in het
+ * licht van de set een andere kleur (doorlicht geel wordt donkerbruin), drukwerk
+ * niet. Waar de kleur gelijk blijft, komt het beeld uit de bronfoto.
+ */
+export function etiketRijen(echt: Uint8Array | Buffer, foto: Uint8Array | Buffer, b: number, h: number): Float32Array {
+    const glad = vervaag(kleurVerschil(echt, foto, b, h), 1, h, 0, Math.max(2, Math.round(h * 0.004)));
+    const ruw = new Float32Array(h);
+    for (let y = 0; y < h; y++) ruw[y] = glad[y] < GLAS_VERSCHIL ? 1 : 0;
+    // losse smalle stroken zijn geen etiket
+    for (let y = 0; y < h;) { let e = y; while (e < h && ruw[e] === ruw[y]) e++; if (ruw[y] && e - y < h * 0.04) ruw.fill(0, y, e); y = e; }
+    return ruw;
+}
+/** Kleurverschuiving waarboven een rij glas is (La Corne Triple: etiket tot 0,06, glas vanaf 0,10). */
+const GLAS_VERSCHIL = 0.08;
+/** Minder etiket dan dit deel van de fles gevonden: niet te vertrouwen, dan de vaste set. */
+const ETIKET_MIN = 0.25;
+
+/** Geeft null als op een fles niet duidelijk is waar het etiket zit. */
+async function zetRechtNatuurlijk(op: Opzet, gTerug: Buffer, u: Uitlijning): Promise<Rechtgezet | null> {
     const { breedte: W, hoogte: H } = BEELD;
     const U = op.uitsnede, { b, h } = op.kader;
     // 1. De foto van het model in de vaste set. De naad om de uitsnede loopt zacht over;
@@ -243,9 +282,19 @@ async function zetRechtNatuurlijk(op: Opzet, gTerug: Buffer, u: Uitlijning): Pro
     const { data: echt } = await sharp(op.laag).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const gK = Buffer.alloc(b * h * 3);
     for (let y = 0; y < h; y++) g.copy(gK, y * b * 3, ((y + op.kader.y - U.y) * U.b + op.kader.x - U.x) * 3, ((y + op.kader.y - U.y) * U.b + op.kader.x - U.x + b) * 3);
-    const licht = lichtkaart(echt, gK, b, h);
-    const metaal = op.verpakking === 'blik' ? metaalRijen(echt, b, h) : new Float32Array(h);
-    const deel = bedrukking(echt, metaal, b, h);
+    // Van de foto: blank metaal (blik) of glas en kroonkurk (fles). De rest is drukwerk.
+    let kaal: Float32Array;
+    if (op.verpakking === 'blik') kaal = metaalRijen(echt, b, h);
+    else {
+        const etiket = etiketRijen(echt, gK, b, h);
+        if (etiket.reduce((s, v) => s + v, 0) < h * ETIKET_MIN) return null;
+        kaal = vervaag(etiket.map((v) => 1 - v), 1, h, 0, Math.max(1, Math.round(h * 0.002)));
+    }
+    // Het licht alleen meten waar drukwerk zit: glas verandert van kleur en zou het etiket meekleuren.
+    const drukwerk = Buffer.from(echt);
+    for (let i = 0; i < b * h; i++) if (kaal[(i / b) | 0] > 0.5) drukwerk[i * 4 + 3] = 0;
+    const licht = lichtkaart(op.verpakking === 'fles' ? drukwerk : echt, gK, b, h);
+    const deel = bedrukking(echt, kaal, b, h);
     const product = Buffer.alloc(b * h * 4);
     for (let i = 0; i < b * h; i++) {
         const j = ((((i / b) | 0) + op.kader.y) * W + (i % b) + op.kader.x) * 3;
@@ -258,7 +307,7 @@ async function zetRechtNatuurlijk(op: Opzet, gTerug: Buffer, u: Uitlijning): Pro
     }
     const jpg = await sharp(basis, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 92, mozjpeg: true }).toBuffer();
     const [lijnSet, lijnFoto, productPng] = await Promise.all([tafelLijnen(op.set), tafelLijnen(jpg), sharp(product, { raw: { width: b, height: h, channels: 4 } }).png().toBuffer()]);
-    return { jpg, manier: 'natuurlijk', uitlijning: u, tafel: { set: lijnSet, foto: lijnFoto }, product: productPng };
+    return { jpg, uitBron: deel, manier: 'natuurlijk', uitlijning: u, tafel: { set: lijnSet, foto: lijnFoto }, product: productPng };
 }
 
 export async function zetRecht(op: Opzet, belicht: Buffer): Promise<Rechtgezet> {
@@ -272,7 +321,7 @@ export async function zetRecht(op: Opzet, belicht: Buffer): Promise<Rechtgezet> 
         const heel = await sharp(belicht).resize(U.b, U.h, { fit: 'fill' }).removeAlpha().png().toBuffer();
         const n = await zetRechtNatuurlijk(op, heel, u);
         // Schoof het model het tafelblad, dan houden we de vaste set aan.
-        if (Math.max(Math.abs(n.tafel.foto.achter - n.tafel.set.achter), Math.abs(n.tafel.foto.voor - n.tafel.set.voor)) <= TAFEL_MAX) return n;
+        if (n && Math.max(Math.abs(n.tafel.foto.achter - n.tafel.set.achter), Math.abs(n.tafel.foto.voor - n.tafel.set.voor)) <= TAFEL_MAX) return n;
     }
     const gTerug = await zetGeminiTerug(belicht, kIn, U, u);
 

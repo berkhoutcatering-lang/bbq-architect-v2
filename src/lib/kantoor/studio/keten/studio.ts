@@ -43,7 +43,7 @@ export interface StudioOpties {
 export async function maakStudiofoto(bronFoto: Buffer, v: Verpakking, o: StudioOpties = {}): Promise<StudioUitslag> {
     // Eerst het model: een typefout mag niets kosten.
     const model = o.belichter ? null : kiesBelichterModel(o.model);
-    const product = await knipBron(bronFoto);
+    const product = await knipBron(bronFoto, v.verpakking);
     if (!product) throw new Error('product niet uit de bronfoto te knippen (geen effen achtergrond?)');
     if (v.verpakking === 'blik') {
         const maat = welkBlik(v.inhoudCl, product.hoogte / product.breedte);

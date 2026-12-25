@@ -68,6 +68,8 @@ export async function meet(op: Opzet, r: Rechtgezet): Promise<Metingen> {
     for (let y = Math.round(h * 0.15); y < Math.round(h * 0.88); y++) for (let x = Math.round(b * 0.18); x < Math.round(b * 0.82); x++) {
         const i = y * b + x;
         if (bron.a[i] < 250) continue;
+        // Glas en kroonkurk van een fles komen uit de foto van het model: die horen niet gelijk te zijn aan de bron.
+        if (op.verpakking === 'fles' && r.uitBron && r.uitBron[i] < 0.5) continue;
         const p = bron.d[i], q = foto.d[i];
         sab += p * q; saa += p * p; sbb += q * q;
         label++;
