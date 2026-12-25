@@ -70,6 +70,11 @@ const OpSchermSchema = z.object({
     scherm: z.string().trim().min(1).max(40).optional(),
 }).refine((p) => p.weergave !== 'recept' || (p.recept_id && p.bron), 'Bij recept horen recept_id en bron (uit zoek_recept).');
 
+const BtwSchema = z.object({
+    jaar: z.number().int().min(2020).max(2100).optional(),
+    kwartaal: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+});
+
 const Periode = z.object({ van: Datum, tot: Datum }).refine((p) => p.van <= p.tot, 'van moet vóór tot liggen')
     .refine((p) => dagenTussen(p.van, p.tot) < 62, 'Hooguit 62 dagen tegelijk; vraag het in stukken.');
 
@@ -105,6 +110,12 @@ export interface Kist {
     product(id: string): Promise<ProductInfo | null>;
     /** De laatste foto die Mathijs in dit gesprek stuurde (ook in een eerder bericht van vandaag). */
     laatsteFoto(): { gesprekId: string; nr: number } | null;
+    /** Facturen, btw en het kantoorbord zijn alleen voor de eigenaar. */
+    eigenaar(): boolean;
+    facturen(): Promise<unknown>;
+    prijzen(tekst: string): Promise<unknown>;
+    btw(v: { jaar?: number; kwartaal?: 1 | 2 | 3 | 4 }): Promise<unknown>;
+    kantoor(): Promise<unknown>;
 }
 
 /** seintje 'bon': de telefoon stuurt de foto of pdf van dit bericht zelf naar de bonnenlezer (het origineel, scherper dan wat Claude ziet). */
@@ -329,6 +340,10 @@ const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.I
         description: 'Zet een kaartje "Klopt dit?" klaar om de laatste foto die Mathijs stuurde bij één product uit de winkel te zetten (kassa, winkelvoorraad en, als het product daar staat, de website). Schrijft niets: de foto komt er pas bij als Mathijs Ja tikt. Alleen met een product_id uit zoek_product, en alleen als je zeker weet welk product op de foto staat.',
         input_schema: { type: 'object', properties: { product_id: tekst('id van het product uit zoek_product') }, required: ['product_id'], additionalProperties: false },
     },
+    { name: 'facturen', description: 'Openstaande facturen aan klanten (wie moet Mathijs nog betalen, te laat, bedragen) en de inkoopbonnen die nog nagekeken moeten worden. Gebruik bij elke vraag over facturen, betalen of betaald worden.', input_schema: leeg },
+    { name: 'prijzen', description: 'Wat er bij leveranciers duurder of goedkoper werd. Zonder tekst: de producten die Mathijs echt gebruikt. Met tekst: een product zoeken in de leverancierslijsten. Gebruik bij "wat is er duurder geworden" en "is de … duurder".', input_schema: { type: 'object', properties: { tekst: tekst('Product, of leeg voor alles wat gebruikt wordt.') }, additionalProperties: false } },
+    { name: 'btw', description: 'De btw van een kwartaal: omzet per tarief, verschuldigd, terug te vragen, wat er overblijft en de uiterste datum. Zonder invoer het kwartaal dat nu aan de beurt is.', input_schema: { type: 'object', properties: { jaar: { type: 'integer' }, kwartaal: { type: 'integer', enum: [1, 2, 3, 4] } }, additionalProperties: false } },
+    { name: 'kantoor', description: 'Wat er in het kantoor op Mathijs wacht (besluiten, leveringen, vragen) en hoe elke kamer ervoor staat. Gebruik bij "wat ligt er voor mij", "wat moet ik beslissen", "hoe staat het kantoor ervoor".', input_schema: leeg },
 ];
 
 export const GEREEDSCHAP: Anthropic.Tool[] = LIJST.map((g) => ({ ...g, eager_input_streaming: true }));
@@ -337,6 +352,7 @@ export const GEREEDSCHAP: Anthropic.Tool[] = LIJST.map((g) => ({ ...g, eager_inp
 
 const fout = (resultaat: string): Uitkomst => ({ resultaat, isFout: true, kaart: null });
 const zodFout = (e: z.ZodError) => fout('Invoer klopt niet: ' + e.issues.map((i) => `${i.path.join('.') || 'invoer'}: ${i.message}`).join('; '));
+const ALLEEN_EIGENAAR = 'Dit is alleen voor de eigenaar te zien. Zeg dat in één zin.';
 const VOORSTEL_RESULTAAT = { getoond: true, uitgevoerd: false, uitleg: 'Kaartje staat klaar. Het gebeurt pas als Mathijs op Ja tikt.' };
 
 /** Het kaartje gaat ook mee terug naar Claude: zo weet hij wat erop staat, en kan de telefoon het later herbouwen. */
@@ -428,6 +444,10 @@ export async function voerGereedschapUit(naam: string, invoer: unknown, kist: Ki
                     return voorstel(kaartVanMailBon(u.velden, vandaag, await kist.bewaarVoorstel('mailbon', u.velden)));
                 } catch { return fout('Kon de mail niet lezen.'); }
             });
+        case 'prijzen': return met(z.object({ tekst: z.string().trim().max(100).default('') }), (p) => lees('de prijzen', () => kist.prijzen(p.tekst)));
+        case 'facturen': return kist.eigenaar() ? lees('de facturen', () => kist.facturen()) : fout(ALLEEN_EIGENAAR);
+        case 'btw': return kist.eigenaar() ? met(BtwSchema, (p) => lees('de btw', () => kist.btw(p))) : fout(ALLEEN_EIGENAAR);
+        case 'kantoor': return kist.eigenaar() ? lees('het kantoor', () => kist.kantoor()) : fout(ALLEEN_EIGENAAR);
         default:
             return fout(`Onbekend gereedschap: ${naam}.`);
     }
