@@ -69,8 +69,8 @@ describe('Van mail tot gelezen dossier, in schaduw', () => {
         expect(await t.draai()).toMatchObject({ gelezen: 0, mislukt: 0, kosten_cents: 0 });
         expect([t.geteld.ai, t.geteld.bijlagen, plaatsing(t.geteld).length, JSON.stringify(t.db) === na]).toEqual([1, 1, 1, true]);
     });
-    it('alleen facturen van een drankleverancier met bijlage, van de laatste maand', async () => {
-        const t = opzet({ mails: [mail(1, { van_naam: 'Energie BV', van_email: 'factuur@energie.test' }), mail(2, { map: 'overig', onderwerp: 'Je bestelling is onderweg' }), mail(6, { map: 'vragen', onderwerp: 'Herinnering factuur 12' }), mail(7, { map: 'overig', van_naam: 'Energie BV', van_email: 'factuur@energie.test' }), mail(3, { heeft_bijlage: false }), mail(4, { van_mij: true }), mail(5, { ontvangen_at: '2026-11-20T08:00:00Z' })] });
+    it('alleen facturen van een drankleverancier met bijlage, van de laatste 45 dagen', async () => {
+        const t = opzet({ mails: [mail(1, { van_naam: 'Energie BV', van_email: 'factuur@energie.test' }), mail(2, { map: 'overig', onderwerp: 'Je bestelling is onderweg' }), mail(6, { map: 'vragen', onderwerp: 'Herinnering factuur 12' }), mail(7, { map: 'overig', van_naam: 'Energie BV', van_email: 'factuur@energie.test' }), mail(3, { heeft_bijlage: false }), mail(4, { van_mij: true }), mail(5, { ontvangen_at: '2026-11-05T08:00:00Z' })] });
         expect(await t.draai()).toMatchObject({ mails: 0 });
         expect([t.geteld.bijlagen, t.geteld.ai]).toEqual([0, 0]);
     });
@@ -419,5 +419,44 @@ describe('Al gelezen facturen opnieuw narekenen, zonder AI', () => {
             expect(await t.draai()).toMatchObject({ nagerekend: 0 });
             expect([t.geteld.ai, t.geteld.bijlagen]).toEqual([1, 1]);
         }
+    });
+    const leeg = async (extra: Record<string, unknown> = {}) => {
+        const t = await oud(extra);
+        (stukken(t.db)[0].plan as unknown as { lezing: { regels: unknown[] } }).lezing.regels = [];
+        return t;
+    };
+    it('kwam er geen enkele regel uit, dan leest de AI nog één keer, en nooit een derde keer', async () => {
+        const t = await leeg();
+        expect(await t.draai()).toMatchObject({ herlezen: 1, gelezen: 0, kosten_cents: 2 });
+        expect(t.plan()).toMatchObject({ dossier_id: 'd-post1', natelling: { sluit: true }, kosten_cents: 4, lezing: { regels: [{ omschrijving: 'Testbier 24x33cl' }] } });
+        await t.draai();
+        expect(t.geteld.ai).toBe(2);
+
+        /* Een ander factuurnummer of weer niets: de oude lezing blijft, en het blijft bij die ene keer. */
+        for (const antwoord of [JSON.stringify({ ...BLOK, kop: {} }), JSON.stringify({ ...BLOK, regels: [] }), 'onzin']) {
+            const m = await leeg(); let keer = 0;
+            m.hulp.leesAi = async () => { keer++; return { antwoord, kostenCents: 1, afgekapt: false }; };
+            await m.draai(); await m.draai();
+            expect([keer, m.plan().natelling.sluit, (m.plan().lezing as unknown as { regels: unknown[] }).regels.length, m.plan().lezing.kop.factuurnummer]).toEqual([1, false, 0, 'VF-9']);
+        }
+    });
+    it('opnieuw lezen: niet zonder geld, na een gratis storing morgen weer, na een onbekende fout niet meer', async () => {
+        const op = await leeg();
+        op.hulp.magLezen = async () => 'het geld is op';
+        expect(await op.draai()).toMatchObject({ herlezen: 0, mislukt: 0 });
+        op.hulp.magLezen = async () => null;
+        expect(await op.draai()).toMatchObject({ herlezen: 1 });
+        for (const [gratis, keren] of [[true, 2], [false, 1]] as const) {
+            const t = await leeg(); let keer = 0;
+            t.hulp.leesAi = async () => { keer++; return { fout: 'storing', gratis }; };
+            expect(await t.draai()).toMatchObject({ herlezen: 0, mislukt: 1 });
+            await t.draai();
+            expect([keer, t.plan().stap]).toEqual([keren, 'geplaatst']);
+        }
+    });
+    it('twee rondes tegelijk lezen samen één keer opnieuw', async () => {
+        const t = await leeg();
+        await Promise.all([t.draai(), t.draai()]);
+        expect(t.geteld.ai).toBe(2);
     });
 });

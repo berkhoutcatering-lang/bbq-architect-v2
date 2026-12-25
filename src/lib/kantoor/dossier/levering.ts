@@ -9,6 +9,7 @@
  * eigen rij, bron_type 'kantoor_hash'. Daardoor betaalt een bestand hooguit één
  * keer, ook als het twee keer gemaild is of een ronde wegvalt of dubbel loopt.
  * plan.stap: wacht → lezen → gelezen → geplaatst, of niet_gelezen (kostte niets), of fout.
+ * Uitzondering: kwam er geen enkele regel uit, dan leest de ronde het bestand nog één keer (zie herlees).
  * Een fout wordt gemeld en nooit vanzelf opnieuw betaald. Alleen als de AI zeker niets
  * rekende (storing, limiet), geeft de ronde de claim vrij en wacht het stuk op morgen.
  */
@@ -22,7 +23,7 @@ import { natel, tekstPerPagina, type Lezing, type Natelling } from './lees';
 import { herreken, REKEN_VERSIE, vulAan } from './aanvul';
 import { magToevoegen, naamOpPapier, voegToe, zoekLeverancier, type Bekend, type LevRij } from './herken';
 import { bewaarPost, maakTaken, plaatsPost } from './opslag';
-import { keurPlek, plekNaarLezing, type Koppeling } from './plek';
+import { keurPlek, normId, plekNaarLezing, type Koppeling } from './plek';
 import { bijlagenlijst, isXml, type Bijlage } from './post';
 
 /** Betaalde lezingen per ronde. */
@@ -30,7 +31,7 @@ export const MAX_PER_RONDE = 5;
 /** Langer gaat niet naar de AI; zo blijft een lezing onder de vijf cent. */
 export const MAX_TEKENS = 40_000;
 /** Ruim: de Gmail-koppeling verloopt soms een week. Wat al wacht, telt ook daarna mee. */
-const DAGEN = 30;
+const DAGEN = 45;
 /** Zo vaak mag een gratis mislukte aanroep opnieuw. */
 const MAX_POGINGEN = 5;
 const UUR = 3_600_000;
@@ -47,9 +48,9 @@ export interface Hulp {
 }
 
 /** Alleen tellers en eigen woorden: dit komt in het logboek van de geplande taken. */
-export interface LeveringUitslag { mails: number; gelezen: number; sluit: number; niet_gelezen: number; wacht: number; reden_wacht: string | null; /** Kleine plaatjes en losse bestanden die niet bewaard zijn. */ overgeslagen: number; /** Mails waar niets te bewaren viel. */ zonder_stuk: number; /** Facturen die op hun leverancier wachtten en die het kantoor nu zelf herkende. */ herkend: number; /** Al gelezen facturen die na opnieuw narekenen, zonder AI, nu wel kloppen. */ nagerekend: number; mislukt: number; fouten: string[]; kosten_cents: number }
+export interface LeveringUitslag { mails: number; gelezen: number; sluit: number; niet_gelezen: number; wacht: number; reden_wacht: string | null; /** Kleine plaatjes en losse bestanden die niet bewaard zijn. */ overgeslagen: number; /** Mails waar niets te bewaren viel. */ zonder_stuk: number; /** Facturen die op hun leverancier wachtten en die het kantoor nu zelf herkende. */ herkend: number; /** Al gelezen facturen die na opnieuw narekenen, zonder AI, nu wel kloppen. */ nagerekend: number; /** Facturen zonder regels die nog één keer betaald gelezen zijn. */ herlezen: number; mislukt: number; fouten: string[]; kosten_cents: number }
 
-interface Plan { stap: 'wacht' | 'lezen' | 'gelezen' | 'geplaatst' | 'niet_gelezen' | 'fout'; reden?: string; afzender?: string; lezing?: Lezing; natelling?: Natelling; /** null: de aanroep mislukte, misschien is er toch betaald. */ kosten_cents?: number | null; /** Begin van de betaalde aanroep. */ sinds?: string; pogingen?: number; koppeling?: Koppeling; /** De drankleverancier wiens naam op het papier staat. Afwezig: nog niet gekeken. */ op_papier?: string | null; /** Door het kantoor aan de lijst toegevoegd: het nummer van die leverancier. */ toegevoegd?: number; /** Met welke versie van de rekenregels dit is nagerekend. */ reken_versie?: number; [k: string]: unknown }
+interface Plan { stap: 'wacht' | 'lezen' | 'gelezen' | 'geplaatst' | 'niet_gelezen' | 'fout'; reden?: string; afzender?: string; lezing?: Lezing; natelling?: Natelling; /** null: de aanroep mislukte, misschien is er toch betaald. */ kosten_cents?: number | null; /** Begin van de betaalde aanroep. */ sinds?: string; pogingen?: number; koppeling?: Koppeling; /** De drankleverancier wiens naam op het papier staat. Afwezig: nog niet gekeken. */ op_papier?: string | null; /** Door het kantoor aan de lijst toegevoegd: het nummer van die leverancier. */ toegevoegd?: number; /** Met welke versie van de rekenregels dit is nagerekend. */ reken_versie?: number; /** Voor de tweede en laatste keer betaald gelezen, omdat er de eerste keer geen enkele regel uitkwam. */ herlezen?: string; [k: string]: unknown }
 interface Keten { id: string; bron_id: string; plan: Plan; created_at: string }
 /** betaald: aanroepen deze ronde, ook de mislukte. stop: na een storing leest deze ronde niet verder. */
 interface Ronde { uit: LeveringUitslag; mis: (waar: string, e: unknown) => void; modi: Modi; nu: Date; tijdOp: () => boolean; betaald: number; stop: string | null }
@@ -145,7 +146,7 @@ export function verwerk(doc: string, antwoord: string, afgekapt: boolean): { lez
 
 export async function draaiLevering(sb: SupabaseClient, hulp: Hulp, opties: { nu?: Date; tijdOp?: () => boolean } = {}): Promise<LeveringUitslag> {
     const nu = opties.nu ?? new Date();
-    const uit: LeveringUitslag = { mails: 0, gelezen: 0, sluit: 0, niet_gelezen: 0, wacht: 0, reden_wacht: null, overgeslagen: 0, zonder_stuk: 0, herkend: 0, nagerekend: 0, mislukt: 0, fouten: [], kosten_cents: 0 };
+    const uit: LeveringUitslag = { mails: 0, gelezen: 0, sluit: 0, niet_gelezen: 0, wacht: 0, reden_wacht: null, overgeslagen: 0, zonder_stuk: 0, herkend: 0, nagerekend: 0, herlezen: 0, mislukt: 0, fouten: [], kosten_cents: 0 };
     const ronde: Ronde = { uit, nu, modi: await laadModi(sb), tijdOp: opties.tijdOp ?? (() => false), betaald: 0, stop: null, mis: (waar, e) => { uit.mislukt++; uit.fouten.push(`${waar}: ${melding(e)}`); } };
 
     const vers = eis<LeveringMail[]>(await sb.from('mail_berichten').select(MAILVELDEN)
@@ -397,6 +398,8 @@ async function opnieuwNarekenen(sb: SupabaseClient, hulp: Hulp, ronde: Ronde) {
         if (k.plan.natelling.waar.some((w) => w.includes('afgekapt'))) continue;
         if (ronde.tijdOp()) return;
         try {
+            /* Zonder regels valt er niets na te rekenen. Dan mag de AI nog één keer kijken. */
+            if (!k.plan.lezing.regels.length) { await herlees(sb, hulp, k, ronde); continue; }
             const h = await heropen(sb, hulp, k.organization_id, k.bron_id);
             const r = h && herreken(k.plan.lezing, h.doc);
             /* Alleen een kloppende uitkomst vervangt de oude. Intussen kan Mathijs hebben geantwoord: pas de rij van nu aan. */
@@ -406,6 +409,33 @@ async function opnieuwNarekenen(sb: SupabaseClient, hulp: Hulp, ronde: Ronde) {
             if (r?.natelling.sluit) ronde.uit.nagerekend++;
         } catch (e) { ronde.mis(`stuk ${k.bron_id}`, e); }
     }
+}
+
+/** Eén keer opnieuw betaald lezen. De oude lezing blijft staan, tenzij de nieuwe regels heeft en over dezelfde factuur gaat. */
+async function herlees(sb: SupabaseClient, hulp: Hulp, k: Keten & { organization_id: string }, ronde: Ronde) {
+    if (k.plan.herlezen || ronde.stop || ronde.betaald >= MAX_PER_RONDE || await hulp.magLezen(k.organization_id)) return;
+    const h = await heropen(sb, hulp, k.organization_id, k.bron_id);
+    if (!h || h.doc.length > MAX_TEKENS) { await zetPlan(sb, k.id, { ...k.plan, reken_versie: REKEN_VERSIE }); return; }
+    /* Eerst vastleggen, dan pas betalen: van twee rondes wint er één, en valt deze weg, dan betaalt de volgende niet nog eens. */
+    const plan: Plan = { ...k.plan, herlezen: ronde.nu.toISOString() };
+    const mijn = eis<{ id: string }[]>(await sb.from('kantoor_ketens').update({ plan, updated_at: new Date().toISOString() }).eq('id', k.id).is('plan->>herlezen', null).is('plan->>dubbel', null).select('id'), 'opnieuw lezen vastleggen');
+    if (!mijn.length) return;
+    ronde.betaald++;
+    const a = await hulp.leesAi(k.organization_id, h.doc).catch((e) => ({ fout: melding(e), gratis: false }));
+    /* Intussen kan Mathijs hebben geantwoord: pas de rij van nu aan. */
+    const nu = eis<{ plan: Plan }>(await sb.from('kantoor_ketens').select('plan').eq('id', k.id).maybeSingle(), 'ketting lezen').plan;
+    if ('fout' in a) {
+        ronde.stop = 'de AI doet het nu niet';
+        /* Zeker niets gerekend: dan mag het morgen weer. */
+        await zetPlan(sb, k.id, a.gratis ? { ...nu, herlezen: undefined } : { ...nu, kosten_cents: null, reken_versie: REKEN_VERSIE });
+        throw new Error(a.fout);
+    }
+    ronde.uit.herlezen++;
+    ronde.uit.kosten_cents += a.kostenCents;
+    let r: ReturnType<typeof verwerk> = null;
+    try { r = verwerk(h.doc, a.antwoord, a.afgekapt); } catch { /* Een antwoord in een vreemde vorm: de oude lezing blijft. */ }
+    const zelfde = r && r.lezing.regels.length > 0 && normId(r.lezing.kop.factuurnummer) === normId(k.plan.lezing!.kop.factuurnummer) && Boolean(r.lezing.credit) === Boolean(k.plan.lezing!.credit);
+    await zetPlan(sb, k.id, { ...nu, reken_versie: REKEN_VERSIE, kosten_cents: nu.kosten_cents == null ? null : nu.kosten_cents + a.kostenCents, ...(zelfde && !nu.dubbel ? r : {}) });
 }
 
 /** De factuur nog eens uit de mail halen. Kost niets. null: het stuk is weg. */
