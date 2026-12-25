@@ -20,7 +20,7 @@ export interface GangVisual {
 
 export const GANG_VISUALS: Record<string, GangVisual> = {
     bite:      { gradient: 'linear-gradient(135deg, #B55720 0%, #8A3E14 100%)', icon: 'Drumstick' },
-    voor:      { gradient: 'linear-gradient(135deg, #C4B07A 0%, #9E8A56 100%)', icon: 'Salad' },
+    voor:      { gradient: 'linear-gradient(135deg, #857142 0%, #584927 100%)', icon: 'Salad' },
     hoofd:     { gradient: 'linear-gradient(135deg, #6B1F1F 0%, #3D0F0F 100%)', icon: 'Beef' },
     bij:       { gradient: 'linear-gradient(135deg, #9A612B 0%, #6E451C 100%)', icon: 'Wheat' },
     dessert:   { gradient: 'linear-gradient(135deg, #E8B5A2 0%, #B57858 100%)', icon: 'IceCream2' },

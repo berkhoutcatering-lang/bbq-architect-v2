@@ -21,7 +21,7 @@ export default function MargesPageHero({ totaalGerechten, metKostprijs }: Props)
         flexWrap: 'wrap',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18, flex: 1, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18, flex: '1 1 280px', minWidth: 0 }}>
         {/* Static chart-orb — geen dansende bars, alleen icon */}
         <div
           aria-hidden
@@ -34,11 +34,11 @@ export default function MargesPageHero({ totaalGerechten, metKostprijs }: Props)
             justifyContent: 'center',
             marginBottom: 6,
             borderRadius: 12,
-            background: 'linear-gradient(135deg, rgba(34,197,94,.14), rgba(34,197,94,.03))',
-            border: '1px solid rgba(34,197,94,.22)',
+            background: 'color-mix(in srgb, var(--brand) 12%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--brand) 26%, transparent)',
           }}
         >
-          <BarChart3 size={22} color="#22c55e" />
+          <BarChart3 size={22} color="var(--brand)" />
         </div>
 
         <div style={{ minWidth: 0 }}>
@@ -60,7 +60,7 @@ export default function MargesPageHero({ totaalGerechten, metKostprijs }: Props)
                 width: 5,
                 height: 5,
                 borderRadius: '50%',
-                background: '#22c55e',
+                background: 'var(--brand)',
               }}
             />
             <span>Margin Lab</span>
@@ -72,7 +72,7 @@ export default function MargesPageHero({ totaalGerechten, metKostprijs }: Props)
               style={{
                 fontStyle: 'normal',
                 fontWeight: 500,
-                color: '#22c55e',
+                color: 'var(--brand)',
               }}
             >
               analyse

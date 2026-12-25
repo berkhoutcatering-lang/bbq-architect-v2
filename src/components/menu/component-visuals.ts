@@ -30,7 +30,7 @@ export const COMPONENT_VISUALS: Record<ComponentSoort, ComponentVisual> = {
     vlees:   { soort: 'vlees',   label: 'Vlees',    gradient: 'linear-gradient(135deg, #A83A2A 0%, #6B1C14 100%)', accent: '#D9705F', icon: 'Beef' },
     vis:     { soort: 'vis',     label: 'Vis',      gradient: 'linear-gradient(135deg, #4A8296 0%, #26505F 100%)', accent: '#7FB8CC', icon: 'Fish' },
     groente: { soort: 'groente', label: 'Groente',  gradient: 'linear-gradient(135deg, #6E8F36 0%, #435A1E 100%)', accent: '#A3C167', icon: 'Leaf' },
-    zuivel:  { soort: 'zuivel',  label: 'Zuivel',   gradient: 'linear-gradient(135deg, #D8C288 0%, #A98F52 100%)', accent: '#EBDCAE', icon: 'Milk' },
+    zuivel:  { soort: 'zuivel',  label: 'Zuivel',   gradient: 'linear-gradient(135deg, #8F7A45 0%, #5E4E2A 100%)', accent: '#EBDCAE', icon: 'Milk' },
     saus:    { soort: 'saus',    label: 'Saus',     gradient: 'linear-gradient(135deg, #C97A24 0%, #8A4E10 100%)', accent: '#E6A860', icon: 'Droplet' },
     brood:   { soort: 'brood',   label: 'Brood',    gradient: 'linear-gradient(135deg, #C0954A 0%, #86622A 100%)', accent: '#DCBB7E', icon: 'Wheat' },
     zoet:    { soort: 'zoet',    label: 'Zoet',     gradient: 'linear-gradient(135deg, #D2899C 0%, #96566B 100%)', accent: '#E8B3C1', icon: 'Candy' },

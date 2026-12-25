@@ -42,10 +42,12 @@ export default function PageGuideNote({
   eyebrow = 'Wat kun je hier',
   intro,
   actions,
-  accent,
+  accent: eigenAccent,
   icon = <Compass size={14} />,
   footer,
 }: Props) {
+  /* In het kantoor heeft geen pagina een eigen kleur: daar is alles goud. */
+  const accent = 'var(--afdeling, ' + eigenAccent + ')';
   const [collapsed, setCollapsed] = useState(true);
   const [hydrated, setHydrated] = useState(false);
 

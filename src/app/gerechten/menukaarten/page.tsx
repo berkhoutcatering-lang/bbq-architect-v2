@@ -36,7 +36,7 @@ export default async function MenukaartenListPage() {
                 <HubHeader
                     titel="Menukaarten"
                     onderschrift="Kies per gang welke gerechten uit je bibliotheek erop staan. Sla ze op als sjabloon; je laadt ze later met één klik in een offerte."
-                    actie={<Link href="/gerechten/menukaarten/nieuw" className="btn btn-primary"><Plus size={14} /> Nieuwe menukaart</Link>}
+                    actie={<Link href="/gerechten/menukaarten/nieuw" className="btn btn-brand"><Plus size={14} /> Nieuwe menukaart</Link>}
                 />
 
                 {loadError && (

@@ -589,7 +589,7 @@ export default function OfferteViewPage() {
           </p>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button className="btn btn-ghost" onClick={() => router.back()}><ArrowLeft size={14} />Terug</button>
-            <button className="btn btn-primary" onClick={() => router.push('/offertes')}>Naar offertes</button>
+            <button className="btn btn-brand" onClick={() => router.push('/offertes')}>Naar offertes</button>
           </div>
         </div>
       </div>
@@ -642,7 +642,7 @@ export default function OfferteViewPage() {
               <Palette size={14} />Menukaart
             </button>
             <button className="btn btn-ghost" onClick={handlePdf}><Download size={14} />PDF</button>
-            <button className="btn btn-primary" onClick={() => router.push(`/offertes?edit=${offerte.id}`)}><Send size={14} />Bewerken</button>
+            <button className="btn btn-brand" onClick={() => router.push(`/offertes?edit=${offerte.id}`)}><Send size={14} />Bewerken</button>
           </div>
         </div>
 
@@ -762,7 +762,7 @@ export default function OfferteViewPage() {
               </div>
               <div className="actions">
                 <button className="btn btn-ghost" onClick={handleKopieerLink} title="Kopieer de klant-link naar je klembord"><Copy size={14} />Klant-link</button>
-                <button className="btn btn-primary" onClick={handleVerstuur} disabled={versturen}><Send size={14} />{versturen ? 'Versturen…' : 'Verstuur'}</button>
+                <button className="btn btn-brand" onClick={handleVerstuur} disabled={versturen}><Send size={14} />{versturen ? 'Versturen…' : 'Verstuur'}</button>
               </div>
             </div>
           </div>

@@ -16,6 +16,9 @@
   --vd-gloed-zacht: none;
   --brand-contrast: var(--op-merk);
   --brand-gold: var(--brand);
+  /* Elke afdeling had een eigen kleur (blauw, oranje, paars); hier is alles goud. */
+  --afdeling: var(--brand);
+  --op-afdeling: var(--op-merk);
   /* Rood, groen en blauw zoals de stippen op de voordeur, niet fel op warm hout. */
   --red: #f0705a;
   --red-glow: transparent;
@@ -52,6 +55,11 @@ html[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) { background: v
 [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) :is(.wr-balk, .vb-balk) { background: #191714; }
 [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .vb-terug { border: 1px solid #8a7347; background: #2b261e; color: #ffe7ab; }
 [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .vb-terug:hover { border-color: var(--brand); opacity: 1; }
+
+/* Uitlegbalken: goud in plaats van blauw. */
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .page-hint { background: #2b261e; border-color: var(--border-strong); border-left-color: var(--brand); }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .page-hint__icon { color: var(--brand); }
+[data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .marges-analyse-bg { display: none; }
 
 /* Offertes en facturen hadden een eigen zwart-goud palet; dat volgt nu ook het thema. */
 [data-thema="kantoor"]:where(:not(:has([data-klantpagina]))) .hopbites-theme {

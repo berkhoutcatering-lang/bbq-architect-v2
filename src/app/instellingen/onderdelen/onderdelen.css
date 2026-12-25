@@ -19,7 +19,7 @@
   height: 42px;
   border-radius: 12px;
   background: var(--wr-kleur);
-  color: #fff;
+  color: var(--op-afdeling, #fff);
   display: inline-flex;
   align-items: center;
   justify-content: center;

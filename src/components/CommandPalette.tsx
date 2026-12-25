@@ -88,6 +88,10 @@ const typeConfig: Record<string, { icon: typeof Calendar; accent: string; label:
     pagina: { icon: ArrowRight, accent: '#828282', label: 'Pagina' },
 };
 
+/** De eigen kleur van een onderdeel; in het kantoor is alles goud (--afdeling). */
+function afdeling(kleur: string) { return 'var(--afdeling, ' + kleur + ')'; }
+function tint(kleur: string, procent: number) { return 'color-mix(in srgb, ' + afdeling(kleur) + ' ' + procent + '%, transparent)'; }
+
 export default function CommandPalette() {
     const isPhone = useIsPhone();
     const [open, setOpen] = useState(false);
@@ -433,13 +437,13 @@ export default function CommandPalette() {
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    background: result.accent + '15',
-                                    border: '1px solid ' + result.accent + '25',
+                                    background: tint(result.accent, 9),
+                                    border: '1px solid ' + tint(result.accent, 20),
                                     flexShrink: 0,
                                 }}>
                                     {result.iconNode
-                                        ? <span style={{ color: result.accent, display: 'inline-flex' }}>{result.iconNode}</span>
-                                        : <Icon size={15} style={{ color: result.accent }} />}
+                                        ? <span style={{ color: afdeling(result.accent), display: 'inline-flex' }}>{result.iconNode}</span>
+                                        : <Icon size={15} style={{ color: afdeling(result.accent) }} />}
                                 </div>
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -454,10 +458,10 @@ export default function CommandPalette() {
                                     fontWeight: 700,
                                     textTransform: 'uppercase',
                                     letterSpacing: '0.1em',
-                                    color: result.accent,
+                                    color: afdeling(result.accent),
                                     padding: '2px 8px',
                                     borderRadius: 4,
-                                    background: result.accent + '10',
+                                    background: tint(result.accent, 7),
                                     flexShrink: 0,
                                 }}>
                                     {cfg?.label || result.type}

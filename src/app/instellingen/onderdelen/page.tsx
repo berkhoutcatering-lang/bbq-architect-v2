@@ -102,7 +102,7 @@ export default function OnderdelenPagina() {
             ) : (
                 <div className="od-lijst">
                     {!verborgen.includes('/kantoor') && (
-                        <section className={'od-kaart' + (voordeurAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: VOORDEUR.kleur }}>
+                        <section className={'od-kaart' + (voordeurAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + VOORDEUR.kleur + ')' }}>
                             <div className="od-kop">
                                 <span className="od-icoon" aria-hidden="true">{VOORDEUR.icon}</span>
                                 <div className="od-tekst">
@@ -122,7 +122,7 @@ export default function OnderdelenPagina() {
                         const hubAan = s.vast || !verborgen.includes(s.slug);
                         const tabs = s.children.filter(function (c) { return !c.adminOnly || opties.isPlatformAdmin; });
                         return (
-                            <section key={s.slug} className={'od-kaart' + (hubAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: s.kleur }}>
+                            <section key={s.slug} className={'od-kaart' + (hubAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + s.kleur + ')' }}>
                                 <div className="od-kop">
                                     <span className="od-icoon" aria-hidden="true">{s.icon}</span>
                                     <div className="od-tekst">
@@ -166,7 +166,7 @@ export default function OnderdelenPagina() {
                             </section>
                         );
                     })}
-                    <section className={'od-kaart' + (souschefAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: SOUSCHEF.kleur }}>
+                    <section className={'od-kaart' + (souschefAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + SOUSCHEF.kleur + ')' }}>
                         <div className="od-kop">
                             <span className="od-icoon" aria-hidden="true">{SOUSCHEF.icon}</span>
                             <div className="od-tekst">
@@ -181,7 +181,7 @@ export default function OnderdelenPagina() {
                             />
                         </div>
                     </section>
-                    <section className={'od-kaart' + (mailAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: MAIL.kleur }}>
+                    <section className={'od-kaart' + (mailAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + MAIL.kleur + ')' }}>
                         <div className="od-kop">
                             <span className="od-icoon" aria-hidden="true">{MAIL.icon}</span>
                             <div className="od-tekst">
@@ -196,7 +196,7 @@ export default function OnderdelenPagina() {
                             />
                         </div>
                     </section>
-                    <section className={'od-kaart' + (toonbankAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: TOONBANK.kleur }}>
+                    <section className={'od-kaart' + (toonbankAan ? '' : ' od-kaart--uit')} style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + TOONBANK.kleur + ')' }}>
                         <div className="od-kop">
                             <span className="od-icoon" aria-hidden="true">{TOONBANK.icon}</span>
                             <div className="od-tekst">

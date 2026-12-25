@@ -135,7 +135,7 @@ export default function Tegelscherm({ onClose }: { onClose: () => void }) {
                                 className="wr-tegel"
                                 aria-current={huidige === t.slug ? 'page' : undefined}
                                 onClick={onClose}
-                                style={{ ['--wr-kleur' as string]: t.kleur, animationDelay: (i * 25) + 'ms' }}
+                                style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + t.kleur + ')', animationDelay: (i * 25) + 'ms' }}
                             >
                                 <span className="wr-tegel-icoon" aria-hidden="true">{t.icoon}</span>
                                 <span className="wr-tegel-naam">{t.titel}</span>
@@ -158,7 +158,7 @@ export default function Tegelscherm({ onClose }: { onClose: () => void }) {
                             rel={toonbank.nieuwTabblad ? 'noopener noreferrer' : undefined}
                             className="wr-tegel"
                             onClick={onClose}
-                            style={{ ['--wr-kleur' as string]: toonbank.kleur, animationDelay: (tegels.length * 25) + 'ms' }}
+                            style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + toonbank.kleur + ')', animationDelay: (tegels.length * 25) + 'ms' }}
                         >
                             <span className="wr-tegel-icoon" aria-hidden="true">{toonbank.icon}</span>
                             <span className="wr-tegel-naam">{toonbank.title}</span>

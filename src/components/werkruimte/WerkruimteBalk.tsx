@@ -79,7 +79,7 @@ function GewoneBalk() {
         <header
             role="banner"
             className="wr-balk"
-            style={{ ['--wr-kleur' as string]: kleur }}
+            style={{ ['--wr-kleur' as string]: 'var(--afdeling, ' + kleur + ')' }}
         >
             <button
                 type="button"
@@ -92,7 +92,7 @@ function GewoneBalk() {
             </button>
 
             <Link href={start} className="wr-titel">
-                <span className="wr-icoon" style={{ background: kleur }} aria-hidden="true">{icoon}</span>
+                <span className="wr-icoon" style={{ background: 'var(--wr-kleur)' }} aria-hidden="true">{icoon}</span>
                 <span className="wr-titel-tekst">
                     {titel}
                     {organization?.name ? <span className="wr-org">{organization.name}</span> : null}
