@@ -69,10 +69,14 @@ describe('Van mail tot gelezen dossier, in schaduw', () => {
         expect(await t.draai()).toMatchObject({ gelezen: 0, mislukt: 0, kosten_cents: 0 });
         expect([t.geteld.ai, t.geteld.bijlagen, plaatsing(t.geteld).length, JSON.stringify(t.db) === na]).toEqual([1, 1, 1, true]);
     });
-    it('alleen facturen van een drankleverancier met bijlage, van de laatste maand', async () => {
-        const t = opzet({ mails: [mail(1, { van_naam: 'Energie BV', van_email: 'factuur@energie.test' }), mail(2, { map: 'overig' }), mail(3, { heeft_bijlage: false }), mail(4, { van_mij: true }), mail(5, { ontvangen_at: '2026-11-20T08:00:00Z' })] });
+    it('alleen facturen van een drankleverancier met bijlage, van de laatste 45 dagen', async () => {
+        const t = opzet({ mails: [mail(1, { van_naam: 'Energie BV', van_email: 'factuur@energie.test' }), mail(2, { map: 'overig', onderwerp: 'Je bestelling is onderweg' }), mail(6, { map: 'vragen', onderwerp: 'Herinnering factuur 12' }), mail(7, { map: 'overig', van_naam: 'Energie BV', van_email: 'factuur@energie.test' }), mail(3, { heeft_bijlage: false }), mail(4, { van_mij: true }), mail(5, { ontvangen_at: '2026-11-05T08:00:00Z' })] });
         expect(await t.draai()).toMatchObject({ mails: 0 });
         expect([t.geteld.bijlagen, t.geteld.ai]).toEqual([0, 0]);
+    });
+    it('een verkoopfactuur die bij de vragen belandde gaat gewoon mee', async () => {
+        const t = opzet({ mails: [mail(1, { map: 'vragen', onderwerp: 'Elings - Verkoopfactuur VF-9' })] });
+        expect(await t.draai()).toMatchObject({ mails: 1, gelezen: 1, sluit: 1 });
     });
     it('onbekende leverancier, ander rekeningnummer of ons eigen nummer: het dossier wacht', async () => {
         for (const [lev, soort] of [[{ ...LEV, kvk: null }, 'geen'], [{ ...LEV, archived_at: 'x' }, 'geen'], [{ ...LEV, organization_id: 'ander' }, 'geen']] as const) {
@@ -366,9 +370,93 @@ describe('Wat niet gelezen kan worden, wordt bewaard en gemeld', () => {
             expect([t.db.kantoor_post.length, t.geteld.ai]).toEqual([0, 0]);
         }
     });
+    it('een te grote poster naast de factuur: de factuur wordt gelezen en de poster één keer gemeld', async () => {
+        const poster = { naam: 'poster.pdf', mime: 'application/pdf', bytes: null, teGroot: true };
+        const t = opzet({ hulp: { haalBijlagen: async () => [PDF(), poster] } });
+        expect(await t.draai()).toMatchObject({ gelezen: 1, sluit: 1, mislukt: 1 });
+        expect(await t.draai()).toMatchObject({ gelezen: 0, mislukt: 0 });
+        /* Alleen een te groot bestand, of met een logo ernaast: dat kan de factuur zelf zijn. */
+        for (const rest of [[], [{ naam: 'logo.png', mime: 'image/png', bytes: Buffer.alloc(900, 1) }]]) {
+            const alleen = opzet({ hulp: { haalBijlagen: async () => [poster, ...rest] } });
+            expect(await alleen.draai()).toMatchObject({ gelezen: 0, mislukt: 1 });
+            expect(alleen.db.kantoor_post).toEqual([]);
+        }
+    });
     it('de uitslag voor het logboek bevat niets uit de factuur of de mail', async () => {
         const t = opzet({ plaatsFout: true });
         const tekst = JSON.stringify(await t.draai());
         for (const geheim of ['VF-9', '12345678', 'Elings', 'factuur.pdf']) expect(tekst).not.toContain(geheim);
+    });
+});
+
+describe('Al gelezen facturen opnieuw narekenen, zonder AI', () => {
+    /** Zoals een lezing van vóór de verbetering: de btw is niet gevonden. */
+    const oud = async (extra: Record<string, unknown> = {}) => {
+        const t = opzet();
+        await t.draai();
+        const k = stukken(t.db)[0]; const p = structuredClone(k.plan) as Record<string, never> & { lezing: { kop: Record<string, unknown>; btwOnbewezen: boolean } };
+        p.lezing.kop.btwCents = []; p.lezing.btwOnbewezen = true;
+        k.plan = { ...p, reken_versie: undefined, natelling: { sluit: false, verschilCents: 0, waar: ['btw op de factuur niet bewezen'] }, ...extra };
+        return t;
+    };
+    it('één keer, en alleen een kloppende uitkomst vervangt de oude', async () => {
+        const t = await oud();
+        expect(await t.draai()).toMatchObject({ nagerekend: 1, gelezen: 0, kosten_cents: 0 });
+        expect(t.plan()).toMatchObject({ stap: 'geplaatst', dossier_id: 'd-post1', natelling: { sluit: true }, lezing: { btwOnbewezen: false, kop: { btwCents: [{ pct: 21, cents: 2100 }] } } });
+        expect(t.geteld.ai).toBe(1);
+
+        const mis = await oud();
+        mis.hulp.leesPaginas = async () => [PAPIER[0].map((r) => r.replace('21,00', '20,00'))];
+        expect(await mis.draai()).toMatchObject({ nagerekend: 0, mislukt: 0 });
+        expect(mis.plan().natelling).toMatchObject({ sluit: false, waar: ['btw op de factuur niet bewezen'] });
+        const gehad = mis.geteld.bijlagen;
+        await mis.draai();
+        expect(mis.geteld.bijlagen).toBe(gehad);
+    });
+    it('niet bij een afgekapt antwoord of een factuur die er al stond', async () => {
+        for (const extra of [{ dubbel: { door: 'M', op: 'nu' } }, { natelling: { sluit: false, verschilCents: 0, waar: ['het antwoord van de AI is afgekapt'] } }]) {
+            const t = await oud(extra);
+            expect(await t.draai()).toMatchObject({ nagerekend: 0 });
+            expect([t.geteld.ai, t.geteld.bijlagen]).toEqual([1, 1]);
+        }
+    });
+    const leeg = async (extra: Record<string, unknown> = {}) => {
+        const t = await oud(extra);
+        (stukken(t.db)[0].plan as unknown as { lezing: { regels: unknown[] } }).lezing.regels = [];
+        return t;
+    };
+    it('kwam er geen enkele regel uit, dan leest de AI nog één keer, en nooit een derde keer', async () => {
+        const t = await leeg();
+        expect(await t.draai()).toMatchObject({ herlezen: 1, gelezen: 0, kosten_cents: 2 });
+        expect(t.plan()).toMatchObject({ dossier_id: 'd-post1', natelling: { sluit: true }, kosten_cents: 4, lezing: { regels: [{ omschrijving: 'Testbier 24x33cl' }] } });
+        await t.draai();
+        expect(t.geteld.ai).toBe(2);
+
+        /* Een ander factuurnummer of weer niets: de oude lezing blijft, en het blijft bij die ene keer. */
+        for (const antwoord of [JSON.stringify({ ...BLOK, kop: {} }), JSON.stringify({ ...BLOK, regels: [] }), 'onzin']) {
+            const m = await leeg(); let keer = 0;
+            m.hulp.leesAi = async () => { keer++; return { antwoord, kostenCents: 1, afgekapt: false }; };
+            await m.draai(); await m.draai();
+            expect([keer, m.plan().natelling.sluit, (m.plan().lezing as unknown as { regels: unknown[] }).regels.length, m.plan().lezing.kop.factuurnummer]).toEqual([1, false, 0, 'VF-9']);
+        }
+    });
+    it('opnieuw lezen: niet zonder geld, na een gratis storing morgen weer, na een onbekende fout niet meer', async () => {
+        const op = await leeg();
+        op.hulp.magLezen = async () => 'het geld is op';
+        expect(await op.draai()).toMatchObject({ herlezen: 0, mislukt: 0 });
+        op.hulp.magLezen = async () => null;
+        expect(await op.draai()).toMatchObject({ herlezen: 1 });
+        for (const [gratis, keren] of [[true, 2], [false, 1]] as const) {
+            const t = await leeg(); let keer = 0;
+            t.hulp.leesAi = async () => { keer++; return { fout: 'storing', gratis }; };
+            expect(await t.draai()).toMatchObject({ herlezen: 0, mislukt: 1 });
+            await t.draai();
+            expect([keer, t.plan().stap]).toEqual([keren, 'geplaatst']);
+        }
+    });
+    it('twee rondes tegelijk lezen samen één keer opnieuw', async () => {
+        const t = await leeg();
+        await Promise.all([t.draai(), t.draai()]);
+        expect(t.geteld.ai).toBe(2);
     });
 });
