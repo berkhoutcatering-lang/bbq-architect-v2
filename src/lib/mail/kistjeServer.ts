@@ -11,6 +11,12 @@ import type { Bestand, KistjeHulp } from './kistje';
 
 const MAX_BYTES = 10_000_000;
 
+/** De tekstlaag van een pdf; null als die er niet is (een scan). */
+export async function pdfTekst(bytes: Buffer): Promise<string | null> {
+    const p = await extractPdfPageLines(bytes);
+    return p ? p.map((x) => x.lines.join('\n')).join('\n') : null;
+}
+
 export function maakKistjeHulp(svc: SupabaseClient, gmail: Gmail, o: { userId: string; orgId: string }): KistjeHulp {
     return {
         async bestanden(gmailId) {
@@ -26,10 +32,7 @@ export function maakKistjeHulp(svc: SupabaseClient, gmail: Gmail, o: { userId: s
             }
             return uit;
         },
-        async tekst(bytes) {
-            const p = await extractPdfPageLines(bytes);
-            return p ? p.map((x) => x.lines.join('\n')).join('\n') : null;
-        },
+        tekst: pdfTekst,
         hash: (bytes) => createHash('sha256').update(bytes).digest('hex'),
         ...bonnenlezerVoor({ supabase: svc, orgId: o.orgId, userId: o.userId }),
         async magLezen() {

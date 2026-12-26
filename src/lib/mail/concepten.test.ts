@@ -52,3 +52,17 @@ describe('schrijfMailConcept: van welke organisatie', () => {
         expect(new Set(orgs)).toEqual(new Set(['mijn-org']));
     });
 });
+
+describe('schrijfMailConcept: van wie hij de schrijfstijl leert', () => {
+    it('van wat hij zelf schreef, niet van wat zijn site of BBQ Architect verstuurde', async () => {
+        const uit = (gmail_id: string, van_mij: boolean) => ({ id: gmail_id, user_id: 'u1', gmail_id, thread_id: `t-${gmail_id}`, onderwerp: 'Re: Hoi', map: 'verstuurd', van_mij });
+        const { svc } = nepSvc({ mail_berichten: [{ ...mail, organization_id: 'mijn-org' }, uit('van-hem', true), uit('van-de-site', false)] });
+        const gevraagd: string[] = [];
+        const gmail = {
+            haalGesprek: async () => [{ id: 'g1', threadId: 't1', internalDate: '1', payload: { mimeType: 'text/plain', headers: [], body: { data: '' } } }],
+            haalVol: async (id: string) => { gevraagd.push(id); throw new Error('tot hier'); },
+        } as unknown as Gmail;
+        await schrijfMailConcept(svc, gmail, { userId: 'u1', orgId: 'mijn-org', mailId: 'm1' }).catch(() => undefined);
+        expect(gevraagd).toEqual(['van-hem']);
+    });
+});

@@ -17,6 +17,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isInhaalmail } from '@/lib/mail/terugkijken';
 import { drankLeverancier, maakPlan, type FactuurRegel, type PlanRegel } from './drankketen';
 import { isDrankfactuur, type Afzenderregel } from './poortwachter';
 import { laadAfzenders, startKetting } from './poortwachterServer';
@@ -47,6 +48,8 @@ interface MailRij {
     map: string | null;
     heeft_bijlage: boolean | null;
     van_mij: boolean | null;
+    ontvangen_at?: string | null;
+    created_at?: string | null;
     factuur_uitlezing: {
         items_with_suggestions?: FactuurRegel[];
         bon_preview?: { totaal_bedrag?: number | null; netto_bedrag?: number | null; leverancier_id?: number | null; datum?: string | null } | null;
@@ -78,15 +81,18 @@ export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: numb
 
     const { data: mails, error } = await sb
         .from('mail_berichten')
-        .select('id, organization_id, leverancier_id, factuur_datum, van_naam, van_email, onderwerp, map, heeft_bijlage, van_mij, factuur_uitlezing')
+        .select('id, organization_id, leverancier_id, factuur_datum, van_naam, van_email, onderwerp, map, heeft_bijlage, van_mij, factuur_uitlezing, ontvangen_at, created_at')
         .eq('map', 'facturen')
         .not('factuur_uitlezing', 'is', null)
         .gte('created_at', vanaf)
+        /* Nieuwste eerst: anders kunnen teruggehaalde oude facturen een nieuwe levering uit deze tweehonderd duwen. */
+        .order('ontvangen_at', { ascending: false })
         .limit(200);
     if (error) throw new Error(`facturen lezen: ${error.message}`);
 
     /* Welke factuur een drankfactuur is, zegt de Poortwachter: vaste regels plus wat jij koos voor onbekende afzenders. */
-    const rijen = ((mails ?? []) as MailRij[]).filter((m) => m.organization_id);
+    /* Een oude factuur die alsnog uit Gmail kwam (mail/oudeFacturen.ts) is geen nieuwe levering: die drank staat er al lang. */
+    const rijen = ((mails ?? []) as MailRij[]).filter((m) => m.organization_id && !isInhaalmail(m));
     const afzendersPerOrg = new Map<string, Afzenderregel[]>();
     for (const orgId of new Set(rijen.map((m) => m.organization_id as string))) afzendersPerOrg.set(orgId, await laadAfzenders(sb, orgId));
     const drank = rijen.filter(

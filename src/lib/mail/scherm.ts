@@ -137,7 +137,10 @@ export function factuurBlok(m: { factuur_bedrag_cents: number | null; factuur_ge
     const melding = m.factuur_bedrag_cents != null ? null : m.factuur_gelezen_at ? 'Bedrag niet gevonden in de pdf' : 'Bedrag nog niet gelezen';
     /* Wat de ochtendronde ermee deed. Staat hij erin, dan is de knop niet meer nodig. */
     const k = m.kistje;
-    if (k?.uitslag === 'in_kistje') return { kop: 'Uit de pdf gelezen', melding, uitleg: ['Staat in het bonnenkistje. Kijk hem daar na, dan telt hij mee voor de btw.', k.reden].filter(Boolean).join(' '), naarKistje: false };
+    /* `keuze`: een van de bestanden wacht nog op hem (misschien dubbel), dus dan blijft de knop. */
+    if (k?.uitslag === 'in_kistje') return { kop: 'Uit de pdf gelezen', melding, uitleg: ['Staat in het bonnenkistje. Kijk hem daar na, dan telt hij mee voor de btw.', k.reden].filter(Boolean).join(' '), naarKistje: !!k.keuze };
     const uitleg = k ? `Niet vanzelf in het bonnenkistje gezet. ${k.reden ?? ''}`.trim() : null;
+    /* Het bonnenkistje kent geen geld terug: een creditfactuur werd daar een gewone uitgave. */
+    if (k?.credit && !k.keuze) return { kop: 'Uit de pdf gelezen', melding: 'Creditfactuur', uitleg, naarKistje: false };
     return { kop: 'Uit de pdf gelezen', melding, uitleg, naarKistje: true };
 }

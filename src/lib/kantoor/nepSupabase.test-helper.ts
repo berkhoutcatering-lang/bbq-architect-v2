@@ -1,6 +1,6 @@
 /**
  * Kleine Supabase in het geheugen, alleen voor tests van het kantoor.
- * Kent: select, eq, in, is, gte, order, limit, maybeSingle, insert, update,
+ * Kent: select, eq, in, is, gte, order, limit, range, maybeSingle, insert, update,
  * delete en upsert met onConflict (+ ignoreDuplicates), zoals de database.
  */
 type Rij = Record<string, unknown>;
@@ -21,9 +21,11 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
         let wijziging: Rij = {};
         let opties: { onConflict?: string; ignoreDuplicates?: boolean } = {};
         let max = Infinity;
+        let vanaf = 0;
         let volgorde: { kol: string; op: boolean } | null = null;
         let enkel = false;
         let terug = false;
+        let kolommen: string[] | null = null;
 
         const uitvoeren = (): { data: unknown; error: { message: string } | null } => {
             if (soort === 'insert' || soort === 'upsert') {
@@ -48,12 +50,13 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
             if (soort === 'update') { set.forEach((r) => Object.assign(r, wijziging)); return { data: terug ? set.map((x) => ({ ...x })) : null, error: null }; }
             if (soort === 'delete') { db[tabel] = rijen(tabel).filter((r) => !set.includes(r)); return { data: null, error: null }; }
             if (volgorde) { const { kol, op } = volgorde; set = [...set].sort((a, b) => String(a[kol]).localeCompare(String(b[kol])) * (op ? 1 : -1)); }
-            set = set.slice(0, max).map((r) => ({ ...r }));
+            set = set.slice(vanaf, vanaf + max).map((r) => (kolommen ? Object.fromEntries(kolommen.map((k) => [k, r[k] ?? null])) : { ...r }));
             return { data: enkel ? (set[0] ?? null) : set, error: null };
         };
 
         const q: Record<string, unknown> = {
-            select: () => { if (soort !== 'select') terug = true; return q; },
+            /* Alleen de gevraagde kolommen, zoals de database: een vergeten kolom valt anders in geen enkele test op. */
+            select: (k?: string) => { if (soort !== 'select') terug = true; else if (k && !/[*(:>]/.test(k)) kolommen = k.split(',').map((x) => x.trim()); return q; },
             eq: (k: string, v: unknown) => { filters.push((r) => waarde(r, k) === v); return q; },
             in: (k: string, v: unknown[]) => { filters.push((r) => v.includes(waarde(r, k))); return q; },
             neq: (k: string, v: unknown) => { filters.push((r) => r[k] !== v); return q; },
@@ -62,6 +65,7 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
             not: () => q,
             order: (kol: string, o?: { ascending?: boolean }) => { volgorde = { kol, op: o?.ascending !== false }; return q; },
             limit: (n: number) => { max = n; return q; },
+            range: (van: number, tot: number) => { vanaf = van; max = tot - van + 1; return q; },
             maybeSingle: () => { enkel = true; return q; },
             insert: (r: Rij | Rij[]) => { soort = 'insert'; invoer = Array.isArray(r) ? r : [r]; return q; },
             upsert: (r: Rij | Rij[], o: typeof opties = {}) => { soort = 'upsert'; invoer = Array.isArray(r) ? r : [r]; opties = o; return q; },

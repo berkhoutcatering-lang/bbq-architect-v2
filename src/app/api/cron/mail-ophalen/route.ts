@@ -1,12 +1,12 @@
 // Ochtend-cron: voor elke gebruiker met een Gmail-koppeling die mag mailen de nieuwe mail ophalen,
-// sorteren en concepten klaarzetten. Facturen uitlezen gebeurt niet hier (de bonnenlezer wil een ingelogde gebruiker).
+// sorteren en concepten klaarzetten. Is er dan nog tijd, dan ook oude facturen die nooit zijn binnengekomen (mail/oudeFacturen.ts). Facturen uitlezen gebeurt niet hier (de bonnenlezer wil een ingelogde gebruiker).
 // Beveiliging: CRON_SECRET via Authorization header (Vercel cron-pattern).
 import { NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { magMailen } from '@/lib/souschef/gmail';
 import { gmailToegang } from '@/lib/souschef/gmailServer';
 import { maakGmail } from '@/lib/mail/gmailApi';
-import { mailRonde, naCron } from '@/lib/mail/ronde';
+import { mailRonde, naCron, type CronResultaat } from '@/lib/mail/ronde';
 import { metLogboek } from '@/lib/cron/logboek';
 
 export const runtime = 'nodejs';
@@ -19,7 +19,7 @@ async function verwerk(req: Request) {
     const start = Date.now();
     const svc = createServiceSupabase();
     const { data: koppelingen } = await svc.from('google_koppelingen').select('user_id, organization_id, scope');
-    const resultaten: ({ ok: true } | { ok: false; fout: string })[] = [];
+    const resultaten: CronResultaat[] = [];
     for (const k of (koppelingen ?? []).filter((x) => magMailen(String(x.scope)))) {
         try {
             const t = await gmailToegang(svc, k.user_id as string, k.organization_id as string);
@@ -28,8 +28,8 @@ async function verwerk(req: Request) {
             const maxMs = Math.max(20_000, 200_000 - (Date.now() - start));
             /* Het slot hooguit tot Vercel deze aanroep stopt. Loopt er al een ronde (hij heeft Mail open), dan doet deze niets: goed zo. */
             const slotMs = Math.max(60_000, 290_000 - (Date.now() - start));
-            await mailRonde(svc, maakGmail(t.token), { userId: k.user_id as string, orgId: k.organization_id as string, maxConcepten: 15, maxMs, slotMs });
-            resultaten.push({ ok: true });
+            const uitslag = await mailRonde(svc, maakGmail(t.token), { userId: k.user_id as string, orgId: k.organization_id as string, maxConcepten: 15, maxMs, slotMs, oudeFacturen: true });
+            resultaten.push({ ok: true, ...('oud' in uitslag && uitslag.oud ? { oud: uitslag.oud } : {}) });
         } catch (e) {
             const fout = e instanceof Error ? e.message : 'onbekend';
             console.error('[cron/mail-ophalen]', fout);
