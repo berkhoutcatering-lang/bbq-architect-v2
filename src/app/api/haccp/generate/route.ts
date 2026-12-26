@@ -4,7 +4,8 @@
  * Pillar #1: streaming reveal (<8s target), Pillar #2: Citations API,
  * Pillar #4: rate-limit + max_tokens + cost-tracking in ai_usage.
  *
- * Body: { eventTitle, servingTime, dishes: [{id, name, sub?, risk}] }
+ * Body: { eventTitle, servingTime?, dishes: [{id, name}] }
+ *   Zonder servingTime weet de AI dat de tijd onbekend is; er wordt er geen verzonnen.
  * Response: text/event-stream met events: progress, check, done, error
  */
 import { NextRequest } from 'next/server';
@@ -13,6 +14,7 @@ import { streamHaccpChecklist, HACCP_MODEL, type GenerateHaccpInput } from '@/li
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 120;
 
 interface BodyShape {
     eventTitle?: unknown;
@@ -26,11 +28,12 @@ function isString(v: unknown, max = 200): v is string {
 
 function validate(raw: BodyShape): { ok: true; data: GenerateHaccpInput } | { ok: false; error: string } {
     if (!isString(raw.eventTitle, 200)) return { ok: false, error: 'eventTitle missing or invalid' };
-    if (!isString(raw.servingTime, 10) || !/^\d{2}:\d{2}$/.test(raw.servingTime)) {
+    const servingTime = typeof raw.servingTime === 'string' && raw.servingTime !== '' ? raw.servingTime : null;
+    if (servingTime !== null && !/^\d{2}:\d{2}$/.test(servingTime)) {
         return { ok: false, error: 'servingTime must be HH:MM' };
     }
-    if (!Array.isArray(raw.dishes) || raw.dishes.length === 0 || raw.dishes.length > 20) {
-        return { ok: false, error: 'dishes must be 1-20 items' };
+    if (!Array.isArray(raw.dishes) || raw.dishes.length === 0 || raw.dishes.length > 40) {
+        return { ok: false, error: 'dishes must be 1-40 items' };
     }
     const dishes: GenerateHaccpInput['dishes'] = [];
     for (const d of raw.dishes) {
@@ -38,22 +41,13 @@ function validate(raw: BodyShape): { ok: true; data: GenerateHaccpInput } | { ok
         if (!isString(dd.id, 64) || !isString(dd.name, 200)) {
             return { ok: false, error: 'dish must have id + name' };
         }
-        const risk = dd.risk;
-        if (risk !== 'hoog' && risk !== 'middel' && risk !== 'laag') {
-            return { ok: false, error: 'dish.risk must be hoog/middel/laag' };
-        }
-        dishes.push({
-            id: dd.id,
-            name: dd.name,
-            sub: typeof dd.sub === 'string' ? dd.sub.slice(0, 500) : undefined,
-            risk,
-        });
+        dishes.push({ id: dd.id, name: dd.name });
     }
     return {
         ok: true,
         data: {
             eventTitle: raw.eventTitle,
-            servingTime: raw.servingTime,
+            servingTime,
             dishes,
         },
     };

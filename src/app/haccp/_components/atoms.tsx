@@ -22,8 +22,8 @@ import {
 
 import styles from '../haccp.module.css';
 import {
-    CHECK_TYPES,
     STEP_META,
+    typeInfo,
     type HaccpCheck,
     type HaccpCheckType,
     type HaccpCitation,
@@ -107,9 +107,9 @@ export function HStepBar({
 }
 
 /* ── Type badge ──────────────────────────────────────────── */
-export function TypeBadge({ type }: { type: HaccpCheckType }) {
-    const t = CHECK_TYPES[type];
-    const Icon = CHECK_ICONS[type];
+export function TypeBadge({ type }: { type: string }) {
+    const t = typeInfo(type);
+    const Icon = t.soort ? CHECK_ICONS[t.soort] : ClipboardCheck;
     return (
         <span
             className={styles.typeBadge}
@@ -338,7 +338,7 @@ export function CheckCard({
     dishLookup: (id: string) => string | undefined;
     idx?: number;
 }) {
-    const t = CHECK_TYPES[check.type];
+    const t = typeInfo(check.type);
     const dishNames = check.dishIds
         .map((id) => dishLookup(id))
         .filter(Boolean)
@@ -438,7 +438,7 @@ export function CheckCard({
                                     fontVariantNumeric: 'tabular-nums',
                                 }}
                             >
-                                {check.time}
+                                {check.time || '—'}
                             </div>
                         )}
                         <div

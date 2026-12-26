@@ -3,21 +3,8 @@
 import { useEffect, useState } from 'react';
 import { TrendingUp, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 
+import type { HaccpTrendRow as TrendRow } from '@/lib/haccp/metingen';
 import styles from '../haccp.module.css';
-
-interface TrendRow {
-    check_type: string;
-    wat: string;
-    total_checks: number;
-    ok_count: number;
-    deviation_count: number;
-    anomaly_count: number;
-    avg_temp: number;
-    min_temp: number;
-    max_temp: number;
-    last_check_at: string;
-    deviation_pct: number;
-}
 
 interface Props {
     days?: 30 | 90 | 180;
@@ -132,9 +119,9 @@ export default function TrendView({ days: initialDays = 90 }: Props) {
                     className="metal"
                     style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}
                 >
-                    <CheckCircle2 size={24} color="var(--green)" />
+                    <TrendingUp size={24} color="var(--muted)" />
                     <div style={{ fontSize: 14, marginTop: 8, fontWeight: 600 }}>
-                        Geen logs in deze periode
+                        Geen metingen in deze periode
                     </div>
                     <div style={{ fontSize: 12, marginTop: 4 }}>
                         Begin met loggen op een event om trends te zien.
@@ -281,7 +268,7 @@ export default function TrendView({ days: initialDays = 90 }: Props) {
                                                     className="tabular"
                                                     style={{ fontFamily: 'var(--font-mono)' }}
                                                 >
-                                                    {r.avg_temp ? `${Number(r.avg_temp).toFixed(1)}°C` : '—'}
+                                                    {r.avg_temp != null ? `${Number(r.avg_temp).toFixed(1)}°C` : '—'}
                                                 </td>
                                                 <td
                                                     className="tabular"

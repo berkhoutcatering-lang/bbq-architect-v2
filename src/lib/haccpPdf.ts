@@ -2,12 +2,13 @@
  * NVWA HACCP-rapport — branded PDF voor controle.
  *
  * Genereert een professioneel PDF-dossier met:
- *  - Tenant branding (logo + naam) bovenaan
- *  - Event-meta (titel, datum, klantnaam, gasten)
- *  - Stats-grid (totaal, OK, afwijkingen, compliance%)
- *  - Anomaly-banner indien aanwezig (Pillar #3: mens-bevestigde afwijking)
- *  - Volledige registratie-tabel met chef + tijd + meting
+ *  - Bedrijfsnaam bovenaan, als die bekend is
+ *  - De klus (naam, datum, tijd, gasten), voor zover ingevuld
+ *  - Hoeveel controles zijn ingevuld, afwijken of niet ingevuld zijn
+ *  - De tabel met elke controle: de eigen meting, of "niet ingevuld"
  *  - Footer met juridische bron-referenties (EU 852/2004, Warenwetbesluit)
+ *
+ * Zonder minstens één echte meting komt er geen pdf.
  *
  * Gebruikt jspdf + jspdf-autotable (al in deps voor offerte-PDF's).
  */
@@ -15,15 +16,24 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 import type { HaccpCheck, HaccpLogEntry, HaccpEvent } from '@/app/haccp/_data';
-import { CHECK_TYPES } from '@/app/haccp/_data';
+import { typeInfo } from '@/app/haccp/_data';
+import { maakDossier } from '@/lib/haccp/metingen';
 
 export interface NvwaPdfInput {
     event: HaccpEvent;
     checks: HaccpCheck[];
     logEntries: Record<string, HaccpLogEntry>;
     orgName?: string;
-    orgLogoUrl?: string;
     generatedAt?: Date;
+    /** Uit het archief: alleen de metingen zijn bekend, niet wat er gepland was. */
+    alleenMetingen?: boolean;
+}
+
+const STATUS_TEKST = { ok: 'OK', afwijking: 'AFWIJKING', genoteerd: 'GENOTEERD' } as const;
+
+/* Het standaardlettertype van een pdf kent ≥ en ≤ niet en zet er rommel neer. */
+function leesbaar(tekst: string): string {
+    return tekst.replace(/\s*≥\s*/g, ' min. ').replace(/\s*≤\s*/g, ' max. ').trim();
 }
 
 const NVWA_REFS = [
@@ -34,6 +44,9 @@ const NVWA_REFS = [
 ];
 
 export function generateNvwaHaccpPdf(input: NvwaPdfInput): jsPDF {
+    const dossier = maakDossier(input.checks, input.logEntries);
+    if (dossier.ingevuld === 0) throw new Error('Er zijn geen metingen, dus er valt geen dossier te maken.');
+
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const W = doc.internal.pageSize.getWidth();
     const MARGIN = 40;
@@ -49,7 +62,7 @@ export function generateNvwaHaccpPdf(input: NvwaPdfInput): jsPDF {
     doc.setFontSize(9);
     doc.setTextColor(120, 120, 120);
     doc.text(
-        `${input.orgName ?? 'BBQ Catering'} · gegenereerd ${now.toLocaleDateString('nl-NL')} ${now.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`,
+        `${input.orgName ? `${input.orgName} · ` : ''}gemaakt op ${now.toLocaleDateString('nl-NL')} ${now.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`,
         MARGIN,
         76,
     );
@@ -68,31 +81,26 @@ export function generateNvwaHaccpPdf(input: NvwaPdfInput): jsPDF {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(80, 80, 80);
     const metaLines = [
-        `Datum: ${input.event.dayLabel ?? input.event.date}`,
-        `Gasten: ${input.event.guests}`,
-        `Serveertijd: ${input.event.servingTime}`,
+        input.event.date ? `Datum: ${input.event.dayLabel ?? input.event.date}` : null,
+        input.event.guests ? `Gasten: ${input.event.guests}` : null,
+        input.event.servingTime ? `Serveertijd: ${input.event.servingTime}` : null,
         input.event.location ? `Locatie: ${input.event.location}` : null,
-        input.event.client ? `Klant: ${input.event.client}` : null,
-        input.event.offerte ? `Offerte: ${input.event.offerte}` : null,
     ].filter(Boolean) as string[];
     metaLines.forEach((line, i) => {
         doc.text(line, MARGIN, 128 + i * 14);
     });
 
     /* ── Stats grid ──────────────────────────────────────── */
-    const enabled = input.checks.filter((c) => c.enabled !== false);
-    const okCount = enabled.filter((c) => input.logEntries[c.id]?.status === 'ok').length;
-    const anomCount = enabled.filter((c) => input.logEntries[c.id]?.status === 'afwijking').length;
-    const compliancePct = enabled.length > 0 ? Math.round((okCount / enabled.length) * 100) : 0;
-
     const statsY = 128 + metaLines.length * 14 + 16;
     const tileWidth = (W - 2 * MARGIN - 24) / 4;
+    const GRIJS: [number, number, number] = [80, 80, 80];
+    const ORANJE: [number, number, number] = [245, 158, 11];
     const tiles = [
-        { label: 'Totaal checks', value: enabled.length.toString(), color: [80, 80, 80] as [number, number, number] },
-        { label: 'Goedgekeurd', value: okCount.toString(), color: [34, 197, 94] as [number, number, number] },
-        { label: 'Afwijkingen', value: anomCount.toString(), color: anomCount > 0 ? ([245, 158, 11] as [number, number, number]) : ([80, 80, 80] as [number, number, number]) },
-        { label: 'Compliance', value: `${compliancePct}%`, color: anomCount === 0 ? ([34, 197, 94] as [number, number, number]) : ([245, 158, 11] as [number, number, number]) },
-    ];
+        { label: input.alleenMetingen ? 'Metingen' : 'Controles', value: dossier.regels.length, color: GRIJS },
+        { label: 'Ingevuld', value: dossier.ingevuld, color: GRIJS },
+        { label: 'Afwijkingen', value: dossier.afwijkingen, color: dossier.afwijkingen > 0 ? ORANJE : GRIJS },
+        { label: 'Niet ingevuld', value: dossier.nietIngevuld, color: dossier.nietIngevuld > 0 ? ORANJE : GRIJS },
+    ].filter((t) => !input.alleenMetingen || !t.label.endsWith('ngevuld'));
     tiles.forEach((tile, i) => {
         const x = MARGIN + i * (tileWidth + 8);
         doc.setDrawColor(220, 220, 220);
@@ -101,7 +109,7 @@ export function generateNvwaHaccpPdf(input: NvwaPdfInput): jsPDF {
         doc.setFontSize(18);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(tile.color[0], tile.color[1], tile.color[2]);
-        doc.text(tile.value, x + 12, statsY + 26);
+        doc.text(String(tile.value), x + 12, statsY + 26);
         doc.setFontSize(8);
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(120, 120, 120);
@@ -110,75 +118,84 @@ export function generateNvwaHaccpPdf(input: NvwaPdfInput): jsPDF {
 
     /* ── Anomaly banner ──────────────────────────────────── */
     let tableY = statsY + 56 + 20;
-    if (anomCount > 0) {
+    if (dossier.afwijkingen > 0) {
         doc.setFillColor(254, 243, 199);
         doc.setDrawColor(245, 158, 11);
         doc.roundedRect(MARGIN, tableY, W - 2 * MARGIN, 32, 4, 4, 'FD');
         doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(146, 64, 14);
-        doc.text(`⚠ ${anomCount} afwijking${anomCount > 1 ? 'en' : ''} gedetecteerd`, MARGIN + 12, tableY + 14);
+        doc.text(`${dossier.afwijkingen} afwijking${dossier.afwijkingen > 1 ? 'en' : ''}`, MARGIN + 12, tableY + 14);
         doc.setFontSize(8);
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(120, 120, 120);
-        doc.text('Data-integriteit: registraties zijn niet aangepast — anomaly genoteerd achteraf', MARGIN + 12, tableY + 26);
+        doc.text('De gemeten waarden staan er zoals ze zijn ingevoerd.', MARGIN + 12, tableY + 26);
         tableY += 48;
     }
 
     /* ── Registratie-tabel ───────────────────────────────── */
-    const tableRows = enabled.map((c, i) => {
-        const entry = input.logEntries[c.id];
-        const typeLabel = CHECK_TYPES[c.type]?.label ?? c.type;
-        return [
-            (i + 1).toString(),
-            c.label,
-            typeLabel,
-            c.target,
-            c.time,
-            entry?.at ?? '—',
-            entry?.val ?? '—',
-            entry?.status === 'ok' ? 'OK' : entry?.status === 'afwijking' ? 'AFWIJKING' : 'OPENSTAAND',
-            entry?.by ?? '—',
-        ];
+    /* Vaste breedtes in pt; Controle krijgt wat overblijft. Anders breekt "Gepland"
+       midden in het woord en wordt een notitie een kolom van één letter breed. */
+    const kolommen = [
+        { kop: '#', breed: 20 },
+        { kop: 'Controle', breed: 'auto' as const },
+        { kop: 'Soort', breed: 54 },
+        { kop: 'Norm', breed: 62, plan: true },
+        { kop: 'Gepland', breed: 42, plan: true },
+        { kop: 'Gemeten', breed: 44 },
+        { kop: 'Waarde', breed: input.alleenMetingen ? 120 : 72 },
+        { kop: 'Status', breed: 70 },
+        { kop: 'Door', breed: input.alleenMetingen ? 72 : 62 },
+    ].filter((k) => !input.alleenMetingen || !k.plan);
+    const tableRows = dossier.regels.map(({ check: c, entry }, i) => {
+        const cel: Record<string, string> = {
+            '#': String(i + 1),
+            Controle: leesbaar(c.label),
+            Soort: typeInfo(c.type).label,
+            Norm: leesbaar(c.target) || '—',
+            Gepland: c.time || '—',
+            Gemeten: entry?.at ?? '—',
+            Waarde: entry ? leesbaar(entry.val) : '—',
+            Status: entry ? STATUS_TEKST[entry.status] : 'NIET INGEVULD',
+            Door: entry?.by ?? '—',
+        };
+        return kolommen.map((k) => cel[k.kop]);
     });
+    const STATUS_KOLOM = kolommen.findIndex((k) => k.kop === 'Status');
 
     autoTable(doc, {
         startY: tableY,
-        head: [['#', 'Check', 'Type', 'Norm', 'Plan', 'Log', 'Waarde', 'Status', 'Door']],
+        head: [kolommen.map((k) => k.kop)],
         body: tableRows,
         theme: 'grid',
+        rowPageBreak: 'avoid',
+        styles: { cellPadding: 4 },
         headStyles: {
             fillColor: [30, 30, 32],
             textColor: 240,
             fontSize: 8,
             fontStyle: 'bold',
         },
-        bodyStyles: { fontSize: 9, textColor: 60 },
+        bodyStyles: { fontSize: 8, textColor: 60 },
         alternateRowStyles: { fillColor: [248, 248, 248] },
         didParseCell: (data) => {
-            // Highlight afwijking-rijen
-            if (data.section === 'body' && data.column.index === 7 && data.cell.text[0] === 'AFWIJKING') {
-                data.cell.styles.textColor = [245, 158, 11];
+            if (data.section !== 'body' || data.column.index !== STATUS_KOLOM) return;
+            const status = String(data.cell.raw);
+            if (status === 'OK') data.cell.styles.textColor = [34, 197, 94];
+            if (status === 'AFWIJKING' || status === 'NIET INGEVULD') {
+                data.cell.styles.textColor = ORANJE;
                 data.cell.styles.fontStyle = 'bold';
             }
-            if (data.section === 'body' && data.column.index === 7 && data.cell.text[0] === 'OK') {
-                data.cell.styles.textColor = [34, 197, 94];
-            }
         },
-        columnStyles: {
-            0: { cellWidth: 20 },
-            4: { cellWidth: 40, halign: 'center' },
-            5: { cellWidth: 40, halign: 'center' },
-            6: { cellWidth: 50, halign: 'right', fontStyle: 'bold' },
-            7: { cellWidth: 60 },
-        },
+        columnStyles: Object.fromEntries(kolommen.map((k, i) => [i, { cellWidth: k.breed, fontStyle: k.kop === 'Waarde' ? 'bold' : 'normal' }])),
         margin: { left: MARGIN, right: MARGIN },
     });
 
     /* ── Footer met juridische bronnen ───────────────────── */
     const finalY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? tableY + 200;
     let footerY = finalY + 24;
-    if (footerY > 770) {
+    /* Het blok is zo'n 115 pt hoog en onderaan staat nog een regel. */
+    if (footerY > doc.internal.pageSize.getHeight() - 160) {
         doc.addPage();
         footerY = 60;
     }
@@ -186,13 +203,15 @@ export function generateNvwaHaccpPdf(input: NvwaPdfInput): jsPDF {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     doc.setTextColor(60, 60, 60);
-    doc.text('Verklaring van data-integriteit', MARGIN, footerY);
+    doc.text('Over deze gegevens', MARGIN, footerY);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(100, 100, 100);
     doc.text(
-        'Alle registraties in dit dossier zijn door een bevoegd persoon ter plaatse bevestigd.\nGeen AI-derived rijen. Anomalies (indien aanwezig) zijn achteraf gedetecteerd en gerapporteerd zonder aanpassing op de oorspronkelijke meetwaarden.',
+        input.alleenMetingen
+            ? 'Elke meting is door een ingelogde gebruiker bevestigd. Dit overzicht bevat alleen metingen;\ncontroles die gepland waren maar zijn overgeslagen, staan er niet in.'
+            : "Elke meting is door een ingelogde gebruiker bevestigd. Een controle zonder meting staat als 'niet ingevuld'.\nDe lijst met controles is met hulp van AI opgesteld, de metingen niet.",
         MARGIN,
         footerY + 14,
     );
@@ -221,7 +240,7 @@ export function generateNvwaHaccpPdf(input: NvwaPdfInput): jsPDF {
             doc.internal.pageSize.getHeight() - 20,
             { align: 'right' },
         );
-        doc.text(`Generated by BBQ Architect · NVWA-compliant`, MARGIN, doc.internal.pageSize.getHeight() - 20);
+        doc.text('Gemaakt met BBQ Architect', MARGIN, doc.internal.pageSize.getHeight() - 20);
     }
 
     return doc;
