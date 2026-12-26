@@ -14,6 +14,7 @@
  */
 
 import { isMissingBtwPct, resolveBtwPct } from '@/lib/btw-rules';
+import { kassabonVragen, type FactuurKassabon } from '@/lib/factuurBijKassabon';
 import { jaaromzet, teltAlsOmzet, type Jaaromzet } from '@/lib/jaaromzet';
 
 export interface FactuurMin {
@@ -24,7 +25,9 @@ export interface FactuurMin {
     vervaldatum?: string | null;
     betaaldatum?: string | null;
     status?: string;
-    items?: Array<{ qty?: number; prijs?: number; btw?: number }> | null;
+    items?: Array<{ qty?: number; prijs?: number; btw?: number; desc?: string }> | null;
+    /** Wat van deze factuur al in de kassa staat; `koppelKassabonnen` vult dit bij het laden. */
+    kassabon?: FactuurKassabon | null;
 }
 
 export interface BonMin {
@@ -159,13 +162,16 @@ export function computeConcentration(facturen: FactuurMin[], overigeOmzet = 0): 
     let totaal = overigeOmzet;
     for (const f of facturen) {
         if (!teltAlsOmzet(f)) continue;
-        const t = nettoTotaal(f.items);
-        if (t <= 0) continue;
+        const heel = nettoTotaal(f.items);
+        /* Bij een kassabon zit dit deel al in `overigeOmzet`, of bij een bon van vorig jaar in de omzet van toen. */
+        const nieuw = heel - (f.kassabon?.delen ?? []).reduce((s, d) => s + d.omzet, 0);
+        const t = f.kassabon?.dag && f.kassabon.dag.slice(0, 4) !== f.datum?.slice(0, 4) ? nieuw : heel;
+        totaal += nieuw;
         const naam = f.client_naam || 'Onbekend';
         perClient[naam] = (perClient[naam] || 0) + t;
-        totaal += t;
     }
     const sorted = Object.entries(perClient)
+        .filter(([, omzet]) => omzet > 0)
         .map(([naam, omzet]) => ({ naam, omzet, pct: totaal > 0 ? omzet / totaal : 0 }))
         .sort((a, b) => b.omzet - a.omzet);
 
@@ -570,7 +576,14 @@ export function computeBtwAangifte(
     for (const f of facturen) {
         if (!f.datum) continue;
         if (f.datum < period.start_date || f.datum > period.end_date) continue;
-        if (f.status === 'concept' || f.status === 'geannuleerd') continue;
+        if (!teltAlsOmzet(f)) continue;
+
+        /* Factuur bij een kassabon: dat deel telt al via de kassa. */
+        for (const d of f.kassabon?.delen ?? []) {
+            const rubriek = d.btw_pct === 21 ? r.rubriek_1a : r.rubriek_1b;
+            rubriek.omzet -= d.omzet;
+            rubriek.btw -= d.btw;
+        }
 
         for (const [idx, it] of (f.items || []).entries()) {
             const omzet = (it.qty || 0) * (it.prijs || 0);
@@ -798,7 +811,23 @@ export function computeBoekhoudChecks(
         refs: concepten.map(nr),
     });
 
-    /* 4. Niet (zeker) geclassificeerde bonnen — kan de voorbelasting beïnvloeden. */
+    /* 4. Facturen bij een kassabon: een bon die niet past, telt mogelijk dubbel. */
+    const bijBon = periodFacturen.filter(f => f.kassabon);
+    if (bijBon.length) {
+        const vragen = bijBon.filter(f => f.kassabon!.vraag), goed = bijBon.length - vragen.length;
+        checks.push({
+            id: 'factuur_bij_kassabon',
+            severity: vragen.length ? 'warning' : 'ok',
+            label: 'Facturen bij een kassabon',
+            detail: vragen.length
+                ? kassabonVragen(vragen).join('; ')
+                : `${goed} ${goed === 1 ? 'factuur hoort' : 'facturen horen'} bij een kassabon en ${goed === 1 ? 'telt' : 'tellen'} niet nog eens mee`,
+            count: vragen.length,
+            refs: vragen.map(nr),
+        });
+    }
+
+    /* 5. Niet (zeker) geclassificeerde bonnen — kan de voorbelasting beïnvloeden. */
     const teClassificeren = periodBonnen.filter(b => {
         const s = b.ai_classify_status;
         return s === 'pending' || s === 'twijfel' || !b.rgs_code;

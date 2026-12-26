@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { laadJaaromzet, laadJaarVerkoop, laadKassa, laadBonnen, nlDatum, toonbankRegels, verdeelOverTarieven, webshopRegels, type ToonbankBon, type WebshopOrder, type WebshopRegel } from './btwAangifteBronnen';
+import { laadAangifteBronnen, laadJaaromzet, laadJaarVerkoop, laadKassa, laadBonnen, nlDatum, toonbankRegels, verdeelOverTarieven, webshopRegels, type ToonbankBon, type WebshopOrder, type WebshopRegel } from './btwAangifteBronnen';
 
 /* Minimale nep-Supabase: filtert rijen in het geheugen zoals PostgREST dat
    zou doen. `kolomFout` laat een select met die kolom falen (42703), zoals de
@@ -237,5 +237,83 @@ describe('laadJaarVerkoop en laadJaaromzet', () => {
             expect((await laadJaarVerkoop(sb, ORG, 2026)).fout, tabelFout).toMatch(/niet te lezen/);
             await expect(laadJaaromzet(sb, ORG, 2026), tabelFout).rejects.toThrow(/niet te lezen/);
         }
+    });
+});
+
+describe('een factuur bij een kassabon telt niet dubbel', () => {
+    const bon = { id: '1', organization_id: ORG, bonnummer: 'T1-000001', soort: 'verkoop', status: 'afgerond', bedrijfsdag: '2026-11-27', btw: { 9: { incl_cents: 10900, btw_cents: 900 } } };
+    const factuur = (id: number, datum: string, extra: Rij = {}): Rij => ({
+        id, organization_id: ORG, nummer: `F-${id}`, client_naam: 'Testklant', datum, status: 'betaald',
+        items: [{ qty: 1, prijs: 100, btw: 9, desc: 'Factuur bij kassabon T1-000001' }], ...extra,
+    });
+    const Q4 = ['2026-10-01', '2026-12-31'] as const, Q1 = ['2027-01-01', '2027-03-31'] as const;
+
+    it('in de jaaromzet en in de bronnen van de aangifte', async () => {
+        const sb = nepSupabase({ toonbank_bonnen: [bon], facturen: [factuur(1, '2026-12-01')] });
+        expect(await laadJaaromzet(sb, ORG, 2026)).toMatchObject({ totaal: 100, kassa: 100, facturen: 0, bijKassabon: { aantal: 1, omzet: 100 } });
+        const r = await laadAangifteBronnen(sb, ORG, ...Q4);
+        expect(r.fout).toBeNull();
+        expect(r.facturen[0].kassabon).toEqual({ nummers: ['T1-000001'], dag: '2026-11-27', delen: [{ btw_pct: 9, omzet: 100, btw: 9 }], vraag: null });
+        expect(r.kassa).toHaveLength(1);
+    });
+    it('ook als de bon uit een vorig kwartaal is', async () => {
+        const r = await laadAangifteBronnen(nepSupabase({ toonbank_bonnen: [bon], facturen: [factuur(1, '2027-01-04')] }), ORG, ...Q1);
+        expect(r.kassa).toEqual([]);
+        expect(r.facturen[0].kassabon?.delen).toHaveLength(1);
+    });
+    it('een bon die al op een factuur uit een ander kwartaal staat, gaat er niet nog een keer af', async () => {
+        const sb = nepSupabase({ toonbank_bonnen: [bon], facturen: [factuur(1, '2026-12-01'), factuur(2, '2027-01-04')] });
+        const r = await laadAangifteBronnen(sb, ORG, ...Q1);
+        expect(r.facturen.map((f) => f.kassabon)).toEqual([{ nummers: ['T1-000001'], dag: null, delen: [], vraag: 'kassabon T1-000001 staat al op factuur F-1, dus nu telt die verkoop misschien dubbel' }]);
+    });
+    it('ook niet als die andere factuur nog een tweede bon noemt', async () => {
+        const twee = { ...bon, id: '3', bonnummer: 'T1-000003', btw: { 9: { incl_cents: 5450, btw_cents: 450 } } };
+        const samen = factuur(1, '2026-12-01', { items: [{ qty: 1, prijs: 150, btw: 9, desc: 'kassabonnen T1-000001 en T1-000003' }] });
+        const sb = nepSupabase({ toonbank_bonnen: [bon, twee], facturen: [samen, factuur(2, '2027-01-04')] });
+        expect((await laadAangifteBronnen(sb, ORG, ...Q1)).facturen[0].kassabon).toMatchObject({ delen: [], vraag: expect.stringContaining('staat al op factuur F-1') });
+    });
+    it('wordt de bon pas in een later kwartaal teruggeboekt, dan blijft het eerste kwartaal zoals het was', async () => {
+        const terug = { ...bon, id: '2', bonnummer: 'T1-000002', soort: 'tegenbon', verwijst_naar_bon_id: '1', bedrijfsdag: '2027-01-05', btw: { 9: { incl_cents: -10900, btw_cents: -900 } } };
+        const sb = nepSupabase({ toonbank_bonnen: [bon, terug], facturen: [factuur(1, '2026-12-01')] });
+        expect(await laadJaaromzet(sb, ORG, 2026)).toMatchObject({ totaal: 100, kassa: 100, facturen: 0 });
+        expect((await laadAangifteBronnen(sb, ORG, ...Q4)).facturen[0].kassabon?.vraag).toMatch(/na de factuur teruggeboekt/);
+    });
+    it('een creditfactuur op factuurnummer vraagt om het retour, en met het retour erop klopt het', async () => {
+        const terug = { ...bon, id: '2', bonnummer: 'T1-000002', soort: 'tegenbon', verwijst_naar_bon_id: '1', bedrijfsdag: '2027-01-05', btw: { 9: { incl_cents: -10900, btw_cents: -900 } } };
+        const eerste = factuur(1, '2026-12-01'), credit = (desc: string) => factuur(2, '2027-01-05', { items: [{ qty: 1, prijs: -100, btw: 9, desc }] });
+        const zonder = nepSupabase({ toonbank_bonnen: [bon, terug], facturen: [eerste, credit(`Credit bij factuur ${eerste.nummer}`)] });
+        expect((await laadJaaromzet(zonder, ORG, 2026))).toMatchObject({ totaal: 100 });
+        expect((await laadJaaromzet(zonder, ORG, 2027)).kassabonVragen).toEqual([expect.stringContaining('Zet T1-000002 op de creditfactuur')]);
+        const met = nepSupabase({ toonbank_bonnen: [bon, terug], facturen: [eerste, credit('Retour T1-000002')] });
+        expect(await laadJaaromzet(met, ORG, 2026)).toMatchObject({ totaal: 100, kassabonVragen: [] });
+        expect(await laadJaaromzet(met, ORG, 2027)).toMatchObject({ totaal: -100, kassa: -100, facturen: 0, kassabonVragen: [] });
+    });
+    it('staat er alleen "kassabon" zonder goed nummer, dan vraagt hij erom', async () => {
+        const sb = nepSupabase({ toonbank_bonnen: [bon], facturen: [factuur(1, '2026-12-01', { items: [{ qty: 1, prijs: 100, btw: 9, desc: 'Factuur bij kassabon 000001' }] })] });
+        expect((await laadAangifteBronnen(sb, ORG, ...Q4)).facturen[0].kassabon?.vraag).toMatch(/geen goed kassabonnummer/);
+    });
+    it('op een dag die niet meetelt, telt de factuur wel gewoon', async () => {
+        const sb = nepSupabase({ toonbank_bonnen: [bon], facturen: [factuur(1, '2026-12-01')], btw_kassa_uitsluitingen: [{ organization_id: ORG, datum: '2026-11-27' }] });
+        expect(await laadJaaromzet(sb, ORG, 2026)).toMatchObject({ totaal: 100, kassa: 0, facturen: 100 });
+    });
+    it('is de bon later teruggeboekt, dan staat hij niet meer in de kassa en telt de factuur gewoon', async () => {
+        const terug = { ...bon, id: '2', bonnummer: 'T1-000002', soort: 'tegenbon', verwijst_naar_bon_id: '1', bedrijfsdag: '2026-11-28', btw: { 9: { incl_cents: -10900, btw_cents: -900 } } };
+        const sb = nepSupabase({ toonbank_bonnen: [bon, terug], facturen: [factuur(1, '2026-12-01')] });
+        expect(await laadJaaromzet(sb, ORG, 2026)).toMatchObject({ totaal: 100, kassa: 0, facturen: 100 });
+        expect((await laadAangifteBronnen(sb, ORG, ...Q4)).facturen[0].kassabon?.vraag).toBe('kassabon T1-000001 telt niet mee in de kassa, dus de factuur telt helemaal mee');
+    });
+    it('is de bon voor een deel teruggeboekt, dan telt wat er overbleef', async () => {
+        const terug = { ...bon, id: '2', bonnummer: 'T1-000002', soort: 'tegenbon', verwijst_naar_bon_id: '1', btw: { 9: { incl_cents: -5450, btw_cents: -450 } } };
+        const half = factuur(1, '2026-12-01', { items: [{ qty: 1, prijs: 50, btw: 9, desc: 'kassabon T1-000001' }] });
+        expect(await laadJaaromzet(nepSupabase({ toonbank_bonnen: [bon, terug], facturen: [half] }), ORG, 2026)).toMatchObject({ totaal: 50, kassa: 50, facturen: 0 });
+    });
+    it('een bon van een ander bedrijf telt niet', async () => {
+        const sb = nepSupabase({ toonbank_bonnen: [{ ...bon, organization_id: 'andere-org' }], facturen: [factuur(1, '2026-12-01')] });
+        expect((await laadAangifteBronnen(sb, ORG, ...Q4)).facturen[0].kassabon?.vraag).toBe('kassabon T1-000001 bestaat niet, dus nu telt die verkoop misschien dubbel');
+    });
+    it('zijn de kassabonnen niet te lezen, dan geen bedrag in plaats van een dubbel bedrag', async () => {
+        const sb = nepSupabase({ facturen: [factuur(1, '2026-12-01')] }, { tabelFout: 'toonbank_bonnen' });
+        expect((await laadAangifteBronnen(sb, ORG, ...Q4)).fout).toMatch(/Kassabonnen bij facturen niet te lezen/);
+        await expect(laadJaaromzet(sb, ORG, 2026)).rejects.toThrow(/niet te lezen/);
     });
 });

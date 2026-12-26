@@ -3,6 +3,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { LoadingState } from '@/components/LoadingState';
 import { alles, type Antwoord } from '@/lib/alles';
 import { laadJaarVerkoop } from '@/lib/btwAangifteBronnen';
+import { perFactuur } from '@/lib/factuurBijKassabon';
 import type { Bon, Factuur } from '@/types';
 import { jaaromzet, perMaand } from '@/lib/jaaromzet';
 import type { JaarOmzet } from '@/lib/haalJaaromzet';
@@ -31,7 +32,7 @@ async function omzetVanDitJaar(supabase: Awaited<ReturnType<typeof createServerS
         const jaar = new Date().getFullYear();
         const { facturen, verkoop, fout } = await laadJaarVerkoop(supabase, leden[0].organization_id as string, jaar);
         if (fout) throw new Error(fout);
-        return { jaar, verkoop: perMaand(verkoop), omzet: jaaromzet(facturen, verkoop, jaar) };
+        return { jaar, verkoop: perMaand(verkoop), kassabonnen: perFactuur(facturen), omzet: jaaromzet(facturen, verkoop, jaar) };
     } catch (e) {
         console.error('[financien] omzet:', e instanceof Error ? e.message : e);
         return null;

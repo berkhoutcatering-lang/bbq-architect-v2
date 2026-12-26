@@ -32,7 +32,11 @@ describe('weekrapport', () => {
     });
     it('verstuurde facturen staan apart, een concept telt niet', () => {
         const f = (status: string, datum = '2026-12-30') => ({ status, datum, items: [{ desc: 'x', qty: 1, prijs: 100, btw: 9 }] });
-        expect(weekrapport({ bonnen: [], online: [], regels: [], facturen: [f('verzonden'), f('betaald'), f('concept'), f('geannuleerd'), f('verzonden', '2026-12-20')] }, '2027-01-04').facturen).toEqual({ aantal: 2, cents: 21800 });
+        expect(weekrapport({ bonnen: [], online: [], regels: [], facturen: [f('verzonden'), f('betaald'), f('concept'), f('geannuleerd'), f('verzonden', '2026-12-20')] }, '2027-01-04').facturen).toEqual({ aantal: 2, cents: 21800, bijKassabon: 0 });
+    });
+    it('zegt hoeveel facturen bij een kassabon horen: die omzet staat al in de week', () => {
+        const f = (desc: string) => ({ status: 'betaald', datum: '2026-12-30', items: [{ desc, qty: 1, prijs: 100, btw: 9 }] });
+        expect(weekrapport({ bonnen: [], online: [], regels: [], facturen: [f('Catering'), f('Factuur bij kassabon 000001')] }, '2027-01-04').facturen).toEqual({ aantal: 2, cents: 21800, bijKassabon: 1 });
     });
 });
 

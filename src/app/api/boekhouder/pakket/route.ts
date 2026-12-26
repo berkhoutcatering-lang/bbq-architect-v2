@@ -8,6 +8,8 @@ import { tariefVoorJaar, bedragAftrekbaar } from '@/lib/ritten-tarieven';
 import { resolveBtwPct } from '@/lib/btw-rules';
 import { computeBtwAangifte, type BtwAangiftePeriod } from '@/lib/financeAnalytics';
 import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
+import { kassabonAftrek, kassabonVragen } from '@/lib/factuurBijKassabon';
+import { teltAlsOmzet } from '@/lib/jaaromzet';
 import { maakMaandstaat, type DagstaatMin } from '@/lib/omzetMaandstaat';
 import { maandstaatPdf } from '@/lib/omzetMaandstaatPdf';
 
@@ -339,6 +341,17 @@ export async function POST(req: NextRequest) {
       ].join(','));
     }
 
+    // Een factuur bij een kassabon staat hierboven twee keer: bij de facturen en in het dagtotaal van de kassa.
+    for (const a of kassabonAftrek(bronnen.facturen)) {
+      totalSales += a.totaal;
+      lines.push([
+        'dubbel_eraf', csvEscape(a.datum), csvEscape(a.client_naam),
+        csvEscape(`Factuur ${a.nummer} hoort bij kassabon ${a.kassabon}, staat al in de kassa`),
+        'WOpbCat', 'Omzet catering — food', '',
+        fmtEur(a.netto), fmtEur(a.btw9), fmtEur(a.btw21), fmtEur(a.totaal),
+      ].join(','));
+    }
+
     // Totaalregels
     lines.push('');
     lines.push(`TOTAAL INKOOP,,,,,,,,,,${fmtEur(totalPurchase)}`);
@@ -385,6 +398,9 @@ export async function POST(req: NextRequest) {
     }
     if (rubr.gaten.length > 0) {
       lines.push(`NIET ingedeeld: ${rubr.gaten.length} regel(s) zonder bruikbaar BTW-tarief (omzet),,,,,,,${fmtEur(rubr.gaten_bedrag)},,,`);
+    }
+    for (const vraag of kassabonVragen(bronnen.facturen.filter(teltAlsOmzet))) {
+      lines.push(csvEscape(`LET OP: factuur ${vraag}.`) + ',,,,,,,,,,');
     }
     if (bronnen.kassa_fout) {
       lines.push(`LET OP: ${csvEscape(bronnen.kassa_fout)} — kassaomzet ontbreekt,,,,,,,,,,`);

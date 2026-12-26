@@ -15,6 +15,7 @@ import {
     type BonMin,
     type BtwAangifteRubrieken,
 } from '@/lib/financeAnalytics';
+import { metKassabonnen, type KassabonPerFactuur } from '@/lib/factuurBijKassabon';
 
 interface Props {
     facturen: FactuurMin[];
@@ -46,6 +47,8 @@ export default function AangifteTab({ facturen, bonnen }: Props) {
     const lokaal = useMemo(() => computeBtwAangifte(facturen, bonnen, period), [facturen, bonnen, period]);
     const [server, setServer] = useState<BtwAangifteRubrieken | null>(null);
     const [serverFout, setServerFout] = useState<string | null>(null);
+    /* Welke facturen bij een kassabon horen, weet alleen de server: die kan bij de kassa. */
+    const [kassabonnen, setKassabonnen] = useState<KassabonPerFactuur>({});
     const rubrieken = server ?? lokaal;
     useEffect(() => {
         let actief = true;
@@ -61,6 +64,7 @@ export default function AangifteTab({ facturen, bonnen }: Props) {
                 if (!actief) return;
                 if (!res.ok) { setServerFout(body.error || `HTTP ${res.status}`); return; }
                 setServer(body.rubrieken);
+                setKassabonnen(body.meta?.kassabonnen ?? {});
                 setServerFout(body.meta?.kassa_fout ? `Kassaverkoop ontbreekt: ${body.meta.kassa_fout}` : null);
             } catch (e) {
                 if (actief) setServerFout(e instanceof Error ? e.message : 'Laden mislukt');
@@ -72,7 +76,7 @@ export default function AangifteTab({ facturen, bonnen }: Props) {
     const [generated, setGenerated] = useState<BtwAangifteRubrieken | null>(null);
 
     /* "Klopt het?"-controle — vangt fouten vóór de aangifte de deur uit gaat. */
-    const checks = useMemo(() => computeBoekhoudChecks(facturen, bonnen, period), [facturen, bonnen, period]);
+    const checks = useMemo(() => computeBoekhoudChecks(metKassabonnen(facturen, kassabonnen), bonnen, period), [facturen, kassabonnen, bonnen, period]);
     const errorCount = checks.filter(c => c.severity === 'error').length;
     const warnCount = checks.filter(c => c.severity === 'warning').length;
     const allOk = errorCount === 0 && warnCount === 0;

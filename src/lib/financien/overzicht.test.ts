@@ -8,7 +8,7 @@ const deel = (cents: number) => ({ cents, bonnen: 1, onlineCents: 0 });
 const omzet = (over: Partial<OmzetOverzicht> = {}): OmzetOverzicht => ({ vandaag: deel(0), gisteren: deel(81_250), week: deel(207_160), maand: deel(1_204_010), dagen: [], ...over });
 const week = (over: Partial<Weekrapport> = {}): Weekrapport => ({
     van: '2026-12-14', tot: '2026-12-20', voorlopig: false, cents: 307_160, onlineCents: 0, bonnen: 90, vorigeCents: 250_000, perBonCents: 3413,
-    dagen: [], beste: { dag: '2026-12-19', cents: 120_000 }, best: [{ naam: 'Proefworst', cents: 40_000 }], facturen: { aantal: 0, cents: 0 }, ...over,
+    dagen: [], beste: { dag: '2026-12-19', cents: 120_000 }, best: [{ naam: 'Proefworst', cents: 40_000 }], facturen: { aantal: 0, cents: 0, bijKassabon: 0 }, ...over,
 });
 const btw = (over: Partial<BtwStand> = {}): BtwStand => ({
     naam: 'vierde kwartaal 2026', van: '2026-10-01', tot: '2026-12-31', deadline: '2027-01-31', dagenOver: 36, fase: 'loopt', verschuldigdCents: 99_999, voorbelastingCents: 11_111, saldoCents: 88_888,
@@ -25,6 +25,11 @@ describe('overzichtFeiten', () => {
         expect(f).toContain('€ 571,60 meer dan de week ervoor');
         expect(f).toContain('Proefworst');
         expect(f).toContain('17 bonnen nog bevestigen');
+    });
+    it('zegt van een factuur bij een kassabon dat je hem niet bij de omzet optelt', () => {
+        const f = (bijKassabon: number) => overzichtFeiten({ omzet: omzet(), week: week({ facturen: { aantal: 2, cents: 21_800, bijKassabon } }), btw: btw() }).join('\n');
+        expect(f(1)).toContain('Op 1 daarvan staat een kassabon, dus tel facturen nooit bij de omzet op.');
+        expect(f(0)).toContain('Dat staat los van de omzet hierboven.');
     });
     it('geeft nooit een btw-bedrag mee: dat rekent alleen de boekhouding', () => {
         const f = overzichtFeiten({ omzet: omzet(), week: week(), btw: btw() }).join('\n');

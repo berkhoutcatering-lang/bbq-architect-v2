@@ -25,7 +25,7 @@ export function overzichtFeiten({ omzet, week, btw }: OverzichtBron): string[] {
         uit.push(`${week.voorlopig ? 'De week die vandaag afloopt' : 'Vorige week'}: ${euro(week.cents)} omzet. ${verschilZin(week.cents, week.vorigeCents)}.`);
         if (week.best[0]) uit.push(`Best verkocht in die week: ${week.best[0].naam} (${euro(week.best[0].cents)}).`);
     }
-    if (week.facturen.aantal > 0) uit.push(`In die week ${week.facturen.aantal === 1 ? 'is 1 factuur' : `zijn ${week.facturen.aantal} facturen`} verstuurd. Dat staat los van de omzet hierboven.`);
+    if (week.facturen.aantal > 0) uit.push(`In die week ${week.facturen.aantal === 1 ? 'is 1 factuur' : `zijn ${week.facturen.aantal} facturen`} verstuurd. ${week.facturen.bijKassabon > 0 ? `Op ${week.facturen.bijKassabon} daarvan staat een kassabon, dus tel facturen nooit bij de omzet op.` : 'Dat staat los van de omzet hierboven.'}`);
     for (const p of btw?.punten ?? []) uit.push(`Ligt nog voor de btw: ${p.titel}.`);
     /* Gewone spaties: na een euroteken staat er anders een vaste, en die neemt de AI niet altijd over. */
     return uit.map((r) => r.replace(/\s/g, ' '));

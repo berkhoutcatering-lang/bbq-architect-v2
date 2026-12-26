@@ -8,11 +8,12 @@ import { formatPercent } from '@/lib/format';
 import { fmt } from '@/lib/utils';
 
 export function ResultaatKaart({ resultaat, jaar, noot = '' }: { resultaat: Resultatenrekening; jaar: number; noot?: string }) {
-    const { kassa, webshop, facturen, aantalFacturen } = resultaat.omzet_bron;
+    const { kassa, webshop, facturen, aantalFacturen, bijKassabon, kassabonVragen } = resultaat.omzet_bron;
+    const bijBon = bijKassabon.aantal;
     const bronnen = [
         { naam: 'Kassa', bedrag: kassa },
         { naam: 'Webshop', bedrag: webshop },
-        { naam: `${aantalFacturen} ${aantalFacturen === 1 ? 'factuur' : 'facturen'}`, bedrag: facturen },
+        { naam: aantalFacturen ? `${aantalFacturen} ${aantalFacturen === 1 ? 'factuur' : 'facturen'}` : 'Facturen bij een kassabon, verschil', bedrag: facturen },
     ].filter((b) => b.bedrag !== 0);
     return (
         <MetallicCard hover={false}>
@@ -58,8 +59,11 @@ export function ResultaatKaart({ resultaat, jaar, noot = '' }: { resultaat: Resu
                         <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: resultaat.resultaat >= 0 ? 'var(--green)' : 'var(--red)' }}>{fmt(resultaat.resultaat)}</span>
                     </span>
                 </div>
+                {kassabonVragen.length > 0 && (
+                    <div style={{ fontSize: 13, color: 'var(--brand)', marginTop: 8, lineHeight: 1.5 }}>Kijk {kassabonVragen.length === 1 ? 'deze factuur' : 'deze facturen'} na. {kassabonVragen.join('; ')}.</div>
+                )}
                 <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8, lineHeight: 1.5 }}>
-                    Omzet = kassa, webshop en verstuurde facturen (een concept telt niet mee). Kosten = verwerkte inkoopbonnen; gewerkte uren zitten er niet in. Alles zonder btw, dezelfde telling als de BTW-aangifte.{noot}
+                    Omzet = kassa, webshop en verstuurde facturen (een concept telt niet mee). Kosten = verwerkte inkoopbonnen; gewerkte uren zitten er niet in. Alles zonder btw, dezelfde telling als de BTW-aangifte.{bijBon > 0 && ` ${bijBon === 1 ? 'Eén factuur hoort' : `${bijBon} facturen horen`} bij een kassabon: die verkoop is op de dag van de bon al geteld en telt niet nog eens mee. Rekende de factuur de btw anders dan de kassa, dan telt alleen dat verschil.`}{noot}
                 </div>
             </div>
         </MetallicCard>

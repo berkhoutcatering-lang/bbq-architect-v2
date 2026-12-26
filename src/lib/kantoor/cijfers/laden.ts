@@ -1,6 +1,7 @@
 /** Server-only: de rijen achter het weekrapport en de btw. Alleen lezen, geen AI: het kost niets en staat dus altijd klaar. */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles, laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
+import { kassabonVragen } from '@/lib/factuurBijKassabon';
 import { computeBtwAangifte } from '@/lib/financeAnalytics';
 import { ONLINE_KOLOMMEN, amsterdamDag, omzetOverzicht, omzetStart, onlineVanaf, plusDagen, type KassaBon, type OmzetOverzicht, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
 import { btwKwartaal, btwStand, type BtwStand } from './btw';
@@ -56,7 +57,7 @@ async function laadBtwStand(sb: SupabaseClient, orgId: string, vandaag: string):
     if (fout) throw new Error(fout);
     /* Vastgezet = de cijfers die toen zijn vastgelegd, ook als er later nog een bon bij kwam. */
     const r = (vast.data?.rubrieken as ReturnType<typeof computeBtwAangifte> | undefined) ?? computeBtwAangifte(bron.facturen, bron.bonnen, k, bron.kassa);
-    return btwStand(k, r, { zonderDatum: zonder.count ?? 0, concepten: bron.facturen.filter((f) => f.status === 'concept').length, kassaFout: bron.kassa_fout, vastgezet: !!vast.data }, vandaag);
+    return btwStand(k, r, { zonderDatum: zonder.count ?? 0, concepten: bron.facturen.filter((f) => f.status === 'concept').length, kassaFout: bron.kassa_fout, kassabonVragen: kassabonVragen(bron.facturen), vastgezet: !!vast.data }, vandaag);
 }
 
 export async function laadCijfers(sb: SupabaseClient, orgId: string, nu: Date): Promise<CijferStand> {

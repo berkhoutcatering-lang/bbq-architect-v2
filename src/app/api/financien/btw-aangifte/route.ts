@@ -15,6 +15,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { quarterPeriod, computeBtwAangifte, computeBoekhoudChecks } from '@/lib/financeAnalytics';
 import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
+import { kassabonVragen } from '@/lib/factuurBijKassabon';
+import { teltAlsOmzet } from '@/lib/jaaromzet';
 import { formatEur } from '@/lib/format';
 
 export const runtime = 'nodejs';
@@ -91,6 +93,7 @@ export async function POST(req: NextRequest) {
     if (bronnen.kassa_fout) {
         openPunten.push(`${bronnen.kassa_fout} Kassaomzet ontbreekt in 1a/1b.`);
     }
+    for (const vraag of kassabonVragen(facturen.filter(teltAlsOmzet))) openPunten.push(`Factuur ${vraag}.`);
     if (openPunten.length > 0 && body?.accepteer_open_punten !== true) {
         return NextResponse.json({
             error: 'Nog niet alles is verwerkt.',

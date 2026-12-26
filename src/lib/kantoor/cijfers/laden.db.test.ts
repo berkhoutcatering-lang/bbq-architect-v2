@@ -20,7 +20,7 @@ const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 describe.skipIf(!lokaal)('cijfers (testdatabase)', () => {
     const sb = lokaal ? createClient(url, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }) : (null as never);
     /* Elke run een eigen jaar, ver weg, zodat runs elkaar niet raken. 4 januari van zo'n jaar valt altijd na het vierde kwartaal. */
-    const jaar = 2040 + Math.floor(Math.random() * 50);
+    const jaar = 2040 + Math.floor(Math.random() * 7000);
     const nu = new Date(`${jaar + 1}-01-08T10:00:00Z`);
     let org = '';
     beforeAll(async () => {
@@ -46,6 +46,14 @@ describe.skipIf(!lokaal)('cijfers (testdatabase)', () => {
         const { error: v } = await sb.from('btw_aangiftes').insert({ organization_id: org, jaar, kwartaal: 4, periode_start: `${jaar}-10-01`, periode_eind: `${jaar}-12-31`, rubrieken: { rubriek_5a: 21, rubriek_5b: 9, saldo: 12, voorbelasting_onbevestigd_count: 0, gaten: [], gaten_bedrag: 0 }, saldo: 12, meta: {}, vastgezet_by: lid?.user_id ?? null });
         if (v) throw v;
         expect((await laadCijfers(sb, org, nu)).btw).toMatchObject({ fase: 'vastgezet', saldoCents: 1200, punten: [] });
+    });
+
+    it('leest de kassabon die op een factuur staat, en zegt het als die er niet is', async () => {
+        const { error } = await sb.from('facturen').insert({ organization_id: org, nummer: `K-${jaar}-${Date.now()}`, status: 'concept', client_naam: 'Proefklant', datum: `${jaar + 1}-01-02`, items: [{ desc: 'Factuur bij kassabon T9-999999', qty: 1, prijs: 100, btw: 9 }] });
+        if (error) throw error;
+        const stand = await laadCijfers(sb, org, new Date(`${jaar + 1}-02-10T10:00:00Z`));
+        expect(stand.mist).toEqual([]);
+        expect(stand.btw!.punten.find((p) => p.id === 'kassabon')?.zin).toMatch(/kassabon T9-999999 bestaat niet/);
     });
 
     it('telt mee wat bij het ophalen is afgerekend, op de dag van afrekenen en niet als online', async () => {

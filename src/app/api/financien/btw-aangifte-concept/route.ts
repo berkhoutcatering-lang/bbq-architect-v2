@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { currentQuarterPeriod, computeBtwAangifte } from '@/lib/financeAnalytics';
 import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
+import { perFactuur } from '@/lib/factuurBijKassabon';
 
 export const runtime = 'nodejs';
 
@@ -92,6 +93,7 @@ export async function POST(req: NextRequest) {
         meta: {
             facturen_count: bronnen.facturen.length,
             bonnen_count: bronnen.bonnen.length,
+            kassabonnen: perFactuur(bronnen.facturen),
             kassa_fout: bronnen.kassa_fout,
             kassa_statussen: bronnen.kassa_statussen,
             generated_at: new Date().toISOString(),

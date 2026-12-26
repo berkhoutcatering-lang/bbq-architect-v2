@@ -34,6 +34,7 @@ import BankTab from './tabs/BankTab';
 import { ResultaatKaart, VermogenKaart } from './sections/ResultaatKaarten';
 import AgingPanel from './sections/AgingPanel';
 import ConcentrationBanner from './sections/ConcentrationBanner';
+import { metKassabonnen } from '@/lib/factuurBijKassabon';
 import { EERSTE_OMZETJAAR, btwPerTarief } from '@/lib/jaaromzet';
 import type { JaarOmzet } from '@/lib/haalJaaromzet';
 import { useJaaromzet } from '@/lib/useJaaromzet';
@@ -309,17 +310,19 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
 
     /* Resultatenrekening (echte W&V): kassa, webshop en facturen excl BTW − kosten excl BTW.
        Leeg zolang de kassa er niet is: een half bedrag is geen omzet. */
+    /* Een factuur bij een kassabon telt al via de kassa. */
+    const omzetFacturen = useMemo(() => metKassabonnen(facturen as any[], jaarOmzet?.kassabonnen), [facturen, jaarOmzet]);
     const rekening = useMemo(
-        () => computeResultatenrekening(facturen as any, bonnen as any, selectedYear, jaarOmzet?.verkoop),
-        [facturen, bonnen, selectedYear, jaarOmzet],
+        () => computeResultatenrekening(omzetFacturen, bonnen as any, selectedYear, jaarOmzet?.verkoop),
+        [omzetFacturen, bonnen, selectedYear, jaarOmzet],
     );
     const compleet = !!jaarOmzet && !facturenWeg && !bonnenWeg && !bonnenLoading;
     const resultaat = compleet ? rekening : null;
     /* Omzet kennen we ook als alleen de inkoopbonnen ontbreken. */
     const omzetBron = jaarOmzet && !facturenWeg ? rekening.omzet_bron : null;
     const balans = useMemo(
-        () => (compleet && jaarOmzet ? computeBalans(facturen as any, bonnen as any, selectedYear, jaarOmzet.verkoop) : null),
-        [facturen, bonnen, selectedYear, jaarOmzet, compleet],
+        () => (compleet && jaarOmzet ? computeBalans(omzetFacturen, bonnen as any, selectedYear, jaarOmzet.verkoop) : null),
+        [omzetFacturen, bonnen, selectedYear, jaarOmzet, compleet],
     );
     const omzetPerMaand = useMemo(() => {
         const maanden = resultaat?.per_maand ?? [];
@@ -331,10 +334,10 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
         }));
     }, [resultaat]);
     const btwJaar = useMemo(() => {
-        const tarieven = jaarOmzet ? btwPerTarief(facturen as any, jaarOmzet.verkoop, selectedYear) : [];
+        const tarieven = jaarOmzet ? btwPerTarief(omzetFacturen, jaarOmzet.verkoop, selectedYear) : [];
         const teDragen = tarieven.reduce((s, r) => s + r.btw, 0);
         return { tarieven, teDragen, saldo: teDragen - realisatie.totaalVoorbelasting };
-    }, [facturen, realisatie.totaalVoorbelasting, selectedYear, jaarOmzet]);
+    }, [omzetFacturen, realisatie.totaalVoorbelasting, selectedYear, jaarOmzet]);
     const zonderDatum = bonnen.filter((b) => !b.datum).length;
     const zonderDatumTekst = zonderDatum > 0 ? ` ${zonderDatum === 1 ? 'Eén bon heeft' : `${zonderDatum} bonnen hebben`} geen datum en ${zonderDatum === 1 ? 'telt' : 'tellen'} daarom in geen enkel jaar mee.` : '';
 
@@ -646,7 +649,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
             {tab === 'clients' && (
                 <PageSection>
                     {/* Pillar #4 — klant-concentratie warning */}
-                    <ConcentrationBanner facturen={facturen as any} omzet={omzetBron} />
+                    <ConcentrationBanner facturen={omzetFacturen} omzet={omzetBron} />
 
                     <MetallicCard hover={false} className="mt-4">
                         <div className="panel-head">

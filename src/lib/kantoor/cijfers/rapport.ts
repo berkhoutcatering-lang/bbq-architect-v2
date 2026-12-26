@@ -4,8 +4,9 @@
  * De omzet wordt geteld door dezelfde functie als op de voordeur en de Toonbank,
  * zodat er nooit twee weekbedragen naast elkaar staan. Verstuurde facturen staan
  * apart: een bestelling kan ook door de kassa gegaan zijn, dus optellen zou
- * dubbel kunnen tellen.
+ * dubbel kunnen tellen. Noemt een factuur zijn kassabon, dan zeggen we dat.
  */
+import { noemtKassabon } from '@/lib/factuurBijKassabon';
 import { formatEur } from '@/lib/format';
 import { soortDag } from '@/lib/kantoor/dagsoort';
 import { maandagVan, omzetOverzicht, plusDagen, type KassaBon, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
@@ -27,7 +28,8 @@ export interface Weekrapport {
     dagen: { dag: string; cents: number }[];
     beste: { dag: string; cents: number } | null;
     best: { naam: string; cents: number }[];
-    facturen: { aantal: number; cents: number };
+    /** `bijKassabon` = hoeveel ervan een kassabon noemen. */
+    facturen: { aantal: number; cents: number; bijKassabon: number };
 }
 
 /** De laatste week die af is, maandag tot en met zondag. Op zondag alvast de week van nu. */
@@ -60,7 +62,11 @@ export function weekrapport({ bonnen, online, regels, facturen }: RapportBron, v
         perBonCents: aantal > 0 ? Math.round((cents - onlineCents) / aantal) : null,
         dagen, beste: top && top.cents > 0 ? top : null,
         best: bestVerkocht(regels, van, tot),
-        facturen: { aantal: verstuurd.length, cents: verstuurd.reduce((s, f) => s + Math.round(calcLineTotals(f.items as Parameters<typeof calcLineTotals>[0]).totaal * 100), 0) },
+        facturen: {
+            aantal: verstuurd.length,
+            cents: verstuurd.reduce((s, f) => s + Math.round(calcLineTotals(f.items as Parameters<typeof calcLineTotals>[0]).totaal * 100), 0),
+            bijKassabon: verstuurd.filter((f) => noemtKassabon(f as Parameters<typeof noemtKassabon>[0])).length,
+        },
     };
 }
 
