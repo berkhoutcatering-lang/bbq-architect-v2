@@ -5,7 +5,6 @@ import {
     Check,
     AlertTriangle,
     ShieldCheck,
-    Zap,
     FolderCheck,
     Loader2,
     Camera,
@@ -14,13 +13,8 @@ import {
 
 import Button from '@/components/Button';
 import styles from '../haccp.module.css';
-import {
-    CHECK_TYPES,
-    HACCP_DISHES,
-    type HaccpCheck,
-    type HaccpEvent,
-    type HaccpLogEntry,
-} from '../_data';
+import { maakDossier, vraagtTemperatuur } from '@/lib/haccp/metingen';
+import { typeInfo, type HaccpCheck, type HaccpDish, type HaccpEvent, type HaccpLogEntry } from '../_data';
 import { HRisk, TypeBadge } from './atoms';
 
 // Pillar #4: snelle 1-tap waarde-keuze per type. Geen AI — pure thresholds
@@ -34,27 +28,31 @@ function getPresetTemps(type: string): number[] {
     return [];
 }
 
+/** Slaat de meting op. Geeft een foutmelding terug, of null als hij echt bewaard is. */
+type OnLog = (checkId: string, value: string, photoUrl?: string) => Promise<string | null>;
+
 interface Props {
     event: HaccpEvent;
+    dishes: HaccpDish[];
     checks: HaccpCheck[];
     logEntries: Record<string, HaccpLogEntry>;
-    onLog: (checkId: string, value: string, photoUrl?: string) => void;
+    onLog: OnLog;
     onComplete: () => void;
 }
 
 export default function LogView({
     event,
+    dishes,
     checks,
     logEntries,
     onLog,
     onComplete,
 }: Props) {
-    const enabled = checks.filter((c) => c.enabled);
-    const logged = Object.keys(logEntries).length;
-    const total = enabled.length;
+    const { regels, ingevuld: logged, nietIngevuld } = maakDossier(checks, logEntries);
+    const total = regels.length;
     const pct = total > 0 ? Math.round((logged / total) * 100) : 0;
 
-    const sorted = [...enabled].sort((a, b) => {
+    const sorted = regels.map((r) => r.check).sort((a, b) => {
         const aLogged = Boolean(logEntries[a.id]);
         const bLogged = Boolean(logEntries[b.id]);
         if (aLogged !== bLogged) return aLogged ? 1 : -1;
@@ -87,17 +85,6 @@ export default function LogView({
                     </h2>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    {logged < total && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={<Zap size={12} />}
-                            onClick={onComplete}
-                            style={{ fontSize: 11, color: 'var(--muted)' }}
-                        >
-                            Demo: vul alles in
-                        </Button>
-                    )}
                     <div style={{ textAlign: 'right' }}>
                         <div
                             style={{
@@ -151,11 +138,12 @@ export default function LogView({
                     const entry = logEntries[check.id];
                     const now = new Date();
                     const nowH = now.getHours() + now.getMinutes() / 60;
-                    const isOverdue = !entry && check.hour < nowH - 0.5;
+                    const isOverdue = !entry && !!check.time && event.date === now.toLocaleDateString('sv-SE') && check.hour < nowH - 0.5;
                     return (
                         <LogCard
                             key={check.id}
                             check={check}
+                            dishes={dishes}
                             entry={entry}
                             isOverdue={isOverdue}
                             onLog={onLog}
@@ -165,22 +153,32 @@ export default function LogView({
                 })}
             </div>
 
-            {logged === total && total > 0 && (
+            {total > 0 && (
                 <div
                     className={styles.fadeUp}
                     style={{
                         display: 'flex',
+                        alignItems: 'center',
                         justifyContent: 'flex-end',
+                        flexWrap: 'wrap',
                         marginTop: 24,
-                        gap: 10,
+                        gap: 12,
                     }}
                 >
+                    {nietIngevuld > 0 && (
+                        <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            {logged === 0
+                                ? 'Vul minstens één controle in om af te ronden.'
+                                : `${nietIngevuld} ${nietIngevuld === 1 ? 'controle blijft' : 'controles blijven'} dan als niet ingevuld in het dossier staan.`}
+                        </span>
+                    )}
                     <Button
-                        variant="brand"
+                        variant={nietIngevuld === 0 ? 'brand' : 'ghost'}
                         icon={<FolderCheck size={14} />}
                         onClick={onComplete}
+                        disabled={logged === 0}
                     >
-                        Afsluiten &amp; naar dossier
+                        {nietIngevuld === 0 ? 'Afsluiten & naar dossier' : 'Toch afronden'}
                     </Button>
                 </div>
             )}
@@ -188,28 +186,34 @@ export default function LogView({
     );
 }
 
+const STATUS_KLEUR = { ok: 'var(--green)', afwijking: 'var(--amber)', genoteerd: 'var(--muted)' } as const;
+
 function LogCard({
     check,
+    dishes,
     entry,
     isOverdue,
     onLog,
     idx,
 }: {
     check: HaccpCheck;
+    dishes: HaccpDish[];
     entry?: HaccpLogEntry;
     isOverdue: boolean;
-    onLog: (id: string, value: string, photoUrl?: string) => void;
+    onLog: OnLog;
     idx: number;
 }) {
     const [val, setVal] = useState('');
     const [confirming, setConfirming] = useState(false);
+    const [fout, setFout] = useState<string | null>(null);
+    const metTemperatuur = vraagtTemperatuur(check.target);
     const [photoUploading, setPhotoUploading] = useState(false);
     const [photoUrl, setPhotoUrl] = useState<string | null>(null);
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
-    const typeInfo = CHECK_TYPES[check.type];
+    const kleur = typeInfo(check.type).color;
     const dishNames = check.dishIds
-        .map((id) => HACCP_DISHES.find((d) => d.id === id)?.name)
+        .map((id) => dishes.find((d) => d.id === id)?.name)
         .filter(Boolean)
         .join(', ');
 
@@ -240,13 +244,12 @@ function LogCard({
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
-    const handleConfirm = () => {
-        if (!val.trim()) return;
+    const handleConfirm = async () => {
+        if (!val.trim() || confirming) return;
         setConfirming(true);
-        window.setTimeout(() => {
-            onLog(check.id, val, photoUrl ?? undefined);
-            setConfirming(false);
-        }, 400);
+        setFout(null);
+        setFout(await onLog(check.id, val, photoUrl ?? undefined));
+        setConfirming(false);
     };
 
     if (entry) {
@@ -254,7 +257,7 @@ function LogCard({
             <div
                 className={`metal ${styles.fadeUp}`}
                 style={{
-                    borderLeft: `3px solid ${entry.status === 'ok' ? 'var(--green)' : 'var(--amber)'}`,
+                    borderLeft: `3px solid ${STATUS_KLEUR[entry.status]}`,
                     opacity: 0.78,
                     animationDelay: `${idx * 30}ms`,
                 }}
@@ -272,32 +275,29 @@ function LogCard({
                             width: 32,
                             height: 32,
                             borderRadius: 8,
-                            background:
-                                entry.status === 'ok'
-                                    ? 'rgba(34,197,94,.12)'
-                                    : 'rgba(245,158,11,.12)',
+                            background: entry.status === 'ok' ? 'rgba(34,197,94,.12)' : entry.status === 'afwijking' ? 'rgba(245,158,11,.12)' : 'rgba(130,130,130,.12)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             flexShrink: 0,
                         }}
                     >
-                        {entry.status === 'ok' ? (
-                            <Check size={16} color="var(--green)" />
+                        {entry.status === 'afwijking' ? (
+                            <AlertTriangle size={16} color={STATUS_KLEUR.afwijking} />
                         ) : (
-                            <AlertTriangle size={16} color="var(--amber)" />
+                            <Check size={16} color={STATUS_KLEUR[entry.status]} />
                         )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 600 }}>{check.label}</div>
                         <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                            {dishNames} · {check.time} gepland
+                            {[dishNames, check.time && `${check.time} gepland`].filter(Boolean).join(' · ')}
                         </div>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
+                    <div style={{ textAlign: 'right', maxWidth: '50%', overflowWrap: 'anywhere' }}>
                         <div
                             style={{
-                                fontSize: 16,
+                                fontSize: entry.status === 'genoteerd' ? 13 : 16,
                                 fontFamily: 'var(--font-display)',
                                 fontWeight: 600,
                                 fontVariantNumeric: 'tabular-nums',
@@ -318,13 +318,13 @@ function LogCard({
         <div
             className={`metal ${styles.fadeUp}`}
             style={{
-                borderLeft: `3px solid ${typeInfo.color}`,
+                borderLeft: `3px solid ${kleur}`,
                 animationDelay: `${idx * 30}ms`,
             }}
         >
             <div style={{ padding: '16px 18px' }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-                    <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14 }}>
+                    <div style={{ flex: '1 1 160px' }}>
                         <div
                             style={{
                                 display: 'flex',
@@ -388,7 +388,7 @@ function LogCard({
                                 marginBottom: 6,
                             }}
                         >
-                            Gepland {check.time}
+                            {check.time ? `Gepland ${check.time}` : 'Tijd onbekend'}
                         </div>
                         {/* Preset-pills: instant temp-keuze. Pillar #4: tap-count omlaag,
                             geen AI — pure hardcoded thresholds per check-type. */}
@@ -401,7 +401,7 @@ function LogCard({
                                 flexWrap: 'wrap',
                             }}
                         >
-                            {getPresetTemps(check.type).map((preset) => (
+                            {(metTemperatuur ? getPresetTemps(check.type) : []).map((preset) => (
                                 <button
                                     key={preset}
                                     type="button"
@@ -426,7 +426,8 @@ function LogCard({
                         </div>
                         <input
                             className={`input ${styles.logInput}`}
-                            placeholder="Waarde…"
+                            placeholder={metTemperatuur ? 'Temperatuur…' : 'Wat zag je?'}
+                            aria-label={`${metTemperatuur ? 'Temperatuur' : 'Bevinding'} voor ${check.label}`}
                             value={val}
                             onChange={(e) => setVal(e.target.value)}
                             onKeyDown={(e) => {
@@ -551,10 +552,16 @@ function LogCard({
                                 )
                             }
                             onClick={handleConfirm}
+                            disabled={confirming}
                             style={{ width: '100%', justifyContent: 'center' }}
                         >
-                            {confirming ? 'Bevestigen…' : 'Bevestig'}
+                            {confirming ? 'Opslaan…' : 'Bevestig'}
                         </Button>
+                        {fout && (
+                            <div role="alert" style={{ fontSize: 12, color: 'var(--red)', marginTop: 8, maxWidth: 200, lineHeight: 1.4 }}>
+                                {fout}
+                            </div>
+                        )}
                         <div
                             style={{
                                 fontSize: 9,
