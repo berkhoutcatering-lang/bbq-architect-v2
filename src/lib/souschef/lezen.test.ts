@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { dagTotalen, type BonRij } from '@/lib/toonbank/overzicht';
 import { omzetOverzicht } from '@/lib/today/vandaagBlokken';
-import { omzetPerDag, receptUitRijen, stappenUitTekst } from './lezen';
+import { laadOmzet, omzetPerDag, receptUitRijen, stappenUitTekst } from './lezen';
 
 const bon = (o: Partial<BonRij> & { bedrijfsdag: string }): BonRij & { bedrijfsdag: string } => ({
     id: Math.random().toString(), soort: 'verkoop', status: 'afgerond', totaal_cents: 0, omzet_incl_cents: 0, btw: null,
@@ -35,6 +35,28 @@ describe('omzetPerDag met de webshop', () => {
         const voordeur = omzetOverzicht(b, online, '2026-12-05');
         const som = omzetPerDag(b, '2026-12-01', '2026-12-05', online).reduce((s, x) => s + x.omzet_incl_cents, 0);
         expect(som).toBe(voordeur.maand.cents);
+    });
+});
+
+describe('laadOmzet', () => {
+    /* PostgREST geeft nooit meer dan 1000 rijen per keer, wat je ook als limiet vraagt. */
+    const nep = (tabellen: Record<string, object[]>) => ({
+        from(tabel: string) {
+            let van = 0, tot = 999;
+            const b: Record<string, unknown> = {};
+            for (const k of ['select', 'eq', 'gte', 'lte', 'or', 'order', 'limit']) b[k] = () => b;
+            b.range = (a: number, z: number) => { van = a; tot = z; return b; };
+            b.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: (tabellen[tabel] ?? []).slice(van, Math.min(tot, van + 999) + 1), error: null }).then(ok);
+            return b;
+        },
+    }) as never;
+    it('telt ook de bonnen boven de 1000', async () => {
+        const veel = Array.from({ length: 1400 }, () => bon({ bedrijfsdag: '2026-12-05', omzet_incl_cents: 1090 }));
+        expect((await laadOmzet(nep({ toonbank_bonnen: veel }), 'org', '2026-12-01', '2026-12-31')).totaal_cents).toBe(1400 * 1090);
+    });
+    it('een geannuleerde bestelling telt niet, net als in de btw-aangifte', async () => {
+        const online = [{ status: 'geannuleerd', betaald_cents: 10000, betaald_at: '2026-12-05T10:00:00Z', totaal_cents: 10000, rest_betaald_at: null }, { status: 'betaald', betaald_cents: 700, betaald_at: '2026-12-05T10:00:00Z', totaal_cents: 700, rest_betaald_at: null }];
+        expect((await laadOmzet(nep({ winkel_orders: online }), 'org', '2026-12-01', '2026-12-31')).totaal_cents).toBe(700);
     });
 });
 

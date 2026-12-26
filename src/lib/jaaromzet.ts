@@ -96,7 +96,10 @@ const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli',
 /** 2026-12 → december. */
 export const maandNaam = (maand: string) => MAANDEN[Number(maand.slice(5, 7)) - 1];
 
-export const OMZET_UITLEG = 'Kassa, webshop (zodra het betaald is) en verstuurde facturen samen, zonder btw: dezelfde telling als de btw-aangifte en de pagina Financiën. De voordeur en het weekrapport noemen omzet mét btw en zonder facturen, dus die bedragen zijn anders.';
+export const OMZET_UITLEG = 'Kassa, webshop (zodra het betaald is) en verstuurde facturen samen, zonder btw: dezelfde telling als de btw-aangifte en de pagina Financiën. De voordeur en het weekrapport noemen omzet van de Toonbank en de webshop, mét btw en zonder facturen of de oude kassa, dus die bedragen zijn anders.';
+
+/** Verder terug (of vooruit) kan de omzet niet gevraagd worden. */
+export const EERSTE_OMZETJAAR = 2020, LAATSTE_OMZETJAAR = 2099;
 
 /** Voor de chat als de kassa er niet is: dan geen bedrag, ook geen half bedrag. */
 export const OMZET_ONBEKEND = 'De omzet is nu niet te lezen. Noem geen omzetbedrag, zeg dat het ophalen niet lukte.';

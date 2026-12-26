@@ -11,6 +11,7 @@
  * Elke bron los: lukt er één niet, dan blijft dat blok leeg in plaats van dat
  * er een verzonnen nul staat.
  */
+import { alles, type Antwoord } from '@/lib/alles';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
@@ -54,10 +55,10 @@ export function useVandaag(): Vandaag & { verversen: () => void } {
         const start = omzetStart(vandaag);
         const tot = plusDagen(vandaag, PLANNING_DAGEN);
         void Promise.all([
-            sb.from('toonbank_bonnen').select('bedrijfsdag, status, soort, omzet_incl_cents')
-                .eq('organization_id', orgId).gte('bedrijfsdag', start).lte('bedrijfsdag', vandaag).limit(10_000),
-            sb.from('winkel_orders').select(ONLINE_KOLOMMEN)
-                .eq('organization_id', orgId).or(onlineVanaf(`${plusDagen(start, -1)}T00:00:00Z`)).limit(5_000),
+            alles<KassaBon>((a, b) => sb.from('toonbank_bonnen').select('bedrijfsdag, status, soort, omzet_incl_cents')
+                .eq('organization_id', orgId).gte('bedrijfsdag', start).lte('bedrijfsdag', vandaag).order('id').range(a, b)),
+            alles<OnlineBetaling>((a, b) => sb.from('winkel_orders').select(ONLINE_KOLOMMEN)
+                .eq('organization_id', orgId).or(onlineVanaf(`${plusDagen(start, -1)}T00:00:00Z`)).order('id').range(a, b) as unknown as Antwoord<OnlineBetaling>),
             sb.from('winkel_order_regels').select('naam, aantal, klaar_op, opgehaald_at, winkel_orders!inner(id, nummer, contact_naam, status)')
                 .eq('organization_id', orgId).gte('klaar_op', vandaag).lte('klaar_op', tot)
                 .not('winkel_orders.status', 'in', '(geannuleerd,verlopen)').order('klaar_op').limit(2_000),
@@ -75,7 +76,8 @@ export function useVandaag(): Vandaag & { verversen: () => void } {
             setV({
                 geladen: true,
                 vandaag,
-                omzet: bon.error ? null : omzetOverzicht((bon.data ?? []) as KassaBon[], online.error ? [] : ((online.data ?? []) as OnlineBetaling[]), vandaag),
+                /* Liever geen bedrag dan een bedrag zonder de webshop. */
+                omzet: bon.error || online.error ? null : omzetOverzicht(bon.data, online.data, vandaag),
                 planning: afhaal.error && klus.error ? null : planDagen(
                     afhaal.error ? [] : ((afhaal.data ?? []) as unknown as AfhaalRij[]),
                     klus.error ? [] : ((klus.data ?? []) as KlusRij[]),

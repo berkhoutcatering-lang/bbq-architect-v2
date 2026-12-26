@@ -22,7 +22,7 @@ interface Props {
     /** null = de kassa is nog niet gelezen of niet te lezen; dan een streepje in plaats van een half bedrag. */
     resultaat: Resultatenrekening | null;
     /** Inkoopbonnen zonder btw. Die kennen we ook als de kassa er niet is. */
-    kosten: { bedrag: number; aantal: number };
+    kosten: { bedrag: number; aantal: number } | null;
     wacht: string;
     verwacht: { maanden: VerwachtMaand[]; foodcost: number; uren: number };
     openstaand: { bedrag: number; aantal: number };
@@ -57,7 +57,7 @@ export default function DashboardTab({ jaar, resultaat, kosten, wacht, verwacht,
         <>
             <Cijfers>
                 <Cijfer kop="Omzet" waarde={resultaat ? fmt(resultaat.omzet) : null} sub={resultaat ? `Zonder btw${resultaat.omzet > 0 ? ` · ${herkomst(resultaat.omzet_bron)}` : ''}` : wacht} />
-                <Cijfer kop="Kosten" waarde={fmt(kosten.bedrag)} sub={`Zonder btw · ${kosten.aantal} ${kosten.aantal === 1 ? 'inkoopbon' : 'inkoopbonnen'}`} />
+                <Cijfer kop="Kosten" waarde={kosten ? fmt(kosten.bedrag) : null} sub={kosten ? `Zonder btw · ${kosten.aantal} ${kosten.aantal === 1 ? 'inkoopbon' : 'inkoopbonnen'}` : wacht} />
                 <Cijfer kop="Resultaat" waarde={resultaat ? fmt(resultaat.resultaat) : null} sub={resultaat ? `Marge ${formatPercent(resultaat.marge_pct)} · gewerkte uren niet meegeteld` : wacht} let={!!resultaat && resultaat.resultaat < 0} />
                 <Cijfer kop="Openstaand" waarde={fmt(openstaand.bedrag)} sub={`${openstaand.aantal} ${openstaand.aantal === 1 ? 'factuur' : 'facturen'}`} href="/facturen" />
             </Cijfers>

@@ -1397,15 +1397,14 @@ export function formatContextForPrompt(contextData: ContextData | null): string 
         lines.push('');
     }
     if (contextData.offertes && contextData.offertes.length > 0) {
-        let offTotaalOpen = 0, offTotaalBetaald = 0, offTotaalAlles = 0;
+        let offTotaalOpen = 0, offTotaalBetaald = 0;
         contextData.offertes.forEach(function (o) {
             const t = calcOfferteTotaal(o);
-            offTotaalAlles += t.totaal;
             if (o.status === 'betaald' || o.status === 'goedgekeurd' || o.status === 'geaccepteerd') offTotaalBetaald += t.totaal;
             if (o.status === 'concept' || o.status === 'verzonden') offTotaalOpen += t.totaal;
         });
 
-        lines.push('**Offertes (' + contextData.offertes.length + ') \u2014 Totaal omzet: ' + fmtEur(offTotaalAlles) + ' | Open: ' + fmtEur(offTotaalOpen) + ' | Betaald/goedgekeurd: ' + fmtEur(offTotaalBetaald) + '**');
+        lines.push('**Offertes (' + contextData.offertes.length + ', geen omzet) \u2014 Open: ' + fmtEur(offTotaalOpen) + ' | Betaald/goedgekeurd: ' + fmtEur(offTotaalBetaald) + '**');
         contextData.offertes.slice(0, 15).forEach(function (o) {
             const t = calcOfferteTotaal(o);
             const pppInfo = o.basis_prijs_pp ? ' | ' + fmtEur(o.basis_prijs_pp as number) + '/p.p.' : '';
@@ -1415,15 +1414,15 @@ export function formatContextForPrompt(contextData: ContextData | null): string 
         lines.push('');
     }
     if (contextData.facturen && contextData.facturen.length > 0) {
-        let facTotaalOpen = 0, facTotaalBetaald = 0, facTotaalAlles = 0;
+        let facTotaalOpen = 0, facTotaalBetaald = 0, facTotaalConcept = 0;
         contextData.facturen.forEach(function (f) {
             const t = calcFactuurTotaal(f);
-            facTotaalAlles += t.totaal;
             if (f.status === 'betaald') facTotaalBetaald += t.totaal;
-            if (f.status === 'concept' || f.status === 'verzonden' || f.status === 'verlopen') facTotaalOpen += t.totaal;
+            if (isOpenstaand(f)) facTotaalOpen += t.totaal;
+            if (f.status === 'concept') facTotaalConcept += t.totaal;
         });
 
-        lines.push('**Facturen (' + contextData.facturen.length + ') \u2014 Totaal: ' + fmtEur(facTotaalAlles) + ' | Openstaand: ' + fmtEur(facTotaalOpen) + ' | Betaald: ' + fmtEur(facTotaalBetaald) + '**');
+        lines.push('**Facturen (' + contextData.facturen.length + ', met btw) \u2014 Openstaand: ' + fmtEur(facTotaalOpen) + ' | Betaald: ' + fmtEur(facTotaalBetaald) + ' | Nog concept: ' + fmtEur(facTotaalConcept) + '**');
         contextData.facturen.slice(0, 15).forEach(function (f) {
             const t = calcFactuurTotaal(f);
             const totaalStr = t.totaal > 0 ? ' | TOTAAL: ' + fmtEur(t.totaal) : '';

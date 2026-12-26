@@ -12,7 +12,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BonVoorbelasting, FactuurMin, KassaRegel } from '@/lib/financeAnalytics';
+import { alles } from '@/lib/alles';
 import { jaaromzet, type Jaaromzet } from '@/lib/jaaromzet';
+
+export { alles };
 
 /** Bon zoals de aangifte-schermen hem nodig hebben. */
 export type AangifteBon = BonVoorbelasting & {
@@ -48,8 +51,6 @@ const KASSA_NIET_MEETELLEN = new Set(['voided', 'refunded']);
 const BON_KOLOMMEN =
     'id,datum,winkel,totaal_bedrag,netto_bedrag,btw_laag_bedrag,btw_hoog_bedrag,rgs_code,ai_classify_status,voorbelasting_bevestigd,zakelijk_pct,locked_at,leveranciers(naam)';
 
-const PAGINA = 1000;
-
 /** Kalenderdag in Nederlandse tijd voor een tijdstempel. */
 export function nlDatum(ts: string): string {
     return new Intl.DateTimeFormat('sv-SE', {
@@ -64,18 +65,8 @@ function dagErbij(datum: string, dagen: number): string {
     return d.toISOString().slice(0, 10);
 }
 
-/** Haalt alle pagina's op; PostgREST geeft er standaard maar 1000 per keer. */
-export async function alles<T>(
-    bouw: (van: number, tot: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,
-): Promise<{ data: T[]; error: { message: string; code?: string } | null }> {
-    const uit: T[] = [];
-    for (let van = 0; ; van += PAGINA) {
-        const { data, error } = await bouw(van, van + PAGINA - 1);
-        if (error) return { data: uit, error };
-        uit.push(...(data ?? []));
-        if (!data || data.length < PAGINA) return { data: uit, error: null };
-    }
-}
+/** De tabel bestaat (nog) niet: dan is er niets uitgesloten. Elke andere fout betekent dat we het niet weten. */
+const tabelOntbreekt = (err: { code?: string } | null) => err?.code === '42P01' || err?.code === 'PGRST205';
 
 function isOntbrekendeKolom(err: { message: string; code?: string } | null, kolom: string): boolean {
     if (!err) return false;
@@ -173,6 +164,7 @@ export async function laadKassa(
             .gte('datum', start).lte('datum', eind) as unknown as PromiseLike<{ data: Array<{ datum: string }> | null; error: { message: string; code?: string } | null }>,
     ]);
     if (ordersRes.error) return leeg(`Kassa niet te lezen: ${ordersRes.error.message}`);
+    if (uitRes.error && !tabelOntbreekt(uitRes.error)) return leeg(`Uitgesloten kassadagen niet te lezen: ${uitRes.error.message}`);
 
     /* Tabel bestaat nog niet (migratie niet gedraaid) → niets uitgesloten. */
     const uitsluiten_beschikbaar = !uitRes.error;
@@ -416,9 +408,10 @@ export async function laadToonbank(
                 .order('id', { ascending: true })
                 .range(van, tot) as unknown as PromiseLike<{ data: ToonbankBon[] | null; error: { message: string; code?: string } | null }>),
         sb.from('btw_kassa_uitsluitingen').select('datum').eq('organization_id', orgId)
-            .gte('datum', start).lte('datum', eind) as unknown as PromiseLike<{ data: Array<{ datum: string }> | null }>,
+            .gte('datum', start).lte('datum', eind) as unknown as PromiseLike<{ data: Array<{ datum: string }> | null; error: { message: string; code?: string } | null }>,
     ]);
     if (bonnen.error) return { regels: [], dagen: [], fout: `Toonbank niet te lezen: ${bonnen.error.message}` };
+    if (uit.error && !tabelOntbreekt(uit.error)) return { regels: [], dagen: [], fout: `Uitgesloten kassadagen niet te lezen: ${uit.error.message}` };
 
     const uitgesloten = new Set((uit.data ?? []).map((r) => String(r.datum)));
     const dagen = new Map<string, KassaDag>();

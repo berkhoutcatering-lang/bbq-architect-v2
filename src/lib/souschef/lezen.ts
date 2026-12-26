@@ -4,6 +4,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatEur } from '@/lib/format';
 import { effectieveKostprijsPP, kostprijsBron } from '@/lib/gerecht-kosten';
+import { alles, type Antwoord } from '@/lib/alles';
 import { ONLINE_KOLOMMEN, onlinePerDag, onlineVanaf, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
 import { cadeaubonVanRegels, dagTotalen, type BonRij } from '@/lib/toonbank/overzicht';
 import type { ArtikelInfo } from './bestelling';
@@ -37,19 +38,20 @@ export function omzetPerDag(bonnen: (BonRij & { bedrijfsdag: string })[], van: s
 const BON_KOLOMMEN = 'id, bedrijfsdag, soort, status, totaal_cents, afronding_cents, omzet_incl_cents, btw, statiegeld_cents, order_rest_cents, korting_cents, pin_cents, contant_cents, toonbank_bon_regels(soort, betaalmethode, bedrag_cents)';
 
 async function bonnenVan(sb: Sb, orgId: string, van: string, tot: string) {
-    const { data, error } = await sb.from('toonbank_bonnen').select(BON_KOLOMMEN)
-        .eq('organization_id', orgId).gte('bedrijfsdag', van).lte('bedrijfsdag', tot).limit(10_000);
+    type Bon = BonRij & { bedrijfsdag: string; toonbank_bon_regels: { soort: string; betaalmethode: string | null; bedrag_cents: number }[] };
+    const { data, error } = await alles<Bon>((a, b) => sb.from('toonbank_bonnen').select(BON_KOLOMMEN)
+        .eq('organization_id', orgId).gte('bedrijfsdag', van).lte('bedrijfsdag', tot).order('id').range(a, b) as unknown as Antwoord<Bon>);
     if (error) throw new Error(error.message);
-    return ((data ?? []) as unknown as (BonRij & { bedrijfsdag: string; toonbank_bon_regels: { soort: string; betaalmethode: string | null; bedrag_cents: number }[] })[])
+    return data
         .map((b) => ({ ...b, cadeaubon_cents: cadeaubonVanRegels(b.toonbank_bon_regels ?? []) }));
 }
 
 /** Webshop-bestellingen waar in deze periode op betaald is; een dag ruimer opgehaald, de rekenregel kiest de Nederlandse dag. */
 async function onlineVan(sb: Sb, orgId: string, van: string): Promise<OnlineBetaling[]> {
-    const { data, error } = await sb.from('winkel_orders').select(ONLINE_KOLOMMEN)
-        .eq('organization_id', orgId).or(onlineVanaf(`${plusDag(van, -1)}T00:00:00Z`)).limit(5_000);
+    const { data, error } = await alles<OnlineBetaling>((a, b) => sb.from('winkel_orders').select(ONLINE_KOLOMMEN)
+        .eq('organization_id', orgId).or(onlineVanaf(`${plusDag(van, -1)}T00:00:00Z`)).order('id').range(a, b) as unknown as Antwoord<OnlineBetaling>);
     if (error) throw new Error(error.message);
-    return (data ?? []) as OnlineBetaling[];
+    return data;
 }
 
 export async function laadOmzet(sb: Sb, orgId: string, van: string, tot: string) {
@@ -60,7 +62,7 @@ export async function laadOmzet(sb: Sb, orgId: string, van: string, tot: string)
         dagen: dagen.map((d) => ({ ...d, omzet: euro(d.omzet_incl_cents) })),
         totaal_cents: totaal,
         totaal: euro(totaal),
-        uitleg: 'Omzet met btw van de Toonbank-kassa plus wat er van webshop-bestellingen betaald is (webshop_cents), net als op de voordeur. Facturen zitten er niet in; vraag voor het hele plaatje jaaromzet.',
+        uitleg: 'Omzet met btw van de Toonbank-kassa plus wat er van webshop-bestellingen betaald is (webshop_cents), net als op de voordeur. Facturen en de oude kassa van vóór de Toonbank zitten er niet in; vraag voor het hele plaatje, of voor maanden van vóór de Toonbank, jaaromzet.',
         bron: { tabel: 'toonbank_bonnen, winkel_orders', van, tot, regels: bonnen.length } satisfies Bron,
     };
 }

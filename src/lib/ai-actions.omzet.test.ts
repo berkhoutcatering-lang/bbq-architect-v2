@@ -18,3 +18,22 @@ describe('wat de chat op Financiën te lezen krijgt', () => {
         expect(tekst).toMatch(/Openstaand: .*100/);
     });
 });
+
+describe('offertes en facturen in de chat', () => {
+    const tekst = formatContextForPrompt({
+        offertes: [{ id: 1, status: 'afgewezen', basis_prijs_pp: 100, aantal_gasten: 100 }, { id: 2, status: 'concept', basis_prijs_pp: 50, aantal_gasten: 100 }],
+        facturen: [
+            { id: 1, status: 'concept', items: [{ qty: 1, prijs: 1000, btw: 0 }] },
+            { id: 2, status: 'verzonden', items: [{ qty: 1, prijs: 300, btw: 0 }] },
+            { id: 3, status: 'vervallen', items: [{ qty: 1, prijs: 200, btw: 0 }] },
+        ],
+    });
+    it('noemt offertes geen omzet', () => {
+        expect(tekst).not.toMatch(/Totaal omzet/i);
+        expect(tekst).toMatch(/Offertes \(2, geen omzet\)/);
+    });
+    it('een concept is niet openstaand, een vervallen factuur wel', () => {
+        expect(tekst).toMatch(/Openstaand: €\s?500,00/);
+        expect(tekst).toMatch(/Nog concept: €\s?1\.000,00/);
+    });
+});

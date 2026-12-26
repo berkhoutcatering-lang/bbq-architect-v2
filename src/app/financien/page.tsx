@@ -1,7 +1,9 @@
 import { Suspense } from 'react';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { LoadingState } from '@/components/LoadingState';
+import { alles, type Antwoord } from '@/lib/alles';
 import { laadJaarVerkoop } from '@/lib/btwAangifteBronnen';
+import type { Bon, Factuur } from '@/types';
 import { jaaromzet, perMaand } from '@/lib/jaaromzet';
 import type { JaarOmzet } from '@/lib/haalJaaromzet';
 import FinancienClient, { type FinancienInitial } from './_components/FinancienClient';
@@ -51,9 +53,10 @@ export default async function FinancienPage() {
         omzet,
     ] = await Promise.all([
         supabase.from('offertes').select('*').order('datum', { ascending: false }).limit(500),
-        supabase.from('facturen').select('*').order('datum', { ascending: false }).limit(500),
+        /* Facturen en bonnen tellen op tot omzet en kosten, dus daarvan altijd alles. */
+        alles<Factuur>((a, b) => supabase.from('facturen').select('*').order('id').range(a, b) as unknown as Antwoord<Factuur>),
         supabase.from('events').select('*').order('date', { ascending: false }).limit(500),
-        supabase.from('bonnen').select('*').order('datum', { ascending: false }).limit(500),
+        alles<Bon>((a, b) => supabase.from('bonnen').select('*').order('id').range(a, b) as unknown as Antwoord<Bon>),
         supabase.from('leveranciers').select('id, naam, type').limit(200),
         supabase.from('gerechten').select('*').limit(500),
         supabase.from('inventory').select('*').limit(1000),
@@ -63,9 +66,10 @@ export default async function FinancienPage() {
 
     const initial: FinancienInitial = {
         offertes: offertesRes.data ?? [],
-        facturen: facturenRes.data ?? [],
+        /* Leeg laten bij een fout: dan haalt het scherm ze zelf op, en zegt het als dat ook niet lukt. */
+        facturen: facturenRes.error ? undefined : facturenRes.data,
         events: eventsRes.data ?? [],
-        bonnen: bonnenRes.data ?? [],
+        bonnen: bonnenRes.error ? undefined : bonnenRes.data,
         leveranciers: leveranciersRes.data ?? [],
         gerechten: gerechtenRes.data ?? [],
         inventory: inventoryRes.data ?? [],

@@ -14,7 +14,7 @@
  */
 
 import { isMissingBtwPct, resolveBtwPct } from '@/lib/btw-rules';
-import { jaaromzet, type Jaaromzet } from '@/lib/jaaromzet';
+import { jaaromzet, teltAlsOmzet, type Jaaromzet } from '@/lib/jaaromzet';
 
 export interface FactuurMin {
     id?: number | string;
@@ -158,7 +158,7 @@ export function computeConcentration(facturen: FactuurMin[], overigeOmzet = 0): 
     const perClient: Record<string, number> = {};
     let totaal = overigeOmzet;
     for (const f of facturen) {
-        if (f.status !== 'betaald') continue;
+        if (!teltAlsOmzet(f)) continue;
         const t = nettoTotaal(f.items);
         if (t <= 0) continue;
         const naam = f.client_naam || 'Onbekend';

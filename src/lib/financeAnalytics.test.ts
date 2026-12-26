@@ -72,7 +72,16 @@ describe('computeConcentration', () => {
         expect(r.top_client_pct).toBe(25);
     });
 
-    it('geen betaalde facturen: defaults', () => {
+    it('telt een verstuurde factuur ook mee, net als in de omzet', () => {
+        const r = computeConcentration([
+            { status: 'betaald', client_naam: 'A', items: [{ qty: 1, prijs: 10000 }] },
+            { status: 'verzonden', client_naam: 'B', items: [{ qty: 1, prijs: 40000 }] },
+            { status: 'geannuleerd', client_naam: 'C', items: [{ qty: 1, prijs: 90000 }] },
+        ]);
+        expect(r).toMatchObject({ top_client: 'B', top_client_pct: 80, totaal_omzet: 50000 });
+    });
+
+    it('alleen concepten: defaults', () => {
         const r = computeConcentration([{ status: 'concept', client_naam: 'X', items: [{ qty: 1, prijs: 100 }] }]);
         expect(r.top_client).toBeNull();
         expect(r.warning).toBe(false);

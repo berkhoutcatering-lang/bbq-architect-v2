@@ -34,7 +34,7 @@ import BankTab from './tabs/BankTab';
 import { ResultaatKaart, VermogenKaart } from './sections/ResultaatKaarten';
 import AgingPanel from './sections/AgingPanel';
 import ConcentrationBanner from './sections/ConcentrationBanner';
-import { btwPerTarief } from '@/lib/jaaromzet';
+import { EERSTE_OMZETJAAR, btwPerTarief } from '@/lib/jaaromzet';
 import type { JaarOmzet } from '@/lib/haalJaaromzet';
 import { useJaaromzet } from '@/lib/useJaaromzet';
 import { isOpenstaand } from '@/lib/factuurStatus';
@@ -109,9 +109,9 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
        beschikbaar is. Realtime subscription blijft actief voor live updates. */
     const skipFetch = { skipInitialFetch: !!initial };
     const { data: offertes, loading: offertesLoading, error: offertesError, refetch: refetchOffertes } = useSupabase<Offerte>('offertes', initial?.offertes ?? [], skipFetch);
-    const { data: facturen, loading: facturenLoading, error: facturenError } = useSupabase<Factuur>('facturen', initial?.facturen ?? [], skipFetch);
+    const { data: facturen, loading: facturenLoading, error: facturenError, refetch: refetchFacturen } = useSupabase<Factuur>('facturen', initial?.facturen ?? [], { skipInitialFetch: !!initial?.facturen });
     const { data: events, error: eventsError } = useSupabase<DbEvent>('events', initial?.events ?? [], skipFetch);
-    const { data: bonnen, error: bonnenError } = useSupabase<Bon>('bonnen', initial?.bonnen ?? [], skipFetch);
+    const { data: bonnen, loading: bonnenLoading, error: bonnenError, refetch: refetchBonnen } = useSupabase<Bon>('bonnen', initial?.bonnen ?? [], { skipInitialFetch: !!initial?.bonnen });
     const { data: leveranciers, error: leveranciersError } = useSupabase<Leverancier>('leveranciers', initial?.leveranciers ?? [], skipFetch);
     const { data: gerechtenData, error: gerechtenError } = useSupabase<Gerecht>('gerechten', initial?.gerechten ?? [], skipFetch);
     const { data: inventoryData, error: inventoryError } = useSupabase<InventoryItem>('inventory', initial?.inventory ?? [], skipFetch);
@@ -132,7 +132,12 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
     const [selectedYear, setSelectedYear] = useState(ditJaar);
     /* Kassa en webshop: zonder die twee is "omzet" alleen wat er gefactureerd is. */
     const { data: jaarOmzet, fout: omzetFout, opnieuw: omzetOpnieuw } = useJaaromzet(selectedYear, initial?.omzet);
-    const wacht = omzetFout ? 'Kassa niet te lezen' : 'Laden…';
+    /* Ontbreekt één bron, dan blijft het bedrag leeg: omzet zonder facturen of kosten zonder bonnen is een half bedrag. */
+    const facturenWeg = !!facturenError && facturen.length === 0;
+    const bonnenWeg = !!bonnenError && bonnen.length === 0;
+    const nietTeLezen = [omzetFout && 'kassa', facturenWeg && 'facturen', bonnenWeg && 'inkoopbonnen'].filter((x): x is string => !!x);
+    const allesOpnieuw = () => { if (omzetFout) omzetOpnieuw(); if (facturenWeg) refetchFacturen(); if (bonnenWeg) refetchBonnen(); };
+    const wacht = nietTeLezen.length ? 'Niet te lezen' : 'Laden…';
 
     /* Bucket J — Finance Copilot state */
     const [kiaModalOpen, setKiaModalOpen] = useState(false);
@@ -308,10 +313,11 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
         () => computeResultatenrekening(facturen as any, bonnen as any, selectedYear, jaarOmzet?.verkoop),
         [facturen, bonnen, selectedYear, jaarOmzet],
     );
-    const resultaat = jaarOmzet ? rekening : null;
+    const compleet = !!jaarOmzet && !facturenWeg && !bonnenWeg && !bonnenLoading;
+    const resultaat = compleet ? rekening : null;
     const balans = useMemo(
-        () => (jaarOmzet ? computeBalans(facturen as any, bonnen as any, selectedYear, jaarOmzet.verkoop) : null),
-        [facturen, bonnen, selectedYear, jaarOmzet],
+        () => (compleet && jaarOmzet ? computeBalans(facturen as any, bonnen as any, selectedYear, jaarOmzet.verkoop) : null),
+        [facturen, bonnen, selectedYear, jaarOmzet, compleet],
     );
     const omzetPerMaand = useMemo(() => {
         const maanden = resultaat?.per_maand ?? [];
@@ -370,7 +376,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                 titel="Financiën"
                 acties={JAAR_TABS.includes(tab) ? (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <Button variant="ghost" size="sm" icon={<ChevronLeft size={14} />} onClick={() => setSelectedYear(selectedYear - 1)} aria-label="Vorig jaar" style={{ minWidth: 44 }} />
+                        <Button variant="ghost" size="sm" icon={<ChevronLeft size={14} />} disabled={selectedYear <= EERSTE_OMZETJAAR} onClick={() => setSelectedYear(selectedYear - 1)} aria-label="Vorig jaar" style={{ minWidth: 44 }} />
                         <span style={{ fontWeight: 700, fontSize: 14, fontVariantNumeric: 'tabular-nums', minWidth: 48, textAlign: 'center' }}>{selectedYear}</span>
                         <Button variant="ghost" size="sm" icon={<ChevronRight size={14} />} onClick={() => setSelectedYear(selectedYear + 1)} aria-label="Volgend jaar" style={{ minWidth: 44 }} />
                     </div>
@@ -389,9 +395,9 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
             {/* Bucket J — Finance Copilot Summary Strip (sticky, dismissable) */}
             <FinanceSummaryStrip onChipClick={handleSummaryChipClick} />
 
-            {omzetFout && (
-                <Melding actie={<Button variant="ghost" size="sm" onClick={omzetOpnieuw}>Opnieuw</Button>}>
-                    De kassa was niet helemaal te lezen. Zonder de kassa klopt de omzet niet, dus die blijft leeg.
+            {nietTeLezen.length > 0 && (
+                <Melding actie={<Button variant="ghost" size="sm" onClick={allesOpnieuw}>Opnieuw</Button>}>
+                    Niet helemaal te lezen: {nietTeLezen.join(' en ')}. Omzet en resultaat kloppen dan niet, dus die blijven leeg.
                 </Melding>
             )}
 
@@ -407,7 +413,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                 <DashboardTab
                     jaar={selectedYear}
                     resultaat={resultaat}
-                    kosten={{ bedrag: rekening.kosten_totaal, aantal: rekening.kosten_bonnen }}
+                    kosten={bonnenWeg || bonnenLoading ? null : { bedrag: rekening.kosten_totaal, aantal: rekening.kosten_bonnen }}
                     wacht={wacht}
                     verwacht={{ maanden: forecast.months, foodcost: forecast.totalFoodcost, uren: forecast.totalLabor }}
                     openstaand={{ bedrag: realisatie.openstaand, aantal: realisatie.openCount }}
