@@ -140,7 +140,10 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         }, []),
         veilig(async () => {
             const { data, error } = await svc.from('kantoor_concepten').select('soort, titel, status, opmerkingen, created_at')
-                .eq('organization_id', orgId).order('created_at', { ascending: false }).limit(60);
+                .eq('organization_id', orgId)
+                /* Foto's horen bij de Fotostraat; één shoot zou de andere concepten uit deze lijst duwen. */
+                .not('soort', 'in', '("foto","shootplan")')
+                .order('created_at', { ascending: false }).limit(60);
             if (error) return [];
             return (data ?? []).map((c) => ({
                 soort: c.soort as string, titel: c.titel as string, status: c.status as string,

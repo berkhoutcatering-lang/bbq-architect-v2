@@ -1,0 +1,14 @@
+/* Fotostraat: voor en na over elkaar. Alleen themakleuren. */
+.fs-uitleg { font-size: 14px; line-height: 1.5; color: var(--muted); margin: 0 0 10px; }
+.fs-mini { display: block; width: 38px; height: 38px; object-fit: cover; border-radius: inherit; }
+
+.fs-vergelijk { position: relative; width: min(100%, calc(62vh * var(--breedte))); margin: 0 auto 14px; overflow: hidden; border-radius: 14px; background: var(--card); touch-action: pan-y; user-select: none; }
+.fs-vergelijk img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.fs-vergelijk .fs-voor { clip-path: inset(0 calc(100% - var(--deel)) 0 0); }
+.fs-streep { position: absolute; top: 0; bottom: 0; left: var(--deel); width: 3px; margin-left: -1.5px; background: var(--brand); pointer-events: none; }
+.fs-streep::after { content: ''; position: absolute; top: 50%; left: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--brand); border: 3px solid var(--card-solid); }
+.fs-tag { position: absolute; top: 10px; left: 10px; padding: 3px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; background: var(--card-solid); color: var(--text); pointer-events: none; }
+.fs-tag-na { left: auto; right: 10px; }
+/* De schuif zelf is onzichtbaar en ligt over de hele foto. */
+.fs-vergelijk input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.fs-vergelijk:has(input:focus-visible) { outline: 3px solid var(--brand); outline-offset: 2px; }

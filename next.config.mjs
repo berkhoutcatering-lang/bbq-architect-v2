@@ -63,7 +63,7 @@ const nextConfig = {
   /* pdfjs-dist (legacy build) leest server-side de tekstlaag van prijslijst-PDFs.
      Ongebundeld laten voorkomt dat Turbopack z'n dynamische font/worker-imports
      probeert te resolven. */
-  serverExternalPackages: ['archiver', 'pdfjs-dist', '@napi-rs/canvas'],
+  serverExternalPackages: ['archiver', 'pdfjs-dist', '@napi-rs/canvas', '@techstark/opencv-js'],
   /**
    * pdfjs wordt via een dynamische `import()` van een diep pad geladen; die
    * ziet de file-tracer niet, waardoor de bestanden buiten de deploy vielen en
@@ -72,6 +72,8 @@ const nextConfig = {
    */
   outputFileTracingIncludes: {
     '/api/**': ['./node_modules/pdfjs-dist/legacy/build/**', './public/studio/**', './public/fonts/kaartjes/**', './public/logo.png'],
+    /* De fotostraat laadt OpenCV met een kale require; die ziet de file-tracer niet. */
+    '/api/kantoor/fotostraat/bewerk': ['./node_modules/@techstark/opencv-js/package.json', './node_modules/@techstark/opencv-js/dist/opencv.js'],
   },
   /**
    * Barrel-imports van grote pakketten omzetten naar directe imports, zodat
