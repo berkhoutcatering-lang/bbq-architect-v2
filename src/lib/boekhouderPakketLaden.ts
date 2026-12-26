@@ -22,8 +22,10 @@ export interface GeladenPakket {
     factuurIds: number[];
     kassa: KassaRegel[];
     boekhouder_email: string;
+    /** Waarom dit pakket nog niet gemaakt of verstuurd mag worden. Bekijken mag wel. */
+    blokkade: string | null;
 }
-export interface GeenPakket { ok: false; status: 400 | 500; error: string }
+export interface GeenPakket { ok: false; error: string }
 
 interface Rit { datum: string; vertrek_adres: string | null; aankomst_adres: string | null; kilometers: number | null; prive_omleiding_km: number | null; zakelijk: boolean | null; doel: string | null; event: { name?: string } | { name?: string }[] | null }
 interface Voorraad { current_stock: number | null; last_price_eur: number | null; purchase_price: number | null }
@@ -32,7 +34,7 @@ const BON_VELDEN = 'id, datum, winkel, totaal_bedrag, netto_bedrag, btw_laag_bed
 
 export async function laadPakket(sb: SupabaseClient, orgId: string, periode: PakketPeriode, { metFotos = false } = {}): Promise<GeladenPakket | GeenPakket> {
     const { start, eind } = periode;
-    const mis = (wat: string, fout: { message: string }): GeenPakket => ({ ok: false, status: 500, error: `${wat} niet te lezen: ${fout.message}. Er is geen pakket gemaakt.` });
+    const mis = (wat: string, fout: { message: string }): GeenPakket => ({ ok: false, error: `${wat} niet te lezen: ${fout.message}. Er is geen pakket gemaakt.` });
     const [bronnen, bonnen, codes, ritten, voorraad, org, instellingen] = await Promise.all([
         laadAangifteBronnen(sb, orgId, start, eind),
         alles<PakketBon>((van, tot) => sb.from('bonnen').select(metFotos ? `${BON_VELDEN}, image_url` : BON_VELDEN).eq('organization_id', orgId)
@@ -47,7 +49,7 @@ export async function laadPakket(sb: SupabaseClient, orgId: string, periode: Pak
     ]);
     if (bronnen.fout) return mis('Btw-cijfers', { message: bronnen.fout });
     /* Zonder kassa zouden de omzet en de btw te laag zijn. */
-    if (bronnen.kassa_fout) return { ok: false, status: 500, error: `${bronnen.kassa_fout}. Er is geen pakket gemaakt.` };
+    if (bronnen.kassa_fout) return { ok: false, error: `${bronnen.kassa_fout}. Er is geen pakket gemaakt.` };
     for (const [wat, res] of [['Bonnen', bonnen], ['Facturen', codes], ['Ritten', ritten], ['Voorraad', voorraad], ['Bedrijfsgegevens', org], ['Instellingen', instellingen]] as const) {
         if (res.error) return mis(wat, res.error);
     }
@@ -71,15 +73,12 @@ export async function laadPakket(sb: SupabaseClient, orgId: string, periode: Pak
     });
 
     const { pdf } = pakket;
-    if (!pdf.bonnen.length && !pdf.facturen.length && !pdf.kassa.length) {
-        return { ok: false, status: 400, error: `Er is niets te versturen: geen bonnen, facturen of kassaverkoop in ${periode.label}.` };
-    }
     const zonder = bonnen.data.filter((b) => !b.rgs_code || ['pending', 'twijfel'].includes(b.ai_classify_status || 'pending')).length;
-    if (zonder) {
-        return { ok: false, status: 400, error: `${plural(zonder, 'bon heeft', 'bonnen hebben')} nog geen kostensoort, of er is twijfel over. Handel die eerst af.` };
-    }
+    const blokkade = !pdf.bonnen.length && !pdf.facturen.length && !pdf.kassa.length
+        ? `Er is niets te versturen: geen bonnen, facturen of kassaverkoop in ${periode.label}.`
+        : zonder ? `${plural(zonder, 'bon heeft', 'bonnen hebben')} nog geen kostensoort, of er is twijfel over. Handel die eerst af.` : null;
     return {
-        ok: true, pakket, bonnen: bonnen.data, kassa: bronnen.kassa, boekhouder_email: org.data?.boekhouder_email || '',
+        ok: true, blokkade, pakket, bonnen: bonnen.data, kassa: bronnen.kassa, boekhouder_email: org.data?.boekhouder_email || '',
         factuurIds: bronnen.facturen.filter(teltAlsOmzet).map((f) => Number(f.id)),
     };
 }

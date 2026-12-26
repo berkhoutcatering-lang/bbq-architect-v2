@@ -51,7 +51,8 @@ export async function POST(req: NextRequest) {
     }
 
     const geladen = await laadPakket(supabase, orgId, periode);
-    if (geladen.ok === false) return NextResponse.json({ error: geladen.error }, { status: geladen.status });
+    if (geladen.ok === false) return NextResponse.json({ error: geladen.error }, { status: 500 });
+    if (geladen.blokkade) return NextResponse.json({ error: geladen.blokkade }, { status: 400 });
     const { pakket } = geladen, ontvanger = to || geladen.boekhouder_email;
     if (!ontvanger) return NextResponse.json({ error: 'Er is nog geen e-mailadres van je boekhouder ingesteld.' }, { status: 400 });
 

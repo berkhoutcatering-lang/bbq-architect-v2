@@ -7,6 +7,7 @@ import {
   Sparkles, Check, AlertCircle, FileText, Calendar,
   Loader2, ShieldCheck, Download, Mail, Settings, Archive, Plus, Link2, Receipt, RefreshCw,
 } from 'lucide-react';
+import { pakketPeriode } from '@/lib/boekhouderPakket';
 import { RGS_CATERING_CATEGORIES, RGS_BY_CODE } from '@/lib/rgsCategories';
 import Button from '@/components/Button';
 import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Tabs, Werkbalk, FilterChips, Lijst, Leeg, Melding } from '@/components/werkblad/Werkblad';
@@ -305,7 +306,7 @@ export default function BoekhouderPage() {
                 { id: 'month', label: 'Maand' },
               ]}
             />
-            {rangeMode === 'month' && (
+            {(rangeMode === 'month' || tab === 'pakket') && (
               <input
                 type="month"
                 className="bk-maand"
@@ -381,7 +382,7 @@ export default function BoekhouderPage() {
       ) : tab === 'verkoop' ? (
         <VerkoopTab month={month} rangeMode={rangeMode} />
       ) : tab === 'pakket' ? (
-        <PakketTab month={month} counts={counts} rows={rows} />
+        <PakketTab month={month} />
       ) : (
         <>
           {tab === 'stapel' && (
@@ -588,7 +589,10 @@ function currentQuarter(monthIso: string): string {
   return `${y}-Q${q}`;
 }
 
-function PakketTab({ month, counts, rows }: { month: string; counts: Counts | null; rows: Row[] }) {
+/** Wat er in het pakket komt, zoals de server het straks ook maakt. */
+interface Voorbeeld { regels: [string, string][]; nakijken: string[]; blokkade: string | null }
+
+function PakketTab({ month }: { month: string }) {
   const [generating, setGenerating] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -601,17 +605,6 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
   const [settings, setSettings] = useState<{ boekhouder_email: string; boekhouder_naam: string; bonnen_retentie_jaar?: number } | null>(null);
   const [emailOverride, setEmailOverride] = useState('');
   const [customMessage, setCustomMessage] = useState('');
-
-  const totals = useMemo(function () {
-    let netto = 0, btw9 = 0, btw21 = 0, totaal = 0;
-    rows.forEach(r => {
-      netto += Number(r.netto_bedrag) || 0;
-      btw9 += Number(r.btw_laag_bedrag) || 0;
-      btw21 += Number(r.btw_hoog_bedrag) || 0;
-      totaal += Number(r.totaal_bedrag) || 0;
-    });
-    return { netto, btw9, btw21, totaal, voorbelasting: btw9 + btw21 };
-  }, [rows]);
 
   useEffect(function () {
     fetch('/api/boekhouder/settings', { credentials: 'include' })
@@ -637,8 +630,22 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
   const periode = JSON.stringify(periodBody());
   const generated = gemaakt?.periode === periode ? gemaakt : null;
 
-  const unclassified = (counts?.pending || 0) + (counts?.twijfel || 0);
-  const canLock = unclassified === 0 && rows.length > 0;
+  const naam = pakketPeriode(periodBody())?.label ?? 'een periode';
+
+  /* De cijfers komen uit het pakket zelf, niet uit de lijst met bonnen: die staat vaak op drie maanden. */
+  const [bekeken, setBekeken] = useState<{ periode: string; voorbeeld?: Voorbeeld; fout?: string } | null>(null);
+  useEffect(function () {
+    let actueel = true;
+    fetch(`/api/boekhouder/pakket?${new URLSearchParams(Object.entries(JSON.parse(periode)).map(([k, v]) => [k, String(v)]))}`, { credentials: 'include' })
+      .then(r => r.json())
+      .then(j => { if (actueel) setBekeken(j.voorbeeld ? { periode, voorbeeld: j.voorbeeld } : { periode, fout: j.error || 'De cijfers zijn niet te lezen.' }); })
+      .catch(() => { if (actueel) setBekeken({ periode, fout: 'De cijfers zijn niet te lezen. Probeer het zo nog eens.' }); });
+    return () => { actueel = false; };
+  }, [periode]);
+  const nu = bekeken?.periode === periode ? bekeken : null;
+  const voorbeeld = nu?.voorbeeld;
+  const tegen = nu?.fout ?? voorbeeld?.blokkade ?? null;
+  const canLock = !!voorbeeld && !tegen;
 
   async function generatePakket() {
     setGenerating(true);
@@ -700,12 +707,6 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
     a.click();
   }
 
-  function periodLabel(): string {
-    if (periodMode === 'maand') return new Date(month + '-01T00:00:00').toLocaleDateString('nl-NL', { year: 'numeric', month: 'long' });
-    if (periodMode === 'kwartaal') return `Q${Math.floor((Number(month.split('-')[1]) - 1) / 3) + 1} ${month.split('-')[0]}`;
-    return `Jaar ${month.split('-')[0]}`;
-  }
-
   async function emailToBoekhouder() {
     setEmailing(true);
     setMessage(null);
@@ -734,7 +735,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
     <div className="bh-pakket">
       <section className="bh-pakket__card">
         <header>
-          <h2><Calendar size={16} /> Pakket voor {periodLabel()}</h2>
+          <h2><Calendar size={16} /> Pakket voor {naam}</h2>
           <p>Eén klik → PDF + CSV + ZIP klaar voor je boekhouder. Vergrendelt de periode voor 7-jaar bewaarplicht.</p>
         </header>
 
@@ -757,20 +758,21 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
           <li>✓ <strong>Alle verkoop</strong>: facturen, kassa en webshop</li>
           <li>✓ <strong>BTW-uitsplitsing per RGS</strong> + investeringen (KIA-vraag) {'>'} €450</li>
           <li>✓ <strong>CSV met RGS-codes</strong> — direct import in Twinfield, Exact, SnelStart, AFAS</li>
-          <li>✓ <strong>{counts?.total || 0} inkoop-bonnen</strong> gegroepeerd per RGS-categorie + kilometeraftrek</li>
+          <li>✓ <strong>Alle inkoopbonnen</strong> per kostensoort (RGS) + kilometeraftrek</li>
           <li>✓ <strong>ZIP-archief</strong> met alles in één bestand</li>
         </ul>
 
-        <div className="bh-pakket__summary">
-          <div><span>Bonnen</span><strong>{counts?.total || 0}</strong></div>
-          <div><span>Inkoop totaal</span><strong>{fmtEur(totals.totaal)}</strong></div>
-          <div><span>BTW 9% (food)</span><strong>{fmtEur(totals.btw9)}</strong></div>
-          <div><span>BTW 21% (rest)</span><strong>{fmtEur(totals.btw21)}</strong></div>
-        </div>
+        {voorbeeld && (
+          <div className="bh-pakket__summary">
+            {voorbeeld.regels.map(([kop, bedrag]) => <div key={kop}><span>{kop}</span><strong>{bedrag}</strong></div>)}
+          </div>
+        )}
 
-        {unclassified > 0 && (
-          <div className="bh-pakket__warn">
-            <AlertCircle size={14} /> Eerst {unclassified} bonnen classificeren / twijfels afhandelen vóór je vergrendelt.
+        {tegen && <div className="bh-pakket__warn"><AlertCircle size={14} /> {tegen}</div>}
+        {voorbeeld && voorbeeld.nakijken.length > 0 && (
+          <div className="bh-pakket__nakijken">
+            <strong>Nog nakijken</strong>
+            <ul>{voorbeeld.nakijken.map(z => <li key={z}>{z}</li>)}</ul>
           </div>
         )}
 
@@ -811,7 +813,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
               ? 'Pakket bouwen…'
               : canLock
                 ? `Vergrendel ${periodMode === 'maand' ? 'maand' : periodMode === 'kwartaal' ? 'kwartaal' : 'jaar'} en maak pakket`
-                : 'Eerst alles classificeren'}
+                : nu ? 'Kan nog niet' : 'Cijfers ophalen…'}
           </Button>
         ) : (
           <>

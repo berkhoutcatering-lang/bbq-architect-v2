@@ -74,7 +74,8 @@ export async function POST(req: NextRequest) {
     if (!orgId) return NextResponse.json({ error: 'Geen organisatie' }, { status: 403 });
 
     const geladen = await laadPakket(supabase, orgId, period, { metFotos: wantZip });
-    if (geladen.ok === false) return NextResponse.json({ error: geladen.error }, { status: geladen.status });
+    if (geladen.ok === false) return NextResponse.json({ error: geladen.error }, { status: 500 });
+    if (geladen.blokkade) return NextResponse.json({ error: geladen.blokkade }, { status: 400 });
     const { pakket, bonnen, factuurIds, kassa } = geladen;
     const { pdf, totalen, csv, csv_naam } = pakket, { rubrieken } = pdf;
     const { base64: pdfBase64, filename: pdfFilename } = generateBoekhouderPdf(pdf);
@@ -168,7 +169,11 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET() {
+/**
+ * GET /api/boekhouder/pakket               de eerder gemaakte pakketten
+ * GET /api/boekhouder/pakket?month=JJJJ-MM  (of quarter, year) wat er in dat pakket komt; legt niets vast
+ */
+export async function GET(req: NextRequest) {
   try {
     const supabase = await createServerSupabase();
     const { data: { user } } = await supabase.auth.getUser();
@@ -182,6 +187,15 @@ export async function GET() {
       .limit(1);
     const orgId = memberships?.[0]?.organization_id;
     if (!orgId) return NextResponse.json({ error: 'Geen organisatie' }, { status: 403 });
+
+    const vraag = req.nextUrl.searchParams;
+    if (['month', 'quarter', 'year'].some((k) => vraag.has(k))) {
+      const period = pakketPeriode({ month: vraag.get('month') ?? undefined, quarter: vraag.get('quarter') ?? undefined, year: Number(vraag.get('year')) || undefined });
+      if (!period) return NextResponse.json({ error: 'Kies een maand, kwartaal of jaar.' }, { status: 400 });
+      const geladen = await laadPakket(supabase, orgId, period);
+      if (geladen.ok === false) return NextResponse.json({ error: geladen.error }, { status: 500 });
+      return NextResponse.json({ voorbeeld: { regels: samenvatting(geladen.pakket), nakijken: nakijken(geladen.pakket), blokkade: geladen.blokkade } });
+    }
 
     const { data } = await supabase
       .from('boekhouder_pakketten')

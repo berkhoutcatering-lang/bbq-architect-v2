@@ -30,7 +30,7 @@ const env = process.env.TESTDB_ENV
     : {};
 const url: string = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
-const { POST: download } = await import('./route');
+const { POST: download, GET: bekijk } = await import('./route');
 const { POST: mail } = await import('./email/route');
 
 describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
@@ -146,5 +146,22 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
             expect(r.status).toBe(400);
             expect(r.j.error).toContain('1 bon heeft nog geen kostensoort');
         }
+        const { voorbeeld } = await (await bekijk(new NextRequest(`http://proef.test/api?month=${jaar}-08`))).json();
+        expect(voorbeeld.blokkade).toContain('1 bon heeft nog geen kostensoort');
+        expect(voorbeeld.regels).toContainEqual(['Inkoopbonnen (1)', '€ 10,90']);
+    });
+
+    it('laat vooraf dezelfde cijfers zien als in het pakket komen, zonder iets vast te leggen', async () => {
+        const pakketten = async () => (await sb.from('boekhouder_pakketten').select('id').eq('organization_id', org).eq('period_year', jaar)).data?.length;
+        const kijk = async (q: string) => (await (await bekijk(new NextRequest(`http://proef.test/api?${q}`))).json()).voorbeeld as { regels: [string, string][]; nakijken: string[]; blokkade: string | null };
+        const voor = await pakketten();
+        const mei = await kijk(`month=${jaar}-05`);
+        expect(mei.regels).toContainEqual(['Inkoopbonnen (1)', '€ 109,00']);
+        expect(mei.regels).toContainEqual(['Totaal verkoop', '€ 272,50']);
+        expect(mei.nakijken).toEqual(['Btw op 1 bon is nog niet bevestigd en telt niet mee: € 9,00.']);
+        expect(mei.blokkade).toBeNull();
+        expect((await kijk(`quarter=${jaar}-Q2`)).regels).toContainEqual(['Inkoopbonnen (2)', '€ 218,00']);
+        expect((await kijk(`month=${jaar}-11`)).blokkade).toContain('Er is niets te versturen');
+        expect(await pakketten()).toBe(voor);
     });
 });
