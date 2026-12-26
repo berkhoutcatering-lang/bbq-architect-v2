@@ -36,7 +36,7 @@ function nepKist(): Kist & { log: string[] } {
     const log: string[] = [];
     return {
         log,
-        omzet: async () => { log.push('omzet'); return { totaal: '€ 312,40' }; },
+        jaaromzet: async () => [], omzet: async () => { log.push('omzet'); return { totaal: '€ 312,40' }; },
         bestellingen: async () => [], werklijst: async () => [], zoekRecept: async () => [], klanten: async () => ({ namen: [] }),
         recept: async () => ({ soort: 'recept', id: '6', bron: 'recept', naam: 'Classic Pulled Pork', ondertitel: null, ingredienten: [], stappen: [{ nr: 1, tekst: 'Roken' }] }),
         kostprijs: async () => [], voorraad: async () => [], agenda: async () => [], notities: async () => [], artikelen: async () => [], schermStand: async () => [],
@@ -143,7 +143,7 @@ describe('draaiBeurt', () => {
         expect(p).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 16000, output_config: { effort: 'low' }, thinking: { type: 'adaptive' }, cache_control: { type: 'ephemeral' } });
         expect(p.tool_choice).toBeUndefined();
         expect((p.system as Anthropic.TextBlockParam[])[0].cache_control).toEqual({ type: 'ephemeral' });
-        expect(p.tools?.length).toBe(27); // 26 eigen gereedschappen + zoeken op internet
+        expect(p.tools?.length).toBe(28); // 27 eigen gereedschappen + zoeken op internet
     });
 });
 

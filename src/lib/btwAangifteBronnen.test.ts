@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { laadKassa, laadBonnen, nlDatum, toonbankRegels, verdeelOverTarieven, webshopRegels, type ToonbankBon, type WebshopOrder, type WebshopRegel } from './btwAangifteBronnen';
+import { laadJaaromzet, laadJaarVerkoop, laadKassa, laadBonnen, nlDatum, toonbankRegels, verdeelOverTarieven, webshopRegels, type ToonbankBon, type WebshopOrder, type WebshopRegel } from './btwAangifteBronnen';
 
 /* Minimale nep-Supabase: filtert rijen in het geheugen zoals PostgREST dat
    zou doen. `kolomFout` laat een select met die kolom falen (42703), zoals de
    echte database doet als een migratie nog niet gedraaid is. */
 type Rij = Record<string, unknown>;
-function nepSupabase(tabellen: Record<string, Rij[]>, opts: { kolomFout?: string; tabelFout?: string } = {}) {
+function nepSupabase(tabellen: Record<string, Rij[]>, opts: { kolomFout?: string; tabelFout?: string; foutCode?: string } = {}) {
     return {
         from(tabel: string) {
             let rijen = [...(tabellen[tabel] ?? [])];
@@ -20,10 +20,12 @@ function nepSupabase(tabellen: Record<string, Rij[]>, opts: { kolomFout?: string
                 lt(k: string, v: string) { rijen = rijen.filter(r => String(r[k]) < v); return b; },
                 in(k: string, vs: unknown[]) { rijen = rijen.filter(r => vs.includes(r[k])); return b; },
                 order() { return b; },
+                or() { return b; },
+                maybeSingle() { return Promise.resolve({ data: rijen[0] ?? null, error: null }); },
                 range(a: number, z: number) { van = a; tot = z; return b; },
                 then(ok: (v: unknown) => unknown) {
                     if (opts.tabelFout === tabel) {
-                        return Promise.resolve({ data: null, error: { message: 'relation does not exist', code: '42P01' } }).then(ok);
+                        return Promise.resolve({ data: null, error: { message: 'relation does not exist', code: opts.foutCode ?? '42P01' } }).then(ok);
                     }
                     if (opts.kolomFout && kolommen.includes(opts.kolomFout)) {
                         return Promise.resolve({ data: null, error: { message: `column bonnen.${opts.kolomFout} does not exist`, code: '42703' } }).then(ok);
@@ -104,6 +106,16 @@ describe('laadKassa', () => {
         expect(r.fout).toBeNull();
         expect(r.uitsluiten_beschikbaar).toBe(false);
         expect(r.regels).toHaveLength(3);
+    });
+
+    it('kan hij niet zien welke dagen uitgesloten zijn, dan is dat een fout en telt een proefdag niet stil mee', async () => {
+        const storing = { tabelFout: 'btw_kassa_uitsluitingen', foutCode: '57014' };
+        const kassa = await laadKassa(nepSupabase({ pos_orders: orders, pos_order_items: items }, storing), ORG, '2026-07-01', '2026-09-30');
+        expect(kassa.regels).toEqual([]);
+        expect(kassa.fout).toMatch(/Uitgesloten kassadagen/);
+        const bon = { id: '1', organization_id: ORG, bonnummer: 'T1-000001', soort: 'verkoop', status: 'afgerond', bedrijfsdag: '2026-11-03', btw: { 9: { incl_cents: 1090, btw_cents: 90 } } };
+        const jaar = await laadJaarVerkoop(nepSupabase({ toonbank_bonnen: [bon] }, storing), ORG, 2026);
+        expect(jaar.fout).toMatch(/Uitgesloten kassadagen/);
     });
 
     it('meldt een fout in plaats van stil € 0 als de kassa niet te lezen is', async () => {
@@ -203,5 +215,27 @@ describe('toonbank in de aangifte', () => {
     });
     it('een geannuleerde bon telt niet', () => {
         expect(toonbankRegels(bon({ status: 'geannuleerd' }))).toEqual([]);
+    });
+});
+
+describe('laadJaarVerkoop en laadJaaromzet', () => {
+    const tabellen = {
+        facturen: [
+            { id: 1, organization_id: ORG, datum: '2026-08-31', status: 'betaald', items: [{ qty: 1, prijs: 100, btw: 9 }] },
+            { id: 2, organization_id: ORG, datum: '2025-12-31', status: 'betaald', items: [{ qty: 1, prijs: 70, btw: 9 }] },
+            { id: 3, organization_id: 'andere-org', datum: '2026-08-31', status: 'betaald', items: [{ qty: 1, prijs: 900, btw: 9 }] },
+        ],
+        pos_orders: [{ id: 1, org_id: ORG, status: 'served', created_at: '2026-08-29T12:00:00Z', paid_at: '2026-08-29T12:01:00Z' }],
+        pos_order_items: [{ id: 10, order_id: 1, org_id: ORG, name: 'Pulled pork', btw_rate: 9, line_excl_cents: 596, line_btw_cents: 54 }],
+    };
+    it('telt alleen het gevraagde jaar en alleen de eigen zaak', async () => {
+        expect(await laadJaaromzet(nepSupabase(tabellen), ORG, 2026)).toMatchObject({ jaar: 2026, totaal: 105.96, kassa: 5.96, facturen: 100, aantalFacturen: 1 });
+    });
+    it('geeft geen half bedrag als de kassa of de facturen niet te lezen zijn', async () => {
+        for (const tabelFout of ['toonbank_bonnen', 'winkel_orders', 'facturen']) {
+            const sb = nepSupabase(tabellen, { tabelFout });
+            expect((await laadJaarVerkoop(sb, ORG, 2026)).fout, tabelFout).toMatch(/niet te lezen/);
+            await expect(laadJaaromzet(sb, ORG, 2026), tabelFout).rejects.toThrow(/niet te lezen/);
+        }
     });
 });

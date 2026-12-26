@@ -98,7 +98,7 @@ function DeZaakStats() {
     return (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
             <KPICard icon={<FileText size={16} />} label="Open offertes" value={openOffertes.length} subtitle={`${offertes.length} totaal`} />
-            <KPICard icon={<Euro size={16} />} label="Omzet (betaald)" value={fmt(revenue)} subtitle={`${betaald.length} facturen`} accent="var(--emerald)" />
+            <KPICard icon={<Euro size={16} />} label="Betaalde facturen" value={fmt(revenue)} subtitle={`${betaald.length} facturen`} accent="var(--emerald)" />
             <KPICard icon={<AlertTriangle size={16} />} label="Open facturen" value={fmt(openBedrag)} subtitle={`${openFact.length} facturen`} accent="var(--amber)" />
             <KPICard icon={<TrendingUp size={16} />} label="Conversieratio" value={`${convRatio}%`} subtitle="offertes geaccepteerd" accent="var(--purple)" />
         </div>

@@ -4,7 +4,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Kist } from './gereedschap';
 import { laadAgenda, laadBestellingen, laadKostprijs, laadNotities, laadOmzet, laadRecept, laadSchermStand, laadVoorraad, laadWerklijst, laadProductInfo, zoekArtikelen, zoekProducten, zoekKlanten, zoekRecept } from './lezen';
-import { laadBord, laadBtw, laadFacturen, laadPrijzen } from './kantoorLezen';
+import { laadBord, laadBtw, laadFacturen, laadJaar, laadPrijzen } from './kantoorLezen';
 import { zetOpSchermVanOrg } from './schermServer';
 import { GmailToegangFout, haalBericht, leesBericht, vindBijlage, zoekMails } from './gmail';
 import { gmailToegang } from './gmailServer';
@@ -33,6 +33,7 @@ export function maakKist(o: { sb: SupabaseClient; svc: SupabaseClient; orgId: st
         facturen: () => laadFacturen(sb, orgId, o.nu),
         prijzen: (tekst) => laadPrijzen(sb, orgId, tekst),
         btw: (v) => laadBtw(sb, orgId, v, o.nu),
+        jaaromzet: (jaar) => laadJaar(sb, orgId, jaar, o.nu),
         /* Leest met de serversleutel (de kantoortabellen hebben geen eigen toegangsregels): dus hier nog een keer op slot. */
         kantoor: async () => { if (!o.eigenaar) throw new Error('Alleen voor de eigenaar.'); return laadBord(svc, orgId); },
         zetOpScherm: (stand, scherm) => zetOpSchermVanOrg(svc, orgId, stand, { naam: scherm }),

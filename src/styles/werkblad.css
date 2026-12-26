@@ -108,6 +108,7 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
 .wb-melding { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border-radius: 12px; border: 1px solid var(--status-warning-border); background: var(--status-warning-bg); color: var(--text); font-size: 13.5px; }
 .wb-melding svg { color: var(--status-warning-text); flex: none; }
 .wb-melding .btn, .wb-melding a { margin-left: auto; }
+.wb-melding a:not(.btn) { color: var(--brand); font-weight: 600; }
 
 /* Het oude uitlegblok (PageGuideNote) staat op schermen die nog niet op het
    werkblad zitten: daar is het nu één smalle regel die je openklapt. */

@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { BarChart3, Clock, Users, Package, ShoppingCart, Car } from 'lucide-react';
 import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import HubCard from '@/components/HubCard';
+import { useJaaromzet } from '@/lib/useJaaromzet';
 import { useSupabase } from '@/lib/useSupabase';
 import { fmt } from '@/lib/utils';
 import { aggregeer, filterPeriode } from '@/lib/ritten-aggregaties';
@@ -26,18 +27,18 @@ export default function AdministratieHub() {
   const { data: inkoop, loading: loadingInkoop } = useSupabase<InkoopRow>('inkooplijsten', []);
   const { data: ritten, loading: loadingRitten } = useSupabase<Rit>('ritten', []);
 
+  /* Kassa, webshop en facturen, dezelfde omzet als op Financiën. */
+  const [nu] = useState(() => new Date());
+  const { data: jaarOmzet, fout: omzetFout } = useJaaromzet(nu.getFullYear());
+
   const financienStats = useMemo(() => {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const open = facturen.filter(isOpenstaand);
     const openBedrag = open.reduce((s, f) => s + (f.items || []).reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.prijs) || 0), 0), 0);
-    const betaaldThisMonth = facturen.filter((f) => f.status === 'betaald' && (f.datum || '') >= monthStart);
-    const omzetThisMonth = betaaldThisMonth.reduce((s, f) => s + (f.items || []).reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.prijs) || 0), 0), 0);
     return [
-      { label: 'Omzet deze maand', value: fmt(omzetThisMonth) },
+      { label: 'Omzet deze maand', value: jaarOmzet ? fmt(jaarOmzet.omzet.maanden[nu.getMonth()].totaal) : omzetFout ? 'Niet te lezen' : '—' },
       { label: 'Openstaand', value: fmt(openBedrag), accent: openBedrag > 0 ? ('warning' as const) : ('default' as const) },
     ];
-  }, [facturen]);
+  }, [facturen, jaarOmzet, omzetFout, nu]);
 
   const urenStats = useMemo(() => {
     const now = new Date();
@@ -130,7 +131,7 @@ export default function AdministratieHub() {
           href="/financien"
           icon={BarChart3}
           title="Financiën"
-          desc="Dashboard, winst & verlies, uitgaven, BTW en top-klanten."
+          desc="Winst & verlies, uitgaven, btw en topklanten. Bedragen zonder btw."
           cta="Open financiën"
           stats={financienStats}
           loading={loadingFacturen}

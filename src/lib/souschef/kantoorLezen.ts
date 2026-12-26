@@ -2,7 +2,8 @@
 // Alleen lezen, altijd met een filter op de eigen organisatie.
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
+import { laadAangifteBronnen, laadJaaromzet } from '@/lib/btwAangifteBronnen';
+import { herkomst, maandNaam, OMZET_UITLEG } from '@/lib/jaaromzet';
 import { computeBtwAangifte } from '@/lib/financeAnalytics';
 import { laadBronnen } from '@/lib/kantoor/hotel/bronnen';
 import { bouwStand } from '@/lib/kantoor/hotel/stand';
@@ -84,6 +85,17 @@ export async function laadBtw(sb: Sb, orgId: string, v: { jaar?: number; kwartaa
         ...(bron.kassa_fout ? { let_op: `De kassa was niet volledig te lezen: ${bron.kassa_fout}` } : {}),
         uitleg: 'Dit is een concept uit BBQ Architect, geen aangifte. Indienen doet Mathijs zelf. Noem het erbij als het kwartaal nog loopt of als er bonnen niet bevestigd zijn: dan verandert het bedrag nog.',
         bron: { tabel: 'facturen, bonnen, kassa en webshop', van: k.start_date, tot: k.end_date, regels: (bron.facturen?.length ?? 0) + bron.bonnen.length + bron.kassa.length },
+    };
+}
+
+export async function laadJaar(sb: Sb, orgId: string, jaar: number, nu: Date) {
+    const j = await laadJaaromzet(sb, orgId, jaar);
+    return {
+        jaar, omzet: euroTekst(j.totaal), kassa: euroTekst(j.kassa), webshop: euroTekst(j.webshop), facturen: euroTekst(j.facturen),
+        loopt_nog: jaar === Number(amsterdamDatum(nu).slice(0, 4)),
+        per_maand: j.maanden.filter((m) => m.totaal !== 0).map((m) => ({ maand: maandNaam(m.maand), omzet: euroTekst(m.totaal), waaruit: herkomst(m) })),
+        uitleg: `${OMZET_UITLEG} Zeg er altijd bij dat het zonder btw is.`,
+        bron: { tabel: 'facturen, kassa en webshop', van: `${jaar}-01-01`, tot: `${jaar}-12-31`, regels: j.aantalFacturen },
     };
 }
 

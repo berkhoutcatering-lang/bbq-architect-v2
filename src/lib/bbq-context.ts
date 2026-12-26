@@ -2,7 +2,10 @@
 // Laadt live Supabase-data per pagina en formatteert ze voor de AI systeem-prompt.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { laadJaarVerkoop } from '@/lib/btwAangifteBronnen';
+import { groei, jaaromzet, jaaromzetTekst, OMZET_ONBEKEND } from '@/lib/jaaromzet';
 import { isKantoorNotitie } from '@/lib/kantoor/week/week';
+import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 
 function euro(n: number | null | undefined): string {
     return '\u20ac' + Number(n || 0).toFixed(2);
@@ -262,13 +265,11 @@ async function loadBoekhoudingContext(sb: SupabaseClient, orgId: string): Promis
     const jaarVorig = jaarHuidig - 1;
     const kwartaal = Math.floor(nu.getMonth() / 3) + 1;
     const startHuidig = `${jaarHuidig}-01-01`;
-    const startVorig = `${jaarVorig}-01-01`;
-    const eindVorig = `${jaarVorig}-12-31`;
 
-    /* Parallel — beide jaren tegelijk laden voor YoY-delta. Plus bonnen met
-       rgs_code WAfsInv voor investeringen-bucket (KIA-context). */
+    /* De omzet komt uit de gedeelde lader (kassa, webshop en facturen), voor dit en vorig jaar.
+       Plus bonnen met rgs_code WAfsInv voor investeringen-bucket (KIA-context). */
     const [
-        offertesRes, facturenRes, facturenVorigRes, bonnenInvRes, bonnenAllRes,
+        offertesRes, facturenRes, bonnenInvRes, bonnenAllRes, verkoop, verkoopVorig,
     ] = await Promise.all([
         sb.from('offertes')
             .select('datum,status,items,korting,vaste_kosten,basis_prijs_pp,aantal_gasten').eq('organization_id', orgId)
@@ -277,10 +278,6 @@ async function loadBoekhoudingContext(sb: SupabaseClient, orgId: string): Promis
         sb.from('facturen')
             .select('datum,status,items').eq('organization_id', orgId)
             .gte('datum', startHuidig)
-            .order('datum', { ascending: false }).limit(100),
-        sb.from('facturen')
-            .select('datum,status,items').eq('organization_id', orgId)
-            .gte('datum', startVorig).lte('datum', eindVorig)
             .order('datum', { ascending: false }).limit(100),
         sb.from('bonnen')
             .select('id,datum,totaal_bedrag,rgs_code,winkel,notities').eq('organization_id', orgId)
@@ -291,22 +288,23 @@ async function loadBoekhoudingContext(sb: SupabaseClient, orgId: string): Promis
             .select('datum,totaal_bedrag,btw_laag_bedrag,btw_hoog_bedrag,rgs_code').eq('organization_id', orgId)
             .gte('datum', startHuidig)
             .limit(500),
+        laadJaarVerkoop(sb, orgId, jaarHuidig),
+        laadJaarVerkoop(sb, orgId, jaarVorig),
     ]);
 
     const facturen = facturenRes.data || [];
-    const facturenVorig = facturenVorigRes.data || [];
 
     /* eslint-disable @typescript-eslint/no-explicit-any */
-    const sumFacturen = (rows: any[]) => rows
-        .filter(f => f.status === 'betaald')
-        .reduce((sum, f) => sum + (f.items || []).reduce((s: number, it: any) =>
-            s + ((it.qty || 0) * (it.prijs || 0)), 0), 0);
-
-    const omzetHuidig = sumFacturen(facturen);
-    const omzetVorig = sumFacturen(facturenVorig);
-    const yoyDelta = omzetVorig > 0
-        ? { absoluut: omzetHuidig - omzetVorig, pct: ((omzetHuidig - omzetVorig) / omzetVorig) * 100 }
-        : null;
+    /* Kassa niet te lezen = geen omzet noemen. Een te laag bedrag is erger dan geen bedrag. */
+    const omzetFout = verkoop.fout || verkoopVorig.fout;
+    const dit = omzetFout ? null : jaaromzet(verkoop.facturen, verkoop.verkoop, jaarHuidig);
+    const vorig = omzetFout ? null : jaaromzet(verkoopVorig.facturen, verkoopVorig.verkoop, jaarVorig);
+    const dagInJaar = amsterdamDag(nu).slice(4);
+    const yoyDelta = omzetFout ? null : groei(
+        jaaromzet(verkoop.facturen, verkoop.verkoop, jaarHuidig, `${jaarHuidig}${dagInJaar}`).totaal,
+        jaaromzet(verkoopVorig.facturen, verkoopVorig.verkoop, jaarVorig, `${jaarVorig}${dagInJaar}`).totaal,
+    );
+    if (omzetFout) console.error('[bbq-context] omzet:', omzetFout);
 
     /* Margelek-alerts: maanden in huidige jaar waar marge_pct < 30% obv
        betaalde facturen, gegroepeerd per maand. Heuristisch — accurate marge
@@ -357,8 +355,9 @@ async function loadBoekhoudingContext(sb: SupabaseClient, orgId: string): Promis
         margelek_alerts,
         investeringen_jaar,
         voorbelasting_jaar: Math.round(voorbelasting),
-        omzet_jaar: Math.round(omzetHuidig),
-        omzet_vorig_jaar: omzetVorig > 0 ? Math.round(omzetVorig) : null,
+        omzet_jaar: dit ? Math.round(dit.totaal) : null,
+        omzet_vorig_jaar: vorig && vorig.totaal > 0 ? Math.round(vorig.totaal) : null,
+        omzet_tekst: dit && vorig ? jaaromzetTekst(dit, vorig) : [OMZET_ONBEKEND],
     };
 }
 
@@ -615,7 +614,9 @@ export function formatContext(pathname: string, data: Record<string, any>): stri
     if (data.kwartaal !== undefined) {
         lines.push('Huidig kwartaal: Q' + data.kwartaal + ' ' + data.jaar);
         const offerteOmzet = (data.offertes || []).reduce(function (s: number, o: any) { return s + calcOfferteTotaal(o); }, 0);
-        lines.push('Totale offerte pipeline: ' + euro(offerteOmzet));
+        lines.push(...(data.omzet_tekst || []));
+        if (data.yoyDelta) lines.push('Tot en met vandaag vergeleken met dezelfde periode vorig jaar: ' + euro(data.yoyDelta.absoluut) + ' (' + data.yoyDelta.pct + '%)');
+        lines.push('Totale offerte pipeline: ' + euro(offerteOmzet) + ' (verwacht, geen omzet)');
     }
 
     lines.push('--- EINDE LIVE DATA ---');

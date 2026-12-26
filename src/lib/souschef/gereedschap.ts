@@ -115,6 +115,8 @@ export interface Kist {
     facturen(): Promise<unknown>;
     prijzen(tekst: string): Promise<unknown>;
     btw(v: { jaar?: number; kwartaal?: 1 | 2 | 3 | 4 }): Promise<unknown>;
+    /** Kassa, webshop en facturen van een jaar, zonder btw. */
+    jaaromzet(jaar: number): Promise<unknown>;
     kantoor(): Promise<unknown>;
 }
 
@@ -206,7 +208,7 @@ const leeg = { type: 'object', properties: {}, additionalProperties: false } as 
 const periode = { type: 'object', properties: { van: datum, tot: datum }, required: ['van', 'tot'], additionalProperties: false } as const;
 
 const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.InputSchema }[] = [
-    { name: 'omzet', description: 'Omzet van de Toonbank-kassa per dag (incl. btw, pin, contant). Gebruik bij elke vraag over omzet, verkoop of kassa.', input_schema: periode },
+    { name: 'omzet', description: 'Omzet van de winkel per dag, met btw: de Toonbank-kassa (pin, contant) en betaalde webshop-bestellingen. Gebruik bij vragen over de omzet of verkoop van een dag, week of maand. Voor een heel jaar of met facturen erbij: jaaromzet.', input_schema: periode },
     { name: 'bestellingen', description: 'Bestellingen (webshop, mail, telefoon, souschef) per ophaaldag: wie, wat, wens, opgehaald of niet.', input_schema: periode },
     { name: 'werklijst', description: 'Alles voor één dag: wie ophaalt, de snijlijst voor de borrelplanken, keukenklussen en notities. Gebruik bij "wat moet er vandaag gebeuren", "vertel me de dag", mise-en-place.', input_schema: { type: 'object', properties: { dag: datum }, required: ['dag'], additionalProperties: false } },
     { name: 'zoek_recept', description: 'Zoekt recepten op naam in de receptenlijst, de gerechten en de onderdelen. Gebruik bij elk "recept", "receptuur", "hoe maak ik". Daarna recept met het beste id.', input_schema: { type: 'object', properties: { tekst: tekst('Waar het recept over gaat, bv. "pulled pork".') }, required: ['tekst'], additionalProperties: false } },
@@ -344,6 +346,7 @@ const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.I
     { name: 'prijzen', description: 'Wat er bij leveranciers duurder of goedkoper werd. Zonder tekst: de producten die Mathijs echt gebruikt. Met tekst: een product zoeken in de leverancierslijsten. Gebruik bij "wat is er duurder geworden" en "is de … duurder".', input_schema: { type: 'object', properties: { tekst: tekst('Product, of leeg voor alles wat gebruikt wordt.') }, additionalProperties: false } },
     { name: 'btw', description: 'De btw van een kwartaal: omzet per tarief, verschuldigd, terug te vragen, wat er overblijft en de uiterste datum. Zonder invoer het kwartaal dat nu aan de beurt is.', input_schema: { type: 'object', properties: { jaar: { type: 'integer' }, kwartaal: { type: 'integer', enum: [1, 2, 3, 4] } }, additionalProperties: false } },
     { name: 'kantoor', description: 'Wat er in het kantoor op Mathijs wacht (besluiten, leveringen, vragen) en hoe elke kamer ervoor staat. Gebruik bij "wat ligt er voor mij", "wat moet ik beslissen", "hoe staat het kantoor ervoor".', input_schema: leeg },
+    { name: 'jaaromzet', description: 'De hele omzet van een jaar, zonder btw, per maand: kassa, webshop en facturen samen, zoals op Financiën. Gebruik bij "wat is mijn omzet dit jaar", "welke maand was de beste", een vergelijking tussen maanden of jaren, en als facturen mee moeten tellen. Zonder invoer dit jaar.', input_schema: { type: 'object', properties: { jaar: { type: 'integer' } }, additionalProperties: false } },
 ];
 
 export const GEREEDSCHAP: Anthropic.Tool[] = LIJST.map((g) => ({ ...g, eager_input_streaming: true }));
@@ -448,6 +451,9 @@ export async function voerGereedschapUit(naam: string, invoer: unknown, kist: Ki
         case 'facturen': return kist.eigenaar() ? lees('de facturen', () => kist.facturen()) : fout(ALLEEN_EIGENAAR);
         case 'btw': return kist.eigenaar() ? met(BtwSchema, (p) => lees('de btw', () => kist.btw(p))) : fout(ALLEEN_EIGENAAR);
         case 'kantoor': return kist.eigenaar() ? lees('het kantoor', () => kist.kantoor()) : fout(ALLEEN_EIGENAAR);
+        case 'jaaromzet': return kist.eigenaar()
+            ? met(z.object({ jaar: z.number().int().min(2020).max(2099).default(Number(vandaag.slice(0, 4))) }), (p) => lees('de jaaromzet', () => kist.jaaromzet(p.jaar)))
+            : fout(ALLEEN_EIGENAAR);
         default:
             return fout(`Onbekend gereedschap: ${naam}.`);
     }

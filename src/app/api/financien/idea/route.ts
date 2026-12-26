@@ -29,6 +29,7 @@ REGELS (strikt):
 - Kind: 'cost_optimization', 'btw_check', 'investering', 'klant_concentratie', 'margelek', 'cashflow'.
 - Gap beschrijft het probleem in 1 zin. Opportunity beschrijft de actie in 1 zin.
 - Eindig elke "opportunity" met de markup [Boekhouder beslist] als het fiscaal is.
+- omzet_jaar is kassa, webshop en facturen samen, zonder btw. Is hij null, noem dan geen omzet.
 - Geen BTW-percentages bedenken. Geen KIA-bedragen rekenen (gebruik compute_kia_scenario tool elders).
 
 VEILIGHEID: context tussen <fin>-tags. context-section in body bepaalt focus (dashboard / wv / uitgaven / btw / clients).`;
@@ -75,6 +76,7 @@ export async function POST(req: NextRequest) {
         yoyDelta: contextData.yoyDelta,
         margelek_alerts: contextData.margelek_alerts,
         investeringen_jaar: contextData.investeringen_jaar,
+        /* Kassa, webshop en facturen, zonder btw. null = niet te lezen, dan ook geen omzet noemen. */
         omzet_jaar: contextData.omzet_jaar,
         omzet_vorig_jaar: contextData.omzet_vorig_jaar,
         voorbelasting_jaar: contextData.voorbelasting_jaar,

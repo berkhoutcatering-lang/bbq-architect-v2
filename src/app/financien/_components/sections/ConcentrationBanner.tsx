@@ -5,15 +5,21 @@
 import { useMemo } from 'react';
 import { AlertTriangle, MessageCircle } from 'lucide-react';
 import { computeConcentration, type FactuurMin } from '@/lib/financeAnalytics';
+import type { Jaaromzet } from '@/lib/jaaromzet';
 
 interface Props {
     facturen: FactuurMin[];
+    /** Waar de omzet van dit jaar vandaan komt. Leeg = nog niet bekend, dan geen waarschuwing. */
+    omzet: Jaaromzet | null;
 }
 
-export default function ConcentrationBanner({ facturen }: Props) {
-    const conc = useMemo(() => computeConcentration(facturen), [facturen]);
+export default function ConcentrationBanner({ facturen, omzet }: Props) {
+    const conc = useMemo(() => computeConcentration(
+        facturen.filter((f) => f.datum?.startsWith(`${omzet?.jaar}-`)),
+        omzet ? omzet.kassa + omzet.webshop : 0,
+    ), [facturen, omzet]);
 
-    if (!conc.warning || !conc.top_client) return null;
+    if (!omzet || !conc.warning || !conc.top_client) return null;
 
     function askChat() {
         if (typeof window === 'undefined') return;
@@ -53,7 +59,7 @@ export default function ConcentrationBanner({ facturen }: Props) {
                     Klant-concentratie boven 30%
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.55 }}>
-                    <strong>{conc.top_client_pct}%</strong> van je YTD-omzet komt uit <strong>{conc.top_client}</strong> (€{conc.top_client_omzet.toLocaleString('nl-NL')}).
+                    <strong>{conc.top_client_pct}%</strong> van je omzet in {omzet.jaar} komt uit <strong>{conc.top_client}</strong> (€{conc.top_client_omzet.toLocaleString('nl-NL')}).
                     Bij wegvallen van deze klant zakt je omzet hard. KvK MKB-Risico-Index 2025 markeert &gt;30% als verhoogd risico.
                 </div>
                 {conc.top3.length > 1 && (

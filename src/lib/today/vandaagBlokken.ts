@@ -42,8 +42,8 @@ export interface KassaBon { bedrijfsdag: string; status: string; soort: string |
  * ophalen is afgerekend, telt op de dag van afrekenen: de kassabon zet dat bedrag
  * bewust niet bij de omzet, dus het moet hier vandaan komen.
  */
-export interface OnlineBetaling { betaald_cents: number | null; betaald_at: string | null; totaal_cents?: number | null; rest_betaald_at?: string | null }
-export const ONLINE_KOLOMMEN = 'betaald_cents, betaald_at, totaal_cents, rest_betaald_at';
+export interface OnlineBetaling { status?: string | null; betaald_cents: number | null; betaald_at: string | null; totaal_cents?: number | null; rest_betaald_at?: string | null }
+export const ONLINE_KOLOMMEN = 'status, betaald_cents, betaald_at, totaal_cents, rest_betaald_at';
 /** PostgREST-filter: online betaald of bij het ophalen afgerekend, vanaf dit moment. */
 export const onlineVanaf = (iso: string) => `betaald_at.gte."${iso}",rest_betaald_at.gte."${iso}"`;
 
@@ -57,6 +57,23 @@ export interface OmzetOverzicht {
 /** De vroegste dag die het overzicht nodig heeft: begin van de maand, van de week of zes dagen terug. */
 export function omzetStart(vandaag: string): string {
     return [`${vandaag.slice(0, 7)}-01`, maandagVan(vandaag), plusDagen(vandaag, -6)].sort()[0];
+}
+
+/** Wat er van webshop-bestellingen betaald is, op de dag dat het geld binnenkwam: vooraf online, of de rest bij het ophalen. Geannuleerd telt niet, net als in de btw-aangifte. */
+export function onlinePerDag(online: readonly OnlineBetaling[]): { dag: string; cents: number; vooraf: boolean }[] {
+    const uit: { dag: string; cents: number; vooraf: boolean }[] = [];
+    const erbij = (iso: string | null | undefined, cents: number, vooraf: boolean) => {
+        const t = iso ? Date.parse(iso) : NaN;
+        if (cents > 0 && Number.isFinite(t)) uit.push({ dag: amsterdamDag(new Date(t)), cents, vooraf });
+    };
+    for (const o of online) {
+        if (o.status === 'geannuleerd') continue;
+        const totaal = o.totaal_cents == null ? null : Number(o.totaal_cents);
+        const vooraf = Math.max(0, totaal === null ? Number(o.betaald_cents ?? 0) : Math.min(Number(o.betaald_cents ?? 0), totaal));
+        erbij(o.betaald_at, vooraf, true);
+        erbij(o.rest_betaald_at, totaal === null ? 0 : totaal - vooraf, false);
+    }
+    return uit;
 }
 
 /**
@@ -78,18 +95,10 @@ export function omzetOverzicht(bonnen: readonly KassaBon[], online: readonly Onl
         d.cents += Number(b.omzet_incl_cents ?? 0);
         if (b.soort !== 'tegenbon') d.bonnen += 1;
     }
-    const dagOp = (iso: string | null | undefined) => {
-        const t = iso ? Date.parse(iso) : NaN;
-        return Number.isFinite(t) ? dagVan(amsterdamDag(new Date(t))) : null;
-    };
-    for (const o of online) {
-        const totaal = o.totaal_cents == null ? null : Number(o.totaal_cents);
-        const vooraf = Math.max(0, totaal === null ? Number(o.betaald_cents ?? 0) : Math.min(Number(o.betaald_cents ?? 0), totaal));
-        const d = vooraf > 0 ? dagOp(o.betaald_at) : null;
-        if (d) { d.cents += vooraf; d.onlineCents += vooraf; }
-        const rest = totaal === null ? 0 : totaal - vooraf;
-        const r = rest > 0 ? dagOp(o.rest_betaald_at) : null;
-        if (r) r.cents += rest;
+    for (const o of onlinePerDag(online)) {
+        const d = dagVan(o.dag);
+        d.cents += o.cents;
+        if (o.vooraf) d.onlineCents += o.cents;
     }
     const som = (van: string, tot: string): OmzetDeel => {
         const uit: OmzetDeel = { cents: 0, bonnen: 0, onlineCents: 0 };

@@ -168,7 +168,7 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
             {/* BTW-disclaimer — hard rule zichtbaar gemaakt */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--muted)', borderTop: '1px solid rgba(130,130,130,.12)', paddingTop: 9 }}>
                 <ShieldCheck size={12} color="var(--muted)" />
-                BTW-vragen verwijst de Copilot altijd door naar de boekhouding — hij rekent nooit zelf btw uit.
+                Bedragen in dit bericht zijn van de winkel en de webshop, mét btw en zonder facturen. Btw rekent de Copilot nooit zelf uit; daarvoor verwijst hij naar de boekhouding.
             </div>
         </div>
     );

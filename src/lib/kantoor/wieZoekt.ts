@@ -31,6 +31,7 @@ const WIE: Record<string, [RuimteId, string]> = {
     facturen: ['cijfers', 'Kijkt in de facturen'],
     prijzen: ['factuur', 'Vergelijkt de prijslijsten'],
     btw: ['cijfers', 'Rekent de btw uit'],
+    jaaromzet: ['cijfers', 'Telt de omzet van het jaar op'],
     kantoor: ['penthouse', 'Loopt langs de kamers'],
 };
 
