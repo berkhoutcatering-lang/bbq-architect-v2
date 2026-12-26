@@ -2,8 +2,8 @@
 
 /**
  * Fotostraat: foto's van producten uploaden, voor en na vergelijken en kiezen.
- * De bewerking is software en maakt de foto alleen voorzichtig lichter. Een keuze
- * zet niets op de site.
+ * Eerst maakt software de foto voorzichtig lichter. Op verzoek kijkt AI mee en
+ * kiest betere standen; dat kost geld. Een keuze zet niets op de site.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Camera } from 'lucide-react';
@@ -29,6 +29,8 @@ export default function FotostraatClient() {
     const [nieuw, setNieuw] = useState(false);
     const [open, setOpen] = useState<string | null>(null);
     const [bezig, setBezig] = useState<Keuze | null>(null);
+
+    const [kijkt, setKijkt] = useState(false);
 
     const laad = useCallback(async () => {
         try {
@@ -57,6 +59,20 @@ export default function FotostraatClient() {
         }
     };
 
+    const slim = async () => {
+        if (!open) return;
+        setKijkt(true);
+        try {
+            await post('/api/kantoor/fotostraat/slim', { id: open });
+        } catch (e) {
+            toast(e instanceof Error ? e.message : 'Dit lukte niet.', 'error');
+        } finally {
+            /* Ook na een fout: een gebruikte poging moet meteen te zien zijn. */
+            await laad();
+            setKijkt(false);
+        }
+    };
+
     const fotos = stand?.fotos ?? [], teKiezen = fotos.filter((f) => f.status === 'concept'), gekozen = fotos.filter((f) => f.status !== 'concept');
     const gekozenFoto = fotos.find((f) => f.id === open);
     const sluitVergelijk = useCallback(() => setOpen(null), []);
@@ -79,8 +95,8 @@ export default function FotostraatClient() {
                 zin="Stuur een foto van een product. Je ziet voor en na, en kiest zelf."
                 actie={<Button icon={<Camera size={16} />} disabled={!stand} onClick={() => setNieuw(true)}>Foto toevoegen</Button>}
                 uitleg={{
-                    intro: 'De foto wordt voorzichtig lichter gemaakt. Aan de kleur en het etiket wordt niets veranderd.',
-                    punten: [{ text: 'Je origineel blijft altijd bewaard.' }, { text: 'Een gekozen foto gaat niet vanzelf naar de site of de kassa.' }],
+                    intro: 'De foto wordt eerst voorzichtig lichter gemaakt. Met de knop “Beter bewerken met AI” kiest AI het licht per foto, en kijkt daarna of het er nog echt uitziet.',
+                    punten: [{ text: 'De AI tekent of verandert niets; de software past alleen licht en kleur aan en zet een fles recht.' }, { text: 'Je origineel blijft altijd bewaard.' }, { text: 'Een gekozen foto gaat niet vanzelf naar de site of de kassa.' }],
                 }}
             />
             {fout && <Melding actie={<Button size="sm" variant="ghost" onClick={() => void laad()}>Opnieuw</Button>}>{fout}</Melding>}
@@ -94,7 +110,7 @@ export default function FotostraatClient() {
                 <Lijst><Leeg icoon={<Camera size={20} />} titel="Nog geen foto’s" tekst="Maak een foto van een product in de winkel en voeg hem toe." /></Lijst>
             )}
             {nieuw && stand && <NieuweFoto producten={stand.producten} onSluit={() => setNieuw(false)} onKlaar={(ids) => { void laad().then(() => { if (ids.length === 1) setOpen(ids[0]!); }); }} />}
-            {gekozenFoto && !nieuw && <Vergelijk key={gekozenFoto.id} foto={gekozenFoto} bezig={bezig} onKies={(k) => void kies(k)} onSluit={sluitVergelijk} />}
+            {gekozenFoto && !nieuw && <Vergelijk key={gekozenFoto.id} foto={gekozenFoto} bezig={bezig} kijkt={kijkt} onSlim={() => void slim()} onKies={(k) => void kies(k)} onSluit={sluitVergelijk} />}
         </Werkblad>
     );
 }

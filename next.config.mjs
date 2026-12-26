@@ -74,6 +74,7 @@ const nextConfig = {
     '/api/**': ['./node_modules/pdfjs-dist/legacy/build/**', './public/studio/**', './public/fonts/kaartjes/**', './public/logo.png'],
     /* De fotostraat laadt OpenCV met een kale require; die ziet de file-tracer niet. */
     '/api/kantoor/fotostraat/bewerk': ['./node_modules/@techstark/opencv-js/package.json', './node_modules/@techstark/opencv-js/dist/opencv.js'],
+    '/api/kantoor/fotostraat/slim': ['./node_modules/@techstark/opencv-js/package.json', './node_modules/@techstark/opencv-js/dist/opencv.js'],
   },
   /**
    * Barrel-imports van grote pakketten omzetten naar directe imports, zodat

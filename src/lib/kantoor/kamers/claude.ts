@@ -44,7 +44,7 @@ export type VraagKamer = (o: {
 export function kamerClaude(wie: { orgId: string; userId: string | null; kamer: string; agent: string }): VraagKamer {
     return async ({ systeem, vraag, beeld, licht, maxTokens, model: eigenModel, effort, schema }) => {
         const model = eigenModel ?? (licht ? KAMER_MODEL_LICHT : KAMER_MODEL);
-        const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, ...(schema ? { maxRetries: 0 } : {}) });
+        const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, ...(schema ? { maxRetries: 0, timeout: 60_000 } : {}) });
         const beelden = Array.isArray(beeld) ? beeld : beeld ? [beeld] : [];
         const content: Anthropic.ContentBlockParam[] = [
             ...beelden.map((x): Anthropic.ContentBlockParam => ({ type: 'image', source: { type: 'base64', media_type: x.mediaType, data: x.base64 } })),

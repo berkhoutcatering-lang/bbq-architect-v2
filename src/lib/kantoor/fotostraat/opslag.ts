@@ -9,9 +9,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { alles } from '@/lib/alles';
 import { BUCKET } from '../content/conceptenServer';
-import { bewerkFoto } from './bewerken';
+import { bewerkFoto, type Bewerkt } from './bewerken';
 import { MAX_BYTES, type FotoInhoud, type Fotoregel, type Keuze, type Productkeuze, type Start } from './gedeeld';
-import { soortVanProduct, VASTE_STANDEN } from './standen';
+import { soortVanProduct, VASTE_STANDEN, type Kader } from './standen';
+import { kiesUitsnede, MATEN } from './uitsnijden';
 
 /** Een fout die Mathijs zelf kan oplossen; de tekst gaat naar het scherm. */
 export class FotoFout extends Error {
@@ -53,6 +54,46 @@ export async function startUpload(sb: SupabaseClient, orgId: string, v: { produc
     return { fotoId, dag, bucket: BUCKET, jpeg: await plek('origineel.jpg'), heic: v.heic ? await plek('origineel.heic') : null };
 }
 
+export interface Versie { na: Buffer; voorKlein: Buffer; naKlein: Buffer; maat: { b: number; h: number }; product: Kader | undefined; bestanden: [string, Buffer][] }
+
+/**
+ * De bewerkte foto als bestanden. De lege wig van het rechtzetten gaat eraf, en
+ * van het voorbeeld van vóór de bewerking hetzelfde stuk, anders verspringt de schuif.
+ */
+export async function maakVersie(bron: Buffer, r: Bewerkt, achter = ''): Promise<Versie> {
+    const { x0, x1 } = r.bruikbaar, breed = x1 - x0, k = Math.min(1, LANG / Math.max(breed, r.h));
+    const kb = Math.round(breed * k), kh = Math.round(r.h * k), vol = Math.max(kb, Math.round(r.b * k)), links = Math.min(vol - kb, Math.round(x0 * k));
+    const knip = await sharp(r.rgb, { raw: { width: r.b, height: r.h, channels: 3 } }).extract({ left: x0, top: 0, width: breed, height: r.h }).raw().toBuffer();
+    const uit = () => sharp(knip, { raw: { width: breed, height: r.h, channels: 3 } });
+    const [na, naKlein, voorKlein] = await Promise.all([
+        uit().withIccProfile('srgb').jpeg({ quality: 90, chromaSubsampling: '4:4:4' }).toBuffer(),
+        uit().resize(kb, kh, { fit: 'fill' }).withIccProfile('srgb').jpeg({ quality: 85 }).toBuffer(),
+        sharp(bron).rotate().resize(vol, kh, { fit: 'fill' }).extract({ left: links, top: 0, width: kb, height: kh }).toColourspace('srgb').flatten({ background: '#fff' }).jpeg({ quality: 85 }).toBuffer(),
+    ]);
+    const p = r.product;
+    return {
+        na, naKlein, voorKlein, maat: { b: breed, h: r.h },
+        product: p ? { ...p, x: (p.x * r.b - x0) / breed, b: (p.b * r.b) / breed } : undefined,
+        bestanden: [[`na${achter}.jpg`, na], [`voor-klein${achter}.jpg`, voorKlein], [`na-klein${achter}.jpg`, naKlein]],
+    };
+}
+
+/** Zet de bestanden naast het origineel en geeft de nieuwe paden. */
+export async function bewaarVersie(sb: SupabaseClient, paden: Pick<FotoInhoud['paden'], 'origineel' | 'heic'>, v: Versie): Promise<FotoInhoud['paden']> {
+    const basis = paden.origineel.slice(0, paden.origineel.lastIndexOf('/')), plek = v.bestanden.map(([naam]) => `${basis}/${naam}`);
+    for (const [i, [naam, data]] of v.bestanden.entries()) {
+        const { error } = await sb.storage.from(BUCKET).upload(plek[i], data, { contentType: 'image/jpeg', upsert: true });
+        if (error) throw new Error(`${naam} opslaan: ${error.message}`);
+    }
+    return { origineel: paden.origineel, heic: paden.heic, na: plek[0], voorKlein: plek[1], naKlein: plek[2] };
+}
+
+export function geschikteMaten({ maat, product: p }: Pick<Versie, 'maat' | 'product'>): string[] {
+    if (!p) return [];
+    const s = { ...maat, bruikbaar: { x0: 0, x1: maat.b }, product: { x: p.x * maat.b, y: p.y * maat.h, b: p.b * maat.b, h: p.h * maat.h } };
+    return MATEN.filter((m) => { const u = kiesUitsnede(s, m); return u.ok && (m.boven === null || u.uitsnede.ruimteVoorLogo); }).map((m) => m.naam);
+}
+
 /** Bewerkt een geüploade foto en legt hem als concept klaar. Nog eens aanroepen maakt geen tweede. */
 export async function verwerkUpload(sb: SupabaseClient, orgId: string, v: { fotoId: string; dag: string; productId: string; heic: boolean }): Promise<{ id: string }> {
     const p = await product(sb, orgId, v.productId);
@@ -72,31 +113,22 @@ export async function verwerkUpload(sb: SupabaseClient, orgId: string, v: { foto
     if (blob.size > MAX_BYTES) throw new FotoFout('Deze foto is groter dan 50 MB.', 413);
     const bron = Buffer.from(await blob.arrayBuffer()), soort = soortVanProduct(p.type);
 
-    let r: Awaited<ReturnType<typeof bewerkFoto>>, voorKlein: Buffer;
+    let r: Bewerkt, versie: Versie;
     try {
         r = await bewerkFoto(bron, { standen: VASTE_STANDEN, soort, producten: 1 });
-        voorKlein = await sharp(bron).rotate().resize(LANG, LANG, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+        versie = await maakVersie(bron, r);
     } catch (e) {
         console.error('[fotostraat] bewerken mislukt', e);
         throw new FotoFout('Dit bestand is niet als foto te lezen. Kies een andere foto.');
     }
-    const na = () => sharp(r.rgb, { raw: { width: r.b, height: r.h, channels: 3 } });
-    const bestanden = {
-        'na.jpg': await na().withIccProfile('srgb').jpeg({ quality: 90, chromaSubsampling: '4:4:4' }).toBuffer(),
-        'voor-klein.jpg': voorKlein,
-        'na-klein.jpg': await na().resize(LANG, LANG, { fit: 'inside', withoutEnlargement: true }).withIccProfile('srgb').jpeg({ quality: 85 }).toBuffer(),
-    };
-    for (const [naam, data] of Object.entries(bestanden)) {
-        const { error } = await opslag.upload(`${basis}/${naam}`, data, { contentType: 'image/jpeg', upsert: true });
-        if (error) throw new Error(`${naam} opslaan: ${error.message}`);
-    }
+    const paden = await bewaarVersie(sb, { origineel: `${basis}/origineel.jpg`, heic: v.heic ? `${basis}/origineel.heic` : null }, versie);
 
     const opmerkingen = [...r.meldingen];
     if (v.heic) opmerkingen.push('De foto kwam binnen als HEIC en is omgezet; daarbij kan de kleur iets veranderen.');
     if (Math.min(r.b, r.h) < 1080) opmerkingen.push(`De foto is klein (${r.b} × ${r.h}); niet alle maten zijn straks mogelijk.`);
     const inhoud: FotoInhoud = {
         fotoId: v.fotoId, product: { id: p.id, naam: p.naam }, soort, keuze: null, standen: VASTE_STANDEN, ms: Date.now() - t0, bytes: 0, maat: { b: r.b, h: r.h },
-        paden: { origineel: `${basis}/origineel.jpg`, heic: v.heic ? `${basis}/origineel.heic` : null, na: `${basis}/na.jpg`, voorKlein: `${basis}/voor-klein.jpg`, naKlein: `${basis}/na-klein.jpg` },
+        paden,
     };
     const { data: lijst } = await opslag.list(basis);
     inhoud.bytes = (lijst ?? []).reduce((n, f) => n + Number(f.metadata?.size ?? 0), 0);
@@ -121,6 +153,7 @@ export async function laadFotos(sb: SupabaseClient, orgId: string): Promise<Foto
         id: r.id, status: r.status, keuze: r.inhoud.keuze, product: r.inhoud.product, maat: r.inhoud.maat, gemaakt: r.created_at,
         opmerkingen: Array.isArray(r.opmerkingen) ? r.opmerkingen.map(String) : [],
         voorUrl: url.get(r.inhoud.paden.voorKlein) || null, naUrl: url.get(r.inhoud.paden.naKlein) || null,
+        ai: r.inhoud.ai ?? null, geschikt: r.inhoud.geschikt ?? [],
     }));
 }
 

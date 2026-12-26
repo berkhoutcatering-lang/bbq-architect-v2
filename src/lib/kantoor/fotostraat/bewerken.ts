@@ -6,6 +6,7 @@
 import sharp from 'sharp';
 import { gauss, HELDER, IJKMAAT, klem, LINEAIR, naarSrgb } from './kleur';
 import { opMaat, zoekProduct, type Masker } from './masker';
+import { meet, type Gemeten } from './meten';
 import { HOEK_MAX, middenlijn, trekRecht } from './rechtzetten';
 import { begrensStanden, type Bewerkstanden, type Kader, type Productsoort } from './standen';
 
@@ -33,6 +34,8 @@ export interface Bewerkt {
     /** Deel van het product dat wit uitgebeten is. */
     uitgebeten: { voor: number; na: number };
     masker: Masker | null;
+    /** Voor de Beeldkeurder; leeg zonder masker. */
+    gemeten: Gemeten | null;
     meldingen: string[];
 }
 
@@ -122,6 +125,10 @@ export async function bewerkFoto(bron: Buffer, op: Opdracht): Promise<Bewerkt> {
         if (Math.min(klaar[i * 3], klaar[i * 3 + 1], klaar[i * 3 + 2]) >= 254) na++;
     }
 
+    /* Bij drank zonder bekend etiket is er geen vlak waarvan de kleur gelijk moet blijven. */
+    const vast = op.soort !== 'drank' ? { y0: 0, y1: 1 } : s.etiket ?? { y0: 1, y1: 0 };
+    const gemeten = gevonden && meet(rgb, klaar, b, h, gevonden, [gr, gg, gb], vast);
+
     let graden = 0, bruikbaar = { x0: 0, x1: b }, product = s.product;
     const p = s.product;
     const lijn = gevonden && op.soort === 'drank' && op.producten === 1 ? middenlijn(gevonden) : null;
@@ -136,5 +143,5 @@ export async function bewerkFoto(bron: Buffer, op: Opdracht): Promise<Bewerkt> {
         product = { ...p, x: x0, b: x1 - x0 };
     }
 
-    return { rgb: Buffer.from(klaar.buffer, klaar.byteOffset, klaar.byteLength), b, h, product, bruikbaar, graden, uitgebeten: { voor: voor / Math.max(1, tel), na: na / Math.max(1, tel) }, masker: gevonden, meldingen };
+    return { rgb: Buffer.from(klaar.buffer, klaar.byteOffset, klaar.byteLength), b, h, product, bruikbaar, graden, uitgebeten: { voor: voor / Math.max(1, tel), na: na / Math.max(1, tel) }, masker: gevonden, gemeten, meldingen };
 }

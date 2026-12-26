@@ -1,5 +1,5 @@
 /** Wat server en scherm van de fotostraat delen. Geen database, geen beeldbewerking. */
-import type { Bewerkstanden, Productsoort } from './standen';
+import type { Bewerkstanden, Kader, Productsoort } from './standen';
 
 /** Boven deze grens weigert de opslag het bestand. */
 export const MAX_BYTES = 50 * 1024 * 1024;
@@ -8,6 +8,9 @@ export const MAX_BYTES = 50 * 1024 * 1024;
  * gratis opslag was in gebruik, dus er was toen 480 MB over voor alles samen.
  */
 export const RUIMTE_WAARSCHUWING = 350 * 1024 * 1024;
+
+/** Zo vaak mag de Fotokijker naar één foto kijken. */
+export const MAX_POGINGEN = 2;
 
 export interface Productkeuze { id: string; naam: string; type: string | null; voorraad: number | null; prijsCents: number | null }
 export type Keuze = 'na' | 'voor' | 'geen';
@@ -25,6 +28,12 @@ export interface FotoInhoud {
     ms: number;
     /** Alle bestanden van deze foto samen. */
     bytes: number;
+    /** Wat de Fotokijker en de Beeldkeurder deden; ontbreekt zolang ze niet keken. */
+    ai?: { pogingen: number; kostenCents: number; goedgekeurd: boolean; oordeel: string | null; reden: string | null; advies: string | null };
+    /** Waar het product op de bewerkte foto staat, voor het uitsnijden later. */
+    product_kader?: Kader;
+    /** Maten waar het hele product in past. */
+    geschikt?: string[];
 }
 export interface Fotoregel {
     id: string;
@@ -36,6 +45,8 @@ export interface Fotoregel {
     gemaakt: string;
     voorUrl: string | null;
     naUrl: string | null;
+    ai: FotoInhoud['ai'] | null;
+    geschikt: string[];
 }
 export interface Uploadplek { pad: string; token: string }
 export interface Start { fotoId: string; dag: string; bucket: string; jpeg: Uploadplek; heic: Uploadplek | null }
