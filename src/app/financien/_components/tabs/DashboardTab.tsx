@@ -9,7 +9,7 @@ import TransportBlock from '@/components/TransportBlock';
 import { Cijfer, Cijfers, Melding } from '@/components/werkblad/Werkblad';
 import type { Resultatenrekening } from '@/lib/financeAnalytics';
 import { formatPercent } from '@/lib/format';
-import { herkomst } from '@/lib/jaaromzet';
+import { herkomst, type Jaaromzet } from '@/lib/jaaromzet';
 import { fmt, MAANDEN_KORT } from '@/lib/utils';
 import MarktPulseWidget from '../MarktPulseWidget';
 import KostenAnomalieDonut from '../sections/KostenAnomalieDonut';
@@ -21,11 +21,13 @@ interface Props {
     jaar: number;
     /** null = de kassa is nog niet gelezen of niet te lezen; dan een streepje in plaats van een half bedrag. */
     resultaat: Resultatenrekening | null;
+    /** Omzet zonder btw. Die kennen we ook als de inkoopbonnen er niet zijn. */
+    omzet: Jaaromzet | null;
     /** Inkoopbonnen zonder btw. Die kennen we ook als de kassa er niet is. */
     kosten: { bedrag: number; aantal: number } | null;
     wacht: string;
     verwacht: { maanden: VerwachtMaand[]; foodcost: number; uren: number };
-    openstaand: { bedrag: number; aantal: number };
+    openstaand: { bedrag: number; aantal: number } | null;
     bonnenZonderCategorie: number;
     vergetenKlokken: number;
 }
@@ -46,7 +48,7 @@ function Staaf({ naam, bedrag, deel, kleur }: { naam: string; bedrag: string; de
     );
 }
 
-export default function DashboardTab({ jaar, resultaat, kosten, wacht, verwacht, openstaand, bonnenZonderCategorie, vergetenKlokken }: Props) {
+export default function DashboardTab({ jaar, resultaat, omzet, kosten, wacht, verwacht, openstaand, bonnenZonderCategorie, vergetenKlokken }: Props) {
     const nu = new Date().getMonth();
     const maand = resultaat?.per_maand[nu], bron = resultaat?.omzet_bron.maanden[nu], v = verwacht.maanden[nu];
     const maandNaam = new Date(jaar, nu, 1).toLocaleString('nl-NL', { month: 'long' });
@@ -56,10 +58,10 @@ export default function DashboardTab({ jaar, resultaat, kosten, wacht, verwacht,
     return (
         <>
             <Cijfers>
-                <Cijfer kop="Omzet" waarde={resultaat ? fmt(resultaat.omzet) : null} sub={resultaat ? `Zonder btw${resultaat.omzet > 0 ? ` · ${herkomst(resultaat.omzet_bron)}` : ''}` : wacht} />
+                <Cijfer kop="Omzet" waarde={omzet ? fmt(omzet.totaal) : null} sub={omzet ? `Zonder btw${omzet.totaal > 0 ? ` · ${herkomst(omzet)}` : ''}` : wacht} />
                 <Cijfer kop="Kosten" waarde={kosten ? fmt(kosten.bedrag) : null} sub={kosten ? `Zonder btw · ${kosten.aantal} ${kosten.aantal === 1 ? 'inkoopbon' : 'inkoopbonnen'}` : wacht} />
                 <Cijfer kop="Resultaat" waarde={resultaat ? fmt(resultaat.resultaat) : null} sub={resultaat ? `Marge ${formatPercent(resultaat.marge_pct)} · gewerkte uren niet meegeteld` : wacht} let={!!resultaat && resultaat.resultaat < 0} />
-                <Cijfer kop="Openstaand" waarde={fmt(openstaand.bedrag)} sub={`${openstaand.aantal} ${openstaand.aantal === 1 ? 'factuur' : 'facturen'}`} href="/facturen" />
+                <Cijfer kop="Openstaand" waarde={openstaand ? fmt(openstaand.bedrag) : null} sub={openstaand ? `${openstaand.aantal} ${openstaand.aantal === 1 ? 'factuur' : 'facturen'}` : wacht} href="/facturen" />
             </Cijfers>
             {vergetenKlokken > 0 && (
                 <Melding actie={<Link href="/uren">Naar Uren</Link>}>

@@ -135,7 +135,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
     /* Ontbreekt één bron, dan blijft het bedrag leeg: omzet zonder facturen of kosten zonder bonnen is een half bedrag. */
     const facturenWeg = !!facturenError && facturen.length === 0;
     const bonnenWeg = !!bonnenError && bonnen.length === 0;
-    const nietTeLezen = [omzetFout && 'kassa', facturenWeg && 'facturen', bonnenWeg && 'inkoopbonnen'].filter((x): x is string => !!x);
+    const nietTeLezen = [omzetFout && 'kassa of webshop', facturenWeg && 'facturen', bonnenWeg && 'inkoopbonnen'].filter((x): x is string => !!x);
     const allesOpnieuw = () => { if (omzetFout) omzetOpnieuw(); if (facturenWeg) refetchFacturen(); if (bonnenWeg) refetchBonnen(); };
     const wacht = nietTeLezen.length ? 'Niet te lezen' : 'Laden…';
 
@@ -315,6 +315,8 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
     );
     const compleet = !!jaarOmzet && !facturenWeg && !bonnenWeg && !bonnenLoading;
     const resultaat = compleet ? rekening : null;
+    /* Omzet kennen we ook als alleen de inkoopbonnen ontbreken. */
+    const omzetBron = jaarOmzet && !facturenWeg ? rekening.omzet_bron : null;
     const balans = useMemo(
         () => (compleet && jaarOmzet ? computeBalans(facturen as any, bonnen as any, selectedYear, jaarOmzet.verkoop) : null),
         [facturen, bonnen, selectedYear, jaarOmzet, compleet],
@@ -397,7 +399,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
 
             {nietTeLezen.length > 0 && (
                 <Melding actie={<Button variant="ghost" size="sm" onClick={allesOpnieuw}>Opnieuw</Button>}>
-                    Niet helemaal te lezen: {nietTeLezen.join(' en ')}. Omzet en resultaat kloppen dan niet, dus die blijven leeg.
+                    Nu niet helemaal te lezen: {nietTeLezen.join(', ')}. Bedragen die daarvan afhangen blijven leeg.
                 </Melding>
             )}
 
@@ -413,10 +415,11 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                 <DashboardTab
                     jaar={selectedYear}
                     resultaat={resultaat}
+                    omzet={omzetBron}
                     kosten={bonnenWeg || bonnenLoading ? null : { bedrag: rekening.kosten_totaal, aantal: rekening.kosten_bonnen }}
                     wacht={wacht}
                     verwacht={{ maanden: forecast.months, foodcost: forecast.totalFoodcost, uren: forecast.totalLabor }}
-                    openstaand={{ bedrag: realisatie.openstaand, aantal: realisatie.openCount }}
+                    openstaand={facturenWeg ? null : { bedrag: realisatie.openstaand, aantal: realisatie.openCount }}
                     bonnenZonderCategorie={bonnenJaar.filter((b) => !(b as { rgs_code?: string | null }).rgs_code).length}
                     vergetenKlokken={vergeten}
                 />
@@ -434,8 +437,8 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
 
                     <div style={{ marginTop: 16 }}>
                         <Cijfers>
-                            <Cijfer kop="Betaalde facturen" waarde={fmt(realisatie.betaald)} sub={`${realisatie.betaaldCount} facturen`} />
-                            <Cijfer kop="Openstaand" waarde={fmt(realisatie.openstaand)} sub={`${realisatie.openCount} facturen`} href="/facturen" />
+                            <Cijfer kop="Betaalde facturen" waarde={facturenWeg ? null : fmt(realisatie.betaald)} sub={facturenWeg ? wacht : `${realisatie.betaaldCount} facturen`} />
+                            <Cijfer kop="Openstaand" waarde={facturenWeg ? null : fmt(realisatie.openstaand)} sub={facturenWeg ? wacht : `${realisatie.openCount} facturen`} href="/facturen" />
                             <Cijfer kop="Prognose (events)" waarde={fmt(realisatie.prognose)} sub={`${events.length} events`} />
                             <Cijfer
                                 kop="Betaald ratio"
@@ -643,7 +646,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
             {tab === 'clients' && (
                 <PageSection>
                     {/* Pillar #4 — klant-concentratie warning */}
-                    <ConcentrationBanner facturen={facturen as any} omzet={resultaat?.omzet_bron ?? null} />
+                    <ConcentrationBanner facturen={facturen as any} omzet={omzetBron} />
 
                     <MetallicCard hover={false} className="mt-4">
                         <div className="panel-head">
