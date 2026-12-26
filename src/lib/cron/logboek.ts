@@ -18,13 +18,13 @@ export function beoordeel(status: number, antwoord: unknown): Oordeel {
     const a = (antwoord && typeof antwoord === 'object' ? antwoord : {}) as Record<string, unknown>;
     const fout = typeof a.error === 'string' ? a.error : null;
     if (status >= 400) return { gelukt: false, melding: fout ?? `HTTP ${status}` };
-    if (a.ok === false) return { gelukt: false, melding: fout ?? 'ok: false' };
+    /* Wat er mislukte en waarom. Dat gaat voor het kale "ok: false": een taak stuurt die twee vaak samen. */
     const mislukt = typeof a.mislukt === 'number' ? a.mislukt : 0;
-    if (mislukt > 0) {
-        const fouten = Array.isArray(a.fouten) ? a.fouten.filter((f): f is string => typeof f === 'string') : [];
-        const totaal = typeof a.gebruikers === 'number' ? ` van ${a.gebruikers}` : '';
-        return { gelukt: false, melding: `${mislukt}${totaal} mislukt${fouten.length ? `: ${fouten.join('; ')}` : ''}` };
-    }
+    const fouten = Array.isArray(a.fouten) ? a.fouten.filter((f): f is string => typeof f === 'string') : [];
+    const totaal = typeof a.gebruikers === 'number' ? ` van ${a.gebruikers}` : '';
+    const waarom = mislukt > 0 ? `${mislukt}${totaal} mislukt${fouten.length ? `: ${fouten.join('; ')}` : ''}` : null;
+    if (a.ok === false) return { gelukt: false, melding: fout ?? waarom ?? 'ok: false' };
+    if (waarom) return { gelukt: false, melding: waarom };
     return { gelukt: true, melding: null };
 }
 

@@ -17,6 +17,16 @@ describe('beoordeel', () => {
     it('mislukt bij ok: false', () => {
         expect(beoordeel(200, { ok: false })).toEqual({ gelukt: false, melding: 'ok: false' });
     });
+    it('zegt bij ok: false waarom, als de taak dat meestuurt', () => {
+        expect(beoordeel(200, { ok: false, mislukt: 1, fouten: ['mail 12: 1 bijlage te groot en niet bewaard, de rest wel'] }))
+            .toEqual({ gelukt: false, melding: '1 mislukt: mail 12: 1 bijlage te groot en niet bewaard, de rest wel' });
+    });
+    it('zegt bij ok: false hoeveel er mislukten, als er geen reden bij staat', () => {
+        expect(beoordeel(200, { ok: false, mislukt: 4 })).toEqual({ gelukt: false, melding: '4 mislukt' });
+    });
+    it('een eigen foutmelding van de taak gaat voor', () => {
+        expect(beoordeel(200, { ok: false, error: 'Gmail is niet gekoppeld', mislukt: 1 })).toEqual({ gelukt: false, melding: 'Gmail is niet gekoppeld' });
+    });
     it('mislukt als er gebruikers mislukten, ook bij status 200 (de mailtaak)', () => {
         expect(beoordeel(200, { gebruikers: 1, gelukt: 0, mislukt: 1, fouten: ['Gmail-toegang verlopen'] }))
             .toEqual({ gelukt: false, melding: '1 van 1 mislukt: Gmail-toegang verlopen' });

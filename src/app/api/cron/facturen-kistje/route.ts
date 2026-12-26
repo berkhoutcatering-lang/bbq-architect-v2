@@ -30,21 +30,25 @@ async function verwerk(req: Request) {
     if (error) throw new Error(`Koppelingen lezen: ${error.message}`);
     const rondes: (KistjeUit | { overgeslagen: string })[] = [];
     let mislukt = 0;
+    /* De reden gaat mee naar het logboek, zodat Onderhoud zegt wat er mis is. */
+    const fouten: string[] = [];
     for (const k of (koppelingen ?? []).filter((x) => magMailen(String(x.scope)))) {
         const wie = { userId: k.user_id as string, orgId: k.organization_id as string };
         try {
             const t = await gmailToegang(svc, wie.userId, wie.orgId);
-            if (t.ok === false) { mislukt++; rondes.push({ overgeslagen: t.reden }); continue; }
+            if (t.ok === false) { mislukt++; fouten.push(`Gmail: ${t.reden.replace('_', ' ')}`); rondes.push({ overgeslagen: t.reden }); continue; }
             const uit = await draaiKistje(svc, maakKistjeHulp(svc, maakGmail(t.token), wie), { ...wie, tijdOp: () => Date.now() - start > TIJD_MS });
             mislukt += uit.fout;
+            fouten.push(...uit.fouten);
             rondes.push(uit);
         } catch (e) {
             mislukt++;
+            fouten.push(e instanceof Error ? e.message : 'onbekende fout');
             console.error('[cron/facturen-kistje]', e instanceof Error ? e.message : e);
             rondes.push({ overgeslagen: 'fout' });
         }
     }
-    return NextResponse.json({ ok: mislukt === 0, mislukt, rondes });
+    return NextResponse.json({ ok: mislukt === 0, mislukt, fouten, rondes });
 }
 
 export const GET = metLogboek('facturen-kistje', verwerk);

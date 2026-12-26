@@ -450,6 +450,8 @@ function buildLadderResponse(args: BuildArgs): NextResponse {
             message: f.error.startsWith('extract_failed_json')
                 ? 'AI kon de bon niet uitlezen. Probeer een scherpere foto.'
                 : f.error,
+            /* Het papier zelf deugt niet als bon: nog eens lezen helpt niet. Bij een storing is dit false. */
+            geen_bon: f.geen_bon,
             raw: f.raw_text.slice(0, 300),
             ai_passes: args.ladder_passes.map(summarizePass),
         }, { status: 422 });
