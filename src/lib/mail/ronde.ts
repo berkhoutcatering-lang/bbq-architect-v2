@@ -6,6 +6,7 @@ import { schrijfOntbrekendeConcepten } from './concepten';
 import { GmailTeDrukFout, type Gmail } from './gmailApi';
 import { haalMailOp, hersorteer, type AiKies, type OphaalUitslag } from './ophalen';
 import { maakOpslag, maakSlot, type MailSlot } from './opslag';
+import { haalOudeFacturen, type OudUitslag } from './oudeFacturen';
 import { kiesMapMetAi } from './sorteerAi';
 
 /** Concepten pas als alle mail binnen is: tot dan gaat het tegoed bij Google naar ophalen, en een antwoord op een half gesprek heeft geen zin. */
@@ -39,7 +40,19 @@ export async function probeerHersorteren(werk: () => Promise<{ bekeken: number; 
     }
 }
 
-export type RondeUitslag = (OphaalUitslag & { concepten: number }) | { bezig: true };
+/** Terugkijken is extra: mislukt het, dan telt de ronde gewoon en probeert de volgende ochtend het weer. De reden staat dan in Onderhoud. */
+export async function probeerOudeFacturen(werk: () => Promise<OudUitslag>): Promise<OudUitslag | { fout: string }> {
+    try {
+        return await werk();
+    } catch (e) {
+        if (e instanceof GmailToegangFout) throw e;
+        const fout = e instanceof Error ? e.message : String(e);
+        console.error('[mail/oude-facturen]', fout);
+        return { fout };
+    }
+}
+
+export type RondeUitslag = (OphaalUitslag & { concepten: number; oud?: OudUitslag | { fout: string } }) | { bezig: true };
 
 /**
  * `maxMs`: zo lang mag het ophalen in deze aanroep duren. Is er dan nog mail over (de eerste keer, of na een week
@@ -48,23 +61,45 @@ export type RondeUitslag = (OphaalUitslag & { concepten: number }) | { bezig: tr
  * nog loopt en de concepten. Loopt er al een ronde voor deze gebruiker, dan doet deze niets en zegt hij `bezig`.
  * `hersorteren`: zijn de vaste sorteerregels veranderd sinds de wachtende mail is gesorteerd, dan gaat die er opnieuw
  * langs zodra alle mail binnen is. Dat kost één keer extra tijd; daarna doet het niets meer tot de regels weer veranderen.
+ * `oudeFacturen`: is al het andere klaar en is er nog tijd, dan ook oude facturen die nooit zijn binnengekomen (oudeFacturen.ts).
+ * Alleen voor de ochtendronde: wie het mailscherm opent hoort daar niet op te wachten.
  */
-export async function mailRonde(svc: SupabaseClient, gmail: Gmail, o: { userId: string; orgId: string; maxConcepten: number; maxMs?: number; slotMs?: number; hersorteren?: boolean }): Promise<RondeUitslag> {
+export async function mailRonde(svc: SupabaseClient, gmail: Gmail, o: { userId: string; orgId: string; maxConcepten: number; maxMs?: number; slotMs?: number; hersorteren?: boolean; oudeFacturen?: boolean }): Promise<RondeUitslag> {
     const start = Date.now();
     const maxMs = o.maxMs;
     return metSlot(maakSlot(svc, o.userId, o.orgId), o.slotMs ?? (maxMs ?? 30_000) + 150_000, async () => {
         const opslag = maakOpslag(svc, o.userId, o.orgId);
         const aiKies: AiKies = (feiten, tekst) => kiesMapMetAi({ orgId: o.orgId, feiten, tekst });
-        const uitslag = await haalMailOp(gmail, opslag, { nu: new Date(), aiKies, tijdOp: maxMs ? () => Date.now() - start > maxMs : undefined });
+        const tijdOp = maxMs ? () => Date.now() - start > maxMs : undefined;
+        const uitslag = await haalMailOp(gmail, opslag, { nu: new Date(), aiKies, tijdOp });
         const rustig = o.hersorteren && uitslag.nogTeDoen === 0 ? await probeerHersorteren(() => hersorteer(gmail, opslag, aiKies)) : true;
         const max = rustig ? conceptenNu(uitslag, o.maxConcepten) : 0;
         const c = max > 0 ? await schrijfOntbrekendeConcepten(svc, gmail, { userId: o.userId, orgId: o.orgId, max }) : { geschreven: 0 };
-        return { ...uitslag, concepten: c.geschreven };
+        const terug = o.oudeFacturen && rustig && uitslag.nogTeDoen === 0 && !tijdOp?.();
+        const oud = terug ? await probeerOudeFacturen(() => haalOudeFacturen(gmail, opslag, { nu: new Date(), tijdOp })) : undefined;
+        return { ...uitslag, concepten: c.geschreven, ...(oud ? { oud } : {}) };
     });
 }
 
+export type CronResultaat = { ok: true; oud?: OudUitslag | { fout: string } } | { ok: false; fout: string };
+
+/** Wat er aan oude facturen is teruggehaald, voor het logboek. Niets als er niets te melden is. */
+function telOud(resultaten: CronResultaat[]): { oude_facturen?: Partial<OudUitslag> & { fout?: string } } {
+    const oud = resultaten.flatMap((r) => (r.ok && r.oud ? [r.oud] : []));
+    const fout = oud.flatMap((x) => ('fout' in x ? [x.fout] : [])).join('; ');
+    const som = (k: keyof OudUitslag) => oud.reduce((n, x) => n + ('fout' in x ? 0 : x[k]), 0);
+    const telling = { opgehaald: som('opgehaald'), facturen: som('facturen'), nogTeDoen: som('nogTeDoen'), mislukt: som('mislukt') };
+    if (!fout && !Object.values(telling).some(Boolean)) return {};
+    return { oude_facturen: { ...telling, ...(fout ? { fout } : {}) } };
+}
+
 /** Samenvatting van de ochtendronde: één mislukte gebruiker stopt de rest niet. */
-export function naCron(resultaten: ({ ok: true } | { ok: false; fout: string })[]): { gebruikers: number; gelukt: number; mislukt: number; fouten: string[] } {
+export function naCron(resultaten: CronResultaat[]) {
     const fouten = [...new Set(resultaten.flatMap((r) => (r.ok === false ? [r.fout] : [])))];
-    return { gebruikers: resultaten.length, gelukt: resultaten.filter((r) => r.ok).length, mislukt: resultaten.filter((r) => !r.ok).length, fouten };
+    const oud = telOud(resultaten);
+    const { fout, mislukt: gemist } = oud.oude_facturen ?? {};
+    const waarom = fout ?? (gemist ? `${gemist} ${gemist === 1 ? 'mail' : 'mails'} niet op te halen` : null);
+    /* De mail van vandaag is er, maar hij moet wel weten dat er facturen ontbreken: Onderhoud leest `error`. Ging de gewone ronde ook mis, dan staat dat voorop. */
+    const melding = waarom && !fouten.length ? { ok: false as const, error: `Nieuwe mail is binnen. Oude facturen ophalen lukte niet: ${waarom}` } : {};
+    return { gebruikers: resultaten.length, gelukt: resultaten.filter((r) => r.ok).length, mislukt: resultaten.filter((r) => !r.ok).length, fouten, ...oud, ...melding };
 }

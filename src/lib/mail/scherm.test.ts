@@ -170,4 +170,16 @@ describe('factuurBlok', () => {
         expect(factuurBlok({ ...m, kistje: { ...k, uitslag: 'in_kistje' } }, 1)).toMatchObject({ naarKistje: false, uitleg: expect.stringContaining('Staat in het bonnenkistje') });
         expect(factuurBlok({ ...m, kistje: { ...k, uitslag: 'niet', reden: 'Dit is een herinnering.' } }, 1)).toMatchObject({ naarKistje: true, uitleg: 'Niet vanzelf in het bonnenkistje gezet. Dit is een herinnering.' });
     });
+    it('staat de ene factuur erin en wacht de andere op zijn keuze, dan is de knop er nog', () => {
+        const k = { op: '', pogingen: 1, bonIds: [1], reden: 'Is dit een andere aankoop?', uitslag: 'in_kistje' as const, keuze: true };
+        expect(factuurBlok({ factuur_bedrag_cents: 100, factuur_gelezen_at: '2026-12-08T10:00:00Z', kistje: k }, 2)).toMatchObject({ naarKistje: true });
+    });
+    it('bij een creditfactuur geen knop: het bonnenkistje zou er een gewone uitgave van maken', () => {
+        const k = { op: '', pogingen: 1, bonIds: [], reden: 'Hier staat creditfactuur op.', uitslag: 'niet' as const, credit: true };
+        expect(factuurBlok({ factuur_bedrag_cents: null, factuur_gelezen_at: '2026-12-08T10:00:00Z', kistje: k }, 1)).toEqual({
+            kop: 'Uit de pdf gelezen', melding: 'Creditfactuur', uitleg: 'Niet vanzelf in het bonnenkistje gezet. Hier staat creditfactuur op.', naarKistje: false,
+        });
+        /* Wacht er in dezelfde mail ook een gewone factuur op zijn keuze, dan wel: de creditfactuur blijft er bij het bewaren vanzelf uit. */
+        expect(factuurBlok({ factuur_bedrag_cents: 100, factuur_gelezen_at: '2026-12-08T10:00:00Z', kistje: { ...k, keuze: true } }, 2)).toMatchObject({ melding: null, naarKistje: true });
+    });
 });

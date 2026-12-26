@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beoordeel } from '@/lib/cron/logboek';
 import { GmailToegangFout } from '@/lib/souschef/gmail';
 import { GmailTeDrukFout } from './gmailApi';
-import { conceptenNu, metSlot, naCron, probeerHersorteren } from './ronde';
+import { conceptenNu, metSlot, naCron, probeerHersorteren, probeerOudeFacturen } from './ronde';
 
 describe('naCron', () => {
     it('telt gelukt en mislukt', () => {
@@ -68,5 +69,39 @@ describe('probeerHersorteren: opnieuw sorteren is extra', () => {
         expect(log).not.toHaveBeenCalled();
         await probeerHersorteren(async () => ({ bekeken: 99, verplaatst: 12 }));
         expect(log).toHaveBeenCalledWith('[mail/hersorteren]', '12 van 99 mails naar een ander mapje');
+    });
+});
+
+describe('probeerOudeFacturen: terugkijken is extra', () => {
+    afterEach(() => vi.restoreAllMocks());
+    it('geeft door wat er is opgehaald', async () => {
+        const uit = { opgehaald: 12, facturen: 7, nogTeDoen: 3, mislukt: 0 };
+        await expect(probeerOudeFacturen(async () => uit)).resolves.toEqual(uit);
+    });
+    it('mislukt het, dan telt de ronde gewoon; de reden gaat wel mee, zodat het niet stil blijft mislukken', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        await expect(probeerOudeFacturen(async () => { throw new GmailTeDrukFout('Gmail gaf 429'); })).resolves.toEqual({ fout: 'Gmail gaf 429' });
+        expect(console.error).toHaveBeenCalledWith('[mail/oude-facturen]', 'Gmail gaf 429');
+    });
+    it('is de koppeling met Gmail weg, dan moet het scherm dat weten', async () => {
+        await expect(probeerOudeFacturen(async () => { throw new GmailToegangFout(); })).rejects.toThrow(GmailToegangFout);
+    });
+});
+
+describe('naCron met oude facturen', () => {
+    it('telt per gebruiker op wat er is teruggehaald; is er niets te melden, dan staat het er niet bij', () => {
+        const uit = naCron([{ ok: true, oud: { opgehaald: 12, facturen: 7, nogTeDoen: 3, mislukt: 0 } }, { ok: true, oud: { opgehaald: 1, facturen: 0, nogTeDoen: 0, mislukt: 0 } }]);
+        expect(uit).toMatchObject({ gelukt: 2, oude_facturen: { opgehaald: 13, facturen: 7, nogTeDoen: 3, mislukt: 0 } });
+        expect(beoordeel(200, uit)).toEqual({ gelukt: true, melding: null });
+        expect(naCron([{ ok: true, oud: { opgehaald: 0, facturen: 0, nogTeDoen: 0, mislukt: 0 } }])).not.toHaveProperty('oude_facturen');
+    });
+    it('lukte het terugkijken niet, dan zegt Onderhoud dat, met de reden: anders merkt niemand dat er facturen ontbreken', () => {
+        const stuk = naCron([{ ok: true, oud: { fout: 'Gmail gaf 429' } }]);
+        expect(stuk).toMatchObject({ gelukt: 1, mislukt: 0 });
+        expect(beoordeel(200, stuk)).toEqual({ gelukt: false, melding: 'Nieuwe mail is binnen. Oude facturen ophalen lukte niet: Gmail gaf 429' });
+        expect(beoordeel(200, naCron([{ ok: true, oud: { opgehaald: 5, facturen: 5, nogTeDoen: 0, mislukt: 2 } }])).melding).toBe('Nieuwe mail is binnen. Oude facturen ophalen lukte niet: 2 mails niet op te halen');
+    });
+    it('mislukte de gewone ronde ook, dan staat dat voorop', () => {
+        expect(beoordeel(200, naCron([{ ok: false, fout: 'verlopen' }, { ok: true, oud: { fout: 'Gmail gaf 429' } }])).melding).toMatch(/^1 van 2 mislukt: verlopen/);
     });
 });

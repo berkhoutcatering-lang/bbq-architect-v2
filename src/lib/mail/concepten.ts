@@ -41,9 +41,9 @@ export async function schrijfMailConcept(svc: SupabaseClient, gmail: Gmail, o: {
         .map((b) => { const f = leesFeiten(b); return { van: vanMij(f) ? bedrijfsnaam : (f.vanNaam ?? f.vanEmail), tekst: zonderCitaat(leesTekst(b)).slice(0, 3000) }; })
         .filter((g) => g.tekst);
 
-    /* Zijn eerdere antwoorden: eerst aan deze afzender, dan in hetzelfde mapje. Tekst live uit Gmail. */
+    /* Zijn eerdere antwoorden: eerst aan deze afzender, dan in hetzelfde mapje. Tekst live uit Gmail. Wat zijn site verstuurde (van_mij is dan onwaar) is niet zijn schrijfstijl. */
     const { data: aanAfzender } = await svc.from('mail_berichten').select('gmail_id, onderwerp, thread_id')
-        .eq('user_id', o.userId).eq('map', 'verstuurd').ilike('aan', `%${mail.van_email.replace(/[%_]/g, '')}%`).neq('thread_id', mail.thread_id)
+        .eq('user_id', o.userId).eq('map', 'verstuurd').eq('van_mij', true).ilike('aan', `%${mail.van_email.replace(/[%_]/g, '')}%`).neq('thread_id', mail.thread_id)
         .order('ontvangen_at', { ascending: false }).limit(3);
     let bronnen = aanAfzender ?? [];
     if (bronnen.length < 3) {
@@ -51,7 +51,7 @@ export async function schrijfMailConcept(svc: SupabaseClient, gmail: Gmail, o: {
             .order('ontvangen_at', { ascending: false }).limit(60);
         const threads = [...new Set((zelfdeMap ?? []).map((r) => r.thread_id as string))];
         if (threads.length) {
-            const { data: meer } = await svc.from('mail_berichten').select('gmail_id, onderwerp, thread_id').eq('user_id', o.userId).eq('map', 'verstuurd').in('thread_id', threads)
+            const { data: meer } = await svc.from('mail_berichten').select('gmail_id, onderwerp, thread_id').eq('user_id', o.userId).eq('map', 'verstuurd').eq('van_mij', true).in('thread_id', threads)
                 .order('ontvangen_at', { ascending: false }).limit(3);
             bronnen = [...bronnen, ...(meer ?? []).filter((m) => !bronnen.some((b) => b.gmail_id === m.gmail_id))].slice(0, 3);
         }

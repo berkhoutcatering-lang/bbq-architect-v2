@@ -25,6 +25,7 @@ function nepClient(mails: unknown[], bestaand: string[] = [], afzenders: { afzen
     const ingevoegd: Record<string, unknown>[] = [];
     const perTabel: Record<string, Record<string, unknown>[]> = {};
     const aangeraakt: string[] = [];
+    const gevraagd: string[] = [];
     const slot = new Set(bestaand.map((b) => `drank|mail_berichten|${b}`));
     let teller = 0;
     const tabel = (naam: string) => {
@@ -34,7 +35,7 @@ function nepClient(mails: unknown[], bestaand: string[] = [], afzenders: { afzen
             : naam === 'kantoor_afzenders' ? afzenders
             : naam === 'kantoor_kettingsoorten' ? [{ soort: 'drank', modus: 'schaduw' }] : [];
         const q: Record<string, unknown> = {};
-        for (const k of ['select', 'eq', 'not', 'gte', 'in', 'limit']) q[k] = () => q;
+        for (const k of ['select', 'eq', 'not', 'gte', 'in', 'limit', 'order']) q[k] = (...a: unknown[]) => { gevraagd.push(`${naam}.${k}:${JSON.stringify(a)}`); return q; };
         q.then = (ok: (v: unknown) => unknown) => ok({ data, error: null });
         q.insert = (rij: Record<string, unknown> | Record<string, unknown>[]) => {
             const rijen = Array.isArray(rij) ? rij : [rij];
@@ -62,7 +63,7 @@ function nepClient(mails: unknown[], bestaand: string[] = [], afzenders: { afzen
         return q;
     };
     const rpc = (f: string) => { aangeraakt.push(`rpc:${f}`); return Promise.resolve({ data: null, error: null }); };
-    return { client: { from: tabel, rpc } as never, ingevoegd, perTabel, aangeraakt };
+    return { client: { from: tabel, rpc } as never, ingevoegd, perTabel, aangeraakt, gevraagd };
 }
 
 /** Elings niet echt bellen in een test. */
@@ -86,6 +87,17 @@ describe('draaiDrankketen (schaduw)', () => {
         expect(a.plan.regels.map((r) => r.actie)).toEqual(['bekend', 'overslaan', 'bekend', 'overslaan', 'bekend']);
         expect(a.status).toBe('wacht_op_jou'); // er moet nog uitgepakt worden
         expect(b.plan).toMatchObject({ nieuw: 1, bekend: 1 });
+    });
+    it('een oude factuur die later is teruggehaald is geen nieuwe levering', async () => {
+        const bier = [{ naam: 'Testbier Blond', unit: 'stuks', prijs: 2, aantal: 12, totaal: 24, btw_pct: 21 }];
+        const oud = { ...mail('m1', 'Bierbrouwerij De Meteoor', 'Factuur 1', bier, 24), ontvangen_at: '2026-10-26T09:00:00Z', created_at: '2026-12-28T04:31:00Z' };
+        const nieuw = { ...mail('m2', 'Bierbrouwerij De Meteoor', 'Factuur 2', bier, 24), ontvangen_at: '2026-12-27T09:00:00Z', created_at: '2026-12-28T04:31:00Z' };
+        const { client, ingevoegd, gevraagd } = nepClient([oud, nieuw]);
+        expect(await draaiDrankketen(client)).toMatchObject({ bekeken: 1, nieuw: 1 });
+        expect(ingevoegd.map((r) => r.bron_id)).toEqual(['m2']);
+        /* Zonder deze kolommen ziet hij het verschil niet, en zonder volgorde kan oude mail een nieuwe uit de eerste 200 duwen. */
+        expect(gevraagd.find((g) => g.startsWith('mail_berichten.select'))).toMatch(/ontvangen_at.*created_at/);
+        expect(gevraagd).toContain('mail_berichten.order:["ontvangen_at",{"ascending":false}]');
     });
     it('doet een factuur nooit twee keer', async () => {
         const { client, ingevoegd } = nepClient([mail('m1', 'Bierbrouwerij De Meteoor', 'Factuur 2026-0168', meteoor, 175.47)], ['m1']);

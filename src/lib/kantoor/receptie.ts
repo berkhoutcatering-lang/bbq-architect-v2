@@ -10,6 +10,7 @@
  * factuur gelezen is en start dan via dezelfde Poortwachter (startKetting).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isInhaalmail } from '@/lib/mail/terugkijken';
 import { herken, KETTINGNAAM, type Mailgebeurtenis } from './poortwachter';
 import { laadAfzenders, startKetting } from './poortwachterServer';
 import { laadModi } from './schaduw';
@@ -28,7 +29,7 @@ export interface ReceptieUitslag {
 
 type Rechter = (orgId: string, mails: Twijfelmail[]) => Promise<Uitspraak>;
 
-interface Rij extends Mailgebeurtenis { stukje: string | null }
+interface Rij extends Mailgebeurtenis { stukje: string | null; ontvangen_at: string; created_at: string }
 
 export async function draaiReceptie(sb: SupabaseClient, rechter: Rechter, opties: { dagen?: number; nu?: Date } = {}): Promise<ReceptieUitslag> {
     const nu = opties.nu ?? new Date();
@@ -37,12 +38,13 @@ export async function draaiReceptie(sb: SupabaseClient, rechter: Rechter, opties
 
     const { data, error } = await sb
         .from('mail_berichten')
-        .select('id, organization_id, van_naam, van_email, onderwerp, stukje, map, heeft_bijlage, van_mij')
+        .select('id, organization_id, van_naam, van_email, onderwerp, stukje, map, heeft_bijlage, van_mij, ontvangen_at, created_at')
         .gte('created_at', vanaf)
         .order('created_at', { ascending: true })
         .limit(500);
     if (error) throw new Error(`mail lezen: ${error.message}`);
-    const mails = ((data ?? []) as Rij[]).filter((m) => m.organization_id);
+    /* Een oude factuur die vannacht alsnog uit Gmail kwam (mail/oudeFacturen.ts) is geen nieuwe post. */
+    const mails = ((data ?? []) as Rij[]).filter((m) => m.organization_id && !isInhaalmail(m));
     uit.bekeken = mails.length;
     if (mails.length === 0) return uit;
 

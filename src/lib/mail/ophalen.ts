@@ -53,7 +53,7 @@ export const LABELNAAM: Record<Exclude<Map, 'verstuurd'>, string> = {
 const telt = (labels: string[]) => (labels.includes('INBOX') || labels.includes('SENT')) && !labels.some((l) => l === 'DRAFT' || l === 'SPAM' || l === 'TRASH');
 
 /** Een paar tegelijk, niet honderd: Gmail en de AI hebben grenzen. */
-async function perStuk<T, U>(lijst: T[], n: number, f: (x: T) => Promise<U>): Promise<U[]> {
+export async function perStuk<T, U>(lijst: T[], n: number, f: (x: T) => Promise<U>): Promise<U[]> {
     const uit: U[] = [];
     for (let i = 0; i < lijst.length; i += n) uit.push(...(await Promise.all(lijst.slice(i, i + n).map(f))));
     return uit;
@@ -134,7 +134,7 @@ export interface OphaalOpties {
 const claimGrens = (nu: Date) => new Date(nu.getTime() - 10 * 60_000);
 
 /** Zoveel mails per portie. Na elke portie staat het resultaat in de database: een ronde die stopt of stukloopt verliest hooguit één portie. */
-const PORTIE = 20;
+export const PORTIE = 20;
 
 type BeginStand = (f: MailFeiten, map: Map, alBeantwoord: boolean) => Pick<NieuweRij, 'status' | 'hoe'>;
 
