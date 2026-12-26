@@ -592,7 +592,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
   const [generating, setGenerating] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [generated, setGenerated] = useState<{ pdfUrl: string; pdfName: string; csvUrl: string; csvName: string; zipUrl?: string | null; zipName?: string; bonnenCount: number; bonnenWithImage: number; periodLabel: string } | null>(null);
+  const [gemaakt, setGenerated] = useState<{ periode: string; pdfUrl: string; pdfName: string; csvUrl: string; csvName: string; zipUrl?: string | null; zipName?: string; bonnenCount: number; bonnenWithImage: number; periodLabel: string } | null>(null);
   const [periodMode, setPeriodMode] = useState<PeriodMode>('maand');
   const [zipBuilding, setZipBuilding] = useState(false);
   const [margelek, setMargelek] = useState<MargelekSummary | null>(null);
@@ -633,6 +633,9 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
     if (periodMode === 'kwartaal') return { quarter: currentQuarter(month) };
     return { year: Number(month.split('-')[0]) };
   }
+  /* Een pakket hoort bij één periode. Kies je een andere, dan mag je het oude niet per ongeluk downloaden of mailen. */
+  const periode = JSON.stringify(periodBody());
+  const generated = gemaakt?.periode === periode ? gemaakt : null;
 
   const unclassified = (counts?.pending || 0) + (counts?.twijfel || 0);
   const canLock = unclassified === 0 && rows.length > 0;
@@ -652,6 +655,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
         setMessage('Fout: ' + (j.error || 'onbekend'));
       } else {
         setGenerated({
+          periode,
           pdfUrl: j.pdf_data_url,
           pdfName: j.pdf_filename,
           csvUrl: j.csv_data_url,
@@ -660,7 +664,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
           bonnenWithImage: j.bonnen_with_image || 0,
           periodLabel: j.period_label || month,
         });
-        setMessage(`✓ Pakket gegenereerd (${j.bonnen_count} bonnen, ${j.facturen_count} facturen, ${j.kilometers_count} ritten). ${periodMode === 'maand' ? 'Maand' : periodMode === 'kwartaal' ? 'Kwartaal' : 'Jaar'} vergrendeld.`);
+        setMessage(`✓ Pakket voor ${j.period_label} gemaakt en vergrendeld (${j.bonnen_count} bonnen, ${j.facturen_count} facturen, ${j.kilometers_count} ritten).`);
       }
     } catch (err: any) {
       setMessage('Fout: ' + (err?.message || 'onbekend'));
@@ -682,7 +686,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
         setMessage('Fout: ' + (j.error || 'onbekend'));
       } else if (j.zip_data_url) {
         download(j.zip_data_url, j.zip_filename || 'boekhouding.zip');
-        setMessage(`✓ ZIP gedownload (${j.bonnen_count} bonnen, ${j.bonnen_with_image} met foto).`);
+        setMessage(`✓ ZIP van ${j.period_label} gedownload (${j.bonnen_count} bonnen, ${j.bonnen_with_image} met foto).`);
       }
     } catch (err: any) {
       setMessage('Fout: ' + (err?.message || 'onbekend'));
@@ -711,14 +715,14 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          month,
+          ...periodBody(),
           to: emailOverride.trim() || undefined,
           message: customMessage.trim() || undefined,
         }),
       });
       const j = await r.json();
       if (!r.ok) setMessage('Fout: ' + (j.error || 'onbekend'));
-      else setMessage(`✓ Verstuurd naar ${j.sent_to} (${j.bonnen_count} bonnen, ${j.facturen_count} facturen)`);
+      else setMessage(`✓ Pakket voor ${j.period_label} verstuurd naar ${j.sent_to} (${j.bonnen_count} bonnen, ${j.facturen_count} facturen)`);
     } catch (err: any) {
       setMessage('Fout: ' + (err?.message || 'onbekend'));
     } finally { setEmailing(false); }
@@ -739,7 +743,7 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
           <FilterChips
             label="Periode van het pakket"
             actief={periodMode}
-            onKies={(id) => setPeriodMode(id)}
+            onKies={(id) => { setPeriodMode(id); setMessage(null); }}
             opties={[
               { id: 'maand', label: 'Maand' },
               { id: 'kwartaal', label: 'Kwartaal' },
@@ -749,11 +753,12 @@ function PakketTab({ month, counts, rows }: { month: string; counts: Counts | nu
         </div>
 
         <ul className="bh-pakket__contents">
-          <li>✓ <strong>BTW-aangifte-PDF</strong> met rubrieken 1a, 1b, 5b (1-op-1 over te nemen in Belastingdienst-portaal)</li>
+          <li>✓ <strong>BTW-aangifte-PDF</strong> met rubrieken 1a, 1b, 5a en 5b, dezelfde bedragen als het tabblad BTW-aangifte</li>
+          <li>✓ <strong>Alle verkoop</strong>: facturen, kassa en webshop</li>
           <li>✓ <strong>BTW-uitsplitsing per RGS</strong> + investeringen (KIA-vraag) {'>'} €450</li>
           <li>✓ <strong>CSV met RGS-codes</strong> — direct import in Twinfield, Exact, SnelStart, AFAS</li>
           <li>✓ <strong>{counts?.total || 0} inkoop-bonnen</strong> gegroepeerd per RGS-categorie + kilometeraftrek</li>
-          <li>✓ <strong>ZIP-archief</strong> met originele foto's per bon (voor Belastingdienst-controle)</li>
+          <li>✓ <strong>ZIP-archief</strong> met alles in één bestand</li>
         </ul>
 
         <div className="bh-pakket__summary">
