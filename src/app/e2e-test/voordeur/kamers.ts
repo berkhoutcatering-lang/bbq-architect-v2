@@ -21,7 +21,7 @@ export function proefKlant(vandaag: string, leeg: boolean): KlantStand {
     const mails: AanvraagMail[] = leeg ? [] : [{ id: 'm1', lead_id: 1, van_naam: null, van_email: 'proef1@voorbeeld.test', onderwerp: 'Barbecue', stukje: null, ontvangen_at: `${vandaag}T08:00:00Z`, status: 'open', afgehandeld_hoe: null, concept: true }];
     const druk = new Map([[plusDagen(vandaag, 12), { events: ['Bruiloft Test (80 personen)'], bestellingen: 3 }]]);
     const uit = aanvragen(leads, mails, druk, vandaag);
-    return { vandaag, aanvragen: uit.rijen, voorbij: uit.voorbij, leads, mist: [], offertes: leeg ? [] : offerteRegels([{ id: 1, nummer: 'O-1', client_naam: 'Camping Voorbeeld', status: 'verzonden', datum: plusDagen(vandaag, -20), geldig_tot: plusDagen(vandaag, -6) }, { id: 2, nummer: 'O-2', client_naam: 'Stichting Test', status: 'concept', datum: vandaag, geldig_tot: null }], vandaag) };
+    return { vandaag, aanvragen: uit.rijen, voorbij: uit.voorbij, aanmeldingen: leeg ? 0 : 2, leads, mist: [], offertes: leeg ? [] : offerteRegels([{ id: 1, nummer: 'O-1', client_naam: 'Camping Voorbeeld', status: 'verzonden', datum: plusDagen(vandaag, -20), geldig_tot: plusDagen(vandaag, -6) }, { id: 2, nummer: 'O-2', client_naam: 'Stichting Test', status: 'concept', datum: vandaag, geldig_tot: null }], vandaag) };
 }
 
 const bier = (id: string, naam: string, klaar: string[], concept: string[]) => {
@@ -44,6 +44,6 @@ export function proefBlokken(kamer: string, vandaag: string, leeg: boolean): Blo
         koppelingen: [{ naam: 'Gmail', kleur: leeg ? 'rood' : 'groen', zin: leeg ? 'Google heeft de toegang ingetrokken. Koppel Gmail opnieuw (Instellingen → Koppelingen).' : 'Toegang werkt.' }, { naam: 'Metricool', kleur: 'grijs', zin: 'Nog niet gekoppeld.' }], op: tijd(0), maandEur: 1.85, maand: 'december',
         bolletjes: [{ taak: 'mail', wat: 'Mail ophalen en sorteren', kleur: 'groen', reden: '', laatsteRun: null, laatsteGelukt: null, fout: null }, { taak: 'back', wat: 'Reservekopie maken', kleur: leeg ? 'rood' : 'groen', reden: 'De laatste run mislukte.', laatsteRun: null, laatsteGelukt: null, fout: null }],
     });
-    if (kamer === 'planning') return planningBlokken([0, 1, 2].map((n): PlanningDag => ({ dag: d(n), afhalen: 0, regels: leeg || n === 2 ? [] : [{ id: `r${n}`, soort: 'afhalen', tijd: '17:00', titel: 'Familie Voorbeeld', detail: '4 borrelplanken', klaar: n === 0, href: '/verkoop/bestellingen' } as PlanningDag['regels'][number]] })), vandaag);
+    if (kamer === 'planning') return planningBlokken([0, 1, 2].map((n): PlanningDag => ({ dag: d(n), afhalen: 0, regels: leeg || n === 2 ? [] : [{ id: `r${n}`, soort: 'afhalen', tijd: '17:00', titel: 'Familie Voorbeeld', detail: '4 borrelplanken', klaar: n === 0, href: '/verkoop/webshop' } as PlanningDag['regels'][number]] })), vandaag);
     return null;
 }

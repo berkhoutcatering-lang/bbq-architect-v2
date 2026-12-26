@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allergieMail, allergieSleutel, allergieVragen, bijnaOp, keukenklussen, klusSleutel, klusVoorstellen, weekstappen, type KlusRij, type WeekOrder } from './week';
+import { allergieMail, allergieSleutel, allergieVragen, bijnaOp, keukenklussen, isKantoorTaak, klusSleutel, klusVoorstellen, lopendeKlussen, weekstappen, type KlusRij, type WeekOrder } from './week';
 
 const MA = '2027-01-04'; // maandag
 const GEEN = { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, allergenen: [] as string[], overig: [] as string[] };
@@ -11,7 +11,7 @@ const order = (id: number, over: Partial<WeekOrder> = {}, regels = [regel()]): W
 describe('keukenklussen voorstellen', () => {
     it('legt het maken op de laatste winkeldag voor het ophalen', () => {
         const [v] = klusVoorstellen([order(1)], [], MA);
-        expect(v).toMatchObject({ orderId: 1, eventId: 40, ophaaldag: '2027-01-07', dag: '2027-01-06', titel: 'Proef 1', wat: '8× Gourmetschaal basis' });
+        expect(v).toMatchObject({ orderId: 1, ophaaldag: '2027-01-07', dag: '2027-01-06', titel: 'Proef 1', wat: '8× Gourmetschaal basis' });
         expect(v.dagen).toEqual(['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07']);
     });
     it('op dinsdag ophalen: op dinsdag zelf, want maandag is geen winkeldag', () => {
@@ -105,5 +105,36 @@ describe('de stappen', () => {
     it('alles verdeeld is iets anders dan niets te maken', () => {
         expect(weekstappen({ voorstellen: 0, verdeeld: 2, teBestellen: 0, bijnaOp: 0, allergie: 0 })[0].zin).toBe('2 klussen verdeeld');
         expect(weekstappen({ voorstellen: 0, verdeeld: 0, teBestellen: 0, bijnaOp: 0, allergie: 0 })[0].zin).toBe('Niets te maken deze week');
+    });
+});
+
+describe('klussen van bestellingen die nog komen', () => {
+    const klus = (id: number, orderId: number, ophaaldag: string): KlusRij => ({ id, text: `Proef ${orderId}`, dagen: 1, status: 'planned', batch_key: klusSleutel(orderId, ophaaldag) });
+    it('is de bestelling opgehaald, verzet of geannuleerd, dan is de klus er niet meer', () => {
+        const taken = [klus(1, 1, '2027-01-07'), klus(2, 2, '2027-01-02'), klus(3, 1, '2027-01-08')];
+        expect(lopendeKlussen([order(1)], taken).map((k) => k.id)).toEqual([1]);
+        /* Vandaag al meegenomen: dan hoeft de klus ook niet meer. */
+        expect(lopendeKlussen([order(1, {}, [regel({ opgehaald_at: '2027-01-07T10:00:00Z' })])], taken)).toEqual([]);
+    });
+    it('een klus hoort niet bij een event: zo duikt hij niet op tussen de voorbereiding van een feest', () => {
+        expect(klusVoorstellen([order(1)], [], MA)[0]).not.toHaveProperty('eventId');
+    });
+    it('herkent de taken van het kantoor aan hun sleutel', () => {
+        expect([klusSleutel(1, '2027-01-07'), allergieSleutel(1), 'bestelronde:3:2027-01-05', 'gerecht:12', null, undefined].map(isKantoorTaak)).toEqual([true, true, true, false, false, false]);
+    });
+});
+
+describe('een stap is pas klaar als we het weten', () => {
+    const niets = { voorstellen: 0, verdeeld: 0, teBestellen: 0, bijnaOp: 0, allergie: 0 };
+    it('was de bron niet te lezen, dan staat er geen vinkje', () => {
+        const s = weekstappen(niets, new Set(['bestellen', 'aanvullen']));
+        expect(s.map((x) => [x.id, x.onbekend ?? false, x.zin])).toEqual([
+            ['klussen', false, 'Niets te maken deze week'], ['bestellen', true, 'Kon niet gelezen worden'],
+            ['aanvullen', true, 'Kon niet gelezen worden'], ['allergie', false, 'Alles bekend of gevraagd'],
+        ]);
+    });
+    it('ingrediënten zonder koppeling: het voorstel is niet compleet, dus bestellen is niet klaar', () => {
+        expect(weekstappen({ ...niets, ongekoppeld: 3 })[1]).toMatchObject({ open: 1, zin: '3 ingrediënten niet gekoppeld: het voorstel is niet compleet' });
+        expect(weekstappen({ ...niets, teBestellen: 2, ongekoppeld: 1 })[1]).toMatchObject({ open: 2, zin: '2 voorstellen nakijken, 1 ingrediënt niet gekoppeld' });
     });
 });

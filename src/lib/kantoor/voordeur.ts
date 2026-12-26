@@ -14,6 +14,7 @@ import { dagNaam, type PlanningDag, type PlanningRegel } from '@/lib/planning/pl
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { plusDagen, type OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { MailTelling } from '@/lib/today/vandaagCijfers';
+import { BESTELLINGEN_HREF } from '@/lib/winkel/bestellingLink';
 import { eindeVanWeek, volgendeWerkdag, type Dagsoort } from './dagsoort';
 import { vanKantoor, vanVandaag, type KantoorTaak, type LijstTaak } from './hotel/lijst';
 import type { KamerStand } from './hotel/stand';
@@ -73,7 +74,7 @@ export function bestellingenSamen(taken: readonly HalTaak[]): HalTaak[] {
     if (orders.length <= LOSSE_BESTELLINGEN) return [...orders, ...rest];
     const letOp = orders.filter((t) => /!|prijs volgt/.test(t.onder)), gewoon = orders.length - letOp.length;
     if (gewoon < 2) return [...orders, ...rest];
-    return [...letOp, { id: 'bestellingen', titel: `${gewoon} ${letOp.length ? 'andere ' : ''}bestellingen klaarzetten`, onder: 'Ze staan op dag bij Bestellingen', waar: 'Klant', plaatje: orders[0].plaatje, actie: 'Bekijk', href: '/verkoop/bestellingen', ruimte: 'klant', rand: null, tijd: '' }, ...rest];
+    return [...letOp, { id: 'bestellingen', titel: `${gewoon} ${letOp.length ? 'andere ' : ''}bestellingen klaarzetten`, onder: 'Ze staan per dag bij Webshop', waar: 'Klant', plaatje: orders[0].plaatje, actie: 'Bekijk', href: BESTELLINGEN_HREF, ruimte: 'klant', rand: null, tijd: '' }, ...rest];
 }
 
 /** Een bestelling die vandaag weg moet, kan niet wachten. Gedaan = besteld, of dit keer niets nodig. */
@@ -120,11 +121,13 @@ export function deurFeiten({ soort, vandaag, omzet, planning, mail }: DeurBron):
     /* Op zondag en maandag is de winkel dicht: dan telt de laatste dag met omzet. */
     const laatste = omzet?.dagen.filter((d) => d.dag < vandaag && d.cents !== 0).at(-1);
     const dag = volgendeWerkdag(vandaag);
-    const n = telPlanning(planning?.find((d) => d.dag === dag));
+    const die = planning?.find((d) => d.dag === dag);
+    /* Bestellingen om af te halen staan niet in de teller; een dag met alleen bestellingen is toch niet leeg. */
+    const n = telPlanning(die), alleen = n === 0 && (die?.afhalen ?? 0) > 0;
     const vraagt = mail?.mappen.filter((m) => m.map === 'aanvragen' || m.map === 'offertes').reduce((s, m) => s + m.aantal, 0) ?? 0;
     return {
         toonbank: !omzet ? '' : soort === 'werk' || omzet.vandaag.bonnen > 0 ? `Vandaag ${geld(omzet.vandaag.cents)}` : laatste ? `${laatste.dag === plusDagen(vandaag, -1) ? 'Gisteren' : dagwoord(laatste.dag)} ${geld(laatste.cents)}` : '',
-        planning: !planning ? '' : soort === 'werk' ? (n ? `Nog ${n} vandaag` : 'Niets gepland') : n ? `${dagwoord(dag)} ${n} gepland` : `${dagwoord(dag)} nog leeg`,
+        planning: !planning ? '' : soort === 'werk' ? (n ? `Nog ${n} vandaag` : alleen ? 'Alleen bestellingen' : 'Niets gepland') : n ? `${dagwoord(dag)} ${n} gepland` : alleen ? `${dagwoord(dag)} alleen bestellingen` : `${dagwoord(dag)} nog leeg`,
         kassa: !omzet ? '' : omzet.vandaag.bonnen > 0 ? `${omzet.vandaag.bonnen} ${omzet.vandaag.bonnen === 1 ? 'bon' : 'bonnen'} vandaag` : soort === 'werk' ? 'Nog geen bonnen' : 'Openen',
         mail: !mail ? '' : vraagt ? `${vraagt} ${vraagt === 1 ? 'aanvraag' : 'aanvragen'}` : mail.totaal ? `${mail.totaal} open` : 'Bijgewerkt',
     };

@@ -185,6 +185,8 @@ export interface BestelvoorstelSummary {
   };
   /** Gevuld als deze lijst voor één webshop-vakje is ("bestel alleen dit"). */
   vakje: VakjeInfo | null;
+  /** De winkelproducten konden niet gelezen worden: de lijst kan dus te kort zijn. */
+  winkel_leesfout?: boolean;
 }
 
 function toIsoDate(d: Date): string {
@@ -225,7 +227,12 @@ export async function buildBestelvoorstel(
   const shortItems = plek === 'winkel' ? [] : demand.rows.filter(function (r) { return r.shortfall > 0; });
   const unmatched = plek === 'winkel' ? [] : demand.unmatched;
   /* Winkelproducten onder hun minimum — niet in een webshop-vakje ("bestel alleen dit"). */
-  const winkelRegels: WinkelBestelRegel[] = vakje || plek === 'keuken' ? [] : await laadWinkelBestelRegels(supabase, orgId).catch(function () { return []; });
+  let winkelLeesfout = false;
+  const winkelRegels: WinkelBestelRegel[] = vakje || plek === 'keuken' ? [] : await laadWinkelBestelRegels(supabase, orgId).catch(function (e: unknown) {
+    console.error('[bestelvoorstel] winkelproducten lezen:', e instanceof Error ? e.message : e);
+    winkelLeesfout = true;
+    return [];
+  });
   const demandMeta = {
     events_in_window_count: demand.events_in_window?.length ?? 0,
     has_menu_items: demand.rows.some(function (r) { return r.reserved_qty > 0; }),
@@ -254,6 +261,7 @@ export async function buildBestelvoorstel(
       window: { start: windowStartIso, end: windowEndIso },
       demand_meta: demandMeta,
       vakje: vakjeInfo,
+      winkel_leesfout: winkelLeesfout,
     };
   }
 
@@ -624,6 +632,7 @@ export async function buildBestelvoorstel(
     window: { start: windowStartIso, end: windowEndIso },
     demand_meta: demandMeta,
     vakje: vakjeInfo,
+    winkel_leesfout: winkelLeesfout,
   };
 }
 

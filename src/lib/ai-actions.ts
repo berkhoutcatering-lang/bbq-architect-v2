@@ -1,6 +1,7 @@
 import { normalizeBereidingswijze } from './utils';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FactuurItem, OfferteItem } from '@/types';
+import { isKantoorNotitie } from '@/lib/kantoor/week/week';
 
 // Converteer AI ingredienten data naar text[] array voor Supabase
 function normalizeIngredientenArray(raw: unknown): string[] {
@@ -884,7 +885,7 @@ export async function loadPageContextData(pathname: string, supabase: SupabaseCl
             }).slice(0, 20);
 
             const ptK = await supabase.from('prep_tasks').select('id,text,status,scheduled_at')
-                .neq('status', 'done').order('scheduled_at', { ascending: true, nullsFirst: false }).limit(30);
+                .not('status', 'in', '(done,skipped)').order('scheduled_at', { ascending: true, nullsFirst: false }).limit(30);
             ctx.prep_tasks = ptK.data || [];
 
             /* Onderdelen met eigen stappen: dát is wat vooruit mag. Een
@@ -1099,7 +1100,7 @@ export async function loadPageContextData(pathname: string, supabase: SupabaseCl
                 ctx.prep_tasks = ptRes.data || [];
             } else {
                 const ptFallback = await supabase.from('prep_tasks').select('*').order('id', { ascending: false }).limit(20);
-                ctx.prep_tasks = ptFallback.data || [];
+                ctx.prep_tasks = (ptFallback.data || []).filter(function (t: { batch_key?: string | null }) { return !isKantoorNotitie(t.batch_key); });
             }
         }
 

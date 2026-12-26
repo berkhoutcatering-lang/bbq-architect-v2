@@ -19,7 +19,7 @@ import { mailTelling, type MailTelling } from './vandaagCijfers';
 import { laadSpeedyDag } from '@/lib/speedy/dag';
 import type { DagOverzicht } from '@/lib/speedy/rekenen';
 import {
-    amsterdamDag, omzetOverzicht, omzetStart, planDagen, plusDagen,
+    ONLINE_KOLOMMEN, amsterdamDag, omzetOverzicht, omzetStart, onlineVanaf, planDagen, plusDagen,
     type AfhaalRij, type KassaBon, type KlusRij, type OmzetOverzicht, type OnlineBetaling, type PlanDag,
 } from './vandaagBlokken';
 
@@ -56,8 +56,8 @@ export function useVandaag(): Vandaag & { verversen: () => void } {
         void Promise.all([
             sb.from('toonbank_bonnen').select('bedrijfsdag, status, soort, omzet_incl_cents')
                 .eq('organization_id', orgId).gte('bedrijfsdag', start).lte('bedrijfsdag', vandaag).limit(10_000),
-            sb.from('winkel_orders').select('betaald_cents, betaald_at')
-                .eq('organization_id', orgId).gt('betaald_cents', 0).gte('betaald_at', `${plusDagen(start, -1)}T00:00:00Z`).limit(5_000),
+            sb.from('winkel_orders').select(ONLINE_KOLOMMEN)
+                .eq('organization_id', orgId).or(onlineVanaf(`${plusDagen(start, -1)}T00:00:00Z`)).limit(5_000),
             sb.from('winkel_order_regels').select('naam, aantal, klaar_op, opgehaald_at, winkel_orders!inner(id, nummer, contact_naam, status)')
                 .eq('organization_id', orgId).gte('klaar_op', vandaag).lte('klaar_op', tot)
                 .not('winkel_orders.status', 'in', '(geannuleerd,verlopen)').order('klaar_op').limit(2_000),

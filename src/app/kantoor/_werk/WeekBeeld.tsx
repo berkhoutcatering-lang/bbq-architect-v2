@@ -52,6 +52,8 @@ function useKnop() {
 }
 const Fout = ({ f, waar }: { f: { waar: string; tekst: string } | null; waar: string }) => (f?.waar === waar ? <p className={s.fout} role="alert">{f.tekst}</p> : null);
 const Gedaan = ({ children }: { children: React.ReactNode }) => <p className={s.gedaan}><Check aria-hidden /><span>{children}</span></p>;
+/** In plaats van een vinkje: we weten het niet. */
+const NietGelezen = ({ wat }: { wat: string }) => <p className={s.klein} role="status">{wat} niet gelezen worden. Ververs de pagina om het nog eens te proberen.</p>;
 
 function Klussen({ voorstellen, klussen, overgeslagen, kies, zetKies, acties }: { voorstellen: KlusVoorstel[]; klussen: Keukenklus[]; overgeslagen: number; kies: ReadonlyMap<string, string>; zetKies: (sleutel: string, dag: string) => void; acties: WeekActies }) {
     const { bezig, fout, doe } = useKnop();
@@ -167,7 +169,8 @@ export default function WeekBeeld({ week, fout, planning, mist, vandaag, acties 
                     {!week && !fout && <Lijst kop="Stappen"><p className={s.klein} role="status">Laden…</p></Lijst>}
                     {week && <>
                         <section id="klussen" className={s.stap}><Lijst kop="1. Keukenklussen verdelen" rechts={stap('klussen')?.open || undefined}>
-                            <Klussen voorstellen={week.voorstellen} klussen={week.klussen} overgeslagen={week.overgeslagen} kies={kies} zetKies={(k, d) => setKies(new Map(kies).set(k, d))} acties={acties} />
+                            {stap('klussen')?.onbekend ? <NietGelezen wat="De bestellingen konden" />
+                                : <Klussen voorstellen={week.voorstellen} klussen={week.klussen} overgeslagen={week.overgeslagen} kies={kies} zetKies={(k, d) => setKies(new Map(kies).set(k, d))} acties={acties} />}
                         </Lijst></section>
                         <section id="bestellen" className={s.stap}><Lijst kop="2. Bestellen" rechts={bestel.length || undefined}>
                             {bestel.map((v) => (
@@ -175,11 +178,13 @@ export default function WeekBeeld({ week, fout, planning, mist, vandaag, acties 
                                     <div className={s.tekst}><strong>{v.naam}</strong><p>{producten(v.lijsten.reduce((n, l) => n + l.regels.length, 0))}. {v.sluiting ? sluitingZin(v.sluiting, vandaag) : v.id === null ? 'Kies eerst waar je dit koopt' : 'Besteldag nog invullen'}</p></div>
                                 </div>
                             ))}
-                            {week.blad && bestel.length === 0 && <Gedaan>Het kantoor heeft niets om voor te stellen.</Gedaan>}
+                            {!week.blad && <NietGelezen wat="Het bestelvoorstel kon" />}
+                            {week.blad && week.blad.ongekoppeld > 0 && <p className={s.klein}>{week.blad.ongekoppeld === 1 ? '1 ingrediënt is' : `${week.blad.ongekoppeld} ingrediënten zijn`} nog aan geen product gekoppeld. Wat je daarvoor nodig hebt, staat niet in het voorstel. <Link href="/inkoop">Bekijk ze bij Inkoop</Link></p>}
+                            {week.blad && bestel.length === 0 && week.blad.ongekoppeld === 0 && <Gedaan>Het kantoor heeft niets om voor te stellen.</Gedaan>}
                             <div className={s.voet}><div className={s.knoppen}><Link href="/kantoor/ruimte/bestellen" className={`btn ${bestel.length ? 'btn-brand' : 'btn-ghost'} ${s.knop} ${s.breed}`}>{bestel.length ? 'Nakijken en bestellen' : 'Besteldagen bekijken'}</Link></div></div>
                         </Lijst></section>
-                        <section id="aanvullen" className={s.stap}><Lijst kop="3. Aanvullen wat bijna op is" rechts={week.op.length || undefined}><Aanvullen op={week.op} acties={acties} /></Lijst></section>
-                        <section id="allergie" className={s.stap}><Lijst kop="4. Navragen over allergieën" rechts={stap('allergie')?.open || undefined}><Allergie vragen={week.allergie} acties={acties} /></Lijst></section>
+                        <section id="aanvullen" className={s.stap}><Lijst kop="3. Aanvullen wat bijna op is" rechts={week.op.length || undefined}>{stap('aanvullen')?.onbekend ? <NietGelezen wat="De winkelvoorraad kon" /> : <Aanvullen op={week.op} acties={acties} />}</Lijst></section>
+                        <section id="allergie" className={s.stap}><Lijst kop="4. Navragen over allergieën" rechts={stap('allergie')?.open || undefined}>{stap('allergie')?.onbekend ? <NietGelezen wat="De bestellingen konden" /> : <Allergie vragen={week.allergie} acties={acties} />}</Lijst></section>
                         {week.rapport && <Lijst kop={week.rapport.voorlopig ? 'Deze week' : 'Vorige week'}><Rij titel={`${formatEur(week.rapport.cents / 100)} omzet`} sub={verschilZin(week.rapport.cents, week.rapport.vorigeCents)} href="/kantoor/ruimte/cijfers" pijl /></Lijst>}
                     </>}
                 </div>

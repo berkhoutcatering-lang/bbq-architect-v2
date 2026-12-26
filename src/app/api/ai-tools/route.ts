@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { isKantoorNotitie } from '@/lib/kantoor/week/week';
 
 // Gebruikt de server-client mét user-session uit cookies. Queries draaien
 // dus onder de authenticated user en worden door RLS org-scoped. Vroeger
@@ -1118,7 +1119,7 @@ async function handleGetWeekOverzicht(sb: SupabaseClient): Promise<Record<string
         events_deze_week: evRes.data || [],
         lage_voorraad: invLaag,
         open_offertes: offRes.data || [],
-        prep_taken: prepRes.data || []
+        prep_taken: (prepRes.data || []).filter((t: any) => !isKantoorNotitie(t.batch_key))
     };
 }
 

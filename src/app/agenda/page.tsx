@@ -7,6 +7,7 @@ import { useIsPhone } from '@/hooks/useIsMobile';
 import { detectAllConflicts } from '@/lib/conflictDetection';
 import type { LucideProps } from 'lucide-react';
 import type { Event as DbEvent, PrepTask } from '@/types';
+import { isKantoorTaak } from '@/lib/kantoor/week/week';
 import type { AgendaPersonal } from '@/types/database.types';
 import {
     PartyPopper, ClipboardList, Users, Truck,
@@ -1272,7 +1273,8 @@ export default function Agenda() {
             revenuePipelineConfirmed: pipelineConfirmed,
             conflicts: conflicts.length,
             freeWeekendsLeft: Math.floor(freeWeekends / 2), /* zaterdag+zondag = 1 weekend */
-            prepTasksOpen: prepTasks.filter(p => !p.done).length,
+            /* Wat is overgeslagen is niet open, en de taken van het kantoor horen bij een bestelling, niet in deze agenda. */
+            prepTasksOpen: prepTasks.filter(p => !p.done && p.status !== 'skipped' && !isKantoorTaak(p.batch_key)).length,
             isEmpty,
         };
     }, [dbEvents, monthDbEvents, conflicts, viewYear, viewMonth, isEmpty, prepTasks]);

@@ -17,6 +17,8 @@ export interface BladBron {
     /** Hoe vaak er de laatste maanden iets gekocht is, per leverancier. */
     vaak: ReadonlyMap<number, number>;
     winkelproducten: number; metMinimum: number;
+    /** Ingrediënten uit de recepten die nog aan geen product gekoppeld zijn. */
+    ongekoppeld: number;
     vandaag: string; klok: string;
 }
 
@@ -28,6 +30,8 @@ export interface Bestelblad {
     onderweg: { id: string; naam: string; verstuurd: string; /** null = de levertijd is niet bekend. */ verwacht: string | null; regels: number }[];
     leveranciers: BladLeverancier[];
     winkelproducten: number; metMinimum: number;
+    /** Zoveel ingrediënten zijn niet gekoppeld; wat daarvoor nodig is, staat niet in de voorstellen. */
+    ongekoppeld: number;
 }
 
 const PLEKKEN = [{ plek: 'keuken', href: '/inkoop' }, { plek: 'winkel', href: '/winkel/bestellijst' }] as const;
@@ -72,6 +76,6 @@ export function bouwBestelblad(b: BladBron): Bestelblad {
         leveranciers: b.leveranciers.map((l) => ({ rij: l, n: b.vaak.get(l.id) ?? 0 }))
             .sort((x, y) => Number(Boolean(y.rij.order_cutoff)) - Number(Boolean(x.rij.order_cutoff)) || y.n - x.n || (x.rij.voorkeur_rang ?? 99) - (y.rij.voorkeur_rang ?? 99) || x.rij.naam.localeCompare(y.rij.naam, 'nl'))
             .map(({ rij: l }) => ({ id: l.id, naam: l.naam, soort: l.type ?? '', email: l.email?.trim() || null, telefoon: l.tel?.trim() || null, tijd: leesBesteltijd(l.order_cutoff), levertijd: l.lead_time_days, vast: vast(l) })),
-        winkelproducten: b.winkelproducten, metMinimum: b.metMinimum,
+        winkelproducten: b.winkelproducten, metMinimum: b.metMinimum, ongekoppeld: b.ongekoppeld,
     };
 }

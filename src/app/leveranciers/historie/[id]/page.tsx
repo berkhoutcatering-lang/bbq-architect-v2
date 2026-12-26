@@ -139,7 +139,7 @@ export default function LeverancierHistoriePage() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))', gap: 18 }}>
         {/* Prijs-trends per ingredient */}
         <section className="bh-pakket__card" style={{ padding: 16 }}>
           <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, margin: '0 0 12px', fontSize: 16, fontWeight: 600 }}>

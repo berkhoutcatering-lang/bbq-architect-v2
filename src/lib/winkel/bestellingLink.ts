@@ -4,6 +4,8 @@
  */
 const WEBSHOP = '/verkoop/webshop';
 
+/** Alle winkelbestellingen, per dag in hun vakje. Niet /verkoop/bestellingen: dat zijn de gourmetboxen. */
+export const BESTELLINGEN_HREF = WEBSHOP;
 export const bestellingHref = (nummer: string) => `${WEBSHOP}#order=${encodeURIComponent(nummer)}`;
 export const PRIJS_HREF = `${WEBSHOP}#prijs`;
 

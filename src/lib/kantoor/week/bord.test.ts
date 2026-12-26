@@ -6,7 +6,7 @@ import type { KlusVoorstel } from './week';
 const MA = '2027-01-04';
 const regel = (r: Partial<PlanningRegel>): PlanningRegel => ({ id: 'r', soort: 'afhalen', tijd: '', titel: 'x', detail: '', klaar: false, href: null, ...r });
 const dagen: PlanningDag[] = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09'].map((dag) => ({ dag, afhalen: 0, regels: dag === '2027-01-07' ? [regel({ id: 'a', titel: 'Proef 1' }), regel({ id: 'k', soort: 'keuken', titel: 'Snijden' })] : [] }));
-const v: KlusVoorstel = { sleutel: 's1', orderId: 1, eventId: null, titel: 'Proef 1', wat: '8× schaal', ophaaldag: '2027-01-07', dag: '2027-01-06', dagen: [] };
+const v: KlusVoorstel = { sleutel: 's1', orderId: 1, titel: 'Proef 1', wat: '8× schaal', ophaaldag: '2027-01-07', dag: '2027-01-06', dagen: [] };
 
 describe('weekbord', () => {
     it('toont de winkeldagen van de week', () => {

@@ -98,6 +98,13 @@ describe('deurFeiten', () => {
         expect(feiten({ ...bron, soort: 'zondag', vandaag: ZO })).toEqual({ toonbank: 'Gisteren € 900,00', planning: 'Dinsdag 1 gepland', kassa: 'Openen', mail: '3 open' });
         expect(feiten({ ...bron, soort: 'maandag', vandaag: MA }).toonbank).toBe('Zaterdag € 900,00');
     });
+    it('alleen bestellingen is iets anders dan niets gepland', () => {
+        const alleen = (d: string, n: number): PlanningDag => ({ dag: d, regels: [regel({ id: 'a', soort: 'afhalen' })], afhalen: n });
+        const leeg = { omzet: null, mail: null };
+        expect(deurFeiten({ ...leeg, soort: 'werk', vandaag: DI, planning: [alleen(DI, 8)] }).planning).toBe('Alleen bestellingen');
+        expect(deurFeiten({ ...leeg, soort: 'werk', vandaag: DI, planning: [dag(DI)] }).planning).toBe('Niets gepland');
+        expect(deurFeiten({ ...leeg, soort: 'maandag', vandaag: MA, planning: [alleen(DI, 2)] }).planning).toBe('Dinsdag alleen bestellingen');
+    });
     it('wat we niet weten blijft leeg', () => {
         expect(deurFeiten({ soort: 'werk', vandaag: DI, omzet: null, planning: null, mail: null })).toEqual({ toonbank: '', planning: '', kassa: '', mail: '' });
     });
@@ -160,5 +167,10 @@ describe('bestellingen op tafel in de kamer Klant', () => {
         const r = bestellingenSamen([1, 2, 3, 4, 5].map((n) => t(`bestelling-${n}`, n === 2 ? '! noten' : 'Telefoon')));
         expect(r.map((x) => x.titel)).toEqual(['bestelling-2', '4 andere bestellingen klaarzetten']);
         expect(bestellingenSamen([1, 2, 3].map((n) => t(`wegzet-${n}`)))).toHaveLength(3);
+    });
+    it('de verzamelregel wijst naar de vakjes per dag bij Webshop, niet naar Gourmetboxen', () => {
+        const samen = bestellingenSamen([1, 2, 3, 4].map((n) => t(`bestelling-${n}`))).find((x) => x.id === 'bestellingen')!;
+        expect(samen.href).toBe('/verkoop/webshop');
+        expect(samen.onder).toBe('Ze staan per dag bij Webshop');
     });
 });

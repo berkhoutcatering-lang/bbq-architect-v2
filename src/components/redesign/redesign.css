@@ -611,6 +611,15 @@
 
 .redesign-root .qline .total { text-align: right; font-family: var(--font-display); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
 
+/* Telefoon: vijf vaste kolommen passen niet (regeltotaal viel buiten beeld).
+   Naam en totaal op de eerste rij, stukprijs en marge eronder. */
+@media (max-width: 640px) {
+  .redesign-root .qline { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 6px; padding: 12px 14px; }
+  .redesign-root .qline .total { grid-column: 3; grid-row: 1; }
+  .redesign-root .qline .unit { grid-column: 2; grid-row: 2; }
+  .redesign-root .qline .margin-strip { grid-column: 3; grid-row: 2; min-width: 92px; text-align: right; }
+}
+
 .redesign-root .qline-add {
   padding: 10px 18px; font-size: 12px; color: var(--muted); cursor: pointer;
   border-top: 1px dashed var(--border); display: flex; align-items: center; gap: 8px;
