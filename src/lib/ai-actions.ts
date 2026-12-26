@@ -1,6 +1,10 @@
 import { normalizeBereidingswijze } from './utils';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FactuurItem, OfferteItem } from '@/types';
+import { dienstUren } from '@/lib/diensturen';
+import { isOpenstaand, isVerstuurd } from '@/lib/factuurStatus';
+import { haalJaaromzet } from '@/lib/haalJaaromzet';
+import { jaaromzetTekst, OMZET_ONBEKEND } from '@/lib/jaaromzet';
 import { isKantoorNotitie } from '@/lib/kantoor/week/week';
 
 // Converteer AI ingredienten data naar text[] array voor Supabase
@@ -79,8 +83,12 @@ interface ContextData {
     rtr_items?: Record<string, unknown>[];
     pack_lists?: Record<string, unknown>[];
     weekoverzicht?: Record<string, number>;
-    boekhoudingKPIs?: { totaalOmzet: number; totaalBetaald: number; totaalOpenstaand: number; totaalVerlopen: number };
-    financienMaanden?: Record<string, { maand: string; omzet: number; offertes: number; uren: number }>;
+    /** De omzet van dit en vorig jaar als kant-en-klare regels (kassa, webshop en facturen, zonder btw). */
+    omzetTekst?: string[];
+    /** De laatste facturen, met btw. Dit is niet de omzet: de kassa en de webshop zitten er niet in. */
+    facturenKPIs?: { aantal: number; gefactureerd: number; betaald: number; openstaand: number; verlopen: number };
+    /** Geaccepteerde offertes en gewerkte uren per maand: verwachting en inzet, geen omzet. */
+    financienMaanden?: { maand: string; offertes: number; offerteBedrag: number; uren: number }[];
     financienJaar?: number;
     folders?: Record<string, unknown>[];
     recenteOffertes?: Record<string, unknown>[];
@@ -1130,41 +1138,36 @@ export async function loadPageContextData(pathname: string, supabase: SupabaseCl
             // hierheen, dus de hele context laden ongeacht ?tab=...
             const offFinRes = await supabase.from('offertes').select('id,nummer,status,client_naam,datum,basis_prijs_pp,aantal_gasten,korting,items,vaste_kosten,menu_selectie').order('datum', { ascending: false }).limit(100);
             const facFinRes = await supabase.from('facturen').select('id,nummer,status,client_naam,datum,vervaldatum,items').order('datum', { ascending: false }).limit(50);
-            const urenFinRes = await supabase.from('time_logs').select('id,start_time,end_time,personeel_id').order('start_time', { ascending: false }).limit(200);
+            const urenFinRes = await supabase.from('time_logs').select('id,start_time,end_time,status,personeel_id').order('start_time', { ascending: false }).limit(200);
             ctx.offertes = offFinRes.data || [];
             ctx.facturen = facFinRes.data || [];
             ctx.time_logs = urenFinRes.data || [];
 
-            // Boekhouding-KPIs uit facturen
-            let totaalOmzet = 0, totaalBetaald = 0, totaalOpenstaand = 0, totaalVerlopen = 0;
-            (facFinRes.data || []).forEach(function (f: Record<string, unknown>) {
-                const t = calcFactuurTotaal(f);
-                totaalOmzet += t.totaal;
-                if (f.status === 'betaald') totaalBetaald += t.totaal;
-                if (f.status === 'concept' || f.status === 'verzonden' || f.status === 'verlopen') totaalOpenstaand += t.totaal;
-                if (f.status === 'verlopen') totaalVerlopen += t.totaal;
-            });
-            ctx.boekhoudingKPIs = { totaalOmzet, totaalBetaald, totaalOpenstaand, totaalVerlopen };
             const jaar = new Date().getFullYear();
-            const maanden: Record<string, { maand: string; omzet: number; offertes: number; uren: number }> = {};
-            for (let m = 1; m <= 12; m++) {
-                const mStr = String(m).padStart(2, '0');
-                maanden[mStr] = { maand: new Date(jaar, m - 1, 1).toLocaleString('nl-NL', { month: 'long' }), omzet: 0, offertes: 0, uren: 0 };
-            }
-            (offFinRes.data || []).filter(function (o: Record<string, unknown>) {
-                return ['goedgekeurd', 'geaccepteerd', 'voltooid'].includes((o.status as string) || '') && ((o.datum as string) || '').startsWith(String(jaar));
-            }).forEach(function (o: Record<string, unknown>) {
-                const mStr = ((o.datum as string) || '').split('-')[1];
-                if (!maanden[mStr]) return;
-                maanden[mStr].omzet += calcOfferteTotaal(o).totaal;
-                maanden[mStr].offertes += 1;
+            ctx.omzetTekst = await Promise.all([haalJaaromzet(jaar), haalJaaromzet(jaar - 1)])
+                .then((j) => jaaromzetTekst(...j.map((x) => x.omzet)))
+                .catch((e) => { console.error('[ai-actions] omzet:', e); return [OMZET_ONBEKEND]; });
+
+            const verstuurd = (facFinRes.data || []).filter((f) => f.status === 'betaald' || isVerstuurd(f));
+            const vandaag = new Date().toISOString().slice(0, 10);
+            const som = (rijen: Record<string, unknown>[]) => rijen.reduce((s, f) => s + calcFactuurTotaal(f).totaal, 0);
+            ctx.facturenKPIs = {
+                aantal: verstuurd.length,
+                gefactureerd: som(verstuurd),
+                betaald: som(verstuurd.filter((f) => f.status === 'betaald')),
+                openstaand: som(verstuurd.filter(isOpenstaand)),
+                verlopen: som(verstuurd.filter((f) => isOpenstaand(f) && !!f.vervaldatum && f.vervaldatum < vandaag)),
+            };
+            ctx.financienMaanden = Array.from({ length: 12 }, (_, i) => {
+                const maand = `${jaar}-${String(i + 1).padStart(2, '0')}`;
+                const akkoord = (offFinRes.data || []).filter((o) => ['goedgekeurd', 'geaccepteerd', 'voltooid'].includes(o.status || '') && (o.datum || '').startsWith(maand));
+                return {
+                    maand: new Date(jaar, i, 1).toLocaleString('nl-NL', { month: 'long' }),
+                    offertes: akkoord.length,
+                    offerteBedrag: akkoord.reduce((s, o) => s + calcOfferteTotaal(o).totaal, 0),
+                    uren: (urenFinRes.data || []).filter((u) => (u.start_time || '').startsWith(maand)).reduce((s, u) => s + dienstUren(u), 0),
+                };
             });
-            (urenFinRes.data || []).filter(function (u: Record<string, unknown>) { return ((u.datum as string) || '').startsWith(String(jaar)); }).forEach(function (u: Record<string, unknown>) {
-                const mStr = ((u.datum as string) || '').split('-')[1];
-                if (!maanden[mStr]) return;
-                maanden[mStr].uren += ((u.uren as number) || 0);
-            });
-            ctx.financienMaanden = maanden;
             ctx.financienJaar = jaar;
         }
 
@@ -1523,25 +1526,25 @@ export function formatContextForPrompt(contextData: ContextData | null): string 
         });
         lines.push('');
     }
-    if (contextData.boekhoudingKPIs) {
-        const kpi = contextData.boekhoudingKPIs;
-        lines.push('**Boekhouding KPIs:**');
-        lines.push('- Totale omzet (facturen): ' + fmtEur(kpi.totaalOmzet));
-        lines.push('- Betaald: ' + fmtEur(kpi.totaalBetaald));
-        lines.push('- Openstaand: ' + fmtEur(kpi.totaalOpenstaand));
-        lines.push('- Verlopen (niet betaald): ' + fmtEur(kpi.totaalVerlopen));
+    if (contextData.omzetTekst) {
+        lines.push('**Omzet:**', ...contextData.omzetTekst, '');
+    }
+    if (contextData.facturenKPIs) {
+        const kpi = contextData.facturenKPIs;
+        lines.push('**Laatste ' + kpi.aantal + ' verstuurde facturen (met btw, dit is niet de hele omzet):**');
+        lines.push('- Gefactureerd: ' + fmtEur(kpi.gefactureerd));
+        lines.push('- Betaald: ' + fmtEur(kpi.betaald));
+        lines.push('- Openstaand: ' + fmtEur(kpi.openstaand));
+        lines.push('- Te laat (vervaldatum voorbij): ' + fmtEur(kpi.verlopen));
         lines.push('');
     }
     if (contextData.financienMaanden) {
-        lines.push('**Financi\u00ebn ' + contextData.financienJaar + ' \u2014 maandoverzicht:**');
-        Object.values(contextData.financienMaanden).forEach(function (m) {
-            if (m.omzet > 0 || m.uren > 0) {
-                const arbeidskosten = m.uren * 35;
-                const netto = m.omzet - arbeidskosten;
-                lines.push('- ' + m.maand + ': omzet ' + fmtEur(m.omzet) + ' | ' + m.offertes + ' events | ' + m.uren + 'u arbeid (' + fmtEur(arbeidskosten) + ') | netto ~' + fmtEur(netto));
-            }
-        });
-        lines.push('');
+        const maanden = contextData.financienMaanden.filter((m) => m.offertes > 0 || m.uren > 0);
+        if (maanden.length > 0) {
+            lines.push('**Geaccepteerde offertes en gewerkte uren in ' + contextData.financienJaar + ' (geen omzet, die staat hierboven):**');
+            maanden.forEach((m) => lines.push('- ' + m.maand + ': ' + m.offertes + ' geaccepteerde ' + (m.offertes === 1 ? 'offerte' : 'offertes') + ' (' + fmtEur(m.offerteBedrag) + ' met btw), ' + m.uren.toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + ' uur gewerkt'));
+            lines.push('');
+        }
     }
     if (contextData.folders && contextData.folders.length > 0) {
         lines.push('**Gespreksmappen:**');

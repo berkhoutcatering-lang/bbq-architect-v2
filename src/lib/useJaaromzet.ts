@@ -1,17 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { KassaRegel } from '@/lib/financeAnalytics';
-import type { Jaaromzet } from '@/lib/jaaromzet';
-
-/** Wat `/api/financien/omzet` teruggeeft: de kassa en webshop per maand, en het totaal met de facturen erbij. */
-export interface JaarOmzet { jaar: number; verkoop: KassaRegel[]; omzet: Jaaromzet }
-
-export async function haalJaaromzet(jaar: number): Promise<JaarOmzet> {
-    const r = await fetch(`/api/financien/omzet?jaar=${jaar}`);
-    if (!r.ok) throw new Error(`omzet ${jaar}: ${r.status}`);
-    return r.json();
-}
+import { haalJaaromzet, type JaarOmzet } from '@/lib/haalJaaromzet';
 
 /**
  * De omzet van een jaar. `begin` is wat de server al meegaf, dan staat hij er meteen.

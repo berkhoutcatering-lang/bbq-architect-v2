@@ -70,6 +70,8 @@ export interface AgingResult {
     buckets: AgingBucket[];
 }
 
+const nettoTotaal = (items: FactuurMin['items']) => (items || []).reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.prijs) || 0), 0);
+
 function lineTotal(items: FactuurMin['items']): number {
     if (!Array.isArray(items)) return 0;
     return items.reduce((s, it) => s + ((it.qty || 0) * (it.prijs || 0) * (1 + resolveBtwPct(it.btw) / 100)), 0);
@@ -151,12 +153,13 @@ export interface ConcentrationResult {
 
 const CONCENTRATION_THRESHOLD = 0.30;
 
-export function computeConcentration(facturen: FactuurMin[]): ConcentrationResult {
+/** Alles zonder btw. `overigeOmzet` = kassa en webshop: zonder die lijkt elke factuurklant veel te groot. */
+export function computeConcentration(facturen: FactuurMin[], overigeOmzet = 0): ConcentrationResult {
     const perClient: Record<string, number> = {};
-    let totaal = 0;
+    let totaal = overigeOmzet;
     for (const f of facturen) {
         if (f.status !== 'betaald') continue;
-        const t = lineTotal(f.items);
+        const t = nettoTotaal(f.items);
         if (t <= 0) continue;
         const naam = f.client_naam || 'Onbekend';
         perClient[naam] = (perClient[naam] || 0) + t;

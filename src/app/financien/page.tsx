@@ -3,7 +3,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { LoadingState } from '@/components/LoadingState';
 import { laadJaarVerkoop } from '@/lib/btwAangifteBronnen';
 import { jaaromzet, perMaand } from '@/lib/jaaromzet';
-import type { JaarOmzet } from '@/lib/useJaaromzet';
+import type { JaarOmzet } from '@/lib/haalJaaromzet';
 import FinancienClient, { type FinancienInitial } from './_components/FinancienClient';
 
 export const dynamic = 'force-dynamic';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeBalans, computeBtwAangifte, computeResultatenrekening, type KassaRegel } from './financeAnalytics';
+import { computeBalans, computeBtwAangifte, computeConcentration, computeResultatenrekening, type KassaRegel } from './financeAnalytics';
 import { btwPerTarief, groei, jaaromzet, jaaromzetTekst, perMaand } from './jaaromzet';
 
 const factuur = (datum: string, bedrag: number, status = 'betaald') => ({ datum, status, items: [{ qty: 1, prijs: bedrag, btw: 9 }] });
@@ -71,6 +71,11 @@ describe('jaaromzetTekst (voor de chat)', () => {
         expect(t[0]).toBe('Omzet 2026, zonder btw: € 960,30 (kassa € 650,30, webshop € 30,00, facturen € 280,00).');
         expect(t.filter((r) => r.startsWith('- '))).toEqual(['- augustus: € 700,00 (kassa € 500,00, facturen € 200,00)', '- december: € 260,30 (kassa € 150,30, webshop € 30,00, facturen € 80,00)']);
     });
+    it('zet twee jaren onder elkaar en legt de telling één keer uit', () => {
+        const t = jaaromzetTekst(jaaromzet(facturen, kassa, 2026), jaaromzet(facturen, kassa, 2025));
+        expect(t.filter((r) => r.startsWith('Omzet '))).toHaveLength(2);
+        expect(t.filter((r) => r.includes('btw-aangifte'))).toHaveLength(1);
+    });
     it('een jaar zonder omzet zegt dat gewoon', () => expect(jaaromzetTekst(jaaromzet([], [], 2025))).toEqual(['In 2025 staat er geen omzet in BBQ Architect.']));
 });
 
@@ -83,5 +88,13 @@ describe('btwPerTarief', () => {
     });
     it('laat verkoop zonder tarief apart staan in plaats van te raden', () => {
         expect(btwPerTarief([], [{ datum: '2026-01-05', btw_pct: null, omzet: 5, btw: 0 }], 2026)).toEqual([{ pct: null, netto: 5, btw: 0 }]);
+    });
+});
+
+describe('klantaandeel in de omzet', () => {
+    const f = [{ ...factuur('2026-08-31', 400), client_naam: 'Testklant' }, { ...factuur('2026-09-30', 100), client_naam: 'Ander' }];
+    it('is het aandeel in de hele omzet, dus met kassa en webshop erbij', () => {
+        expect(computeConcentration(f)).toMatchObject({ top_client_pct: 80, warning: true });
+        expect(computeConcentration(f, 1500)).toMatchObject({ top_client_pct: 20, warning: false, totaal_omzet: 2000 });
     });
 });

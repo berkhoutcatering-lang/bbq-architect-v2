@@ -93,18 +93,28 @@ export function btwPerTarief(facturen: readonly FactuurMin[], verkoop: readonly 
 const euro = (n: number) => formatEur(n).replace(/\s/g, ' ');
 const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 
+/** 2026-12 → december. */
+export const maandNaam = (maand: string) => MAANDEN[Number(maand.slice(5, 7)) - 1];
+
+export const OMZET_UITLEG = 'Kassa, webshop (zodra het betaald is) en verstuurde facturen samen, zonder btw: dezelfde telling als de btw-aangifte en de pagina Financiën. De voordeur en het weekrapport noemen omzet mét btw en zonder facturen, dus die bedragen zijn anders.';
+
+/** Voor de chat als de kassa er niet is: dan geen bedrag, ook geen half bedrag. */
+export const OMZET_ONBEKEND = 'De omzet is nu niet te lezen. Noem geen omzetbedrag, zeg dat het ophalen niet lukte.';
+
 /** Waar de omzet vandaan komt, alleen wat er is: "kassa € 100,00, facturen € 50,00". */
 export function herkomst(d: OmzetDelen): string {
     return (['kassa', 'webshop', 'facturen'] as const).filter((k) => d[k] !== 0).map((k) => `${k} ${euro(d[k])}`).join(', ');
 }
 
 /** Dezelfde cijfers als regels tekst voor de chat, zodat die niets zelf hoeft op te tellen. */
-export function jaaromzetTekst(j: Jaaromzet): string[] {
-    const met = j.maanden.filter((m) => m.totaal !== 0);
-    if (!met.length) return [`In ${j.jaar} staat er geen omzet in BBQ Architect.`];
-    return [
-        `Omzet ${j.jaar}, zonder btw: ${euro(j.totaal)} (${herkomst(j)}).`,
-        ...met.map((m) => `- ${MAANDEN[Number(m.maand.slice(5)) - 1]}: ${euro(m.totaal)} (${herkomst(m)})`),
-        'Dit is dezelfde telling als de btw-aangifte. De voordeur en het weekrapport noemen omzet mét btw en zonder facturen, dus die bedragen zijn anders.',
-    ];
+export function jaaromzetTekst(...jaren: Jaaromzet[]): string[] {
+    const regels = jaren.flatMap((j) => {
+        const met = j.maanden.filter((m) => m.totaal !== 0);
+        if (!met.length) return [`In ${j.jaar} staat er geen omzet in BBQ Architect.`];
+        return [
+            `Omzet ${j.jaar}, zonder btw: ${euro(j.totaal)} (${herkomst(j)}).`,
+            ...met.map((m) => `- ${maandNaam(m.maand)}: ${euro(m.totaal)} (${herkomst(m)})`),
+        ];
+    });
+    return jaren.some((j) => j.totaal !== 0) ? [...regels, OMZET_UITLEG] : regels;
 }

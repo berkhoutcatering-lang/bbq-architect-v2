@@ -27,6 +27,7 @@ function nep(gmail: Gmail = 'gekoppeld', eigenaar = true): Kist & { geschreven: 
         eigenaar: () => eigenaar,
         facturen: lees('facturen'), kantoor: lees('kantoor'),
         prijzen: async (tekst: string) => { gelezen.push(`prijzen:${tekst}`); return []; },
+        jaaromzet: async (jaar: number) => { gelezen.push(`jaaromzet:${jaar}`); return []; },
         btw: async (v: unknown) => { gelezen.push(`btw:${JSON.stringify(v)}`); return []; },
         product: async (id: string) => { gelezen.push(`product:${id}`); return id === PRODUCT.id ? PRODUCT : null; },
         laatsteFoto: () => ({ gesprekId: GESPREK, nr: 2 }),
@@ -51,7 +52,7 @@ const GELDIG: Record<string, unknown> = {
     zoek_recept: { tekst: 'pulled pork' }, recept: { id: '6', bron: 'recept' }, kostprijs: { gerecht: 'pulled' }, voorraad: { tekst: 'rollade' },
     agenda: { van: '2026-12-01', tot: '2026-12-31' }, notities: {}, artikelen: { tekst: 'plank' }, klanten: { tekst: 'Bericht' }, scherm_stand: {},
     zoek_mail: { zoek: 'from:veerbeek has:attachment' }, zoek_product: { tekst: 'blond' },
-    facturen: {}, prijzen: {}, btw: {}, kantoor: {},
+    facturen: {}, prijzen: {}, btw: {}, kantoor: {}, jaaromzet: {},
 };
 
 describe('voerGereedschapUit', () => {
@@ -79,7 +80,7 @@ describe('voerGereedschapUit', () => {
     });
     it('facturen, btw en het kantoor zijn alleen voor de eigenaar', async () => {
         const kist = nep('gekoppeld', false);
-        for (const naam of ['facturen', 'btw', 'kantoor']) expect((await voerGereedschapUit(naam, {}, kist)).isFout, naam).toBe(true);
+        for (const naam of ['facturen', 'btw', 'kantoor', 'jaaromzet']) expect((await voerGereedschapUit(naam, {}, kist)).isFout, naam).toBe(true);
         expect(kist.gelezen).toEqual([]);
         expect((await voerGereedschapUit('prijzen', { tekst: 'kaas' }, kist)).isFout).toBe(false);
         expect(kist.gelezen).toEqual(['prijzen:kaas']);
@@ -89,6 +90,13 @@ describe('voerGereedschapUit', () => {
         expect((await voerGereedschapUit('btw', { jaar: 2026, kwartaal: 3 }, kist)).isFout).toBe(false);
         expect((await voerGereedschapUit('btw', { kwartaal: 5 }, kist)).isFout).toBe(true);
         expect(kist.gelezen).toEqual(['btw:{"jaar":2026,"kwartaal":3}']);
+    });
+    it('jaaromzet neemt zonder jaar het lopende jaar', async () => {
+        const kist = nep();
+        await voerGereedschapUit('jaaromzet', {}, kist);
+        await voerGereedschapUit('jaaromzet', { jaar: 2025 }, kist);
+        expect(kist.gelezen).toEqual(['jaaromzet:2026', 'jaaromzet:2025']);
+        expect((await voerGereedschapUit('jaaromzet', { jaar: 26 }, kist)).isFout).toBe(true);
     });
     it('onbekend gereedschap is een fout', async () => {
         expect((await voerGereedschapUit('sql', { query: 'delete' }, nep())).isFout).toBe(true);
@@ -123,7 +131,7 @@ describe('voerGereedschapUit', () => {
         expect((await voerGereedschapUit('stel_scherm_koppelen_voor', { code: '482913', naam: 'Keuken links' }, nep())).kaart).toMatchObject({ type: 'scherm', titel: 'Scherm koppelen' });
     });
     it('gereedschapslijst is stabiel voor de cache', () => {
-        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'klanten', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor', 'bon_naar_kistje', 'zoek_product', 'stel_productfoto_voor', 'facturen', 'prijzen', 'btw', 'kantoor']);
+        expect(GEREEDSCHAP.map((g) => g.name)).toEqual(['omzet', 'bestellingen', 'werklijst', 'zoek_recept', 'recept', 'kostprijs', 'voorraad', 'agenda', 'notities', 'artikelen', 'klanten', 'scherm_stand', 'stel_bestelling_voor', 'stel_klus_voor', 'stel_notitie_voor', 'stel_scherm_koppelen_voor', 'zet_op_scherm', 'zoek_mail', 'stel_bon_uit_mail_voor', 'bon_naar_kistje', 'zoek_product', 'stel_productfoto_voor', 'facturen', 'prijzen', 'btw', 'kantoor', 'jaaromzet']);
     });
     it('zet_op_scherm zet meteen, zonder kaartje', async () => {
         const kist = nep();

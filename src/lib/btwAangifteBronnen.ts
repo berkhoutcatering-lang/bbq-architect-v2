@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BonVoorbelasting, FactuurMin, KassaRegel } from '@/lib/financeAnalytics';
+import { jaaromzet, type Jaaromzet } from '@/lib/jaaromzet';
 
 /** Bon zoals de aangifte-schermen hem nodig hebben. */
 export type AangifteBon = BonVoorbelasting & {
@@ -491,6 +492,13 @@ export async function laadJaarVerkoop(sb: SupabaseClient, orgId: string, jaar: n
     const start = `${jaar}-01-01`, eind = `${jaar}-12-31`;
     const [facturen, verkoop] = await Promise.all([laadFacturen(sb, orgId, start, eind), laadVerkoop(sb, orgId, start, eind)]);
     return { jaar, facturen: facturen.data, verkoop: verkoop.kassa, fout: [facturen.error && `Facturen niet te lezen: ${facturen.error.message}`, verkoop.kassa_fout].filter(Boolean).join(' · ') || null };
+}
+
+/** De jaaromzet zelf. Faalt liever dan dat hij een te laag bedrag geeft. */
+export async function laadJaaromzet(sb: SupabaseClient, orgId: string, jaar: number): Promise<Jaaromzet> {
+    const { facturen, verkoop, fout } = await laadJaarVerkoop(sb, orgId, jaar);
+    if (fout) throw new Error(fout);
+    return jaaromzet(facturen, verkoop, jaar);
 }
 
 export async function laadAangifteBronnen(

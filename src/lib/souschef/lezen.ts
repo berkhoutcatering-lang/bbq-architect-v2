@@ -4,6 +4,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatEur } from '@/lib/format';
 import { effectieveKostprijsPP, kostprijsBron } from '@/lib/gerecht-kosten';
+import { ONLINE_KOLOMMEN, onlinePerDag, onlineVanaf, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
 import { cadeaubonVanRegels, dagTotalen, type BonRij } from '@/lib/toonbank/overzicht';
 import type { ArtikelInfo } from './bestelling';
 import type { ProductInfo } from './gereedschap';
@@ -20,14 +21,15 @@ const zoekPatroon = (t: string) => `%${t.replace(/[%_\\]/g, ' ').trim()}%`;
 
 /* ── Omzet ──────────────────────────────────────────────────────────────── */
 
-export interface DagOmzet { datum: string; omzet_incl_cents: number; aantal_bonnen: number; pin_cents: number; contant_cents: number; cadeaubon_cents: number }
+export interface DagOmzet { datum: string; omzet_incl_cents: number; aantal_bonnen: number; pin_cents: number; contant_cents: number; cadeaubon_cents: number; /** Zit al in omzet_incl_cents, niet in pin en contant. */ webshop_cents: number }
 
-/** Elke dag van van t/m tot, ook zonder bonnen; per dag precies wat de Toonbank-pagina toont (dagTotalen). */
-export function omzetPerDag(bonnen: (BonRij & { bedrijfsdag: string })[], van: string, tot: string): DagOmzet[] {
-    const uit: DagOmzet[] = [];
+/** Elke dag van van t/m tot, ook zonder verkoop: de Toonbank (dagTotalen) plus wat er van de webshop betaald is, net als de voordeur. */
+export function omzetPerDag(bonnen: (BonRij & { bedrijfsdag: string })[], van: string, tot: string, online: readonly OnlineBetaling[] = []): DagOmzet[] {
+    const uit: DagOmzet[] = [], web = onlinePerDag(online);
     for (let d = van; d <= tot; d = plusDag(d, 1)) {
         const t = dagTotalen(bonnen.filter((b) => b.bedrijfsdag === d));
-        uit.push({ datum: d, omzet_incl_cents: t.omzet_incl_cents, aantal_bonnen: t.aantal_bonnen, pin_cents: t.pin_cents, contant_cents: t.contant_cents, cadeaubon_cents: t.cadeaubon_cents });
+        const webshop_cents = web.filter((o) => o.dag === d).reduce((s, o) => s + o.cents, 0);
+        uit.push({ datum: d, omzet_incl_cents: t.omzet_incl_cents + webshop_cents, aantal_bonnen: t.aantal_bonnen, pin_cents: t.pin_cents, contant_cents: t.contant_cents, cadeaubon_cents: t.cadeaubon_cents, webshop_cents });
     }
     return uit;
 }
@@ -42,16 +44,24 @@ async function bonnenVan(sb: Sb, orgId: string, van: string, tot: string) {
         .map((b) => ({ ...b, cadeaubon_cents: cadeaubonVanRegels(b.toonbank_bon_regels ?? []) }));
 }
 
+/** Webshop-bestellingen waar in deze periode op betaald is; een dag ruimer opgehaald, de rekenregel kiest de Nederlandse dag. */
+async function onlineVan(sb: Sb, orgId: string, van: string): Promise<OnlineBetaling[]> {
+    const { data, error } = await sb.from('winkel_orders').select(ONLINE_KOLOMMEN)
+        .eq('organization_id', orgId).or(onlineVanaf(`${plusDag(van, -1)}T00:00:00Z`)).limit(5_000);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as OnlineBetaling[];
+}
+
 export async function laadOmzet(sb: Sb, orgId: string, van: string, tot: string) {
-    const bonnen = await bonnenVan(sb, orgId, van, tot);
-    const dagen = omzetPerDag(bonnen, van, tot);
+    const [bonnen, online] = await Promise.all([bonnenVan(sb, orgId, van, tot), onlineVan(sb, orgId, van)]);
+    const dagen = omzetPerDag(bonnen, van, tot, online);
     const totaal = dagen.reduce((s, d) => s + d.omzet_incl_cents, 0);
     return {
         dagen: dagen.map((d) => ({ ...d, omzet: euro(d.omzet_incl_cents) })),
         totaal_cents: totaal,
         totaal: euro(totaal),
-        uitleg: 'Omzet incl. btw van de Toonbank-kassa, zoals Verkoop → Toonbank → Bonnen het toont. Webshop-betalingen vooraf zitten er niet in.',
-        bron: { tabel: 'toonbank_bonnen', van, tot, regels: bonnen.length } satisfies Bron,
+        uitleg: 'Omzet met btw van de Toonbank-kassa plus wat er van webshop-bestellingen betaald is (webshop_cents), net als op de voordeur. Facturen zitten er niet in; vraag voor het hele plaatje jaaromzet.',
+        bron: { tabel: 'toonbank_bonnen, winkel_orders', van, tot, regels: bonnen.length } satisfies Bron,
     };
 }
 
@@ -373,7 +383,7 @@ export async function laadVandaagStrook(sb: Sb, orgId: string, nu: Date): Promis
         bestelRijen(sb, orgId, dag, dag).catch(() => [] as BestelRij[]),
         klussenVan(sb, orgId, dag).catch(() => [] as Klus[]),
         notitieRijen(sb, orgId).catch(() => [] as NotitieRij[]),
-        bonnenVan(sb, orgId, dag, dag).then((b) => omzetPerDag(b, dag, dag)[0].omzet_incl_cents).catch(() => null),
+        Promise.all([bonnenVan(sb, orgId, dag, dag), onlineVan(sb, orgId, dag)]).then(([b, o]) => omzetPerDag(b, dag, dag, o)[0].omzet_incl_cents).catch(() => null),
     ]);
     return {
         ophalen: new Set(rijen.filter((r) => !r.opgehaald_at).map((r) => r.winkel_orders.id)).size,

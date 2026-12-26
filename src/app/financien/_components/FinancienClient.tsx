@@ -35,7 +35,8 @@ import { ResultaatKaart, VermogenKaart } from './sections/ResultaatKaarten';
 import AgingPanel from './sections/AgingPanel';
 import ConcentrationBanner from './sections/ConcentrationBanner';
 import { btwPerTarief } from '@/lib/jaaromzet';
-import { useJaaromzet, type JaarOmzet } from '@/lib/useJaaromzet';
+import type { JaarOmzet } from '@/lib/haalJaaromzet';
+import { useJaaromzet } from '@/lib/useJaaromzet';
 import { isOpenstaand } from '@/lib/factuurStatus';
 import { formatPercent } from '@/lib/format';
 
@@ -631,7 +632,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
             {tab === 'clients' && (
                 <PageSection>
                     {/* Pillar #4 — klant-concentratie warning */}
-                    <ConcentrationBanner facturen={facturen as any} />
+                    <ConcentrationBanner facturen={facturen as any} omzet={resultaat?.omzet_bron ?? null} />
 
                     <MetallicCard hover={false} className="mt-4">
                         <div className="panel-head">
