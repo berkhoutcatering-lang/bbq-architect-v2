@@ -5,6 +5,7 @@
  */
 import sharp from 'sharp';
 import type { Bewerkt } from './bewerken';
+import type { Kader } from './standen';
 import { klem } from './kleur';
 
 /** `boven`: deel dat vrij moet blijven voor logo en header; bij een story zit daar ook de balk van Instagram. */
@@ -65,7 +66,7 @@ export function kiesUitsnede(s: Situatie, maat: Maat, dichtbij = false): Uitslag
 
 export interface Beeld extends Uitsnede { b: number; h: number; jpeg: Buffer }
 
-export async function snijdUit(foto: Pick<Bewerkt, 'rgb' | 'b' | 'h' | 'product' | 'bruikbaar'>, opties: { dichtbij?: boolean } = {}): Promise<{ beelden: Beeld[]; meldingen: string[] }> {
+export async function snijdUit(foto: Pick<Bewerkt, 'rgb' | 'b' | 'h' | 'bruikbaar'> & { product: Kader }, opties: { dichtbij?: boolean } = {}): Promise<{ beelden: Beeld[]; meldingen: string[] }> {
     const { b, h, product: p, bruikbaar } = foto;
     const situatie: Situatie = { b, h, bruikbaar, product: { x: p.x * b, y: p.y * h, b: p.b * b, h: p.h * h } };
     const beelden: Beeld[] = [], meldingen: string[] = [];

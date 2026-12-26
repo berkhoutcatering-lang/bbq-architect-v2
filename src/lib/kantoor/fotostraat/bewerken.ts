@@ -25,8 +25,8 @@ export interface Bewerkt {
     rgb: Buffer;
     b: number;
     h: number;
-    /** Het productkader ná het rechtzetten, als deel van de foto. */
-    product: Kader;
+    /** Het productkader ná het rechtzetten, als deel van de foto; leeg als het kader onbekend was. */
+    product: Kader | null;
     /** Kolommen zonder lege wig, in pixels; x1 telt niet mee. */
     bruikbaar: { x0: number; x1: number };
     graden: number;
@@ -69,7 +69,7 @@ export async function bewerkFoto(bron: Buffer, op: Opdracht): Promise<Bewerkt> {
     const [gr, gg, gb] = wit ?? [1, 1, 1];
 
     let gevonden: Masker | null = null;
-    try {
+    if (s.product) try {
         gevonden = await zoekProduct(rgb, b, h, s.product);
         if (!gevonden) meldingen.push('Het product is niet goed vrij te vinden; het licht is overal gelijk aangepast.');
     } catch (e) {
@@ -98,11 +98,12 @@ export async function bewerkFoto(bron: Buffer, op: Opdracht): Promise<Bewerkt> {
     }
 
     const grof = gauss(L, b, h, 30 * maat), fijn = gauss(L, b, h, 1.6 * maat);
-    /* Waar de kleur van het product met rust blijft: het etiket, en bij eten het hele product. */
+    /* Waar de kleur van het product met rust blijft: het etiket, en bij eten het hele product.
+       Weten we niet waar het etiket zit, dan blijft alles met rust. */
     const zacht = Math.max(1, 8 * maat), e0 = (s.etiket?.y0 ?? 1) * h, e1 = (s.etiket?.y1 ?? 0) * h;
     let klaar: Uint8Array = new Uint8Array(n * 3);
     for (let y = 0; y < h; y++) {
-        const inEtiket = op.soort !== 'drank' ? 1 : s.etiket ? klem(Math.min(y - e0, e1 - y) / zacht + 1) : 0;
+        const inEtiket = op.soort !== 'drank' || !s.product ? 1 : s.etiket ? klem(Math.min(y - e0, e1 - y) / zacht + 1) : 0;
         for (let x = 0; x < b; x++) {
             const i = y * b + x, l = L[i], mm = m[i], midden = klem(l * (1 - l) * 4);
             const l2 = Math.max(0, l + 0.1 * (l - 0.35) * midden + mm * 0.12 * (l - grof[i]) * midden + mm * 0.35 * (l - fijn[i]) * klem((l - 0.12) / 0.2));
@@ -122,16 +123,17 @@ export async function bewerkFoto(bron: Buffer, op: Opdracht): Promise<Bewerkt> {
     }
 
     let graden = 0, bruikbaar = { x0: 0, x1: b }, product = s.product;
+    const p = s.product;
     const lijn = gevonden && op.soort === 'drank' && op.producten === 1 ? middenlijn(gevonden) : null;
     if (lijn && (Math.abs(lijn.graden) > HOEK_MAX || lijn.spreiding > SPREIDING_MAX)) {
         meldingen.push('Het product staat te scheef of de rand is onduidelijk; het is niet rechtgezet.');
-    } else if (lijn && gevonden) {
-        const anker = Math.min(h - 1, (s.product.y + s.product.h) * h);
+    } else if (lijn && p) {
+        const anker = Math.min(h - 1, (p.y + p.h) * h);
         const recht = trekRecht(klaar, b, h, lijn.helling, anker);
         klaar = recht.rgb; bruikbaar = recht.bruikbaar; graden = lijn.graden;
         /* Het kader schuift mee: de bovenkant het verst, de onderkant blijft staan. */
-        const top = lijn.helling * (anker - s.product.y * h) / b, x0 = klem(s.product.x + Math.min(0, top)), x1 = klem(s.product.x + s.product.b + Math.max(0, top));
-        product = { ...s.product, x: x0, b: x1 - x0 };
+        const top = lijn.helling * (anker - p.y * h) / b, x0 = klem(p.x + Math.min(0, top)), x1 = klem(p.x + p.b + Math.max(0, top));
+        product = { ...p, x: x0, b: x1 - x0 };
     }
 
     return { rgb: Buffer.from(klaar.buffer, klaar.byteOffset, klaar.byteLength), b, h, product, bruikbaar, graden, uitgebeten: { voor: voor / Math.max(1, tel), na: na / Math.max(1, tel) }, masker: gevonden, meldingen };

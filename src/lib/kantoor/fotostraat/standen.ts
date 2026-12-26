@@ -9,7 +9,8 @@ export type Productsoort = 'drank' | 'kaas' | 'vlees' | 'onbekend';
 export interface Kader { x: number; y: number; b: number; h: number }
 
 export interface Bewerkstanden {
-    product: Kader;
+    /** Leeg = nog onbekend: dan overal gelijk licht en niet rechtzetten. */
+    product: Kader | null;
     /** Hoogte van het etiket als deel van de foto; daar blijft de kleur met rust. */
     etiket: { y0: number; y1: number } | null;
     /** Plek die wit of grijs hoort te zijn, als deel van de foto. */
@@ -47,7 +48,22 @@ export function begrensStanden(s: Bewerkstanden, soort: Productsoort): { standen
         }
     }
     if (soort !== 'drank') uit.verzadiging = 1;
-    const x = deel(s.product.x), y = deel(s.product.y);
-    uit.product = { x, y, b: deel(s.product.x + s.product.b) - x, h: deel(s.product.y + s.product.h) - y };
+    if (s.product) {
+        const x = deel(s.product.x), y = deel(s.product.y);
+        uit.product = { x, y, b: deel(s.product.x + s.product.b) - x, h: deel(s.product.y + s.product.h) - y };
+    }
     return { standen: uit, meldingen };
 }
+
+/** Welke productsoort bij het type in de winkel hoort. Wat we niet zeker weten, is onbekend. */
+export function soortVanProduct(type: string | null): Productsoort {
+    if (type === 'bier' || type === 'wijn') return 'drank';
+    if (type === 'kaas') return 'kaas';
+    if (type === 'vleeswaar' || type === 'worst') return 'vlees';
+    return 'onbekend';
+}
+
+/** Voorzichtige vaste standen zolang de Fotokijker er niet is: iets meer licht, verder niets aan de kleur. */
+export const VASTE_STANDEN: Bewerkstanden = {
+    product: null, etiket: null, neutraal: null, witbalans: 0, lichtProduct: 0.35, lichtAchtergrond: 0.35, schaduw: 0.08, verzadiging: 1,
+};
