@@ -5,3 +5,10 @@
 .bk-tabel .bh-row:first-child { border-top: 0; }
 .wb .bh-pakket__card { border-color: var(--vd-rand); border-radius: 18px; box-shadow: var(--vd-gloed); }
 .bk-maand { min-height: 36px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-solid); color: var(--text); font-size: 13px; }
+
+/* Boekhouderpakket: de regels komen uit het pakket zelf, dus het aantal wisselt. */
+.wb .bh-pakket__summary { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.bh-pakket__periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.bh-pakket__nakijken { margin-bottom: 14px; font-size: 13px; }
+.bh-pakket__nakijken ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted-light); }
+.bh-pakket__nakijken li { margin: 3px 0; }
