@@ -715,7 +715,7 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
         await update(editing as number, rest);
         showToast('Factuur aangemaakt vanuit offerte', 'success');
         const eventId = await syncQuoteToEvent(editing as number, Object.assign({}, form, { status: 'geaccepteerd' }));
-        // Trigger remaining workflow tasks (prep, inkoop, haccp) — factuur already created manually
+        // Trigger remaining workflow tasks (prep, inkoop) — factuur already created manually
         if (eventId) {
             await triggerWorkflowIfAccepted(eventId, Object.assign({}, form, { status: 'geaccepteerd' }));
         }

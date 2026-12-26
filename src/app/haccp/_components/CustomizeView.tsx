@@ -5,18 +5,14 @@ import { GanttChart, Plus, ClipboardCheck } from 'lucide-react';
 
 import Button from '@/components/Button';
 import styles from '../haccp.module.css';
-import {
-    HACCP_DISHES,
-    HACCP_EVENT,
-    type CitationMode,
-    type HaccpCheck,
-    type HaccpEvent,
-} from '../_data';
+import { klusRegel } from '@/lib/haccp/metingen';
+import { type CitationMode, type HaccpCheck, type HaccpDish, type HaccpEvent } from '../_data';
 import { CheckCard, Pill } from './atoms';
 import ResourceTimeline from './ResourceTimeline';
 
 interface Props {
     event: HaccpEvent;
+    dishes: HaccpDish[];
     checks: HaccpCheck[];
     onToggle: (id: string) => void;
     onTime: (id: string, time: string) => void;
@@ -26,6 +22,7 @@ interface Props {
 
 export default function CustomizeView({
     event,
+    dishes,
     checks,
     onToggle,
     onTime,
@@ -34,7 +31,7 @@ export default function CustomizeView({
 }: Props) {
     const [saveTemplate, setSaveTemplate] = useState(false);
     const enabled = checks.filter((c) => c.enabled);
-    const dishLookup = (id: string) => HACCP_DISHES.find((d) => d.id === id)?.name;
+    const dishLookup = (id: string) => dishes.find((d) => d.id === id)?.name;
 
     return (
         <div style={{ maxWidth: 900, margin: '0 auto' }}>
@@ -48,7 +45,7 @@ export default function CustomizeView({
             >
                 <div>
                     <div className="eyebrow" style={{ marginBottom: 4 }}>
-                        {event.title} · {event.guests} gasten
+                        {[event.title, klusRegel(event)].filter(Boolean).join(' · ')}
                     </div>
                     <h2
                         style={{
@@ -93,7 +90,7 @@ export default function CustomizeView({
                 ))}
             </div>
 
-            <div className="metal" style={{ marginBottom: 24 }}>
+            {event.servingHour !== null && <div className="metal" style={{ marginBottom: 24 }}>
                 <div
                     className="metal-head"
                     style={{
@@ -117,11 +114,11 @@ export default function CustomizeView({
                 <div style={{ padding: '12px 18px', overflowX: 'auto' }}>
                     <ResourceTimeline
                         checks={enabled}
-                        dishes={HACCP_DISHES}
-                        servingH={HACCP_EVENT.servingHour}
+                        dishes={dishes}
+                        servingH={event.servingHour}
                     />
                 </div>
-            </div>
+            </div>}
 
             <div
                 style={{

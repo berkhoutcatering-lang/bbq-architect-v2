@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import Button from '@/components/Button';
 import styles from '../haccp.module.css';
+import { maakDossier } from '@/lib/haccp/metingen';
 import type { HaccpCheck, HaccpEvent, HaccpLogEntry } from '../_data';
 
 /**
@@ -54,6 +55,7 @@ interface DeviationRow {
     loggedValue: string;
     loggedAt: string;
     anomaly?: string;
+    recordId: number | null;
 }
 
 interface Props {
@@ -75,28 +77,23 @@ interface ActiveAction {
 }
 
 export default function CorrectiveActionView({ event, checks, logEntries, onProceed }: Props) {
-    const deviations: DeviationRow[] = checks
-        .filter((c) => c.enabled)
-        .map((c) => ({
-            checkId: c.id,
-            label: c.label,
-            target: c.target,
-            loggedValue: logEntries[c.id]?.val ?? '',
-            loggedAt: logEntries[c.id]?.at ?? '',
-            anomaly: logEntries[c.id]?.anomaly,
-        }))
-        .filter((d) => {
-            const e = logEntries[d.checkId];
-            return e && e.status === 'afwijking';
-        });
+    const deviations: DeviationRow[] = maakDossier(checks, logEntries).regels.flatMap(({ check, entry }) =>
+        entry?.status === 'afwijking'
+            ? [{ checkId: check.id, label: check.label, target: check.target, loggedValue: entry.val, loggedAt: entry.at, anomaly: entry.anomaly, recordId: entry.recordId ?? null }]
+            : [],
+    );
 
     const [resolved, setResolved] = useState<Set<string>>(new Set());
     const [active, setActive] = useState<ActiveAction | null>(null);
+    const [fout, setFout] = useState<string | null>(null);
     const [templates, setTemplates] = useState<Record<string, { steps: string[]; outcomes: string[] }>>({});
 
     useEffect(() => {
         fetch('/api/haccp/corrective')
-            .then((r) => (r.ok ? r.json() : { templates: {} }))
+            .then((r) => {
+                if (!r.ok) throw new Error(`API ${r.status}`);
+                return r.json();
+            })
             .then((d: { templates?: Record<string, { steps: string[]; outcomes: string[] }> }) => {
                 if (d.templates) setTemplates(d.templates);
             })
@@ -114,6 +111,7 @@ export default function CorrectiveActionView({ event, checks, logEntries, onProc
     const allDone = deviations.length > 0 && deviations.every((d) => resolved.has(d.checkId));
 
     const openAction = (d: DeviationRow, actionType: keyof typeof ACTION_META) => {
+        setFout(null);
         const tmpl = templates[actionType] || { steps: [], outcomes: ['opgelost'] };
         setActive({
             deviation: d,
@@ -135,7 +133,7 @@ export default function CorrectiveActionView({ event, checks, logEntries, onProc
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    haccpRecordId: null,
+                    haccpRecordId: active.deviation.recordId,
                     anomalyFindingId: null,
                     actionType: active.actionType,
                     description: `${ACTION_META[active.actionType].label} voor "${active.deviation.label}" (gemeten: ${active.deviation.loggedValue})`,
@@ -149,41 +147,48 @@ export default function CorrectiveActionView({ event, checks, logEntries, onProc
         } catch {
             /* fall-through */
         }
-        setActive((prev) => prev && { ...prev, actionId: -1, submitting: false });
+        setActive((prev) => prev && { ...prev, actionId: null, submitting: false });
         return -1;
     };
 
-    const toggleStep = async (step: string) => {
-        if (!active) return;
-        let actionId = active.actionId;
-        if (actionId === null) {
-            actionId = await startActionOnServer();
-        }
-        const already = active.stepsTaken.includes(step);
-        const next = already ? active.stepsTaken.filter((s) => s !== step) : [...active.stepsTaken, step];
-        setActive({ ...active, stepsTaken: next, actionId });
-        if (!already && actionId !== null && actionId > 0) {
-            fetch(`/api/haccp/corrective?id=${actionId}`, {
+    /* Bewaren of melden: een afgevinkte stap of "afgerond" betekent dat hij echt
+       is opgeslagen. */
+    const bewaar = async (actionId: number, wat: Record<string, unknown>): Promise<boolean> => {
+        try {
+            const res = await fetch(`/api/haccp/corrective?id=${actionId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ step }),
-            }).catch(() => {/* non-blocking */});
+                body: JSON.stringify(wat),
+            });
+            return res.ok;
+        } catch {
+            return false;
         }
+    };
+    const NIET_BEWAARD = 'De herstelactie is niet opgeslagen. Probeer het opnieuw.';
+
+    const toggleStep = async (step: string) => {
+        if (!active || active.submitting) return;
+        setFout(null);
+        if (active.stepsTaken.includes(step)) {
+            setActive({ ...active, stepsTaken: active.stepsTaken.filter((s) => s !== step) });
+            return;
+        }
+        const actionId = active.actionId ?? (await startActionOnServer());
+        setActive((prev) => prev && { ...prev, actionId: actionId > 0 ? actionId : null, submitting: true });
+        const gelukt = actionId > 0 && (await bewaar(actionId, { step }));
+        if (!gelukt) setFout(NIET_BEWAARD);
+        setActive((prev) => prev && { ...prev, stepsTaken: gelukt ? [...prev.stepsTaken, step] : prev.stepsTaken, submitting: false });
     };
 
     const resolveAction = async (outcome: string) => {
-        if (!active) return;
+        if (!active || active.actionId === null) return;
+        setFout(null);
         setActive({ ...active, submitting: true });
-        if (active.actionId !== null && active.actionId > 0) {
-            try {
-                await fetch(`/api/haccp/corrective?id=${active.actionId}`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ outcome, notes: active.notes || undefined }),
-                });
-            } catch {
-                /* non-blocking */
-            }
+        if (!(await bewaar(active.actionId, { outcome, notes: active.notes || undefined }))) {
+            setFout(NIET_BEWAARD);
+            setActive((prev) => prev && { ...prev, submitting: false });
+            return;
         }
         setResolved((r) => new Set([...Array.from(r), active.deviation.checkId]));
         setActive(null);
@@ -219,7 +224,7 @@ export default function CorrectiveActionView({ event, checks, logEntries, onProc
                     Geen afwijkingen
                 </h2>
                 <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 24 }}>
-                    Alle checks zijn binnen norm. Door naar dossier.
+                    Er is geen meting die afwijkt.
                 </p>
                 <Button variant="brand" onClick={onProceed}>
                     Naar Dossier
@@ -416,6 +421,7 @@ export default function CorrectiveActionView({ event, checks, logEntries, onProc
                                                             type="checkbox"
                                                             checked={checked}
                                                             onChange={() => toggleStep(step)}
+                                                            disabled={active.submitting}
                                                             style={{
                                                                 marginTop: 2,
                                                                 accentColor: 'var(--brand)',
@@ -469,6 +475,11 @@ export default function CorrectiveActionView({ event, checks, logEntries, onProc
                                                 </Button>
                                             ))}
                                         </div>
+                                        {fout && (
+                                            <div role="alert" style={{ fontSize: 12, color: 'var(--red)', marginTop: 8, textAlign: 'right' }}>
+                                                {fout}
+                                            </div>
+                                        )}
                                         {active.stepsTaken.length === 0 && (
                                             <div
                                                 style={{
@@ -496,7 +507,7 @@ export default function CorrectiveActionView({ event, checks, logEntries, onProc
                                         }}
                                     >
                                         <ShieldCheck size={11} />
-                                        Herstelactie afgerond + gelogd
+                                        Herstelactie afgerond en opgeslagen
                                     </div>
                                 )}
                             </div>
@@ -513,9 +524,9 @@ export default function CorrectiveActionView({ event, checks, logEntries, onProc
                 <Button
                     variant={allDone ? 'brand' : 'ghost'}
                     onClick={onProceed}
-                    disabled={!allDone}
+                    disabled={!allDone && !fout}
                 >
-                    {allDone ? 'Naar Dossier →' : 'Eerst alle herstelacties afronden'}
+                    {allDone ? 'Naar Dossier →' : fout ? 'Naar dossier zonder herstelactie' : 'Eerst alle herstelacties afronden'}
                 </Button>
             </div>
         </div>

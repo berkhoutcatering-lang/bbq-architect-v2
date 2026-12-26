@@ -683,7 +683,7 @@ function composeEventStart(date: string, time: string): string | null {
  *  3. events.menu = '"[]"' — dubbel-geëncodeerde JSON-string
  * En de offerte↔event-link loopt via events.offerte_id; offertes.event_id is
  * in de praktijk nooit gevuld. Deze resolver dekt alle shapes. */
-async function resolveDishIdsForEvent(
+export async function resolveDishIdsForEvent(
     supabase: SupabaseClient,
     orgId: string,
     event: { id: number; offerte_id?: number | null; menu?: unknown },

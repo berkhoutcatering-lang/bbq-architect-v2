@@ -79,13 +79,11 @@ const HACCP_TOOL = {
 export interface DishInput {
     id: string;
     name: string;
-    sub?: string;
-    risk: 'hoog' | 'middel' | 'laag';
 }
 
 export interface GenerateHaccpInput {
     eventTitle: string;
-    servingTime: string; // "HH:MM"
+    servingTime: string | null; // "HH:MM", null = onbekend
     dishes: DishInput[];
 }
 
@@ -135,9 +133,9 @@ export async function* streamHaccpChecklist(
 
     const userPrompt = `<event>
 Titel: ${sanitize(input.eventTitle)}
-Serveertijd: ${input.servingTime}
+Serveertijd: ${input.servingTime ?? 'onbekend'}
 Gerechten:
-${input.dishes.map((d, i) => `${i + 1}. [${sanitize(d.id)}] ${sanitize(d.name)}${d.sub ? ` (${sanitize(d.sub)})` : ''} — risico=${d.risk}`).join('\n')}
+${input.dishes.map((d, i) => `${i + 1}. [${sanitize(d.id)}] ${sanitize(d.name)}`).join('\n')}
 </event>
 
 Genereer een gededupliceerde HACCP-checklist voor dit event. Bundel ontvangst- en bewaring-checks waar mogelijk per dier-groep. Geef per check een bron-citatie.`;
@@ -146,7 +144,9 @@ Genereer een gededupliceerde HACCP-checklist voor dit event. Bundel ontvangst- e
     try {
         stream = client.messages.stream({
             model: HACCP_MODEL,
-            max_tokens: 2000,
+            /* Ruim: met de echte gerechten van een klus zijn het meer controles dan
+               de vijf voorbeeldgerechten waar 2000 op was afgestemd. */
+            max_tokens: 8000,
             system: [
                 {
                     type: 'text',
@@ -184,6 +184,12 @@ Genereer een gededupliceerde HACCP-checklist voor dit event. Bundel ontvangst- e
             outputTokens = final.usage.output_tokens ?? outputTokens;
             cacheRead = final.usage.cache_read_input_tokens ?? cacheRead;
             cacheCreate = final.usage.cache_creation_input_tokens ?? cacheCreate;
+        }
+
+        /* Afgekapt = een halve lijst. Die tonen we niet als een heel plan. */
+        if (final.stop_reason === 'max_tokens') {
+            yield { type: 'error', message: 'De controlelijst werd te lang en is afgekapt' };
+            return;
         }
 
         const toolUse = final.content.find((b) => b.type === 'tool_use');

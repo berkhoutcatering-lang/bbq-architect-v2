@@ -28,9 +28,10 @@ export async function GET(req: NextRequest) {
     const daysParam = new URL(req.url).searchParams.get('days');
     const days = daysParam && /^\d+$/.test(daysParam) ? Math.min(365, Math.max(7, parseInt(daysParam, 10))) : 90;
 
-    const trends = await getHaccpTrends(sb, orgId, days);
-    return new Response(JSON.stringify({ trends, days }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-    });
+    try {
+        return Response.json({ trends: await getHaccpTrends(sb, orgId, days), days });
+    } catch (e) {
+        console.error('[haccp/trends]', (e as Error).message);
+        return Response.json({ error: 'ophalen mislukt' }, { status: 500 });
+    }
 }
