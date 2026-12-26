@@ -35,7 +35,7 @@ export default function AdministratieHub() {
     const open = facturen.filter(isOpenstaand);
     const openBedrag = open.reduce((s, f) => s + (f.items || []).reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.prijs) || 0), 0), 0);
     return [
-      { label: 'Omzet deze maand, zonder btw', value: jaarOmzet ? fmt(jaarOmzet.omzet.maanden[nu.getMonth()].totaal) : '—' },
+      { label: 'Omzet deze maand', value: jaarOmzet ? fmt(jaarOmzet.omzet.maanden[nu.getMonth()].totaal) : '—' },
       { label: 'Openstaand', value: fmt(openBedrag), accent: openBedrag > 0 ? ('warning' as const) : ('default' as const) },
     ];
   }, [facturen, jaarOmzet, nu]);

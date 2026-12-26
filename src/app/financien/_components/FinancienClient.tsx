@@ -56,6 +56,9 @@ const TAB_LABELS: Record<Tab, string> = {
 const TAB_ORDER: Tab[] = ['dashboard', 'wv', 'uitgaven', 'btw', 'aangifte', 'bank', 'cashflow', 'clients'];
 
 const VALID_TABS: Tab[] = ['dashboard', 'wv', 'uitgaven', 'btw', 'aangifte', 'bank', 'cashflow', 'clients'];
+/** Op de plek van een grafiek zolang de omzet er niet is: een lijn op nul zou ook een getal zijn. */
+const leegGrafiek = { margin: 0, padding: 16, fontSize: 13, color: 'var(--muted)' } as const;
+
 /** Tabbladen die over één jaar gaan en dus een jaarkiezer hebben. */
 const JAAR_TABS: Tab[] = ['dashboard', 'wv', 'uitgaven', 'btw'];
 function parseTab(value: string | null): Tab {
@@ -301,10 +304,11 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
 
     /* Resultatenrekening (echte W&V): kassa, webshop en facturen excl BTW − kosten excl BTW.
        Leeg zolang de kassa er niet is: een half bedrag is geen omzet. */
-    const resultaat = useMemo(
-        () => (jaarOmzet ? computeResultatenrekening(facturen as any, bonnen as any, selectedYear, jaarOmzet.verkoop) : null),
+    const rekening = useMemo(
+        () => computeResultatenrekening(facturen as any, bonnen as any, selectedYear, jaarOmzet?.verkoop),
         [facturen, bonnen, selectedYear, jaarOmzet],
     );
+    const resultaat = jaarOmzet ? rekening : null;
     const balans = useMemo(
         () => (jaarOmzet ? computeBalans(facturen as any, bonnen as any, selectedYear, jaarOmzet.verkoop) : null),
         [facturen, bonnen, selectedYear, jaarOmzet],
@@ -403,6 +407,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                 <DashboardTab
                     jaar={selectedYear}
                     resultaat={resultaat}
+                    kosten={{ bedrag: rekening.kosten_totaal, aantal: rekening.kosten_bonnen }}
                     wacht={wacht}
                     verwacht={{ maanden: forecast.months, foodcost: forecast.totalFoodcost, uren: forecast.totalLabor }}
                     openstaand={{ bedrag: realisatie.openstaand, aantal: realisatie.openCount }}
@@ -443,7 +448,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>kassa, webshop en facturen, zonder btw</span>
                             </div>
                             <div className="panel-body" style={{ height: 200, marginTop: 12 }}>
-                                <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100}>
+                                {!resultaat ? <p style={leegGrafiek}>{wacht}</p> : <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100}>
                                     <ComposedChart data={omzetPerMaand} margin={{ top: 4, right: 8, left: -20, bottom: 0 }} barCategoryGap="30%">
                                         <XAxis dataKey="naam" tick={{ fill: 'var(--zinc)', fontSize: 10 }} axisLine={false} tickLine={false} />
                                         <YAxis yAxisId="left" tick={{ fill: 'var(--zinc)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
@@ -454,7 +459,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                         </Bar>
                                         <Line yAxisId="right" type="monotone" dataKey="cumulatief" stroke="var(--purple)" strokeWidth={2} dot={false} />
                                     </ComposedChart>
-                                </ResponsiveContainer>
+                                </ResponsiveContainer>}
                             </div>
                         </MetallicCard>
 
@@ -505,7 +510,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                             <span style={{ fontSize: 12, color: 'var(--muted)' }}>per maand, zonder btw</span>
                         </div>
                         <div style={{ height: 280, padding: '16px 8px' }}>
-                            <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100}>
+                            {!resultaat ? <p style={leegGrafiek}>{wacht}</p> : <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100}>
                                 <BarChart data={omzetPerMaand} margin={{ top: 4, right: 16, left: 0, bottom: 4 }}>
                                     <XAxis dataKey="naam" tick={{ fill: 'var(--zinc)', fontSize: 10 }} axisLine={false} tickLine={false} />
                                     <YAxis tick={{ fill: 'var(--zinc)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => v >= 1000 ? '€' + Math.round(v / 1000) + 'k' : '€' + v} />
@@ -514,7 +519,7 @@ export default function FinancienClient({ initial }: { initial?: FinancienInitia
                                     <Bar dataKey="omzet" name="Omzet" fill="var(--brand)" radius={[4, 4, 0, 0]} />
                                     <Bar dataKey="uitgaven" name="Uitgaven" fill="var(--red)" radius={[4, 4, 0, 0]} />
                                 </BarChart>
-                            </ResponsiveContainer>
+                            </ResponsiveContainer>}
                         </div>
                     </MetallicCard>
 

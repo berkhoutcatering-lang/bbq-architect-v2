@@ -21,6 +21,8 @@ interface Props {
     jaar: number;
     /** null = de kassa is nog niet gelezen of niet te lezen; dan een streepje in plaats van een half bedrag. */
     resultaat: Resultatenrekening | null;
+    /** Inkoopbonnen zonder btw. Die kennen we ook als de kassa er niet is. */
+    kosten: { bedrag: number; aantal: number };
     wacht: string;
     verwacht: { maanden: VerwachtMaand[]; foodcost: number; uren: number };
     openstaand: { bedrag: number; aantal: number };
@@ -44,7 +46,7 @@ function Staaf({ naam, bedrag, deel, kleur }: { naam: string; bedrag: string; de
     );
 }
 
-export default function DashboardTab({ jaar, resultaat, wacht, verwacht, openstaand, bonnenZonderCategorie, vergetenKlokken }: Props) {
+export default function DashboardTab({ jaar, resultaat, kosten, wacht, verwacht, openstaand, bonnenZonderCategorie, vergetenKlokken }: Props) {
     const nu = new Date().getMonth();
     const maand = resultaat?.per_maand[nu], bron = resultaat?.omzet_bron.maanden[nu], v = verwacht.maanden[nu];
     const maandNaam = new Date(jaar, nu, 1).toLocaleString('nl-NL', { month: 'long' });
@@ -55,7 +57,7 @@ export default function DashboardTab({ jaar, resultaat, wacht, verwacht, opensta
         <>
             <Cijfers>
                 <Cijfer kop="Omzet" waarde={resultaat ? fmt(resultaat.omzet) : null} sub={resultaat ? `Zonder btw${resultaat.omzet > 0 ? ` · ${herkomst(resultaat.omzet_bron)}` : ''}` : wacht} />
-                <Cijfer kop="Kosten" waarde={resultaat ? fmt(resultaat.kosten_totaal) : null} sub={resultaat ? `Zonder btw · ${resultaat.kosten_bonnen} ${resultaat.kosten_bonnen === 1 ? 'inkoopbon' : 'inkoopbonnen'}` : wacht} />
+                <Cijfer kop="Kosten" waarde={fmt(kosten.bedrag)} sub={`Zonder btw · ${kosten.aantal} ${kosten.aantal === 1 ? 'inkoopbon' : 'inkoopbonnen'}`} />
                 <Cijfer kop="Resultaat" waarde={resultaat ? fmt(resultaat.resultaat) : null} sub={resultaat ? `Marge ${formatPercent(resultaat.marge_pct)} · gewerkte uren niet meegeteld` : wacht} let={!!resultaat && resultaat.resultaat < 0} />
                 <Cijfer kop="Openstaand" waarde={fmt(openstaand.bedrag)} sub={`${openstaand.aantal} ${openstaand.aantal === 1 ? 'factuur' : 'facturen'}`} href="/facturen" />
             </Cijfers>
@@ -86,18 +88,18 @@ export default function DashboardTab({ jaar, resultaat, wacht, verwacht, opensta
                 <div className="grid gap-5 grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" style={{ alignItems: 'flex-start' }}>
                     <div className="panel uren-glass" style={{ padding: 24, overflow: 'hidden' }}>
                         <h3 style={kopje}><BarChart3 size={14} style={{ color: 'var(--brand)' }} /> Omzet en resultaat per maand</h3>
-                        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 260, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
+                        {!resultaat ? <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{wacht}</p> : <><div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 260, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
                             {MAANDEN_KORT.map((naam, i) => {
-                                const m = resultaat?.per_maand[i] ?? { omzet: 0, resultaat: 0 };
+                                const m = resultaat.per_maand[i];
                                 const hoog = (n: number) => `${Math.max(0, (n / hoogste) * 100)}%`;
                                 const tekst = `${naam}: omzet ${fmt(m.omzet)}, resultaat ${fmt(m.resultaat)}`;
                                 return (
-                                    <div key={naam} title={resultaat ? tekst : undefined} aria-label={resultaat ? tekst : undefined} role="img" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+                                    <div key={naam} title={tekst} aria-label={tekst} role="img" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                                         <div style={{ width: '100%', height: 200, position: 'relative' }}>
                                             <div style={{ position: 'absolute', bottom: 0, left: '10%', right: '10%', height: hoog(m.omzet), background: 'color-mix(in srgb, var(--text) 14%, transparent)', borderRadius: '6px 6px 0 0' }} />
                                             <div style={{ position: 'absolute', bottom: 0, left: '10%', right: '10%', height: hoog(m.resultaat), background: 'var(--green)', borderRadius: '6px 6px 0 0' }} />
                                         </div>
-                                        <span style={{ fontSize: 12, fontWeight: 700, color: m.resultaat < 0 ? 'var(--red)' : 'var(--muted)', textTransform: 'uppercase' }}>{naam}</span>
+                                        <span style={{ fontSize: 'clamp(9px, 2.4vw, 12px)', fontWeight: 700, color: m.resultaat < 0 ? 'var(--red)' : 'var(--muted)' }}>{naam}</span>
                                     </div>
                                 );
                             })}
@@ -106,7 +108,7 @@ export default function DashboardTab({ jaar, resultaat, wacht, verwacht, opensta
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><div style={{ width: 12, height: 12, background: 'color-mix(in srgb, var(--text) 14%, transparent)', borderRadius: 2 }} /> Omzet</div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><div style={{ width: 12, height: 12, background: 'var(--green)', borderRadius: 2 }} /> Wat ervan overblijft</div>
                             <div><span style={{ color: 'var(--red)' }}>Rode maand</span>: meer kosten dan omzet</div>
-                        </div>
+                        </div></>}
                     </div>
 
                     <div className="panel uren-glass" style={{ padding: 24 }}>
