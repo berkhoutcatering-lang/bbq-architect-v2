@@ -13,7 +13,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BonVoorbelasting, FactuurMin, KassaRegel } from '@/lib/financeAnalytics';
 import { alles } from '@/lib/alles';
-import { bonnummersIn, koppelKassabonnen, noemtKassabon, type Kassabon } from '@/lib/factuurBijKassabon';
+import { bonnummersVoor, koppelKassabonnen, raaktKassabon, type Kassabon } from '@/lib/factuurBijKassabon';
 import { jaaromzet, type Jaaromzet } from '@/lib/jaaromzet';
 
 export { alles };
@@ -503,11 +503,11 @@ async function laadKassabonnen(sb: SupabaseClient, orgId: string, nummers: strin
 /** Facturen van de periode, met erop wat er al in de kassa staat. Is dat niet te lezen, dan is dat een fout: anders telt het dubbel. */
 async function laadFacturen(sb: SupabaseClient, orgId: string, start: string, eind: string): Promise<{ data: FactuurMin[]; error: Fout }> {
     const facturen = await haalFacturen(sb, orgId, start, eind);
-    if (facturen.error || !facturen.data.some(noemtKassabon)) return facturen;
+    if (facturen.error || !facturen.data.some(raaktKassabon)) return facturen;
 
     /* Alle facturen met al hun bonnen, want een bon kan ook al op een factuur uit een andere periode staan. */
     const alle = await haalFacturen(sb, orgId, '0001-01-01', '9999-12-31');
-    const kassa = await laadKassabonnen(sb, orgId, [...new Set(alle.data.filter((f) => f.status !== 'geannuleerd').flatMap(bonnummersIn))]);
+    const kassa = await laadKassabonnen(sb, orgId, bonnummersVoor(alle.data));
     const mis = alle.error ?? kassa.error;
     if (mis) return { data: facturen.data, error: { ...mis, message: `Kassabonnen bij facturen niet te lezen: ${mis.message}` } };
 

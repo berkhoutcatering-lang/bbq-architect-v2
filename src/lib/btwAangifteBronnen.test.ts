@@ -278,12 +278,15 @@ describe('een factuur bij een kassabon telt niet dubbel', () => {
         expect(await laadJaaromzet(sb, ORG, 2026)).toMatchObject({ totaal: 100, kassa: 100, facturen: 0 });
         expect((await laadAangifteBronnen(sb, ORG, ...Q4)).facturen[0].kassabon?.vraag).toMatch(/na de factuur teruggeboekt/);
     });
-    it('noemt de creditfactuur alleen de bon, dan vindt hij het retour zelf', async () => {
+    it('een creditfactuur op factuurnummer vraagt om het retour, en met het retour erop klopt het', async () => {
         const terug = { ...bon, id: '2', bonnummer: 'T1-000002', soort: 'tegenbon', verwijst_naar_bon_id: '1', bedrijfsdag: '2027-01-05', btw: { 9: { incl_cents: -10900, btw_cents: -900 } } };
-        const credit = factuur(2, '2027-01-05', { items: [{ qty: 1, prijs: -100, btw: 9, desc: 'Credit bij kassabon T1-000001' }] });
-        const sb = nepSupabase({ toonbank_bonnen: [bon, terug], facturen: [factuur(1, '2026-12-01'), credit] });
-        expect(await laadJaaromzet(sb, ORG, 2026)).toMatchObject({ totaal: 100, kassabonVragen: [] });
-        expect(await laadJaaromzet(sb, ORG, 2027)).toMatchObject({ totaal: -100, kassa: -100, facturen: 0, kassabonVragen: [] });
+        const eerste = factuur(1, '2026-12-01'), credit = (desc: string) => factuur(2, '2027-01-05', { items: [{ qty: 1, prijs: -100, btw: 9, desc }] });
+        const zonder = nepSupabase({ toonbank_bonnen: [bon, terug], facturen: [eerste, credit(`Credit bij factuur ${eerste.nummer}`)] });
+        expect((await laadJaaromzet(zonder, ORG, 2026))).toMatchObject({ totaal: 100 });
+        expect((await laadJaaromzet(zonder, ORG, 2027)).kassabonVragen).toEqual([expect.stringContaining('Zet T1-000002 op de creditfactuur')]);
+        const met = nepSupabase({ toonbank_bonnen: [bon, terug], facturen: [eerste, credit('Retour T1-000002')] });
+        expect(await laadJaaromzet(met, ORG, 2026)).toMatchObject({ totaal: 100, kassabonVragen: [] });
+        expect(await laadJaaromzet(met, ORG, 2027)).toMatchObject({ totaal: -100, kassa: -100, facturen: 0, kassabonVragen: [] });
     });
     it('staat er alleen "kassabon" zonder goed nummer, dan vraagt hij erom', async () => {
         const sb = nepSupabase({ toonbank_bonnen: [bon], facturen: [factuur(1, '2026-12-01', { items: [{ qty: 1, prijs: 100, btw: 9, desc: 'Factuur bij kassabon 000001' }] })] });
