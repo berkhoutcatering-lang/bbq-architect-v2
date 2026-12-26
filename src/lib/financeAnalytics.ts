@@ -14,6 +14,7 @@
  */
 
 import { isMissingBtwPct, resolveBtwPct } from '@/lib/btw-rules';
+import { jaaromzet, type Jaaromzet } from '@/lib/jaaromzet';
 
 export interface FactuurMin {
     id?: number | string;
@@ -819,50 +820,50 @@ export function computeBoekhoudChecks(
  * ──────────────────────────────────────────────────────────────────────── */
 
 export interface Resultatenrekening {
-    omzet: number;                 /* excl. BTW, gefactureerd (concept telt niet mee) */
+    omzet: number;                 /* excl. BTW: kassa, webshop en facturen (concept telt niet mee) */
+    omzet_bron: Jaaromzet;         /* waar die omzet vandaan komt, ook per maand */
     kosten_totaal: number;         /* excl. BTW */
     resultaat: number;             /* omzet - kosten (+ = winst, - = verlies) */
     marge_pct: number;
     kosten_per_categorie: Array<{ label: string; bedrag: number }>;
     omzet_facturen: number;
     kosten_bonnen: number;
+    per_maand: Array<{ maand: string; omzet: number; kosten: number; resultaat: number }>;
+}
+
+type KostenBon = BonMin & {
+    netto_bedrag?: number | string | null;
+    btw_laag_bedrag?: number | string | null;
+    btw_hoog_bedrag?: number | string | null;
+    rgs_category_label?: string | null;
+    categorie?: string | null;
+};
+
+/** Wat een bon kost zonder btw: het netto bedrag, en als dat leeg is het totaal min de btw. */
+function bonKosten(b: KostenBon): number {
+    return b.netto_bedrag != null && b.netto_bedrag !== ''
+        ? Number(b.netto_bedrag)
+        : (Number(b.totaal_bedrag) || 0) - (Number(b.btw_laag_bedrag) || 0) - (Number(b.btw_hoog_bedrag) || 0);
 }
 
 export function computeResultatenrekening(
     facturen: FactuurMin[],
-    bonnen: Array<BonMin & {
-        netto_bedrag?: number | string | null;
-        btw_laag_bedrag?: number | string | null;
-        btw_hoog_bedrag?: number | string | null;
-        rgs_category_label?: string | null;
-        categorie?: string | null;
-    }>,
+    bonnen: KostenBon[],
     year: number,
+    verkoop: KassaRegel[] = [],
 ): Resultatenrekening {
     const y = String(year);
-
-    /* Omzet excl. BTW uit gefactureerde omzet (niet-concept). prijs is excl. BTW. */
-    let omzet = 0;
-    let omzet_facturen = 0;
-    for (const f of facturen) {
-        if (!f.datum || !f.datum.startsWith(y)) continue;
-        if (f.status === 'concept' || f.status === 'geannuleerd') continue;
-        let heeftRegel = false;
-        for (const it of f.items || []) {
-            omzet += (Number(it.qty) || 0) * (Number(it.prijs) || 0);
-            heeftRegel = true;
-        }
-        if (heeftRegel) omzet_facturen++;
-    }
+    const omzet_bron = jaaromzet(facturen, verkoop, year);
+    const omzet = omzet_bron.totaal;
 
     /* Kosten excl. BTW uit bonnen, gegroepeerd op RGS-categorie. */
     const catMap = new Map<string, number>();
+    const maandKosten = new Map<string, number>();
     let kosten_bonnen = 0;
     for (const b of bonnen) {
         if (!b.datum || !b.datum.startsWith(y)) continue;
-        const netto = b.netto_bedrag != null && b.netto_bedrag !== ''
-            ? Number(b.netto_bedrag)
-            : (Number(b.totaal_bedrag) || 0) - (Number(b.btw_laag_bedrag) || 0) - (Number(b.btw_hoog_bedrag) || 0);
+        const netto = bonKosten(b);
+        maandKosten.set(b.datum.slice(0, 7), (maandKosten.get(b.datum.slice(0, 7)) || 0) + netto);
         const label = b.rgs_category_label || b.categorie || 'Overige kosten';
         catMap.set(label, (catMap.get(label) || 0) + netto);
         kosten_bonnen++;
@@ -872,11 +873,14 @@ export function computeResultatenrekening(
         .sort((a, b) => b.bedrag - a.bedrag);
     const kosten_totaal = Math.round(kosten_per_categorie.reduce((s, c) => s + c.bedrag, 0) * 100) / 100;
 
-    omzet = Math.round(omzet * 100) / 100;
     const resultaat = Math.round((omzet - kosten_totaal) * 100) / 100;
     const marge_pct = omzet > 0 ? Math.round((resultaat / omzet) * 1000) / 10 : 0;
+    const per_maand = omzet_bron.maanden.map((m) => {
+        const kosten = Math.round((maandKosten.get(m.maand) || 0) * 100) / 100;
+        return { maand: m.maand, omzet: m.totaal, kosten, resultaat: Math.round((m.totaal - kosten) * 100) / 100 };
+    });
 
-    return { omzet, kosten_totaal, resultaat, marge_pct, kosten_per_categorie, omzet_facturen, kosten_bonnen };
+    return { omzet, omzet_bron, kosten_totaal, resultaat, marge_pct, kosten_per_categorie, omzet_facturen: omzet_bron.aantalFacturen, kosten_bonnen, per_maand };
 }
 
 /* ────────────────────────────────────────────────────────────────────────
@@ -891,6 +895,7 @@ export interface Balans {
     crediteuren: number;        /* nog te betalen inkoop (meestal 0 — bonnen zijn kwitanties) */
     btw_vordering: number;      /* van Belastingdienst terug te vorderen */
     btw_schuld: number;         /* aan Belastingdienst af te dragen */
+    btw_onbevestigd: number;    /* btw op bonnen die nog niet bevestigd zijn: zit niet in schuld of vordering */
     netto: number;              /* debiteuren + btw_vordering - crediteuren - btw_schuld */
 }
 
@@ -900,6 +905,7 @@ export function computeBalans(
     facturen: FactuurMin[],
     bonnen: BonVoorbelasting[],
     year: number,
+    verkoop: KassaRegel[] = [],
 ): Balans {
     /* Debiteuren = verstuurde-maar-onbetaalde facturen, incl. BTW. */
     let debiteuren = 0, debiteuren_count = 0;
@@ -919,12 +925,12 @@ export function computeBalans(
         year, quarter: 1, start_date: `${year}-01-01`, end_date: `${year}-12-31`,
         deadline: `${year}-12-31`, days_until_deadline: 0, is_open: true,
     };
-    const btw = computeBtwAangifte(facturen, bonnen, yearPeriod);
+    const btw = computeBtwAangifte(facturen, bonnen, yearPeriod, verkoop);
     const btw_schuld = btw.saldo > 0 ? Math.round(btw.saldo * 100) / 100 : 0;
     const btw_vordering = btw.saldo < 0 ? Math.round(-btw.saldo * 100) / 100 : 0;
 
     const crediteuren = 0; /* bonnen zijn betaalde kwitanties → geen openstaande schuld */
     const netto = Math.round((debiteuren + btw_vordering - crediteuren - btw_schuld) * 100) / 100;
 
-    return { debiteuren, debiteuren_count, crediteuren, btw_vordering, btw_schuld, netto };
+    return { debiteuren, debiteuren_count, crediteuren, btw_vordering, btw_schuld, btw_onbevestigd: btw.voorbelasting_onbevestigd, netto };
 }

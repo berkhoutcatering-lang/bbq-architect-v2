@@ -1,0 +1,18 @@
+/** De omzet van één jaar: kassa en webshop per maand, en het totaal met de facturen erbij. Geen AI. */
+import { NextResponse } from 'next/server';
+import { laadJaarVerkoop } from '@/lib/btwAangifteBronnen';
+import { jaaromzet, perMaand } from '@/lib/jaaromzet';
+import { withTenantAuth } from '@/lib/withTenantAuth';
+
+export const runtime = 'nodejs';
+
+export const GET = withTenantAuth(async (req, { supabase, orgId }) => {
+    const jaar = Number(req.nextUrl.searchParams.get('jaar'));
+    if (!Number.isInteger(jaar) || jaar < 2020 || jaar > 2099) return NextResponse.json({ error: 'jaar moet tussen 2020 en 2099 liggen' }, { status: 400 });
+    const { facturen, verkoop, fout } = await laadJaarVerkoop(supabase, orgId, jaar);
+    if (fout) {
+        console.error('[financien/omzet]', jaar, fout);
+        return NextResponse.json({ error: 'De kassa was niet helemaal te lezen' }, { status: 503 });
+    }
+    return NextResponse.json({ jaar, verkoop: perMaand(verkoop), omzet: jaaromzet(facturen, verkoop, jaar) }, { headers: { 'Cache-Control': 'private, no-store' } });
+});

@@ -455,33 +455,60 @@ function voegDagenSamen(a: KassaDag[], b: KassaDag[]): KassaDag[] {
         .sort((x, y) => x.datum.localeCompare(y.datum));
 }
 
+const laadFacturen = (sb: SupabaseClient, orgId: string, start: string, eind: string) =>
+    alles<FactuurMin>((van, tot) =>
+        sb.from('facturen').select('id,nummer,client_naam,datum,status,items')
+            .eq('organization_id', orgId)
+            .gte('datum', start).lte('datum', eind)
+            .order('id', { ascending: true })
+            .range(van, tot) as unknown as PromiseLike<{ data: FactuurMin[] | null; error: { message: string; code?: string } | null }>);
+
+/** Alles wat er aan de kassa en in de webshop verkocht is. De enige plek waar die drie bronnen samenkomen. */
+export async function laadVerkoop(
+    sb: SupabaseClient,
+    orgId: string,
+    start: string,
+    eind: string,
+): Promise<Pick<AangifteBronnen, 'kassa' | 'kassa_fout' | 'kassa_statussen' | 'kassa_dagen' | 'kassa_uitsluiten_beschikbaar'>> {
+    const [kassaRes, webshopRes, toonbankRes] = await Promise.all([
+        laadKassa(sb, orgId, start, eind),
+        laadWebshop(sb, orgId, start, eind),
+        laadToonbank(sb, orgId, start, eind),
+    ]);
+    return {
+        kassa: [...kassaRes.regels, ...webshopRes.regels, ...toonbankRes.regels],
+        kassa_fout: [kassaRes.fout, webshopRes.fout, toonbankRes.fout].filter(Boolean).join(' · ') || null,
+        kassa_statussen: kassaRes.statussen,
+        kassa_dagen: voegDagenSamen(kassaRes.dagen, toonbankRes.dagen),
+        kassa_uitsluiten_beschikbaar: kassaRes.uitsluiten_beschikbaar,
+    };
+}
+
+export interface JaarVerkoop { jaar: number; facturen: FactuurMin[]; verkoop: KassaRegel[]; fout: string | null }
+
+/** De rijen achter de jaaromzet. Met `fout` is de omzet niet compleet: toon hem dan niet als totaal. */
+export async function laadJaarVerkoop(sb: SupabaseClient, orgId: string, jaar: number): Promise<JaarVerkoop> {
+    const start = `${jaar}-01-01`, eind = `${jaar}-12-31`;
+    const [facturen, verkoop] = await Promise.all([laadFacturen(sb, orgId, start, eind), laadVerkoop(sb, orgId, start, eind)]);
+    return { jaar, facturen: facturen.data, verkoop: verkoop.kassa, fout: [facturen.error && `Facturen niet te lezen: ${facturen.error.message}`, verkoop.kassa_fout].filter(Boolean).join(' · ') || null };
+}
+
 export async function laadAangifteBronnen(
     sb: SupabaseClient,
     orgId: string,
     start: string,
     eind: string,
 ): Promise<AangifteBronnen & { fout: string | null }> {
-    const [factRes, bonRes, kassaRes, webshopRes, toonbankRes] = await Promise.all([
-        alles<FactuurMin>((van, tot) =>
-            sb.from('facturen').select('id,nummer,client_naam,datum,status,items')
-                .eq('organization_id', orgId)
-                .gte('datum', start).lte('datum', eind)
-                .order('id', { ascending: true })
-                .range(van, tot) as unknown as PromiseLike<{ data: FactuurMin[] | null; error: { message: string; code?: string } | null }>),
+    const [factRes, bonRes, verkoop] = await Promise.all([
+        laadFacturen(sb, orgId, start, eind),
         laadBonnen(sb, orgId, start, eind),
-        laadKassa(sb, orgId, start, eind),
-        laadWebshop(sb, orgId, start, eind),
-        laadToonbank(sb, orgId, start, eind),
+        laadVerkoop(sb, orgId, start, eind),
     ]);
 
     return {
         facturen: factRes.data,
         bonnen: bonRes.bonnen,
-        kassa: [...kassaRes.regels, ...webshopRes.regels, ...toonbankRes.regels],
-        kassa_fout: [kassaRes.fout, webshopRes.fout, toonbankRes.fout].filter(Boolean).join(' · ') || null,
-        kassa_statussen: kassaRes.statussen,
-        kassa_dagen: voegDagenSamen(kassaRes.dagen, toonbankRes.dagen),
-        kassa_uitsluiten_beschikbaar: kassaRes.uitsluiten_beschikbaar,
+        ...verkoop,
         verlegd_beschikbaar: bonRes.verlegd_beschikbaar,
         fout: factRes.error?.message || bonRes.fout || null,
     };
