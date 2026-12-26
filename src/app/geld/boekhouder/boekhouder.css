@@ -8,6 +8,7 @@
 
 /* Boekhouderpakket: de regels komen uit het pakket zelf, dus het aantal wisselt. */
 .wb .bh-pakket__summary { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.bh-pakket__periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .bh-pakket__nakijken { margin-bottom: 14px; font-size: 13px; }
 .bh-pakket__nakijken ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted-light); }
 .bh-pakket__nakijken li { margin: 3px 0; }

@@ -80,11 +80,17 @@ export async function POST(req: NextRequest) {
     const { pdf, totalen, csv, csv_naam } = pakket, { rubrieken } = pdf;
     const { base64: pdfBase64, filename: pdfFilename } = generateBoekhouderPdf(pdf);
 
-    const { data: existing, error: bestaandFout } = await supabase.from('boekhouder_pakketten').select('id, status')
+    const { data: existing, error: bestaandFout } = await supabase.from('boekhouder_pakketten').select('id, status, bonnen_count, facturen_count, total_purchases_eur, total_sales_eur, btw_af_te_dragen_eur')
       .eq('organization_id', orgId).match(zelfdePeriode(period)).limit(1);
     if (bestaandFout) return NextResponse.json({ error: bestaandFout.message }, { status: 500 });
     let pakketId: number | undefined = existing?.[0]?.id;
     const isRegenerate = ['locked', 'sent'].includes(existing?.[0]?.status);
+    const cijfers = {
+      bonnen_count: bonnen.length, facturen_count: pdf.facturen.length,
+      total_purchases_eur: totalen.inkoop, total_sales_eur: totalen.verkoop, btw_af_te_dragen_eur: rubrieken.saldo,
+    };
+    /** Al vastgelegd, maar er kwam daarna nog iets bij of af. */
+    const gewijzigd = isRegenerate && (Object.keys(cijfers) as (keyof typeof cijfers)[]).some((k) => Math.abs(Number(existing![0][k]) - cijfers[k]) > 0.005);
 
     if (!isRegenerate) {
       /* Eerst vergrendelen, dan pas het pakket vastleggen: mislukt er iets, dan kan het gewoon opnieuw. */
@@ -100,9 +106,8 @@ export async function POST(req: NextRequest) {
       const rij = {
         organization_id: orgId,
         period_type: period.type, period_year: period.jaar, period_month: period.maand ?? null, period_quarter: period.kwartaal ?? null,
-        bonnen_count: bonnen.length, facturen_count: pdf.facturen.length,
-        total_purchases_eur: totalen.inkoop, total_sales_eur: totalen.verkoop,
-        btw_voorbelasting_eur: rubrieken.rubriek_5b, btw_verschuldigd_eur: rubrieken.rubriek_5a, btw_af_te_dragen_eur: rubrieken.saldo,
+        ...cijfers,
+        btw_voorbelasting_eur: rubrieken.rubriek_5b, btw_verschuldigd_eur: rubrieken.rubriek_5a,
         voorraadwaarde_eur: Math.round(pdf.voorraadwaarde_eur * 100) / 100,
         delivery_method: 'download', status: 'locked', ...slot,
       };
@@ -113,7 +118,8 @@ export async function POST(req: NextRequest) {
       pakketId = vast.id;
     }
 
-    const metFoto = bonnen.filter((b) => b.image_url).length;
+    const fotos = bonnen.map((b) => (b.image_url ? dataUrlToBuffer(b.image_url) : null));
+    const metFoto = fotos.filter(Boolean).length;
     let zipDataUrl: string | null = null;
     if (wantZip) {
       const zip = new JSZip();
@@ -133,9 +139,9 @@ export async function POST(req: NextRequest) {
       }
       zip.file('README.txt', leesmij(pakket, pdf.org_name, metFoto));
       bonnen.forEach((b: PakketBon, i) => {
-        const foto = b.image_url ? dataUrlToBuffer(b.image_url) : null;
+        const foto = fotos[i];
         if (!foto) return;
-        const naam = safeFilename(`${(b.datum || '').slice(0, 10)}_${pdf.bonnen[i].leverancier_naam}_${pdf.bonnen[i].totaal.toFixed(2)}EUR_${b.id}`);
+        const naam = safeFilename(`${(b.datum || '').slice(0, 10)}_${b.id}_${pdf.bonnen[i].totaal.toFixed(2)}EUR_${pdf.bonnen[i].leverancier_naam}`);
         zip.file(`bonnen/${safeFilename(b.rgs_code || 'ongesorteerd')}/${naam}.${foto.ext}`, foto.buf);
       });
       const zipBuffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
@@ -146,6 +152,7 @@ export async function POST(req: NextRequest) {
       ok: true,
       pakket_id: pakketId,
       regenerated: isRegenerate,
+      gewijzigd,
       period_label: period.label,
       period_type: period.type,
       bonnen_count: bonnen.length,
@@ -194,7 +201,7 @@ export async function GET(req: NextRequest) {
       if (!period) return NextResponse.json({ error: 'Kies een maand, kwartaal of jaar.' }, { status: 400 });
       const geladen = await laadPakket(supabase, orgId, period);
       if (geladen.ok === false) return NextResponse.json({ error: geladen.error }, { status: 500 });
-      return NextResponse.json({ voorbeeld: { regels: samenvatting(geladen.pakket), nakijken: nakijken(geladen.pakket), blokkade: geladen.blokkade } });
+      return NextResponse.json({ voorbeeld: { regels: samenvatting(geladen.pakket), nakijken: nakijken(geladen.pakket), blokkade: geladen.blokkade, btw_open: geladen.btw_open } });
     }
 
     const { data } = await supabase

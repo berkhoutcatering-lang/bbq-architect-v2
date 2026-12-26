@@ -98,6 +98,18 @@ const MUTED = '#666666';
 
 const fmtKm = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 1 });
 
+/** Het lettertype van de PDF kent alleen West-Europese tekens. Eén vreemd teken maakt anders de hele regel onleesbaar. */
+const PDF_TEKENS = /[\n\x20-\x7e\xa0-\xff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/;
+const LOSSE_LETTERS: Record<string, string> = { Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', ı: 'i', '→': '-', '\u202f': ' ', '\u2009': ' ' };
+const leesbareTekst = (s: string) => [...s.normalize('NFC')].map((c) =>
+  PDF_TEKENS.test(c) ? c : LOSSE_LETTERS[c] ?? ([...c.normalize('NFD')].filter((d) => PDF_TEKENS.test(d)).join(''))).join('');
+function leesbaar<T>(x: T): T {
+  if (typeof x === 'string') return leesbareTekst(x) as T;
+  if (Array.isArray(x)) return x.map(leesbaar) as T;
+  if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, leesbaar(v)])) as T;
+  return x;
+}
+
 function fmtEur(n: number): string {
   const v = Math.round((Number(n) || 0) * 100) / 100 || 0; /* geen -0,00 */
   return v.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -115,7 +127,8 @@ function fmtDate(iso: string | null | undefined): string {
  * Server-side gebruikt deze functie en stuurt het base64-bytes terug naar
  * client of Resend attachment.
  */
-export function generateBoekhouderPdf(input: PdfPakketInput): { base64: string; filename: string } {
+export function generateBoekhouderPdf(invoer: PdfPakketInput): { base64: string; filename: string } {
+  const input = leesbaar(invoer);
   const doc = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
@@ -503,6 +516,8 @@ export function generateBoekhouderPdf(input: PdfPakketInput): { base64: string; 
   const tel = (rijen: PdfVerkoop[]): PdfVerkoop => rijen.reduce(
     (s, v) => ({ datum: null, netto: s.netto + v.netto, btw_9: s.btw_9 + v.btw_9, btw_21: s.btw_21 + v.btw_21, totaal: s.totaal + v.totaal }),
     { datum: null, netto: 0, btw_9: 0, btw_21: 0, totaal: 0 });
+  const cent = (n: number) => Math.round(n * 100) / 100;
+  const opDeCent = (v: PdfVerkoop): PdfVerkoop => ({ ...v, netto: cent(v.netto), btw_9: cent(v.btw_9), btw_21: cent(v.btw_21), totaal: cent(v.totaal) });
 
   /** Een kop met een tabel eronder. De laatste vier vakjes zijn altijd netto, btw 9%, btw 21% en totaal. */
   function verkoopTabel(kop: string, uitleg: string, koppen: string[], rijen: string[][], totaal: string[]) {
@@ -548,17 +563,20 @@ export function generateBoekhouderPdf(input: PdfPakketInput): { base64: string; 
 
   if (input.al_in_kassa.length > 0) {
     verkoopTabel('Facturen die ook in de kassa staan',
-      'Deze verkoop staat hierboven twee keer, dus gaat hij er hier één keer af.',
+      'Deze verkoop is al bij de kassa geteld, op de dag van de kassabon. Daarom gaat hij er hier één keer af.',
       ['Nr.', 'Kassabon'],
       input.al_in_kassa.map((a) => [a.nummer, a.kassabon, ...bedragen(a)]),
       ['', 'Totaal', ...bedragen(tel(input.al_in_kassa))]);
   }
 
-  verkoopTabel('Alles samen', r.gaten.length > 0 ? 'Rubriek 1a en 1b samen, plus de verkoop zonder btw-tarief.' : 'Sluit aan op rubriek 1a en 1b.', [''], [
-    ['Facturen', ...bedragen(tel(input.facturen))],
-    ['Kassa en webshop', ...bedragen(tel(input.kassa))],
-    ...(input.al_in_kassa.length > 0 ? [['Af: ook in de kassa', ...bedragen(tel(input.al_in_kassa))]] : []),
-  ], ['Totaal verkoop', ...bedragen(tel([...input.facturen, ...input.kassa, ...input.al_in_kassa]))]);
+  /* Per groep op de cent, zoals de samenvatting: anders kan het totaal hier een cent schelen. */
+  const groepen: [string, PdfVerkoop][] = [
+    ['Facturen', opDeCent(tel(input.facturen))],
+    ['Kassa en webshop', opDeCent(tel(input.kassa))],
+    ...(input.al_in_kassa.length > 0 ? [['Af: ook in de kassa', opDeCent(tel(input.al_in_kassa))] as [string, PdfVerkoop]] : []),
+  ];
+  verkoopTabel('Alles samen', r.gaten.length > 0 ? 'Rubriek 1a en 1b samen, plus de verkoop zonder btw-tarief.' : 'Sluit aan op rubriek 1a en 1b.', [''],
+    groepen.map(([naam, x]) => [naam, ...bedragen(x)]), ['Totaal verkoop', ...bedragen(tel(groepen.map(([, x]) => x)))]);
 
   // ─── Voettekst op alle pagina's ───────────────────────
   const retentieJaar = input.retentie_jaar || 7;

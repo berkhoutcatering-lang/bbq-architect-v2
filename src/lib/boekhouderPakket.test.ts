@@ -129,6 +129,16 @@ describe('maakPakket: inkoop en btw', () => {
             'Bon van Alleen-totaal (zonder datum): netto en btw zijn samen € 0,00, maar het totaal is € 60,00.',
         ]);
     });
+    it('noemt bonnen zonder datum, want die vallen buiten elk pakket', () => {
+        expect(maak({ zonder_datum: { aantal: 2, bedrag: 683.02 } }).let_op).toContain('2 bonnen hebben geen datum en staan daarom in geen enkel pakket: € 683,02.');
+        expect(maak({ zonder_datum: { aantal: 1, bedrag: 10 } }).let_op).toContain('1 bon heeft geen datum en staat daarom in geen enkel pakket: € 10,00.');
+        expect(maak({ zonder_datum: { aantal: 0, bedrag: 0 } }).let_op.join()).not.toContain('geen datum');
+    });
+    it('laat een naam of notitie nooit als formule in een rekenblad starten', () => {
+        const csv = maak({ bonnen: [bon({ notities: null, leverancier: { naam: '=HYPERLINK("http://voorbeeld.test")' } })], facturen: [factuur({ client_naam: '@SUM(A1)' })] }).csv;
+        expect(csv).toContain(`"'=HYPERLINK(""http://voorbeeld.test"")"`);
+        expect(csv).toContain(`,'@SUM(A1),`);
+    });
     it('verdeelt de kilometers over ritten en totaal', () => {
         const p = maak({ ritten: [{ datum: '2031-05-04', vertrek: 'A', aankomst: 'B', doel: 'Ophalen', zakelijke_km: 10, bedrag_eur: 2.3, event_naam: null }] });
         expect(p.pdf.kilometers).toMatchObject({ totaal_km: 10, totaal_aftrekbaar_eur: 2.3 });
@@ -175,6 +185,16 @@ describe('de PDF zoals de boekhouder hem leest', () => {
             for (const p of paginas) expect(p.replace(/Voorbeeldzaak · mei 2031 · pagina[^]*$/, '').trim(), `${n} bonnen`).not.toBe('');
             expect(paginas.join(' ').match(/Subtotaal/g), `${n} bonnen`).toHaveLength(1);
         }
+    });
+    it('houdt een naam met vreemde letters leesbaar', async () => {
+        const t = await tekst({ facturen: [factuur({ client_naam: 'Łukasz Żak 🎉' }), factuur({ id: 2, nummer: 'T-002', client_naam: 'Rene\u0301 “Café” – x' })] });
+        expect(t).toContain('Lukasz Zak');
+        expect(t).toContain('René “Café” – x');
+    });
+    it('komt onder "Alles samen" op dezelfde cent uit als de samenvatting', async () => {
+        const facturen = [factuur({ items: [{ qty: 1, prijs: 0.04, btw: 9 }] })], kassa: KassaRegel[] = [{ datum: '2031-05-09', btw_pct: 9, omzet: 0.03, btw: 0.0027 }];
+        expect(maak({ facturen, kassa }).totalen.verkoop).toBe(0.07);
+        expect(await tekst({ facturen, kassa })).toContain('Totaal verkoop 0,07 0,00 0,00 0,07');
     });
     it('werkt ook zonder facturen, zonder kassa en zonder bonnen', async () => {
         expect(await tekst({ facturen: [] })).toContain('Geen facturen in deze periode');

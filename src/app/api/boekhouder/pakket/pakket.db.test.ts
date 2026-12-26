@@ -5,7 +5,9 @@
  *
  * Zonder TESTDB_ENV, of met een adres dat niet op deze computer staat, slaat hij zichzelf over.
  */
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import JSZip from 'jszip';
 import { NextRequest } from 'next/server';
@@ -13,13 +15,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pdfTekst } from '@/test/pdfTekst';
 
 type Mail = { to: string[]; subject: string; html: string; text: string; attachments: { filename: string; content: string }[] };
-const { bus, deur } = vi.hoisted(() => ({ bus: [] as unknown[], deur: { sb: null as unknown, kapot: null as string | null } }));
+const { bus, deur } = vi.hoisted(() => ({ bus: [] as unknown[], deur: { sb: null as unknown, baas: null as unknown, wie: '', kapot: null as string | null } }));
 vi.mock('resend', () => ({ Resend: class { emails = { send: async (m: unknown) => { bus.push(m); return { data: { id: 'proef' }, error: null }; } }; } }));
 vi.mock('@/lib/supabase-server', () => ({
+    createServiceSupabase: () => deur.baas,
     createServerSupabase: async () => {
         const sb = deur.sb as SupabaseClient;
         return {
-            auth: { getUser: async () => ({ data: { user: { id: '00000000-0000-4000-8000-00000000abcd', email: 'proef@voorbeeld.test' } } }) },
+            auth: { getUser: async () => ({ data: { user: { id: deur.wie, email: 'proef@voorbeeld.test' } } }) },
             from: (t: string) => sb.from(t === deur.kapot ? 'bestaat_niet' : t),
         };
     },
@@ -32,6 +35,15 @@ const url: string = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 const { POST: download, GET: bekijk } = await import('./route');
 const { POST: mail } = await import('./email/route');
+
+/** Een gewone gebruiker, zodat de toegangsregels van de database meedoen zoals in de app. */
+function alsGebruiker(id: string): SupabaseClient {
+    const { jwt_secret } = JSON.parse(readFileSync(join(dirname(process.env.TESTDB_ENV!), 'geheim.json'), 'utf8'));
+    const deel = (x: object) => Buffer.from(JSON.stringify(x)).toString('base64url');
+    const nu = Math.floor(Date.now() / 1000), romp = `${deel({ alg: 'HS256', typ: 'JWT' })}.${deel({ sub: id, role: 'authenticated', aud: 'authenticated', iat: nu, exp: nu + 600 })}`;
+    const Authorization = `Bearer ${romp}.${createHmac('sha256', jwt_secret).update(romp).digest('base64url')}`;
+    return createClient(url, env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false }, global: { headers: { Authorization } } });
+}
 
 describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
     const sb = lokaal ? createClient(url, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }) : (null as never);
@@ -59,11 +71,14 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
 
     beforeAll(async () => {
         process.env.RESEND_API_KEY = 'proef';
-        deur.sb = sb;
+        deur.baas = sb;
         const { data, error } = await sb.from('organizations').select('id').eq('slug', 'e2e-hop-en-bites').single();
         if (error) throw error;
         org = data!.id;
-        const bon = (datum: string, laag: number) => ({ organization_id: org, winkel: 'Voorbeeldgroothandel', datum, netto_bedrag: 100, btw_laag_bedrag: laag, btw_hoog_bedrag: 0, totaal_bedrag: 100 + laag, rgs_code: 'WKprVleVis', ai_classify_status: 'manual', image_url: `data:image/png;base64,${Buffer.from('foto').toString('base64')}` });
+        const { data: lid } = await sb.from('organization_members').select('user_id').eq('organization_id', org).eq('role', 'Admin').eq('status', 'active').limit(1).single();
+        deur.wie = lid!.user_id;
+        deur.sb = alsGebruiker(deur.wie);
+        const bon = (datum: string, laag: number) => ({ organization_id: org, winkel: 'Voorbeeldgroothandel', datum, netto_bedrag: 100, btw_laag_bedrag: laag, btw_hoog_bedrag: 0, totaal_bedrag: 100 + laag, rgs_code: 'WKprIng', ai_classify_status: 'manual', image_url: `data:image/png;base64,${Buffer.from('foto').toString('base64')}` });
         await zet('bonnen', [bon(`${jaar}-04-03`, 9), bon(`${jaar}-05-04`, 9)]);
         const factuur = (nummer: string, datum: string, status: string, prijs: number) => ({ organization_id: org, nummer: `P${jaar}-${nummer}`, client_naam: 'Voorbeeldklant', datum, vervaldatum: datum, status, items: [{ qty: 10, prijs, btw: 9, desc: 'Buffet' }] });
         await zet('facturen', [factuur('001', `${jaar}-05-05`, 'betaald', 20), factuur('002', `${jaar}-05-06`, 'concept', 77), factuur('003', `${jaar}-05-07`, 'geannuleerd', 88), factuur('004', `${jaar}-04-08`, 'verzonden', 30)]);
@@ -110,7 +125,8 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
         expect(m.j.btw_af_te_dragen).toBe(d.j.btw_af_te_dragen);
 
         const { data: rij } = await sb.from('boekhouder_pakketten').select('*').eq('organization_id', org).eq('period_year', jaar).eq('period_month', 5).single();
-        expect(rij).toMatchObject({ status: 'sent', sent_to_email: 'boekhouder@voorbeeld.test', facturen_count: 1, bonnen_count: 1, total_sales_eur: 272.5, btw_af_te_dragen_eur: 22.5 });
+        expect(rij.sent_at).toBeTruthy();
+        expect(rij).toMatchObject({ status: 'locked', sent_to_email: 'boekhouder@voorbeeld.test', delivery_method: 'email', facturen_count: 1, bonnen_count: 1, total_sales_eur: 272.5, btw_af_te_dragen_eur: 22.5 });
     });
 
     it('een kwartaal kiezen mailt het kwartaal, niet de maand', async () => {
@@ -121,8 +137,8 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
         const tekst = (await pdfTekst(m.mail!.attachments[0].content)).join(' ');
         expect(tekst).toContain(`P${jaar}-001`);
         expect(tekst).toContain(`P${jaar}-004`);
-        const { data } = await sb.from('boekhouder_pakketten').select('period_type, status').eq('organization_id', org).eq('period_year', jaar).order('period_type');
-        expect(data).toEqual([{ period_type: 'kwartaal', status: 'sent' }, { period_type: 'maand', status: 'sent' }]);
+        const { data } = await sb.from('boekhouder_pakketten').select('period_type, sent_to_email').eq('organization_id', org).eq('period_year', jaar).order('period_type');
+        expect(data).toEqual([{ period_type: 'kwartaal', sent_to_email: 'boekhouder@voorbeeld.test' }, { period_type: 'maand', sent_to_email: 'boekhouder@voorbeeld.test' }]);
     });
 
     it('de zip bevat dezelfde PDF en CSV, met de foto van de bon', async () => {
@@ -130,8 +146,32 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
         const zip = await JSZip.loadAsync(inhoud(d.j.zip_data_url), { base64: true });
         const namen = Object.keys(zip.files);
         expect(namen).toEqual(expect.arrayContaining([d.j.pdf_filename, d.j.csv_filename, 'README.txt']));
-        expect(namen.some((n) => /^bonnen\/WKprVleVis\/.*Voorbeeldgroothandel.*\.png$/.test(n))).toBe(true);
+        expect(namen.some((n) => /^bonnen\/WKprIng\/.*Voorbeeldgroothandel.*\.png$/.test(n))).toBe(true);
         expect(await zip.file('README.txt')!.async('string')).toContain('€ 272,50');
+        expect(d.j.bonnen_with_image).toBe(1);
+    });
+
+    it('twee bonnen met dezelfde lange naam houden elk hun foto', async () => {
+        const naam = 'Voorbeeldgroothandel voor vlees, vis en gevogelte B.V.';
+        const foto = (t: string) => ({ organization_id: org, winkel: naam, datum: `${jaar}-09-02`, netto_bedrag: 1000, btw_laag_bedrag: 90, btw_hoog_bedrag: 0, totaal_bedrag: 1090, rgs_code: 'WKprIng', ai_classify_status: 'manual', image_url: t });
+        await zet('bonnen', [foto(`data:image/png;base64,${Buffer.from('een').toString('base64')}`), foto(`data:image/png;base64,${Buffer.from('twee').toString('base64')}`), foto('https://voorbeeld.test/bon.png')]);
+        const d = await vraag(download, { month: `${jaar}-09`, format: 'zip' });
+        const zip = await JSZip.loadAsync(inhoud(d.j.zip_data_url), { base64: true });
+        expect(Object.keys(zip.files).filter((n) => n.endsWith('.png'))).toHaveLength(2);
+        expect(d.j.bonnen_with_image).toBe(2);
+    });
+
+    it('zegt het als er na het vastleggen iets veranderd is', async () => {
+        const maand = { month: `${jaar}-10` };
+        const bon = (n: number) => ({ organization_id: org, winkel: 'Voorbeeldgroothandel', datum: `${jaar}-10-0${n}`, netto_bedrag: 100, btw_laag_bedrag: 9, btw_hoog_bedrag: 0, totaal_bedrag: 109, rgs_code: 'WKprIng', ai_classify_status: 'manual' });
+        await zet('bonnen', bon(1));
+        expect((await (await bekijk(new NextRequest(`http://proef.test/api?month=${jaar}-10`))).json()).voorbeeld.btw_open).toBe(1);
+        expect((await vraag(download, maand)).j).toMatchObject({ regenerated: false, gewijzigd: false });
+        expect((await vraag(download, maand)).j).toMatchObject({ regenerated: true, gewijzigd: false });
+        await zet('bonnen', bon(2));
+        expect((await vraag(download, maand)).j).toMatchObject({ regenerated: true, gewijzigd: true, bonnen_count: 2 });
+        /* Wat op slot zit, kan niet meer bevestigd worden; alleen de nieuwe bon nog. */
+        expect((await (await bekijk(new NextRequest(`http://proef.test/api?month=${jaar}-10`))).json()).voorbeeld.btw_open).toBe(1);
     });
 
     it('een maand zonder iets geeft een duidelijke melding', async () => {
@@ -158,7 +198,7 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
         const mei = await kijk(`month=${jaar}-05`);
         expect(mei.regels).toContainEqual(['Inkoopbonnen (1)', '€ 109,00']);
         expect(mei.regels).toContainEqual(['Totaal verkoop', '€ 272,50']);
-        expect(mei.nakijken).toEqual(['Btw op 1 bon is nog niet bevestigd en telt niet mee: € 9,00.']);
+        expect(mei.nakijken).toContain('Btw op 1 bon is nog niet bevestigd en telt niet mee: € 9,00.');
         expect(mei.blokkade).toBeNull();
         expect((await kijk(`quarter=${jaar}-Q2`)).regels).toContainEqual(['Inkoopbonnen (2)', '€ 218,00']);
         expect((await kijk(`month=${jaar}-11`)).blokkade).toContain('Er is niets te versturen');

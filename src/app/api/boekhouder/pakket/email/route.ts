@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
-import { createServerSupabase } from '@/lib/supabase-server';
-import { pakketMail, pakketPeriode, type PakketVraag } from '@/lib/boekhouderPakket';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { pakketMail, pakketPeriode, type PakketPeriode, type PakketVraag } from '@/lib/boekhouderPakket';
 import { laadPakket, zelfdePeriode } from '@/lib/boekhouderPakketLaden';
 import { generateBoekhouderPdf } from '@/lib/boekhouderPdf';
 
@@ -12,7 +12,7 @@ export const maxDuration = 60;
  * POST /api/boekhouder/pakket/email
  *
  * Mailt het pakket naar de boekhouder: precies dezelfde PDF en CSV als de download (../route), want allebei
- * komen ze uit `laadPakket`. Daarna staat het pakket op "verstuurd".
+ * komen ze uit `laadPakket`. Daarna staat bij het pakket wanneer en naar wie het verstuurd is.
  *
  * Body: { month } of { quarter } of { year }, met to?, cc? en message?
  */
@@ -71,15 +71,15 @@ export async function POST(req: NextRequest) {
     });
     if (error) return NextResponse.json({ error: error.message || 'De mail is niet verstuurd' }, { status: 500 });
 
-    /* De mail is al weg: lukt vastleggen niet, dan is dat geen reden om "mislukt" te zeggen. */
-    const { error: vastFout } = await supabase.from('boekhouder_pakketten')
-      .update({ sent_at: new Date().toISOString(), sent_to_email: ontvanger, delivery_method: 'email', status: 'sent' })
-      .eq('organization_id', orgId).match(zelfdePeriode(periode));
-    if (vastFout) console.error('[boekhouder/pakket/email] vastleggen mislukt', vastFout.message);
+    /* Een vergrendeld pakket mag niemand via de app wijzigen, en dat blijft zo. Alleen "verstuurd op" komt er
+       hier bij, met de serversleutel; de rol is hierboven gecontroleerd. De mail is al weg: lukt vastleggen
+       niet, dan is dat geen reden om "mislukt" te zeggen. */
+    const vastgelegd = await legVast(orgId, periode, ontvanger);
 
     return NextResponse.json({
       ok: true,
       sent_to: ontvanger,
+      vastgelegd,
       period_label: periode.label,
       bonnen_count: pakket.pdf.bonnen.length,
       facturen_count: pakket.pdf.facturen.length,
@@ -88,5 +88,18 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error('[boekhouder/pakket/email]', err);
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Onbekende fout' }, { status: 500 });
+  }
+}
+
+async function legVast(orgId: string, periode: PakketPeriode, ontvanger: string): Promise<boolean> {
+  try {
+    const { data, error } = await createServiceSupabase().from('boekhouder_pakketten')
+      .update({ sent_at: new Date().toISOString(), sent_to_email: ontvanger, delivery_method: 'email' })
+      .eq('organization_id', orgId).match(zelfdePeriode(periode)).select('id');
+    if (error) throw new Error(error.message);
+    return data.length > 0;
+  } catch (err) {
+    console.error('[boekhouder/pakket/email] vastleggen mislukt', err);
+    return false;
   }
 }

@@ -306,7 +306,7 @@ export default function BoekhouderPage() {
                 { id: 'month', label: 'Maand' },
               ]}
             />
-            {(rangeMode === 'month' || tab === 'pakket') && (
+            {rangeMode === 'month' && (
               <input
                 type="month"
                 className="bk-maand"
@@ -382,7 +382,7 @@ export default function BoekhouderPage() {
       ) : tab === 'verkoop' ? (
         <VerkoopTab month={month} rangeMode={rangeMode} />
       ) : tab === 'pakket' ? (
-        <PakketTab month={month} />
+        <PakketTab month={month} kiesMaand={setMonth} />
       ) : (
         <>
           {tab === 'stapel' && (
@@ -590,12 +590,12 @@ function currentQuarter(monthIso: string): string {
 }
 
 /** Wat er in het pakket komt, zoals de server het straks ook maakt. */
-interface Voorbeeld { regels: [string, string][]; nakijken: string[]; blokkade: string | null }
+interface Voorbeeld { regels: [string, string][]; nakijken: string[]; blokkade: string | null; btw_open: number }
 
-function PakketTab({ month }: { month: string }) {
+function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string) => void }) {
   const [generating, setGenerating] = useState(false);
   const [emailing, setEmailing] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [melding, setMelding] = useState<{ periode: string; tekst: string } | null>(null);
   const [gemaakt, setGenerated] = useState<{ periode: string; pdfUrl: string; pdfName: string; csvUrl: string; csvName: string; zipUrl?: string | null; zipName?: string; bonnenCount: number; bonnenWithImage: number; periodLabel: string } | null>(null);
   const [periodMode, setPeriodMode] = useState<PeriodMode>('maand');
   const [zipBuilding, setZipBuilding] = useState(false);
@@ -629,19 +629,22 @@ function PakketTab({ month }: { month: string }) {
   /* Een pakket hoort bij één periode. Kies je een andere, dan mag je het oude niet per ongeluk downloaden of mailen. */
   const periode = JSON.stringify(periodBody());
   const generated = gemaakt?.periode === periode ? gemaakt : null;
+  const message = melding?.periode === periode ? melding.tekst : null;
+  const setMessage = (tekst: string | null) => setMelding(tekst ? { periode, tekst } : null);
 
   const naam = pakketPeriode(periodBody())?.label ?? 'een periode';
 
   /* De cijfers komen uit het pakket zelf, niet uit de lijst met bonnen: die staat vaak op drie maanden. */
+  const [poging, setPoging] = useState(0);
   const [bekeken, setBekeken] = useState<{ periode: string; voorbeeld?: Voorbeeld; fout?: string } | null>(null);
   useEffect(function () {
     let actueel = true;
     fetch(`/api/boekhouder/pakket?${new URLSearchParams(Object.entries(JSON.parse(periode)).map(([k, v]) => [k, String(v)]))}`, { credentials: 'include' })
       .then(r => r.json())
       .then(j => { if (actueel) setBekeken(j.voorbeeld ? { periode, voorbeeld: j.voorbeeld } : { periode, fout: j.error || 'De cijfers zijn niet te lezen.' }); })
-      .catch(() => { if (actueel) setBekeken({ periode, fout: 'De cijfers zijn niet te lezen. Probeer het zo nog eens.' }); });
+      .catch(() => { if (actueel) setBekeken({ periode, fout: 'De cijfers zijn niet te lezen.' }); });
     return () => { actueel = false; };
-  }, [periode]);
+  }, [periode, poging]);
   const nu = bekeken?.periode === periode ? bekeken : null;
   const voorbeeld = nu?.voorbeeld;
   const tegen = nu?.fout ?? voorbeeld?.blokkade ?? null;
@@ -671,7 +674,12 @@ function PakketTab({ month }: { month: string }) {
           bonnenWithImage: j.bonnen_with_image || 0,
           periodLabel: j.period_label || month,
         });
-        setMessage(`✓ Pakket voor ${j.period_label} gemaakt en vergrendeld (${j.bonnen_count} bonnen, ${j.facturen_count} facturen, ${j.kilometers_count} ritten).`);
+        const inhoud = `${j.bonnen_count} bonnen, ${j.facturen_count} facturen, ${j.kilometers_count} ritten`;
+        setMessage(!j.regenerated
+          ? `✓ Pakket voor ${j.period_label} gemaakt en vergrendeld (${inhoud}).`
+          : j.gewijzigd
+            ? `Let op: het pakket voor ${j.period_label} was al vastgelegd, en daarna is er nog iets veranderd. In deze bestanden staan de cijfers van nu (${inhoud}).`
+            : `✓ Het pakket voor ${j.period_label} was al vastgelegd. Dit zijn dezelfde cijfers (${inhoud}).`);
       }
     } catch (err: any) {
       setMessage('Fout: ' + (err?.message || 'onbekend'));
@@ -723,7 +731,7 @@ function PakketTab({ month }: { month: string }) {
       });
       const j = await r.json();
       if (!r.ok) setMessage('Fout: ' + (j.error || 'onbekend'));
-      else setMessage(`✓ Pakket voor ${j.period_label} verstuurd naar ${j.sent_to} (${j.bonnen_count} bonnen, ${j.facturen_count} facturen)`);
+      else setMessage(`✓ Pakket voor ${j.period_label} verstuurd naar ${j.sent_to} (${j.bonnen_count} bonnen, ${j.facturen_count} facturen)${j.vastgelegd ? '' : '. Het archief kon dat niet onthouden, dus noteer het zelf'}`);
     } catch (err: any) {
       setMessage('Fout: ' + (err?.message || 'onbekend'));
     } finally { setEmailing(false); }
@@ -740,21 +748,22 @@ function PakketTab({ month }: { month: string }) {
         </header>
 
         {/* Period-mode toggle */}
-        <div style={{ marginBottom: 14 }}>
+        <div className="bh-pakket__periode">
           <FilterChips
             label="Periode van het pakket"
             actief={periodMode}
-            onKies={(id) => { setPeriodMode(id); setMessage(null); }}
+            onKies={(id) => setPeriodMode(id)}
             opties={[
               { id: 'maand', label: 'Maand' },
               { id: 'kwartaal', label: 'Kwartaal' },
               { id: 'jaar', label: 'Heel jaar' },
             ]}
           />
+          <input type="month" className="bk-maand" value={month} onChange={e => { if (e.target.value) kiesMaand(e.target.value); }} aria-label="Maand van het pakket" />
         </div>
 
         <ul className="bh-pakket__contents">
-          <li>✓ <strong>BTW-aangifte-PDF</strong> met rubrieken 1a, 1b, 5a en 5b, dezelfde bedragen als het tabblad BTW-aangifte</li>
+          <li>✓ <strong>BTW-aangifte-PDF</strong> met rubrieken 1a, 1b, 5a en 5b, dezelfde bedragen als bij Afsluiten &amp; aangifte</li>
           <li>✓ <strong>Alle verkoop</strong>: facturen, kassa en webshop</li>
           <li>✓ <strong>BTW-uitsplitsing per RGS</strong> + investeringen (KIA-vraag) {'>'} €450</li>
           <li>✓ <strong>CSV met RGS-codes</strong> — direct import in Twinfield, Exact, SnelStart, AFAS</li>
@@ -769,10 +778,17 @@ function PakketTab({ month }: { month: string }) {
         )}
 
         {tegen && <div className="bh-pakket__warn"><AlertCircle size={14} /> {tegen}</div>}
+        {nu?.fout && <Button variant="ghost" onClick={() => { setBekeken(null); setPoging(n => n + 1); }}>Opnieuw proberen</Button>}
+        {canLock && voorbeeld.btw_open > 0 && !generated && (
+          <div className="bh-pakket__warn">
+            <AlertCircle size={14} />
+            {voorbeeld.btw_open === 1 ? 'Bevestig eerst de btw op 1 bon.' : `Bevestig eerst de btw op ${voorbeeld.btw_open} bonnen.`} Na het vergrendelen kan dat niet meer.
+          </div>
+        )}
         {voorbeeld && voorbeeld.nakijken.length > 0 && (
           <div className="bh-pakket__nakijken">
             <strong>Nog nakijken</strong>
-            <ul>{voorbeeld.nakijken.map(z => <li key={z}>{z}</li>)}</ul>
+            <ul>{voorbeeld.nakijken.map((z, i) => <li key={i}>{z}</li>)}</ul>
           </div>
         )}
 

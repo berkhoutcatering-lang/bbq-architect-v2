@@ -70,6 +70,7 @@ export interface PakketBon {
     ai_classify_status?: string | null;
     notities: string | null;
     voorbelasting_bevestigd?: boolean | null;
+    locked_at?: string | null;
     image_url?: string | null;
     leverancier?: EenOfLijst<Naam<'naam'>>;
     event?: EenOfLijst<Naam<'name'>>;
@@ -86,6 +87,8 @@ export interface PakketBronnen {
     rubrieken: BtwAangifteRubrieken;
     ritten: readonly PdfRit[];
     voorraadwaarde: number;
+    /** Bonnen zonder datum horen bij geen enkele periode; die moet iemand eerst een datum geven. */
+    zonder_datum?: { aantal: number; bedrag: number };
     /** ISO-tijdstip. */
     gemaakt_op: string;
 }
@@ -153,11 +156,13 @@ export function maakPakket(b: PakketBronnen): Pakket {
     const deel = { facturen: rond(som(facturen, (x) => x.totaal)), kassa: rond(som(kassa, (x) => x.totaal)), al_in_kassa: rond(som(al_in_kassa, (x) => x.totaal)) };
     const totalen = { inkoop: rond(som(bonnen, (x) => x.totaal)), ...deel, verkoop: rond(deel.facturen + deel.kassa + deel.al_in_kassa) };
     const totaal_km = rond(som(b.ritten, (x) => x.zakelijke_km));
+    const los = b.zonder_datum;
     const let_op = [
         ...kassabonVragen(b.facturen.filter(teltAlsOmzet)).map((v) => `Factuur ${v}.`),
         ...bonnen.filter((x) => Math.abs(x.netto + x.btw_9 + x.btw_21 - x.totaal) > 0.05).map((x) =>
             `Bon van ${x.leverancier_naam} (${x.datum ? x.datum.split('-').reverse().join('-') : 'zonder datum'}): netto en btw zijn samen ${euro(x.netto + x.btw_9 + x.btw_21)}, maar het totaal is ${euro(x.totaal)}.`),
         ...(r.gaten.length ? [`${plural(r.gaten.length, 'verkoopregel', 'verkoopregels')} zonder bruikbaar btw-tarief, samen ${euro(r.gaten_bedrag)}: wel omzet, maar niet ingedeeld bij 1a of 1b.`] : []),
+        ...(los?.aantal ? [`${plural(los.aantal, 'bon heeft', 'bonnen hebben')} geen datum en ${los.aantal === 1 ? 'staat' : 'staan'} daarom in geen enkel pakket: ${euro(los.bedrag)}.`] : []),
     ];
 
     const pdf: PdfPakketInput = {
@@ -173,7 +178,11 @@ export function maakPakket(b: PakketBronnen): Pakket {
 
 /* ── CSV ────────────────────────────────────────────────────────────────── */
 
-const vakje = (s: string | null | undefined) => (s && /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s ?? '');
+/** Een tekst die met = + - of @ begint, start in Excel als formule. Een ' ervoor houdt het tekst. */
+const vakje = (s: string | null | undefined) => {
+    const t = s && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s ?? '';
+    return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
 const bedrag = (n: number) => (rond(n) || 0).toFixed(2);
 const KOPPEN = ['type', 'datum', 'leverancier_of_klant', 'omschrijving', 'rgs_code', 'rgs_label', 'event', 'netto_eur', 'btw_9_eur', 'btw_21_eur', 'totaal_eur'];
 
