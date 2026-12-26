@@ -60,7 +60,7 @@ import { archiefUitMetingen, klusUitEvent, type HaccpMeting } from './metingen';
 const KLUS = 7;
 const DAG = '2027-01-14';
 const basis = { organization_id: 'bedrijf-1', plan_item_id: null, check_type: 'kern', chef: null, notitie: '', status: 'ok', created_at: `${DAG}T16:05:00Z` };
-/** Zoals autoCreateHaccpTemplates ze maakt. */
+/** Zoals ze tot december 2026 vanzelf ontstonden bij een geaccepteerde offerte. */
 const klaargezet = (id: number, over: Rij = {}): Rij => ({
     ...basis, id, event_id: KLUS, wat: 'Proefgerecht — Uitgifte temperatuur', temp: 0, confirmed_by_user_id: null, auto_logged: true, ...over,
 });
