@@ -64,11 +64,11 @@ export function proefRapport(vandaag: string, leeg: boolean): Weekrapport {
     return weekrapport({
         bonnen, online: leeg ? [] : [{ betaald_cents: 14250, betaald_at: '2026-12-31T12:00:00Z' }],
         regels: leeg ? [] : [regel('Rookworst', 412), regel('Gourmetschaal voor een groep met een lange naam', 386), regel('Procureur', 240), regel('Oude boerenkaas', 198), regel('Droge worst', 121)],
-        facturen: leeg ? [] : [{ status: 'verzonden', datum: '2026-12-30', items: [{ desc: 'Catering', qty: 1, prijs: 850, btw: 9 }] }],
+        facturen: leeg ? [] : [{ status: 'verzonden', datum: '2026-12-30', items: [{ desc: 'Catering', qty: 1, prijs: 850, btw: 9 }] }, { status: 'betaald', datum: '2026-12-30', items: [{ desc: 'Factuur bij kassabon T1-000012', qty: 1, prijs: 40, btw: 9 }] }],
     }, vandaag);
 }
 export function proefCijfers(vandaag: string, leeg: boolean): CijferStand {
     const k = btwKwartaal(vandaag), nul = computeBtwAangifte([], [], k, []);
     const r = leeg ? nul : { ...nul, rubriek_5a: 2410.33, rubriek_5b: 1188.12, saldo: 1222.21, voorbelasting_onbevestigd_count: 19, voorbelasting_onbevestigd: 284.6 };
-    return { vandaag, week: proefRapport(vandaag, leeg), btw: btwStand(k, r, { zonderDatum: leeg ? 0 : 2, concepten: leeg ? 0 : 1, kassaFout: null, vastgezet: false }, vandaag), mist: [] };
+    return { vandaag, week: proefRapport(vandaag, leeg), btw: btwStand(k, r, { zonderDatum: leeg ? 0 : 2, concepten: leeg ? 0 : 1, kassaFout: null, kassabonVragen: leeg ? [] : ['F2026-031: de factuur is € 250,00 en kassabon T1-000012 is € 25,00'], vastgezet: false }, vandaag), mist: [] };
 }

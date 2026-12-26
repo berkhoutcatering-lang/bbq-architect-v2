@@ -3,6 +3,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { laadAangifteBronnen, laadJaaromzet } from '@/lib/btwAangifteBronnen';
+import { kassabonVragen } from '@/lib/factuurBijKassabon';
 import { herkomst, maandNaam, OMZET_UITLEG } from '@/lib/jaaromzet';
 import { computeBtwAangifte } from '@/lib/financeAnalytics';
 import { laadBronnen } from '@/lib/kantoor/hotel/bronnen';
@@ -73,7 +74,7 @@ export async function laadBtw(sb: Sb, orgId: string, v: { jaar?: number; kwartaa
     const k = kwartaalVoorVraag(v, nu);
     const bron = await laadAangifteBronnen(sb, orgId, k.start_date, k.end_date);
     if (bron.fout) throw new Error(bron.fout);
-    const r = computeBtwAangifte(bron.facturen ?? [], bron.bonnen, k, bron.kassa);
+    const r = computeBtwAangifte(bron.facturen ?? [], bron.bonnen, k, bron.kassa), vragen = kassabonVragen(bron.facturen ?? []);
     return {
         kwartaal: `${k.quarter}e kwartaal ${k.year}`, van: k.start_date, tot: k.end_date, uiterlijk_indienen: k.deadline,
         loopt_nog: amsterdamDatum(nu) <= k.end_date,
@@ -82,6 +83,7 @@ export async function laadBtw(sb: Sb, orgId: string, v: { jaar?: number; kwartaa
         [r.saldo >= 0 ? 'te_betalen' : 'terug_te_krijgen']: euroTekst(Math.abs(r.saldo)),
         inkoopbonnen_nog_niet_bevestigd: r.voorbelasting_onbevestigd_count,
         ...(r.gaten_bedrag > 0 ? { omzet_zonder_tarief: euroTekst(r.gaten_bedrag) } : {}),
+        ...(vragen.length ? { facturen_die_niet_bij_hun_kassabon_passen: vragen } : {}),
         ...(bron.kassa_fout ? { let_op: `De kassa was niet volledig te lezen: ${bron.kassa_fout}` } : {}),
         uitleg: 'Dit is een concept uit BBQ Architect, geen aangifte. Indienen doet Mathijs zelf. Noem het erbij als het kwartaal nog loopt of als er bonnen niet bevestigd zijn: dan verandert het bedrag nog.',
         bron: { tabel: 'facturen, bonnen, kassa en webshop', van: k.start_date, tot: k.end_date, regels: (bron.facturen?.length ?? 0) + bron.bonnen.length + bron.kassa.length },

@@ -37,3 +37,6 @@ export function isVervallen(f: FactuurLike, vandaagIso: string): boolean {
 export function isConcept(f: FactuurLike): boolean {
     return (f.status || '').toLowerCase() === 'concept';
 }
+
+/** Wat je bij een factuur kunt kiezen. Geannuleerd telt nergens meer mee: niet in de omzet, niet in de btw. */
+export const FACTUUR_KEUZES = ['concept', 'verzonden', 'betaald', 'vervallen', 'geannuleerd'] as const;

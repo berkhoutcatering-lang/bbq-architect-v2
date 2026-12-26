@@ -3,7 +3,8 @@
  *
  * Puur, en dezelfde telling als de btw-aangifte (`computeBtwAangifte`): verkoop op de dag dat het geld
  * binnenkwam, een factuur op de factuurdatum, een concept of geannuleerde factuur niet. Daarmee is een
- * bestelling die aan de kassa is afgerekend ook hier maar één keer omzet.
+ * bestelling die aan de kassa is afgerekend ook hier maar één keer omzet. Van een factuur bij een kassabon
+ * telt alleen wat er nog niet in de kassa stond (`factuurBijKassabon`).
  *
  * De voordeur en het weekrapport noemen omzet mét btw en zonder facturen. Dat is een ander getal; zeg er
  * daarom altijd bij wat er geteld is.
@@ -16,7 +17,10 @@ export interface OmzetDelen { kassa: number; webshop: number; facturen: number; 
 export interface OmzetMaand extends OmzetDelen { /** JJJJ-MM */ maand: string }
 export interface Jaaromzet extends OmzetDelen {
     jaar: number;
+    /** Zonder de facturen bij een kassabon. */
     aantalFacturen: number;
+    /** Facturen bij een kassabon, en de omzet die daarom niet nog eens meetelt. */
+    bijKassabon: { aantal: number; omzet: number };
     /** Altijd twaalf, januari eerst. */
     maanden: OmzetMaand[];
 }
@@ -29,6 +33,7 @@ export const teltAlsOmzet = (f: Pick<FactuurMin, 'status'>) => f.status !== 'con
 export function jaaromzet(facturen: readonly FactuurMin[], verkoop: readonly KassaRegel[], jaar: number, totDag = `${jaar}-12-31`): Jaaromzet {
     const maanden: OmzetMaand[] = Array.from({ length: 12 }, (_, i) => ({ maand: `${jaar}-${String(i + 1).padStart(2, '0')}`, kassa: 0, webshop: 0, facturen: 0, totaal: 0 }));
     const maandVan = (datum: string | undefined) => datum && datum.startsWith(`${jaar}-`) && datum.slice(0, 10) <= totDag ? maanden[Number(datum.slice(5, 7)) - 1] : undefined;
+    const bijKassabon = { aantal: 0, omzet: 0 };
     let aantalFacturen = 0;
     for (const r of verkoop) {
         const m = maandVan(r.datum);
@@ -37,13 +42,14 @@ export function jaaromzet(facturen: readonly FactuurMin[], verkoop: readonly Kas
     for (const f of facturen) {
         const m = teltAlsOmzet(f) ? maandVan(f.datum) : undefined;
         if (!m || !f.items?.length) continue;
-        aantalFacturen += 1;
+        const alInKassa = (f.kassabon?.delen ?? []).reduce((s, d) => s + d.omzet, 0);
+        if (f.kassabon?.delen.length) { bijKassabon.aantal += 1; bijKassabon.omzet += alInKassa; m.facturen -= alInKassa; } else aantalFacturen += 1;
         for (const i of f.items) m.facturen += (Number(i.qty) || 0) * (Number(i.prijs) || 0);
     }
     const som = (k: 'kassa' | 'webshop' | 'facturen') => maanden.reduce((s, m) => s + m[k], 0);
     const uit = { kassa: som('kassa'), webshop: som('webshop'), facturen: som('facturen') };
     return {
-        jaar, aantalFacturen, ...delen(uit),
+        jaar, aantalFacturen, bijKassabon: { ...bijKassabon, omzet: rond(bijKassabon.omzet) }, ...delen(uit),
         maanden: maanden.map((m) => ({ maand: m.maand, ...delen(m) })),
     };
 }
@@ -82,6 +88,7 @@ export function btwPerTarief(facturen: readonly FactuurMin[], verkoop: readonly 
     for (const r of verkoop) if (r.datum.startsWith(`${jaar}-`)) tel(r.btw_pct, r.omzet, r.btw);
     for (const f of facturen) {
         if (!f.datum?.startsWith(`${jaar}-`) || !teltAlsOmzet(f)) continue;
+        for (const d of f.kassabon?.delen ?? []) tel(d.btw_pct, -d.omzet, -d.btw);
         for (const i of f.items ?? []) {
             const pct = isMissingBtwPct(i.btw) ? null : resolveBtwPct(i.btw), netto = (Number(i.qty) || 0) * (Number(i.prijs) || 0);
             tel(pct, netto, netto * (pct ?? 0) / 100);
@@ -96,7 +103,7 @@ const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli',
 /** 2026-12 → december. */
 export const maandNaam = (maand: string) => MAANDEN[Number(maand.slice(5, 7)) - 1];
 
-export const OMZET_UITLEG = 'Kassa, webshop (zodra het betaald is) en verstuurde facturen samen, zonder btw: dezelfde telling als de btw-aangifte en de pagina Financiën. De voordeur en het weekrapport noemen omzet van de Toonbank en de webshop, mét btw en zonder facturen of de oude kassa, dus die bedragen zijn anders.';
+export const OMZET_UITLEG = 'Kassa, webshop (zodra het betaald is) en verstuurde facturen samen, zonder btw: dezelfde telling als de btw-aangifte en de pagina Financiën. Een factuur bij een kassabon telt niet nog eens mee. De voordeur en het weekrapport noemen omzet van de Toonbank en de webshop, mét btw en zonder facturen of de oude kassa, dus die bedragen zijn anders.';
 
 /** Verder terug (of vooruit) kan de omzet niet gevraagd worden. */
 export const EERSTE_OMZETJAAR = 2020, LAATSTE_OMZETJAAR = 2099;

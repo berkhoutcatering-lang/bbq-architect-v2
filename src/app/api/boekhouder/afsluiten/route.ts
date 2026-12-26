@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { quarterPeriod, computeBtwAangifte, bonWachtOpVoorbelasting } from '@/lib/financeAnalytics';
 import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
+import { kassabonVragen } from '@/lib/factuurBijKassabon';
 
 export const runtime = 'nodejs';
 
@@ -79,6 +80,8 @@ export async function GET(req: NextRequest) {
             kassa_dagen: bronnen.kassa_dagen.filter(d => d.datum >= period.start_date && d.datum <= period.end_date),
             /* Wachtende bonnen die op slot zitten kunnen pas na heropenen van de maand bevestigd worden. */
             wachtend_vergrendeld: wachtend.filter(b => !!b.locked_at).length,
+            /* Facturen die niet bij hun kassabon passen: die verkoop telt misschien dubbel. */
+            kassabon_vragen: kassabonVragen(facturen.filter(f => !!f.datum && f.datum >= period.start_date && f.datum <= period.end_date)),
             vastgezet: vastgezet.has(q),
             alle_maanden_afgesloten: maandenInQ.every(m => afgesloten.has(m) || !heeftData(m)),
         };

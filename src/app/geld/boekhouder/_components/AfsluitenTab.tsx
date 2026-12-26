@@ -29,7 +29,7 @@ interface Rubrieken {
 }
 interface Maand { maand: number; heeft_data: boolean; afgesloten: boolean; }
 interface KassaDag { datum: string; orders: number; betaald: number; omzet: number; btw: number; uitgesloten: boolean; }
-interface Kwartaal { kwartaal: number; rubrieken: Rubrieken; vastgezet: boolean; alle_maanden_afgesloten: boolean; wachtend_vergrendeld: number; kassa_dagen: KassaDag[]; }
+interface Kwartaal { kwartaal: number; rubrieken: Rubrieken; vastgezet: boolean; alle_maanden_afgesloten: boolean; wachtend_vergrendeld: number; kassa_dagen: KassaDag[]; kassabon_vragen: string[]; }
 
 export default function AfsluitenTab() {
     /* In januari gaat het nog over het vierde kwartaal van vorig jaar. */
@@ -267,6 +267,12 @@ export default function AfsluitenTab() {
                                                 <button onClick={() => setLijstQ(lijstQ === q.kwartaal ? null : q.kwartaal)} className="bh-btn" style={{ minHeight: 28, fontSize: 12, whiteSpace: 'nowrap' }}>
                                                     {lijstQ === q.kwartaal ? 'Verberg' : 'Bekijk'}
                                                 </button>
+                                            </div>
+                                        )}
+                                        {q.kassabon_vragen.length > 0 && (
+                                            <div style={{ padding: '8px 10px', margin: '8px 0 0', borderRadius: 8, background: 'rgba(217,119,6,.07)', border: '1px solid rgba(217,119,6,.25)', fontSize: 12, color: 'var(--amber, #d97706)', lineHeight: 1.45 }}>
+                                                <AlertTriangle size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
+                                                {q.kassabon_vragen.length === 1 ? 'Deze factuur past' : 'Deze facturen passen'} niet bij de kassabon die erop staat. Na versturen telt die verkoop misschien dubbel. {q.kassabon_vragen.join('; ')}.
                                             </div>
                                         )}
                                         {r.gaten.length > 0 && (

@@ -4,7 +4,7 @@ import { btwKwartaal, btwStand, btwTaak } from './btw';
 
 const K4 = quarterPeriod(2026, 4);
 const leeg = computeBtwAangifte([], [], K4, []);
-const bron = { zonderDatum: 0, concepten: 0, kassaFout: null, vastgezet: false };
+const bron = { zonderDatum: 0, concepten: 0, kassaFout: null, kassabonVragen: [] as string[], vastgezet: false };
 
 describe('welk kwartaal', () => {
     it.each([
@@ -22,10 +22,10 @@ describe('de stand van de btw', () => {
     });
     it('noemt alles wat het bedrag nog verandert, in gewone taal', () => {
         const r = { ...leeg, voorbelasting_onbevestigd_count: 3, voorbelasting_onbevestigd: 41.2, gaten: [{}, {}] as never, gaten_bedrag: 250, saldo: 812.4, rubriek_5a: 1000, rubriek_5b: 187.6 };
-        const s = btwStand(K4, r, { zonderDatum: 2, concepten: 1, kassaFout: 'Toonbank niet te lezen: weg', vastgezet: false }, '2027-01-04');
+        const s = btwStand(K4, r, { zonderDatum: 2, concepten: 1, kassaFout: 'Toonbank niet te lezen: weg', kassabonVragen: ['F-1: de factuur is € 20,00 en kassabon T1-000001 is € 10,00'], vastgezet: false }, '2027-01-04');
         expect(s).toMatchObject({ verschuldigdCents: 100000, voorbelastingCents: 18760, saldoCents: 81240 });
         expect(s.punten.map((p) => [p.id, p.titel])).toEqual([
-            ['kassa', 'De kassa was niet te lezen'], ['datum', '2 bonnen zonder datum'], ['bonnen', '3 bonnen nog bevestigen'], ['tarief', '2 regels zonder btw-tarief'], ['concepten', '1 factuur is nog een concept'],
+            ['kassa', 'De kassa was niet te lezen'], ['datum', '2 bonnen zonder datum'], ['bonnen', '3 bonnen nog bevestigen'], ['tarief', '2 regels zonder btw-tarief'], ['kassabon', '1 factuur past niet bij de kassabon'], ['concepten', '1 factuur is nog een concept'],
         ]);
         expect(s.punten.every((p) => p.href.startsWith('/') && !/undefined|NaN/.test(p.zin))).toBe(true);
     });

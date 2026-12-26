@@ -24,10 +24,10 @@ import FollowUpPrompt, { type FollowUpAction } from '@/components/FollowUpPrompt
 import StickyActionBar from '@/components/StickyActionBar';
 import RelatedEntityPills from '@/components/RelatedEntityPills';
 import type { Factuur } from '@/types';
+import { FACTUUR_KEUZES } from '@/lib/factuurStatus';
 import { upsertFactuur, deleteFactuur as deleteFactuurAction, markFactuurStatus } from './actions';
 import { Bell, Code, CreditCard, FileSpreadsheet, FileText, Link2, Mail, Plus, Receipt, Save, Search, Trash2 } from 'lucide-react';
 
-const STATUSSEN = ['concept', 'verzonden', 'betaald', 'vervallen'];
 const STATUS_TOON: Record<string, LabelToon> = { concept: 'info', verzonden: 'let', betaald: 'goed', vervallen: 'fout' };
 
 function hoofdletter(s: string) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
@@ -295,7 +295,7 @@ export default function Facturen() {
                         <div className="field" data-required><label>Factuurnummer</label><input value={form.nummer} onChange={function (e: React.ChangeEvent<HTMLInputElement>) { setField('nummer', e.target.value); }} style={serverFieldErrors.nummer ? { borderColor: 'var(--red)' } : undefined} /><FieldError name="nummer" fields={serverFieldErrors} /></div>
                         <div className="field"><label>Status</label>
                             <select value={form.status} onChange={function (e: React.ChangeEvent<HTMLSelectElement>) { setField('status', e.target.value); }}>
-                                {['concept', 'verzonden', 'betaald', 'vervallen'].map(function (s) { return <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>; })}
+                                {FACTUUR_KEUZES.map(function (s) { return <option key={s} value={s}>{hoofdletter(s)}</option>; })}
                             </select>
                         </div>
                         <div className="field" data-required><label>Klantnaam</label><input name="client_naam" value={form.client_naam} onChange={function (e: React.ChangeEvent<HTMLInputElement>) { clearError('client_naam'); setField('client_naam', e.target.value); }} {...fieldProps('client_naam', form.client_naam)} style={(errors.client_naam || serverFieldErrors.client_naam) ? { borderColor: 'var(--red)' } : undefined} /><FieldError message={errors.client_naam} name="client_naam" fields={serverFieldErrors} fieldName="client_naam" /></div>
@@ -444,7 +444,7 @@ export default function Facturen() {
                     onKies={setFilterStatus}
                     opties={[
                         { id: 'alle', label: 'Alle', aantal: facturen.length },
-                        ...STATUSSEN.map(function (s) { return { id: s, label: hoofdletter(s), aantal: telling(s) }; }),
+                        ...FACTUUR_KEUZES.map(function (s) { return { id: s, label: hoofdletter(s), aantal: telling(s) }; }),
                     ]}
                 />
             </Werkbalk>

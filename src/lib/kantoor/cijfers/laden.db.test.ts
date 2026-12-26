@@ -48,6 +48,14 @@ describe.skipIf(!lokaal)('cijfers (testdatabase)', () => {
         expect((await laadCijfers(sb, org, nu)).btw).toMatchObject({ fase: 'vastgezet', saldoCents: 1200, punten: [] });
     });
 
+    it('leest de kassabon die op een factuur staat, en zegt het als die er niet is', async () => {
+        const { error } = await sb.from('facturen').insert({ organization_id: org, nummer: `K-${jaar}-${Date.now()}`, status: 'concept', client_naam: 'Proefklant', datum: `${jaar + 1}-01-02`, items: [{ desc: 'Factuur bij kassabon T9-999999', qty: 1, prijs: 100, btw: 9 }] });
+        if (error) throw error;
+        const stand = await laadCijfers(sb, org, new Date(`${jaar + 1}-02-10T10:00:00Z`));
+        expect(stand.mist).toEqual([]);
+        expect(stand.btw!.punten.find((p) => p.id === 'kassabon')?.zin).toMatch(/kassabon T9-999999 bestaat niet/);
+    });
+
     it('telt mee wat bij het ophalen is afgerekend, op de dag van afrekenen en niet als online', async () => {
         const voor = (await laadCijfers(sb, org, nu)).week!;
         const los = () => randomBytes(8).toString('hex');

@@ -13,6 +13,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BonVoorbelasting, FactuurMin, KassaRegel } from '@/lib/financeAnalytics';
 import { alles } from '@/lib/alles';
+import { bonnummersIn, koppelKassabonnen } from '@/lib/factuurBijKassabon';
 import { jaaromzet, type Jaaromzet } from '@/lib/jaaromzet';
 
 export { alles };
@@ -449,13 +450,72 @@ function voegDagenSamen(a: KassaDag[], b: KassaDag[]): KassaDag[] {
         .sort((x, y) => x.datum.localeCompare(y.datum));
 }
 
-const laadFacturen = (sb: SupabaseClient, orgId: string, start: string, eind: string) =>
+const haalFacturen = (sb: SupabaseClient, orgId: string, start: string, eind: string) =>
     alles<FactuurMin>((van, tot) =>
         sb.from('facturen').select('id,nummer,client_naam,datum,status,items')
             .eq('organization_id', orgId)
             .gte('datum', start).lte('datum', eind)
             .order('id', { ascending: true })
             .range(van, tot) as unknown as PromiseLike<{ data: FactuurMin[] | null; error: { message: string; code?: string } | null }>);
+
+type Fout = { message: string; code?: string } | null;
+
+type BonRij = ToonbankBon & { id: string; verwijst_naar_bon_id: string | null };
+
+/**
+ * De omzetregels van losse kassabonnen, uit welk kwartaal ook. Een teruggeboekte bon houdt over wat er bleef;
+ * telt een bon niet mee (dag uitgesloten, alles teruggeboekt), dan is zijn lijst leeg.
+ */
+async function laadKassabonnen(sb: SupabaseClient, orgId: string, nummers: string[]): Promise<{ bonnen: Map<string, KassaRegel[]>; error: Fout }> {
+    const mis = (error: Fout) => ({ bonnen: new Map<string, KassaRegel[]>(), error });
+    const zoek = async (kolom: 'bonnummer' | 'verwijst_naar_bon_id', waarden: string[]): Promise<{ data: BonRij[]; error: Fout }> => {
+        const data: BonRij[] = [];
+        for (let i = 0; i < waarden.length; i += 200) {
+            const res = await alles<BonRij>((van, tot) =>
+                sb.from('toonbank_bonnen').select('id,bonnummer,soort,status,bedrijfsdag,btw,verwijst_naar_bon_id')
+                    .eq('organization_id', orgId).in(kolom, waarden.slice(i, i + 200))
+                    .order('id', { ascending: true })
+                    .range(van, tot) as unknown as PromiseLike<{ data: BonRij[] | null; error: Fout }>);
+            if (res.error) return { data, error: res.error };
+            data.push(...res.data);
+        }
+        return { data, error: null };
+    };
+    const gevonden = await zoek('bonnummer', nummers);
+    if (gevonden.error) return mis(gevonden.error);
+    const terug = await zoek('verwijst_naar_bon_id', gevonden.data.map((b) => b.id));
+    if (terug.error) return mis(terug.error);
+
+    const uitgesloten = new Set<string>(), dagen = [...gevonden.data, ...terug.data].map((b) => b.bedrijfsdag).sort();
+    if (dagen.length) {
+        const uit = await sb.from('btw_kassa_uitsluitingen').select('datum').eq('organization_id', orgId)
+            .gte('datum', dagen[0]).lte('datum', dagen[dagen.length - 1]) as unknown as { data: Array<{ datum: string }> | null; error: Fout };
+        if (uit.error && !tabelOntbreekt(uit.error)) return mis(uit.error);
+        for (const r of uit.data ?? []) uitgesloten.add(String(r.datum));
+    }
+    const bonnen = new Map<string, KassaRegel[]>();
+    for (const b of gevonden.data) {
+        const regels = [b, ...terug.data.filter((t) => t.verwijst_naar_bon_id === b.id)].filter((x) => !uitgesloten.has(x.bedrijfsdag)).flatMap(toonbankRegels);
+        const over = regels.reduce((s, r) => s + r.omzet + r.btw, 0);
+        bonnen.set(String(b.bonnummer), Math.abs(over) < 0.005 ? [] : regels);
+    }
+    return { bonnen, error: null };
+}
+
+/** Facturen van de periode, met erop wat er al in de kassa staat. Is dat niet te lezen, dan is dat een fout: anders telt het dubbel. */
+async function laadFacturen(sb: SupabaseClient, orgId: string, start: string, eind: string): Promise<{ data: FactuurMin[]; error: Fout }> {
+    const facturen = await haalFacturen(sb, orgId, start, eind);
+    const nummers = [...new Set(facturen.data.filter((f) => f.status !== 'geannuleerd').flatMap(bonnummersIn))];
+    if (facturen.error || !nummers.length) return facturen;
+
+    /* Alle facturen, want een bon kan ook al op een factuur uit een andere periode staan. */
+    const [kassa, alle] = await Promise.all([laadKassabonnen(sb, orgId, nummers), haalFacturen(sb, orgId, '0001-01-01', '9999-12-31')]);
+    const mis = kassa.error ?? alle.error;
+    if (mis) return { data: facturen.data, error: { ...mis, message: `Kassabonnen bij facturen niet te lezen: ${mis.message}` } };
+
+    const gekoppeld = new Map(koppelKassabonnen(alle.data, kassa.bonnen).map((f) => [f.id, f]));
+    return { data: facturen.data.map((f) => gekoppeld.get(f.id) ?? f), error: null };
+}
 
 /** Alles wat er aan de kassa en in de webshop verkocht is. De enige plek waar die drie bronnen samenkomen. */
 export async function laadVerkoop(
