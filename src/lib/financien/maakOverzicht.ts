@@ -17,11 +17,12 @@ export interface OverzichtHulp {
     magLezen(orgId: string): Promise<string | null>;
     schrijf(orgId: string, feiten: readonly string[]): Promise<string>;
 }
-/** `stil` = er was niets te melden. */
-export interface OverzichtUit { gemaakt: number; stil: number; mislukt: number; fouten: string[] }
+/** `stil` = er was niets te melden; `al_klaar` = de zin van vandaag stond er al. */
+export interface OverzichtUit { gemaakt: number; al_klaar: number; stil: number; mislukt: number; fouten: string[] }
 
 export async function maakOverzichten(sb: SupabaseClient, hulp: OverzichtHulp, nu: Date): Promise<OverzichtUit> {
-    const uit: OverzichtUit = { gemaakt: 0, stil: 0, mislukt: 0, fouten: [] };
+    const uit: OverzichtUit = { gemaakt: 0, al_klaar: 0, stil: 0, mislukt: 0, fouten: [] };
+    const vandaag = amsterdamDag(nu);
     const mis = (reden: string) => { uit.mislukt++; uit.fouten.push(reden); };
     const { data: orgs, error } = await sb.from('organizations').select('id').in('plan', MET_OVERZICHT);
     if (error) throw new Error(`Bedrijven lezen: ${error.message}`);
@@ -29,6 +30,9 @@ export async function maakOverzichten(sb: SupabaseClient, hulp: OverzichtHulp, n
 
     for (const { id } of orgs as { id: string }[]) {
         try {
+            const er = await sb.from('finance_copilot_daily_summary').select('date').eq('organization_id', id).eq('date', vandaag).maybeSingle();
+            if (er.error) { mis(`lezen of hij er al is: ${er.error.message}`); continue; }
+            if (er.data) { uit.al_klaar++; continue; }
             const { feiten, btw, mist } = await hulp.feiten(id);
             if (mist.length) { mis(`niet te lezen: ${mist.join(', ')}`); continue; }
             if (!feiten.length) { uit.stil++; continue; }
@@ -38,7 +42,7 @@ export async function maakOverzichten(sb: SupabaseClient, hulp: OverzichtHulp, n
             const fout = keurZin(zin, feiten);
             if (fout) { mis(fout); continue; }
             const op = await sb.from('finance_copilot_daily_summary').upsert({
-                organization_id: id, date: amsterdamDag(nu), summary_md: zin, chips_json: overzichtKnoppen(btw), generated_at: nu.toISOString(),
+                organization_id: id, date: vandaag, summary_md: zin, chips_json: overzichtKnoppen(btw), generated_at: nu.toISOString(),
             }, { onConflict: 'organization_id,date' });
             if (op.error) { mis(`bewaren: ${op.error.message}`); continue; }
             uit.gemaakt++;

@@ -39,4 +39,26 @@ describe('leesBon als er niets uitkomt', () => {
         maak.mockResolvedValue(zegt('ik weet het niet'));
         expect((await lees()).inhoud.geen_bon).toBe(false);
     });
+    /* Er zijn tot drie pogingen, elke keer met een sterker model. Het laatste oordeel telt. */
+    it('de eerste twijfelt en de sterkere vallen weg: dat is een storing, met de reden van de storing', async () => {
+        maak.mockResolvedValueOnce(zegt('{"error":"Onleesbaar"}')).mockRejectedValue(new Error('529 overloaded'));
+        const r = await lees();
+        expect(maak).toHaveBeenCalledTimes(3);
+        expect(r.inhoud).toMatchObject({ geen_bon: false, message: '529 overloaded' });
+    });
+    it('de eerste ziet niets en de sterkere vallen weg: ook een storing', async () => {
+        maak.mockResolvedValueOnce(zegt('{"items":[],"confidence":0.2}')).mockRejectedValue(new Error('529 overloaded'));
+        expect((await lees()).inhoud.geen_bon).toBe(false);
+    });
+    it('de eerste valt weg of praat eromheen en de sterkste zegt: geen bon. Dan is het geen bon', async () => {
+        maak.mockRejectedValueOnce(new Error('529 overloaded')).mockResolvedValue(zegt('{"error":"Dit zijn voorwaarden."}'));
+        expect((await lees()).inhoud).toMatchObject({ geen_bon: true, message: 'Dit zijn voorwaarden.' });
+        maak.mockReset();
+        maak.mockResolvedValueOnce(zegt('Ik zie geen bon.')).mockResolvedValue(zegt('{"error":"Dit zijn voorwaarden."}'));
+        expect((await lees()).inhoud).toMatchObject({ geen_bon: true, message: 'Dit zijn voorwaarden.' });
+    });
+    it('alle drie zien geen bedrag en geen regels: geen bon', async () => {
+        maak.mockResolvedValue(zegt('{"items":[],"confidence":0.2}'));
+        expect((await lees()).inhoud.geen_bon).toBe(true);
+    });
 });

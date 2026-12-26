@@ -41,6 +41,13 @@ describe('maakOverzichten', () => {
         expect(await mist.draai()).toMatchObject({ mislukt: 1, fouten: ['niet te lezen: de omzet'] });
         expect(mist.hulp.schrijf).not.toHaveBeenCalled();
     });
+    it('staat er al een zin van vandaag, dan vraagt hij de AI niet nog eens', async () => {
+        const t = opzet([{ id: 'o1', plan: 'enterprise' }]);
+        await t.draai();
+        expect(await t.draai()).toMatchObject({ gemaakt: 0, al_klaar: 1, mislukt: 0 });
+        expect(t.hulp.schrijf).toHaveBeenCalledTimes(1);
+        expect(t.db.finance_copilot_daily_summary).toHaveLength(1);
+    });
     it('niets te melden: geen zin, geen kosten en geen storing', async () => {
         const t = opzet([{ id: 'o1', plan: 'enterprise' }], { feiten: async () => ({ feiten: [], btw: null, mist: [] }) });
         expect(await t.draai()).toMatchObject({ gemaakt: 0, stil: 1, mislukt: 0 });

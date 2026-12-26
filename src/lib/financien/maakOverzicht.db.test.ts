@@ -33,7 +33,7 @@ describe.skipIf(!lokaal)('financieel overzicht (testdatabase)', () => {
         org = data!.id; plan = data!.plan;
     });
 
-    it('telt de bestelling van gisteren en bewaart één zin per dag, ook na een tweede ronde', async () => {
+    it('telt de bestelling van gisteren en bewaart één zin per dag; een tweede ronde vraagt niets meer', async () => {
         const los = () => randomBytes(8).toString('hex');
         const { data: m, error: mFout } = await sb.from('winkel_momenten').insert({ organization_id: org, groep: `overzicht-${los()}`, datum: gisteren, van: null, actief: true }).select('id').single();
         if (mFout) throw mFout;
@@ -56,11 +56,12 @@ describe.skipIf(!lokaal)('financieel overzicht (testdatabase)', () => {
                 schrijf: async (id, feiten) => { if (id === org) gezien.push([...feiten]); return zin; },
             }, nu);
             expect(await ronde('Er kwam gisteren iets binnen.')).toMatchObject({ mislukt: 0, fouten: [] });
-            expect(await ronde('Gisteren liep het door.')).toMatchObject({ mislukt: 0, fouten: [] });
+            expect(await ronde('Gisteren liep het door.')).toMatchObject({ gemaakt: 0, mislukt: 0, fouten: [] });
+            expect(gezien).toHaveLength(1);
             expect(gezien[0]).toContain('Gisteren: € 47,00 omzet.');
             const { data: rijen } = await sb.from('finance_copilot_daily_summary').select('summary_md, chips_json').eq('organization_id', org).eq('date', amsterdamDag(nu));
             expect(rijen).toHaveLength(1);
-            expect(rijen![0].summary_md).toBe('Gisteren liep het door.');
+            expect(rijen![0].summary_md).toBe('Er kwam gisteren iets binnen.');
             expect((rijen![0].chips_json as { action: string }[]).map((k) => k.action)).toContain('kia_modal');
         } finally {
             await sb.from('organizations').update({ plan }).eq('id', org);

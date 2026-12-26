@@ -45,6 +45,10 @@ describe('naExtract', () => {
         expect(naExtract(422, { error: 'extract_failed', message: 'Dit zijn voorwaarden.', geen_bon: true })).toEqual({ soort: 'fout', fout: 'Dit zijn voorwaarden.', geenBon: true });
         expect(naExtract(422, { error: 'extract_failed', message: '529 overloaded', geen_bon: false })).toEqual({ soort: 'fout', fout: '529 overloaded' });
     });
+    it('niets gevonden terwijl een deel van de lezer wegviel: storing, geen oordeel over het papier', () => {
+        const half = { ...EXTRACT, geen_bon: false, bon_preview: { ...EXTRACT.bon_preview, totaal_bedrag: 0 }, items_with_suggestions: [] };
+        expect(naExtract(200, half)).toEqual({ soort: 'fout', fout: 'De bon kon niet gelezen worden. Probeer het opnieuw.' });
+    });
     it('onbekende fout zonder melding', () => {
         expect(naExtract(500, null)).toEqual({ soort: 'fout', fout: 'De bon kon niet gelezen worden. Probeer het opnieuw.' });
     });

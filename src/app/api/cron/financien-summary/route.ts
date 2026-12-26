@@ -23,6 +23,8 @@ export const maxDuration = 60;
 const MODEL = 'claude-sonnet-4-6';
 /** Ruim boven wat één zin kost: zo stopt hij vóór het maandbudget, niet erna. */
 const SCHATTING_EUR = 0.03;
+/** Twee pogingen passen zo binnen de minuut van Vercel: een AI die hangt geeft dan een regel in het logboek. */
+const WACHTTIJD_MS = 20_000;
 
 async function verwerk(req: Request) {
     const geheim = process.env.CRON_SECRET;
@@ -45,7 +47,7 @@ async function verwerk(req: Request) {
             catch (e) { if (e instanceof NoodremFout) return e.message; throw e; }
         },
         async schrijf(orgId, feiten) {
-            const r = await ai.messages.create({ model: MODEL, max_tokens: 300, system: SYSTEEM, messages: [{ role: 'user', content: vraag(feiten) }] });
+            const r = await ai.messages.create({ model: MODEL, max_tokens: 300, system: SYSTEEM, messages: [{ role: 'user', content: vraag(feiten) }] }, { timeout: WACHTTIJD_MS });
             const tokens = {
                 tokens_input: r.usage.input_tokens, tokens_output: r.usage.output_tokens,
                 tokens_cache_read: r.usage.cache_read_input_tokens ?? 0, tokens_cache_creation: r.usage.cache_creation_input_tokens ?? 0,

@@ -104,7 +104,7 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
             data-testid="finance-summary-strip"
         >
             {/* kop: identiteit + telemetrie + budget-meter */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap', paddingRight: 34 }}>
                 <div style={{
                     width: 30, height: 30, borderRadius: 9, flexShrink: 0,
                     background: 'rgba(234,183,80,.14)', border: '1px solid rgba(234,183,80,.3)',
@@ -132,7 +132,7 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
                 )}
 
                 <button onClick={handleDismiss} aria-label="Sluiten"
-                    style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', padding: 4, minWidth: 28, minHeight: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', marginLeft: aiSpend == null ? 'auto' : 0 }}>
+                    style={{ position: 'absolute', top: 7, right: 6, width: 44, height: 44, background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <X size={14} />
                 </button>
             </div>

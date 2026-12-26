@@ -137,7 +137,7 @@ export interface PassResult {
     cost_eur_cents: number;
     duration_ms: number;
     error: string | null;
-    /** True = de AI zag het papier en zegt zelf: geen bon, of niet te lezen. False bij een storing. */
+    /** True = deze poging las het papier en vond er geen bon in, of kon het niet lezen. False bij een storing. */
     geen_bon: boolean;
     /** Anthropic token usage — voor cost-attribution. */
     usage: {
@@ -340,6 +340,7 @@ async function runSinglePass(args: RunPassArgs): Promise<PassResult> {
         if (typeof parsed.prices_include_btw === 'boolean') {
             prices_include_btw = parsed.prices_include_btw;
         }
+        geen_bon = !items.length && totaal_bedrag === null;
     } else if (parsed?.error) {
         geen_bon = !error;
         error = error ?? String(parsed.error);

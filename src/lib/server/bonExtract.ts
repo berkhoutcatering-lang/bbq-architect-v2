@@ -443,15 +443,19 @@ interface BuildArgs {
 
 function buildLadderResponse(args: BuildArgs): NextResponse {
     const f = args.ladder_final;
+    /* De laatste poging is die van het sterkste model, en telt voor de vraag of dit een bon is. Viel die
+       weg, dan weten we het niet: dan is het een storing en mag er later nog eens gelezen worden. */
+    const laatste = args.ladder_passes[args.ladder_passes.length - 1] ?? f;
 
     if (f.error && f.items.length === 0) {
+        const reden = laatste.error ?? (laatste.geen_bon ? 'Er staat geen bedrag op en er staan geen regels op.' : f.error);
         return NextResponse.json({
             error: 'extract_failed',
-            message: f.error.startsWith('extract_failed_json')
+            message: reden.startsWith('extract_failed_json')
                 ? 'AI kon de bon niet uitlezen. Probeer een scherpere foto.'
-                : f.error,
+                : reden,
             /* Het papier zelf deugt niet als bon: nog eens lezen helpt niet. Bij een storing is dit false. */
-            geen_bon: f.geen_bon,
+            geen_bon: laatste.geen_bon,
             raw: f.raw_text.slice(0, 300),
             ai_passes: args.ladder_passes.map(summarizePass),
         }, { status: 422 });
@@ -521,6 +525,7 @@ function buildLadderResponse(args: BuildArgs): NextResponse {
             btw: 0.9,
         },
         processing_status: 'extracted',
+        geen_bon: laatste.geen_bon,
         image_hash: args.image_hash,
         ocr_engine,
         mime_type: args.mime_type,

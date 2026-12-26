@@ -47,6 +47,26 @@ describe('keurZin', () => {
         expect(keurZin('Dat is 40% meer dan vorige week.', feiten)).toContain('40');
         expect(keurZin('Dat is 17% meer.', feiten)).toContain('percentage');
     });
+    it('een percentage uit een productnaam mag, een eigen percentage niet', () => {
+        const met = [...feiten, 'Best verkocht in die week: Proefchocolade 70% (€ 400,00).'];
+        expect(keurZin('Proefchocolade 70% liep het best.', met)).toBeNull();
+        expect(keurZin('Dat is 17% meer.', met)).toContain('percentage');
+        expect(keurZin('Dat is zeventig procent meer.', met)).toContain('percentage');
+    });
+    it('een bedrag mag ook naar beneden afgerond, maar een gewicht is geen bedrag', () => {
+        expect(keurZin('Gisteren kwam er € 812 binnen.', feiten)).toBeNull();
+        expect(keurZin('Gisteren kwam er € 500 binnen.', [...feiten, 'Best verkocht in die week: Proefworst 500 gram (€ 400,00).'])).toContain('500');
+    });
+    it('meer en minder omdraaien gaat niet door', () => {
+        const meer = ['Vorige week: € 3.071,60 omzet. € 571,60 meer dan de week ervoor.'], minder = ['Vorige week: € 3.071,60 omzet. € 571,60 minder dan de week ervoor.'];
+        expect(keurZin('Vorige week was het € 571,60 meer dan de week ervoor.', meer)).toBeNull();
+        expect(keurZin('Vorige week was het € 571,60 minder dan de week ervoor.', minder)).toBeNull();
+        expect(keurZin('Vorige week was het € 571,60 minder dan de week ervoor.', meer)).toContain('andersom');
+        expect(keurZin('Vorige week was het € 571,60 meer dan de week ervoor.', minder)).toContain('andersom');
+    });
+    it('zelf rekenen gaat niet door', () => {
+        expect(keurZin('De omzet is verdubbeld.', feiten)).toContain('rekende');
+    });
     it('een lege of veel te lange zin gaat niet door', () => {
         expect(keurZin('  ', feiten)).not.toBeNull();
         expect(keurZin('woord '.repeat(80), feiten)).not.toBeNull();
