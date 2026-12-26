@@ -162,12 +162,15 @@ export function computeConcentration(facturen: FactuurMin[], overigeOmzet = 0): 
     let totaal = overigeOmzet;
     for (const f of facturen) {
         if (!teltAlsOmzet(f)) continue;
-        const t = nettoTotaal(f.items);
+        const heel = nettoTotaal(f.items);
+        if (heel <= 0) continue;
+        /* Bij een kassabon zit dit deel al in `overigeOmzet`, of bij een bon van vorig jaar in de omzet van toen. */
+        const nieuw = heel - (f.kassabon?.delen ?? []).reduce((s, d) => s + d.omzet, 0);
+        const t = f.kassabon?.dag && f.kassabon.dag.slice(0, 4) !== f.datum?.slice(0, 4) ? nieuw : heel;
+        totaal += nieuw;
         if (t <= 0) continue;
         const naam = f.client_naam || 'Onbekend';
         perClient[naam] = (perClient[naam] || 0) + t;
-        /* Bij een kassabon zit dit deel al in `overigeOmzet`. */
-        totaal += t - (f.kassabon?.delen ?? []).reduce((s, d) => s + d.omzet, 0);
     }
     const sorted = Object.entries(perClient)
         .map(([naam, omzet]) => ({ naam, omzet, pct: totaal > 0 ? omzet / totaal : 0 }))
@@ -818,7 +821,7 @@ export function computeBoekhoudChecks(
             severity: vragen.length ? 'warning' : 'ok',
             label: 'Facturen bij een kassabon',
             detail: vragen.length
-                ? `${kassabonVragen(vragen).join('; ')}. Zo’n factuur telt na versturen helemaal mee, misschien dubbel met de kassa`
+                ? kassabonVragen(vragen).join('; ')
                 : `${goed} ${goed === 1 ? 'factuur hoort' : 'facturen horen'} bij een kassabon en ${goed === 1 ? 'telt' : 'tellen'} niet nog eens mee`,
             count: vragen.length,
             refs: vragen.map(nr),

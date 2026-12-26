@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
     if (bronnen.kassa_fout) {
         openPunten.push(`${bronnen.kassa_fout} Kassaomzet ontbreekt in 1a/1b.`);
     }
-    for (const vraag of kassabonVragen(facturen.filter(teltAlsOmzet))) openPunten.push(`Factuur ${vraag}. Die verkoop telt misschien dubbel.`);
+    for (const vraag of kassabonVragen(facturen.filter(teltAlsOmzet))) openPunten.push(`Factuur ${vraag}.`);
     if (openPunten.length > 0 && body?.accepteer_open_punten !== true) {
         return NextResponse.json({
             error: 'Nog niet alles is verwerkt.',

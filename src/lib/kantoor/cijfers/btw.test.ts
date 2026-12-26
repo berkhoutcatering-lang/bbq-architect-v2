@@ -25,7 +25,7 @@ describe('de stand van de btw', () => {
         const s = btwStand(K4, r, { zonderDatum: 2, concepten: 1, kassaFout: 'Toonbank niet te lezen: weg', kassabonVragen: ['F-1: de factuur is € 20,00 en kassabon T1-000001 is € 10,00'], vastgezet: false }, '2027-01-04');
         expect(s).toMatchObject({ verschuldigdCents: 100000, voorbelastingCents: 18760, saldoCents: 81240 });
         expect(s.punten.map((p) => [p.id, p.titel])).toEqual([
-            ['kassa', 'De kassa was niet te lezen'], ['datum', '2 bonnen zonder datum'], ['bonnen', '3 bonnen nog bevestigen'], ['tarief', '2 regels zonder btw-tarief'], ['kassabon', '1 factuur past niet bij de kassabon'], ['concepten', '1 factuur is nog een concept'],
+            ['kassa', 'De kassa was niet te lezen'], ['datum', '2 bonnen zonder datum'], ['bonnen', '3 bonnen nog bevestigen'], ['tarief', '2 regels zonder btw-tarief'], ['kassabon', '1 factuur met een kassabon nakijken'], ['concepten', '1 factuur is nog een concept'],
         ]);
         expect(s.punten.every((p) => p.href.startsWith('/') && !/undefined|NaN/.test(p.zin))).toBe(true);
     });

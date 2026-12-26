@@ -26,6 +26,11 @@ describe('overzichtFeiten', () => {
         expect(f).toContain('Proefworst');
         expect(f).toContain('17 bonnen nog bevestigen');
     });
+    it('zegt van een factuur bij een kassabon dat je hem niet bij de omzet optelt', () => {
+        const f = (bijKassabon: number) => overzichtFeiten({ omzet: omzet(), week: week({ facturen: { aantal: 2, cents: 21_800, bijKassabon } }), btw: btw() }).join('\n');
+        expect(f(1)).toContain('Op 1 daarvan staat een kassabon, dus tel facturen nooit bij de omzet op.');
+        expect(f(0)).toContain('Dat staat los van de omzet hierboven.');
+    });
     it('geeft nooit een btw-bedrag mee: dat rekent alleen de boekhouding', () => {
         const f = overzichtFeiten({ omzet: omzet(), week: week(), btw: btw() }).join('\n');
         for (const bedrag of ['999,99', '111,11', '888,88', '134,00']) expect(f).not.toContain(bedrag);

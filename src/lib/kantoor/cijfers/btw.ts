@@ -29,7 +29,7 @@ export interface BtwStand {
     /** Wat het bedrag nog verandert. */
     punten: BtwPunt[];
 }
-/** `zonderDatum` = bonnen zonder datum: die vallen in geen enkel kwartaal. `kassabonVragen` = facturen die niet bij hun kassabon passen. */
+/** `zonderDatum` = bonnen zonder datum: die vallen in geen enkel kwartaal. `kassabonVragen` = facturen met een kassabon die nagekeken moeten worden. */
 export interface BtwBron { zonderDatum: number; concepten: number; kassaFout: string | null; kassabonVragen: string[]; vastgezet: boolean }
 
 const cent = (eur: number) => Math.round(eur * 100);
@@ -43,7 +43,7 @@ export function btwStand(k: BtwAangiftePeriod, r: BtwAangifteRubrieken, bron: Bt
     if (n) punten.push({ id: 'bonnen', titel: `${bonnen(n)} nog bevestigen`, zin: `${formatEur(r.voorbelasting_onbevestigd)} btw krijg je pas terug als je zegt dat het klopt.`, href: BTW_SCHERM });
     if (r.gaten.length) punten.push({ id: 'tarief', titel: `${r.gaten.length} ${r.gaten.length === 1 ? 'regel' : 'regels'} zonder btw-tarief`, zin: `${formatEur(r.gaten_bedrag)} omzet telt nog niet mee.`, href: BTW_SCHERM });
     const los = bron.kassabonVragen.length;
-    if (los) punten.push({ id: 'kassabon', titel: los === 1 ? '1 factuur past niet bij de kassabon' : `${los} facturen passen niet bij de kassabon`, zin: `${bron.kassabonVragen.join('; ')}. Na versturen telt die verkoop misschien dubbel.`, href: '/facturen' });
+    if (los) punten.push({ id: 'kassabon', titel: `${los} ${los === 1 ? 'factuur' : 'facturen'} met een kassabon nakijken`, zin: `${bron.kassabonVragen.join('; ')}.`, href: '/facturen' });
     if (bron.concepten) punten.push({ id: 'concepten', titel: bron.concepten === 1 ? '1 factuur is nog een concept' : `${bron.concepten} facturen zijn nog een concept`, zin: 'Die tellen mee zodra je ze verstuurt.', href: '/facturen' });
     return {
         naam: `${RANG[k.quarter]} kwartaal ${k.year}`, van: k.start_date, tot: k.end_date, deadline: k.deadline, dagenOver: dagenTussen(vandaag, k.deadline),

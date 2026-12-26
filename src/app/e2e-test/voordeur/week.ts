@@ -70,5 +70,5 @@ export function proefRapport(vandaag: string, leeg: boolean): Weekrapport {
 export function proefCijfers(vandaag: string, leeg: boolean): CijferStand {
     const k = btwKwartaal(vandaag), nul = computeBtwAangifte([], [], k, []);
     const r = leeg ? nul : { ...nul, rubriek_5a: 2410.33, rubriek_5b: 1188.12, saldo: 1222.21, voorbelasting_onbevestigd_count: 19, voorbelasting_onbevestigd: 284.6 };
-    return { vandaag, week: proefRapport(vandaag, leeg), btw: btwStand(k, r, { zonderDatum: leeg ? 0 : 2, concepten: leeg ? 0 : 1, kassaFout: null, kassabonVragen: leeg ? [] : ['F2026-031: de factuur is € 250,00 en kassabon T1-000012 is € 25,00'], vastgezet: false }, vandaag), mist: [] };
+    return { vandaag, week: proefRapport(vandaag, leeg), btw: btwStand(k, r, { zonderDatum: leeg ? 0 : 2, concepten: leeg ? 0 : 1, kassaFout: null, kassabonVragen: leeg ? [] : ['F2026-031: de factuur is € 250,00 en kassabon T1-000012 is € 25,00, dus na versturen telt die verkoop misschien dubbel'], vastgezet: false }, vandaag), mist: [] };
 }

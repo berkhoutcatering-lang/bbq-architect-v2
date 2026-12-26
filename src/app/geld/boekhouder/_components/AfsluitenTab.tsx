@@ -272,7 +272,7 @@ export default function AfsluitenTab() {
                                         {q.kassabon_vragen.length > 0 && (
                                             <div style={{ padding: '8px 10px', margin: '8px 0 0', borderRadius: 8, background: 'rgba(217,119,6,.07)', border: '1px solid rgba(217,119,6,.25)', fontSize: 12, color: 'var(--amber, #d97706)', lineHeight: 1.45 }}>
                                                 <AlertTriangle size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
-                                                {q.kassabon_vragen.length === 1 ? 'Deze factuur past' : 'Deze facturen passen'} niet bij de kassabon die erop staat. Na versturen telt die verkoop misschien dubbel. {q.kassabon_vragen.join('; ')}.
+                                                Kijk {q.kassabon_vragen.length === 1 ? 'deze factuur' : 'deze facturen'} na. {q.kassabon_vragen.join('; ')}.
                                             </div>
                                         )}
                                         {r.gaten.length > 0 && (

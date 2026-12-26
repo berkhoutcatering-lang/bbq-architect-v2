@@ -400,7 +400,7 @@ export async function POST(req: NextRequest) {
       lines.push(`NIET ingedeeld: ${rubr.gaten.length} regel(s) zonder bruikbaar BTW-tarief (omzet),,,,,,,${fmtEur(rubr.gaten_bedrag)},,,`);
     }
     for (const vraag of kassabonVragen(bronnen.facturen.filter(teltAlsOmzet))) {
-      lines.push(csvEscape(`LET OP: factuur ${vraag}. Die verkoop telt misschien dubbel.`) + ',,,,,,,,,,');
+      lines.push(csvEscape(`LET OP: factuur ${vraag}.`) + ',,,,,,,,,,');
     }
     if (bronnen.kassa_fout) {
       lines.push(`LET OP: ${csvEscape(bronnen.kassa_fout)} — kassaomzet ontbreekt,,,,,,,,,,`);

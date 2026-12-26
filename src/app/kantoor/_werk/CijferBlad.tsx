@@ -36,7 +36,7 @@ export function WeekrapportKaart({ week: w }: { week: Weekrapport }) {
                 {w.voorlopig && 'Morgen is deze week helemaal af. '}
                 {w.onlineCents > 0 && `${euro(w.onlineCents)} hiervan is vooraf online betaald. `}
                 {w.facturen.aantal > 0 && (w.facturen.aantal === 1 ? `Daarnaast ging er 1 factuur van ${euro(w.facturen.cents)} de deur uit.` : `Daarnaast gingen er ${w.facturen.aantal} facturen de deur uit, samen ${euro(w.facturen.cents)}.`)}
-                {w.facturen.bijKassabon > 0 && (w.facturen.bijKassabon === w.facturen.aantal ? ` ${w.facturen.aantal === 1 ? 'Die hoort' : 'Die horen'} bij een kassabon en ${w.facturen.aantal === 1 ? 'staat' : 'staan'} dus al in de kassa.` : ` ${w.facturen.bijKassabon} daarvan ${w.facturen.bijKassabon === 1 ? 'hoort' : 'horen'} bij een kassabon en ${w.facturen.bijKassabon === 1 ? 'staat' : 'staan'} dus al in de kassa.`)}
+                {w.facturen.bijKassabon > 0 && ` ${w.facturen.bijKassabon < w.facturen.aantal ? `Op ${w.facturen.bijKassabon} daarvan staat een kassabon` : w.facturen.aantal === 1 ? 'Er staat een kassabon op' : 'Op allemaal staat een kassabon'}: tel ${w.facturen.bijKassabon === 1 ? 'die' : 'ze'} niet nog eens op bij de kassa.`}
             </p>}
         </Lijst>
     );

@@ -13,7 +13,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BonVoorbelasting, FactuurMin, KassaRegel } from '@/lib/financeAnalytics';
 import { alles } from '@/lib/alles';
-import { bonnummersIn, koppelKassabonnen } from '@/lib/factuurBijKassabon';
+import { bonnummersIn, koppelKassabonnen, noemtKassabon, type Kassabon } from '@/lib/factuurBijKassabon';
 import { jaaromzet, type Jaaromzet } from '@/lib/jaaromzet';
 
 export { alles };
@@ -462,12 +462,9 @@ type Fout = { message: string; code?: string } | null;
 
 type BonRij = ToonbankBon & { id: string; verwijst_naar_bon_id: string | null };
 
-/**
- * De omzetregels van losse kassabonnen, uit welk kwartaal ook. Een teruggeboekte bon houdt over wat er bleef;
- * telt een bon niet mee (dag uitgesloten, alles teruggeboekt), dan is zijn lijst leeg.
- */
-async function laadKassabonnen(sb: SupabaseClient, orgId: string, nummers: string[]): Promise<{ bonnen: Map<string, KassaRegel[]>; error: Fout }> {
-    const mis = (error: Fout) => ({ bonnen: new Map<string, KassaRegel[]>(), error });
+/** Losse kassabonnen, uit welk kwartaal ook, met wat ervan is teruggeboekt. Een dag die niet meetelt, geeft geen regels. */
+async function laadKassabonnen(sb: SupabaseClient, orgId: string, nummers: string[]): Promise<{ bonnen: Map<string, Kassabon>; error: Fout }> {
+    const mis = (error: Fout) => ({ bonnen: new Map<string, Kassabon>(), error });
     const zoek = async (kolom: 'bonnummer' | 'verwijst_naar_bon_id', waarden: string[]): Promise<{ data: BonRij[]; error: Fout }> => {
         const data: BonRij[] = [];
         for (let i = 0; i < waarden.length; i += 200) {
@@ -493,24 +490,25 @@ async function laadKassabonnen(sb: SupabaseClient, orgId: string, nummers: strin
         if (uit.error && !tabelOntbreekt(uit.error)) return mis(uit.error);
         for (const r of uit.data ?? []) uitgesloten.add(String(r.datum));
     }
-    const bonnen = new Map<string, KassaRegel[]>();
-    for (const b of gevonden.data) {
-        const regels = [b, ...terug.data.filter((t) => t.verwijst_naar_bon_id === b.id)].filter((x) => !uitgesloten.has(x.bedrijfsdag)).flatMap(toonbankRegels);
-        const over = regels.reduce((s, r) => s + r.omzet + r.btw, 0);
-        bonnen.set(String(b.bonnummer), Math.abs(over) < 0.005 ? [] : regels);
-    }
-    return { bonnen, error: null };
+    const regelsVan = (b: BonRij) => (uitgesloten.has(b.bedrijfsdag) ? [] : toonbankRegels(b));
+    return {
+        bonnen: new Map(gevonden.data.map((b) => [String(b.bonnummer), {
+            regels: regelsVan(b),
+            terug: terug.data.filter((t) => t.verwijst_naar_bon_id === b.id).map((t) => ({ nummer: String(t.bonnummer), dag: t.bedrijfsdag, regels: regelsVan(t) })),
+        }])),
+        error: null,
+    };
 }
 
 /** Facturen van de periode, met erop wat er al in de kassa staat. Is dat niet te lezen, dan is dat een fout: anders telt het dubbel. */
 async function laadFacturen(sb: SupabaseClient, orgId: string, start: string, eind: string): Promise<{ data: FactuurMin[]; error: Fout }> {
     const facturen = await haalFacturen(sb, orgId, start, eind);
-    const nummers = [...new Set(facturen.data.filter((f) => f.status !== 'geannuleerd').flatMap(bonnummersIn))];
-    if (facturen.error || !nummers.length) return facturen;
+    if (facturen.error || !facturen.data.some(noemtKassabon)) return facturen;
 
-    /* Alle facturen, want een bon kan ook al op een factuur uit een andere periode staan. */
-    const [kassa, alle] = await Promise.all([laadKassabonnen(sb, orgId, nummers), haalFacturen(sb, orgId, '0001-01-01', '9999-12-31')]);
-    const mis = kassa.error ?? alle.error;
+    /* Alle facturen met al hun bonnen, want een bon kan ook al op een factuur uit een andere periode staan. */
+    const alle = await haalFacturen(sb, orgId, '0001-01-01', '9999-12-31');
+    const kassa = await laadKassabonnen(sb, orgId, [...new Set(alle.data.filter((f) => f.status !== 'geannuleerd').flatMap(bonnummersIn))]);
+    const mis = alle.error ?? kassa.error;
     if (mis) return { data: facturen.data, error: { ...mis, message: `Kassabonnen bij facturen niet te lezen: ${mis.message}` } };
 
     const gekoppeld = new Map(koppelKassabonnen(alle.data, kassa.bonnen).map((f) => [f.id, f]));
