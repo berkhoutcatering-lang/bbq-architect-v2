@@ -20,7 +20,7 @@ const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 describe.skipIf(!lokaal)('cijfers (testdatabase)', () => {
     const sb = lokaal ? createClient(url, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }) : (null as never);
     /* Elke run een eigen jaar, ver weg, zodat runs elkaar niet raken. 4 januari van zo'n jaar valt altijd na het vierde kwartaal. */
-    const jaar = 2040 + Math.floor(Math.random() * 50);
+    const jaar = 2040 + Math.floor(Math.random() * 7000);
     const nu = new Date(`${jaar + 1}-01-08T10:00:00Z`);
     let org = '';
     beforeAll(async () => {

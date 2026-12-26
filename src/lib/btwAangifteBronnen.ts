@@ -492,7 +492,7 @@ async function laadKassabonnen(sb: SupabaseClient, orgId: string, nummers: strin
     }
     const regelsVan = (b: BonRij) => (uitgesloten.has(b.bedrijfsdag) ? [] : toonbankRegels(b));
     return {
-        bonnen: new Map(gevonden.data.map((b) => [String(b.bonnummer), {
+        bonnen: new Map([...terug.data, ...gevonden.data].map((b) => [String(b.bonnummer), {
             regels: regelsVan(b),
             terug: terug.data.filter((t) => t.verwijst_naar_bon_id === b.id).map((t) => ({ nummer: String(t.bonnummer), dag: t.bedrijfsdag, regels: regelsVan(t) })),
         }])),

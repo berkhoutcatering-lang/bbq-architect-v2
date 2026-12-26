@@ -6,7 +6,7 @@
  * apart: een bestelling kan ook door de kassa gegaan zijn, dus optellen zou
  * dubbel kunnen tellen. Noemt een factuur zijn kassabon, dan zeggen we dat.
  */
-import { bonnummersIn } from '@/lib/factuurBijKassabon';
+import { noemtKassabon } from '@/lib/factuurBijKassabon';
 import { formatEur } from '@/lib/format';
 import { soortDag } from '@/lib/kantoor/dagsoort';
 import { maandagVan, omzetOverzicht, plusDagen, type KassaBon, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
@@ -65,7 +65,7 @@ export function weekrapport({ bonnen, online, regels, facturen }: RapportBron, v
         facturen: {
             aantal: verstuurd.length,
             cents: verstuurd.reduce((s, f) => s + Math.round(calcLineTotals(f.items as Parameters<typeof calcLineTotals>[0]).totaal * 100), 0),
-            bijKassabon: verstuurd.filter((f) => bonnummersIn(f as Parameters<typeof bonnummersIn>[0]).length).length,
+            bijKassabon: verstuurd.filter((f) => noemtKassabon(f as Parameters<typeof noemtKassabon>[0])).length,
         },
     };
 }

@@ -104,7 +104,7 @@ describe('een teruggeboekte kassabon', () => {
         expect(koppelKassabonnen([gewoon], met('2026-11-28'))[0].kassabon).toMatchObject({ delen: [], vraag: expect.stringContaining('telt niet mee in de kassa') });
     });
     it('ná de factuur: een ingediend kwartaal verandert niet, maar we vragen het wel', () => {
-        expect(koppelKassabonnen([gewoon], met('2027-01-05'))[0].kassabon).toMatchObject({ delen: [{ btw_pct: 9, omzet: 100, btw: 9 }], vraag: 'kassabon T1-000011 is na de factuur teruggeboekt, dus kijk of de factuur nog klopt' });
+        expect(koppelKassabonnen([gewoon], met('2027-01-05'))[0].kassabon).toMatchObject({ delen: [{ btw_pct: 9, omzet: 100, btw: 9 }], vraag: 'kassabon T1-000011 is na de factuur teruggeboekt met T1-000019. Maak je een creditfactuur, zet dan T1-000019 erop' });
     });
     it('met een creditfactuur bij het retour: samen nul, zonder vraag', () => {
         const credit = factuur(2, { datum: '2027-01-05', items: [regelMet(-100, 'T1-000019')] });
@@ -120,6 +120,58 @@ describe('een teruggeboekte kassabon', () => {
         const f = koppelKassabonnen([gewoon, factuur(2, { items: [regelMet(-100, 'T1-000011')] })], new Map([['T1-000011', los(A)]]));
         expect(kassabonVragen(f)).toEqual([]);
         expect(jaaromzet(f, [A], 2026).totaal).toBe(0);
+    });
+
+    /* Verkoop van 100 met factuur, daarna (deels) terug aan de kassa én een creditfactuur. Wat er ook op de creditfactuur
+       staat: het jaar klopt, of er staat een vraag. */
+    const credit = (id: number, bedrag: number, tekst: string, datum = '2026-12-10') => factuur(id, { datum, items: [{ qty: 1, prijs: bedrag, btw: 9, desc: tekst }] });
+    it.each([
+        ['alleen het retour', 'retour T1-000019'], ['de bon en het retour', 'kassabon T1-000011, retour T1-000019'], ['alleen de bon', 'credit bij kassabon T1-000011'],
+    ].flatMap(([wat, tekst]) => [['2026-11-28', -100], ['2026-12-01', -100], ['2026-12-10', -100], ['2026-12-10', -20]].map(([dag, om]) => [wat, dag as string, om as number, tekst] as const)))('creditfactuur noemt %s, retour op %s van %d: gaat er één keer af', (_wat, dag, om, tekst) => {
+        const f = koppelKassabonnen([gewoon, credit(2, om, tekst)], met(dag, om));
+        expect(jaaromzet(f, [A, ...terugOp(dag, om).regels], 2026).totaal).toBe(100 + om);
+        expect(kassabonVragen(f)).toEqual([]);
+    });
+    it('twee creditfacturen op één retour: de tweede is een vraag', () => {
+        const f = koppelKassabonnen([gewoon, credit(2, -100, 'retour T1-000019'), credit(3, -100, 'retour T1-000019')], met('2026-12-10'));
+        expect(kassabonVragen(f)).toEqual(['F-3: kassabon T1-000019 staat al op factuur F-2, dus nu gaat die verkoop er misschien twee keer af']);
+    });
+    it('een creditfactuur op een bon zonder verstuurde factuur haalt de kassaverkoop weg: vraag', () => {
+        const f = koppelKassabonnen([factuur(1, { ...gewoon, status: 'geannuleerd' }), credit(2, -100, 'kassabon T1-000011')], new Map([['T1-000011', los(A)]]));
+        expect(kassabonVragen(f)).toEqual(['F-2: kassabon T1-000011 staat niet op een verstuurde factuur, dus nu gaat die verkoop er helemaal af']);
+    });
+    it('een creditfactuur die niet bij het retour past, is een vraag', () => {
+        const f = koppelKassabonnen([gewoon, credit(2, -50, 'retour T1-000019')], met('2026-12-10'));
+        expect(kassabonVragen(f)).toEqual([expect.stringMatching(/^F-2: de factuur is .*54,50 en kassabon T1-000019 is .*109,00, dus nu gaat die verkoop er misschien twee keer af$/)]);
+    });
+    it('de klant is na retour en creditfactuur niet groter dan de hele omzet', () => {
+        const f = koppelKassabonnen([gewoon, credit(2, -100, 'retour T1-000019')], met('2026-12-10'));
+        expect(computeConcentration(f, 50)).toMatchObject({ top_client: null, totaal_omzet: 50, warning: false });
+    });
+});
+
+describe('gevallen waarin aftrekken fout zou zijn', () => {
+    const een = new Map([['T1-000011', los(A)]]);
+    it('een aanbetaling aan de kassa die al van de factuur af is, gaat er niet nog eens af', () => {
+        const f = koppelKassabonnen([factuur(1, { items: [{ qty: 1, prijs: 200, btw: 9, desc: 'Buffet' }, { qty: 1, prijs: -100, btw: 9, desc: 'Af: betaald, kassabon T1-000011' }] })], een);
+        expect(jaaromzet(f, [A], 2026).totaal).toBe(200);
+        expect(f[0].kassabon?.vraag).toBe('kassabon T1-000011 staat alleen op een aftrekregel, dus de factuur telt helemaal mee');
+    });
+    it('een korting op dezelfde factuur stoort niet', () => {
+        const f = koppelKassabonnen([factuur(1, { items: [regelMet(110, 'T1-000011'), regelMet(-10, 'T1-000011')] })], een);
+        expect(f[0].kassabon).toMatchObject({ vraag: null, delen: [{ omzet: 100 }] });
+    });
+    it('is de kassabon van een later kwartaal, dan zegt hij dat het bedrag verschuift', () => {
+        const f = koppelKassabonnen([factuur(1, { datum: '2026-09-20', items: [regelMet(100, 'T1-000011')] })], een);
+        expect(f[0].kassabon).toMatchObject({ delen: [{ omzet: 100 }], vraag: 'kassabon T1-000011 is van een later kwartaal dan de factuur, dus dit telt pas in dat kwartaal mee' });
+    });
+    it('telt één van twee bonnen niet mee, dan telt de andere misschien dubbel', () => {
+        const f = koppel(factuur(1, { items: [{ qty: 1, prijs: 100, btw: 9, desc: 'kassabonnen T1-000002 en T1-000003' }] }));
+        expect(f[0].kassabon?.vraag).toBe('kassabon T1-000003 telt niet mee in de kassa, dus nu telt die verkoop misschien dubbel');
+    });
+    it('een concept telt pas na versturen', () => {
+        const f = koppel(factuur(1, { status: 'concept', items: [regelMet(100, 'T1-000003')] }));
+        expect(f[0].kassabon?.vraag).toBe('kassabon T1-000003 telt niet mee in de kassa, dus de factuur telt na versturen helemaal mee');
     });
 });
 
