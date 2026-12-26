@@ -7,7 +7,7 @@
  * - Upload is CHUNK (parent_upload_id IS NOT NULL): sla extracted lines op
  *   chunk-rij, en als alle siblings done zijn: trigger aggregator op parent.
  *
- * Wordt aangeroepen vanuit /api/pricelists/batch/poll (cron) én
+ * Wordt aangeroepen vanuit /api/cron/prijslijsten-poll én
  * /api/pricelists/batch/poll-mine (user-triggered).
  */
 import 'server-only';

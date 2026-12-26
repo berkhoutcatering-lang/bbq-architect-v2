@@ -25,8 +25,6 @@ export interface ReparatieMelding {
 /** Waar de code van een taak staat, voor het plan. */
 export function bestandVoor(taak: string): string {
     if (taak === 'souschef-bel') return 'src/app/api/telegram/herinneringen/route.ts';
-    if (taak === 'prijslijsten-poll') return 'src/app/api/pricelists/batch/poll/route.ts';
-    if (taak === 'financien-summary') return 'src/app/api/financien/summary/route.ts';
     if (taak.includes('_')) return `pg_cron-taak "${taak}" (supabase/migrations)`;
     return `src/app/api/cron/${taak}/route.ts`;
 }

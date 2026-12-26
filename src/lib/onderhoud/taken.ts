@@ -26,12 +26,6 @@ export interface GeplandeTaak {
     wat: string;
 }
 
-/** Pad in vercel.json → naam in metLogboek, waar die afwijkt van het laatste stuk van het pad. */
-const PAD_NAAR_TAAK: Record<string, string> = {
-    '/api/pricelists/batch/poll': 'prijslijsten-poll',
-    '/api/financien/summary': 'financien-summary',
-};
-
 const WAT: Record<string, string> = {
     'anonymize-floor-plan-guests': 'Gastnamen op plattegronden anoniem maken',
     'prijslijsten-poll': 'Prijslijsten van leveranciers verwerken',
@@ -57,9 +51,10 @@ const WAT: Record<string, string> = {
     'logboek_opruimen': 'Logboek ouder dan 90 dagen opruimen',
 };
 
+/** De naam van een taak is het laatste stuk van zijn adres. rooster-poort.test.ts bewaakt dat dat klopt. */
 export function taakVanPad(pad: string): string {
     const kaal = pad.split('?')[0];
-    return PAD_NAAR_TAAK[kaal] ?? kaal.split('/').filter(Boolean).pop() ?? kaal;
+    return kaal.split('/').filter(Boolean).pop() ?? kaal;
 }
 
 /** Taken die niet in vercel.json staan maar in pg_cron. */
