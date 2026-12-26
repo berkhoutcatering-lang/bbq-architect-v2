@@ -64,7 +64,7 @@ function zoekNummers(facturen: readonly FactuurMin[]): (f: FactuurMin) => string
     return (f) => {
         const zelf = bonnummersIn(f);
         if (zelf.length || !isCredit(f)) return zelf;
-        const woorden = tekstVan(f).toUpperCase().split(/[\s,;:()]+/).map((w) => w.replace(/\.+$/, ''));
+        const woorden = tekstVan(f).toUpperCase().split(/[\s,;:()]+/).map((w) => w.replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, ''));
         return [...new Set(woorden.flatMap((w) => { const bij = opNummer.get(w); return bij && bij !== f ? bonnummersIn(bij) : []; }))];
     };
 }
@@ -83,9 +83,17 @@ interface Stand {
     verrekend: Set<string>;
     /** Alle bonnen die op een verstuurde factuur of creditfactuur staan. */
     genoemd: ReadonlySet<string>;
+    /** Aanbetaling → de factuur waar hij al van af is. */
+    aanbetaling: Map<string, string>;
 }
 type Uitkomst = FactuurKassabon & { retour?: string[] };
 const kwartaal = (dag: string) => `${dag.slice(0, 4)}-${Math.ceil(Number(dag.slice(5, 7)) / 3)}`;
+
+/** Staat een bon alleen bij een aftrekregel ("Af: betaald, kassabon …"), dan is het een aanbetaling die al van de factuur af is. */
+function aftrekVan(f: FactuurMin, nr: string, bon: Kassabon | undefined) {
+    const items = (f.items ?? []).filter((i) => bonnummersIn({ items: [i] }).includes(nr));
+    return bon && som(bon.regels) > 0 && items.length && items.every((i) => metBtw({ items: [i] }).bedrag < 0) ? metBtw({ items }) : null;
+}
 
 /** `elders` = retouren die op een andere factuur staan en hier dus niet meetellen. null = deze factuur telt gewoon, zonder vraag. */
 function zoekDelen(f: FactuurMin, opFactuur: string[], stand: Stand, elders: ReadonlySet<string>): Uitkomst | null {
@@ -99,9 +107,16 @@ function zoekDelen(f: FactuurMin, opFactuur: string[], stand: Stand, elders: Rea
     if (weg) return mis(`kassabon ${weg} bestaat niet`);
     const leeg = opFactuur.find((nr) => Math.abs(waarde(nr)) < 0.005);
     if (leeg) return mis(`kassabon ${leeg} telt niet mee in de kassa`, opFactuur.length === 1 ? heel : undefined);
+    /* Zo'n regel telt nergens in de aangifte. Trokken we de bon eraf, dan was de btw helemaal weg. */
+    if (tariefMist) return mis('de factuur heeft een regel zonder btw van 9% of 21%');
 
     let nummers = opFactuur;
     if (credit) {
+        /* Aanbetaling terug aan de kassa én een creditfactuur: dat zijn meestal twee bedragen, dus die horen niet bij elkaar. */
+        for (const nr of stand.aanbetaling.keys()) {
+            const terug = terugVan(nr).map((t) => t.nummer);
+            if (!bezet.has(nr) && terug.length && [nr, ...terug].some((x) => opFactuur.includes(x))) return vraag(`kassabon ${nr} was een aanbetaling en is teruggeboekt met ${terug.join(' en ')}. Kijk of deze creditfactuur alleen over de rest gaat, want anders gaat de aanbetaling er ${wanneer} twee keer af`);
+        }
         /* Een creditfactuur hoort bij een retour. Staat dat er niet op, dan raden we niet welk retour het is. */
         nummers = opFactuur.filter((nr) => waarde(nr) < 0);
         if (!nummers.length) {
@@ -113,16 +128,12 @@ function zoekDelen(f: FactuurMin, opFactuur: string[], stand: Stand, elders: Rea
             return los ? mis(`kassabon ${los} staat niet op een verstuurde factuur`, `${wanneer} gaat die verkoop er helemaal af`) : null;
         }
     } else {
-        /* Staat een bon alleen bij een aftrekregel ("Af: betaald, kassabon …"), dan is hij al van de factuur af. */
-        const afgetrokken = (nr: string) => {
-            const items = (f.items ?? []).filter((i) => bonnummersIn({ items: [i] }).includes(nr));
-            return waarde(nr) > 0 && items.every((i) => metBtw({ items: [i] }).bedrag < 0) ? metBtw({ items }) : null;
-        };
         for (const nr of opFactuur) {
-            const af = afgetrokken(nr);
+            const af = aftrekVan(f, nr, bon(nr)), al = stand.aanbetaling.get(nr);
+            if (af && al) return mis(`kassabon ${nr} is al van factuur ${al} af`, `${wanneer} gaat die aanbetaling er misschien twee keer af`);
             if (af && Math.abs(waarde(nr) + af.bedrag) > af.speling) return mis(`kassabon ${nr} is ${euro(waarde(nr))} en daarvan gaat ${euro(-af.bedrag)} van de factuur af`, heel);
         }
-        nummers = opFactuur.filter((nr) => !afgetrokken(nr));
+        nummers = opFactuur.filter((nr) => !aftrekVan(f, nr, bon(nr)));
         if (!nummers.length) return null;
     }
 
@@ -145,12 +156,10 @@ function zoekDelen(f: FactuurMin, opFactuur: string[], stand: Stand, elders: Rea
         }
     }
     const delen = [...per.values()], kassa = som(delen), een = nummers.length === 1, lijst = `${een ? 'kassabon' : 'kassabonnen'} ${nummers.join(' en ')}`;
-    /* Zo'n regel telt nergens in de aangifte. Trokken we de bon eraf, dan was de btw helemaal weg. */
-    if (tariefMist) return mis('de factuur heeft een regel zonder btw van 9% of 21%');
     if (Math.abs(bedrag - kassa) > speling) return mis(`de factuur is ${euro(bedrag)} en ${lijst} ${een ? 'is' : 'zijn'} ${euro(kassa)}`);
     /* Een aanbetaling van precies de helft: de rest is dan even hoog als de bon, en we weten niet welke van de twee het is. */
-    const af = metBtw({ items: (f.items ?? []).filter((i) => metBtw({ items: [i] }).bedrag < 0 && !bonnummersIn({ items: [i] }).length) });
-    if (!credit && af.bedrag && Math.abs(af.bedrag + kassa) <= af.speling) return vraag(`er gaat al ${euro(-af.bedrag)} van de factuur af, precies ${lijst}. Zet dat nummer bij de aftrekregel als dat de aanbetaling is, want ${wanneer} telt de factuur helemaal mee`);
+    const aftrek = (f.items ?? []).filter((i) => metBtw({ items: [i] }).bedrag < 0 && !bonnummersIn({ items: [i] }).length);
+    if (!credit && [aftrek, ...aftrek.map((i) => [i])].some((items) => { const af = metBtw({ items }); return af.bedrag < 0 && Math.abs(af.bedrag + kassa) <= af.speling; })) return vraag(`er gaat al ${euro(kassa)} van de factuur af, precies ${lijst}. Zet dat nummer bij de aftrekregel als dat de aanbetaling is, want ${wanneer} telt de factuur helemaal mee`);
     return { nummers, delen, dag: dagen.sort()[0], vraag: letOp.join('; ') || null, retour };
 }
 
@@ -162,10 +171,11 @@ export function koppelKassabonnen<F extends FactuurMin>(facturen: readonly F[], 
     const nummersVan = zoekNummers(facturen), uit = new Map<F, F>();
     const opDatum = facturen.filter((f) => noemtKassabon(f) || nummersVan(f).length).sort((a, b) => (a.datum ?? '9999').localeCompare(b.datum ?? '9999') || Number(a.id) - Number(b.id));
     const verstuurd = opDatum.filter(teltAlsOmzet), gewoon = verstuurd.filter((f) => !isCredit(f));
-    const stand: Stand = { bonnen, bezet: new Map(), verrekend: new Set(), gefactureerd: new Set(gewoon.flatMap(nummersVan)), genoemd: new Set(verstuurd.flatMap(nummersVan)) };
+    const stand: Stand = { bonnen, bezet: new Map(), verrekend: new Set(), gefactureerd: new Set(gewoon.flatMap(nummersVan)), genoemd: new Set(verstuurd.flatMap(nummersVan)), aanbetaling: new Map() };
     for (const f of [...gewoon, ...verstuurd.filter(isCredit), ...opDatum.filter((x) => x.status === 'concept')]) {
         /* Past de factuur met de retouren van ervoor eraf, dan zijn die hier verrekend. Anders staan ze op een creditfactuur. */
         const met = zoekDelen(f, nummersVan(f), stand, new Set()), uitkomst = !met || met.delen.length ? met : zoekDelen(f, nummersVan(f), stand, stand.genoemd);
+        if (!isCredit(f) && f.status !== 'concept') for (const nr of nummersVan(f)) if (aftrekVan(f, nr, bonnen.get(nr)) && !stand.aanbetaling.has(nr)) stand.aanbetaling.set(nr, f.nummer ?? String(f.id));
         if (!uitkomst) continue;
         const { retour = [], ...kassabon } = uitkomst;
         if (kassabon.delen.length && f.status !== 'concept') {
