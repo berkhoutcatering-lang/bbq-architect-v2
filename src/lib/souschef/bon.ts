@@ -20,10 +20,12 @@ export interface Uitlezing {
     ai_passes?: unknown[];
 }
 
-export type Stap = { soort: 'lees'; extract: Uitlezing } | { soort: 'klaar'; kaart: BonKaart } | { soort: 'fout'; fout: string };
+export type Stap = { soort: 'lees'; extract: Uitlezing } | { soort: 'klaar'; kaart: BonKaart } | { soort: 'fout'; fout: string; /** Het papier is gelezen en het is geen bon (of niet te lezen): geen storing, nog eens lezen helpt niet. */ geenBon?: true };
 
 const tekst = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 const getal = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+const NIET_GELEZEN = 'De bon kon niet gelezen worden. Probeer het opnieuw.';
 
 /** Na het uitlezen: doorgaan, stond er al in, of eerlijk zeggen dat het niet lukte. */
 export function naExtract(status: number, j: Json): Stap {
@@ -31,11 +33,13 @@ export function naExtract(status: number, j: Json): Stap {
         return { soort: 'klaar', kaart: { soort: 'bon', bonId: getal(j.duplicate_bon_id), winkel: tekst(j.duplicate_winkel), datum: tekst(j.duplicate_datum), totaal: getal(j.duplicate_totaal), staat: 'al_bewaard', nakijken: [] } };
     }
     if (status !== 200 || !j || j.ok !== true) {
-        return { soort: 'fout', fout: tekst(j?.message) ?? 'De bon kon niet gelezen worden. Probeer het opnieuw.' };
+        return { soort: 'fout', fout: tekst(j?.message) ?? NIET_GELEZEN, ...(j?.geen_bon === true ? { geenBon: true as const } : {}) };
     }
     const u = j as unknown as Uitlezing;
     if (!u.bon_preview?.totaal_bedrag && !u.items_with_suggestions?.length) {
-        return { soort: 'fout', fout: 'Ik zie geen bedrag op deze foto. Is het wel een bon? Probeer een scherpere foto.' };
+        /* Viel een deel van de lezer weg, dan zegt "niets gevonden" niets over het papier. */
+        if (j.geen_bon === false) return { soort: 'fout', fout: NIET_GELEZEN };
+        return { soort: 'fout', fout: 'Ik zie geen bedrag op deze foto. Is het wel een bon? Probeer een scherpere foto.', geenBon: true };
     }
     return { soort: 'lees', extract: u };
 }

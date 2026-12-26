@@ -49,7 +49,7 @@ describe('taken buiten het rooster', () => {
 describe('takenlijst', () => {
     it('namen uit vercel.json zijn gelijk aan de namen in metLogboek', () => {
         expect(taakVanPad('/api/cron/mail-ophalen')).toBe('mail-ophalen');
-        expect(taakVanPad('/api/pricelists/batch/poll')).toBe('prijslijsten-poll');
+        expect(taakVanPad('/api/cron/prijslijsten-poll')).toBe('prijslijsten-poll');
         const namen = alleTaken().map((t) => t.taak);
         expect(namen).toContain('kantoor-drankketen');
         expect(namen).toContain('souschef-bel');

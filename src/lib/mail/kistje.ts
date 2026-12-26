@@ -34,7 +34,7 @@ export interface KistjeHulp {
     /** null = er mag betaald gelezen worden, anders waarom niet. */
     magLezen(): Promise<string | null>;
 }
-export interface KistjeUit { bekeken: number; inKistje: number; niet: number; fout: number; gelezen: number; wacht: number; gestopt: string | null }
+export interface KistjeUit { bekeken: number; inKistje: number; niet: number; fout: number; gelezen: number; wacht: number; gestopt: string | null; /** Per mail met een storing: welke en waarom. Voor het logboek. */ fouten: string[] }
 
 type Eerder = (Partial<Uitlezing> & { al_in_kistje?: boolean; bon_id?: number | null; kistje?: KistjeStand }) | null;
 interface Mail { id: string; gmail_id: string; onderwerp: string; van_naam: string | null; van_email: string; map: string; heeft_bijlage: boolean; van_mij: boolean; leverancier_id: number | null; factuur_gelezen_at: string | null; factuur_uitlezing: Eerder }
@@ -54,7 +54,7 @@ async function alInKistje(sb: SupabaseClient, orgId: string, hash: string, v?: {
 
 export async function draaiKistje(sb: SupabaseClient, hulp: KistjeHulp, o: { userId: string; orgId: string; nu?: Date; tijdOp?: () => boolean; maxLezingen?: number; alleenMail?: string }): Promise<KistjeUit> {
     const nu = o.nu ?? new Date();
-    const uit: KistjeUit = { bekeken: 0, inKistje: 0, niet: 0, fout: 0, gelezen: 0, wacht: 0, gestopt: null };
+    const uit: KistjeUit = { bekeken: 0, inKistje: 0, niet: 0, fout: 0, gelezen: 0, wacht: 0, gestopt: null, fouten: [] };
     let vraag = sb.from('mail_berichten')
         .select('id, gmail_id, onderwerp, van_naam, van_email, map, heeft_bijlage, van_mij, leverancier_id, factuur_gelezen_at, factuur_uitlezing')
         .eq('user_id', o.userId).eq('organization_id', o.orgId).eq('heeft_bijlage', true).eq('van_mij', false)
@@ -94,7 +94,8 @@ export async function draaiKistje(sb: SupabaseClient, hulp: KistjeHulp, o: { use
                 if (stop) return { wacht: stop };
                 uit.gelezen++;
                 const stap = await hulp.lees(url, b.naam);
-                if (stap.soort === 'fout') return { fout: stap.fout };
+                /* Gelezen, maar geen factuur of niet te lezen: dat is nakijkwerk voor Mathijs, geen storing. Nog eens betaald lezen geeft hetzelfde. */
+                if (stap.soort === 'fout') return stap.geenBon ? { niet: stap.fout } : { fout: stap.fout };
                 if (stap.soort === 'klaar') return { in: stap.kaart.bonId, nakijken: [] };
                 u = stap.extract;
                 if (eerste) {
@@ -133,6 +134,7 @@ export async function draaiKistje(sb: SupabaseClient, hulp: KistjeHulp, o: { use
         };
         if (wacht && 'wacht' in wacht) { uit.wacht++; uit.gestopt ??= wacht.wacht; }
         else uit[uitslag === 'in_kistje' ? 'inKistje' : uitslag]++;
+        if (!wacht && fout && 'fout' in fout) uit.fouten.push(`mail ${m.id}: ${fout.fout}`);
         if (!kistje && nieuw === oud) continue;
         const op = await sb.from('mail_berichten').update({
             ...velden, factuur_uitlezing: { ...(nieuw ?? {}), ...(kistje ? { kistje } : {}) },

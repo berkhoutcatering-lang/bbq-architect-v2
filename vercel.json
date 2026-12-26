@@ -10,11 +10,11 @@
             "schedule": "0 3 * * *"
         },
         {
-            "path": "/api/pricelists/batch/poll",
+            "path": "/api/cron/prijslijsten-poll",
             "schedule": "0 4 * * *"
         },
         {
-            "path": "/api/financien/summary",
+            "path": "/api/cron/financien-summary",
             "schedule": "0 6 * * *"
         },
         {

@@ -137,6 +137,8 @@ export interface PassResult {
     cost_eur_cents: number;
     duration_ms: number;
     error: string | null;
+    /** True = deze poging las het papier en vond er geen bon in, of kon het niet lezen. False bij een storing. */
+    geen_bon: boolean;
     /** Anthropic token usage — voor cost-attribution. */
     usage: {
         input: number;
@@ -199,6 +201,7 @@ async function runSinglePass(args: RunPassArgs): Promise<PassResult> {
     const usage = { input: 0, output: 0, cache_read: 0, cache_creation: 0 };
     let raw_text = '';
     let error: string | null = null;
+    let geen_bon = false;
 
     try {
         if (args.mode.kind === 'pdf_text') {
@@ -337,7 +340,9 @@ async function runSinglePass(args: RunPassArgs): Promise<PassResult> {
         if (typeof parsed.prices_include_btw === 'boolean') {
             prices_include_btw = parsed.prices_include_btw;
         }
+        geen_bon = !items.length && totaal_bedrag === null;
     } else if (parsed?.error) {
+        geen_bon = !error;
         error = error ?? String(parsed.error);
     } else if (!error) {
         error = 'extract_failed_json';
@@ -369,6 +374,7 @@ async function runSinglePass(args: RunPassArgs): Promise<PassResult> {
         cost_eur_cents,
         duration_ms,
         error,
+        geen_bon,
         usage,
     };
 }

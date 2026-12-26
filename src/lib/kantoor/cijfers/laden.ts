@@ -2,7 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles, laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
 import { computeBtwAangifte } from '@/lib/financeAnalytics';
-import { ONLINE_KOLOMMEN, amsterdamDag, onlineVanaf, plusDagen, type KassaBon, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
+import { ONLINE_KOLOMMEN, amsterdamDag, omzetOverzicht, omzetStart, onlineVanaf, plusDagen, type KassaBon, type OmzetOverzicht, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
 import { btwKwartaal, btwStand, type BtwStand } from './btw';
 import { rapportWeek, weekrapport, type FactuurRij, type VerkoopRegel, type Weekrapport } from './rapport';
 
@@ -15,6 +15,18 @@ export interface CijferStand {
 
 type Rijen<T> = PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>;
 const goed = <T,>(r: { data: T[]; error: { message: string } | null }): T[] => { if (r.error) throw new Error(r.error.message); return r.data; };
+
+/** De omzet van gisteren, deze week en deze maand, geteld zoals op de voordeur. */
+export async function laadOmzetStand(sb: SupabaseClient, orgId: string, nu: Date): Promise<OmzetOverzicht> {
+    const vandaag = amsterdamDag(nu), start = omzetStart(vandaag);
+    const [bonnen, online] = await Promise.all([
+        alles<KassaBon>((a, b) => sb.from('toonbank_bonnen').select('bedrijfsdag, status, soort, omzet_incl_cents').eq('organization_id', orgId)
+            .gte('bedrijfsdag', start).lte('bedrijfsdag', vandaag).order('id').range(a, b) as unknown as Rijen<KassaBon>),
+        alles<OnlineBetaling>((a, b) => sb.from('winkel_orders').select(ONLINE_KOLOMMEN).eq('organization_id', orgId)
+            .or(onlineVanaf(`${plusDagen(start, -1)}T00:00:00Z`)).order('id').range(a, b) as unknown as Rijen<OnlineBetaling>),
+    ]);
+    return omzetOverzicht(goed(bonnen), goed(online), vandaag);
+}
 
 export async function laadWeekrapport(sb: SupabaseClient, orgId: string, nu: Date): Promise<Weekrapport> {
     const vandaag = amsterdamDag(nu), { van, tot } = rapportWeek(vandaag), start = plusDagen(van, -7);

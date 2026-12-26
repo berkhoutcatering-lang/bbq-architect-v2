@@ -1,13 +1,13 @@
 'use client';
 /* Pitmaster Copilot-card — design-system build (Tool 09).
-   Vervangt de paarse summary-strip: brand-goud, model-pill, "prefix
-   gecached"-pill, AI-budget-meter (som ai_usage deze maand t.o.v. Pro
+   Vervangt de paarse summary-strip: brand-goud, model-pill, de dag waarop
+   de zin gemaakt is, AI-budget-meter (som ai_usage deze maand t.o.v. Pro
    soft-cap) en de BTW-disclaimer. Data-contract ongewijzigd: GET
    /api/financien/summary levert summary_md + chips_json; chips blijven
    de actie-laag (kia_modal / send_bookkeeper / chat). */
 
 import { useEffect, useState } from 'react';
-import { Sparkles, X, Zap, ShieldCheck } from 'lucide-react';
+import { Sparkles, X, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 import { formatEur } from '@/lib/format';
@@ -29,6 +29,8 @@ interface DailySummary {
 interface Props {
     onChipClick?: (chip: Chip) => void;
 }
+
+const DAG = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 
 const LS_KEY = 'finance_copilot_dismissed_at';
 const DISMISS_TTL_HOURS = 18;
@@ -102,7 +104,7 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
             data-testid="finance-summary-strip"
         >
             {/* kop: identiteit + telemetrie + budget-meter */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap', paddingRight: 34 }}>
                 <div style={{
                     width: 30, height: 30, borderRadius: 9, flexShrink: 0,
                     background: 'rgba(234,183,80,.14)', border: '1px solid rgba(234,183,80,.3)',
@@ -114,9 +116,8 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
                 <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'rgba(234,183,80,.10)', border: '1px solid rgba(234,183,80,.25)', color: 'var(--brand)' }}>
                     Claude Sonnet
                 </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, color: 'var(--muted)', padding: '3px 8px', borderRadius: 999, border: '1px solid var(--border)' }}>
-                    <Zap size={10} color="var(--brand-gold, var(--brand))" /> prefix gecached
-                </span>
+                {/* Van welke dag deze zin is: zonder datum leest een oude zin als een van vandaag. */}
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>{DAG.format(new Date(`${summary.date}T12:00:00Z`))}</span>
 
                 {aiSpend != null && (
                     <span style={{ marginLeft: 'auto', display: 'inline-flex', flexDirection: 'column', gap: 3, minWidth: 130 }}>
@@ -131,7 +132,7 @@ export default function FinanceSummaryStrip({ onChipClick }: Props) {
                 )}
 
                 <button onClick={handleDismiss} aria-label="Sluiten"
-                    style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', padding: 4, minWidth: 28, minHeight: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', marginLeft: aiSpend == null ? 'auto' : 0 }}>
+                    style={{ position: 'absolute', top: 7, right: 6, width: 44, height: 44, background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <X size={14} />
                 </button>
             </div>

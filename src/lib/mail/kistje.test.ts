@@ -85,6 +85,23 @@ describe('draaiKistje', () => {
         expect(await t.draai()).toMatchObject({ bekeken: 0 });
         expect(t.hulp.lees).toHaveBeenCalledTimes(2);
     });
+    it('gelezen en het is geen factuur: zelf nakijken, geen storing en niet nog eens betaald', async () => {
+        const t = opzet([mail()], { g1: [pdf('factuur')] }, { lees: async () => ({ soort: 'fout', fout: 'Dit is een reclameplaatje.', geenBon: true }) });
+        expect(await t.draai()).toMatchObject({ niet: 1, fout: 0, fouten: [] });
+        expect(t.stand()).toMatchObject({ uitslag: 'niet', reden: 'Dit is een reclameplaatje.' });
+        expect(await t.draai()).toMatchObject({ bekeken: 0 });
+        expect(t.hulp.lees).toHaveBeenCalledTimes(1);
+    });
+    it('een factuur met een reclameplaatje ernaast: de factuur staat erin, het plaatje houdt niets tegen', async () => {
+        let n = 0;
+        const t = opzet([mail()], { g1: [pdf('factuur a'), pdf('factuur b')] }, { lees: async () => (n++ ? { soort: 'fout', fout: 'Dit is een reclameplaatje.', geenBon: true } : { soort: 'lees', extract: u() }) });
+        expect(await t.draai()).toMatchObject({ inKistje: 1, fout: 0 });
+        expect(t.stand()).toMatchObject({ uitslag: 'in_kistje', bonIds: [100], reden: 'Dit is een reclameplaatje.' });
+    });
+    it('bij een storing staat erbij welke mail en waarom', async () => {
+        const t = opzet([mail()], { g1: [pdf('factuur')] }, { lees: async () => ({ soort: 'fout', fout: 'even weg' }) });
+        expect(await t.draai()).toMatchObject({ fout: 1, fouten: ['mail m1: even weg'] });
+    });
     it('boven het maximum of zonder budget: wachten, niets vastleggen, en wat al gelezen is gaat wel door', async () => {
         const drie = [mail(), mail({ id: 'm2', gmail_id: 'g2', ontvangen_at: '2026-12-21T08:00:00Z', factuur_uitlezing: u({ totaal_bedrag: 50 }, 'h:tweede') })];
         const t = opzet(drie, { g1: [pdf('factuur')], g2: [pdf('tweede\nfactuur')] }, { magLezen: 'budget op' });

@@ -1,14 +1,14 @@
 /**
- * POST /api/pricelists/batch/poll
+ * GET/POST /api/cron/prijslijsten-poll
  *
- * Cron-route (Vercel cron, elke 5 min) of manual trigger. Vraagt Anthropic
+ * Geplande taak (Vercel cron, elke ochtend; zie vercel.json). Staat onder /api/cron/
+ * omdat de inlogpoort in src/proxy.ts alles daarbuiten naar /login stuurt. Vraagt Anthropic
  * Batch-API status, parsed alle results, schrijft mutations naar review queue.
  *
  * Chunk-aware: items met parent_upload_id krijgen lines opgeslagen op chunk-rij
  * en triggeren parent-aggregator als alle siblings done zijn.
  *
- * Auth: x-cron-secret header (Vercel cron sends this automatically when
- * CRON_SECRET env-var is set in vercel.json).
+ * Auth: CRON_SECRET, als Bearer (zo stuurt Vercel hem) of als x-cron-secret.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
@@ -101,12 +101,13 @@ async function verwerk(req: NextRequest): Promise<Response> {
         batches: batchesEnded,
         pendingBatches: byBatch.size - batchesEnded,
         errors: batchErrors,
+        /* Voor het logboek: zo zegt Onderhoud dat en waarom het misging. */
+        mislukt: batchErrors.length,
+        fouten: batchErrors.map((b) => b.err),
     });
 }
 
 export const POST = metLogboek('prijslijsten-poll', verwerk);
 
-/* GET — manual debug-call. */
-export async function GET(req: NextRequest): Promise<Response> {
-    return POST(req);
-}
+/* Vercel roept met GET aan. */
+export const GET = POST;
