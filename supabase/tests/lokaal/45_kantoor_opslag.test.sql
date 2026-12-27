@@ -221,9 +221,9 @@ SELECT pg_temp.eis(pg_temp.als('server', format('INSERT INTO kantoor_keuzes (org
     AND pg_temp.als('server', 'UPDATE kantoor_keuzes SET gekozen = ''B'' WHERE vraag = ''Oud?'' RETURNING gekozen') = 'B', 'Ochtendlijst: maken en kiezen werkt zoals voorheen');
 SELECT pg_temp.eis(pg_temp.als('server', format('INSERT INTO kantoor_keuzes (organization_id, vraag, opties) VALUES (%L, ''half'', ''[]'')', pg_temp.o())) = 'fout:23514', 'Ochtendlijst: een halve regel wordt nog steeds geweigerd');
 SELECT pg_temp.eis(pg_temp.als('server', format('INSERT INTO kantoor_keuzes (organization_id, opdracht_id, vraag, opties, actie, bestemming, voorstel, versie, urgentie, gekozen) VALUES (%L, %L, ''nep'', ''[]'', ''boek'', ''voorraad'', ''{}'', 9, ''later'', ''A'')', pg_temp.o(), pg_temp.u('t4'))) = 'fout:42501', 'Besluit: de server maakt geen besluit buiten de functie om');
-SELECT pg_temp.eis((SELECT bool_and(CASE WHEN p.proname IN ('kantoor_besluit_kies') THEN has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE')
+SELECT pg_temp.eis((SELECT bool_and(CASE WHEN p.proname IN ('kantoor_besluit_kies', 'kantoor_besluit_tik') THEN has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE')
         WHEN p.proname IN ('kantoor_taak_pak', 'kantoor_taak_mag_starten', 'kantoor_taak_stap', 'kantoor_overgang_mag', 'kantoor_alleen_functie', 'kantoor_besluit_rij') THEN NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE')
-        ELSE has_function_privilege('service_role', p.oid, 'EXECUTE') AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') END AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')) AND count(*) = 17
+        ELSE has_function_privilege('service_role', p.oid, 'EXECUTE') AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') END AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')) AND count(*) = 19
     FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^kantoor_(post_|taken_|taak_|besluit_|overgang_|alleen_functie|logboek_)'), 'Rechten: elke functie alleen voor wie hem nodig heeft');
 
 -- Voorgangers: ontbreekt er een, is er een nog bezig, of is een oude versie vervallen.

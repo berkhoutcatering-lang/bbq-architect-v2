@@ -79,10 +79,9 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.fout(format('UPDATE voorraad_invoer SET status = ''geboekt'' WHERE id = %L', b)) = 'WV033', 'Uitpakken: ook met een dossier telt de stand van de ketting');
     PERFORM set_config('app.kantoor_boekt', '', true); PERFORM pg_temp.zet('uitpak', 'echt');
     b := pg_temp.levering(p, true);
-    PERFORM set_config('request.jwt.claim.sub', (SELECT user_id::TEXT FROM organization_members WHERE organization_id = org LIMIT 1), true);
-    DELETE FROM kantoor_ketens WHERE id = (SELECT ketting_id FROM voorraad_invoer WHERE id = b);
-    PERFORM set_config('request.jwt.claim.sub', '', true);
-    PERFORM pg_temp.eis((SELECT ketting_id IS NULL FROM voorraad_invoer WHERE id = b), 'Uitpakken: een ketting opruimen kan nog');
+    -- Sinds 20270103090000_kantoor_terugdraaien: anders werd deze levering een gewone ontvangst.
+    PERFORM pg_temp.eis(pg_temp.fout(format('DELETE FROM kantoor_ketens WHERE id = (SELECT ketting_id FROM voorraad_invoer WHERE id = %L)', b)) = 'WV036'
+        AND (SELECT ketting_id IS NOT NULL FROM voorraad_invoer WHERE id = b), 'Uitpakken: een ketting met een levering eraan wordt niet opgeruimd');
     PERFORM pg_temp.eis(NOT has_function_privilege('authenticated', 'public.kantoor_uitpak_slot()', 'EXECUTE')
         AND NOT has_function_privilege('anon', 'public.kantoor_uitpak_slot()', 'EXECUTE'), 'Uitpakken: het slot is niet los aan te roepen');
     PERFORM pg_temp.zet('levering', 'echt');
