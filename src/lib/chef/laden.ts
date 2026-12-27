@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles } from '@/lib/alles';
+import { waaromDicht } from './dossier';
 import type { Afstamming, Afwijking, Beoordeling, Besluit, Bewering, Bron, Controle, Meting, Passage, PassageMetBron, Portie, Product, Proef, Run, Sleutel, Stand, Variant, Versie, Versieregel, Voorspelling } from './types';
 
 export interface ChefData {
@@ -9,8 +10,12 @@ export interface ChefData {
     controles: Controle[]; afwijkingen: Afwijking[];
     /** Per proef wie er al proefde. Alleen de schuilnamen, dus ook tijdens het proeven te tonen. */
     geproefd: Record<string, string[]>;
+    /** Per partij hoeveel bakjes er nu geproefd worden. Welke dat zijn blijft weg: uit de partij is de variant af te leiden. */
+    verborgen: Record<string, number>;
+    /** Per lopende proef hoeveel bakjes er zijn, en waarom er niet verder geproefd mag worden. */
+    lopend: Record<string, { aantal: number; onveilig: string | null }>;
 }
-const LEEG: ChefData = { ontbreekt: false, producten: [], versies: [], regels: [], runs: [], porties: [], metingen: [], afstamming: [], proeven: [], varianten: [], voorspellingen: [], beoordelingen: [], besluiten: [], standen: [], controles: [], afwijkingen: [], geproefd: {} };
+const LEEG: ChefData = { ontbreekt: false, producten: [], versies: [], regels: [], runs: [], porties: [], metingen: [], afstamming: [], proeven: [], varianten: [], voorspellingen: [], beoordelingen: [], besluiten: [], standen: [], controles: [], afwijkingen: [], geproefd: {}, verborgen: {}, lopend: {} };
 
 const TABEL = {
     producten: 'chef_producten', versies: 'chef_versies', regels: 'chef_versieregels', runs: 'chef_runs', porties: 'chef_porties', metingen: 'chef_metingen', afstamming: 'chef_afstamming',
@@ -26,7 +31,7 @@ export const tabelOntbreekt = (code: string | undefined) => code === '42P01' || 
  * ook partijen van andere producten vinden. Staan de tabellen er nog niet, dan `ontbreekt`.
  *
  * Zolang een proef loopt gaan de losse scores niet mee: `beoordelingen` is dan leeg voor die
- * proef. De sleutel van de codes zit hier nooit in; die geeft alleen `laadSleutel`.
+ * proef. Ook welk bakje uit welke partij komt blijft dan weg (`verberg`). De sleutel van de codes zit hier nooit in; die geeft alleen `laadSleutel`.
  */
 export async function laadChef(sb: SupabaseClient, orgId: string): Promise<ChefData> {
     const delen = Object.keys(TABEL) as Deel[];
@@ -41,11 +46,31 @@ export async function laadChef(sb: SupabaseClient, orgId: string): Promise<ChefD
     const geproefd: Record<string, string[]> = {};
     for (const b of data.beoordelingen) if (!(geproefd[b.proef_id] ??= []).some((n) => n.toLowerCase() === b.proever.toLowerCase())) geproefd[b.proef_id].push(b.proever);
     const dicht = new Set(data.proeven.filter((p) => p.status === 'bezig').map((p) => p.id));
-    return {
+    return verberg({
         ...data,
-        geproefd,
+        geproefd, verborgen: {}, lopend: {},
         producten: data.producten.sort((a, b) => a.volgorde - b.volgorde || a.naam.localeCompare(b.naam, 'nl')),
         beoordelingen: data.beoordelingen.filter((b) => !dicht.has(b.proef_id)),
+    });
+}
+
+/**
+ * Zolang er blind geproefd wordt gaat niet mee welk bakje uit welke partij komt, ook niet via een weging,
+ * een melding of de herkomst. Is er iets onveilig of ingetrokken, dan gaat dat voor: dan moet elk bakje te vinden zijn.
+ */
+export function verberg(data: ChefData): ChefData {
+    const lopend: ChefData['lopend'] = {}, weg = new Map<string, string>(), verborgen: Record<string, number> = {};
+    for (const p of data.proeven.filter((x) => x.status === 'bezig')) {
+        const porties = data.porties.filter((x) => x.proef_id === p.id);
+        const onveilig = waaromDicht(porties.map((x) => x.run_id), data);
+        lopend[p.id] = { aantal: porties.length, onveilig };
+        if (!onveilig) for (const x of porties) { weg.set(x.id, x.run_id); verborgen[x.run_id] = (verborgen[x.run_id] ?? 0) + 1; }
+    }
+    if (weg.size === 0) return { ...data, lopend, verborgen };
+    return {
+        ...data, lopend, verborgen, porties: data.porties.filter((p) => !weg.has(p.id)), metingen: data.metingen.filter((m) => !m.portie_id || !weg.has(m.portie_id)),
+        afwijkingen: data.afwijkingen.map((a) => (a.portie_id && weg.has(a.portie_id) ? { ...a, portie_id: null } : a)),
+        afstamming: data.afstamming.map((a) => (a.van_portie_id && weg.has(a.van_portie_id) ? { ...a, van_run_id: weg.get(a.van_portie_id)!, van_portie_id: null } : a)),
     };
 }
 

@@ -7,7 +7,7 @@ import type { Bewering, PassageMetBron, Product, Sleutel } from './types';
 const t = '2027-01-04T10:00:00Z';
 const product = { id: 'p1', naam: 'Testproduct' } as Product;
 const data = {
-    ontbreekt: false, producten: [product, { id: 'p2', naam: 'Ander' }], geproefd: { loopt: ['Proever 1'] },
+    ontbreekt: false, producten: [product, { id: 'p2', naam: 'Ander' }], geproefd: { loopt: ['Proever 1'] }, verborgen: {}, lopend: {},
     versies: [{ id: 'v1', product_id: 'p1', nummer: 1, status: 'vastgelegd', stappen: [{ tekst: 'Stap een' }], vastgelegd_at: t, created_at: t }, { id: 'v2', product_id: 'p2', nummer: 1, status: 'vastgelegd', stappen: [], created_at: t }],
     regels: [{ id: 'r1', versie_id: 'v1', volgorde: 1, naam: 'Stof A', gram: null, ontbreekt: 'nog_te_meten', etiket_gelezen: false }, { id: 'r2', versie_id: 'v2', volgorde: 1, naam: 'GEHEIM ANDER', gram: 5 }],
     runs: [{ id: 'a', versie_id: 'v1', nummer: 'T-1', dag: '2027-01-04', status: 'klaar', is_fictief: false }, { id: 'b', versie_id: 'v2', nummer: 'T-2', dag: '2027-01-05', status: 'bezig', is_fictief: false }],
@@ -25,7 +25,7 @@ const d = maakDossier(data, product, beweringen, passages, { klaar: [{ portie_id
 describe('een dossier meenemen', () => {
     it('is precies terug te lezen', () => expect(leesDossier(JSON.stringify(d))).toEqual(d));
     it('neemt niets van een ander product mee, wel dat er een band is', () => { expect(JSON.stringify(d)).not.toContain('GEHEIM ANDER'); expect(d.verwant).toEqual([{ id: 'b', nummer: 'T-2', dag: '2027-01-05', status: 'bezig' }]); });
-    it('zegt wat er niet in zit', () => expect(dossierLeesbaar(d)).toContain('De scores en de codesleutel van "Proef loopt"'));
+    it('zegt wat er niet in zit', () => expect(dossierLeesbaar(d)).toContain('De scores, de codes en de bakjes van "Proef loopt"'));
     it('houdt historie en bronnen leesbaar', () => { const m = dossierLeesbaar(d); for (const s of ['Stof A: nog te meten (etiket nog niet gelezen)', 'ingetrokken: Etiket wijzigde', 'Proever 1: 4', 'T-9: Bron negen, https://voorbeeld.test']) expect(m).toContain(s); });
     it('metingen: verbeterde weging blijft staan, komma als decimaal, geen formules', () => {
         const c = metingenCsv(d).split('\r\n');

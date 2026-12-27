@@ -48,6 +48,7 @@ export function eigenOpbrengst(runs: Run[], metingen: Meting[]) {
     }));
 }
 
+export interface Keten { porties: Portie[]; afstamming: Afstamming[] }
 /** Alles wat met deze partij gemaakt is, en waar het heen ging. Vooruit door de hele keten. */
 export function geraakt(runId: string, runs: Run[], porties: Portie[], afstamming: Afstamming[]): { runs: Run[]; porties: Portie[] } {
     const gezien = new Set([runId]);
@@ -71,14 +72,30 @@ export function ouders(runId: string, runs: Run[], porties: Portie[], afstamming
     });
 }
 
+/** Waarom er met deze partijen niet geproefd mag worden: een open melding "kan onveilig zijn" of een ingetrokken partij, ook verder terug in de keten. */
+export function waaromDicht(runIds: Iterable<string>, d: Keten & { runs: Run[]; afwijkingen: Afwijking[] }): string | null {
+    const eigen = new Set(runIds);
+    const raakt = (id: string) => geraakt(id, d.runs, d.porties, d.afstamming).runs.some((r) => eigen.has(r.id));
+    const melding = d.afwijkingen.find((a) => a.veiligheid && !a.afgesloten_at && raakt(a.run_id));
+    if (melding) return melding.wat;
+    const weg = d.runs.find((r) => r.status === 'ingetrokken' && raakt(r.id));
+    return weg ? `Partij ${weg.nummer} is ingetrokken: ${weg.ingetrokken_reden ?? 'geen reden bekend'}` : null;
+}
+
 /* ── Versie ──────────────────────────────────────────────────────────────── */
 
 export const versieZout = (regels: Versieregel[], eindmassaGram: number | null) =>
     zoutSom(regels.map((r) => ({ naam: r.naam, gram: r.gram, zoutPer100g: r.zout_per_100g })), eindmassaGram);
 
-export interface Blokkade { soort: ControleSoort | 'afwijking'; naam: string; waarom: string; nodig: string }
-/** Wat er nog tussen deze versie en de verkoop staat. Een lege lijst is geen vrijgave: die geeft Mathijs. */
-export function blokkades(versie: Versie, regels: Versieregel[], controles: Controle[], afwijkingen: Afwijking[], runs: Run[]): Blokkade[] {
+export interface Blokkade { soort: ControleSoort | 'afwijking'; naam: string; waarom: string; nodig: string; runId?: string }
+/** Wat er nog tussen deze versie en de verkoop staat, met alles wat er in het dossier zit. */
+export const blokkadesVan = (versie: Versie, d: Keten & { versies: Versie[]; regels: Versieregel[]; controles: Controle[]; afwijkingen: Afwijking[]; runs: Run[] }) => blokkades(versie, d.regels, d.controles, d.afwijkingen, d.runs, d);
+/**
+ * Een lege lijst is geen vrijgave: die geeft Mathijs.
+ * Een melding telt ook als hij op een partij staat die hierin verwerkt is. Mogelijk onveilig telt voor
+ * het hele product: een nieuwe versie maken lost een open melding niet op.
+ */
+export function blokkades(versie: Versie, regels: Versieregel[], controles: Controle[], afwijkingen: Afwijking[], runs: Run[], keten: Keten & { versies: Versie[] } = { versies: [versie], porties: [], afstamming: [] }): Blokkade[] {
     const open: Blokkade[] = CONTROLES.flatMap((c) => {
         const laatste = nieuwste(controles.filter((x) => x.versie_id === versie.id && x.soort === c.id));
         if (laatste?.status === 'goed') return [];
@@ -88,8 +105,8 @@ export function blokkades(versie: Versie, regels: Versieregel[], controles: Cont
             waarom: laatste ? `${laatste.status === 'afgekeurd' ? 'Afgekeurd' : 'Ingetrokken'}: ${laatste.onderbouwing}` : ongelezen.length ? `Etiket nog niet gelezen van: ${ongelezen.join(', ')}.` : 'Nog niet nagekeken.',
         }];
     });
-    const eigen = new Set(runs.filter((r) => r.versie_id === versie.id && !r.is_fictief).map((r) => r.id));
-    for (const a of afwijkingen) if (a.blokkeert && !a.afgesloten_at && eigen.has(a.run_id)) open.push({ soort: 'afwijking', naam: a.veiligheid ? 'Mogelijk onveilig' : 'Open afwijking', waarom: a.wat, nodig: 'Een maatregel en een afsluiting door jou.' });
+    const product = new Set(keten.versies.filter((v) => v.product_id === versie.product_id).map((v) => v.id));
+    for (const a of afwijkingen) if (a.blokkeert && !a.afgesloten_at && geraakt(a.run_id, runs, keten.porties, keten.afstamming).runs.some((r) => !r.is_fictief && (r.versie_id === versie.id || (a.veiligheid && product.has(r.versie_id))))) open.push({ soort: 'afwijking', runId: a.run_id, naam: a.veiligheid ? 'Mogelijk onveilig' : 'Open afwijking', waarom: a.wat, nodig: 'Een maatregel en een afsluiting door jou.' });
     return open;
 }
 

@@ -3,8 +3,9 @@ import type { ChefData } from './laden';
 import { dagKort, gram } from './tonen';
 import { CONTROLES, KENNIS, MOMENTEN, ONDERDELEN, ONTBREEKT, PROEFSTATUS, STANDEN, STERKTES, UITSLAGEN, type Bewering, type PassageMetBron, type Product, type Sleutel } from './types';
 
+const bakjes = (n: number) => `${n} ${n === 1 ? 'bakje' : 'bakjes'}`;
 export const SCHEMA = 'chef-dossier@1';
-type Rijen = Omit<ChefData, 'ontbreekt' | 'producten' | 'geproefd'>;
+type Rijen = Omit<ChefData, 'ontbreekt' | 'producten' | 'geproefd' | 'verborgen' | 'lopend'>;
 export interface Dossier extends Rijen {
     schema: typeof SCHEMA; gemaakt_op: string; product: Product;
     /** Partijen van andere producten die met deze verbonden zijn. */
@@ -23,7 +24,7 @@ export function maakDossier(d: ChefData, product: Product, beweringen: Bewering[
     const buiten = new Set(afstamming.flatMap((a) => [a.naar_run_id, bron(a)]).filter((id) => !rIds.has(id)));
     const proeven = d.proeven.filter((p) => p.product_id === product.id), pIds = new Set(proeven.map((p) => p.id));
     const van = <T extends { proef_id: string }>(rij: T[]) => rij.filter((x) => pIds.has(x.proef_id));
-    const lopend = proeven.filter((p) => p.status === 'bezig').map((p) => `De scores en de codesleutel van "${p.titel}": die proef loopt nog.`);
+    const lopend = proeven.filter((p) => p.status === 'bezig').map((p) => `De scores, de codes en de bakjes van "${p.titel}"${d.lopend[p.id] ? ` (${bakjes(d.lopend[p.id].aantal)})` : ''}: die proef loopt nog.`);
     return {
         schema: SCHEMA, gemaakt_op: op, product, versies, regels: d.regels.filter((r) => vIds.has(r.versie_id)), runs, porties, metingen: d.metingen.filter((m) => rIds.has(m.run_id)), afstamming,
         verwant: d.runs.filter((r) => buiten.has(r.id)).map(({ id, nummer, dag, status }) => ({ id, nummer, dag, status })),
@@ -67,7 +68,7 @@ export function dossierLeesbaar(d: Dossier): string {
             ...CONTROLES.flatMap((c) => d.controles.filter((x) => x.versie_id === v.id && x.soort === c.id).map((x) => `- ${dagKort(x.created_at)} ${c.naam}, ${x.status}: ${x.onderbouwing} (${x.beoordeeld_door})`)),
         ]);
     }
-    kop('Partijen', d.runs.map((r) => `- ${r.nummer}, ${dagKort(r.dag)}, ${r.is_fictief ? 'oefening, ' : ''}${r.status}${r.ingetrokken_reden ? `: ${r.ingetrokken_reden}` : ''}. ${d.porties.filter((p) => p.run_id === r.id).length} bakjes.`));
+    kop('Partijen', d.runs.map((r) => `- ${r.nummer}, ${dagKort(r.dag)}, ${r.is_fictief ? 'oefening, ' : ''}${r.status}${r.ingetrokken_reden ? `: ${r.ingetrokken_reden}` : ''}. ${bakjes(d.porties.filter((p) => p.run_id === r.id).length)}.`));
     kop('Verbonden partijen van andere producten', d.verwant.map((r) => `- ${r.nummer}, ${dagKort(r.dag)}, ${r.status}`));
     kop('Afwijkingen', d.afwijkingen.map((a) => `- ${dagKort(a.created_at)}: ${a.wat}${a.veiligheid ? ' (mogelijk onveilig)' : ''}. ${a.afgesloten_at ? `Afgesloten: ${a.sluiting}` : 'Staat open.'}`));
     kop('Proeven', d.proeven.flatMap((p) => [`- ${p.titel} (${PROEFSTATUS[p.status].toLowerCase()}${p.is_fictief ? ', oefening' : ''}): ${p.vraag}`, ...d.voorspellingen.filter((v) => v.proef_id === p.id).map((v) => `  - Voorspeld door ${v.wie}: ${v.verwachting}`), ...d.beoordelingen.filter((b) => b.proef_id === p.id).map((b) => `  - ${b.proever}: ${b.score === null ? `geen oordeel, ${b.geen_oordeel}` : b.score}${b.defect ? `, ${b.defect}` : ''}`)]));

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Leeg, Lijst, Rij, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
-import { blokkades, eigenOpbrengst, runCijfers, versieZout } from '@/lib/chef/dossier';
+import { blokkadesVan, eigenOpbrengst, runCijfers, versieZout } from '@/lib/chef/dossier';
 import { laadChef, mijnOrg } from '@/lib/chef/laden';
 import { dagKort, gram, toon } from '@/lib/chef/tonen';
 import { ONTBREEKT } from '@/lib/chef/types';
@@ -34,7 +34,7 @@ export default async function KaartPage({ params, searchParams }: { params: Prom
 
     if (soort === 'porties') {
         const porties = run ? d.porties.filter((p) => p.run_id === run.id).sort((a, b) => a.volgnummer - b.volgnummer) : [];
-        if (!run || porties.length === 0) return blad(<div className="wb-lijst"><Leeg titel="Nog geen bakjes" tekst="Verdeel eerst een partij over bakjes. Dan maakt de app de codes." /></div>, false);
+        if (!run || porties.length === 0) return blad(<div className="wb-lijst"><Leeg titel={run && d.verborgen[run.id] ? 'Er wordt nu geproefd' : 'Nog geen bakjes'} tekst={run && d.verborgen[run.id] ? 'Welke code uit welke partij komt blijft dicht tot de proef klaar is.' : 'Verdeel eerst een partij over bakjes. Dan maakt de app de codes.'} /></div>, false);
         // Partij en product staan er niet op zolang er blind geproefd wordt.
         const blind = new Set(d.proeven.filter((p) => p.status === 'concept' || p.status === 'bezig').map((p) => p.id));
         return papier(<div className="ch-etiketten">{porties.map((p) => <div key={p.id} className="ch-etiket"><b>{p.code}</b><span>PROEF, NIET VERKOPEN</span>{!(p.proef_id && blind.has(p.proef_id)) && <span>{run.nummer}</span>}</div>)}</div>);
@@ -43,7 +43,7 @@ export default async function KaartPage({ params, searchParams }: { params: Prom
     const regels = d.regels.filter((r) => r.versie_id === v.id).sort((a, b) => a.volgorde - b.volgorde);
 
     if (soort === 'klant') {
-        const open = blokkades(v, regels, d.controles, d.afwijkingen, d.runs);
+        const open = blokkadesVan(v, d);
         if (open.length) return blad(<Lijst kop="De klantkaart is nog dicht" voet="Dit gaat over het chefdossier. De kassa en de webshop houden dit niet tegen.">{open.map((b, i) => <Rij key={`${b.soort}${i}`} titel={b.naam} sub={`${b.waarom} Nodig: ${b.nodig}`} />)}</Lijst>, false);
         if (!v.thuis?.trim()) return blad(<div className="wb-lijst"><Leeg titel="De uitleg voor thuis ontbreekt" tekst="Vul bij het recept in hoe de klant het klaarmaakt. Dan pas is er een klantkaart." /></div>, false);
         return papier(<>
@@ -58,7 +58,7 @@ export default async function KaartPage({ params, searchParams }: { params: Prom
             <h1>{product.naam}</h1><p>Versie {v.nummer}, voor intern gebruik.</p>
             <p>Zout uit de bekende regels: {gram(zout.bekendGram)}. {zout.waarde !== null ? 'Alle regels tellen mee.' : `Niet compleet. Nog nodig: ${zout.ontbreekt.join(', ')}.`}</p>
             <h2>Partijen</h2><p>{op.dagen === 0 ? 'Nog geen eigen weging.' : `Gemeten op ${op.dagen} ${op.dagen === 1 ? 'productiedag' : 'productiedagen'}.`}</p>
-            <table><thead><tr><th>Partij</th><th>Gaar</th><th>Kostprijs per goed bakje</th></tr></thead><tbody>{runs.map((r) => { const c = runCijfers(d.metingen.filter((m) => m.run_id === r.id), d.porties.filter((p) => p.run_id === r.id).length); return <tr key={r.id}><td>{r.nummer}</td><td>{toon(c.gaar)}</td><td>{toon(c.kosten.perVerkoopbaarCenten)}</td></tr>; })}</tbody></table>
+            <table><thead><tr><th>Partij</th><th>Gaar</th><th>Kostprijs per goed bakje</th></tr></thead><tbody>{runs.map((r) => { const c = runCijfers(d.metingen.filter((m) => m.run_id === r.id), d.porties.filter((p) => p.run_id === r.id).length + (d.verborgen[r.id] ?? 0)); return <tr key={r.id}><td>{r.nummer}</td><td>{toon(c.gaar)}</td><td>{toon(c.kosten.perVerkoopbaarCenten)}</td></tr>; })}</tbody></table>
             <p className="ch-stil">Een streepje is onbekend, geen nul. Bedragen zijn zonder btw.</p>
         </>);
     }

@@ -1,13 +1,17 @@
 -- Terugweg van migratie 20270103090000_chef. Alleen na akkoord van Mathijs.
--- Weigert zodra er echte metingen, beoordelingen of besluiten zijn: dat zou verloren gaan.
+-- Weigert zodra er iets echts in staat (een vaste versie, partij, weging, verwachting, melding, oordeel of besluit): dat zou verloren gaan.
+-- Bronnen en oefenwerk tellen niet: die zijn opnieuw te maken.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
-LOCK TABLE public.chef_metingen, public.chef_beoordelingen, public.chef_besluiten, public.chef_controles, public.chef_proeven IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE public.chef_metingen, public.chef_beoordelingen, public.chef_besluiten, public.chef_controles, public.chef_proeven, public.chef_versies, public.chef_runs, public.chef_voorspellingen, public.chef_afwijkingen, public.chef_standen IN ACCESS EXCLUSIVE MODE;
 DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM public.chef_metingen WHERE NOT is_fictief) OR EXISTS (SELECT 1 FROM public.chef_controles)
+       OR EXISTS (SELECT 1 FROM public.chef_versies WHERE status = 'vastgelegd') OR EXISTS (SELECT 1 FROM public.chef_runs WHERE NOT is_fictief) OR EXISTS (SELECT 1 FROM public.chef_standen)
+       OR EXISTS (SELECT 1 FROM public.chef_afwijkingen a JOIN public.chef_runs r ON r.id = a.run_id WHERE NOT r.is_fictief)
+       OR EXISTS (SELECT 1 FROM public.chef_voorspellingen v JOIN public.chef_proeven p ON p.id = v.proef_id WHERE NOT p.is_fictief)
        OR EXISTS (SELECT 1 FROM public.chef_beoordelingen b JOIN public.chef_proeven p ON p.id = b.proef_id WHERE NOT p.is_fictief)
        OR EXISTS (SELECT 1 FROM public.chef_besluiten b LEFT JOIN public.chef_proeven p ON p.id = b.proef_id WHERE NOT coalesce(p.is_fictief, false)) THEN
-        RAISE EXCEPTION 'er is al echt gemeten, geproefd of besloten: eerst overleggen met Mathijs';
+        RAISE EXCEPTION 'er staat al echt werk in het chefdossier: eerst overleggen met Mathijs';
     END IF;
 END $$;
 DROP FUNCTION public.chef_porties_maken(UUID, UUID, JSONB, UUID);

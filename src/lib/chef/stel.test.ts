@@ -9,7 +9,7 @@ import type { PassageMetBron, Product } from './types';
 vi.mock('@/lib/aiCostCap', () => ({ checkAiCap: vi.fn(async () => ({ status: 'ok' })) }));
 
 /* Fictief. */
-const leeg = { ontbreekt: false, producten: [], versies: [], regels: [], runs: [], porties: [], metingen: [], afstamming: [], proeven: [], varianten: [], voorspellingen: [], beoordelingen: [], besluiten: [], standen: [], controles: [], afwijkingen: [], geproefd: {} } as ChefData;
+const leeg = { ontbreekt: false, producten: [], versies: [], regels: [], runs: [], porties: [], metingen: [], afstamming: [], proeven: [], varianten: [], voorspellingen: [], beoordelingen: [], besluiten: [], standen: [], controles: [], afwijkingen: [], geproefd: {}, verborgen: {}, lopend: {} } as ChefData;
 const product = { id: 'p1', naam: 'Pulled pork', status: 'actief', volgorde: 0 } as Product;
 const passage = { id: 'x', bron_id: 'b', nr: 1, vindplaats: 'rij 1', tekst: 'Azijn na het opwarmen ruikt frisser.', soort: 'B', sterkte: 'oranje', bevestigd: false, dier: null, bereiding: null, beperking: null, bron: { code: 'T-1', titel: 'Test', url: 'https://voorbeeld.test' } } as PassageMetBron;
 const rijen: Record<string, unknown>[] = [];
@@ -36,6 +36,24 @@ describe('één vraag van begin tot eind', () => {
         const u = await stelVraag(sb, 'o', wat({ claude: async () => ({ json: { ...antwoord, nu: 'Dit is 5 dagen houdbaar.' }, tekst: '', kostenCents: 2 }) }));
         expect(u).toMatchObject({ status: 'afgekeurd', antwoord: null });
         expect(JSON.stringify([u, rijen])).not.toContain('5 dagen');
+    });
+});
+
+describe('een open melding gaat voor', () => {
+    const versies = [{ id: 'v', product_id: 'p1', nummer: 1, status: 'vastgelegd', stappen: [] }];
+    const runs = [{ id: 'r', versie_id: 'v', is_fictief: false, status: 'klaar', nummer: 'A', dag: '2027-01-04' }];
+    const melding = { id: 'm', run_id: 'r', veiligheid: true, blokkeert: true, wat: 'zak staat bol', afgesloten_at: null };
+    const met = (o: object) => wat({ productId: 'p1', bronnen: { data: async () => ({ ...leeg, producten: [product], versies, runs, afwijkingen: [melding], ...o }) as unknown as ChefData, passages: async () => [passage] } });
+    it('geen proefadvies en geen AI zolang de melding open staat', async () => {
+        const w = met({});
+        const u = await stelVraag(sb, 'o', w);
+        expect(u.status).toBe('veiligheid');
+        expect(JSON.stringify(u)).toContain('zak staat bol');
+        expect(w.claude).not.toHaveBeenCalled();
+    });
+    it('afgesloten of ingetrokken: dan mag het weer', async () => {
+        expect((await stelVraag(sb, 'o', met({ afwijkingen: [{ ...melding, afgesloten_at: '2027-01-05' }] }))).status).toBe('goed');
+        expect((await stelVraag(sb, 'o', met({ afwijkingen: [], runs: [{ ...runs[0], status: 'ingetrokken', ingetrokken_reden: 'x' }] }))).status).toBe('goed');
     });
 });
 

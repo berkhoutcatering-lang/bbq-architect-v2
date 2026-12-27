@@ -115,6 +115,7 @@ begin
     perform pg_temp.weigert(format('insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (%L, %L, %L, ''Jan'', 1, 7, gen_random_uuid())', v_org, v_proef, v_ids[1]), 'past niet op de schaal');
     insert into chef_afwijkingen (organization_id, run_id, fase, wat, ernst, veiligheid, blokkeert, sleutel) values (v_org, v_run, 'proeven', 'glas', 'groot', true, true, gen_random_uuid()) returning id into v_afw;
     perform pg_temp.weigert(format('insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (%L, %L, %L, ''Jan'', 1, 5, gen_random_uuid())', v_org, v_proef, v_ids[1]), 'niet proeven');
+    perform pg_temp.weigert(format('select * from chef_presentatie(%L, ''Jan'')', v_proef), 'niet proeven');
     update chef_afwijkingen set maatregel = 'x', sluiting = 'y', afgesloten_at = now() where id = v_afw;
     insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (v_org, v_proef, v_ids[1], 'Jan', 1, 5, gen_random_uuid());
     perform pg_temp.weigert(format('update chef_proeven set status = ''onthuld'' where id = %L', v_proef), 'nog niet iedereen');
@@ -127,6 +128,9 @@ begin
     select count(distinct letter) into n from chef_sleutel(v_proef) where portie_id in (v_p, v_p2);
     if n <> 2 then raise exception 'FOUT: de tweede proever begint niet met de andere variant'; end if;
     perform pg_temp.weigert(format('insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (%L, %L, %L, ''Piet'', 1, 3, gen_random_uuid())', v_org, v_proef, v_p2), 'nu niet geproefd');
+    -- De reden van een klare proef is later niet te herschrijven.
+    update chef_proeven set status_reden = 'achteraf bedacht' where id = v_proef;
+    select status_reden into t from chef_proeven where id = v_proef; if t is not null then raise exception 'FOUT: de reden is achteraf veranderd: %', t; end if;
     -- Standen: 2 pas na een besluit, 3 pas na twee productiedagen.
     perform pg_temp.weigert(format('insert into chef_standen (organization_id, product_id, onderdeel, stand, reden) values (%L, %L, ''bereiding'', 2, ''x'')', v_org, v_prod), 'eigen proef met een besluit');
     insert into chef_besluiten (organization_id, product_id, proef_id, uitkomst, reden) values (v_org, v_prod, v_proef, 'aanpassen', 'bewaard was droger');
@@ -149,8 +153,30 @@ begin
     perform pg_temp.weigert(format('update chef_runs set status = ''ingetrokken'' where id = %L', v_run), 'check');
     update chef_runs set status = 'ingetrokken', ingetrokken_reden = 'geur' where id = v_run;
     perform pg_temp.weigert(format('update chef_runs set status = ''klaar'' where id = %L', v_run), 'is ingetrokken');
+    perform pg_temp.weigert(format('update chef_runs set ingetrokken_reden = ''anders'' where id = %L', v_run), 'is ingetrokken');
     insert into chef_runs (organization_id, versie_id, sleutel) values (v_org, v_v1, gen_random_uuid()) returning id into v_run3;
     perform pg_temp.weigert(format('insert into chef_afstamming (organization_id, van_run_id, naar_run_id, gram, sleutel) values (%L, %L, %L, 10, gen_random_uuid())', v_org, v_run, v_run3), 'ingetrokken');
+
+    -- ── Hetzelfde vlees telt niet twee keer: wat in een bakje zit is uit de partij ──
+    insert into chef_metingen (organization_id, run_id, moment, grootheid, ruw, getal, eenheid, bruto_netto, sleutel) values (v_org, v_run3, 'gaar', 'gewicht', '1000', 1000, 'g', 'netto', gen_random_uuid());
+    select id into v_p from chef_porties_maken(v_run3, null, '[{"aantal": 1}]', gen_random_uuid());
+    insert into chef_metingen (organization_id, run_id, portie_id, moment, grootheid, ruw, getal, eenheid, bruto_netto, sleutel) values (v_org, v_run3, v_p, 'vullen', 'gewicht', '600', 600, 'g', 'netto', gen_random_uuid());
+    perform pg_temp.weigert(format('insert into chef_afstamming (organization_id, van_run_id, naar_run_id, gram, sleutel) values (%L, %L, %L, 500, gen_random_uuid())', v_org, v_run3, v_run2), 'nog 400 gram');
+
+    -- ── De volgorde verraadt de variant niet: over veel proeven begint de eerste proever niet steeds met A ──
+    n := 0;
+    for i in 1..24 loop
+        insert into chef_proeven (organization_id, product_id, titel, vraag, hoofdmaat) values (v_org, v_prod, 'volgorde ' || i, 'x', 'x') returning id into v_proef;
+        insert into chef_varianten (organization_id, proef_id, letter, naam) values (v_org, v_proef, 'A', 'a') returning id into v_a;
+        insert into chef_varianten (organization_id, proef_id, letter, naam) values (v_org, v_proef, 'B', 'b') returning id into v_b;
+        perform chef_porties_maken(v_run3, v_proef, jsonb_build_array(jsonb_build_object('variant_id', v_a, 'aantal', 1), jsonb_build_object('variant_id', v_b, 'aantal', 1)), gen_random_uuid());
+        insert into chef_voorspellingen (organization_id, proef_id, verwachting) values (v_org, v_proef, 'x');
+        update chef_proeven set status = 'bezig' where id = v_proef;
+        select portie_id into v_p from chef_presentatie(v_proef, 'Eik') order by volgorde limit 1;
+        update chef_proeven set status = 'gestopt', status_reden = 'klaar' where id = v_proef;
+        select n + (letter = 'A')::int into n from chef_sleutel(v_proef) where portie_id = v_p;
+    end loop;
+    if n < 2 or n > 22 then raise exception 'FOUT: de volgorde is te raden, % van 24 keer begon met A', n; end if;
 
     -- ── Bronnen en zoeken ──
     insert into chef_bronnen (organization_id, code, soort, titel, inhoud_hash) values (v_org, 'R13', 'recept', 'Testkaart azijn', 'h1') returning id into v_bron;
@@ -189,7 +215,13 @@ begin
         perform pg_temp.weigert(format('update chef_%s set organization_id = organization_id', t), 'ligt vast');
         perform pg_temp.weigert(format('delete from chef_%s', t), 'ligt vast');
     end loop;
-    -- Een hele organisatie opheffen kan nog wel.
+    -- Een hele organisatie opheffen kan nog wel, ook met een vol dossier.
     delete from organizations where id = v_vreemd;
+    begin
+        delete from organizations where id = v_org;
+        select count(*) into n from chef_metingen where organization_id = v_org; if n <> 0 then raise exception 'FOUT: er bleef iets achter'; end if;
+        raise exception 'WEG_GELUKT';
+    exception when others then if sqlerrm <> 'WEG_GELUKT' then raise exception 'FOUT: organisatie met chefgegevens kan niet weg: %', sqlerrm; end if;
+    end;
     raise exception 'GESLAAGD: chef';
 end $$;

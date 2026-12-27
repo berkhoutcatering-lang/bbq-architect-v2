@@ -15,6 +15,9 @@
 --   versies, proeven     alleen de toegestane stappen
 --   chef_sleutels        welke code welke variant is; niet te lezen zolang er geproefd wordt
 --
+-- Verwijzingen tussen de cheftabellen gaan mee weg (CASCADE), maar alleen als de hele
+-- organisatie weg gaat: elk ander verwijderen houdt de bewaking hieronder tegen.
+--
 -- Meldingen met code P0001 zijn in gewoon Nederlands en mogen zo op het scherm.
 -- ============================================================================
 SET LOCAL lock_timeout = '3s';
@@ -45,8 +48,8 @@ CREATE TABLE public.chef_versies (
     vastgelegd_at TIMESTAMPTZ,
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (organization_id, id), UNIQUE (product_id, nummer),
-    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id),
-    FOREIGN KEY (organization_id, vorige_id) REFERENCES public.chef_versies (organization_id, id)
+    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, vorige_id) REFERENCES public.chef_versies (organization_id, id) ON DELETE CASCADE
 );
 COMMENT ON COLUMN public.chef_versies.stappen IS 'Kopie van de werkwijze op het moment van vastleggen; geen verwijzing, want recipe_steps verandert later.';
 
@@ -67,7 +70,7 @@ CREATE TABLE public.chef_versieregels (
     ontbreekt TEXT CHECK (ontbreekt IN ('niet_vermeld', 'nog_te_meten', 'onbekend_na_controle', 'niet_van_toepassing', 'ongeldig', 'geweigerd')),
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (gram IS NOT NULL OR ontbreekt IS NOT NULL),
-    FOREIGN KEY (organization_id, versie_id) REFERENCES public.chef_versies (organization_id, id)
+    FOREIGN KEY (organization_id, versie_id) REFERENCES public.chef_versies (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_versieregels_versie ON public.chef_versieregels (organization_id, versie_id, volgorde);
 
@@ -85,7 +88,7 @@ CREATE TABLE public.chef_runs (
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (status <> 'ingetrokken' OR btrim(coalesce(ingetrokken_reden, '')) <> ''),
     UNIQUE (organization_id, id), UNIQUE (organization_id, sleutel), UNIQUE (organization_id, nummer),
-    FOREIGN KEY (organization_id, versie_id) REFERENCES public.chef_versies (organization_id, id)
+    FOREIGN KEY (organization_id, versie_id) REFERENCES public.chef_versies (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_runs_versie ON public.chef_runs (organization_id, versie_id);
 
@@ -102,7 +105,7 @@ CREATE TABLE public.chef_proeven (
     status_reden TEXT, gestart_at TIMESTAMPTZ, onthuld_at TIMESTAMPTZ,
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (organization_id, id),
-    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id)
+    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_proeven_product ON public.chef_proeven (organization_id, product_id);
 
@@ -114,7 +117,7 @@ CREATE TABLE public.chef_varianten (
     is_referentie BOOLEAN NOT NULL DEFAULT false,
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (organization_id, id), UNIQUE (proef_id, letter), UNIQUE (organization_id, proef_id, id),
-    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id)
+    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id) ON DELETE CASCADE
 );
 
 CREATE TABLE public.chef_porties (
@@ -125,8 +128,8 @@ CREATE TABLE public.chef_porties (
     sleutel UUID NOT NULL,
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (organization_id, id), UNIQUE (run_id, code), UNIQUE (run_id, volgnummer),
-    FOREIGN KEY (organization_id, run_id) REFERENCES public.chef_runs (organization_id, id),
-    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id)
+    FOREIGN KEY (organization_id, run_id) REFERENCES public.chef_runs (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX chef_porties_proefcode ON public.chef_porties (proef_id, code) WHERE proef_id IS NOT NULL;
 CREATE INDEX chef_porties_sleutel ON public.chef_porties (organization_id, sleutel);
@@ -134,8 +137,8 @@ CREATE INDEX chef_porties_sleutel ON public.chef_porties (organization_id, sleut
 CREATE TABLE public.chef_sleutels (
     portie_id UUID PRIMARY KEY,
     organization_id UUID NOT NULL, proef_id UUID NOT NULL, variant_id UUID NOT NULL,
-    FOREIGN KEY (organization_id, portie_id) REFERENCES public.chef_porties (organization_id, id),
-    FOREIGN KEY (organization_id, proef_id, variant_id) REFERENCES public.chef_varianten (organization_id, proef_id, id)
+    FOREIGN KEY (organization_id, portie_id) REFERENCES public.chef_porties (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, proef_id, variant_id) REFERENCES public.chef_varianten (organization_id, proef_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_sleutels_proef ON public.chef_sleutels (organization_id, proef_id, variant_id);
 COMMENT ON TABLE public.chef_sleutels IS 'Welke code welke variant is. Niemand leest dit rechtstreeks, alleen via chef_sleutel(), en niet tijdens het proeven.';
@@ -149,9 +152,9 @@ CREATE TABLE public.chef_afstamming (
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (num_nonnulls(van_run_id, van_portie_id) = 1),
     UNIQUE (organization_id, sleutel),
-    FOREIGN KEY (organization_id, van_run_id) REFERENCES public.chef_runs (organization_id, id),
-    FOREIGN KEY (organization_id, van_portie_id) REFERENCES public.chef_porties (organization_id, id),
-    FOREIGN KEY (organization_id, naar_run_id) REFERENCES public.chef_runs (organization_id, id)
+    FOREIGN KEY (organization_id, van_run_id) REFERENCES public.chef_runs (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, van_portie_id) REFERENCES public.chef_porties (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, naar_run_id) REFERENCES public.chef_runs (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_afstamming_van ON public.chef_afstamming (organization_id, van_run_id);
 CREATE INDEX chef_afstamming_vanportie ON public.chef_afstamming (organization_id, van_portie_id);
@@ -181,9 +184,9 @@ CREATE TABLE public.chef_metingen (
         WHEN 'aantal' THEN eenheid = 'stuks' ELSE eenheid = 'cent' END),
     CHECK (herstelt_id IS NULL OR btrim(coalesce(reden, '')) <> ''),
     UNIQUE (organization_id, id), UNIQUE (organization_id, sleutel),
-    FOREIGN KEY (organization_id, run_id) REFERENCES public.chef_runs (organization_id, id),
-    FOREIGN KEY (organization_id, portie_id) REFERENCES public.chef_porties (organization_id, id),
-    FOREIGN KEY (organization_id, herstelt_id) REFERENCES public.chef_metingen (organization_id, id)
+    FOREIGN KEY (organization_id, run_id) REFERENCES public.chef_runs (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, portie_id) REFERENCES public.chef_porties (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, herstelt_id) REFERENCES public.chef_metingen (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_metingen_run ON public.chef_metingen (organization_id, run_id);
 CREATE INDEX chef_metingen_portie ON public.chef_metingen (organization_id, portie_id);
@@ -196,8 +199,8 @@ CREATE TABLE public.chef_voorspellingen (
     waarom TEXT, weerlegging TEXT,
     zeker_procent INTEGER CHECK (zeker_procent BETWEEN 0 AND 100),
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id),
-    FOREIGN KEY (organization_id, proef_id, variant_id) REFERENCES public.chef_varianten (organization_id, proef_id, id)
+    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, proef_id, variant_id) REFERENCES public.chef_varianten (organization_id, proef_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_voorspellingen_proef ON public.chef_voorspellingen (organization_id, proef_id);
 
@@ -215,8 +218,8 @@ CREATE TABLE public.chef_beoordelingen (
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK ((score IS NULL) = (geen_oordeel IS NOT NULL)),
     UNIQUE (organization_id, sleutel),
-    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id),
-    FOREIGN KEY (organization_id, portie_id) REFERENCES public.chef_porties (organization_id, id)
+    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, portie_id) REFERENCES public.chef_porties (organization_id, id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX chef_beoordelingen_eenmaal ON public.chef_beoordelingen (proef_id, portie_id, lower(proever));
 
@@ -226,8 +229,8 @@ CREATE TABLE public.chef_besluiten (
     uitkomst TEXT NOT NULL CHECK (uitkomst IN ('door', 'aanpassen', 'alleen_vers', 'stoppen')),
     reden TEXT NOT NULL CHECK (btrim(reden) <> ''), volgende TEXT,
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id),
-    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id)
+    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, proef_id) REFERENCES public.chef_proeven (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_besluiten_product ON public.chef_besluiten (organization_id, product_id);
 
@@ -238,7 +241,7 @@ CREATE TABLE public.chef_standen (
     stand INTEGER NOT NULL CHECK (stand BETWEEN 0 AND 3),
     reden TEXT NOT NULL CHECK (btrim(reden) <> ''),
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id)
+    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_standen_product ON public.chef_standen (organization_id, product_id, onderdeel, created_at DESC);
 
@@ -250,7 +253,7 @@ CREATE TABLE public.chef_controles (
     onderbouwing TEXT NOT NULL CHECK (length(btrim(onderbouwing)) >= 10),
     beoordeeld_door TEXT NOT NULL CHECK (btrim(beoordeeld_door) <> ''),
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    FOREIGN KEY (organization_id, versie_id) REFERENCES public.chef_versies (organization_id, id)
+    FOREIGN KEY (organization_id, versie_id) REFERENCES public.chef_versies (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_controles_versie ON public.chef_controles (organization_id, versie_id, soort, created_at DESC);
 COMMENT ON TABLE public.chef_controles IS 'Laatste regel per soort telt; geen regel is open. Hangt aan de versie: een andere bak, saus of route is een nieuwe versie en begint dus weer open.';
@@ -268,8 +271,8 @@ CREATE TABLE public.chef_afwijkingen (
     CHECK (NOT veiligheid OR blokkeert),
     CHECK (afgesloten_at IS NULL OR (btrim(coalesce(sluiting, '')) <> '' AND btrim(coalesce(maatregel, '')) <> '')),
     UNIQUE (organization_id, sleutel),
-    FOREIGN KEY (organization_id, run_id) REFERENCES public.chef_runs (organization_id, id),
-    FOREIGN KEY (organization_id, portie_id) REFERENCES public.chef_porties (organization_id, id)
+    FOREIGN KEY (organization_id, run_id) REFERENCES public.chef_runs (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, portie_id) REFERENCES public.chef_porties (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_afwijkingen_run ON public.chef_afwijkingen (organization_id, run_id);
 
@@ -296,7 +299,7 @@ CREATE TABLE public.chef_passages (
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (organization_id, id), UNIQUE (bron_id, nr),
     CHECK (sterkte <> 'geen' OR soort = 'H'),
-    FOREIGN KEY (organization_id, bron_id) REFERENCES public.chef_bronnen (organization_id, id)
+    FOREIGN KEY (organization_id, bron_id) REFERENCES public.chef_bronnen (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_passages_zoek ON public.chef_passages USING gin (zoek);
 CREATE INDEX chef_passages_org ON public.chef_passages (organization_id);
@@ -307,8 +310,8 @@ CREATE TABLE public.chef_beweringen (
     verhouding TEXT NOT NULL CHECK (verhouding IN ('steunt', 'beperkt', 'spreekt_tegen')),
     tekst TEXT NOT NULL CHECK (btrim(tekst) <> ''),
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id),
-    FOREIGN KEY (organization_id, passage_id) REFERENCES public.chef_passages (organization_id, id)
+    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id, passage_id) REFERENCES public.chef_passages (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_beweringen_product ON public.chef_beweringen (organization_id, product_id);
 
@@ -321,7 +324,7 @@ CREATE TABLE public.chef_vragen (
     model TEXT, kosten_cent NUMERIC(10,4) NOT NULL DEFAULT 0, seconden NUMERIC(8,1),
     oordeel TEXT CHECK (oordeel IN ('goed', 'fout')), oordeel_tekst TEXT,
     door UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id)
+    FOREIGN KEY (organization_id, product_id) REFERENCES public.chef_producten (organization_id, id) ON DELETE CASCADE
 );
 CREATE INDEX chef_vragen_org ON public.chef_vragen (organization_id, created_at DESC);
 
@@ -439,6 +442,7 @@ BEGIN
     END IF;
     IF OLD.status = 'ingetrokken' THEN RAISE EXCEPTION 'Deze partij is ingetrokken.' USING ERRCODE = 'P0001'; END IF;
     IF OLD.status = 'klaar' AND NEW.status = 'bezig' THEN RAISE EXCEPTION 'Deze partij is al klaar.' USING ERRCODE = 'P0001'; END IF;
+    IF NEW.status <> 'ingetrokken' THEN NEW.ingetrokken_reden := NULL; END IF;
     IF OLD.productie_partij_id IS NOT NULL AND NEW.productie_partij_id IS DISTINCT FROM OLD.productie_partij_id
        OR (to_jsonb(NEW) - 'status' - 'ingetrokken_reden' - 'productie_partij_id') IS DISTINCT FROM (to_jsonb(OLD) - 'status' - 'ingetrokken_reden' - 'productie_partij_id') THEN
         RAISE EXCEPTION 'De start van een partij ligt vast.' USING ERRCODE = 'P0001';
@@ -473,6 +477,7 @@ BEGIN
         RAISE EXCEPTION 'De proef is gestart en ligt vast.' USING ERRCODE = 'P0001';
     END IF;
     NEW.gestart_at := OLD.gestart_at; NEW.onthuld_at := OLD.onthuld_at;
+    IF NEW.status = OLD.status OR NEW.status = 'besloten' THEN NEW.status_reden := OLD.status_reden; END IF;
     IF NEW.status = OLD.status THEN RETURN NEW; END IF;
     IF OLD.status = 'concept' AND NEW.status = 'bezig' THEN
         IF public.chef_proef_dicht(NEW.id) THEN RAISE EXCEPTION 'Niet proeven: er staat iets open dat onveilig kan zijn, of een partij is ingetrokken.' USING ERRCODE = 'P0001'; END IF;
@@ -600,10 +605,12 @@ BEGIN
         SELECT coalesce(sum(gram), 0) INTO v_weg FROM public.chef_afstamming WHERE van_portie_id = NEW.van_portie_id;
     ELSE
         SELECT sum(netto_gram) INTO v_er_is FROM public.chef_metingen m WHERE m.run_id = NEW.van_run_id AND m.moment IN ('gaar', 'jus', 'saus_erbij') AND NOT EXISTS (SELECT 1 FROM public.chef_metingen h WHERE h.herstelt_id = m.id);
-        SELECT coalesce(sum(gram), 0) INTO v_weg FROM public.chef_afstamming WHERE van_run_id = NEW.van_run_id;
+        -- Wat al in bakjes zit is ook weg uit de partij; anders telt hetzelfde vlees twee keer.
+        SELECT (SELECT coalesce(sum(gram), 0) FROM public.chef_afstamming WHERE van_run_id = NEW.van_run_id)
+             + (SELECT coalesce(sum(netto_gram), 0) FROM public.chef_metingen m WHERE m.run_id = NEW.van_run_id AND m.moment = 'vullen' AND NOT EXISTS (SELECT 1 FROM public.chef_metingen h WHERE h.herstelt_id = m.id)) INTO v_weg;
     END IF;
     IF v_er_is IS NULL THEN RAISE EXCEPTION 'Weeg eerst de partij waar dit uit komt.' USING ERRCODE = 'P0001'; END IF;
-    IF v_weg + NEW.gram > v_er_is THEN RAISE EXCEPTION 'Er gaat meer uit dan er is: nog % gram over.', round(v_er_is - v_weg) USING ERRCODE = 'P0001'; END IF;
+    IF v_weg + NEW.gram > v_er_is THEN RAISE EXCEPTION 'Er gaat meer uit dan er is: nog % gram over.', greatest(round(v_er_is - v_weg), 0) USING ERRCODE = 'P0001'; END IF;
     RETURN NEW;
 END $$;
 
@@ -800,14 +807,17 @@ BEGIN
 END $$;
 
 /* Welke bakjes proeft deze proever, in welke volgorde. Elke volgende proever begint bij een andere variant.
+   Welke dat bij de eerste is, volgt uit de geheime sleutel: zonder die is de volgorde niet te voorspellen.
    Geeft alleen codes: wie dit leest weet niet welke variant het is. */
 CREATE FUNCTION public.chef_presentatie(p_proef UUID, p_proever TEXT) RETURNS TABLE (volgorde INTEGER, portie_id UUID, code TEXT, gedaan BOOLEAN)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
-DECLARE v public.chef_proeven; v_nr INTEGER; v_k INTEGER;
+DECLARE v public.chef_proeven; v_nr INTEGER; v_k INTEGER; v_geheim TEXT;
 BEGIN
     SELECT * INTO v FROM public.chef_proeven WHERE id = p_proef;
     PERFORM public.chef_mijn(v.organization_id);
     IF v.status <> 'bezig' THEN RETURN; END IF;
+    IF public.chef_proef_dicht(p_proef) THEN RAISE EXCEPTION 'Niet proeven: er staat iets open dat onveilig kan zijn, of een partij is ingetrokken.' USING ERRCODE = 'P0001'; END IF;
+    SELECT md5(string_agg(s.portie_id::text || s.variant_id::text, '' ORDER BY s.portie_id)) INTO v_geheim FROM public.chef_sleutels s WHERE s.proef_id = p_proef;
     -- Het hoeveelste gezicht is dit? Een nieuwe proever sluit achteraan.
     WITH p AS (SELECT lower(b.proever) AS w, min(b.created_at) AS t FROM public.chef_beoordelingen b WHERE b.proef_id = p_proef GROUP BY 1)
     SELECT CASE WHEN EXISTS (SELECT 1 FROM p WHERE w = lower(btrim(p_proever)))
@@ -815,9 +825,9 @@ BEGIN
     SELECT count(*) INTO v_k FROM public.chef_varianten WHERE proef_id = p_proef;
     RETURN QUERY
     WITH x AS (
-        SELECT s.portie_id AS pid, p.code AS c, dense_rank() OVER (ORDER BY a.letter) - 1 AS vr,
+        SELECT s.portie_id AS pid, p.code AS c, dense_rank() OVER (ORDER BY md5(v_geheim || s.variant_id::text)) - 1 AS vr,
                row_number() OVER (PARTITION BY s.variant_id ORDER BY p.volgnummer) - 1 AS rn, count(*) OVER (PARTITION BY s.variant_id) AS n
-          FROM public.chef_sleutels s JOIN public.chef_porties p ON p.id = s.portie_id JOIN public.chef_varianten a ON a.id = s.variant_id WHERE s.proef_id = p_proef)
+          FROM public.chef_sleutels s JOIN public.chef_porties p ON p.id = s.portie_id WHERE s.proef_id = p_proef)
     SELECT (row_number() OVER (ORDER BY (x.vr + v_nr) % v_k))::integer, x.pid, x.c,
            EXISTS (SELECT 1 FROM public.chef_beoordelingen b WHERE b.portie_id = x.pid AND lower(b.proever) = lower(btrim(p_proever)))
       FROM x WHERE x.rn = v_nr % x.n ORDER BY 1;
@@ -857,6 +867,7 @@ BEGIN
         EXECUTE format('REVOKE ALL ON public.chef_%s FROM PUBLIC, anon, authenticated', t);
         IF t = 'sleutels' THEN EXECUTE 'REVOKE ALL ON public.chef_sleutels FROM service_role'; CONTINUE; END IF;
         EXECUTE format('GRANT SELECT ON public.chef_%s TO authenticated', t);
+        IF t = 'proeven' THEN EXECUTE 'GRANT SELECT ON public.chef_proeven TO service_role'; END IF; -- het kantoor telt welke proeven klaarstaan
         EXECUTE format('CREATE POLICY chef_lezen ON public.chef_%s FOR SELECT TO authenticated USING (organization_id IN (SELECT private.user_org_ids()))', t);
         IF t <> 'porties' THEN
             EXECUTE format('GRANT INSERT ON public.chef_%s TO authenticated', t);

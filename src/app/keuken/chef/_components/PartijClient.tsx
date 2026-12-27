@@ -27,7 +27,8 @@ export default function PartijClient({ run, data }: { run: Run; data: ChefData }
     const alle = data.metingen.filter((m) => m.run_id === run.id);
     const nu = geldig(alle);
     const porties = data.porties.filter((p) => p.run_id === run.id).sort((a, b) => a.volgnummer - b.volgnummer);
-    const c = runCijfers(alle, porties.length);
+    const blind = data.verborgen[run.id] ?? 0;
+    const c = runCijfers(alle, porties.length + blind);
     const afwijkingen = data.afwijkingen.filter((a) => a.run_id === run.id);
     const weg = run.status === 'ingetrokken';
     const verder = geraakt(run.id, data.runs, data.porties, data.afstamming);
@@ -55,8 +56,9 @@ export default function PartijClient({ run, data }: { run: Run; data: ChefData }
                 <Uitvouw titel="Meer wegen: ingekocht, kern, jus terug, saus, snijrest"><Metingen {...meting} momenten={['ingekocht', 'kern', 'jus_terug', 'saus_erbij', 'snijrest']} /></Uitvouw>
             </Lijst>
 
-            <Lijst kop="2. Bakjes" rechts={porties.length ? `${porties.length}` : undefined}>
-                {porties.length === 0 ? <Leeg titel="Nog niet verdeeld" tekst="De codes maakt de app. Ze zeggen niets over wat erin zit." actie={weg || onveilig ? undefined : <Button size="touch" onClick={() => setLade('verdelen')}>Verdeel over bakjes</Button>} />
+            <Lijst kop="2. Bakjes" rechts={porties.length + blind ? `${porties.length + blind}` : undefined}>
+                {blind > 0 && <div className="ch-stuk ch-stil">{blind} {blind === 1 ? 'bakje zit' : 'bakjes zitten'} in een proef die nu loopt. Welke codes dat zijn, zie je na het onthullen. Trek je de partij in, dan zie je ze meteen.</div>}
+                {porties.length === 0 && blind > 0 ? null : porties.length === 0 ? <Leeg titel="Nog niet verdeeld" tekst="De codes maakt de app. Ze zeggen niets over wat erin zit." actie={weg || onveilig ? undefined : <Button size="touch" onClick={() => setLade('verdelen')}>Verdeel over bakjes</Button>} />
                     : <div className="ch-stuk">
                         <p className="ch-stil">Tik op een code om te wegen.</p>
                         <div className="ch-codes">{porties.map((p) => {
@@ -96,7 +98,7 @@ export default function PartijClient({ run, data }: { run: Run; data: ChefData }
 
             {lade === 'verdelen' && <VerdeelLade run={run} data={data} productId={product.id} onSluit={dicht} />}
             {lade === 'mis' && <MisLade run={run} porties={porties} onSluit={dicht} />}
-            {lade === 'intrekken' && <IntrekLade run={run} porties={verder.porties} runs={verder.runs} onSluit={dicht} />}
+            {lade === 'intrekken' && <IntrekLade run={run} blind={verder.runs.reduce((s, r) => s + (data.verborgen[r.id] ?? 0), 0)} porties={verder.porties} runs={verder.runs} onSluit={dicht} />}
             {lade === 'eruit' && <HerkomstLade run={run} data={data} onSluit={dicht} />}
             {lade === 'bestemming' && <BestemmingLade porties={porties.filter((p) => !p.bestemming)} onSluit={dicht} />}
             {lade && typeof lade === 'object' && 'portie' in lade && <SlideOverPanel isOpen onClose={dicht} title={`Bakje ${lade.portie.code}`} subtitle="Zelfde bak, zelfde manier van uitlekken">
@@ -148,7 +150,7 @@ function Metingen({ run, metingen, momenten, portie, weg, hoofd, opVerbeter }: {
             {momenten.flatMap((m) => staat(m).map((x) => <div key={x.id} className="ch-gemeten ch-breed"><span>{MOMENTEN[m].naam}</span><span><b>{toonMeting(x)}</b>{!weg && <> <Button type="button" size="sm" variant="ghost" onClick={() => opVerbeter(x)}>Verbeter</Button></>}</span></div>))}
             {open.map((m) => MOMENTEN[m].grootheid === 'gewicht'
                 ? <WeegVeld key={m} label={MOMENTEN[m].naam} hulp={MOMENTEN[m].uitleg} waarde={v[m] ?? legeWeging(Boolean(portie))} onZet={(w) => zet({ ...v, [m]: w })} />
-                : <Veld key={m} label={`${MOMENTEN[m].naam}${MOMENTEN[m].grootheid === 'temperatuur' ? ' (°C)' : MOMENTEN[m].grootheid === 'bedrag' ? ' (€)' : ''}`} hulp={MOMENTEN[m].uitleg} inputMode="decimal" value={v[m]?.waarde ?? ''} onChange={(e) => zet({ ...v, [m]: { ...legeWeging(), waarde: e.target.value } })} />)}
+                : <Veld key={m} label={`${MOMENTEN[m].naam}${MOMENTEN[m].grootheid === 'temperatuur' ? ' (°C)' : MOMENTEN[m].grootheid === 'bedrag' ? ' (€)' : ''}`} hulp={MOMENTEN[m].uitleg} inputMode={MOMENTEN[m].grootheid === 'temperatuur' ? 'text' : 'decimal'} value={v[m]?.waarde ?? ''} onChange={(e) => zet({ ...v, [m]: { ...legeWeging(), waarde: e.target.value } })} />)}
             {open.length > 0 && <div className="ch-knoppen"><Button size="touch" variant={hoofd ? 'brand' : 'ghost'} type="submit" loading={bezig} disabled={vol.length === 0}>Bewaar</Button></div>}
         </form>
     );
@@ -165,7 +167,7 @@ function VerbeterLade({ meting: m, onSluit }: { meting: Meting; onSluit: () => v
             const deel = m.grootheid === 'gewicht' ? alsInvoer(w) : { waarde: w.waarde, eenheid: m.grootheid === 'temperatuur' ? 'C' as const : m.grootheid === 'aantal' ? 'stuks' as const : 'euro' as const };
             if (await bewaar(() => bewaarMeting({ run_id: m.run_id, portie_id: m.portie_id, moment: m.moment, ...deel, herstelt_id: m.id, reden, sleutel }), 'Verbeterd')) onSluit();
         }}>
-            {m.grootheid === 'gewicht' ? <WeegVeld label="Het goede gewicht" waarde={w} onZet={setW} /> : <Veld breed label="De goede waarde" inputMode="decimal" value={w.waarde} onChange={(e) => setW({ ...w, waarde: e.target.value })} required />}
+            {m.grootheid === 'gewicht' ? <WeegVeld label="Het goede gewicht" waarde={w} onZet={setW} /> : <Veld breed label="De goede waarde" inputMode={m.grootheid === 'temperatuur' ? 'text' : 'decimal'} value={w.waarde} onChange={(e) => setW({ ...w, waarde: e.target.value })} required />}
             <Veld breed label="Wat klopte er niet?" value={reden} onChange={(e) => setReden(e.target.value)} required />
             <div className="ch-knoppen"><Button size="touch" type="submit" loading={bezig}>Bewaar</Button></div>
         </form></SlideOverPanel>;
@@ -230,11 +232,12 @@ function AfwijkingLade({ afwijking: a, onSluit }: { afwijking: Afwijking; onSlui
         </form></SlideOverPanel>;
 }
 
-function IntrekLade({ run, runs, porties, onSluit }: { run: Run; runs: Run[]; porties: Portie[]; onSluit: () => void }) {
+function IntrekLade({ run, runs, porties, blind, onSluit }: { run: Run; blind: number; runs: Run[]; porties: Portie[]; onSluit: () => void }) {
     const { bewaar, bezig } = useBewaar();
     const [reden, setReden] = useState('');
     return <SlideOverPanel isOpen onClose={onSluit} title={`${run.nummer} intrekken`} subtitle="Dit kun je niet terugdraaien">
         <Geraakt runs={runs} porties={porties} />
+        {blind > 0 && <p className="ch-stil">Er {blind === 1 ? 'zit nog 1 bakje' : `zitten nog ${blind} bakjes`} in een lopende proef. Die stopt hiermee, en dan zie je ook welke codes dat zijn.</p>}
         <form className="ch-form" onSubmit={async (e) => { e.preventDefault(); if (await bewaar(() => zetRunStatus({ id: run.id, status: 'ingetrokken', reden }), 'Partij ingetrokken')) onSluit(); }}>
             <GroteVeld label="Waarom?" value={reden} onChange={(e) => setReden(e.target.value)} required />
             <p className="ch-stil ch-breed">Dit haalt niets uit de kassa of de webshop. Haal de bakjes zelf weg.</p>

@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, Eye } from 'lucide-react';
 import Button from '@/components/Button';
+import { useToast } from '@/components/Toast';
 import SlideOverPanel from '@/components/SlideOverPanel';
 import { Label, Leeg, Lijst, Melding, Rij, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import type { ProefScherm } from '@/lib/chef/proefscherm';
 import { dagKort } from '@/lib/chef/tonen';
 import { PROEFSTATUS, SCHALEN, UITSLAGEN, type Uitslag } from '@/lib/chef/types';
+import { wachtOordelen } from '@/lib/chef/wachtrij';
 import { besluit, haalPresentatie, voorspel, zetProefStatus } from '../actions';
 import { GroteVeld, Keuzes, nieuweSleutel, useBewaar, useInvoer, Veld, Vink, WachtMelding } from './deel';
 import ProefLade from './ProefLade';
@@ -22,6 +24,9 @@ export default function ProefClient({ s }: { s: ProefScherm }) {
     const [lade, setLade] = useState<Lade>(null);
     const dicht = () => setLade(null);
     const { bewaar, bezig } = useBewaar();
+    const toast = useToast();
+    /** Onthullen of stoppen laat oordelen vervallen die nog op dit toestel staan. */
+    const naVersturen = (stap: Lade) => { const n = wachtOordelen(window.localStorage, p.id); if (n) toast(`Er ${n === 1 ? 'staat nog 1 oordeel' : `staan nog ${n} oordelen`} op dit toestel. Verstuur ${n === 1 ? 'dat' : 'die'} eerst.`, 'error'); else setLade(stap); };
     const eigen = s.voorspellingen.filter((v) => v.wie === 'mathijs');
     const verdeeld = new Set(s.sleutel.map((k) => k.variant_id)).size;
     const klaarOmTeProeven = eigen.length > 0 && s.varianten.length > 1 && verdeeld === s.varianten.length;
@@ -29,9 +34,9 @@ export default function ProefClient({ s }: { s: ProefScherm }) {
         <Werkblad maat="smal">
             <WerkbladKop titel={p.titel} terug={{ label: s.productNaam, href: `/keuken/chef/product/${p.product_id}?tab=proeven` }} zin={p.vraag}
                 acties={<><Label toon="merk">{PROEFSTATUS[p.status]}</Label>{p.is_fictief && <Label toon="info">Oefening</Label>}</>}
-                meer={p.status === 'concept' || p.status === 'bezig' ? [...(p.status === 'concept' ? [{ label: 'Aanpassen', onClick: () => setLade('aanpassen') }] : []), { label: 'Stop de proef', onClick: () => setLade('stop'), gevaarlijk: true }] : []} />
+                meer={p.status === 'concept' || p.status === 'bezig' ? [...(p.status === 'concept' ? [{ label: 'Aanpassen', onClick: () => setLade('aanpassen') }] : []), { label: 'Stop de proef', onClick: () => naVersturen('stop'), gevaarlijk: true }] : []} />
             <WachtMelding />
-            {s.onveilig && <Melding icoon={<AlertTriangle size={16} />}>Niet proeven. Bij deze partij staat open: {s.onveilig}. Sluit dat eerst af.</Melding>}
+            {s.onveilig && <Melding icoon={<AlertTriangle size={16} />}>Niet proeven. {s.onveilig}. Is dit een open melding, sluit die dan eerst af. Is de partij ingetrokken, stop dan de proef.</Melding>}
             {p.status === 'gestopt' && <Melding>Gestopt: {p.status_reden}</Melding>}
 
             {p.status === 'concept' && (<>
@@ -51,7 +56,7 @@ export default function ProefClient({ s }: { s: ProefScherm }) {
 
             {p.status === 'bezig' && !s.onveilig && (<>
                 <Proeven s={s} />
-                <Lijst kop="Klaar met proeven?"><div className="ch-stuk"><p className="ch-stil">{s.geproefd.length ? `Geproefd: ${s.geproefd.join(', ')}.` : 'Er is nog niet geproefd.'}</p><Button size="touch" variant="ghost" icon={<Eye size={16} />} onClick={() => setLade('onthul')}>Laat zien wat wat was</Button></div></Lijst>
+                <Lijst kop="Klaar met proeven?"><div className="ch-stuk"><p className="ch-stil">{s.geproefd.length ? `Geproefd: ${s.geproefd.join(', ')}.` : 'Er is nog niet geproefd.'}</p><Button size="touch" variant="ghost" icon={<Eye size={16} />} onClick={() => naVersturen('onthul')}>Laat zien wat wat was</Button></div></Lijst>
             </>)}
 
             {s.uitslag && <UitslagBlok s={s} />}

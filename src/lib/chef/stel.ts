@@ -2,10 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { VraagKamer } from '@/lib/kantoor/kamers/claude';
 import { maakBundel, type Bundel } from './bewijs';
 import { beantwoord, CHEF_MODEL, CHEF_RAMING_EUR } from './chef';
+import { waaromDicht } from './dossier';
 import type { ChefAntwoord } from './keuring';
-import { laadBeweringen, laadChef, laadPassages, type ChefData } from './laden';
-import type { PassageMetBron } from './types';
-import { grensAntwoord, VEILIGHEID, type VastAntwoord } from './vast';
+import { laadBeweringen, laadChef, laadPassages, laadSleutel, type ChefData } from './laden';
+import type { PassageMetBron, Sleutel } from './types';
+import { grensAntwoord, openMelding, VEILIGHEID, type VastAntwoord } from './vast';
 import { productBij, vraagSoort } from './vraag';
 import { zoekPassages } from './zoek';
 
@@ -21,7 +22,7 @@ export interface Wat {
     /** Mag er nog een aanroep van dit bedrag? Zegt null als het mag, anders waarom niet. */
     rem: (eur: number) => Promise<string | null>;
     model?: string; nu?: () => number;
-    bronnen?: { data: () => Promise<ChefData>; passages: (zoek: string, productId: string | null) => Promise<PassageMetBron[]> };
+    bronnen?: { data: () => Promise<ChefData>; passages: (zoek: string, productId: string | null) => Promise<PassageMetBron[]>; sleutel?: (proefId: string) => Promise<Sleutel[]> };
 }
 
 /** Eén vraag van begin tot eind. Alleen lezen, behalve de vraag en het antwoord zelf. */
@@ -40,12 +41,24 @@ export async function stelVraag(sb: SupabaseClient, orgId: string, w: Wat): Prom
     }
     const data = await (w.bronnen?.data ?? (() => laadChef(sb, orgId)))();
     const product = data.producten.find((p) => p.id === w.productId) ?? productBij(w.vraag, data.producten);
+    if (product) {
+        const versies = new Set(data.versies.filter((v) => v.product_id === product.id).map((v) => v.id));
+        // Een ingetrokken partij is afgehandeld; alleen een open melding houdt het advies tegen.
+        const open = waaromDicht(data.runs.filter((r) => versies.has(r.versie_id) && !r.is_fictief).map((r) => r.id), { ...data, runs: data.runs.map((r) => ({ ...r, status: 'klaar' as const })) });
+        if (open) {
+            const vast = openMelding(product.naam, open);
+            return { status: 'veiligheid', vast, id: await bewaar({ product_id: product.id, status: 'veiligheid', antwoord: vast }).catch(() => null) };
+        }
+    }
     const passages = await (w.bronnen?.passages ?? (async (zoek, productId) => {
         const [gevonden, eigen] = await Promise.all([zoekPassages(sb, orgId, zoek, 10), productId ? laadBeweringen(sb, orgId, productId) : []]);
         const al = new Set(gevonden.map((p) => p.id));
         return [...gevonden, ...(await laadPassages(sb, orgId, [...new Set(eigen.map((b) => b.passage_id))].filter((id) => !al.has(id)).slice(0, 6)))];
     }))(`${w.vraag} ${product?.naam ?? ''}`, product?.id ?? null);
-    const bundel = maakBundel(w.vraag, product, data, passages);
+    // De uitslag van zijn eigen proeven: dan pas is te zeggen welke variant welk cijfer kreeg.
+    const klaar = data.proeven.filter((p) => p.product_id === product?.id && !p.is_fictief && (p.status === 'onthuld' || p.status === 'besloten'));
+    const sleutels = Object.fromEntries(await Promise.all(klaar.map(async (p) => [p.id, await (w.bronnen ? w.bronnen.sleutel?.(p.id) ?? [] : laadSleutel(sb, p.id))] as const)));
+    const bundel = maakBundel(w.vraag, product, data, passages, sleutels);
     const uit = (reden: string): StelUitkomst => ({ status: 'uit', antwoord: null, bundel, id: null, productId: product?.id ?? null, reden });
 
     if (!w.claude) return uit('De chef geeft nog geen eigen oordeel. Hieronder staat wat er al vaststaat.');

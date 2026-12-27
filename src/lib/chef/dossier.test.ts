@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blokkades, eigenOpbrengst, geldig, geraakt, ouders, proefUitslag, runCijfers, standenNu, versieVerschil, versieZout, volgendeStap } from './dossier';
+import { blokkades, eigenOpbrengst, geldig, geraakt, ouders, proefUitslag, runCijfers, standenNu, versieVerschil, versieZout, volgendeStap, waaromDicht } from './dossier';
 import type { Afstamming, Afwijking, Beoordeling, Controle, Meting, Portie, Proef, Run, Sleutel, Stand, Variant, Versie, Versieregel, Voorspelling } from './types';
 
 /* Alles hieronder is fictief. */
@@ -57,6 +57,22 @@ describe('versie en blokkades', () => {
         const a = { id: 'a', run_id: 'r', blokkeert: true, veiligheid: true, wat: 'rare geur', afgesloten_at: null } as Afwijking;
         expect(blokkades(versie('v1'), [], allesGoed, [a], [run('r')])).toHaveLength(1);
         expect(blokkades(versie('v1'), [], allesGoed, [{ ...a, afgesloten_at: tijd(3) }], [run('r')])).toEqual([]);
+    });
+    it('een melding op de partij waar dit uit komt houdt ook tegen', () => {
+        const a = { id: 'a', run_id: 'bron', blokkeert: true, veiligheid: false, wat: 'te lang buiten', afgesloten_at: null } as Afwijking;
+        const keten = { versies: [versie('v1')], porties: [], afstamming: [{ id: 'k', van_run_id: 'bron', van_portie_id: null, naar_run_id: 'r', gram: 100 }] };
+        expect(blokkades(versie('v1'), [], allesGoed, [a], [run('bron', { versie_id: 'anders' }), run('r')], keten)).toMatchObject([{ soort: 'afwijking', runId: 'bron' }]);
+    });
+    it('een nieuwe versie maken lost een onveilige melding op de oude niet op', () => {
+        const a = { id: 'a', run_id: 'r', blokkeert: true, veiligheid: true, wat: 'rare geur', afgesloten_at: null } as Afwijking;
+        const v2 = allesGoed.map((c) => ({ ...c, versie_id: 'v2' })), keten = { versies: [versie('v1'), versie('v2')], porties: [], afstamming: [] };
+        expect(blokkades(versie('v2'), [], v2, [a], [run('r')], keten)).toHaveLength(1);
+        expect(blokkades(versie('v2'), [], v2, [{ ...a, veiligheid: false }], [run('r')], keten)).toEqual([]);
+    });
+    it('uit een ingetrokken partij wordt niet geproefd, ook niet een stap verder', () => {
+        const runs = [run('bron', { status: 'ingetrokken', ingetrokken_reden: 'koeling stuk' }), run('r')], afstamming = [{ id: 'k', van_run_id: 'bron', van_portie_id: null, naar_run_id: 'r', gram: 100 }];
+        expect(waaromDicht(['r'], { runs, porties: [], afstamming, afwijkingen: [] })).toContain('koeling stuk');
+        expect(waaromDicht(['r'], { runs, porties: [], afstamming: [], afwijkingen: [] })).toBeNull();
     });
     it('onbekende rub: totaal zout leeg, bekend deel zichtbaar', () => {
         expect(versieZout([regel('zout', { gram: 100, zout_per_100g: 100 }), regel('rub', { zout_per_100g: null })], 6000)).toMatchObject({ waarde: null, bekendGram: 100, ontbreekt: ['zout in rub'] });

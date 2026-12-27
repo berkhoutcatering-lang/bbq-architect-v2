@@ -14,13 +14,15 @@ import { revalidatePath } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { mijnOrg } from '@/lib/chef/laden';
-import { getal } from '@/lib/chef/rekenen';
+import { dubbelzinnig, getal } from '@/lib/chef/rekenen';
+import { zelfde } from '@/lib/chef/zelfde';
 import { MOMENTEN, type Moment } from '@/lib/chef/types';
 
-export type Actie<T = null> = { data: T } | { error: string };
+/** `later`: het lag niet aan de invoer. Die blijft dan op het toestel staan. */
+export type Actie<T = null> = { data: T } | { error: string; later?: boolean };
 type S = { sb: SupabaseClient; orgId: string; userId: string };
 
-const NIET_INGELOGD = { error: 'Je bent niet ingelogd.' };
+const NIET_INGELOGD = { error: 'Je bent niet ingelogd.', later: true };
 const uuid = z.string().uuid('Onbekend nummer');
 const tekst = (max = 500) => z.string().trim().max(max, 'Dit is te lang').nullish().transform((s) => s || null);
 const verplicht = (melding: string, max = 500) => z.string({ error: melding }).trim().min(1, melding).max(max, 'Dit is te lang');
@@ -29,18 +31,18 @@ const getalVeld = z.string().trim().max(20).nullish().transform((s, ctx) => {
     if (!s) return null;
     const n = getal(s);
     if (n === null) { ctx.addIssue({ code: 'custom', message: `"${s}" is geen getal.` }); return z.NEVER; }
+    if (n < 0) { ctx.addIssue({ code: 'custom', message: 'Dit kan niet onder nul zijn.' }); return z.NEVER; }
     return n;
 });
 
 type DbFout = { code?: string; message: string };
 /** Alleen onze eigen meldingen (P0001) gaan door naar het scherm. */
-function leesbaar(e: DbFout): string {
-    if (e.code === 'P0001') return e.message;
-    if (e.code === '23505') return 'Dit staat er al.';
-    if (e.code === '23514') return 'Er ontbreekt nog iets, of een waarde past niet.';
-    if (e.code === '23503' || e.code === '42501') return 'Dit is niet gevonden.';
+const BEKEND: Record<string, string> = { 23505: 'Dit staat er al.', 23514: 'Er ontbreekt nog iets, of een waarde past niet.', 23503: 'Dit is niet gevonden.', 42501: 'Dit is niet gevonden.' };
+function weiger(e: DbFout): { error: string; later?: boolean } {
+    if (e.code === 'P0001') return { error: e.message };
+    if (e.code && BEKEND[e.code]) return { error: BEKEND[e.code] };
     console.error('[chef]', e.code, e.message);
-    return 'Bewaren lukte niet. Probeer het nog een keer.';
+    return { error: 'Bewaren lukte niet. Probeer het nog een keer.', later: true };
 }
 
 async function doe<T extends z.ZodType, R>(schema: T, invoer: unknown, werk: (d: z.output<T>, s: S) => Promise<Actie<R>>): Promise<Actie<R>> {
@@ -53,22 +55,16 @@ async function doe<T extends z.ZodType, R>(schema: T, invoer: unknown, werk: (d:
     if ('data' in uit) revalidatePath('/keuken/chef', 'layout');
     return uit;
 }
-const klaar = (e: DbFout | null): Actie => (e ? { error: leesbaar(e) } : { data: null });
+const klaar = (e: DbFout | null): Actie => (e ? weiger(e) : { data: null });
 
 /** Een regel met een sleutel van het toestel erin: nog een keer hetzelfde is goed, iets anders is een conflict. */
 async function eenmalig({ sb, orgId }: S, tabel: string, rij: Record<string, unknown> & { sleutel: string }): Promise<Actie<{ id: string }>> {
     const { data, error } = await sb.from(tabel).insert({ ...rij, organization_id: orgId }).select('id').single();
     if (!error) return { data: { id: data.id as string } };
     const { data: er } = await sb.from(tabel).select('*').eq('organization_id', orgId).eq('sleutel', rij.sleutel).maybeSingle();
-    if (!er) return { error: leesbaar(error) };
+    if (!er) return weiger(error);
     const bestaand = er as unknown as Record<string, unknown>;
-    const gelijk = Object.entries(rij).every(([k, v]) => {
-        const w = bestaand[k];
-        return v === null || v === undefined ? w === null || w === undefined
-            : typeof v === 'number' ? Number(w) === v
-            : k.endsWith('_at') ? new Date(String(w)).getTime() === new Date(String(v)).getTime()
-            : typeof v === 'object' ? JSON.stringify(w) === JSON.stringify(v) : String(w) === String(v);
-    });
+    const gelijk = zelfde(rij, bestaand);
     return gelijk ? { data: { id: bestaand.id as string } } : { error: 'Hier stond al een andere waarde. De eerste is blijven staan.' };
 }
 
@@ -82,7 +78,7 @@ export async function bewaarProduct(invoer: z.input<typeof ProductSchema>) {
     return doe(ProductSchema, invoer, async ({ id, ...d }, { sb, orgId }): Promise<Actie<{ id: string }>> => {
         const rij = { ...d, component_id: d.component_id ?? null, gerecht_id: d.gerecht_id ?? null };
         const { data, error } = await (id ? sb.from('chef_producten').update(rij).eq('id', id).eq('organization_id', orgId) : sb.from('chef_producten').insert({ ...rij, organization_id: orgId })).select('id').maybeSingle();
-        if (error) return { error: error.code === '23505' ? 'Er is al een product met deze naam.' : leesbaar(error) };
+        if (error) return error.code === '23505' ? { error: 'Er is al een product met deze naam.' } : weiger(error);
         return data ? { data: { id: data.id as string } } : { error: 'Dit product is niet gevonden.' };
     });
 }
@@ -91,10 +87,10 @@ export async function bewaarProduct(invoer: z.input<typeof ProductSchema>) {
 export async function nieuweVersie(invoer: { product_id: string; reden?: string | null }) {
     return doe(z.object({ product_id: uuid, reden: tekst(300) }), invoer, async (d, { sb, orgId }): Promise<Actie<{ id: string }>> => {
         const { data: oud, error: leesFout } = await sb.from('chef_versies').select('*').eq('organization_id', orgId).eq('product_id', d.product_id).order('nummer', { ascending: false }).limit(1).maybeSingle();
-        if (leesFout) return { error: leesbaar(leesFout) };
+        if (leesFout) return weiger(leesFout);
         const kopie = oud ? { basis_gram: oud.basis_gram, stappen: oud.stappen, verpakking: oud.verpakking, route: oud.route, kanaal: oud.kanaal, thuis: oud.thuis } : {};
         const { data, error } = await sb.from('chef_versies').insert({ ...kopie, organization_id: orgId, product_id: d.product_id, reden: d.reden }).select('id').single();
-        if (error) return { error: leesbaar(error) };
+        if (error) return weiger(error);
         if (oud) {
             const { data: regels, error: regelLees } = await sb.from('chef_versieregels').select('*').eq('organization_id', orgId).eq('versie_id', oud.id).order('volgorde');
             const nieuw = (regels ?? []).map((r) => ({
@@ -103,7 +99,7 @@ export async function nieuweVersie(invoer: { product_id: string; reden?: string 
             }));
             const fout = regelLees ?? (nieuw.length ? (await sb.from('chef_versieregels').insert(nieuw)).error : null);
             /* Een halve kopie is erger dan geen: dan het concept weer weg. */
-            if (fout) { await sb.from('chef_versies').delete().eq('id', data.id).eq('organization_id', orgId); return { error: leesbaar(fout) }; }
+            if (fout) { await sb.from('chef_versies').delete().eq('id', data.id).eq('organization_id', orgId); return weiger(fout); }
         }
         return { data: { id: data.id as string } };
     });
@@ -127,6 +123,9 @@ const RegelSchema = z.object({
 export async function bewaarRegel(invoer: z.input<typeof RegelSchema>) {
     return doe(RegelSchema, invoer, async ({ id, hoeveelheid, ...d }, { sb, orgId }) => {
         const n = hoeveelheid ? getal(hoeveelheid) : null;
+        const vaag = dubbelzinnig(hoeveelheid, d.eenheid);
+        if (vaag) return { error: vaag };
+        if (n !== null && n < 0) return { error: 'Een hoeveelheid kan niet onder nul zijn.' };
         if (hoeveelheid && n === null) return { error: `"${hoeveelheid}" is geen getal.` };
         if (n === null && !d.ontbreekt) return { error: 'Vul een hoeveelheid in, of zeg waarom die ontbreekt.' };
         const rij = { ...d, ruw: hoeveelheid || null, gram: n === null ? null : n * (d.eenheid === 'kg' ? 1000 : 1), ontbreekt: n === null ? d.ontbreekt : null };
@@ -151,7 +150,9 @@ export type MetingInvoer = z.input<typeof MetingSchema>;
 async function schrijfMeting(d: z.output<typeof MetingSchema>, s: S): Promise<Actie<{ id: string }>> {
     const n = getal(d.waarde);
     if (n === null) return { error: `"${d.waarde}" is geen getal.` };
-    const { grootheid } = MOMENTEN[d.moment];
+    const { grootheid } = MOMENTEN[d.moment], vaag = dubbelzinnig(d.waarde, d.eenheid);
+    if (vaag) return { error: vaag };
+    if (n < 0 && grootheid !== 'temperatuur') return { error: 'Dit kan niet onder nul zijn.' };
     if (grootheid === 'aantal' && !Number.isInteger(n)) return { error: 'Een aantal is een heel getal.' };
     return eenmalig(s, 'chef_metingen', {
         run_id: d.run_id, portie_id: d.portie_id ?? null, moment: d.moment, grootheid, ruw: d.waarde, getal: d.eenheid === 'euro' ? Math.round(n * 10000) / 100 : n, eenheid: d.eenheid === 'euro' ? 'cent' : d.eenheid,
@@ -182,7 +183,7 @@ const PortiesSchema = z.object({
 export async function maakPorties(invoer: z.input<typeof PortiesSchema>) {
     return doe(PortiesSchema, invoer, async (d, { sb }): Promise<Actie<{ aantal: number }>> => {
         const { data, error } = await sb.rpc('chef_porties_maken', { p_run: d.run_id, p_proef: d.proef_id ?? null, p_verdeling: d.verdeling.map((v) => (v.variant_id ? v : { aantal: v.aantal })), p_sleutel: d.sleutel });
-        return error ? { error: leesbaar(error) } : { data: { aantal: (data as unknown[]).length } };
+        return error ? weiger(error) : { data: { aantal: (data as unknown[]).length } };
     });
 }
 export async function zetBestemming(invoer: { portie_ids: string[]; bestemming: string }) {
@@ -228,19 +229,19 @@ export async function bewaarProef(invoer: z.input<typeof ProefSchema>) {
         if (proefId) {
             const { is_fictief: _vast, product_id: _p, ...rest } = d;
             const { error } = await sb.from('chef_proeven').update(rest).eq('id', proefId).eq('organization_id', orgId);
-            if (error) return { error: leesbaar(error) };
+            if (error) return weiger(error);
             const { data: oud } = await sb.from('chef_varianten').select('letter, naam, is_referentie').eq('proef_id', proefId).eq('organization_id', orgId).order('letter');
             /* Zelfde varianten: afblijven. Zijn de bakjes al verdeeld, dan weigert de database een wijziging. */
             if (JSON.stringify((oud ?? []).map((v) => [v.naam, v.is_referentie])) === JSON.stringify(varianten.map((v) => [v.naam, v.is_referentie]))) return { data: { id: proefId } };
             const weg = await sb.from('chef_varianten').delete().eq('proef_id', proefId).eq('organization_id', orgId);
-            if (weg.error) return { error: leesbaar(weg.error) };
+            if (weg.error) return weiger(weg.error);
         } else {
             const { data, error } = await sb.from('chef_proeven').insert({ ...d, organization_id: orgId }).select('id').single();
-            if (error) return { error: leesbaar(error) };
+            if (error) return weiger(error);
             proefId = data.id as string;
         }
         const { error } = await sb.from('chef_varianten').insert(varianten.map((v, i) => ({ ...v, letter: 'ABCDEF'[i], proef_id: proefId, organization_id: orgId })));
-        return error ? { error: leesbaar(error) } : { data: { id: proefId } };
+        return error ? weiger(error) : { data: { id: proefId } };
     });
 }
 
@@ -260,7 +261,7 @@ export async function haalPresentatie(invoer: { proef_id: string; proever: strin
     const sb = await createServerSupabase();
     if (!(await mijnOrg(sb))) return NIET_INGELOGD;
     const { data, error } = await sb.rpc('chef_presentatie', { p_proef: p.data.proef_id, p_proever: p.data.proever });
-    if (error) return { error: leesbaar(error) };
+    if (error) return weiger(error);
     return { data: (data as { portie_id: string; code: string; volgorde: number; gedaan: boolean }[]).map(({ portie_id, code, volgorde, gedaan }) => ({ portie_id, code, volgorde, gedaan })) };
 }
 

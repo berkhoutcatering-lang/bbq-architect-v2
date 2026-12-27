@@ -5,7 +5,7 @@ import { Lock, Pencil, Plus } from 'lucide-react';
 import Button from '@/components/Button';
 import SlideOverPanel from '@/components/SlideOverPanel';
 import { Label, Leeg, Lijst, Melding, Rij, Tabs, Tafel, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
-import { blokkades, eigenOpbrengst, runCijfers, standenNu, versieVerschil, versieZout, volgendeStap, type Blokkade } from '@/lib/chef/dossier';
+import { blokkadesVan, eigenOpbrengst, runCijfers, standenNu, versieVerschil, versieZout, volgendeStap, type Blokkade } from '@/lib/chef/dossier';
 import type { ChefData } from '@/lib/chef/laden';
 import { SCHAALREGELS } from '@/lib/chef/rekenen';
 import { dagKort, gram, mist, toon } from '@/lib/chef/tonen';
@@ -31,7 +31,7 @@ export default function ProductClient({ product, data, componenten, gerechten, m
     const d = vanProduct(data, product.id);
     const vast = d.versies.find((v) => v.status === 'vastgelegd') ?? null;
     const concept = d.versies.find((v) => v.status === 'concept') ?? null;
-    const open: Blokkade[] = vast ? blokkades(vast, data.regels, data.controles, data.afwijkingen, data.runs) : [];
+    const open: Blokkade[] = vast ? blokkadesVan(vast, data) : [];
     const standen = standenNu(data.standen.filter((s) => s.product_id === product.id));
     const eigen = eigenOpbrengst(d.runs, d.metingen);
     const regelsVan = (v: Versie) => data.regels.filter((r) => r.versie_id === v.id).sort((a, b) => a.volgorde - b.volgorde);
@@ -57,7 +57,7 @@ export default function ProductClient({ product, data, componenten, gerechten, m
                     {!vast ? <Leeg titel="Nog geen vast recept" tekst="Leg eerst een versie vast. Dan zie je hier wat er nog nodig is." />
                         : open.length === 0 ? <Leeg titel="Alle punten zijn nagekeken" tekst="Of je het verkoopt, beslis jij." />
                         : open.map((b, i) => <Rij key={i} voor={<Lock size={15} />} titel={b.naam} sub={<>{b.waarom} Nodig: {b.nodig}</>} rechts={<Label toon="fout">Dicht</Label>} pijl
-                            {...(b.soort === 'afwijking' ? { href: `/keuken/chef/partij/${data.afwijkingen.find((a) => a.wat === b.waarom)?.run_id}` } : { onClick: () => setLade({ controle: b.soort as ControleSoort }) })} />)}
+                            {...(b.soort === 'afwijking' ? { href: `/keuken/chef/partij/${b.runId}` } : { onClick: () => setLade({ controle: b.soort as ControleSoort }) })} />)}
                 </Lijst>
                 <Lijst kop="Wat weet je al zelf?">{ONDERDELEN.map((o) => {
                     const s = standen[o.id];

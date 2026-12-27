@@ -87,9 +87,9 @@ export function useInvoer() {
             items.forEach((w) => zetErbij(vak, w));
             const { over } = await rondeStarten();
             const van = over.filter((o) => items.some((w) => w.invoer.sleutel === o.invoer.sleutel));
-            const fout = van.find((o) => o.fout);
-            if (fout) { van.filter((o) => o.fout).forEach((o) => gooiWeg(vak, o.invoer.sleutel)); toast(fout.fout!, 'error'); router.refresh(); return false; }
-            toast(van.length ? 'Geen verbinding. Het staat op dit toestel en gaat straks mee.' : 'Bewaard', 'success');
+            const fout = van.find((o) => o.fout && !o.later);
+            if (fout) { van.filter((o) => o.fout && !o.later).forEach((o) => gooiWeg(vak, o.invoer.sleutel)); toast(fout.fout!, 'error'); router.refresh(); return false; }
+            toast(van.length ? `${van.find((o) => o.fout)?.fout ?? 'Geen verbinding.'} Het staat op dit toestel en gaat straks mee.` : 'Bewaard', 'success');
             if (!van.length) router.refresh();
             return true;
         } catch { toast('Bewaren op dit toestel lukte niet.', 'error'); return false; } finally { setBezig(false); window.dispatchEvent(new Event(SEIN)); }

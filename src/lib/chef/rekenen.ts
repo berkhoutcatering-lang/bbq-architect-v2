@@ -29,11 +29,13 @@ function maak(eenheid: Uitkomst['eenheid'], formule: string, invoer: Uitkomst['i
 
 /* ── Invoer lezen ────────────────────────────────────────────────────────── */
 
-/** Een ingetikt getal zoals Mathijs het schrijft: 6,4 · 6.400 · 0. Leeg of onleesbaar is null, nooit 0. */
+/** "6.400" kan 6,4 of 6400 zijn. Bij kilo's scheelt dat duizend keer, dus daar vragen we het na. */
+export const dubbelzinnig = (tekst: string | null | undefined, eenheid: string) => (eenheid === 'kg' && /^[1-9]\d{0,2}(\.\d{3})+$/.test((tekst ?? '').trim()) ? `"${tekst!.trim()}" kan twee dingen zijn. Schrijf een komma voor kilo's (6,4) of kies gram.` : null);
+/** Een ingetikt getal zoals Mathijs het schrijft: 6,4 · 6.400 · 0,25 · -18. Leeg of onleesbaar is null, nooit 0. */
 export function getal(tekst: string | null | undefined): number | null {
     const t = (tekst ?? '').trim().replace(/\s/g, '');
-    if (!/^\d+([.,]\d+)*$/.test(t)) return null;
-    const punten = /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t);
+    if (!/^-?\d+([.,]\d+)*$/.test(t)) return null;
+    const punten = /^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t);
     const n = Number(punten ? t.replace(/\./g, '').replace(',', '.') : t.replace(',', '.'));
     return Number.isFinite(n) ? n : null;
 }
@@ -103,9 +105,10 @@ export const OPBRENGSTEN = {
 } as const;
 export type Fase = keyof typeof OPBRENGSTEN;
 
+/** Er kan nooit meer uitkomen dan erin ging. Dan klopt een weging niet en is de opbrengst onbekend. */
 export const faseOpbrengst = (fase: Fase, inGram: number | null, uitGram: number | null): Uitkomst =>
     maak('%', `opbrengst-${fase}@1`, { inGram, uitGram }, [[OPBRENGSTEN[fase].van, inGram], ['gewicht erna', uitGram]],
-        () => (inGram! > 0 ? uitGram! / inGram! * 100 : null), 'een begingewicht boven nul');
+        () => (inGram! > 0 && uitGram! <= inGram! ? uitGram! / inGram! * 100 : null), 'een kloppende weging: er komt meer uit dan erin ging');
 
 export interface Stroom { naam: string; gram: number | null; /** Terug in hetzelfde product: telt niet nog een keer. */ retour?: boolean }
 /** Wat er verdwenen is zonder dat iemand weet waarheen (verdamping, plakresten, meetfout). */

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ChefHat, MessageCircle, Plus, Printer } from 'lucide-react';
 import Button from '@/components/Button';
 import { Label, Leeg, Lijst, Rij, Tafel, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
-import { blokkades, volgendeStap } from '@/lib/chef/dossier';
+import { blokkadesVan, volgendeStap } from '@/lib/chef/dossier';
 import type { ChefData } from '@/lib/chef/laden';
 import { PROEFSTATUS } from '@/lib/chef/types';
 import { bewaarProduct } from '../actions';
@@ -56,7 +56,7 @@ export default function ChefOverzicht({ data }: { data: ChefData }) {
                     <Lijst kop="Producten">{data.producten.map((p) => {
                         const d = vanProduct(data, p.id);
                         const vast = d.versies.find((v) => v.status === 'vastgelegd');
-                        const open = vast ? blokkades(vast, data.regels, data.controles, data.afwijkingen, data.runs).length : null;
+                        const open = vast ? blokkadesVan(vast, data).length : null;
                         const echt = d.runs.filter((r) => !r.is_fictief && r.status !== 'ingetrokken').length;
                         return <Rij key={p.id} href={`/keuken/chef/product/${p.id}`} titel={p.naam} sub={vast ? `Versie ${vast.nummer} · ${echt} ${echt === 1 ? 'partij' : 'partijen'}` : 'Nog geen vast recept'}
                             rechts={p.status !== 'actief' ? <Label>{p.status === 'later' ? 'Later' : 'Gestopt'}</Label> : open ? <Label toon="let">{open} open</Label> : undefined} />;
