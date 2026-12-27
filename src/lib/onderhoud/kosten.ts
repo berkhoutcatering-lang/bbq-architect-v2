@@ -33,13 +33,15 @@ const USD_NAAR_EUR = 0.93;
  * Gemini-beelden in dollar per gemaakt beeld (ai.google.dev/pricing, dec 2026).
  * Gemini 3 Pro Image: $0,134 tot en met 2K, $0,24 bij 4K.
  * Gemini 3.1 Flash Image: $0,045 (512) · $0,067 (1K) · $0,101 (2K) · $0,151 (4K).
+ * Nano Banana 3: $0,0336 (512 en 1K) · $0,0504 (2K) · $0,1134 (4K).
  */
 const GEMINI_BEELD_USD: Record<string, Record<'512' | '1K' | '2K' | '4K', number>> = {
     'gemini-3-pro-image': { '512': 0.134, '1K': 0.134, '2K': 0.134, '4K': 0.24 },
     'gemini-3.1-flash-image': { '512': 0.045, '1K': 0.067, '2K': 0.101, '4K': 0.151 },
+    'gemini-nano-banana-3': { '512': 0.0336, '1K': 0.0336, '2K': 0.0504, '4K': 0.1134 },
 };
 /** Ingaande tekst en beelden bij Gemini: klein, één vast tarief per miljoen tokens. */
-const GEMINI_INVOER_USD_PER_M: Record<string, number> = { 'gemini-3-pro-image': 2, 'gemini-3.1-flash-image': 0.5 };
+const GEMINI_INVOER_USD_PER_M: Record<string, number> = { 'gemini-3-pro-image': 2, 'gemini-3.1-flash-image': 0.5, 'gemini-nano-banana-3': 1.5 };
 
 export type Beeldmaat = '512' | '1K' | '2K' | '4K';
 
