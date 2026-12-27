@@ -21,7 +21,7 @@ import { soortDag } from '@/lib/kantoor/dagsoort';
 import type { KamerStand } from '@/lib/kantoor/hotel/stand';
 import { KAMERTEGELS, ruimteHref, schermenVan } from '@/lib/kantoor/ruimtes';
 import type { Deur } from '@/lib/kantoor/useVoordeur';
-import { bewaard, dagLijn, groet, halzin, kamerlamp, type DagRij, type DeurId, type HalTaak } from '@/lib/kantoor/voordeur';
+import { bewaard, dagLijn, groet, halzin, isHerinnering, kamerlamp, type DagRij, type DeurId, type HalTaak } from '@/lib/kantoor/voordeur';
 import type { ZichtbaarheidOpties } from '@/lib/navigation';
 import type { PlanningDag, PlanningRegel } from '@/lib/planning/planning';
 import Randlijst from './Randlijst';
@@ -71,7 +71,8 @@ function Regel({ r }: { r: DagRij }) {
 export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen, nu, rand, planning, feiten, deuren, kamers, opties, mist, acties, week, klusKlaar, vraag }: VoordeurProps) {
     const soort = soortDag(vandaag);
     const laadt = nu === null || rand === null;
-    const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), nu ?? [], klok, klusKlaar);
+    const herinneringen = (nu ?? []).filter(isHerinnering);
+    const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), (nu ?? []).filter((t) => !isHerinnering(t)), klok, klusKlaar);
     const leeg = !lijn.eerder.length && !lijn.straks.length && !lijn.zonderTijd.length;
     const randen = rand ?? [];
     const dringend = soort !== 'werk' && !leeg;
@@ -122,6 +123,12 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
 
             <div className={s.zij}>
                 {mist.length > 0 && <p className={s.mist} role="status">Niet te lezen: {mist.join(', ')}. Er kan dus iets ontbreken.</p>}
+                {herinneringen.length > 0 && (
+                    <section className={s.lijstje} aria-labelledby="hal-herinnering">
+                        <h2 id="hal-herinnering">{herinneringen.length === 1 ? 'Betalingsherinnering' : 'Betalingsherinneringen'}</h2>
+                        <ul>{herinneringen.map((t) => <Regel key={t.id} r={{ id: t.id, tijd: '', titel: t.titel, onder: t.onder, klaar: false, href: t.href }} />)}</ul>
+                    </section>
+                )}
                 <section className={s.lijstje}>{bestellingen}</section>
                 {(soort === 'werk' || dringend) && dagpaneel}
                 {soort !== 'werk' && (

@@ -2,7 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { bundel, stelLijstSamen, type Lijstvoorstel } from '@/lib/kantoor/dossier/besluit';
 import { maakKaarten, zonderCode, type DossierRij, type Factuurkaart, type KetenRij } from '@/lib/kantoor/dossier/kaart';
-import { eenKeerVragen } from '@/lib/kantoor/dossier/herken';
+import { eenKeerVragen, voorstelLeverancier } from '@/lib/kantoor/dossier/herken';
 import { leesBesluiten } from '@/lib/kantoor/dossier/opslag';
 import { keurNummers } from '@/lib/kantoor/leverancier';
 
@@ -12,6 +12,8 @@ export interface Kaart extends Factuurkaart {
     keuzes: { dossier: string; vraag: string }[];
     /** Staat op de factuur en is bij deze leverancier nog leeg. */
     nieuweNummers: Nummers | null;
+    /** Staat op het papier en in de lijst, maar nog zonder nummers: klaargezet, niet gekoppeld. */
+    voorstel: number | null;
     /** De levering op het uitpakscherm. */
     telling: string | null;
 }
@@ -61,11 +63,13 @@ export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijs
     const tellingen = new Map((await Promise.all(groepen.map(async (g) =>
         eis<{ id: string; dossier_id: string }[]>(await sb.from('voorraad_invoer').select('id, dossier_id').eq('organization_id', orgId).in('dossier_id', g), 'leveringen lezen')))).flat().map((t) => [t.dossier_id, t.id]));
     const dossierOp = new Map(dossiers.map((d) => [d.id, d]));
+    const planOp = new Map(rijen.map((r) => [r.id, r.plan]));
     const levOp = new Map(alle.map((l) => [l.id, l]));
     const kaarten = await Promise.all(maakKaarten(rijen, dossiers, new Map(alle.map((l) => [l.id, l.naam]))).map(async (k): Promise<Kaart> => {
         const l = levOp.get(dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? -1);
         const keuzes = k.vraag === 'dubbel' ? eis<Kaart['keuzes']>(await sb.rpc('kantoor_dossier_vragen', { p_org: orgId, p_dossier: k.dossierId }), 'vragen lezen') : [];
-        return { ...k, telling: tellingen.get(k.dossierId ?? '') ?? null, keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
+        const plan = planOp.get(k.id);
+        return { ...k, voorstel: k.vraag === 'leverancier' && !k.vraagtekst ? voorstelLeverancier(plan?.op_papier, plan?.koppeling, alle) : null, telling: tellingen.get(k.dossierId ?? '') ?? null, keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
     }));
     return {
         kaarten: eenKeerVragen(kaarten, (k) => dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? null),

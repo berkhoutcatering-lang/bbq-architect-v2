@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { nepSupabase } from '../nepSupabase.test-helper';
-import { eenKeerVragen, identiteiten, magToevoegen, naamOpPapier, voegToe, zoekLeverancier, type Bekend, type LevRij } from './herken';
+import { eenKeerVragen, identiteiten, magToevoegen, naamOpPapier, voegToe, voorstelLeverancier, zoekLeverancier, type Bekend, type LevRij } from './herken';
 import { draaiLevering, type Hulp } from './levering';
 import { createHash } from 'node:crypto';
 
@@ -40,6 +40,18 @@ describe('Van wie is deze factuur', () => {
         expect(magToevoegen('De Kwint', KOP, bekend({ alle: [lev(1, 'Brouwerij de Kwint')] }))).toBe(false);
         expect(magToevoegen('De Kwint', KOP, bekend({ alle: [lev(1, 'Kwint', { archived_at: 'x' })] }))).toBe(false);
         expect(magToevoegen('De Kwint', KOP, bekend({ alle: [lev(1, 'Ander', { archived_at: 'x', kvk: KOP.kvk })] }))).toBe(false);
+    });
+    it('zet een bekende zonder nummers klaar als vraag, maar kiest nooit bij twijfel', () => {
+        const geen = { soort: 'geen' as const, reden: 'geen nummer bekend' };
+        const een = [lev(1, 'Bierbrouwerij de Kwint'), lev(2, 'Slagerij Test')];
+        expect(voorstelLeverancier('De Kwint', geen, een)).toBe(1);
+        expect(voorstelLeverancier(null, geen, een)).toBeNull();
+        expect(voorstelLeverancier('De Kwint', undefined, een)).toBeNull();
+        expect(voorstelLeverancier('De Kwint', { soort: 'eigen_bedrijf' } as never, een)).toBeNull();
+        expect(voorstelLeverancier('De Kwint', geen, [...een, lev(3, 'De Kwint Horeca', { archived_at: 'x' })])).toBeNull();
+        for (const eigen of [{ kvk: '1' }, { btw_nummer: '1' }, { iban: '1' }, { archived_at: 'x' }]) expect(voorstelLeverancier('De Kwint', geen, [lev(1, 'De Kwint', eigen)])).toBeNull();
+        /* En koppelen op naam gebeurt nog steeds niet. */
+        expect(zoekLeverancier(KOP, bekend({ alle: een })).soort).toBe('geen');
     });
     it('was een ander net voor, dan geen tweede en geen fout', async () => {
         const sb = { from: () => ({ insert: () => ({ select: async () => ({ data: null, error: { code: '23505', message: 'dubbel' } }) }) }) } as unknown as SupabaseClient;

@@ -57,6 +57,15 @@ describe('laadLijst', () => {
         nep.db.leveranciers[0].archived_at = '2026-12-01';
         expect((await laad()).kaarten[0].nieuweNummers).toBeNull();
     });
+    it('kent hij de leverancier van naam maar niet van nummer, dan staat die klaar in de vraag', async () => {
+        Object.assign(nep.db.kantoor_dossiers[0], { status: 'wacht_op_leverancier', leverancier_id: null });
+        nep.db.leveranciers.push({ id: 9, organization_id: 'org', naam: 'Brouwerij de Kwint', kvk: null, btw_nummer: null, iban: null, archived_at: null });
+        const plan = nep.db.kantoor_ketens[0].plan as Record<string, unknown>;
+        Object.assign(plan, { op_papier: 'De Kwint', koppeling: { soort: 'geen' } });
+        expect((await laad()).kaarten[0]).toMatchObject({ vraag: 'leverancier', leverancier: null, voorstel: 9 });
+        plan.op_papier = null;
+        expect((await laad()).kaarten[0].voorstel).toBeNull();
+    });
     it('honderden facturen gaan in groepjes, en geen enkele mist zijn dossier', async () => {
         const uuid = (n: number) => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`;
         nep.db.kantoor_dossiers = Array.from({ length: 250 }, (_, n) => ({ id: uuid(n), organization_id: 'org', status: 'open', soort: 'inkoopfactuur', vraag: null, leverancier_id: 1, factuurnummer: `F${n}` }));

@@ -6,7 +6,7 @@ const basis: Kaart = {
     id: 'a', dossierId: 'd1', afzender: 'facturen@brouwerij.test', factuurnummer: 'VF-9', datum: '2026-12-20', totaalCents: 12345, credit: false,
     stand: 'klopt', punten: [], leverancier: null, vraag: 'leverancier', vraagtekst: null, vraagjes: [], zelfInvoeren: false, magKlaar: false, telling: null, nummers: { kvk: '12345678', btw: 'NL999999999B01', iban: 'GB82 WEST 1234 5698 7654 32' },
     regels: [{ omschrijving: 'Testblond 24 x 33 cl met een erg lange omschrijving erbij', aantal: 2, eenheid: 'doos', totaalCents: 9600 }, { omschrijving: 'Vracht', aantal: null, eenheid: null, totaalCents: 603 }],
-    keuzes: [], nieuweNummers: null,
+    keuzes: [], nieuweNummers: null, voorstel: 1,
 };
 const LIJST: Lijst = {
     leveranciers: [{ id: 1, naam: 'Brouwerij Test' }, { id: 2, naam: 'Groothandel Proef' }],

@@ -10,6 +10,7 @@
  * De status hoort bij de opdracht, niet bij het poppetje. Een poppetje toont
  * de status van zijn nieuwste opdracht; het bord van de kamer toont ze allemaal.
  */
+import type { Herinnering } from '@/lib/mail/herinnering';
 import { kantoorTaken, type KantoorTaak } from './lijst';
 import { GEBOUWD, KAMERS, KETTINGEN, receptVan, type Kamer } from './register';
 
@@ -59,6 +60,8 @@ export interface Bronnen {
     paspoorten: { naam: string; vakjes: Record<string, { status: string; melding?: string | null }> ; updated_at: string }[];
     studioFotos: { sleutel: string; goed: boolean; created_at: string }[];
     concepten: { soort: string; titel: string; status: string; opmerkingen: number; created_at: string }[];
+    /** Betalingsherinneringen uit jouw mail. Die gaan altijd voor. */
+    herinneringen?: Herinnering[];
     /** Bronnen met werk voor jou die niet gelezen konden worden. */
     mist?: string[];
     bron: 'live' | 'voorbeeld';

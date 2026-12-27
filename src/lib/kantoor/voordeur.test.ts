@@ -6,7 +6,7 @@ import type { OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { KantoorTaak } from './hotel/lijst';
 import type { KamerStand } from './hotel/stand';
 import { ruimte } from './ruimtes';
-import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, kamerlamp, type DeurBron, type HalTaak } from './voordeur';
+import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, isHerinnering, kamerlamp, type DeurBron, type HalTaak } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03', MA = '2027-01-04';
 const taak = (t: Partial<Taak>): Taak => ({ id: 't', urgentie: 'vandaag', tijd: '', titel: 'Taak', detail: '', actie: 'Open', href: '/x', bron: 'aandacht', ...t });
@@ -28,6 +28,11 @@ describe('halTaken: wat kan wachten en wat niet', () => {
     });
     it('facturen en vragen zijn randzaken, elk onder zijn eigen kop', () => {
         expect(rand.map((t) => [t.id, t.rand, t.ruimte])).toEqual([['f', 'Facturen', 'cijfers'], ['k', 'Facturen', 'factuur'], ['vraag', 'Vragen van het kantoor', 'penthouse']]);
+    });
+    it('een betalingsherinnering is nooit een randzaak en staat vooraan', () => {
+        const uit = halTaken([kant({ id: 'tel', soort: 'tellen' }), kant({ id: 'herinnering-m', soort: 'herinnering' })], [WINKEL]);
+        expect(uit.nu[0]).toMatchObject({ id: expect.stringContaining('herinnering-m') });
+        expect([isHerinnering(uit.nu[0]), isHerinnering(uit.nu[1]), uit.rand.length]).toEqual([true, false, 0]);
     });
     it('mail staat nergens op de lijst: die telt op zijn deur', () => {
         expect([...nu, ...rand].some((t) => t.id === 'm')).toBe(false);

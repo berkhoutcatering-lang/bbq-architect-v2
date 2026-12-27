@@ -8,6 +8,7 @@ import { isTestwerk } from '../testwerk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
 import { amsterdamDag } from '@/lib/onderhoud/kosten';
+import { laadHerinneringen } from '@/lib/mail/herinnering';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
 import { maakKaarten, type DossierRij, type KetenRij as FactuurRij } from '../dossier/kaart';
 import { eenKeerVragen } from '../dossier/herken';
@@ -49,7 +50,8 @@ async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): 
     return bord.filter((r) => r.created_at >= sinds || wacht.has(r.keten_id));
 }
 
-export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new Date()): Promise<Bronnen> {
+/** `userId`: voor wie; alleen zijn eigen mail telt mee. */
+export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new Date(), userId?: string): Promise<Bronnen> {
     const sinds = new Date(nu.getTime() - 30 * 86_400_000).toISOString();
     const datum = amsterdamDatum(nu);
     /* Wat er op jou kan wachten maar niet gelezen kon worden: "niets wacht" is dan niet te zeggen. */
@@ -63,7 +65,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         }
     };
 
-    const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen] = await Promise.all([
+    const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen] = await Promise.all([
         veilig<OpdrachtRij[] | null>(async () => {
             /* Taken van een dossier (taak_id) horen niet op dit bord en zouden het vullen. */
             const { data, error } = await svc.from('kantoor_opdrachten')
@@ -151,7 +153,8 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             }));
         }, []),
         veilig(() => laadFacturen(svc, orgId, sinds), [], 'facturen'),
+        veilig(async () => (userId ? laadHerinneringen(svc, orgId, userId) : []), [], 'betalingsherinneringen'),
     ]);
 
-    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, mist: [...mist], bron: 'live' };
+    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, mist: [...mist], bron: 'live' };
 }

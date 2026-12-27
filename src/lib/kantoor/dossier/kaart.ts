@@ -7,7 +7,7 @@ import type { Koppeling } from './plek';
 import { MAX_VRAGEN, vraagjes, type Vraagje } from './navraag';
 import { telregels } from './telling';
 
-export interface KetenRij { id: string; titel: string; created_at: string; plan: { stap?: string; reden?: string; afzender?: string; dossier_id?: string; lezing?: Partial<Lezing>; natelling?: Natelling; koppeling?: Koppeling; toegevoegd?: number; /** Mathijs zei: deze stond er al. */ dubbel?: { door: string; op: string }; /** Mathijs zei: deze levering voerde ik zelf al in. */ al_ingevoerd?: { door: string; op: string; invoer_id: string }; /** Wat Mathijs zelf intikte. */ verbeterd?: unknown[] } }
+export interface KetenRij { id: string; titel: string; created_at: string; plan: { stap?: string; reden?: string; afzender?: string; dossier_id?: string; lezing?: Partial<Lezing>; natelling?: Natelling; koppeling?: Koppeling; toegevoegd?: number; /** De naam die op het papier staat. */ op_papier?: string | null; /** Mathijs zei: deze stond er al. */ dubbel?: { door: string; op: string }; /** Mathijs zei: deze levering voerde ik zelf al in. */ al_ingevoerd?: { door: string; op: string; invoer_id: string }; /** Wat Mathijs zelf intikte. */ verbeterd?: unknown[] } }
 export interface DossierRij { id: string; status: string; soort: string; vraag: string | null; leverancier_id: number | null; /** De levering waar deze factuur bij hoort. */ hoort_bij?: string | null }
 
 export interface Factuurkaart {

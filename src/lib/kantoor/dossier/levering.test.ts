@@ -454,6 +454,14 @@ describe('Al gelezen facturen opnieuw narekenen, zonder AI', () => {
             expect([keer, t.plan().stap]).toEqual([keren, 'geplaatst']);
         }
     });
+    it('vult Mathijs iets in terwijl de AI leest, dan blijft zijn antwoord staan', async () => {
+        const t = await leeg(); const lees = t.hulp.leesAi;
+        t.hulp.leesAi = async (...a) => { const k = stukken(t.db)[0]; k.plan = { ...(k.plan as object), verbeterd: [{ veld: 'totaal' }] }; return lees(...a); };
+        await t.draai();
+        expect(t.plan()).toMatchObject({ verbeterd: [{ veld: 'totaal' }], natelling: { sluit: false }, lezing: { regels: [] }, kosten_cents: 4 });
+        await t.draai();
+        expect(t.geteld.ai).toBe(2);
+    });
     it('twee rondes tegelijk lezen samen één keer opnieuw', async () => {
         const t = await leeg();
         await Promise.all([t.draai(), t.draai()]);

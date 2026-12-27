@@ -45,7 +45,7 @@ function Invullen({ k, bezig, doe, acties }: { k: Kaart; bezig: boolean; doe: Do
 }
 
 function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leveranciers: Lijst['leveranciers']; bezig: boolean; doe: Doe; acties: Acties }) {
-    const [lev, setLev] = useState('');
+    const [lev, setLev] = useState(k.voorstel ? String(k.voorstel) : '');
     const heeftNummers = Boolean(k.nummers.kvk || k.nummers.btw || k.nummers.iban);
     return (
         <li className={s.kaart}>
@@ -71,6 +71,7 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
                     </>}
                     <p className={s.klein}>Afzender van de mail: {k.afzender}</p>
                     {heeftNummers && <Nummerlijst n={k.nummers} />}
+                    {k.voorstel !== null && <p className={s.klein}>{leveranciers.find((l) => l.id === k.voorstel)?.naam} staat op het papier en al in je lijst, maar nog zonder nummers. Klopt dat? Dan herken ik hem daarna aan zijn nummers.</p>}
                     <label className={s.veld}>Leverancier
                         <select value={lev} onChange={(e) => setLev(e.target.value)}>
                             <option value="">Kies…</option>

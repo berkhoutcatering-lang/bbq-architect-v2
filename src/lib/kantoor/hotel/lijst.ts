@@ -4,16 +4,17 @@
  * Twee bronnen die er al waren: het kantoor (keuzes, facturen, leveringen) en
  * de dringende dingen van Vandaag (winkel, notities, mail, facturen te laat).
  * Er komt geen eigen administratie bij; elke regel wijst naar het scherm waar
- * je hem echt afhandelt. Proefwerk staat er nooit op.
+ * je hem echt afhandelt. Proefwerk staat er nooit op. Betalingsherinneringen
+ * staan altijd bovenaan.
  */
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { KAMERS } from './register';
 import type { Bronnen } from './stand';
 
-export interface KantoorTaak { id: string; kamer: string; soort: 'keuze' | 'factuur' | 'tellen' | 'levering'; titel: string; onder: string; href: string }
+export interface KantoorTaak { id: string; kamer: string; soort: 'herinnering' | 'keuze' | 'factuur' | 'tellen' | 'levering'; titel: string; onder: string; href: string }
 
-export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' | 'teUitpakken'>): KantoorTaak[] {
-    const uit: KantoorTaak[] = [];
+export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' | 'teUitpakken' | 'herinneringen'>): KantoorTaak[] {
+    const uit: KantoorTaak[] = (b.herinneringen ?? []).map((h) => ({ id: `herinnering-${h.mailId}`, kamer: 'factuur-prijs', soort: 'herinnering', titel: h.titel, onder: h.onder, href: `/mailbox?mail=${h.mailId}` }));
     const keuzes = b.keuzes.filter((k) => !k.gekozen);
     keuzes.forEach((k, n) => uit.push({ id: `keuze-${n}`, kamer: 'penthouse', soort: 'keuze', titel: k.vraag, onder: 'Kies A, B of C', href: '/kantoor/vandaag' }));
 
@@ -52,6 +53,7 @@ export interface LijstTaak {
 }
 
 const KANTOOR: Record<KantoorTaak['soort'], { plaatje: Plaatje; actie: string }> = {
+    herinnering: { plaatje: 'brief', actie: 'Open de mail' },
     keuze: { plaatje: 'boek', actie: 'Keuze bekijken' },
     factuur: { plaatje: 'reken', actie: 'Factuur bekijken' },
     levering: { plaatje: 'steekwagen', actie: 'Levering bekijken' },
@@ -70,6 +72,6 @@ export function vanKantoor(t: KantoorTaak): LijstTaak {
 }
 
 export function mijnLijst(kantoor: readonly KantoorTaak[], vandaag: readonly Taak[]): LijstTaak[] {
-    const eigen = kantoor.map(vanKantoor);
-    return [...vandaag.filter((t) => t.urgentie === 'nu').map(vanVandaag), ...eigen, ...vandaag.filter((t) => t.urgentie !== 'nu').map(vanVandaag)];
+    const eigen = kantoor.filter((t) => t.soort !== 'herinnering').map(vanKantoor);
+    return [...kantoor.filter((t) => t.soort === 'herinnering').map(vanKantoor), ...vandaag.filter((t) => t.urgentie === 'nu').map(vanVandaag), ...eigen, ...vandaag.filter((t) => t.urgentie !== 'nu').map(vanVandaag)];
 }

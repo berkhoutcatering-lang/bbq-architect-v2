@@ -32,6 +32,9 @@ export interface HalTaak extends LijstTaak {
     tijd: string;
 }
 
+/** Een betalingsherinnering gaat voor alles en heeft op de voordeur zijn eigen plek bovenaan. */
+export const isHerinnering = (t: Pick<HalTaak, 'id'>): boolean => t.id.startsWith('herinnering-');
+
 const kamerVan = (slug: string): RuimteId => RUIMTES.find((r) => r.agents.includes(slug))?.id ?? 'penthouse';
 
 export function halTaken(kantoor: readonly KantoorTaak[], vandaag: readonly Taak[]): { nu: HalTaak[]; rand: HalTaak[] } {
@@ -46,11 +49,11 @@ export function halTaken(kantoor: readonly KantoorTaak[], vandaag: readonly Taak
         ...kantoor.map((t): HalTaak => ({
             ...vanKantoor(t),
             ruimte: kamerVan(t.kamer),
-            rand: t.soort === 'tellen' || t.soort === 'levering' ? null : t.soort === 'factuur' ? 'Facturen' : 'Vragen van het kantoor',
+            rand: t.soort === 'tellen' || t.soort === 'levering' || t.soort === 'herinnering' ? null : t.soort === 'factuur' ? 'Facturen' : 'Vragen van het kantoor',
             tijd: '',
         })),
     ];
-    return { nu: alle.filter((t) => !t.rand), rand: alle.filter((t) => t.rand) };
+    return { nu: alle.filter((t) => !t.rand).sort((a, b) => Number(isHerinnering(b)) - Number(isHerinnering(a))), rand: alle.filter((t) => t.rand) };
 }
 
 const orderVan = (t: HalTaak) => /(?:bestelling|wegzet)-(\d+)$/.exec(t.id)?.[1] ?? null;

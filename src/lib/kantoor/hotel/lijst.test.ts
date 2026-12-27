@@ -4,7 +4,7 @@ import { kantoorTaken, mijnLijst } from './lijst';
 import type { Bronnen, KetenRij, OpdrachtRij } from './stand';
 
 const rij = (id: string, kamer: string, status: OpdrachtRij['status'], fout: string | null, wie = 'manager'): OpdrachtRij => ({ id, keten_id: id, kamer, wie, onderwerp: 'Voorbeeldbrouwer 12', status, kosten_cents: null, fout, created_at: '2026-12-22T08:00:00Z' });
-const b = (x: Partial<Bronnen>) => ({ keuzes: [], facturen: [], ketens: [], teUitpakken: 0, ...x }) as Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' | 'teUitpakken'>;
+const b = (x: Partial<Bronnen>) => ({ keuzes: [], facturen: [], ketens: [], teUitpakken: 0, ...x }) as Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' | 'teUitpakken' | 'herinneringen'>;
 const keten = (id: string, proef: boolean): KetenRij => ({ id, soort: 'twijfel', titel: 'x', status: 'wacht_op_jou', proef, created_at: '' });
 const taak = (id: string, urgentie: Taak['urgentie'], bron: Taak['bron'], extra: Partial<Taak> = {}): Taak => ({ id, urgentie, bron, tijd: '', titel: id, detail: '', actie: 'Open', href: '/x', ...extra });
 
@@ -27,6 +27,15 @@ describe('kantoorTaken', () => {
         const facturen = [rij('1', 'ontvangst', 'wacht_op_jou', 'Wacht op uitpakken en tellen')];
         expect(kantoorTaken(b({ facturen, teUitpakken: 1 })).map((t) => [t.titel, t.href])).toEqual([['Levering uitpakken en tellen', '/m/uitpakken']]);
         expect(kantoorTaken(b({ facturen, teUitpakken: 3 })).map((t) => t.titel)).toEqual(['Levering uitpakken en tellen', '2 leveringen uitpakken']);
+    });
+});
+
+const HERINNERING = { mailId: 'm7', van: 'Proefhandel', aantal: 1, titel: 'Betalingsherinnering van Proefhandel', onder: 'Het bedrag staat alleen in de bijlage · 9 december' };
+describe('betalingsherinneringen', () => {
+    it('staan bovenaan, ook als al het andere op proef staat', () => {
+        const kantoor = kantoorTaken(b({ herinneringen: [HERINNERING], ketens: [keten('a', true)] }));
+        expect(kantoor.map((t) => [t.titel, t.href])).toEqual([[HERINNERING.titel, '/mailbox?mail=m7']]);
+        expect(mijnLijst(kantoor, [taak('zet apart', 'nu', 'winkel')]).map((t) => t.titel)).toEqual([HERINNERING.titel, 'zet apart']);
     });
 });
 

@@ -19,7 +19,7 @@ export async function hotelStand(terug: string, voorbeeld: boolean): Promise<Hot
     const orgId = lid?.organization_id as string | undefined;
     if (!orgId) redirect('/');
     if (voorbeeld) return bouwStand(voorbeeldBronnen());
-    return bouwStand(await laadBronnen(createServiceSupabase(), orgId));
+    return bouwStand(await laadBronnen(createServiceSupabase(), orgId, new Date(), user.id));
 }
 
 /** Voor het beginscherm op de pc: dezelfde stand, zonder doorsturen. Alleen de eigenaar (er staan facturen op); anders null. */
@@ -33,7 +33,7 @@ export async function standVoorScherm(): Promise<{ stand: HotelStand; voornaam: 
     if (!orgId || lid?.role !== 'Admin') return null;
     const svc = createServiceSupabase();
     const [bronnen, profiel] = await Promise.all([
-        laadBronnen(svc, orgId),
+        laadBronnen(svc, orgId, new Date(), user.id),
         svc.from('profiles').select('naam').eq('user_id', user.id).eq('organization_id', orgId).limit(1).maybeSingle(),
     ]);
     return { stand: bouwStand(bronnen), voornaam: voornaamVan(profiel.data?.naam ?? user.user_metadata?.name) };
