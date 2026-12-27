@@ -1,0 +1,60 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
+import { keurInvoer, type NakijkInvoer } from '@/lib/bonnenNakijken';
+import { logBonAction } from '@/lib/dal/bonnen';
+import { RGS_BY_CODE } from '@/lib/rgsCategories';
+import { vandaagAmsterdam } from '@/lib/toonbank/overzicht';
+
+const bedrag = z.number().finite().min(-1_000_000).max(1_000_000).transform((n) => Math.round(n * 100) / 100);
+const invoer = z.object({
+    bonId: z.number().int().positive(),
+    /** `updated_at` van de bon zoals hij op het scherm stond. */
+    versie: z.string().max(60).nullable(),
+    datum: z.string().max(10), totaal: bedrag, netto: bedrag, btw9: bedrag, btw21: bedrag,
+    verlegd: z.enum(['buiten_eu', 'binnen_eu']).nullable(), rgs: z.string().max(20), zakelijkPct: z.number(),
+});
+type Uitslag = { ok: true } | { ok: false; fout: string };
+
+function ververs() {
+    for (const pad of ['/archief', '/financien', '/geld/boekhouder', '/geld/boekhouder/nakijken']) revalidatePath(pad);
+}
+
+/** Eén bon, met wat er op het scherm stond, in één keer bewaard en bevestigd. Een lijst tegelijk kan niet. */
+export async function bevestigBon(ruw: unknown): Promise<Uitslag> {
+    const gelezen = invoer.safeParse(ruw);
+    if (!gelezen.success) return { ok: false, fout: 'Niet alles is goed ingevuld.' };
+    const i = gelezen.data as NakijkInvoer & { bonId: number; versie: string | null };
+    const fout = keurInvoer(i, vandaagAmsterdam(new Date()));
+    if (fout) return { ok: false, fout };
+
+    const { supabase, user, orgId, isAdmin } = await toonbankLid();
+    if (!user || !orgId || !isAdmin) return { ok: false, fout: 'Alleen de eigenaar kan bonnen bevestigen.' };
+
+    let schrijf = supabase.from('bonnen').update({
+        datum: i.datum, totaal_bedrag: i.totaal, netto_bedrag: i.netto, btw_laag_bedrag: i.btw9, btw_hoog_bedrag: i.btw21, btw_verlegd: i.verlegd,
+        rgs_code: i.rgs, rgs_category_label: RGS_BY_CODE[i.rgs].label, ai_classify_status: 'verified', status: 'bevestigd', reconciliation_status: 'ok',
+        classified_at: new Date().toISOString(), classified_by_user_id: user.id, voorbelasting_bevestigd: true, zakelijk_pct: i.zakelijkPct,
+    }).eq('id', i.bonId).eq('organization_id', orgId).is('locked_at', null);
+    /* Is de bon sinds het openen veranderd, dan heeft hij iets anders goedgekeurd dan er nu staat. */
+    schrijf = i.versie === null ? schrijf.is('updated_at', null) : schrijf.eq('updated_at', i.versie);
+    const { data, error } = await schrijf.select('id');
+    if (error) return { ok: false, fout: `Bewaren lukte niet: ${error.message}` };
+    if (!data?.length) return { ok: false, fout: 'Deze bon is intussen veranderd of zit in een afgesloten maand. Vernieuw de pagina.' };
+    await logBonAction(supabase, i.bonId, 'voorbelasting_bevestigd', 'nagekeken bij de bon');
+    ververs();
+    return { ok: true };
+}
+
+/** Toch niet: de bevestiging gaat eraf, wat er verbeterd is blijft staan. */
+export async function trekIn(bonId: number): Promise<Uitslag> {
+    const { supabase, user, orgId, isAdmin } = await toonbankLid();
+    if (!user || !orgId || !isAdmin || !Number.isInteger(bonId)) return { ok: false, fout: 'Alleen de eigenaar kan dit terugdraaien.' };
+    const { data, error } = await supabase.from('bonnen').update({ voorbelasting_bevestigd: false }).eq('id', bonId).eq('organization_id', orgId).is('locked_at', null).select('id');
+    if (error || !data?.length) return { ok: false, fout: error ? `Terugdraaien lukte niet: ${error.message}` : 'Deze bon zit in een afgesloten maand.' };
+    await logBonAction(supabase, bonId, 'voorbelasting_ingetrokken');
+    ververs();
+    return { ok: true };
+}

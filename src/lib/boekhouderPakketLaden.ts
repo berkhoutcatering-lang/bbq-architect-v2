@@ -6,6 +6,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles, type Antwoord } from '@/lib/alles';
+import { kostensoortOpen } from '@/lib/bonnenNakijken';
 import { maakPakket, type Pakket, type PakketBon, type PakketPeriode } from '@/lib/boekhouderPakket';
 import type { PdfRit } from '@/lib/boekhouderPdf';
 import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
@@ -77,7 +78,7 @@ export async function laadPakket(sb: SupabaseClient, orgId: string, periode: Pak
     });
 
     const { pdf } = pakket;
-    const zonder = bonnen.data.filter((b) => !b.rgs_code || ['pending', 'twijfel'].includes(b.ai_classify_status || 'pending')).length;
+    const zonder = bonnen.data.filter(kostensoortOpen).length;
     const blokkade = !pdf.bonnen.length && !pdf.facturen.length && !pdf.kassa.length
         ? `Er is niets te versturen: geen bonnen, facturen of kassaverkoop in ${periode.label}.`
         : zonder ? `${plural(zonder, 'bon heeft', 'bonnen hebben')} nog geen kostensoort, of er is twijfel over. Handel die eerst af.` : null;

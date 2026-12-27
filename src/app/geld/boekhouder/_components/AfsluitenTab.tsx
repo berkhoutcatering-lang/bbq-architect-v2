@@ -134,7 +134,7 @@ export default function AfsluitenTab() {
         <div style={{ marginTop: 8 }}>
             {/* Jaar-nav */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                <div style={{ fontSize: 13, color: 'var(--muted)' }}>Sluit elke maand af als 'ie klaar is. Zodra een heel kwartaal is afgesloten, kun je de aangifte vastzetten en de cijfers overtypen bij de Belastingdienst.</div>
+                <div style={{ fontSize: 13, color: 'var(--muted)' }}>Sluit elke maand af als hij klaar is. Zodra een heel kwartaal is afgesloten, kun je de aangifte vastzetten en de cijfers overtypen bij de Belastingdienst.</div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                     <button onClick={() => setYear(y => y - 1)} className="bh-btn" style={{ minHeight: 32, padding: '0 8px' }} aria-label="Vorig jaar"><ChevronLeft size={14} /></button>
                     <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', minWidth: 48, textAlign: 'center' }}>{year}</span>
@@ -330,7 +330,6 @@ export default function AfsluitenTab() {
                             year={year}
                             quarter={lijstQ}
                             onSluit={() => setLijstQ(null)}
-                            onGewijzigd={() => laad(true)}
                         />
                     )}
 
