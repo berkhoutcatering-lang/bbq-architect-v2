@@ -7,6 +7,7 @@ import { leesBesteltijd } from '@/lib/kantoor/bestellen/besteltijd';
 import { verwachteDag } from '@/lib/kantoor/bestellen/blad';
 import { isKantoorTaak, keukenklussen, langeDag, rondeSleutel, type KlusRij as KeukenklusRij } from '@/lib/kantoor/week/week';
 import { minutenZin } from '@/lib/keukenplanner/duur';
+import { werkdag } from '@/lib/prep/werkdag';
 import { amsterdamDag, planDagen, plusDagen, type AfhaalRij, type KlusRij } from '@/lib/today/vandaagBlokken';
 import { bestellingHref } from '@/lib/winkel/bestellingLink';
 
@@ -60,7 +61,7 @@ export interface PlanningRijen {
 }
 /** Een taak bij een opdracht. */
 export interface PrepRij {
-    id: number; text: string | null; scheduled_at: string | null; status: string | null; done: boolean | null; duration_min: number | null; recipe_step_id: string | null; batch_key: string | null; event_id: number;
+    id: number; text: string | null; /** Zoveel dagen vóór de opdracht. */ dagen: number | null; scheduled_at: string | null; status: string | null; done: boolean | null; duration_min: number | null; recipe_step_id: string | null; batch_key: string | null; event_id: number;
     events: { name: string | null; date: string }; components?: { prep_minutes: number | null } | null;
 }
 /** Zo heten de bestellingen in de melding als ze niet, of niet allemaal, te lezen waren. */
@@ -98,6 +99,8 @@ function prepMinuten(r: PrepRij): number | null {
 /** Voorbereiding voor een opdracht; wat niet nodig was en de taken van het kantoor zelf doen niet mee. */
 const prepTaken = (rijen: readonly PrepRij[]) => rijen.filter((r) => r.status !== 'skipped' && !isKantoorTaak(r.batch_key));
 const opdrachtNaam = (r: PrepRij) => r.events.name?.trim() || 'opdracht zonder naam';
+/** Geteld vanaf de datum van de opdracht, zoals de agenda en de opdracht zelf doen. Het bewaarde tijdstip telt alleen als dat aantal er niet is. */
+const dagVan = (r: PrepRij) => werkdag(r.events.date, r.dagen) ?? (r.scheduled_at ? amsterdamDag(new Date(r.scheduled_at)) : null);
 const taken = (n: number) => `${n} ${n === 1 ? 'taak' : 'taken'}`;
 /** Hier staan de taken van een opdracht, onder Prep-agenda, en vink je ze af. Het kookbord leest een andere lijst (mep_items) en toont ze niet. */
 export const opdrachtTakenHref = (eventId: number) => `/events/${eventId}/hub`;
@@ -106,8 +109,9 @@ export const opdrachtTakenHref = (eventId: number) => `/events/${eventId}/hub`;
 function voorbereiding(rijen: readonly PrepRij[]): { dag: string; regel: PlanningRegel }[] {
     const groepen = new Map<string, PrepRij[]>();
     for (const r of prepTaken(rijen)) {
-        if (!r.scheduled_at) continue;
-        const k = `${r.event_id}|${amsterdamDag(new Date(r.scheduled_at))}`;
+        const op = dagVan(r);
+        if (!op) continue;
+        const k = `${r.event_id}|${op}`;
         groepen.set(k, [...(groepen.get(k) ?? []), r]);
     }
     return [...groepen].map(([k, g]) => {
@@ -137,8 +141,8 @@ export function zonderDag(rijen: Pick<PlanningRijen, 'bestellen' | 'voorbereidin
     const per = new Map<number, { rij: PrepRij; zonder: number; blijvenLiggen: number }>();
     for (const r of prepTaken(rijen.voorbereiding ?? [])) {
         if (r.done === true || r.status === 'done' || r.events.date.slice(0, 10) < vandaag) continue;
-        const eerder = r.scheduled_at !== null && amsterdamDag(new Date(r.scheduled_at)) < vandaag;
-        if (r.scheduled_at && !eerder) continue;
+        const op = dagVan(r), eerder = op !== null && op < vandaag;
+        if (op && !eerder) continue;
         const g = per.get(r.event_id) ?? { rij: r, zonder: 0, blijvenLiggen: 0 };
         per.set(r.event_id, { ...g, zonder: g.zonder + (eerder ? 0 : 1), blijvenLiggen: g.blijvenLiggen + (eerder ? 1 : 0) });
     }

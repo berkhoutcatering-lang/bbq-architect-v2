@@ -37,6 +37,7 @@ describe('leesTijd', () => {
         ['uur en los getal', 'Kook 1 uur 30'], ['plus', 'Kook 5+5 minuten'], ['tweemaal', 'Kook tweemaal 10 minuten'], ['herhaal', 'Kook 10 minuten en herhaal dit 3 keer'], ['nog eens', 'Kook 10 minuten, draai om en kook nog eens'], ['om en om', 'Bak ze 3 minuten om en om'], ['de eerste', 'Kook 1e 10 minuten op hoog'],
         ['per stuk', 'Rook 4 uur per brisket'], ['per pond', 'Rook 1 uur per pond'], ['schuine streep', 'Rook 1 uur/kg'], ['van-tot in woorden', 'Marineer twee à 3 uur'], ['ander getal', 'Snijd in 3 stukken en bak 10 minuten'],
         ['of tot de kern', 'Rook 3 uur of tot de kern 88 is'], ['langer', 'Bak 5 minuten langer als het nodig is'], ['extra', 'Bak nog 5 minuten extra'], ['één week', 'Marineer 1 week'], ['uurtjes', 'Rook 3 uurtjes'], ['kort geschreven', 'Bak 1u30'], ['kort in minuten', 'Bak 90m'], ['woord dat we niet kennen', 'Rook 3 uur volgens schema'],
+        ['nooit', 'Kook nooit 10 minuten'], ['kleiner dan', 'Rook < 3 uur'], ['komma als klok', 'Kook 1,30 uur'], ['verpakking', 'Kook de pasta 2 minuten onder de aangegeven tijd'],
     ])('laat leeg bij twijfel: %s', (_soort, zin) => {
         const t = leesTijd(zin);
         expect(t.min).toBeNull();
@@ -49,7 +50,8 @@ describe('leesTemperatuur', () => {
     it.each([['Roken op 110 °C', 110], ['Oven op 180 graden', 180], ['Oven op 180°', 180], ['Frituur op 175°C', 175], ['Rook 3 uur op 110 graden', 110], ['Rook bij 110°C tot het vlees 92 is', 110], ['Oven 180 graden, bak 30 minuten', 180], ['Vet op 180 graden', 180], ['Verwarm de oven voor op ca. 200 graden', 200], ['BBQ: 120 °C', 120]])('%s', (zin, uit) => expect(leesTemperatuur(zin)).toBe(uit));
     it.each(['Rook op 110 °C tot 88 °C', 'Rook 110-120 graden', 'Tussen 110 en 120 graden', 'Tot kern 88 °C', 'Kerntemperatuur 63 graden', 'Rook tot 88 graden', 'Boven 63 graden houden', 'Terugkoelen naar 4 graden', 'Snijd 200 g ui',
         'Eraf bij 92 graden', 'Haal eraf op 92°C', 'Haal van de smoker bij 92 graden', 'Vlees moet 74 graden zijn', 'Bereikt het vlees 74 graden, inpakken', 'Rook het vlees en pak het in bij 74 graden', 'Gaar bij 63 graden', 'Als het 88 graden is, eraf halen', 'Rook tot een temperatuur van 92 graden',
-        'Terugkoelen naar 40 graden', 'Bewaar op 60 graden', 'Warmhouden op 65 graden', 'Draai het vlees 180 graden', 'Snijd onder een hoek van 45 graden', 'Zet weg op 65 graden'])('leeg bij %s', (zin) => expect(leesTemperatuur(zin)).toBeNull());
+        'Terugkoelen naar 40 graden', 'Bewaar op 60 graden', 'Warmhouden op 65 graden', 'Draai het vlees 180 graden', 'Snijd onder een hoek van 45 graden', 'Zet weg op 65 graden',
+        'Smoker op 225 °F, 6 uur roken', 'Smoker op 225°F', 'Rook op 225 graden Fahrenheit', 'Rook op 225 graden F', 'Rook de ham op 72 graden binnenin', 'Rook de zalm op 52 graden van binnen', 'Braad op 55 graden rosé', 'Garen op 80 graden vleestemperatuur'])('leeg bij %s', (zin) => expect(leesTemperatuur(zin)).toBeNull());
 });
 
 describe('bewerkingVan', () => {

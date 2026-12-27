@@ -22,6 +22,8 @@
  * een tijd is ingevuld of gemeten schuift het vanzelf recht.
  */
 
+import { amsterdamDatum, dagenTussen } from '@/lib/souschef/tijd';
+
 /** Een receptstap zoals hij uit `recipe_steps` komt. */
 export interface ReceptStap {
     id: string;
@@ -92,6 +94,10 @@ export function faseVanStap(stap: ReceptStap): TaakUitStap['fase'] {
 }
 
 const MS = 60_000;
+
+/** Hoeveel dagen op de Nederlandse kalender een begin vóór de uitlevering ligt. Nul = op de dag zelf. */
+export const dagenVooraf = (begin: string | Date, uitlevering: string): number =>
+    Math.max(0, dagenTussen(amsterdamDatum(new Date(begin)), amsterdamDatum(new Date(uitlevering))));
 
 /**
  * Hoeveel minuten deze stap in beslag neemt.
@@ -206,9 +212,9 @@ export function takenUitReceptuur(invoer: PlanInvoer): TaakUitStap[] {
         const startMs = eindMs - (na.get(stap.id) ?? 0) * MS - (eigenDuur ?? 0) * MS;
         const start = new Date(startMs);
 
-        /* Hele dagen ervoor. Een stap die om 23:00 de avond ervóór begint is
-           "1 dag" en niet "0,7 dag" — de kok denkt in dagen, niet in breuken. */
-        const dagen = Math.max(0, Math.ceil((eindMs - startMs) / 86_400_000) - 1);
+        /* Dagen op de kalender. Een stap die om 23:00 de avond ervóór begint is
+           "1 dag" en niet "op de dag zelf" — de kok denkt in dagen, niet in uren. */
+        const dagen = dagenVooraf(start, uitlevering);
 
         const deel = stap.componentNaam ? `${stap.componentNaam} — ` : '';
 

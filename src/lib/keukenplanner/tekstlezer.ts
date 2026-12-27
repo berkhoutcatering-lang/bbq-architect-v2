@@ -85,15 +85,16 @@ const TIJD_IN_WOORDEN = /\b(half|halve|halfuur|anderhalf|anderhalve|kwartier|nac
 const HERHALING = /\b(?:elke|elk|iedere|ieder|om de)\s+(?:\d|half|halve|kwartier|uur|paar|minuut)/i;
 /* Een klok, een grens of een deel van het geheel is geen duur van deze stap. */
 const GEEN_DUUR = new RegExp([
-    '\\d{1,2}[:.]\\d{2}\\s*uur', '\\b(?:om|vanaf|tegen|voor|rond|tot|binnen|na|laatste|eerste|min|minimaal|minstens|max|maximaal|hooguit|hoogstens|tenminste|korter dan|langer dan|meer dan)\\.?\\s+(?:de\\s+)?\\d',
+    '\\d{1,2}[:.,]\\d{2}\\s*(?:uur|uren)', '\\b(?:om|vanaf|tegen|voor|rond|tot|binnen|na|laatste|eerste|min|minimaal|minstens|max|maximaal|hooguit|hoogstens|tenminste|korter dan|langer dan|meer dan)\\.?\\s+(?:de\\s+)?\\d',
     '\\bper\\s+(?:kilo|kg|stuk|portie|\\d)', '\\b(?:kant|kanten|zijde|zijden|weerszijden)\\b', '\\d\\s*(?:x|×|keer|maal)\\s*\\d', '\\b(?:vooraf|tevoren|van te voren|voor het serveren|voor gebruik)\\b', '\\b(?:houdbaar|houdbaarheid|bewaar|bewaren|bewaart)\\b',
 ].join('|'), 'i');
 /* Dan gaat de tijd over iets anders dan deze stap, of hij is er maar een deel van. */
 const TWIJFEL = new RegExp(`\\b(?:${[
     'voor', 'voordat', 'alvorens', 'na', 'nadat', 'per', 'of', 'tot', 'totdat', 'om', 'eerder', 'later', 'langer', 'korter', 'extra', 'eventueel', 'zeker', 'ruim', 'bijna', 'volgende', 'halverwege',
     'nog eens', 'nogmaals', 'opnieuw', 'weer', 'herhaal', 'herhalen', 'keer', 'maal', '\\w+maal', 'beide', 'start', 'begin', 'beginnen', 'totaal', 'tht', 'tgt', '\\w*bewaar\\w*', 'bewaren', '\\w*houdba\\w*', 'vacu[uü]m\\w*', 'bereidingstijd',
+    'nooit', 'niet', 'geen', 'aangegeven', 'verpakking',
     'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen', 'tien', 'elf', 'twaalf', 'vijftien', 'twintig', 'dertig', 'veertig',
-].join('|')})\\b|[+?]`, 'i');
+].join('|')})\\b|[+?<>≤≥]`, 'i');
 /* Meteen achter de tijd mag alleen staan wat hem de duur van de stap laat: het eind, een leesteken, de bewerking of een gewoon woordje. */
 const ERNA = new Set(['op', 'in', 'met', 'bij', 'onder', 'zonder', 'aan', 'door', 'en', 'laten', 'lang', 'staan', 'weg', 'wegzetten', 'trekken', 'drogen', 'afgedekt', 'ingepakt', 'zachtjes', 'rustig', 'langzaam', 'goed', 'gaar', 'de', 'het', 'een', 'dan', 'daarna']);
 /* Een getal dat geen tijd is: graden of een gewicht mag, de rest maakt de tijd onzeker ("1 uur 30", "in 3 stukken"). */
@@ -126,12 +127,14 @@ const VERHIT = '(?:rook|roken|smoken|garen|bak|bakken|grill|grillen|braad|braden
 /* De stand staat achter het toestel ("Oven 180 graden") of achter "op" of "bij", in hetzelfde stukje zin als het toestel of de bewerking. */
 const STAND = new RegExp(`\\b(?:${TOESTEL}\\s*[:(]?\\s*|(?:${TOESTEL}|${VERHIT})\\b(?:(?!\\ben\\b)[^,;.])*?\\b(?:op|bij)\\s+(?:ca\\.?\\s*|circa\\s+|ongeveer\\s+)?)\\d{2,3}\\s*(?:°|graden\\b)`, 'i');
 /* Dan gaat het over het vlees, over afkoelen of warmhouden, of over draaien. */
-const GEEN_STAND = /\b(?:kern\w*|gaar|klaar|haal|halen|eraf|eruit|af|uit|inpakken|pak|verpak\w*|als|zodra|wanneer|totdat|moet|bereik\w*|draai\w*|hoek|schuin|bewaar|bewaren|warmhouden|warm houden|houd|houden|koel\w*|afkoel\w*|terugkoel\w*|van de|van het)\b/i;
+const GEEN_STAND = /\b(?:kern\w*|gaar|klaar|haal|halen|eraf|eruit|af|uit|inpakken|pak|verpak\w*|als|zodra|wanneer|totdat|moet|bereik\w*|draai\w*|hoek|schuin|bewaar|bewaren|warmhouden|warm houden|houd|houden|koel\w*|afkoel\w*|terugkoel\w*|van de|van het|binnenin|binnenste|van binnen|vlees\s*temperatuur|ros[eé]|medium|rare|doorbakken|(?:vlees)?thermometer|gemeten)(?![a-zà-ÿ])/i;
+/* Fahrenheit is een andere schaal; omrekenen doen we niet, dus blijft het leeg. */
+const FAHRENHEIT = /fahrenheit|\d\s*(?:°|graden\b)?\s*F\b/i;
 
 /** De stand van oven of BBQ: ook "180 graden" en "180°". Alleen als er staat dat iets op die stand gaat; een kern, een hoek of twee getallen: leeg. */
 export function leesTemperatuur(zin: string): number | null {
     const graden = [...zin.matchAll(/(\d{2,3})\s*(?:°\s*C?\b|°|graden\b)/gi)].map((m) => Number(m[1]));
-    if (graden.length !== 1 || GEEN_STAND.test(zin) || !STAND.test(zin) || /\d\s*°?\s*(?:-|–|à|a|of|en|tot|\/)\s*\d{2,3}\s*(?:°|graden)/i.test(zin)) return null;
+    if (graden.length !== 1 || FAHRENHEIT.test(zin) || GEEN_STAND.test(zin) || !STAND.test(zin) || /\d\s*°?\s*(?:-|–|à|a|of|en|tot|\/)\s*\d{2,3}\s*(?:°|graden)/i.test(zin)) return null;
     return graden[0] >= 40 && graden[0] <= 300 ? graden[0] : null;
 }
 

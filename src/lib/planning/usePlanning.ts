@@ -43,7 +43,7 @@ export function usePlanning({ van, tot }: Bereik, beurt = 0): PlanningStand | nu
                 alles<KlusRij>((a, b) => sb.from('prep_tasks').select(KLUS_KOLOMMEN).eq('organization_id', orgId).or(KANTOORTAKEN).order('id').range(a, b) as unknown as Antwoord<KlusRij>),
                 sb.from('leveranciers').select('id, naam, order_cutoff, lead_time_days').eq('organization_id', orgId).is('archived_at', null).or('order_cutoff.not.is.null,lead_time_days.not.is.null').limit(200),
                 sb.from('concept_inkoop_orders').select(VERSTUURD_KOLOMMEN).eq('organization_id', orgId).eq('status', 'sent').gte('sent_at', `${plusDagen(van, -60)}T00:00:00Z`).limit(500),
-                laadVoorbereiding(sb, orgId, { van, tot }),
+                laadVoorbereiding(sb, orgId, { van }),
             ]);
             if (!levend) return;
             /* De database geeft per vraag hooguit duizend regels. */

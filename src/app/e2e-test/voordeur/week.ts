@@ -29,10 +29,10 @@ const STAPPEN: ArtikelStappen = new Map([
     ['Borrelplank voor 10 personen', { gerechtId: 'g2', stappen: [{ tekst: 'Spek pekelen', minuten: 2880, deel: null }, { tekst: 'Spek roken op lage temperatuur', minuten: 480, deel: null }, { tekst: 'Plank opmaken', minuten: null, deel: null }] }],
 ]);
 const OPDRACHTEN = [{ id: 201, name: 'Proefdiner met een behoorlijk lange naam', date: '2027-01-08', guests: 60 }, { id: 202, name: 'Proeflunch', date: '2027-01-15', guests: null }];
-const prep = (id: number, text: string, scheduled_at: string | null, over: Partial<PrepRij> = {}): PrepRij => ({ id, text, scheduled_at, status: 'planned', done: false, duration_min: null, recipe_step_id: null, batch_key: null, event_id: 201, events: { name: OPDRACHTEN[0].name, date: OPDRACHTEN[0].date }, ...over });
+const prep = (id: number, text: string, dagen: number | null, over: Partial<PrepRij> = {}): PrepRij => ({ id, text, dagen, scheduled_at: null, status: 'planned', done: false, duration_min: null, recipe_step_id: null, batch_key: null, event_id: 201, events: { name: OPDRACHTEN[0].name, date: OPDRACHTEN[0].date }, ...over });
 const VOORBEREIDING: PrepRij[] = [
-    prep(31, 'Proefbout: Droog zouten', '2027-01-06T09:00:00Z', { recipe_step_id: 's1', duration_min: 20 }), prep(32, 'Proefbout: Roken', '2027-01-07T07:00:00Z', { recipe_step_id: 's2', duration_min: 600 }),
-    prep(33, 'Proefsalade: Dressing', '2027-01-07T09:00:00Z', { recipe_step_id: 's3' }), prep(34, 'Proefsalade: Kruiden plukken', '2027-01-07T10:00:00Z', { status: 'done' }), prep(35, 'Borden tellen', null),
+    prep(31, 'Proefbout: Droog zouten', 2, { recipe_step_id: 's1', duration_min: 20 }), prep(32, 'Proefbout: Roken', 1, { recipe_step_id: 's2', duration_min: 600 }),
+    prep(33, 'Proefsalade: Dressing', 1, { recipe_step_id: 's3' }), prep(34, 'Proefsalade: Kruiden plukken', 1, { status: 'done' }), prep(35, 'Borden tellen', null),
 ];
 /** Wat het kantoor voor de lunch zou voorstellen. */
 export const PROEFVOORSTEL: VoorbereidTaak[] = [{ tekst: 'Proefsoep: Bouillon trekken', dag: '2027-01-03', minuten: 1440 }, { tekst: 'Proefsoep: Groente snijden', dag: '2027-01-14', minuten: null }, { tekst: 'Proefbrood: Deeg kneden', dag: '2027-01-15', minuten: 15 }];

@@ -71,6 +71,7 @@ describe.skipIf(!lokaal)('een verzonnen week (testdatabase)', () => {
         await taak('Met taken', 'Roken', { scheduled_at: `${plusDagen(vandaag, 2)}T10:00:00Z` });
         await taak('Met taken', 'Snijden', { scheduled_at: `${plusDagen(vandaag, 2)}T11:00:00Z`, status: 'done' });
         await taak('Met taken', 'Borden tellen', { qty_source: 'manual' });
+        await taak('Met taken', 'Linnen halen', { qty_source: 'manual', dagen: null });
         await taak('Geannuleerd', 'Mag niet mee', { scheduled_at: `${plusDagen(vandaag, 2)}T10:00:00Z` });
         await taak('Afhaaldag', 'Mag ook niet mee', { scheduled_at: `${plusDagen(vandaag, 2)}T10:00:00Z` });
 
@@ -99,7 +100,7 @@ describe.skipIf(!lokaal)('een verzonnen week (testdatabase)', () => {
         expect(v('Proef Een').stappen).toEqual([{ nr: 1, tekst: '8× Schaal · Vlees snijden', minuten: 45, eerder: 0, onzeker: true }, { nr: 2, tekst: '8× Schaal · Schaal opmaken', minuten: null, eerder: 0, onzeker: true }]);
         expect(v('Proef Twee')).not.toHaveProperty('stappen');
         expect(v('Proef Drie').stappen!.map((x) => [x.tekst, x.minuten])).toEqual([['4× Schaal · Vlees snijden', 45], ['4× Schaal · Schaal opmaken', null], ['Brood', null]]);
-        expect(w.opdrachten.map((o) => [o.naam, o.taken, o.eigen]).sort()).toEqual([['Met taken', 2, 1], ['Tegelijk', 0, 0], ['Zonder menu', 0, 0], ['Zonder taken', 0, 0]]);
+        expect(w.opdrachten.map((o) => [o.naam, o.taken, o.eigen]).sort()).toEqual([['Met taken', 2, 2], ['Tegelijk', 0, 0], ['Zonder menu', 0, 0], ['Zonder taken', 0, 0]]);
         expect(w.stappen.map((x) => [x.id, x.open]).slice(0, 2)).toEqual([['klussen', 3], ['opdrachten', 3]]);
     });
 
@@ -174,9 +175,9 @@ describe.skipIf(!lokaal)('een verzonnen week (testdatabase)', () => {
 
     it('voorbereiding en leveringen: op hun dag, en wat geen dag heeft staat apart', async () => {
         const rijen = await planning();
-        expect(rijen.voorbereiding!.map((r) => r.text)).toEqual(['Roken', 'Snijden', 'Borden tellen']);
+        expect(rijen.voorbereiding!.map((r) => r.text)).toEqual(['Roken', 'Snijden', 'Borden tellen', 'Linnen halen']);
         const plan = bouwPlanning(rijen, b, false).flatMap((d) => d.regels.map((r) => [d.dag, r.titel, r.detail]));
-        expect(plan).toEqual([[plusDagen(vandaag, 2), 'Voorbereiding Met taken', 'nog 1 van 2 taken, tijd nog invullen'], [plusDagen(vandaag, 2), 'Levering van Proefhandel Twee dagen', 'in de loop van de dag']]);
+        expect(plan).toEqual([[plusDagen(vandaag, 2), 'Voorbereiding Met taken', 'nog 2 van 3 taken, tijd nog invullen'], [plusDagen(vandaag, 2), 'Levering van Proefhandel Twee dagen', 'in de loop van de dag']]);
         expect(zonderDag(rijen, vandaag).map((r) => r.titel)).toEqual(['Levering van Proefhandel Onbekend', 'Voorbereiding Met taken']);
     });
 
@@ -204,6 +205,13 @@ describe.skipIf(!lokaal)('een verzonnen week (testdatabase)', () => {
         for (const r of rijen) expect(plusDagen(plusDagen(vandaag, 3), -r.dagen)).toBe(amsterdamDag(new Date(r.scheduled_at)));
         expect(await tel()).toBe(3);
         expect((await week()).opdrachten.find((o) => o.id === eventId)).toMatchObject({ taken: 3, eigen: 0 });
+        /* Verzet hij de opdracht, later of juist eerder, dan staat het werk in de planning weer zoveel dagen ervoor. */
+        const opDag = async () => bouwPlanning(await planning(), b, false).flatMap((d) => d.regels.filter((r) => r.titel === 'Voorbereiding Zonder taken').map((r) => [d.dag, r.taken!.length]));
+        for (const over of [5, 2]) {
+            await sb.from('events').update({ date: plusDagen(vandaag, over) }).eq('id', eventId);
+            expect(await opDag()).toEqual([[plusDagen(vandaag, over), 3]]);
+        }
+        await sb.from('events').update({ date: plusDagen(vandaag, 3) }).eq('id', eventId);
         expect(await acties.bekijkVoorbereiding({ eventId: events['Zonder menu'] })).toEqual({ error: 'Bij deze opdracht staat nog geen menu.' });
         expect(await acties.maakVoorbereiding({ eventId: 999_999_999, gezien })).toEqual({ error: 'Deze opdracht bestaat niet meer.' });
     });

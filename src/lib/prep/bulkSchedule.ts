@@ -23,8 +23,8 @@ import { calculateProductionPlan } from './productionQty';
 import { componentHoeveelheidVoorGasten } from '@/lib/gerecht-kosten';
 import { gastenVoorGerecht } from '@/lib/menuGasten';
 import { alles } from '@/lib/alles';
-import { amsterdamDatum, amsterdamIso, dagenTussen, isDatum, isTijd } from '@/lib/souschef/tijd';
-import { takenUitReceptuur, type ReceptStap } from './uitReceptuur';
+import { amsterdamIso, isDatum, isTijd } from '@/lib/souschef/tijd';
+import { dagenVooraf, takenUitReceptuur, type ReceptStap } from './uitReceptuur';
 import { teVeel } from './vroegste';
 
 /** Alles wat de planner van een receptstap moet weten om er een taak van te maken. */
@@ -409,7 +409,7 @@ export async function bulkScheduleEventPrep(
        server-berekend — nooit AI. */
     const dishesWithComponents = new Set<string>();
     const inDeStappen = new Set<GcRow>();
-    const compGroups = new Map<number, {
+    const compGroups = new Map<string, {
         component: NonNullable<GcRow['components']>;
         totalQty: number;
         unit: string | null;
@@ -434,13 +434,13 @@ export async function bulkScheduleEventPrep(
         const stappen = stappenPerGerecht.get(dish.id);
         if (!stappen || stappen.length === 0) continue;
 
-        const hoeveelheid = new Map<string, { qty: number; unit: string | null }>();
+        const hoeveelheid = new Map<string, Hoeveelheid[]>();
         for (const row of componentsByDish.get(dish.id) ?? []) {
             const stap = stapVanBouwsteen(stappen, row.components!);
             if (!stap) continue;
             inDeStappen.add(row);
-            const qty = hoeveel(row), al = hoeveelheid.get(stap.id);
-            if (qty > 0 && (!al || al.unit === row.unit)) hoeveelheid.set(stap.id, { qty: (al?.qty ?? 0) + qty, unit: row.unit });
+            const target_qty = hoeveel(row);
+            if (target_qty > 0) hoeveelheid.set(stap.id, [...(hoeveelheid.get(stap.id) ?? []), { target_qty, target_unit: row.unit }]);
         }
         const courseId = courseByGerecht.get(dish.id) ?? null;
         const uitReceptuur = takenUitReceptuur({
@@ -452,7 +452,7 @@ export async function bulkScheduleEventPrep(
 
         for (const t of uitReceptuur) {
             receptuurCount++;
-            const nodig = hoeveelheid.get(t.recipe_step_id);
+            const nodig = opgeteld(hoeveelheid.get(t.recipe_step_id) ?? []);
             taskRows.push({
                 event_id: eventId,
                 organization_id: orgId,
@@ -493,13 +493,15 @@ export async function bulkScheduleEventPrep(
         for (const row of comps) {
             const comp = row.components!;
             const qty = hoeveel(row);
-            const existing = compGroups.get(comp.id);
+            /* Kilo's en stuks tel je niet bij elkaar op: per eenheid een eigen taak. */
+            const sleutel = `${comp.id}|${row.unit ?? ''}`;
+            const existing = compGroups.get(sleutel);
             if (existing) {
                 existing.totalQty += qty;
                 existing.dishNames.push(dish.naam);
                 existing.dishIds.push(dish.id);
             } else {
-                compGroups.set(comp.id, {
+                compGroups.set(sleutel, {
                     component: comp,
                     totalQty: qty,
                     unit: row.unit,
@@ -536,7 +538,7 @@ export async function bulkScheduleEventPrep(
             qty_source: 'server_recipe',
             priority: 50,
             status: 'planned',
-            dagen: dagenBeforeEvent(scheduledAt, eventStartISO),
+            dagen: dagenVooraf(scheduledAt, eventStartISO),
             component_id: comp.id,
             duration_min: comp.prep_minutes ?? (options.alleenBekendeTijden ? null : boughtIn ? 10 : 30),
             batch_key: `comp:${comp.id}:${event.date}`,
@@ -552,7 +554,7 @@ export async function bulkScheduleEventPrep(
         if (stappenPerGerecht.has(dish.id)) continue;
         const template = options.alleenBekendeTijden ? null : findTemplateForDish(dish.naam);
         const courseId = courseByGerecht.get(dish.id) ?? null;
-        const ingredientForDish = productionPlan.filter((p) => p.gerecht_id === dish.id);
+        const nodig = opgeteld(productionPlan.filter((p) => p.gerecht_id === dish.id));
 
         if (!template) {
             if (dishesWithComponents.has(dish.id)) continue; // componenten dekken dit gerecht
@@ -567,12 +569,12 @@ export async function bulkScheduleEventPrep(
                 station_id: stationByType.get('prep') ?? null,
                 gerecht_id: dish.id,
                 course_id: courseId,
-                target_qty: ingredientForDish.reduce((sum, l) => sum + l.target_qty, 0) || null,
-                target_unit: ingredientForDish[0]?.target_unit ?? null,
+                target_qty: nodig?.qty ?? null,
+                target_unit: nodig?.unit ?? null,
                 qty_source: 'server_recipe',
                 priority: 50,
                 status: 'planned',
-                dagen: dagenBeforeEvent(scheduledAtForPhase('other', { eventStart: eventStartISO }), eventStartISO),
+                dagen: dagenVooraf(scheduledAtForPhase('other', { eventStart: eventStartISO }), eventStartISO),
                 component_id: null,
                 duration_min: options.alleenBekendeTijden ? null : 30,
                 batch_key: null,
@@ -601,24 +603,17 @@ export async function bulkScheduleEventPrep(
                 station_id: stationId,
                 gerecht_id: dish.id,
                 course_id: courseId,
-                target_qty: stepCarriesQty(step) && ingredientForDish.length > 0
-                    ? ingredientForDish.reduce((sum, l) => sum + l.target_qty, 0)
-                    : null,
-                target_unit: stepCarriesQty(step) ? ingredientForDish[0]?.target_unit ?? null : null,
+                target_qty: stepCarriesQty(step) ? nodig?.qty ?? null : null,
+                target_unit: stepCarriesQty(step) ? nodig?.unit ?? null : null,
                 qty_source: 'server_recipe',
                 priority: stepPriority(step),
                 status: 'planned',
-                dagen: dagenBeforeEvent(scheduledAt, eventStartISO),
+                dagen: dagenVooraf(scheduledAt, eventStartISO),
                 component_id: null,
                 duration_min: templateStepDuration(step),
                 batch_key: null,
             });
         }
-    }
-
-    /* De planning leest het tijdstip, de opdracht zelf leest `dagen`. In de week moeten die twee dezelfde dag noemen. */
-    if (options.alleenBekendeTijden) {
-        for (const t of taskRows) t.dagen = Math.max(0, dagenTussen(amsterdamDatum(new Date(t.scheduled_at)), event.date));
     }
 
     if (options.dryRun) {
@@ -686,6 +681,13 @@ function componentStationType(name: string): string {
     if (/\b(gerookt|rook|smoke)/.test(n)) return 'smoker';
     if (/(bak|grill|frituur|warm)/.test(n)) return 'warm';
     return 'koud';
+}
+
+interface Hoeveelheid { target_qty: number; target_unit: string | null }
+/** Alles samen, alleen als het in dezelfde eenheid staat; anders geen aantal. */
+function opgeteld(regels: readonly Hoeveelheid[]): { qty: number; unit: string | null } | null {
+    if (!regels.length || regels.some((r) => r.target_unit !== regels[0].target_unit)) return null;
+    return { qty: regels.reduce((som, r) => som + r.target_qty, 0), unit: regels[0].target_unit };
 }
 
 function roundQty(qty: number): number {
@@ -936,12 +938,4 @@ function stepPriority(step: RecipePhaseStep): number {
         other: 50,
     };
     return map[step.phase] ?? 50;
-}
-
-function dagenBeforeEvent(scheduledAt: string, eventStartISO: string): number {
-    const d1 = new Date(scheduledAt).getTime();
-    const d2 = new Date(eventStartISO).getTime();
-    if (!Number.isFinite(d1) || !Number.isFinite(d2)) return 0;
-    const diffDays = Math.floor((d2 - d1) / (24 * 60 * 60 * 1000));
-    return Math.max(-1, diffDays);
 }

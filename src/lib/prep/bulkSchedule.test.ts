@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { bulkScheduleEventPrep, matchGerechtIdByName } from './bulkSchedule';
+import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 
 /**
  * Tests gebruiken een minimal mock-supabase die alleen de specifieke queries
@@ -639,6 +640,36 @@ describe('bulkScheduleEventPrep — bouwstenen naast eigen stappen', () => {
         });
         expect(await plan(state)).toMatchObject({ taskCount: 3, componentCount: 0 });
         expect(rijen(state)).toEqual([['Proefgerecht — Proefsaus — Mengen', null, 1, 'l'], ['Proefgerecht — Proefsaus — Koelen', null, null, null], ['Proefgerecht — Proefworst — Draaien', 8, 2, 'kg']]);
+    });
+});
+
+describe('bulkScheduleEventPrep — kilo\'s en stuks', () => {
+    type Rij = { text: string; target_qty: number | null; target_unit: string | null; dagen: number; scheduled_at: string };
+    const aantallen = (state: MockState) => (state.inserted as Rij[]).map((r) => [r.text, r.target_qty, r.target_unit]);
+    const twee = { dishes: [{ id: 'dish-1', naam: 'Proefkom', ingredient_costs: null }, { id: 'dish-2', naam: 'Proefplank', ingredient_costs: null }], offerteMenuSelection: { hoofd: [{ gerecht_id: 'dish-1' }, { gerecht_id: 'dish-2' }] } };
+    const op2 = (rij: ReturnType<typeof comp>) => ({ ...rij, gerecht_id: 'dish-2' });
+
+    it.each([[false], [true]])('dezelfde bouwsteen in kilo\'s en in stuks wordt nooit één getal (week: %s)', async (alleenBekendeTijden) => {
+        const state = basis({ ...twee, recipeSteps: [stap({ gerecht_id: 'dish-2' })], gerechtComponents: [comp(7, 'Proefbrood', { quantity_used: 0.05 }), op2(comp(7, 'Proefbrood', { quantity_used: 1, unit: 'stuk' }))] });
+        await plan(state, { alleenBekendeTijden });
+        expect(aantallen(state)).toEqual([['Proefplank — Snijden', null, null], ['Proefbrood — Proefkom', 1, 'kg'], ['Proefbrood — Proefplank', 20, 'stuk']]);
+    });
+    it('in dezelfde eenheid blijft het één taak met het totaal', async () => {
+        const state = basis({ ...twee, gerechtComponents: [comp(7, 'Proefbrood', { quantity_used: 0.05 }), op2(comp(7, 'Proefbrood', { quantity_used: 0.1 }))] });
+        await plan(state);
+        expect(aantallen(state)).toEqual([['Proefbrood — Proefkom + Proefplank', 3, 'kg']]);
+    });
+    it('verschillende eenheden op één stap, of in één gerecht: dan geen aantal', async () => {
+        const opStap = basis({ recipeSteps: [stap({ prep_group: 'Proefbrood' })], gerechtComponents: [comp(7, 'Proefbrood'), comp(7, 'Proefbrood', { unit: 'stuk' })] });
+        const los = basis({ dishes: [{ id: 'dish-1', naam: 'Proefgerecht', ingredient_costs: [{ naam: 'Meel', qty_pp: 0.1, unit: 'kg' }, { naam: 'Ei', qty_pp: 1, unit: 'st' }] as never }] });
+        for (const state of [opStap, los]) { await plan(state); expect((state.inserted as Rij[]).map((r) => [r.target_qty, r.target_unit])).toEqual([[null, null]]); }
+    });
+    it('ook bij een geaccepteerde offerte noemt `dagen` dezelfde dag als het tijdstip', async () => {
+        const state = basis({ event: { ...basis().event!, start_time: '12:00:00' }, dishes: [{ id: 'dish-1', naam: 'Brisket', ingredient_costs: null }], gerechtComponents: [comp(7, 'Texas-rub')] });
+        await plan(state);
+        const rijen = state.inserted as Rij[];
+        expect(rijen.some((r) => r.dagen === 1)).toBe(true);
+        for (const r of rijen) expect([r.text, plusDagen('2027-01-08', -r.dagen)]).toEqual([r.text, amsterdamDag(new Date(r.scheduled_at))]);
     });
 });
 

@@ -8,6 +8,7 @@ import { detectAllConflicts } from '@/lib/conflictDetection';
 import type { LucideProps } from 'lucide-react';
 import type { Event as DbEvent, PrepTask } from '@/types';
 import { isKantoorTaak } from '@/lib/kantoor/week/week';
+import { werkdag } from '@/lib/prep/werkdag';
 import type { AgendaPersonal } from '@/types/database.types';
 import {
     PartyPopper, ClipboardList, Users, Truck,
@@ -1012,13 +1013,11 @@ function mapPersonalToAgendaEvent(p: AgendaPersonal): AgendaEvent {
 function mapPrepTaskToAgendaEvent(p: PrepTask, eventDateMap: Record<number, string>): AgendaEvent | null {
     const eventDate = eventDateMap[p.event_id];
     if (!eventDate) return null;
-    /* dagen = zoveel dagen vooraf. Oude taken hebben het met een min ervoor bewaard; voorbereiden doe je nooit na het feest. */
-    const dt = new Date(eventDate);
-    dt.setDate(dt.getDate() - Math.abs(p.dagen || 0));
+    const dag = werkdag(eventDate, p.dagen) ?? eventDate.slice(0, 10);
     return ev(
         'pt_' + p.id,
         'prep',
-        dt.getDate(),
+        Number(dag.slice(8)),
         8,
         1,
         p.text || 'Prep-taak',
@@ -1026,7 +1025,7 @@ function mapPrepTaskToAgendaEvent(p: PrepTask, eventDateMap: Record<number, stri
             for: 'evt_' + p.event_id,
             critical: false,
             done: !!p.done,
-            dbDate: dt.toISOString().slice(0, 10),
+            dbDate: dag,
         }
     );
 }

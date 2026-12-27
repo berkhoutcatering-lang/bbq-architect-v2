@@ -82,7 +82,7 @@ describe('bouwPlanning', () => {
 });
 
 describe('voorbereiding voor opdrachten', () => {
-    const prep = (id: number, over: Partial<PrepRij> = {}): PrepRij => ({ id, text: `Taak ${id}`, scheduled_at: '2026-12-22T09:00:00Z', status: 'planned', done: false, duration_min: null, recipe_step_id: null, batch_key: null, event_id: 7, events: { name: 'Proeffeest', date: '2026-12-24' }, ...over });
+    const prep = (id: number, over: Partial<PrepRij> = {}): PrepRij => ({ id, text: `Taak ${id}`, dagen: null, scheduled_at: '2026-12-22T09:00:00Z', status: 'planned', done: false, duration_min: null, recipe_step_id: null, batch_key: null, event_id: 7, events: { name: 'Proeffeest', date: '2026-12-24' }, ...over });
     const dag = (...voorbereiding: PrepRij[]) => bouwPlanning({ ...leeg, voorbereiding }, { van: D, tot: '2026-12-28' }, false);
 
     it('één regel per opdracht per dag, zonder klok, met de weg naar de opdracht waar je ze afvinkt', () => {
@@ -107,6 +107,18 @@ describe('voorbereiding voor opdrachten', () => {
     it('zonder dag of blijven liggen: dat staat apart en verdwijnt niet stil', () => {
         const voorbereiding = [prep(1, { scheduled_at: null }), prep(2, { scheduled_at: '2026-12-20T09:00:00Z' }), prep(3, { scheduled_at: '2026-12-20T09:00:00Z', done: true }), prep(4), prep(5, { event_id: 9, scheduled_at: null, events: { name: 'Voorbij', date: '2026-12-01' } })];
         expect(zonderDag({ voorbereiding }, D)).toEqual([{ id: 'voorbereiding-7-zonder', soort: 'voorbereiding', tijd: '', titel: 'Voorbereiding Proeffeest', detail: '1 taak van een eerdere dag nog open, 1 taak zonder dag. De opdracht is donderdag 24 december', klaar: false, href: '/events/7/hub' }]);
+    });
+    it('krijgt de opdracht een andere datum, dan schuift het werk mee; het bewaarde tijdstip telt dan niet meer', () => {
+        const verzet = (date: string, dagen = 1) => dag(prep(1, { dagen, events: { name: 'Proeffeest', date } })).map((d) => d.dag);
+        expect([verzet('2026-12-23'), verzet('2026-12-28'), verzet('2027-01-20')]).toEqual([['2026-12-22'], ['2026-12-27'], []]);
+        /* Naar voren gehaald en de dag is al voorbij: dan staat het bij wat bleef liggen. */
+        const voorbij = [prep(1, { dagen: 3, scheduled_at: '2026-12-27T09:00:00Z', events: { name: 'Proeffeest', date: '2026-12-24' } })];
+        expect(zonderDag({ voorbereiding: voorbij }, D).map((r) => r.detail)).toEqual(['1 taak van een eerdere dag nog open. De opdracht is donderdag 24 december']);
+    });
+    it('wel een aantal dagen vooraf maar geen tijdstip: gewoon op die dag, net als in de agenda', () => {
+        const los = [prep(1, { scheduled_at: null, dagen: 1 }), prep(2, { scheduled_at: null, dagen: -2 })];
+        expect(dag(...los).map((d) => d.dag)).toEqual(['2026-12-22', '2026-12-23']);
+        expect(zonderDag({ voorbereiding: los }, D)).toEqual([]);
     });
     it('een kleine taak uit een keukenklus zegt zijn tijd, of dat die er nog niet is', () => {
         const keuken = [[1, 45], [2, null]].map(([nr, duration_min]) => ({ id: nr!, text: `Proef: stap ${nr}`, dagen: 2, status: 'planned', duration_min, batch_key: `bestelling:1:2026-12-24:${nr}` }));

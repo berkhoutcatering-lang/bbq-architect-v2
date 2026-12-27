@@ -132,6 +132,11 @@ describe('takenUitReceptuur — achteruit vanaf de uitlevering', () => {
         expect(pekelMaken.dagen).toBe(7);
     });
 
+    it('de avond ervoor is een dag ervoor, ook als het minder dan 24 uur scheelt', () => {
+        const [taak] = takenUitReceptuur({ gerechtId: 'g1', gerechtNaam: 'Proef', uitlevering: '2027-01-08T11:00:00Z', stappen: [stap({ id: 'a', step_order: 1, tekst: 'Garen', duur_passief_min: 780 })] });
+        expect([taak.scheduled_at, taak.dagen]).toEqual(['2027-01-07T22:00:00.000Z', 1]);
+    });
+
     it('onbekende duren houden de volgorde overeind', () => {
         /* Alles nul: dan staat alles op de uitlevering, maar de prioriteit
            bewaart de volgorde zodat het bord hem goed toont. */
