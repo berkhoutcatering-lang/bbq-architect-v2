@@ -1,4 +1,4 @@
--- Tests voor migratie 20270103090000_kantoor_terugdraaien. Alleen op de lokale
+-- Tests voor migratie 20270103100000_kantoor_terugdraaien. Alleen op de lokale
 -- test-Postgres; zie draai.sh. Alle gegevens verzonnen.
 \set ON_ERROR_STOP 1
 \set QUIET 1
@@ -65,8 +65,8 @@ CREATE OR REPLACE FUNCTION pg_temp.d(id_ UUID) RETURNS kantoor_dossiers LANGUAGE
 DO $$
 DECLARE
     v JSONB; w JSONB; a UUID; b UUID; c UUID; e UUID; i1 UUID; i2 UUID; t BOOLEAN; u TEXT; n BIGINT; los UUID;
-    R CONSTANT TEXT := '[{"nr":1,"naam":"Terug blond","code":"77","aantal":2,"eenheid":"Tray","inhoud":24,"prijs_cents":4368,"btw_pct":21}]';
-    R2 CONSTANT TEXT := '[{"nr":1,"naam":"Terug blond","code":"77","aantal":2,"eenheid":"Tray","inhoud":24,"prijs_cents":4368,"btw_pct":21},{"nr":2,"naam":"Terug tripel","code":"78","aantal":1,"eenheid":"Doos","inhoud":12,"prijs_cents":3000,"btw_pct":21}]';
+    R CONSTANT TEXT := '[{"nr":1,"naam":"Terug blond","code":"77","aantal":2,"eenheid":"Tray","inhoud":24,"prijs_cents":4440,"btw_pct":21}]';
+    R2 CONSTANT TEXT := '[{"nr":1,"naam":"Terug blond","code":"77","aantal":2,"eenheid":"Tray","inhoud":24,"prijs_cents":4440,"btw_pct":21},{"nr":2,"naam":"Terug tripel","code":"78","aantal":1,"eenheid":"Doos","inhoud":12,"prijs_cents":3000,"btw_pct":21}]';
 BEGIN
     UPDATE kantoor_kettingsoorten SET modus = 'schaduw' WHERE soort = 'levering';
     v := pg_temp.post('S0', 1601, 'S-0', '2027-01-05');
@@ -244,7 +244,7 @@ CREATE OR REPLACE FUNCTION pg_temp.akkoord(d UUID, n INT, geteld INT) RETURNS TE
 DO $$
 DECLARE
     v JSONB; a UUID; b UUID; i UUID; e UUID; los UUID; u TEXT; n NUMERIC;
-    R2 CONSTANT TEXT := '[{"nr":1,"naam":"Vast stout","code":"91","aantal":2,"eenheid":"Tray","inhoud":24,"prijs_cents":4368,"btw_pct":21},{"nr":2,"naam":"Vast bok","code":"92","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":3000,"btw_pct":21}]';
+    R2 CONSTANT TEXT := '[{"nr":1,"naam":"Vast stout","code":"91","aantal":2,"eenheid":"Tray","inhoud":24,"prijs_cents":4440,"btw_pct":21},{"nr":2,"naam":"Vast bok","code":"92","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":3000,"btw_pct":21}]';
 BEGIN
     UPDATE kantoor_kettingsoorten SET modus = 'echt' WHERE soort = 'levering';
     -- De prijs: 2 kilo voor 20 euro per kilo is 2 euro per 100 gram.

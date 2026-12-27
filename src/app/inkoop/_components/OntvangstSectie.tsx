@@ -13,9 +13,11 @@
 import { useState, useTransition } from 'react';
 import { Truck, PackageCheck, X, Loader2, Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
-import { bestellingIsBinnen, tochNietBesteld } from '@/app/kantoor/bestellen/actions';
+import { bestellingIsBinnen, leveringHoortErbij, tochNietBesteld } from '@/app/kantoor/bestellen/actions';
 import { isTeLaat } from '@/lib/kantoor/bestellen/teLaat';
+import { langeDag } from '@/lib/kantoor/week/week';
 import { receiveOrderAction } from '../actions';
 
 import { formatEur } from '@/lib/format';
@@ -38,6 +40,8 @@ export interface SentOrder {
     total_eur: number | null;
     /** Alleen bij "Bestel alleen dit" vanuit een webshop-vakje. */
     vakje_label?: string | null;
+    /** Het kantoor boekte sindsdien een levering van deze leverancier: eerst "Is dat deze bestelling?" */
+    levering?: { id: string; dag: string } | null;
     lines: SentOrderLine[];
 }
 
@@ -54,7 +58,7 @@ export default function OntvangstSectie({ orders, vandaag }: { orders: SentOrder
     const router = useRouter();
     const [bezig, start] = useTransition();
     /* Van de lijst af zonder iets bij de voorraad te tellen. Zelfde acties als in de kamer Bestellen. */
-    const haalWeg = (werk: typeof tochNietBesteld, id: string, gelukt: string) => start(async () => {
+    const haalWeg = (werk: (o: { id: string }) => ReturnType<typeof tochNietBesteld>, id: string, gelukt: string) => start(async () => {
         const uit = await werk({ id }).catch(() => ({ error: 'Dat lukte niet. Kijk of je internet hebt.' }));
         if ('error' in uit) showToast(uit.error, 'error'); else showToast(gelukt, 'success');
         router.refresh();
@@ -79,6 +83,7 @@ export default function OntvangstSectie({ orders, vandaag }: { orders: SentOrder
                         ? (Date.parse(o.window_end) - Date.parse(vandaag)) / 86_400_000
                         : null;
                     const late = isTeLaat(o.window_end, vandaag);
+                    const lev = o.levering;
                     const deels = o.lines.some((l) => (l.qty_received ?? 0) > 0);
                     const dueSoon = daysToWindow != null && daysToWindow >= 0 && daysToWindow <= 2;
                     const accent = late ? 'rgba(239,68,68,.35)' : dueSoon ? 'rgba(245,158,11,.35)' : 'var(--border)';
@@ -118,16 +123,26 @@ export default function OntvangstSectie({ orders, vandaag }: { orders: SentOrder
                                     {open < o.lines.length ? ` · ${o.lines.length - open} al geboekt` : ''}
                                     {o.total_eur != null ? ` · ${formatEur(o.total_eur)}` : ''}
                                 </div>
-                                {late && (
+                                {lev && (
+                                    <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 6 }}>
+                                        <strong>Op {langeDag(lev.dag).toLowerCase()} is er een levering van {o.leverancier_naam} geteld en geboekt. Is dat deze bestelling?</strong>{' '}
+                                        Bij ja gaat de bestelling van deze lijst. De voorraad is bij het tellen al bijgewerkt en verandert niet nog eens.
+                                    </div>
+                                )}
+                                {late && !lev && (
                                     <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 6 }}>
                                         Is deze al binnen en verwerkt, of nooit gekomen? Haal hem dan van deze lijst. Je voorraad verandert daar niet van. Met Ontvangst boeken komt alles bij je voorraad.
                                     </div>
                                 )}
                             </div>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                                {late && <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(bestellingIsBinnen, o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>Al binnen en verwerkt</button>}
+                                {lev && <>
+                                    <Button style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(({ id }) => leveringHoortErbij({ id, leveringId: lev.id, ja: true }), o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>Ja, dat is deze</Button>
+                                    <Button variant="ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(({ id }) => leveringHoortErbij({ id, leveringId: lev.id, ja: false }), o.id, 'Onthouden. Je kunt de ontvangst nu boeken.')}>Nee, een andere</Button>
+                                </>}
+                                {late && !lev && <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(bestellingIsBinnen, o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>Al binnen en verwerkt</button>}
                                 {!deels && <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(tochNietBesteld, o.id, 'De bestelling telt niet meer mee.')}>Toch niet besteld</button>}
-                                <button
+                                {!lev && <button
                                     type="button"
                                     className="btn btn-brand"
                                     onClick={() => setOpenOrder(o)}
@@ -135,7 +150,7 @@ export default function OntvangstSectie({ orders, vandaag }: { orders: SentOrder
                                     style={{ minHeight: 44, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                                 >
                                     <PackageCheck size={15} /> Ontvangst boeken
-                                </button>
+                                </button>}
                             </div>
                         </div>
                     );
@@ -184,6 +199,7 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
                 onClose();
             } else {
                 showToast(res.error || 'Ontvangst boeken mislukt', 'error');
+                router.refresh();
             }
         });
     }

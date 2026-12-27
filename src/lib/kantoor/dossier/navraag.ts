@@ -26,7 +26,7 @@ export function vraagjes(l: Lezing): Vraagje[] {
     return uit;
 }
 
-/** "1.027,02", "€ 12,50" of "12". Een punt als komma ("12.50") mag ook; al het andere is geen bedrag. */
+/** "1.234,56", "€ 12,50" of "12". Een punt als komma ("12.50") mag ook; al het andere is geen bedrag. */
 export function leesBedrag(t: string): number | null {
     const s = t.replace(/[€\s]/g, '');
     const m = s.match(/^(-?)(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/) ?? s.match(/^(-?)(\d+)\.(\d{1,2})$/);

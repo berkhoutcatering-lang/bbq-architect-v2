@@ -13,6 +13,7 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { BestelFout, eisLeveringBeantwoord } from '@/lib/kantoor/bestellen/klaarzetten';
 import { voorraadFout } from '@/lib/winkel/voorraad';
 import { evalueerKeukenMeldingen, evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { eanOpslaan, stelVoor, type BronRegel, type Koppeling, type Plek } from '@/lib/voorraad/invoer';
@@ -143,6 +144,13 @@ export async function ontvangstVanBon(input: unknown): Promise<ActionResult<{ id
     return { data: { id: kop.id as string } };
 }
 
+/** Null = boeken mag. Anders waarom niet: het kantoor boekte deze bestelling misschien al. */
+const magBinnen = (s: { supabase: Awaited<ReturnType<typeof createServerSupabase>>; orgId: string }, orderId: string) => eisLeveringBeantwoord(s.supabase, s.orgId, orderId).then(() => null, (e) => {
+    if (e instanceof BestelFout) return e.message;
+    console.error('[ontvangst] bestelling nakijken', e);
+    return 'De bestelling kon niet nagekeken worden. Er is niets geboekt. Probeer het nog eens.';
+});
+
 /** Van een verstuurde inkooporder: elke regel met het open aantal, naar de makerij of (winkelregel) de winkel. */
 export async function ontvangstVanInkooporder(input: unknown): Promise<ActionResult<{ id: string }>> {
     const parsed = z.object({ orderId: z.string().uuid() }).safeParse(input);
@@ -157,6 +165,8 @@ export async function ontvangstVanInkooporder(input: unknown): Promise<ActionRes
     const { data: order } = await s.supabase.from('concept_inkoop_orders').select('id, leverancier_id, status, leveranciers(naam)')
         .eq('id', parsed.data.orderId).eq('organization_id', s.orgId).maybeSingle();
     if (!order) return { error: 'Inkooporder niet gevonden' };
+    const nee = await magBinnen(s, order.id as string);
+    if (nee) return { error: nee };
     const { data: lijnen } = await s.supabase.from('inkoop_order_lines')
         .select('id, naam, inventory_id, winkel_product_id, qty_ordered, qty_received, unit, unit_price_eur, btw_pct')
         .eq('concept_order_id', parsed.data.orderId);
@@ -362,8 +372,10 @@ export async function boekOntvangst(input: unknown): Promise<ActionResult<{ wink
     const s = await ingelogdMetOrg();
     if (!s) return { error: 'unauthorized' };
     /* Een concept uit het kantoor (factuur) boekt alleen via het uitpakscherm: een factuur verandert nooit zelf de voorraad. */
-    const { data: kantoor } = await s.supabase.from('voorraad_invoer').select('ketting_id').eq('id', parsed.data.id).maybeSingle();
+    const { data: kantoor } = await s.supabase.from('voorraad_invoer').select('ketting_id, inkoop_order_id').eq('id', parsed.data.id).maybeSingle();
     if (kantoor?.ketting_id) return { error: 'Deze levering boek je bij het uitpakken: /m/uitpakken.' };
+    const nee = kantoor?.inkoop_order_id ? await magBinnen(s, kantoor.inkoop_order_id as string) : null;
+    if (nee) return { error: nee };
     const { data, error } = await s.supabase.rpc('voorraad_invoer_boeken', { p_org: s.orgId, p_invoer_id: parsed.data.id });
     if (error) return { error: voorraadFout(error.code, error.message) };
 

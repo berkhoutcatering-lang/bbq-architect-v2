@@ -59,7 +59,7 @@ describe('LEES-05 v2: plek in plaats van bewijstekst', () => {
     it('een "1" telt niet als aantal als hij alleen in 10,00 staat; bedragen met duizendpunt', () => {
         const k = keurPlek(DOC, '{"blok":1,"regels":[{"p":1,"r":5,"soort":"artikel","code":"000222","aantal":1,"totaal":2000}]}');
         expect(k.regels[0].aantal).toBeNull();
-        expect(bedragVormen(102702)).toContain('1.027,02');
+        expect(bedragVormen(123456)).toContain('1.234,56');
     });
 });
 

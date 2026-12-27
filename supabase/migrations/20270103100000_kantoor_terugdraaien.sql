@@ -1,10 +1,12 @@
 -- ============================================================================
 -- Agentenkantoor 3: terugdraaien wat verkeerd gekozen is, en niets dubbel.
 -- NOG NIET LIVE. Alleen draaien na apart akkoord van Mathijs.
+-- Draai dit bestand in één transactie: alles of niets. Ook de wachttijd (lock_timeout) werkt alleen dan.
+-- Dit nummer was eerst 20270103090000. Dat is van de chef (#380), en die staat al live.
 -- EERST DEZE MIGRATIE, DAN PAS DE CODE. Staat de code eerder live, dan plaatst de ochtendronde geen facturen en
 -- doen "Goed" en "Verkeerde leverancier" het niet. Andersom is veilig: de oude code werkt met deze migratie erin.
 -- Bouwt voort op 20270102090000_kantoor_inhoud. Terugweg:
--- supabase/terugweg/20270103090000_kantoor_terugdraaien_terug.sql
+-- supabase/terugweg/20270103100000_kantoor_terugdraaien_terug.sql
 --
 -- 1. kantoor_dossier_terug: een verkeerd bevestigde leverancier (of koppeling) gaat terug
 --    naar de vraag "van wie is dit?". Alleen zolang er niets geboekt is.

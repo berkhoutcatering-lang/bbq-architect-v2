@@ -39,7 +39,8 @@ const url: string = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 const acties = await import('./actions');
 const { GET } = await import('@/app/api/kantoor/bestelblad/route');
-const { markeerBesteldAction, zetEigenAantallenAction } = await import('@/app/inkoop/actions');
+const { markeerBesteldAction, receiveOrderAction, zetEigenAantallenAction } = await import('@/app/inkoop/actions');
+const { ontvangstVanInkooporder, boekOntvangst, verwerpOntvangst } = await import('@/app/voorraad/ontvangst/actions');
 const zetEigenAantalAction = (r: { inventory_id: number; aantal: number }) => zetEigenAantallenAction({ regels: [r] });
 const { nieuweMail } = await import('@/app/mailbox/acties');
 /* Uit tools/testdb/mensen.sql. */
@@ -547,5 +548,31 @@ describe.skipIf(!lokaal)('bestellen (testdatabase)', () => {
         word(baas);
         expect(await order(id)).toEqual(voor);
         expect(deur.verstuurd).toBe(0);
+    }, 120_000);
+
+    /* Als laatste: hij zet echt voorraad bij, en daarna is er niets meer te bestellen. */
+    it('Ontvangst boeken op Inkoop: eerst zeggen of de geboekte levering deze bestelling was, anders komt alles dubbel binnen', async () => {
+        const id = await klaar();
+        await acties.bestellingIsBesteld({ id });
+        const klaargezet = await ontvangstVanInkooporder({ orderId: id });
+        if ('error' in klaargezet) throw new Error(klaargezet.error);
+        const gebracht = await levering(), voor = await voorraad('blond');
+        const regel = (await order(id)).inkoop_order_lines.find((l: { winkel_product_id: string }) => l.winkel_product_id === product.blond);
+        const boek = () => receiveOrderAction({ concept_order_id: id, lines: [{ line_id: regel.id, qty_received: Number(regel.qty_ordered) }] });
+        expect(await boek()).toEqual({ ok: false, error: expect.stringContaining('Zeg eerst op Inkoop') });
+        /* Het scherm Ontvangst is de andere weg naar de voorraad: ook daar niet, ook niet als hij al klaarstond. */
+        expect(await boekOntvangst({ id: klaargezet.data.id })).toEqual({ error: expect.stringContaining('Zeg eerst op Inkoop') });
+        /* Zei hij ja, dan is de bestelling binnen en mag wat nog klaarstond er niet alsnog bij. */
+        await sb.from('concept_inkoop_orders').update({ status: 'received' }).eq('id', id);
+        expect(await boekOntvangst({ id: klaargezet.data.id })).toEqual({ error: expect.stringContaining('al binnen') });
+        await sb.from('concept_inkoop_orders').update({ status: 'sent' }).eq('id', id);
+        expect(await verwerpOntvangst({ id: klaargezet.data.id })).toEqual(OK);
+        expect(await ontvangstVanInkooporder({ orderId: id })).toEqual({ error: expect.stringContaining('Zeg eerst op Inkoop') });
+        expect(await voorraad('blond')).toBe(voor);
+        expect((await order(id)).inkoop_order_lines.every((l: { qty_received: unknown }) => l.qty_received === null)).toBe(true);
+        expect(await acties.leveringHoortErbij({ id, leveringId: gebracht, ja: false })).toEqual(OK);
+        expect(await boek()).toEqual({ ok: true });
+        expect(await voorraad('blond')).toBe(voor + Number(regel.qty_ordered));
+        await sb.from('concept_inkoop_orders').delete().eq('id', id);
     }, 120_000);
 });

@@ -162,7 +162,7 @@ describe('Ochtendlijst en Pusher', () => {
     });
     it('herinnering: melding ook als alles op proef staat, alleen naar wie de mail kreeg', async () => {
         const telefoon = (id: string, user_id: string) => ({ id, organization_id: 'org', user_id, endpoint: `https://push.example/${id}`, p256dh: 'x', auth: 'y' });
-        const mail = { organization_id: 'org', van_naam: 'Proefhandel', van_email: 'admin@proefhandel.nl', stukje: '', ontvangen_at: '2026-12-18T09:00:00Z', heeft_bijlage: true, factuur_bedrag_cents: null, van_mij: false, status: 'open', map: 'facturen' };
+        const mail = { organization_id: 'org', van_naam: 'Proefhandel', van_email: 'admin@proefhandel.test', stukje: '', ontvangen_at: '2026-12-18T09:00:00Z', heeft_bijlage: true, factuur_bedrag_cents: null, van_mij: false, status: 'open', map: 'facturen' };
         const { client, db } = nepSupabase({
             kantoor_kettingsoorten: [{ soort: 'drank', modus: 'schaduw' }], kantoor_ketens: [],
             organization_members: LEDEN,
@@ -180,7 +180,7 @@ describe('Ochtendlijst en Pusher', () => {
         const vraag = (id: string, van: string, map = 'facturen') => ({ ...wachtend(id), soort: 'twijfel', plan: { van_email: van, van_naam: 'Geheim', onderwerp: 'Offerte € 12,00', map, voorstel: 'geen' } });
         const { client, db } = nepSupabase({
             kantoor_kettingsoorten: [{ soort: 'twijfel', modus: 'echt' }, { soort: 'drank', modus: 'schaduw' }],
-            kantoor_ketens: [vraag('k1', 'a@proefhandel.nl'), vraag('k2', 'b@proefhandel.nl'), vraag('k3', 'c@anders.nl'), vraag('k4', 'd@proefhandel.nl', 'aanvragen')],
+            kantoor_ketens: [vraag('k1', 'a@proefhandel.test'), vraag('k2', 'b@proefhandel.test'), vraag('k3', 'c@anders.test'), vraag('k4', 'd@proefhandel.test', 'aanvragen')],
             organization_members: LEDEN,
             kantoor_push_abonnementen: ['eigenaar', 'teller', 'weg'].map((user_id) => ({ id: user_id, organization_id: 'org', user_id, endpoint: `https://push.example/${user_id}`, p256dh: 'x', auth: 'y' })),
         }, UNIEK);
@@ -197,19 +197,19 @@ describe('Ochtendlijst en Pusher', () => {
         await kies(client, 'org', eerste, 'B');
         /* k4 is een aanvraag van iemand anders bij dat bedrijf: die blijft liggen. */
         expect(standen()).toEqual(['afgewezen', 'afgewezen', 'wacht_op_jou', 'wacht_op_jou']);
-        expect(db.kantoor_afzenders.map((x) => [x.afzender, x.ketting])).toEqual([['@proefhandel.nl', 'negeren'], ['a@proefhandel.nl', 'negeren']]);
+        expect(db.kantoor_afzenders.map((x) => [x.afzender, x.ketting])).toEqual([['@proefhandel.test', 'negeren'], ['a@proefhandel.test', 'negeren']]);
 
         /* Toch later: alles wacht weer en de afzender is niet meer genegeerd. */
         await kies(client, 'org', eerste, 'C');
         expect(standen()).toEqual(['wacht_op_jou', 'wacht_op_jou', 'wacht_op_jou', 'wacht_op_jou']);
         expect(db.kantoor_afzenders).toEqual([]);
-        expect(db.kantoor_ketens[1].plan).toEqual(vraag('k2', 'b@proefhandel.nl').plan);
+        expect(db.kantoor_ketens[1].plan).toEqual(vraag('k2', 'b@proefhandel.test').plan);
 
         /* En van nee naar ja: ook de vragen die met het nee meegingen, en één regel blijft over. */
         await kies(client, 'org', eerste, 'B');
         await kies(client, 'org', eerste, 'A');
         expect(standen()).toEqual(['klaar', 'klaar', 'wacht_op_jou', 'klaar']);
-        expect(db.kantoor_afzenders.map((x) => [x.afzender, x.ketting])).toEqual([['@proefhandel.nl', 'zelf']]);
+        expect(db.kantoor_afzenders.map((x) => [x.afzender, x.ketting])).toEqual([['@proefhandel.test', 'zelf']]);
         expect(Object.keys(db).sort()).toEqual(['kantoor_afzenders', 'kantoor_ketens', 'kantoor_kettingsoorten', 'kantoor_keuzes', 'kantoor_lijsten', 'kantoor_push_abonnementen', 'mail_berichten', 'organization_members']);
     });
     it('is de mail niet te lezen, dan is de ronde mislukt en zegt de melding dat', async () => {

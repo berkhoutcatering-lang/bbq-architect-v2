@@ -4,7 +4,8 @@
  * Agentenkantoor, van factuur tot telling (22 dec 2026): leest de facturen van
  * drankleveranciers mee, rekent na en zet ze in een dossier. Boekt geen voorraad, stuurt
  * niets en vraagt niets; de uitkomst staat alleen in kantoor_ketens en kantoor_post.
- * Aan het eind sluit hij leveringen af die al geboekt zijn maar waarbij het afsluiten wegviel.
+ * Eerst sluit hij leveringen af die al geboekt zijn maar waarbij het afsluiten wegviel. Zo kan een
+ * drukke ochtend met veel facturen dat niet opschuiven.
  *
  * Staat uit. Aan: KANTOOR_LEVERING_LEZEN=aan in de productie-instellingen van
  * Vercel. Uit zetten: die regel weghalen. Zie src/lib/kantoor/dossier/levering.ts.
@@ -32,9 +33,9 @@ async function run(req: NextRequest) {
 
     const start = Date.now();
     const svc = createServiceSupabase();
-    const uitslag = await draaiLevering(svc, maakHulp(svc), { tijdOp: () => Date.now() - start > TIJD_MS });
     /* null: het lukte nu niet. De ronde van morgen probeert het weer. */
     const afgemaakt = await maakLeveringenAf(svc).catch((e) => { console.error('[kantoor-levering] afmaken', e instanceof Error ? e.message : e); return null; });
+    const uitslag = await draaiLevering(svc, maakHulp(svc), { tijdOp: () => Date.now() - start > TIJD_MS });
     return NextResponse.json({ ok: uitslag.mislukt === 0 && afgemaakt !== null, staat: 'aan', ...uitslag, afgemaakt });
 }
 

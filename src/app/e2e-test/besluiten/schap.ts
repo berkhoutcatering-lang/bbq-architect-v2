@@ -32,7 +32,7 @@ export const VEL = (n: number) => stuk(null, 'Alle prijskaartjes', 'printvel', '
 const LANG = 'Test Brewing Co. triple fruited mango en passievrucht sour ale 44 cl blik';
 export const SCHAP: Record<string, Schapkaartje> = {
     /* Bekend bier met een duurdere inkoop: één wordt rood en krijgt een nieuwe prijs, één blijft staan. */
-    duurder: kaart('duurder', 'Brouwerij Test, factuur VF-21', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5160 }), regel(2, 'Testdubbel 24 x 33 cl', { product_id: 'p2', prijs_cents: 4080 })], [product('p1', 'Testblond'), product('p2', 'Testdubbel', { heeft_foto: false })]),
+    duurder: kaart('duurder', 'Brouwerij Test, factuur VF-21', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5208 }), regel(2, 'Testdubbel 24 x 33 cl', { product_id: 'p2', prijs_cents: 4080 })], [product('p1', 'Testblond'), product('p2', 'Testdubbel', { heeft_foto: false })]),
     /* Nieuw bier waar van alles mist: er kan nog niets mee. */
     mist: kaart('mist', 'Groothandel Proef, factuur G-88', [regel(1, LANG, { concept: nieuw(LANG), prijs_cents: 5520, barcode: false })], [], { plekken: {}, geboekt: false }),
     /* Eén gaat mee, één wacht. */
@@ -42,11 +42,11 @@ export const SCHAP: Record<string, Schapkaartje> = {
     /* Kaas gaat op gewicht: de inkoop veranderde, het kantoor zet die prijs niet. */
     gewicht: kaart('gewicht', 'Kaashandel Proef, factuur K-12', [regel(1, 'Testkaas 5 kg', { product_id: 'k1', prijs_cents: 12000, factor: 5000, geteld: 5000, btw_pct: 9 })], [product('k1', 'Testkaas', { type: 'kaas', eenheid: 'gram', prijs_per: 100, inkoop_cents: 100, prijs_cents: 250, btw_pct: 9, alcohol: false, alcohol_pct: null })]),
     /* Staat ook op de site: daar verandert de prijs mee. */
-    site: kaart('site', 'Brouwerij Test, factuur VF-26', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5160 })], [product('p1', 'Testblond', { op_site: true })]),
+    site: kaart('site', 'Brouwerij Test, factuur VF-26', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5208 })], [product('p1', 'Testblond', { op_site: true })]),
     /* Dezelfde waarschuwing, maar de levering staat al in de voorraad. */
     dubbel: kaart('dubbel', 'Brouwerij Test, factuur VF-27', [regel(1, 'Testsaison', { concept: nieuw('Testsaison', 'bier', 5.5) })], []),
     /* Hoort bij het verschil van d9. */
-    d9: kaart('d9', 'Brouwerij Test, factuur VF-7', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5160, geteld: 47 })], [product('p1', 'Testblond')], { geboekt: false }),
+    d9: kaart('d9', 'Brouwerij Test, factuur VF-7', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5208, geteld: 47 })], [product('p1', 'Testblond')], { geboekt: false }),
 };
 /* Nieuw met alle vakken: bij Testsaison en Testpils is het statiegeld nog niet bekend. */
 for (const [k, n] of [['waarschuwing', 1], ['deels', 1]] as const) SCHAP[k] = met(SCHAP[k], wijzigRegel(SCHAP[k].voorstel, n, { statiegeld_cents: 15 }));
@@ -58,11 +58,11 @@ export function met(x: Schapkaartje, voorstel: Schapvoorstel): Schapkaartje {
 }
 /** Kreeg al ja: wacht nog op het boeken, of één regel bleef liggen. */
 export const AL_JA: Record<string, Schapkaartje> = {
-    goedgekeurd: { ...kaart('goedgekeurd', 'Brouwerij Test, factuur VF-23', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5160 })], [product('p1', 'Testblond')], { geboekt: false }), stand: 'goedgekeurd', kanJa: false },
+    goedgekeurd: { ...kaart('goedgekeurd', 'Brouwerij Test, factuur VF-23', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5208 })], [product('p1', 'Testblond')], { geboekt: false }), stand: 'goedgekeurd', kanJa: false },
     wacht: { ...SCHAP.deels, dossierId: 'wacht', besluitId: 's-wacht', titel: 'Groothandel Proef, factuur G-70', stand: 'wacht', kanJa: false, ...alleen(SCHAP.deels, 2),
         bleef: [{ regel: 2, naam: 'Testaugurken', waarom: ['de prijs', 'het statiegeld', 'de plek in de winkel'] }], gedaan: [{ regel: 1, naam: 'Testpils', product_id: 'p3', prijs_cents: 225 }], stukken: [...stukkenVan('p3', 'Testpils'), VEL(1)] },
     /* Geboekt en ja gezegd, en daarna ging het kantoor weer alleen meekijken. */
-    nooit: { ...kaart('nooit', 'Brouwerij Test, factuur VF-25', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5160 })], [product('p1', 'Testblond')], { boektZelf: false }), stand: 'goedgekeurd', kanJa: false },
+    nooit: { ...kaart('nooit', 'Brouwerij Test, factuur VF-25', [regel(1, 'Testblond 24 x 33 cl', { product_id: 'p1', prijs_cents: 5208 })], [product('p1', 'Testblond')], { boektZelf: false }), stand: 'goedgekeurd', kanJa: false },
     veranderd: { ...SCHAP.duurder, dossierId: 'veranderd', besluitId: 's-veranderd', titel: 'Brouwerij Test, factuur VF-24', veranderd: true, kanJa: false },
 };
 function alleen(x: Schapkaartje, n: number): Pick<Schapkaartje, 'voorstel' | 'kaart'> {

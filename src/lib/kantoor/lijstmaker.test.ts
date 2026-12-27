@@ -56,7 +56,7 @@ describe('Lijstmaker', () => {
     });
     it('dezelfde afzender is één vraag, ook bij drie mails', () => {
         const mail = (id: string, van: string) => k(id, { soort: 'twijfel', plan: { van_email: van } });
-        const l = maakLijst([mail('k1', 'a@proefhandel.nl'), mail('k2', 'b@proefhandel.nl'), mail('k3', 'x@anders.nl')]);
+        const l = maakLijst([mail('k1', 'a@proefhandel.test'), mail('k2', 'b@proefhandel.test'), mail('k3', 'x@anders.test')]);
         expect(l.keuzes.map((x) => x.keten_id)).toEqual(['k1', 'k3']);
         expect(l.doorgeschoven).toEqual([]);
     });

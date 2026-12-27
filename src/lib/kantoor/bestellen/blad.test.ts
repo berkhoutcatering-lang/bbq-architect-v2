@@ -130,4 +130,12 @@ describe('onderweg', () => {
         expect(onderweg({ leveringen: [levering(A)], verstuurd: [o({ notitie: leveringTeken(A, false) })] })[0].levering).toBeNull();
         expect(gekoppeldeLeveringen([leveringTeken(A, false)]).size).toBe(0);
     });
+    it('zolang die vraag openstaat telt de levering dubbel: het voorstel van die leverancier zegt dat', () => {
+        const leveringen = [{ id: A, leverancier_id: 1, geboekt_at: '2027-01-04T10:00:00Z' }];
+        const laag = (notitie: string | null) => bouwBestelblad(bron({
+            leveranciers: [lev(1, 'A'), lev(2, 'B')], leveringen, verstuurd: [o({ notitie })], winkel: [1, 2].map((id) => ({ leverancier_id: id, leverancier_naam: 'x', items: [item('Bier')] })),
+        })).voorstellen.map((v) => [v.naam, Boolean(v.teLaag)]);
+        expect(laag(null)).toEqual(expect.arrayContaining([['A', true], ['B', false]]));
+        expect(laag(leveringTeken(A, false))).toEqual(expect.arrayContaining([['A', false], ['B', false]]));
+    });
 });

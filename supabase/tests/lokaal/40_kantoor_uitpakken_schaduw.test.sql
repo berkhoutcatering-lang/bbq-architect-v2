@@ -79,7 +79,7 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.fout(format('UPDATE voorraad_invoer SET status = ''geboekt'' WHERE id = %L', b)) = 'WV033', 'Uitpakken: ook met een dossier telt de stand van de ketting');
     PERFORM set_config('app.kantoor_boekt', '', true); PERFORM pg_temp.zet('uitpak', 'echt');
     b := pg_temp.levering(p, true);
-    -- Sinds 20270103090000_kantoor_terugdraaien: anders werd deze levering een gewone ontvangst.
+    -- Sinds 20270103100000_kantoor_terugdraaien: anders werd deze levering een gewone ontvangst.
     PERFORM pg_temp.eis(pg_temp.fout(format('DELETE FROM kantoor_ketens WHERE id = (SELECT ketting_id FROM voorraad_invoer WHERE id = %L)', b)) = 'WV036'
         AND (SELECT ketting_id IS NOT NULL FROM voorraad_invoer WHERE id = b), 'Uitpakken: een ketting met een levering eraan wordt niet opgeruimd');
     PERFORM pg_temp.eis(NOT has_function_privilege('authenticated', 'public.kantoor_uitpak_slot()', 'EXECUTE')

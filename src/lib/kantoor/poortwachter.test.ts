@@ -38,10 +38,10 @@ describe('Poortwachter', () => {
         expect(herken(mail({ van_naam: 'Elings', van_email: 'info@elings.nl', map: 'offertes' }), [{ afzender: '@elings.nl', ketting: 'negeren' }]).uitkomst).toBe('negeren');
     });
     it('nee tegen een bedrijf sluit geen aanvraag van iemand anders daar', () => {
-        const regels = [{ afzender: '@groot.nl', ketting: 'negeren' }, { afzender: 'reclame@groot.nl', ketting: 'negeren' }];
-        expect(herken(mail({ van_email: 'piet@groot.nl', map: 'aanvragen' }), regels).uitkomst).toBe('twijfel');
-        expect(herken(mail({ van_email: 'reclame@groot.nl', map: 'aanvragen' }), regels).uitkomst).toBe('negeren');
-        expect(herken(mail({ van_email: 'piet@groot.nl', map: 'offertes' }), regels).uitkomst).toBe('negeren');
+        const regels = [{ afzender: '@groot.test', ketting: 'negeren' }, { afzender: 'reclame@groot.test', ketting: 'negeren' }];
+        expect(herken(mail({ van_email: 'piet@groot.test', map: 'aanvragen' }), regels).uitkomst).toBe('twijfel');
+        expect(herken(mail({ van_email: 'reclame@groot.test', map: 'aanvragen' }), regels).uitkomst).toBe('negeren');
+        expect(herken(mail({ van_email: 'piet@groot.test', map: 'offertes' }), regels).uitkomst).toBe('negeren');
     });
     it('afzender-sleutels: domein onthouden, behalve bij gratis mail', () => {
         expect(afzenderSleutels('Info@Elings.NL')).toEqual(['info@elings.nl', '@elings.nl']);

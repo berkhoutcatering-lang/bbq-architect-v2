@@ -26,6 +26,8 @@
 .dagen .dagknop.dagknop[aria-pressed=true] { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast, var(--card-solid)); }
 .voet { padding: 14px 20px 16px; border-top: 1px solid var(--border); }
 .klein { margin: 0; padding: 12px 20px 16px; color: var(--muted); font-size: 15px; line-height: 1.45; }
+/* Aan te tikken met een duim: 44 pixels hoog. */
+.klein a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 10px; }
 .gedaan { display: flex; align-items: center; gap: 9px; margin: 0; padding: 14px 20px 16px; color: var(--text); font-size: 15.5px; }
 .gedaan svg { flex: none; width: 19px; height: 19px; color: var(--status-success-text); }
 .fout { margin: 0; color: var(--status-danger-text); font-size: 15px; }

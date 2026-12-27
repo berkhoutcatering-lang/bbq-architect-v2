@@ -10,7 +10,7 @@ import { OVERGANGEN, Register, verouder } from './register';
 const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261231090000_kantoor_opslag.sql'), 'utf8');
 
 /** De functies zoals de migratie ze maakt: naam → parameters, met of ze verplicht zijn. */
-const later = readFileSync(join(process.cwd(), 'supabase/migrations/20270103090000_kantoor_terugdraaien.sql'), 'utf8');
+const later = readFileSync(join(process.cwd(), 'supabase/migrations/20270103100000_kantoor_terugdraaien.sql'), 'utf8');
 const functies = new Map([...`${sql}\n${later}`.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(([\s\S]*?)\)\s*RETURNS/g)]
     .map((m) => [m[1], m[2].split(',').map((p) => p.trim()).filter(Boolean).map((p) => ({ naam: p.split(/\s+/)[0], verplicht: !/DEFAULT/i.test(p) }))]));
 

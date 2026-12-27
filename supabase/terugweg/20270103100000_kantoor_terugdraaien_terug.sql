@@ -1,4 +1,4 @@
--- Terugweg van migratie 20270103090000_kantoor_terugdraaien. Alleen na akkoord van Mathijs.
+-- Terugweg van migratie 20270103100000_kantoor_terugdraaien. Alleen na akkoord van Mathijs.
 -- Zet de functies terug zoals ze in 20261221210000_kantoor_plafond en 20270102090000_kantoor_inhoud stonden.
 -- Weigert zodra er iets is wat de oude functies niet begrijpen, en zolang 20270105090000_kantoor_schap er nog staat:
 -- die gebruikt functies die hier weggaan. Eerst diens terugweg.

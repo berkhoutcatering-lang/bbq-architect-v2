@@ -106,6 +106,7 @@ export function Voorstel({ v, vandaag, acties, vulIn }: { v: BladVoorstel; vanda
                 <div className={s.tekst}><h3>{v.naam}</h3></div>
                 {v.sluiting && <span className={s.moment} data-nu={v.sluiting.dag === vandaag || undefined}>{sluitingZin(v.sluiting, vandaag)}</span>}
             </div>
+            {v.teLaag && acties && <p className={b.vraag}>Dit kan te weinig zijn. Zeg eerst bij Onderweg of de geboekte levering jouw bestelling was.</p>}
             {v.lijsten.map((l) => <VoorstelLijst key={l.plek} v={v} l={l} acties={acties} />)}
             {id !== null && vulIn && v.ontbreekt.length > 0 && <div className={s.knoppen}><div className={s.tekst}><p>Nog niet bekend: {som(v.ontbreekt)}.</p></div><Button variant="ghost" className={`${s.knop} ${s.stil}`} aria-label={`Gegevens van ${v.naam} invullen`} onClick={() => vulIn(id)}>Invullen</Button></div>}
         </article>
@@ -205,6 +206,7 @@ export default function Bestelblad({ blad, fout, vandaag, bewaar, acties }: Prop
     const vast = blad.leveranciers.filter((l) => l.vast), toon = alles || !vast.length ? blad.leveranciers : vast;
     const zonder = blad.winkelproducten - blad.metMinimum, open = lade === null ? undefined : blad.leveranciers.find((l) => l.id === lade);
     const volgende = open && toon.slice(toon.findIndex((l) => l.id === open.id) + 1).find((l) => l.ontbreekt.length);
+    const dubbel = acties ? [...new Set(blad.onderweg.filter((o) => o.levering).map((o) => o.naam))] : [];
     const uitleg: ReactNode[] = [
         blad.decemberTelt && 'Aantallen uit de verkoop gaan over de laatste vier weken. Daar zit december in, en dan verkoop je meer dan normaal. Kijk ze dus extra na.',
         zonder > 0 && <>{zonder === blad.winkelproducten ? `Geen van de ${zonder} winkelproducten heeft een minimum.` : `${zonder} van de ${blad.winkelproducten} winkelproducten hebben nog geen minimum.`} Daarvan rekent het kantoor met de verkoop, als het product geteld is. <Link href="/voorraad/winkel">Minimum invullen</Link></>,
@@ -212,6 +214,7 @@ export default function Bestelblad({ blad, fout, vandaag, bewaar, acties }: Prop
     return (
         <>
             {fout && <Melding>Verversen lukte niet. Wat hier staat kan verouderd zijn.</Melding>}
+            {dubbel.length > 0 && <Melding actie={<a href="#onderweg" className={`btn btn-ghost ${s.knop}`}>Naar Onderweg</a>}>Er is een levering van {som(dubbel)} geboekt. Zeg of dat je bestelling was. Tot dan telt hij dubbel, en stelt het kantoor misschien te weinig of niets voor.</Melding>}
             {blad.ongekoppeld > 0 && <Melding actie={<Link href="/inkoop" className={`btn btn-ghost ${s.knop}`}>Bekijk ze bij Inkoop</Link>}>{tel(blad.ongekoppeld, 'ingrediënt is', 'ingrediënten zijn')} nog aan geen product gekoppeld. Wat je daarvoor nodig hebt, staat niet in deze voorstellen.</Melding>}
             {blad.klaar.length > 0 && <Lijst kop="Klaar om te versturen" rechts={blad.klaar.length}>{blad.klaar.map((k) => <Klaar key={k.id} k={k} vandaag={vandaag} acties={acties} vulIn={setLade} />)}</Lijst>}
             <Lijst kop="Voorstellen" rechts={blad.voorstellen.length || undefined}>
@@ -219,7 +222,7 @@ export default function Bestelblad({ blad, fout, vandaag, bewaar, acties }: Prop
                 {blad.voorstellen.length === 0 && <Leeg titel="Niets voor te stellen" tekst={blad.ongekoppeld > 0 ? 'Van wat wel gekoppeld is, komt niets tekort.' : blad.zonderAantal.length ? 'Van wat te berekenen is, komt niets tekort.' : 'Er komt geen product onder zijn minimum en geen klus tekort.'} />}
                 {uitleg.map((u, i) => <p key={i} className={s.klein}>{u}</p>)}
             </Lijst>
-            {blad.onderweg.length > 0 && <Lijst kop="Onderweg" rechts={blad.onderweg.length}>{blad.onderweg.map((o) => <Onderweg key={o.id} o={o} acties={acties} />)}</Lijst>}
+            {blad.onderweg.length > 0 && <div id="onderweg" className={s.stap}><Lijst kop="Onderweg" rechts={blad.onderweg.length}>{blad.onderweg.map((o) => <Onderweg key={o.id} o={o} acties={acties} />)}</Lijst></div>}
             <ZonderAantal groepen={blad.zonderAantal} />
             <Lijst kop="Zo bestel je bij je leveranciers" rechts={toon.length ? `${toon.filter((l) => !l.ontbreekt.length).length} van ${toon.length} compleet` : undefined}>
                 {toon.map((l) => <Leverancier key={l.id} l={l} vulIn={setLade} />)}

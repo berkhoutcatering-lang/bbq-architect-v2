@@ -2,7 +2,7 @@
  * Opslag van het kantoor: post, taken en besluiten bewaren in de database.
  *
  * De regels (volgorde, wie wat mag, precies één keer) staan in de functies van
- * migratie 20261231090000_kantoor_opslag (en 20270103090000_kantoor_terugdraaien
+ * migratie 20261231090000_kantoor_opslag (en 20270103100000_kantoor_terugdraaien
  * voor de datum bij het plaatsen en de ene tik). Hier staat alleen de vertaling van en
  * naar de zuivere laag (post.ts, register.ts, besluit.ts). Schrijf nooit om die
  * functies heen: de database weigert het.

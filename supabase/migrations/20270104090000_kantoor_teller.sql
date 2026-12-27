@@ -1,7 +1,8 @@
 -- ============================================================================
 -- Agentenkantoor 4: iemand die alleen telt, en geen prijzen ziet.
 -- NOG NIET LIVE. Alleen draaien na apart akkoord van Mathijs.
--- Bouwt voort op 20270103090000_kantoor_terugdraaien. Terugweg:
+-- Draai dit bestand in één transactie: alles of niets. Ook de wachttijd (lock_timeout) werkt alleen dan.
+-- Bouwt voort op 20270103100000_kantoor_terugdraaien. Terugweg:
 -- supabase/terugweg/20270104090000_kantoor_teller_terug.sql
 --
 -- Een teller is GEEN lid. Hij staat alleen in kantoor_rechten, met alleen = true. Elke regel

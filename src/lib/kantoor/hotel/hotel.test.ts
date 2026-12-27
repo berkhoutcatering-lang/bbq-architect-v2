@@ -88,6 +88,20 @@ describe('gelezen facturen op het bord', () => {
         const s = bouwStand(leeg({ facturen: factuurbord([kaart()]), ketens: [{ id: 'dk', soort: 'drank', titel: 'Drank', status: 'klaar', created_at: '2026-12-19T10:00:00Z' }] }));
         expect(s.kamers.find((x) => x.slug === 'factuur-prijs')!.bord.map((r) => r.id)).toEqual(['k:factuur-prijs:manager', 'dk']);
     });
+    it('dezelfde factuur in twee mails: één keer tellen en één keer beslissen', () => {
+        const twee = factuurbord([kaart({ telling: 'open' }), kaart({ id: 'k2', telling: 'open' }), kaart({ id: 'k3', dossierId: 'd3', telling: 'open' })]);
+        expect(twee.filter((r) => r.kamer === 'ontvangst').map((r) => r.keten_id)).toEqual(['k', 'k3']);
+        expect(twee.filter((r) => r.kamer === 'secretariaat')).toHaveLength(3);
+        expect(factuurbord([kaart({ dossierId: null }), kaart({ id: 'k2', dossierId: null })]).filter((r) => r.kamer === 'ontvangst')).toHaveLength(2);
+    });
+    it('kon hij iets niet lezen, dan wacht dat op jou, net als op de besluitenlijst', () => {
+        const mist = kaart({ stand: 'niet_gelezen', magKlaar: false, vraagjes: [{ vak: 'datum' }] as never });
+        expect(kamer('factuur-prijs', mist)).toMatchObject({ bord: [{ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Vul in wat ik niet kon lezen' }] });
+        const taken = (k: Bordkaart) => kantoorTaken(leeg({ facturen: factuurbord([k]) })).filter((t) => t.titel.startsWith('Vul in'));
+        expect(taken(mist)).toMatchObject([{ soort: 'factuur', titel: 'Vul in wat ik niet kon lezen', href: '/kantoor/besluiten' }]);
+        /* Staat er eerst nog een andere vraag open, dan toont Besluiten die. */
+        expect(taken({ ...mist, vraag: 'leverancier' })).toHaveLength(0);
+    });
     it('dubbel: alleen klaar bij het Secretariaat', () => { expect(factuurbord([kaart({ stand: 'dubbel' })]).map((r) => r.kamer)).toEqual(['secretariaat']); });
 });
 

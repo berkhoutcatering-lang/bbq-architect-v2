@@ -28,7 +28,7 @@ import {
 } from '@/lib/dal/inkoopOrders';
 import { WINKEL_BESTELLING, buildBestelvoorstel, type BestelvoorstelItem } from '@/lib/dal/bestelvoorstel';
 import { resolveVakje } from '@/lib/dal/vakje';
-import { MisschienGemaildFout, claimMail, eisNietGemaild, legVast, mailStand, orderRegels, ruimKlaarOp, stopMail, wisEigenAantallen, wisHandmatig, zetBesteld } from '@/lib/kantoor/bestellen/klaarzetten';
+import { MisschienGemaildFout, claimMail, eisLeveringBeantwoord, eisNietGemaild, legVast, mailStand, orderRegels, ruimKlaarOp, stopMail, wisEigenAantallen, wisHandmatig, zetBesteld } from '@/lib/kantoor/bestellen/klaarzetten';
 import { InkoopOrderPdf, determineBtwPct } from '@/lib/pdf/InkoopOrderPdf';
 
 import { formatEur } from '@/lib/format';
@@ -538,6 +538,7 @@ export async function receiveOrderAction(input: unknown) {
         if (!order || order.organization_id !== orgId) throw new Error('Geen toegang tot deze order');
         if (order.status !== 'sent') throw new Error('Alleen verzonden orders kunnen ontvangen worden');
 
+        await eisLeveringBeantwoord(sb, orgId, order.id);
         await markOrderReceived(sb, orgId, order.id, parsed.lines.map(function (l) {
             return {
                 line_id: l.line_id,

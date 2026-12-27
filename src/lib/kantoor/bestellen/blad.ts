@@ -46,7 +46,7 @@ export interface BladLijst {
     /** De bestelling die al klaarstaat voor deze leverancier en plek. `anders` = het voorstel is sindsdien veranderd. */
     klaar: { id: string; anders: boolean } | null;
 }
-export interface BladVoorstel { id: number | null; naam: string; email: string | null; telefoon: string | null; tijd: Besteltijd | null; sluiting: Sluiting | null; lijsten: BladLijst[]; /** Wat er over de leverancier nog niet ingevuld is. */ ontbreekt: string[] }
+export interface BladVoorstel { id: number | null; naam: string; email: string | null; telefoon: string | null; tijd: Besteltijd | null; sluiting: Sluiting | null; lijsten: BladLijst[]; /** Wat er over de leverancier nog niet ingevuld is. */ ontbreekt: string[]; /** Een geboekte levering telt misschien ook nog als onderweg: dan is dit voorstel te laag. */ teLaag?: boolean }
 export interface BladLeverancier { id: number; naam: string; soort: string; email: string | null; telefoon: string | null; tijd: Besteltijd | null; levertijd: number | null; /** Hier koop je echt, of je vulde al een besteltijd in. */ vast: boolean; ontbreekt: string[] }
 export interface BladKlaar extends Omit<KlaarRij, 'regels'> {
     naam: string; email: string | null; telefoon: string | null;
@@ -150,6 +150,9 @@ export function bouwBestelblad(b: BladBron): Bestelblad {
     const contact = (l: LeverancierRij | undefined) => ({ email: l?.email?.trim() || null, telefoon: l?.tel?.trim() || null });
     const klaar = b.klaar ?? [];
     const perLev = new Map<number | null, BladVoorstel>();
+    const vraagBij = (v: VerstuurdRij) => leveringBij(v, b.leveringen ?? [], b.gekoppeld);
+    /* Tot hij zegt of die levering deze bestelling is, telt hij mee in de voorraad én als onderweg. */
+    const teLaag = new Set(b.verstuurd.filter(vraagBij).map((v) => v.leverancier_id));
     for (const p of PLEKKEN) {
         for (const r of b[p.plek]) {
             if (!r.items.length) continue;
@@ -158,6 +161,7 @@ export function bouwBestelblad(b: BladBron): Bestelblad {
             const v = perLev.get(r.leverancier_id) ?? {
                 id: r.leverancier_id, naam: r.leverancier_id === null ? 'Nog geen leverancier gekozen' : l?.naam ?? r.leverancier_naam,
                 ...contact(l), tijd, sluiting: tijd && volgendeSluiting(tijd, b.vandaag, b.klok), lijsten: [], ontbreekt: l ? watOntbreekt(l) : [],
+                ...(teLaag.has(r.leverancier_id) ? { teLaag: true } : {}),
             };
             v.lijsten.push(naarLijst(p, r.items, klaar.find((k) => k.leverancier_id !== null && k.leverancier_id === r.leverancier_id && k.plek === p.plek)));
             perLev.set(r.leverancier_id, v);
@@ -186,7 +190,7 @@ export function bouwBestelblad(b: BladBron): Bestelblad {
         }),
         onderweg: b.verstuurd.filter((v) => v.sent_at).map((v): BladOnderweg => {
             const l = van(v.leverancier_id), verstuurd = amsterdamDag(new Date(v.sent_at!)), verwacht = verwachteDag(v.sent_at!, l?.lead_time_days ?? null);
-            const levering = leveringBij(v, b.leveringen ?? [], b.gekoppeld);
+            const levering = vraagBij(v);
             return {
                 id: v.id, naam: l?.naam ?? 'Onbekende leverancier', verstuurd, verwacht, regels: v.regels, plek: v.plek ?? 'keuken',
                 oud: (verwacht ?? plusDagen(verstuurd, OUD_NA_DAGEN)) < b.vandaag, deels: (v.binnen ?? 0) > 0,

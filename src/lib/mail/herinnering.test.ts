@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nepSupabase } from '@/lib/kantoor/nepSupabase.test-helper';
 import { herinneringen, isHerinnering, laadHerinneringen, ZOEKWOORDEN, type HerinneringMail } from './herinnering';
 
-const mail = (id: string, onderwerp: string, p: Partial<HerinneringMail> = {}): HerinneringMail => ({ id, onderwerp, van_naam: 'Proefhandel', van_email: 'admin@proefhandel.nl', stukje: '', ontvangen_at: `2026-12-${id.padStart(2, '0')}T09:00:00Z`, heeft_bijlage: false, factuur_bedrag_cents: null, ...p });
+const mail = (id: string, onderwerp: string, p: Partial<HerinneringMail> = {}): HerinneringMail => ({ id, onderwerp, van_naam: 'Proefhandel', van_email: 'admin@proefhandel.test', stukje: '', ontvangen_at: `2026-12-${id.padStart(2, '0')}T09:00:00Z`, heeft_bijlage: false, factuur_bedrag_cents: null, ...p });
 
 /** Verzonnen onderwerpen, in de vorm waarin ze echt binnenkomen. */
 const ECHT = [
@@ -40,7 +40,7 @@ describe('betalingsherinneringen', () => {
         for (const o of GEWOON) expect(isHerinnering({ onderwerp: o, stukje: 'Laat weten wat je vond.' }), String(o)).toBe(false);
     });
     it('ook tussen honderden mails in Overig komt elke vorm boven, en elk zoekwoord is daar nodig voor', async () => {
-        const rijen = ECHT.map((o, i) => ({ ...mail('9', o, { van_email: `a${i}@proefhandel.nl` }), id: `m${i}`, organization_id: 'org', user_id: 'eigenaar', van_mij: false, status: 'open', map: 'overig' }));
+        const rijen = ECHT.map((o, i) => ({ ...mail('9', o, { van_email: `a${i}@proefhandel.test` }), id: `m${i}`, organization_id: 'org', user_id: 'eigenaar', van_mij: false, status: 'open', map: 'overig' }));
         const gevonden = await laadHerinneringen(nepSupabase({ mail_berichten: rijen }).client, 'org', 'eigenaar');
         expect(ECHT.filter((_, i) => !gevonden.some((h) => h.mailId === `m${i}`))).toEqual([]);
         const alleen = (w: string) => ECHT.some((o) => ZOEKWOORDEN.filter((z) => o.toLowerCase().includes(z)).join() === w);
@@ -55,10 +55,10 @@ describe('betalingsherinneringen', () => {
         expect(uit.map((h) => [h.van, h.aantal])).toEqual([['onbekende afzender', 1], ['onbekende afzender', 1], ['Bakker B', 1], ['Brouwer A', 1]]);
     });
     it('één regel per afzender, nieuwste eerst, bedragen nooit opgeteld', () => {
-        const uit = herinneringen([mail('3', 'Betalingsherinnering A', { factuur_bedrag_cents: 12740 }), mail('9', 'Aanmaning B', { factuur_bedrag_cents: 5000 }), mail('10', 'Betalingsherinnering', { van_email: 'x@anders.nl', van_naam: null })]);
+        const uit = herinneringen([mail('3', 'Betalingsherinnering A', { factuur_bedrag_cents: 12740 }), mail('9', 'Aanmaning B', { factuur_bedrag_cents: 5000 }), mail('10', 'Betalingsherinnering', { van_email: 'x@anders.test', van_naam: null })]);
         expect(uit.map((h) => [h.mailId, h.aantal])).toEqual([['10', 1], ['9', 2]]);
         expect(uit[1].onder.replace(/\s/g, ' ')).toBe('€ 50,00 en € 127,40 · laatste mail 9 december');
-        expect(uit[0].titel).toBe('Betalingsherinnering van x@anders.nl');
+        expect(uit[0].titel).toBe('Betalingsherinnering van x@anders.test');
     });
     it('zegt waar het bedrag staat als het niet gelezen is', () => {
         const onder = (p: Partial<HerinneringMail>) => herinneringen([mail('9', 'Betalingsherinnering', p)])[0].onder;

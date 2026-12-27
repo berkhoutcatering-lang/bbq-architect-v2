@@ -9,7 +9,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { WINKEL_BESTELLING, buildBestelvoorstel, type BestelvoorstelItem } from '@/lib/dal/bestelvoorstel';
 import { cancelConceptOrder, ensureConceptOrder, type OrderItemSnapshot, type OrderStatus } from '@/lib/dal/inkoopOrders';
+import { langeDag } from '@/lib/kantoor/week/week';
 import type { Uitslag } from '@/lib/mail/versturen';
+import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { gekoppeldeLeveringen, hoeveelVan, leveringBij, leveringTeken, type LeveringRij, type Plek } from './blad';
 import type { Herkomst } from './voorstel';
 
@@ -348,6 +350,19 @@ export async function laadLeveringen(sb: SupabaseClient, orgId: string): Promise
     eis(l.error, 'leveringen lezen');
     eis(g.error, 'leveringen bij bestellingen lezen');
     return { leveringen: (l.data ?? []) as LeveringRij[], gekoppeld: gekoppeldeLeveringen(((g.data ?? []) as { send_note: string | null }[]).map((r) => r.send_note)) };
+}
+
+/**
+ * Boekte het kantoor sinds deze bestelling een levering van dezelfde leverancier, dan moet eerst
+ * duidelijk zijn of dat deze bestelling was. Anders komt dezelfde doos twee keer bij de voorraad.
+ * Voor elke knop die een bestelling bij de voorraad boekt: Ontvangst boeken bij Inkoop en het scherm Ontvangst.
+ */
+export async function eisLeveringBeantwoord(sb: SupabaseClient, orgId: string, id: string): Promise<void> {
+    const [o, { leveringen, gekoppeld }] = await Promise.all([leesOrder(sb, orgId, id), laadLeveringen(sb, orgId)]);
+    if (!o) return;
+    if (o.status === 'received') throw new BestelFout('Deze bestelling is al binnen. Er is nu niets bij je voorraad gekomen.');
+    const l = leveringBij({ leverancier_id: o.leverancier_id, sent_at: o.sent_at, notitie: o.send_note }, leveringen, gekoppeld);
+    if (l) throw new BestelFout(`Op ${langeDag(amsterdamDag(new Date(l.geboekt_at!))).toLowerCase()} is er een levering van deze leverancier geteld en geboekt. Zeg eerst op Inkoop, bij de bestelling die onderweg is, of dat deze was. Er is nu niets bij je voorraad gekomen.`);
 }
 
 /** "Is dat deze bestelling?" Ja = de bestelling is binnen; de voorraad is al bijgewerkt bij het tellen. Nee = niet nog eens vragen. */

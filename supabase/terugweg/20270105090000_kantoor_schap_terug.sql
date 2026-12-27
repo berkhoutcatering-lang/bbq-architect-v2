@@ -1,6 +1,6 @@
 -- Terugweg van migratie 20270105090000_kantoor_schap. Alleen na akkoord van Mathijs.
 -- Zet kantoor_koppeling_zet terug zoals in 20270102090000_kantoor_inhoud en kantoor_telling_weg zoals in
--- 20270103090000_kantoor_terugdraaien, kantoor_besluit_rij zoals in 20261231090000_kantoor_opslag, en haalt de nieuwe
+-- 20270103100000_kantoor_terugdraaien, kantoor_besluit_rij zoals in 20261231090000_kantoor_opslag, en haalt de nieuwe
 -- functies en de kolom kantoor_keuzes.stand weg. Raakt verder geen gegevens.
 --
 -- Weigert als er al iets op het schap gezet is, of als dat net loopt. Een vraag die nog openstaat blijft staan,
@@ -10,6 +10,7 @@ SET LOCAL lock_timeout = '3s';
 -- Niemand mag tussen het kijken en het weghalen nog iets op het schap zetten.
 LOCK TABLE public.kantoor_opdrachten IN SHARE ROW EXCLUSIVE MODE;
 DO $$ BEGIN
+    IF to_regprocedure('public.kantoor_schap_zet(uuid, uuid)') IS NULL THEN RAISE EXCEPTION 'terugweg: kantoor_schap staat er niet op'; END IF;
     IF EXISTS (SELECT 1 FROM public.kantoor_opdrachten o JOIN public.kantoor_keuzes k ON k.opdracht_id = o.id
                 WHERE k.actie = 'schap' AND o.taakstatus IN ('uitvoering_onzeker', 'uitgevoerd', 'bevestigd')) THEN
         RAISE EXCEPTION 'terugweg: er is al iets op het schap gezet';

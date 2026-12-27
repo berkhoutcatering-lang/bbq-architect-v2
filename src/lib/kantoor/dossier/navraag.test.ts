@@ -8,7 +8,7 @@ const l = (o: Partial<Lezing> = {}, kop: Partial<Lezing['kop']> = {}): Lezing =>
     kop: { factuurnummer: 'VF-1', datum: null, valuta: null, leverancierNaam: null, btwNummer: null, kvk: null, iban: null, orderref: null, totaalExclCents: 10000, totaalInclCents: 12100, btwCents: [{ pct: 21, cents: 2100 }], ...kop } });
 
 it('leesBedrag: Nederlandse schrijfwijze, en verder niets', () => {
-    expect(['12,50', '€ 1.027,02', '12', '12.50', '-3,90', '0'].map(leesBedrag)).toEqual([1250, 102702, 1200, 1250, -390, 0]);
+    expect(['12,50', '€ 1.234,56', '12', '12.50', '-3,90', '0'].map(leesBedrag)).toEqual([1250, 123456, 1200, 1250, -390, 0]);
     expect(['', 'x', '1,234', '12,5,0', '1.02.7', '12 euro'].map(leesBedrag)).toEqual([null, null, null, null, null, null]);
 });
 describe('vraagjes', () => {

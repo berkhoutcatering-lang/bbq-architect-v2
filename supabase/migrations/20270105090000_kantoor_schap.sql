@@ -1,6 +1,7 @@
 -- ============================================================================
 -- Agentenkantoor 5: van levering naar schap.
 -- NOG NIET LIVE. Alleen draaien na apart akkoord van Mathijs.
+-- Draai dit bestand in één transactie: alles of niets. Ook de wachttijd (lock_timeout) werkt alleen dan.
 -- Bouwt voort op 20270104090000_kantoor_teller. Terugweg:
 -- supabase/terugweg/20270105090000_kantoor_schap_terug.sql
 --

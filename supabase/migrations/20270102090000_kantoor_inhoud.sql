@@ -1,6 +1,7 @@
 -- ============================================================================
 -- Agentenkantoor 2f: het aantal per doos klopt per levering.
 -- NOG NIET LIVE. Alleen draaien na apart akkoord van Mathijs.
+-- Draai dit bestand in één transactie: alles of niets. Ook de wachttijd (lock_timeout) werkt alleen dan.
 -- Bouwt voort op 20270101090000_kantoor_tellen. Terugweg:
 -- supabase/terugweg/20270102090000_kantoor_inhoud_terug.sql
 --
