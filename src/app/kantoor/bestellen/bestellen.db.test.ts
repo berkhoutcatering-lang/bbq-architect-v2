@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { leveringTeken } from '@/lib/kantoor/bestellen/blad';
+import { MailOnzekerFout } from '@/lib/mail/gmailApi';
 
 /** `gmail` = een nagespeelde Gmail: die telt wat er weg zou gaan en kan mislukken. `stuk` laat een vraag aan een tabel mislukken, zoals bij een storing. `verstuurd` telt elke mail die iemand toch zou proberen. */
 const { deur } = vi.hoisted(() => ({ deur: { sb: null as unknown, wie: '', stuk: '', verstuurd: 0, org: '', gmail: { weg: [] as string[], wacht: async () => {} } } }));
@@ -38,7 +39,8 @@ const url: string = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 const acties = await import('./actions');
 const { GET } = await import('@/app/api/kantoor/bestelblad/route');
-const { markeerBesteldAction, zetEigenAantalAction } = await import('@/app/inkoop/actions');
+const { markeerBesteldAction, zetEigenAantallenAction } = await import('@/app/inkoop/actions');
+const zetEigenAantalAction = (r: { inventory_id: number; aantal: number }) => zetEigenAantallenAction({ regels: [r] });
 const { nieuweMail } = await import('@/app/mailbox/acties');
 /* Uit tools/testdb/mensen.sql. */
 const MEDEWERKER = '00000000-0000-4000-8000-0000000000e3', ANDER_BEDRIJF = '00000000-0000-4000-8000-0000000000e4';
@@ -232,7 +234,7 @@ describe.skipIf(!lokaal)('bestellen (testdatabase)', () => {
     describe('mailen: één bestelling gaat hooguit één keer weg', () => {
         const adres = `bestellen@${domein}.example`;
         const begin = async () => { const id = await klaar(); return { id, versie: (await blad()).klaar.find((k) => k.id === id)!.versie! }; };
-        const mail = (bestelling: { id: string; versie: string }, aan = adres) => nieuweMail({ aan, aanNaam: null, onderwerp: 'Bestelling', tekst: '1 krat', vanAdres: 'ik@proef.test', klantId: null, bestelling });
+        const mail = (bestelling: { id: string; versie: string; toch?: boolean }, aan = adres) => nieuweMail({ aan, aanNaam: null, onderwerp: 'Bestelling', tekst: '1 krat', vanAdres: 'ik@proef.test', klantId: null, bestelling });
         const weg = (id: string) => sb.from('concept_inkoop_orders').delete().eq('id', id);
         beforeAll(async () => { await sb.from('leveranciers').update({ email: adres }).eq('id', lev); });
         afterAll(async () => { await sb.from('leveranciers').update({ email: null }).eq('id', lev); });
@@ -286,6 +288,43 @@ describe.skipIf(!lokaal)('bestellen (testdatabase)', () => {
             los();
             expect(await mail({ id: b.id, versie: (mis as { versie: string }).versie })).toEqual({ ok: true, bestelling: 'onderweg' });
             await weg(b.id);
+        }, 60_000);
+
+        it('geen duidelijk antwoord van Gmail: de kaart zegt het, en een tweede mail gaat pas weg na "toch"', async () => {
+            los();
+            const b = await begin();
+            deur.gmail.wacht = async () => { deur.gmail.weg.push('aangekomen'); throw new MailOnzekerFout('fetch failed'); };
+            const mis = await mail(b) as { versie: string };
+            expect(mis).toMatchObject({ ok: false, misschienWeg: true, fout: expect.stringContaining('We weten niet'), versie: expect.any(String) });
+            const kaart = (await blad()).klaar.find((k) => k.id === b.id)!;
+            expect(kaart).toMatchObject({ mail: 'onzeker', versie: mis.versie });
+            deur.gmail.wacht = async () => {};
+            const nu = { id: b.id, versie: mis.versie };
+            expect(await mail(nu)).toEqual({ ok: false, misschienWeg: true, fout: expect.stringContaining('Misschien is deze bestelling al gemaild') });
+            expect(await acties.bestellingMailen(nu)).toMatchObject({ misschienWeg: true });
+            expect(deur.gmail.weg).toHaveLength(1);
+            expect(await mail({ ...nu, toch: true })).toEqual({ ok: true, bestelling: 'onderweg' });
+            expect(deur.gmail.weg).toHaveLength(2);
+            await weg(b.id);
+        }, 60_000);
+
+        it('een andere bestelling bij dezelfde leverancier wordt net gemaild of is misschien al weg: niet nog een mail', async () => {
+            los();
+            const b = await begin();
+            const ander: string = await zet('concept_inkoop_orders', { organization_id: org, leverancier_id: lev, window_start: '2020-01-01', window_end: '2020-01-15', vakje: 'winkel-bestelling', vakje_label: 'Winkel', send_note: `mailen:${new Date().toISOString()}` });
+            expect(await mail({ ...b, toch: true })).toEqual({ ok: false, fout: expect.stringContaining('net een andere bestelling') });
+            expect((await order(b.id)).send_note).toBeNull();
+            await sb.from('concept_inkoop_orders').update({ send_note: 'mailen:onzeker' }).eq('id', ander);
+            expect(await mail(b)).toMatchObject({ ok: false, misschienWeg: true });
+            expect(deur.gmail.weg).toEqual([]);
+            expect(await mail({ ...b, toch: true })).toEqual({ ok: true, bestelling: 'onderweg' });
+            await weg(b.id);
+            /* Voor de keuken staat het los van de winkel. */
+            await sb.from('concept_inkoop_orders').update({ vakje: null, vakje_label: null, send_note: 'mailen:onzeker' }).eq('id', ander);
+            const c = await begin();
+            expect(await mail(c)).toEqual({ ok: true, bestelling: 'onderweg' });
+            expect(deur.gmail.weg).toHaveLength(2);
+            await weg(c.id); await weg(ander);
         }, 60_000);
 
         it('naar een ander adres is geen bestelling; brak het halverwege af, dan staat dat op de kaart', async () => {

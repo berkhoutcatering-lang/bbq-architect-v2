@@ -6,6 +6,7 @@ import { Send, X } from 'lucide-react';
 import Button from '@/components/Button';
 import type { NaMail } from '@/lib/kantoor/bestellen/klaarzetten';
 import { useToast } from '@/components/Toast';
+import { WEET_NIET } from '@/lib/mail/tekst';
 import type { MailActies } from './mailActies';
 
 /** Een bericht dat het kantoor heeft klaargezet; Mathijs leest het na en verstuurt zelf. */
@@ -25,6 +26,8 @@ export default function NieuweMailLade({ klaargezet, acties, adressen, vanAdres:
     const [van, setVan] = useState(beginVan);
     const [bezig, setBezig] = useState(false);
     const [fout, setFout] = useState<string | null>(null);
+    /* Misschien is hij al weg: eerst zelf kijken, daarna kan het alsnog. */
+    const [toch, setToch] = useState(false);
     const eerste = useRef<HTMLInputElement>(null);
     const laatsteZoek = useRef(0);
     /* Mislukt het versturen, dan geeft de server een nieuwe versie om het nog eens te proberen. */
@@ -49,11 +52,13 @@ export default function NieuweMailLade({ klaargezet, acties, adressen, vanAdres:
     const stuur = async () => {
         if (bezig) return;
         setFout(null); setBezig(true);
-        const r = await acties.nieuweMail({ aan: aan.trim(), aanNaam: klant?.naam ?? (klaargezet && aan.trim() === klaargezet.aan ? klaargezet.naam : null), onderwerp, tekst, vanAdres: van, klantId: klant?.id ?? null, bestelling: bestelling.current });
+        const r = await acties.nieuweMail({ aan: aan.trim(), aanNaam: klant?.naam ?? (klaargezet && aan.trim() === klaargezet.aan ? klaargezet.naam : null), onderwerp, tekst, vanAdres: van, klantId: klant?.id ?? null, bestelling: bestelling.current && { ...bestelling.current, toch } })
+            /* De verbinding met de app viel weg terwijl hij bezig was. */
+            .catch(() => ({ ok: false as const, fout: WEET_NIET, misschienWeg: true as const }));
         setBezig(false);
         if (r.ok === false) {
             if (bestelling.current && 'versie' in r && r.versie) bestelling.current = { ...bestelling.current, versie: r.versie };
-            setFout(r.fout); return;
+            setToch(!!r.misschienWeg); setFout(r.fout); return;
         }
         toast(`Verstuurd aan ${klant?.naam ?? aan.trim()}`, 'success');
         sluit({ aan: aan.trim(), tekst, bestelling: r.bestelling });
@@ -106,7 +111,7 @@ export default function NieuweMailLade({ klaargezet, acties, adressen, vanAdres:
                         </select>
                     </label>
                     <span style={{ marginLeft: 'auto' }} />
-                    <Button icon={<Send size={16} />} loading={bezig} onClick={() => void stuur()} disabled={!klaar}>Versturen</Button>
+                    <Button icon={<Send size={16} />} loading={bezig} onClick={() => void stuur()} disabled={!klaar}>{toch ? 'Toch nog eens versturen' : 'Versturen'}</Button>
                 </div>
             </aside>
         </>

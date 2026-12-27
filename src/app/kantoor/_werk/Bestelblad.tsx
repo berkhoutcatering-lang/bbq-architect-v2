@@ -124,7 +124,7 @@ function Klaar({ k, vandaag, acties, vulIn }: { k: BladKlaar; vandaag: string; a
             <div className={s.kop}><div className={s.tekst}><h3>{k.naam}</h3><p>{PLEK[k.plek]}, klaargezet {k.op === vandaag ? 'vandaag' : `op ${zacht(langeDag(k.op))}`}. Nog niet verstuurd.</p></div></div>
             <Regels regels={k.regels.map((r) => ({ naam: r.naam, hoeveel: r.hoeveel, waarom: r.nu && (r.nu === 'niets' ? 'Nu niet meer nodig' : `Nu nodig: ${r.nu}`) }))} />
             {k.mail === 'bezig' && <p className={b.vraag}>Deze wordt net gemaild.</p>}
-            {k.mail === 'onzeker' && <p className={b.vraag}>Het mailen is begonnen, maar het is niet zeker of de mail weg is. Kijk in je mailbox bij Verstuurd. Staat hij daar, druk dan op Ik heb dit besteld.</p>}
+            {k.mail === 'onzeker' && <p className={b.vraag}>Het mailen is begonnen, maar het is niet zeker of de mail weg is. Kijk in je mailbox bij Verstuurd, of vraag het na bij de leverancier. Is hij weg, druk dan op Ik heb dit besteld.</p>}
             {k.stand === 'niets' && <p className={b.vraag}>Let op: hier is nu niets meer voor nodig. Er is na het klaarzetten geteld, geleverd of besteld.</p>}
             {k.stand === 'anders' && <p className={b.vraag}>Let op: sinds het klaarzetten is er iets veranderd.{k.erbij.length > 0 && ` Erbij gekomen: ${som(k.erbij.map((r) => `${r.hoeveel} ${r.naam}`))}.`} Zet hem hieronder opnieuw klaar voor de aantallen van nu.</p>}
             <div className={s.knoppen}>

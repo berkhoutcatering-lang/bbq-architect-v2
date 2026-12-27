@@ -210,6 +210,8 @@ export interface BestelvoorstelSummary {
   keuken_leesfout?: boolean;
   /** Winkelproducten waarvoor geen aantal te berekenen is, met wat er mist. */
   winkel_zonder_aantal?: ZonderAantal[];
+  /** Ingrediënten die niet of met minder op de lijst staan omdat er al iets onderweg is. */
+  door_onderweg: number[];
   /** Ingrediënten waarvan de voorraad niet bekend is. Een zelf ingevuld aantal gaat wel op de lijst. */
   keuken_zonder_aantal?: KeukenZonderAantal[];
 }
@@ -250,6 +252,7 @@ export async function buildBestelvoorstel(
   // 1. Demand-snapshot (bevat al derving + par + in-flight in de shortfall).
   const demand = await getInventoryWithDemand(supabase, orgId, windowDays, { vakje });
   const shortItems = plek === 'winkel' ? [] : demand.rows.filter(function (r) { return r.shortfall > 0; });
+  const doorOnderweg = plek === 'winkel' ? [] : demand.rows.filter(function (r) { return r.in_flight_qty > 0 && r.target_qty - r.current_stock > 0; }).map(function (r) { return r.id; });
   const unmatched = plek === 'winkel' ? [] : demand.unmatched;
   /* Winkelproducten onder hun minimum — niet in een webshop-vakje ("bestel alleen dit"). */
   let winkelLeesfout = false;
@@ -297,6 +300,7 @@ export async function buildBestelvoorstel(
       winkel_leesfout: winkelLeesfout,
       keuken_leesfout: keukenLeesfout,
       winkel_zonder_aantal: zonderAantal,
+      door_onderweg: doorOnderweg,
     };
   }
 
@@ -727,6 +731,7 @@ export async function buildBestelvoorstel(
     winkel_leesfout: winkelLeesfout,
     keuken_leesfout: keukenLeesfout,
     winkel_zonder_aantal: zonderAantal,
+    door_onderweg: doorOnderweg,
     keuken_zonder_aantal: keukenZonder.sort(function (a, b) { return a.naam.localeCompare(b.naam, 'nl'); }),
   };
 }

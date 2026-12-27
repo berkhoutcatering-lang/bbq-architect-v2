@@ -28,7 +28,7 @@ import {
 } from '@/lib/dal/inkoopOrders';
 import { WINKEL_BESTELLING, buildBestelvoorstel, type BestelvoorstelItem } from '@/lib/dal/bestelvoorstel';
 import { resolveVakje } from '@/lib/dal/vakje';
-import { claimMail, legVast, mailStand, orderRegels, ruimKlaarOp, stopMail, wisEigenAantallen, wisHandmatig, zetBesteld } from '@/lib/kantoor/bestellen/klaarzetten';
+import { MisschienGemaildFout, claimMail, eisNietGemaild, legVast, mailStand, orderRegels, ruimKlaarOp, stopMail, wisEigenAantallen, wisHandmatig, zetBesteld } from '@/lib/kantoor/bestellen/klaarzetten';
 import { InkoopOrderPdf, determineBtwPct } from '@/lib/pdf/InkoopOrderPdf';
 
 import { formatEur } from '@/lib/format';
@@ -88,30 +88,37 @@ export async function updateOverrideAction(input: unknown) {
     }
 }
 
-// ── zetEigenAantal ────────────────────────────────────────────────────
+// ── zetEigenAantallen ────────────────────────────────────────────────────
 // Van dit ingrediënt weet niemand hoeveel er ligt, dus rekent de app geen aantal
-// uit. Vul je er zelf een in, dan komt het op de lijst van zijn leverancier.
+// uit. Vul je er zelf een in, dan komt het op de lijst van zijn leverancier. Eén, of alles in één keer.
 const eigenSchema = z.object({
-    inventory_id: z.number().int().positive(),
-    aantal: z.number().positive('Vul een aantal boven nul in').max(100_000),
+    regels: z.array(z.object({
+        inventory_id: z.number().int().positive(),
+        aantal: z.number().positive('Vul een aantal boven nul in').max(100_000),
+    })).min(1).max(500),
     vakje: z.string().max(80).nullable().default(null),
 });
 
-export async function zetEigenAantalAction(input: unknown) {
+export async function zetEigenAantallenAction(input: unknown) {
     try {
-        const { inventory_id, aantal, vakje: sleutel } = eigenSchema.parse(input);
+        const { regels, vakje: sleutel } = eigenSchema.parse(input);
         const { sb, orgId } = await getAuthContext();
         const vakje = sleutel ? await resolveVakje(sb, orgId, sleutel) : null;
         if (sleutel && !vakje) throw new Error('Dit vakje bestaat niet meer. Herlaad de pagina.');
         const s = await buildBestelvoorstel(sb, orgId, 14, { persistConcepts: false, vakje, plek: 'keuken' });
-        const regel = s.keuken_zonder_aantal?.find(function (k) { return k.inventory_id === inventory_id; });
-        if (!regel) throw new Error('Dit product staat hier niet meer. Herlaad de pagina.');
-        const order = await ensureConceptOrder(sb, orgId, regel.leverancier_id, s.window.start, s.window.end, vakje ? { sleutel: vakje.sleutel, label: vakje.label } : null);
-        await setOverrideDAL(sb, orgId, order, inventory_id, { override_qty: aantal });
+        const zonder = new Map((s.keuken_zonder_aantal ?? []).map(function (k) { return [k.inventory_id, k]; }));
+        if (regels.some(function (r) { return !zonder.has(r.inventory_id); })) throw new Error(regels.length === 1 ? 'Dit product staat hier niet meer. Herlaad de pagina.' : 'De lijst is intussen veranderd. Er is niets op de lijst gezet. Herlaad de pagina.');
+        const orders = new Map<number | null, string>();
+        for (const r of regels) {
+            const lev = zonder.get(r.inventory_id)!.leverancier_id;
+            const order = orders.get(lev) ?? await ensureConceptOrder(sb, orgId, lev, s.window.start, s.window.end, vakje ? { sleutel: vakje.sleutel, label: vakje.label } : null);
+            orders.set(lev, order);
+            await setOverrideDAL(sb, orgId, order, r.inventory_id, { override_qty: r.aantal });
+        }
         revalidatePath('/inkoop');
         return { ok: true as const };
     } catch (e) {
-        console.error('[inkoop/zetEigenAantal]', e);
+        console.error('[inkoop/zetEigenAantallen]', e);
         return { ok: false as const, error: e instanceof z.ZodError ? e.issues[0].message : e instanceof Error ? e.message : 'Dat lukte niet' };
     }
 }
@@ -238,9 +245,13 @@ const sendSchema = z.object({
     /* Winkel-modus: dezelfde keuze als op het scherm, anders verstuur je de
        "zoals gekoppeld"-lijst terwijl je naar de Sligro-lijst keek. */
     winkel_id: z.number().int().positive().nullable().optional(),
+    /** Na de waarschuwing "misschien is deze al gemaild": hij wil het toch. */
+    toch: z.boolean().optional(),
 });
 
 export async function sendOrderToSupplierAction(input: unknown) {
+    /* Gaat er iets mis terwijl de bestelling wordt vastgehouden, dan moet hij weer los. */
+    let laatLos: (() => Promise<unknown>) | null = null, misschienWeg = false;
     try {
         const parsed = sendSchema.parse(input);
         const { sb, user, orgId } = await getAuthContext();
@@ -249,7 +260,14 @@ export async function sendOrderToSupplierAction(input: unknown) {
         const order = await getConceptOrderById(sb, parsed.concept_order_id);
         if (!order || order.organization_id !== orgId) throw new Error('Geen toegang tot deze order');
         if (order.status !== 'concept') throw new Error('Deze order is al verzonden');
-        if (mailStand(order.send_note) === 'bezig') throw new Error('Deze bestelling wordt net gemaild. Kijk over een paar minuten of hij bij Onderweg staat.');
+        eisNietGemaild(mailStand(order.send_note), parsed.toch);
+        const apiKey = process.env.RESEND_API_KEY;
+        if (apiKey) {
+            /* Vasthouden vóór het rekenen. Twee keer gedrukt, of wordt er net vanuit de mailbox gemaild, dan komt alleen de
+               eerste erlangs. En wat net daarvoor wegging, telt in de lijst hieronder al mee als onderweg. */
+            const versie = await claimMail(sb, orgId, order.id, order.updated_at, parsed.toch);
+            laatLos = () => stopMail(sb, orgId, order.id, versie, misschienWeg);
+        }
 
         // 2. Recompute de bestelvoorstel-snapshot zodat we de meest actuele
         //    qty's verzenden (overrides toegepast). We filteren op deze ene
@@ -365,12 +383,11 @@ export async function sendOrderToSupplierAction(input: unknown) {
         const pdfUrl = signed?.signedUrl || storagePath;
 
         // 8. Mail versturen via Resend (server-side, niet via fetch).
-        const apiKey = process.env.RESEND_API_KEY;
         let emailDelivered = false;
         let emailError: string | null = null;
         if (apiKey) {
-            /* Twee keer gedrukt, of net vanuit de mailbox verstuurd: dan komt alleen de eerste erlangs. */
-            const versie = await claimMail(sb, orgId, order.id, order.updated_at);
+            /* Vanaf hier kan de mail weg zijn, tot de mailserver duidelijk weigert. */
+            misschienWeg = true;
             try {
                 const resend = new Resend(apiKey);
                 /* Resend gooit geen fout maar geeft hem terug: zonder deze controle telt een geweigerde mail als verstuurd. */
@@ -393,19 +410,26 @@ export async function sendOrderToSupplierAction(input: unknown) {
                         },
                     ],
                 });
-                if (geweigerd) throw new Error(geweigerd.message);
+                if (geweigerd) {
+                    /* Zonder antwoord (geen code) of bij een storing (5xx) weten we het niet. */
+                    misschienWeg = !(Number(geweigerd.statusCode ?? 500) < 500);
+                    throw new Error(geweigerd.message);
+                }
                 emailDelivered = true;
             } catch (e: any) {
                 emailError = e?.message || 'onbekende fout';
                 console.error('[inkoop/send] resend error', e);
-                await stopMail(sb, orgId, order.id, versie);
+                if (misschienWeg) throw new Error('We weten niet of de mail weg is. Vraag het na bij de leverancier. Heeft hij hem, druk dan op Ik heb dit besteld en verstuur hem niet nog eens.');
             }
         } else {
             emailError = 'RESEND_API_KEY niet geconfigureerd';
         }
 
         /* De mail is niet weg, dus er is niets besteld: de order blijft een concept. */
-        if (!emailDelivered) return { ok: true as const, ordernummer, pdf_url: pdfUrl, email_delivered: false, email_error: emailError };
+        if (!emailDelivered) {
+            await laatLos?.();
+            return { ok: true as const, ordernummer, pdf_url: pdfUrl, email_delivered: false, email_error: emailError };
+        }
 
         // 9. Order op sent zetten + audit-log entry.
         await markOrderSent(sb, order.id, {
@@ -417,7 +441,11 @@ export async function sendOrderToSupplierAction(input: unknown) {
             sent_to_email: leverancierMeta.email,
             pdf_url: pdfUrl,
             send_note: parsed.note,
+        }).catch(function (e: unknown) {
+            console.error('[inkoop/send] mail is weg, vastleggen mislukt', e);
+            throw new Error('De mail is weg, maar de bestelling staat nog niet bij Onderweg. Druk op Ik heb dit besteld en verstuur hem niet nog eens.');
         });
+        laatLos = null;
 
         // Durable orderregels — bron voor in-flight-verrekening + ontvangst-loop.
         // Best-effort: faalt dit, dan is de order nog steeds verzonden (snapshot in
@@ -482,7 +510,8 @@ export async function sendOrderToSupplierAction(input: unknown) {
         };
     } catch (e) {
         console.error('[inkoop/sendOrderToSupplier]', e);
-        return { ok: false as const, error: e instanceof Error ? e.message : 'Versturen mislukt' };
+        await laatLos?.();
+        return { ok: false as const, error: e instanceof Error ? e.message : 'Versturen mislukt', misschien_weg: e instanceof MisschienGemaildFout };
     }
 }
 

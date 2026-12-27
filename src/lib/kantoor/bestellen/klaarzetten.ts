@@ -15,6 +15,8 @@ import type { Herkomst } from './voorstel';
 
 /** Een fout met een tekst die Mathijs mag lezen. */
 export class BestelFout extends Error {}
+/** Misschien is er al gemaild. Mag pas door als hij zegt dat het toch moet. */
+export class MisschienGemaildFout extends BestelFout {}
 
 /** Eén regel van de momentopname. `hoeveel` is wat er in de mail staat. */
 export type KlaarItem = Omit<OrderItemSnapshot, 'btw_pct'> & { btw_pct: 9 | 21 | null; hoeveel: string; herkomst: Herkomst; nodig: number };
@@ -30,10 +32,13 @@ export const GEWONE_BESTELLING = `vakje.is.null,vakje.eq.${WINKEL_BESTELLING}`;
  * Vlak voor het mailen krijgt de bestelling een teken in de notitie. Daardoor
  * verandert ook zijn versie: een tweede tabblad met dezelfde mail komt er dan
  * niet meer langs. Er is geen eigen kolom voor. Breekt het versturen halverwege
- * af, dan blijft het teken staan en zegt het blad dat het niet zeker is.
+ * af, of kwam er geen duidelijk antwoord terug, dan blijft het teken staan en
+ * zegt het blad dat het niet zeker is.
  */
 export type MailStand = 'bezig' | 'onzeker' | null;
 const MAIL_TEKEN = 'mailen:';
+/** Zonder tijd erbij: meteen onzeker, want er is al een (onduidelijk) antwoord. */
+const MAIL_ONZEKER = `${MAIL_TEKEN}onzeker`;
 /** Langer dan het versturen mag duren (maxDuration van /mailbox is 2 minuten). */
 const MAIL_BEZIG_MS = 3 * 60_000;
 const WORDT_GEMAILD = 'Deze bestelling wordt net gemaild. Kijk over een paar minuten of hij bij Onderweg staat.';
@@ -41,6 +46,12 @@ const WORDT_GEMAILD = 'Deze bestelling wordt net gemaild. Kijk over een paar min
 export function mailStand(notitie: string | null | undefined, nu = Date.now()): MailStand {
     if (!notitie?.startsWith(MAIL_TEKEN)) return null;
     return nu - Date.parse(notitie.slice(MAIL_TEKEN.length)) < MAIL_BEZIG_MS ? 'bezig' : 'onzeker';
+}
+
+/** Mag de mail van deze bestelling weg? Misschien al gemaild: alleen als hij dat weet en het toch wil. */
+export function eisNietGemaild(stand: MailStand, toch = false): void {
+    if (stand === 'bezig') throw new BestelFout(WORDT_GEMAILD);
+    if (stand === 'onzeker' && !toch) throw new MisschienGemaildFout('Misschien is deze bestelling al gemaild. Kijk eerst bij Verzonden in je mail, of vraag het na bij de leverancier.');
 }
 
 const eis = (f: { message: string } | null, wat: string) => { if (f) throw new Error(`${wat}: ${f.message}`); };
@@ -188,7 +199,7 @@ async function eisKlaar(sb: SupabaseClient, orgId: string, id: string, versie: s
     const k = await leesKlaar(sb, orgId, id);
     if (k && k.status !== 'concept') throw new BestelFout(k.status === 'sent' ? 'Deze bestelling staat al onderweg.' : 'Deze bestelling is al afgehandeld.');
     if (!k) throw new BestelFout('Deze bestelling staat niet meer klaar. Zet hem opnieuw klaar.');
-    if (versie && versie !== k.op) throw new BestelFout(k.mail === 'bezig' ? WORDT_GEMAILD : 'Deze bestelling is intussen opnieuw klaargezet. Kijk de aantallen nog eens na.');
+    if (versie && versie !== k.op) throw new BestelFout(k.mail === 'bezig' ? WORDT_GEMAILD : k.mail === 'onzeker' ? 'Deze bestelling is intussen veranderd en misschien al gemaild. Kijk hem na in de kamer Bestellen.' : 'Deze bestelling is intussen opnieuw klaargezet. Kijk de aantallen nog eens na.');
     return k;
 }
 
@@ -211,25 +222,55 @@ export async function zetBesteld(sb: SupabaseClient, orgId: string, id: string, 
     return k;
 }
 
+/**
+ * Staat er bij dezelfde leverancier en plek nog een bestelling, bijvoorbeeld van
+ * gisteren, waarvan de mail net weggaat of misschien al weg is? Dan zou de
+ * leverancier hetzelfde twee keer krijgen.
+ */
+async function eisGeenAndereMail(sb: SupabaseClient, orgId: string, id: string, o: { leverancier_id: number | null; vakje: string | null }, toch: boolean): Promise<void> {
+    if (o.leverancier_id === null) return;
+    const v = sb.from('concept_inkoop_orders').select('id, send_note, inkoop_order_lines(id)').eq('organization_id', orgId).eq('leverancier_id', o.leverancier_id)
+        .eq('status', 'concept').neq('id', id).like('send_note', `${MAIL_TEKEN}%`);
+    const { data, error } = await (o.vakje === null ? v.is('vakje', null) : v.eq('vakje', o.vakje));
+    eis(error, 'andere bestellingen lezen');
+    const anders = (data ?? []) as { id: string; send_note: string; inkoop_order_lines: unknown[] }[];
+    if (anders.some((a) => mailStand(a.send_note) === 'bezig')) throw new BestelFout('Er wordt net een andere bestelling naar deze leverancier gemaild. Kijk over een paar minuten bij Onderweg en kijk daarna de aantallen nog eens na.');
+    if (anders.length && !toch) throw new MisschienGemaildFout('Een eerdere bestelling bij deze leverancier is misschien al gemaild. Kijk eerst bij Verzonden in je mail, of vraag het na bij de leverancier.');
+    /* Hij weet het nu. Een oude zonder regels staat nergens meer in beeld; anders blijven we dit elke keer vragen. */
+    const uitBeeld = anders.filter((a) => !a.inkoop_order_lines.length).map((a) => a.id);
+    if (uitBeeld.length) eis((await sb.from('concept_inkoop_orders').update({ send_note: null }).eq('organization_id', orgId).eq('status', 'concept').in('id', uitBeeld)).error, 'oude bestelling bijwerken');
+}
+
 /** Zet het teken dat de mail nu weggaat, in één stap: alleen wie de laatste versie heeft, komt erlangs. Geeft de nieuwe versie. */
-export async function claimMail(sb: SupabaseClient, orgId: string, id: string, versie: string): Promise<string> {
+export async function claimMail(sb: SupabaseClient, orgId: string, id: string, versie: string, toch = false): Promise<string> {
+    /* Eerst kijken zonder iets te veranderen: na de waarschuwing moet "toch versturen" met dezelfde versie kunnen. */
+    const { data: o, error: leesFout } = await sb.from('concept_inkoop_orders').select('leverancier_id, vakje').eq('id', id).eq('organization_id', orgId).maybeSingle();
+    eis(leesFout, 'bestelling lezen');
+    const kijk = async () => { if (o) await eisGeenAndereMail(sb, orgId, id, o as { leverancier_id: number | null; vakje: string | null }, toch); };
+    await kijk();
     const { data, error } = await sb.from('concept_inkoop_orders').update({ send_note: `${MAIL_TEKEN}${new Date().toISOString()}` })
         .eq('id', id).eq('organization_id', orgId).eq('status', 'concept').eq('updated_at', versie).select('updated_at');
     eis(error, 'bestelling vasthouden voor de mail');
     if (!data?.length) throw new BestelFout('Deze bestelling is net ergens anders veranderd. Kijk hem nog eens na.');
-    return data[0].updated_at as string;
+    const mijn = data[0].updated_at as string;
+    /* En nog eens nu hij vaststaat: beginnen er twee tegelijk, dan ziet minstens één de ander. */
+    try { await kijk(); } catch (e) { await stopMail(sb, orgId, id, mijn); throw e; }
+    return mijn;
 }
 
 /** Mag deze bestelling nu gemaild worden? Vlak voor het versturen, op de server. */
-export async function beginMail(sb: SupabaseClient, orgId: string, id: string, versie: string): Promise<string> {
+export async function beginMail(sb: SupabaseClient, orgId: string, id: string, versie: string, toch = false): Promise<string> {
     const k = await eisKlaar(sb, orgId, id, versie);
-    if (k.mail === 'bezig') throw new BestelFout(WORDT_GEMAILD);
-    return claimMail(sb, orgId, id, k.op);
+    eisNietGemaild(k.mail, toch);
+    return claimMail(sb, orgId, id, k.op, toch);
 }
 
-/** De mail ging niet weg, of was geen bestelling: hij staat weer gewoon klaar. Geeft de nieuwe versie. */
-export async function stopMail(sb: SupabaseClient, orgId: string, id: string, versie: string): Promise<string> {
-    const { data, error } = await sb.from('concept_inkoop_orders').update({ send_note: null })
+/**
+ * De mail ging niet weg, of was geen bestelling: hij staat weer gewoon klaar. Geeft de nieuwe versie.
+ * `misschienWeg` = er kwam geen duidelijk antwoord; dan blijft op de kaart staan dat het niet zeker is.
+ */
+export async function stopMail(sb: SupabaseClient, orgId: string, id: string, versie: string, misschienWeg = false): Promise<string> {
+    const { data, error } = await sb.from('concept_inkoop_orders').update({ send_note: misschienWeg ? MAIL_ONZEKER : null })
         .eq('id', id).eq('organization_id', orgId).eq('status', 'concept').eq('updated_at', versie).select('updated_at');
     if (error) console.error('[bestellen] mail loslaten:', error.message);
     return (data?.[0]?.updated_at as string | undefined) ?? versie;
@@ -256,14 +297,14 @@ export async function naMail(sb: SupabaseClient, orgId: string, id: string, vers
 export type MailUitslag = Uitslag & { bestelling?: NaMail; /** De versie van nu, om het nog eens te proberen. */ versie?: string };
 
 /** Een bestelling mailen: eerst kijken of hij nog zo klaarstaat, dan pas versturen, dan vastleggen. */
-export async function mailBestelling(sb: SupabaseClient, orgId: string, b: { id: string; versie: string }, aan: string, verstuur: () => Promise<Uitslag>): Promise<MailUitslag> {
+export async function mailBestelling(sb: SupabaseClient, orgId: string, b: { id: string; versie: string; /** Hij weet dat deze misschien al weg is. */ toch?: boolean }, aan: string, verstuur: () => Promise<Uitslag>): Promise<MailUitslag> {
     let versie: string;
-    try { versie = await beginMail(sb, orgId, b.id, b.versie); } catch (e) {
-        if (e instanceof BestelFout) return { ok: false, fout: `${e.message} Er is nu geen mail verstuurd.` };
+    try { versie = await beginMail(sb, orgId, b.id, b.versie, b.toch); } catch (e) {
+        if (e instanceof BestelFout) return { ok: false, fout: `${e.message} Er is nu geen mail verstuurd.`, ...(e instanceof MisschienGemaildFout ? { misschienWeg: true } : {}) };
         throw e;
     }
     const uit = await verstuur();
-    if (uit.ok === false) return { ...uit, versie: await stopMail(sb, orgId, b.id, versie) };
+    if (uit.ok === false) return { ...uit, versie: await stopMail(sb, orgId, b.id, versie, uit.misschienWeg) };
     return { ok: true, bestelling: await naMail(sb, orgId, b.id, versie, aan) };
 }
 

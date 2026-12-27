@@ -147,7 +147,8 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, kla
             const order = concept?.inkoopOrder;
             let versie = '';
             if (order) {
-                const mag = await bestellingMailen(order);
+                let mag = await bestellingMailen(order);
+                if ('error' in mag && mag.misschienWeg && await showConfirm({ title: 'Toch versturen?', description: mag.error, confirmText: 'Toch versturen' })) mag = await bestellingMailen({ ...order, toch: true });
                 if ('error' in mag) {
                     showToast(`${mag.error} Er is nu geen mail verstuurd.`, 'error');
                     setSending(false);
@@ -169,7 +170,7 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, kla
             const weg = result.success && !result.fallback;
             let bestelling: NaMail | undefined;
             if (order) {
-                const na = await bestellingGemaild({ id: order.id, versie, aan: composeEmail, weg }).catch(() => ({ error: '' }));
+                const na = await bestellingGemaild({ id: order.id, versie, aan: composeEmail, weg, misschienWeg: result.misschienWeg }).catch(() => ({ error: '' }));
                 if ('error' in na) bestelling = 'niet_vastgelegd';
                 else if (na.data.bestelling) bestelling = na.data.bestelling;
                 else setConcept((c) => c && { ...c, inkoopOrder: { id: order.id, versie: na.data.versie } });
@@ -188,6 +189,7 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, kla
             if (result.success) {
                 showToast(result.fallback ? 'E-mail geopend in je mailclient' : 'E-mail verzonden!', 'success');
                 if (weg && (order || concept?.aan === composeEmail)) void naVersturen(concept, { aan: composeEmail, tekst: composeBericht, bestelling }, showToast);
+                else if (order && result.misschienWeg) showToast('De verbinding viel weg. We weten niet of de mail al verstuurd is. Vraag het na bij de leverancier voor je hem nog eens verstuurt.', 'warning');
                 else if (order) showToast('De bestelling staat nog klaar. Verstuur je hem in je eigen mailprogramma, druk dan in de kamer Bestellen op Ik heb dit besteld.', 'warning');
                 resetCompose();
                 setTab('verzonden');

@@ -182,7 +182,7 @@ const Nieuw = z.object({
     vanAdres: z.string().email(),
     klantId: z.number().int().positive().nullable(),
     /** Een klaargezette bestelling, met de versie die in de tekst staat. */
-    bestelling: z.object({ id: UUID, versie: z.string().min(1).max(40) }).nullable().default(null),
+    bestelling: z.object({ id: UUID, versie: z.string().min(1).max(40), /** "Toch versturen", na de waarschuwing dat hij misschien al weg is. */ toch: z.boolean().optional() }).nullable().default(null),
 });
 
 export async function nieuweMail(input: unknown): Promise<MailUitslag> {

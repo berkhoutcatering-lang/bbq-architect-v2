@@ -174,7 +174,7 @@ export default function InkoopLijst(props: InkoopLijstProps) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     <VakjeStrook vakje={vakje} />
                     <div style={{ padding: 24, borderRadius: 14, background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--muted)', fontSize: 14 }}>
-                        Niets te bestellen — alles voor dit vakje is op voorraad, of de artikelen zijn nog niet aan een gerecht of voorraad-item gekoppeld (zie <Link href="/verkoop/webshop#artikelen" style={{ color: 'var(--brand-gold)' }}>Webshop · Artikelen</Link>).
+                        Niets te bestellen. Alles voor dit vakje is op voorraad{optimisticSummary.door_onderweg.length > 0 ? ' of al onderweg' : ''}, of de artikelen zijn nog niet aan een gerecht of voorraad-item gekoppeld (zie <Link href="/verkoop/webshop#artikelen" style={{ color: 'var(--brand-gold)' }}>Webshop · Artikelen</Link>).
                     </div>
                 </div>
             );
@@ -195,6 +195,7 @@ export default function InkoopLijst(props: InkoopLijstProps) {
             <InkoopEmpty
                 eventsInWindow={props.events_count}
                 hasMenuItems={props.has_menu_items}
+                onderweg={optimisticSummary.door_onderweg.length > 0}
             />
         );
     }
@@ -229,6 +230,7 @@ export default function InkoopLijst(props: InkoopLijstProps) {
                     <InkoopEmpty
                         eventsInWindow={props.events_count}
                         hasMenuItems={props.has_menu_items}
+                        onderweg={optimisticSummary.door_onderweg.length > 0}
                     />
                 )
                 : null}
@@ -327,7 +329,10 @@ function VakjeKeuze({ vakje, buckets, onVerstuurd, showToast }: {
             const gelukt: string[] = [];
             const mislukt: string[] = [];
             for (const b of verstuurbaar) {
-                const res = await sendOrderToSupplierAction({ concept_order_id: b.concept_order_id!, winkel_id: null });
+                let res = await sendOrderToSupplierAction({ concept_order_id: b.concept_order_id!, winkel_id: null });
+                if (!res.ok && res.misschien_weg && await confirm({ title: `Toch versturen naar ${b.leverancier_naam}?`, description: res.error, confirmText: 'Toch versturen' })) {
+                    res = await sendOrderToSupplierAction({ concept_order_id: b.concept_order_id!, winkel_id: null, toch: true });
+                }
                 if (res.ok && res.email_delivered) gelukt.push(`${b.leverancier_naam} (${res.ordernummer})`);
                 else if (res.ok) mislukt.push(`${b.leverancier_naam}: de mail ging niet weg`);
                 else mislukt.push(`${b.leverancier_naam}: ${res.error || 'onbekend'}`);
@@ -1261,6 +1266,8 @@ function PdfPreviewModal({
 }) {
     const [note, setNote] = useState('');
     const [isPending, startTransition] = useTransition();
+    /* Misschien is hij al gemaild. Dan eerst dit lezen, en pas daarna kan het toch. */
+    const [waarschuwing, setWaarschuwing] = useState<string | null>(null);
 
     const subtotaal = bucket.subtotal_eur;
     // Voor preview-tegel: BTW raming via 9% default — definitieve waarden komen uit server (zie actions.ts).
@@ -1277,8 +1284,11 @@ function PdfPreviewModal({
                 concept_order_id: bucket.concept_order_id!,
                 note: note || undefined,
                 winkel_id: winkelId ?? null,
+                toch: waarschuwing !== null,
             });
+            setWaarschuwing(!res.ok && res.misschien_weg ? res.error : null);
             if (!res.ok) {
+                if (res.misschien_weg) return;
                 showToast(res.error || 'Versturen mislukt', 'error');
                 return;
             }
@@ -1441,6 +1451,8 @@ function PdfPreviewModal({
                     </div>
                 </div>
 
+                {waarschuwing && <p role="alert" style={{ margin: 0, padding: '12px 22px', borderTop: '1px solid var(--border)', fontSize: 14, lineHeight: 1.5 }}>{waarschuwing}</p>}
+
                 <footer
                     style={{
                         padding: '14px 22px',
@@ -1485,7 +1497,7 @@ function PdfPreviewModal({
                             disabled={isPending || !bucket.concept_order_id}
                         >
                             {isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                            {isPending ? 'Versturen…' : 'Verstuur'}
+                            {isPending ? 'Versturen…' : waarschuwing ? 'Toch versturen' : 'Verstuur'}
                         </button>
                     </div>
                 </footer>

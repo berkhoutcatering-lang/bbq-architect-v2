@@ -15,6 +15,8 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import Link from 'next/link';
 import { WINKEL_BESTELLING, buildBestelvoorstel, type BestelPlek } from '@/lib/dal/bestelvoorstel';
 import { dagPseudoEventId, resolveVakje } from '@/lib/dal/vakje';
+import { oudeBestellingZin } from '@/lib/kantoor/bestellen/teLaat';
+import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import '@/styles/menu-hub.css';
 import { Werkblad, WerkbladKop, Tabs, Leeg, Melding } from '@/components/werkblad/Werkblad';
 import { RequireTier } from '@/components/PaywallPrompt';
@@ -128,6 +130,8 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
     }
 
     const zonder = summary.keuken_zonder_aantal ?? [];
+    const vandaag = amsterdamDag(new Date());
+    const oud = oudeBestellingZin(sentOrders, summary.door_onderweg, vandaag);
     return (
         <RequireTier feature="inkoop">
             <Werkblad>
@@ -168,6 +172,8 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                     />
                 )}
 
+                {oud && <Melding actie={<Link href="/inkoop#onderweg">Bekijk Onderweg</Link>}>{oud}</Melding>}
+
                 {zonder.length > 0 && (
                     <Melding actie={<a href="#zonder-aantal">Bekijk ze</a>}>
                         {zonder.length === 1 ? 'Eén ingrediënt staat onderaan zonder aantal: het is nog nooit geteld.' : `${zonder.length} ingrediënten staan onderaan zonder aantal: ze zijn nog nooit geteld.`}
@@ -185,7 +191,7 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
 
                 {zonder.length > 0 && <ZonderAantal regels={zonder} leveranciers={leveranciers} vakje={summary.vakje?.sleutel ?? null} />}
 
-                {!summary.vakje && <OntvangstSectie orders={sentOrders} />}
+                {!summary.vakje && <OntvangstSectie orders={sentOrders} vandaag={vandaag} />}
             </Werkblad>
         </RequireTier>
     );

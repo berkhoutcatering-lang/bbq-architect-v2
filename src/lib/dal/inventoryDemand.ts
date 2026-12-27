@@ -556,7 +556,7 @@ export async function getInventoryWithDemand(
       events: eventsForInv.sort(function (a, b) { return a.event_date.localeCompare(b.event_date); }),
       leverancier_id: inv.leverancier_id ?? null,
     };
-  }).filter(function (r) { return r.reserved_qty > 0 || r.events.length > 0 || r.shortfall > 0 || r.current_stock > 0; });
+  }).filter(function (r) { return r.reserved_qty > 0 || r.events.length > 0 || r.shortfall > 0 || r.current_stock > 0 || (r.in_flight_qty > 0 && r.target_qty > 0); });
 
   const itemsWithDemand = rows.filter(function (r) { return r.reserved_qty > 0; }).length;
   const itemsWithShortfall = rows.filter(function (r) { return r.shortfall > 0; }).length;

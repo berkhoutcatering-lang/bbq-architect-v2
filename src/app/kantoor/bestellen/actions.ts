@@ -15,9 +15,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
 import { leesBesteltijd, schrijfBesteltijd } from '@/lib/kantoor/bestellen/besteltijd';
 import { vindAdressen, zoekwoorden, type GevondenAdres, type MailRij } from '@/lib/kantoor/bestellen/gegevens';
-import { BestelFout, beginMail, haalKlaarWeg, naMail, stopMail, zetBesteld, zetBinnen, zetKlaar, zetLevering, zetTochNiet, type NaMail } from '@/lib/kantoor/bestellen/klaarzetten';
+import { BestelFout, MisschienGemaildFout, beginMail, haalKlaarWeg, naMail, stopMail, zetBesteld, zetBinnen, zetKlaar, zetLevering, zetTochNiet, type NaMail } from '@/lib/kantoor/bestellen/klaarzetten';
 
-type ActionResult<T> = { data: T } | { error: string };
+type ActionResult<T> = { data: T } | { error: string; /** Eerst vragen: "Toch versturen?" */ misschienWeg?: true };
 type Ok = ActionResult<{ ok: true }>;
 
 const Leverancier = z.number().int().positive();
@@ -25,7 +25,8 @@ const Order = z.object({ id: z.string().uuid() });
 const NIET_INGELOGD = { error: 'Je bent niet ingelogd.' };
 const ONLEESBAAR = { error: 'Dit kon niet gelezen worden. Ververs de pagina.' };
 
-function meld(waar: string, e: unknown): { error: string } {
+function meld(waar: string, e: unknown): { error: string; misschienWeg?: true } {
+    if (e instanceof MisschienGemaildFout) return { error: e.message, misschienWeg: true };
     if (e instanceof BestelFout) return { error: e.message };
     console.error(`[bestellen] ${waar}:`, e instanceof Error ? e.message : e);
     return { error: 'Dat lukte niet. Probeer het zo nog eens.' };
@@ -120,16 +121,16 @@ export async function bestellingIsBesteld(input: unknown): Promise<Ok> {
 
 /** Mag deze bestelling nu gemaild worden? Staat hij niet meer zo klaar, dan niet. */
 export async function bestellingMailen(input: unknown): Promise<ActionResult<{ versie: string }>> {
-    const p = Order.extend({ versie: z.string().min(1).max(40) }).safeParse(input);
-    return p.success ? doe('mailen', async (sb, orgId) => ({ versie: await beginMail(sb, orgId, p.data.id, p.data.versie) })) : ONLEESBAAR;
+    const p = Order.extend({ versie: z.string().min(1).max(40), toch: z.boolean().optional() }).safeParse(input);
+    return p.success ? doe('mailen', async (sb, orgId) => ({ versie: await beginMail(sb, orgId, p.data.id, p.data.versie, p.data.toch) })) : ONLEESBAAR;
 }
 
-/** Het mailen is klaar. `weg` = hij is echt verstuurd; anders staat de bestelling weer gewoon klaar. */
+/** Het mailen is klaar. `weg` = hij is echt verstuurd; anders staat de bestelling weer klaar, met `misschienWeg` als dat niet zeker is. */
 export async function bestellingGemaild(input: unknown): Promise<ActionResult<{ versie: string; bestelling: NaMail | null }>> {
-    const p = Order.extend({ versie: z.string().min(1).max(40), aan: z.string().max(300), weg: z.boolean() }).safeParse(input);
+    const p = Order.extend({ versie: z.string().min(1).max(40), aan: z.string().max(300), weg: z.boolean(), misschienWeg: z.boolean().optional() }).safeParse(input);
     if (!p.success) return ONLEESBAAR;
-    const { id, versie, aan, weg } = p.data;
-    return doe('na het mailen', async (sb, orgId) => (weg ? { versie, bestelling: await naMail(sb, orgId, id, versie, aan) } : { versie: await stopMail(sb, orgId, id, versie), bestelling: null }));
+    const { id, versie, aan, weg, misschienWeg } = p.data;
+    return doe('na het mailen', async (sb, orgId) => (weg ? { versie, bestelling: await naMail(sb, orgId, id, versie, aan) } : { versie: await stopMail(sb, orgId, id, versie, misschienWeg), bestelling: null }));
 }
 
 export async function tochNietBesteld(input: unknown): Promise<Ok> {
