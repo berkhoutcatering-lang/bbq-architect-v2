@@ -9,7 +9,7 @@ import type { BesluitRegel, DossierBesluiten, Kaart, Lijst } from './laad';
 import s from './besluiten.module.css';
 
 type Actie = (invoer: unknown) => Promise<Uit>;
-export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed' | 'zetKlaar' | 'wasAlIngevoerd' | 'vulFactuurIn', Actie>;
+export type Acties = Record<'kiesLeverancier' | 'isAndere' | 'hoortBij' | 'isDubbel' | 'bewaarFactuurnummers' | 'beslis' | 'allesGoed' | 'zetKlaar' | 'wasAlIngevoerd' | 'vulFactuurIn' | 'leverancierTerug' | 'tochNiet' | 'opnieuwLezen', Actie>;
 type Doe = (actie: Actie, invoer: unknown) => void;
 
 const STAND: Record<Kaart['stand'], string> = {
@@ -44,7 +44,23 @@ function Invullen({ k, bezig, doe, acties }: { k: Kaart; bezig: boolean; doe: Do
     );
 }
 
-function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leveranciers: Lijst['leveranciers']; bezig: boolean; doe: Doe; acties: Acties }) {
+/** Terugdraaien vraagt eerst nog een ja: er kan een telling mee vervallen. */
+function Terug({ k, bezig, doe, acties }: { k: Kaart; bezig: boolean; doe: Doe; acties: Acties }) {
+    const [zeker, setZeker] = useState(false);
+    if (!zeker) return <Button type="button" variant="ghost" disabled={bezig} onClick={() => setZeker(true)}>{k.hoortBij ? 'Hoort er toch niet bij' : 'Verkeerde leverancier'}</Button>;
+    return (
+        <div className={s.vraag}>
+            <p className={s.vraagtekst}>{k.hoortBij ? 'Deze factuur losmaken?' : `Is deze factuur niet van ${k.leverancier}?`}</p>
+            <p className={s.klein}>Daarna kies je opnieuw van wie hij is.{k.telling ? ' De telling van deze levering vervalt en moet opnieuw.' : ''} De voorraad verandert niet.</p>
+            <div className={s.knoppen}>
+                <Button type="button" disabled={bezig} onClick={() => doe(acties.leverancierTerug, { dossierId: k.dossierId })}>Ja, draai terug</Button>
+                <Button type="button" variant="ghost" onClick={() => setZeker(false)}>Laat zo</Button>
+            </div>
+        </div>
+    );
+}
+
+function Factuur({ k, leveranciers, echt, bezig, doe, acties }: { k: Kaart; leveranciers: Lijst['leveranciers']; echt: boolean; bezig: boolean; doe: Doe; acties: Acties }) {
     const [lev, setLev] = useState(k.voorstel ? String(k.voorstel) : '');
     const heeftNummers = Boolean(k.nummers.kvk || k.nummers.btw || k.nummers.iban);
     return (
@@ -59,11 +75,18 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
             </p>
             {k.punten.map((p) => <p key={p} className={s.letop}>{p}</p>)}
             <a className={s.papier} href={`/api/kantoor/factuur/${k.id}`} target="_blank" rel="noreferrer">Bekijk de factuur</a>
+            {k.stand === 'dubbel' && <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.tochNiet, { ketenId: k.id })}>Toch niet dubbel</Button>}
+            {k.magOpnieuw && <div className={s.vraag}>
+                <p className={s.klein}>Was het een storing? Dan leest het kantoor hem de volgende ochtend nog een keer. Dat kost hooguit een paar cent.</p>
+                <Button type="button" disabled={bezig} onClick={() => doe(acties.opnieuwLezen, { ketenId: k.id })}>Opnieuw lezen</Button>
+            </div>}
+            {k.hoortBij && k.vraag === null && <p className={s.klein}>Hoort bij een levering die er al is. Deze factuur wordt niet nog eens geteld.</p>}
             {k.vraag === null && k.vraagjes.length > 0 && <Invullen k={k} bezig={bezig} doe={doe} acties={acties} />}
 
             {k.vraag === 'leverancier' && (
                 <div className={s.vraag}>
                     <p className={s.vraagtekst}>Van welke leverancier is deze factuur?</p>
+                    {k.teruggedraaid && <p className={s.klein}>Je hebt de vorige keuze teruggedraaid.</p>}
                     {k.vraagtekst && <>
                         <p className={s.letop}>Een factuur met dit nummer van de gekozen leverancier staat er al. Is dit dezelfde?</p>
                         <Button type="button" disabled={bezig} onClick={() => doe(acties.isDubbel, { ketenId: k.id })}>Ja, dubbel</Button>
@@ -88,7 +111,9 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
                         <div key={v.dossier} className={s.keuze}>
                             <p className={s.vraagtekst}>{v.vraag.charAt(0).toUpperCase() + v.vraag.slice(1)}</p>
                             <div className={s.knoppen}>
-                                {k.factuurnummer && <Button type="button" disabled={bezig} onClick={() => doe(acties.hoortBij, { dossierId: k.dossierId, levering: v.dossier })}>Ja, hoort erbij</Button>}
+                                {v.zelfdeFactuur
+                                    ? <Button type="button" disabled={bezig} onClick={() => doe(acties.isDubbel, { ketenId: k.id })}>Ja, dezelfde factuur</Button>
+                                    : <Button type="button" disabled={bezig} onClick={() => doe(acties.hoortBij, { ketenId: k.id, dossierId: k.dossierId, levering: v.dossier })}>Ja, dezelfde levering</Button>}
                                 <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.isAndere, { dossierId: k.dossierId, van: [v.dossier] })}>Nee, een andere</Button>
                             </div>
                         </div>
@@ -110,8 +135,13 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
                 </div>
             )}
 
-            {k.telling ? <Link className={s.link} href={`/m/uitpakken/${k.telling}`}>Naar het uitpakken</Link>
-                : k.alIngevoerd ? <Link className={s.link} href={`/voorraad/ontvangst/${k.alIngevoerd}`}>Zelf al ingevoerd. Bekijk de ontvangst</Link>
+            {k.telling ? <>
+                    {k.tellingStand === 'geteld' && echt && <p className={s.letop}>Alles is geteld, maar nog niet geboekt. Open de levering en tik op Klaar met tellen.</p>}
+                    <Link className={s.link} href={`/m/uitpakken/${k.telling}`}>{k.tellingStand === 'geboekt' ? 'Geboekt. Bekijk de levering' : 'Naar het uitpakken'}</Link>
+                </> : k.alIngevoerd ? <>
+                    <Link className={s.link} href={`/voorraad/ontvangst/${k.alIngevoerd}`}>Zelf al ingevoerd. Bekijk de ontvangst</Link>
+                    <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.tochNiet, { ketenId: k.id })}>Toch een andere levering</Button>
+                </>
                 : k.magKlaar ? <>
                     {k.stand === 'klopt_niet' && <p className={s.klein}>De factuur telt nog niet op, maar je kunt de levering gewoon tellen.</p>}
                     <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: k.id })}>Zet klaar om te tellen</Button>
@@ -128,6 +158,7 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
                     </ul>
                 </details>
             )}
+            {k.magTerug && <Terug k={k} bezig={bezig} doe={doe} acties={acties} />}
         </li>
     );
 }
@@ -186,7 +217,7 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
     return (
         <main className={s.pagina} aria-busy={bezig}>
             <h1 className={s.titel}>Besluiten</h1>
-            <p className={s.klein}>{n === 0 ? 'Er wacht niets op jou.' : n === 1 ? 'Er wacht 1 ding op jou.' : `Er wachten ${n} dingen op jou.`} Het kantoor kijkt alleen mee: de voorraad verandert hier niet.</p>
+            <p className={s.klein}>{n === 0 ? 'Er wacht niets op jou.' : n === 1 ? 'Er wacht 1 ding op jou.' : `Er wachten ${n} dingen op jou.`} {lijst.echt ? 'Geboekt wordt er alleen na het tellen. Bij een verschil pas na jouw akkoord.' : 'Het kantoor kijkt alleen mee: de voorraad verandert hier niet.'}</p>
             <div aria-live="polite" className={s.melding}>{uit && ('fout' in uit ? <p className={s.fout}>{uit.fout}</p> : 'ok' in uit ? <p className={s.gelukt}>{uit.ok}</p> : <div className={s.kaart}>
                 <p className={s.vraagtekst}>{uit.vraag}</p>
                 <p className={s.klein}>Zo ja, dan zet ik de factuur niet nog eens klaar. Anders telt dezelfde doos dubbel.</p>
@@ -196,11 +227,11 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
             </div>)}</div>
             {n > 0 && <ul className={s.lijst}>
                 {lijst.besluiten.map((d) => <Dossier key={d.dossierId} d={d} {...deel} />)}
-                {voorJou.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} {...deel} />)}
+                {voorJou.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} echt={lijst.echt} {...deel} />)}
             </ul>}
             {rest.length > 0 && <section className={s.blok}>
                 <h2 className={s.sub}>Gelezen facturen</h2>
-                <ul className={s.lijst}>{rest.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} {...deel} />)}</ul>
+                <ul className={s.lijst}>{rest.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} echt={lijst.echt} {...deel} />)}</ul>
             </section>}
         </main>
     );

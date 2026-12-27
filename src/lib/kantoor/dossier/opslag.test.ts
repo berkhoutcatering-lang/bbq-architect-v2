@@ -3,14 +3,15 @@ import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { bundel, dagstart, stelLijstSamen } from './besluit';
-import { allesZoalsGetoond, bewaarPost, herstelBesluit, kiesBesluit, leesBesluiten, leesUitvoerbaar, maakTaken, plaatsPost, vraagBesluit, voerBesluit, wijzigBesluit, zetTaak } from './opslag';
+import { allesZoalsGetoond, bewaarPost, herstelBesluit, keurGoed, kiesBesluit, leesBesluiten, leesUitvoerbaar, maakTaken, plaatsPost, vraagBesluit, voerBesluit, wijzigBesluit, zetTaak } from './opslag';
 import { RECEPT_INKOOPFACTUUR, type Bericht } from './post';
 import { OVERGANGEN, Register, verouder } from './register';
 
 const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261231090000_kantoor_opslag.sql'), 'utf8');
 
 /** De functies zoals de migratie ze maakt: naam → parameters, met of ze verplicht zijn. */
-const functies = new Map([...sql.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(([\s\S]*?)\)\s*RETURNS/g)]
+const later = readFileSync(join(process.cwd(), 'supabase/migrations/20270103090000_kantoor_terugdraaien.sql'), 'utf8');
+const functies = new Map([...`${sql}\n${later}`.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(([\s\S]*?)\)\s*RETURNS/g)]
     .map((m) => [m[1], m[2].split(',').map((p) => p.trim()).filter(Boolean).map((p) => ({ naam: p.split(/\s+/)[0], verplicht: !/DEFAULT/i.test(p) }))]));
 
 type Antwoord = { data?: unknown; error?: { code?: string; message: string } | null };
@@ -153,11 +154,22 @@ describe('besluiten', () => {
         expect(await kiesBesluit(sb, 'org', 'b1', 1, 'goedkeuren')).toEqual({ ok: false, reden: 'veranderd' });
     });
     it('alles zoals getoond: elk besluit een eigen akkoord, dubbel maar één keer, de rest gaat door', async () => {
-        const { sb, aanroepen } = namaak((_f, a) => ({ data: a.p_besluit === 'b2' ? { ok: false, reden: 'veranderd' } : { ok: true } }));
+        const { sb, aanroepen } = namaak((_f, a) => ({ data: a.p_besluit === 'b2' ? { ok: false, reden: 'veranderd' } : { ok: true, uitgevoerd: a.p_besluit === 'b3', invoer_id: 'i3' } }));
         const uit = await allesZoalsGetoond(sb, 'org', [{ besluitId: 'b1', versie: 1 }, { besluitId: 'b2', versie: 1 }, { besluitId: 'b1', versie: 1 }, { besluitId: 'b3', versie: 4 }]);
-        expect(uit).toEqual({ akkoord: ['b1', 'b3'], tegengehouden: [{ besluitId: 'b2', reden: 'veranderd' }] });
+        expect(uit).toEqual({ akkoord: ['b1', 'b3'], leveringen: ['i3'], tegengehouden: [{ besluitId: 'b2', reden: 'veranderd' }] });
         expect(aanroepen).toHaveLength(3);
-        expect(aanroepen[2].a).toMatchObject({ p_versie: 4, p_keuze: 'goedkeuren' });
+        expect(aanroepen[2]).toEqual({ f: 'kantoor_besluit_tik', a: { p_org: 'org', p_besluit: 'b3', p_versie: 4 } });
+    });
+    it('kan één besluit niet doorgaan, dan staat de reden erbij en gaat de rest door; zonder recht stopt alles', async () => {
+        const { sb } = namaak((_f, a) => (a.p_besluit === 'b1' ? { error: { code: 'WV022', message: 'boven plafond' } } : { data: { ok: true, uitgevoerd: true, invoer_id: 'i1' } }));
+        expect(await allesZoalsGetoond(sb, 'org', [{ besluitId: 'b1', versie: 1 }, { besluitId: 'b2', versie: 1 }]))
+            .toEqual({ akkoord: ['b2'], leveringen: ['i1'], tegengehouden: [{ besluitId: 'b1', reden: 'fout', code: 'WV022' }] });
+        const { sb: dicht } = namaak(() => ({ error: { code: '42501', message: 'alleen de eigenaar' } }));
+        await expect(allesZoalsGetoond(dicht, 'org', [{ besluitId: 'b1', versie: 1 }])).rejects.toMatchObject({ code: '42501' });
+    });
+    it('goedkeuren zegt welke levering eraan hangt, en alleen als er iets is uitgevoerd', async () => {
+        const { sb } = namaak((_f, a) => ({ data: { ok: true, uitgevoerd: a.p_besluit === 'b1', invoer_id: a.p_besluit === 'b1' ? 'i1' : undefined } }));
+        expect([await keurGoed(sb, 'org', 'b1', 1), await keurGoed(sb, 'org', 'b2', 1)]).toEqual([{ ok: true, invoerId: 'i1' }, { ok: true }]);
     });
 });
 

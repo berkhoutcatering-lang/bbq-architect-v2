@@ -13,6 +13,11 @@ import type { Bronnen } from './stand';
 
 export interface KantoorTaak { id: string; kamer: string; soort: 'herinnering' | 'keuze' | 'factuur' | 'tellen' | 'levering'; titel: string; onder: string; href: string }
 
+/** Echte vragen die niet op het lijstje van vandaag staan (daar passen er hooguit drie op). */
+export function vragenLater(b: Pick<Bronnen, 'keuzes' | 'ketens'>): number {
+    return Math.max(0, b.ketens.filter((k) => k.status === 'wacht_op_jou' && !k.proef).length - b.keuzes.filter((k) => !k.gekozen).length);
+}
+
 export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' | 'teUitpakken' | 'herinneringen'>): KantoorTaak[] {
     const uit: KantoorTaak[] = (b.herinneringen ?? []).map((h) => ({ id: `herinnering-${h.mailId}`, kamer: 'factuur-prijs', soort: 'herinnering', titel: h.titel, onder: h.onder, href: `/mailbox?mail=${h.mailId}` }));
     const keuzes = b.keuzes.filter((k) => !k.gekozen);
@@ -34,7 +39,7 @@ export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' |
     if (los > 0) uit.push({ id: 'uitpakken', kamer: 'ontvangst', soort: 'tellen', titel: los === 1 ? '1 levering uitpakken' : `${los} leveringen uitpakken`, onder: 'Tellen en scannen', href: '/m/uitpakken' });
 
     /* Meer vragen dan er op het ochtendlijstje passen (hooguit drie). */
-    const rest = b.ketens.filter((k) => k.status === 'wacht_op_jou' && !k.proef).length - keuzes.length;
+    const rest = vragenLater(b);
     if (rest > 0) uit.push({ id: 'meer-vragen', kamer: 'secretariaat', soort: 'keuze', titel: `Nog ${rest} ${rest === 1 ? 'vraag' : 'vragen'} van het kantoor`, onder: 'Komt op je volgende ochtendlijstje', href: '/kantoor/kamer/secretariaat' });
     return uit;
 }

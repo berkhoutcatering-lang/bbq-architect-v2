@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { nepSupabase } from '../nepSupabase.test-helper';
-import { draaiLevering, magDraaien, MailWeg, MAX_PER_RONDE, MAX_TEKENS, type Hulp } from './levering';
+import { draaiLevering, leesOpnieuw, magDraaien, MailWeg, MAX_PER_RONDE, MAX_TEKENS, type Hulp } from './levering';
 
 /* Verzonnen factuur. */
 const PAPIER = [['Factuur VF-9', 'KvK 12345678', 'Testbier 24x33cl 2 50,00 100,00 21%', 'Totaal excl 100,00', '21% 100,00 21,00', 'Totaal incl 121,00']];
@@ -28,7 +28,7 @@ function opzet(o: { mails?: ReturnType<typeof mail>[]; tabellen?: Record<string,
             db.kantoor_post.push({ id, organization_id: a.p_org, bericht_id: a.p_bericht_id, hash: a.p_hash, naam: a.p_naam, soort: a.p_soort, status: a.p_leesbaar ? 'ok' : 'onleesbaar' });
             return { data: { id, nieuw: true, leesbaar: a.p_leesbaar }, error: null };
         }
-        if (f === 'kantoor_post_plaats') return staat.plaatsFout ? { data: null, error: { message: 'weg', code: 'XX000' } }
+        if (f === 'kantoor_post_plaats_op') return staat.plaatsFout ? { data: null, error: { message: 'weg', code: 'XX000' } }
             : { data: { dossier_id: `d-${a.p_post}`, nieuw: true, status: a.p_leverancier_id ? 'open' : 'wacht_op_leverancier', taken: 0 }, error: null };
         throw new Error(`onverwacht: ${f}`);
     }) as never;
@@ -43,7 +43,7 @@ function opzet(o: { mails?: ReturnType<typeof mail>[]; tabellen?: Record<string,
     return { sb, db, geteld, hulp, plan, staat, draai: () => draaiLevering(sb, hulp, { nu: NU }) };
 }
 const stukken = (db: Record<string, Record<string, unknown>[]>) => db.kantoor_ketens.filter((k) => k.bron_type === 'kantoor_post');
-const plaatsing = (g: { rpc: { f: string; a: Record<string, unknown> }[] }) => g.rpc.filter((r) => r.f === 'kantoor_post_plaats').map((r) => r.a);
+const plaatsing = (g: { rpc: { f: string; a: Record<string, unknown> }[] }) => g.rpc.filter((r) => r.f === 'kantoor_post_plaats_op').map((r) => r.a);
 
 describe('Mag de ronde draaien', () => {
     it('alleen op de echte site en alleen als hij is aangezet', () => {
@@ -60,7 +60,7 @@ describe('Van mail tot gelezen dossier, in schaduw', () => {
         expect(t.db.kantoor_ketens[0]).toMatchObject({ soort: 'levering', bron_type: 'kantoor_post', bron_id: 'post1', status: 'schaduw', modus: 'schaduw' });
         expect(t.plan()).toMatchObject({ stap: 'geplaatst', dossier_id: 'd-post1', koppeling: { soort: 'gekoppeld', id: '7' }, natelling: { sluit: true }, kosten_cents: 2 });
         expect(plaatsing(t.geteld)).toEqual([expect.objectContaining({ p_leverancier_id: 7, p_factuurnummer: 'VF-9', p_dossiersoort: 'inkoopfactuur' })]);
-        expect(t.geteld.rpc.map((r) => r.f)).toEqual(['kantoor_post_ontvang', 'kantoor_post_plaats']);
+        expect(t.geteld.rpc.map((r) => r.f)).toEqual(['kantoor_post_ontvang', 'kantoor_post_plaats_op']);
     });
     it('de volgende dag gebeurt er niets meer: geen Gmail, geen AI, geen dossier', async () => {
         const t = opzet();
@@ -210,6 +210,46 @@ describe('Uit de keuring van 22 december', () => {
         t.hulp.leesAi = async () => { t.geteld.ai++; return { antwoord: 'sorry', kostenCents: 2, afgekapt: false }; };
         expect(await t.draai()).toMatchObject({ mislukt: 1, niet_gelezen: 1 });
         expect([t.geteld.ai, t.plan(1).stap]).toEqual([1, 'niet_gelezen']);
+    });
+    describe('opnieuw lezen na een storing, omdat Mathijs het vraagt', () => {
+        const stuk = async (mails = [mail(1)]) => {
+            const t = opzet({ mails }); const goed = t.hulp.leesAi;
+            t.hulp.leesAi = async () => { t.geteld.ai++; return { fout: 'niet bereikbaar' }; };
+            await t.draai(); expect(t.plan().stap).toBe('fout');
+            t.hulp.leesAi = goed;
+            return { ...t, id: t.db.kantoor_ketens.find((k) => k.bron_type === 'kantoor_post')!.id as string };
+        };
+        it('leest hem de volgende ronde één keer, met een kopie uit een andere mail erbij', async () => {
+            const t = await stuk([mail(1), mail(2)]);
+            expect(await leesOpnieuw(t.sb, 'org', t.id)).toEqual({ ok: true });
+            expect([t.geteld.ai, t.plan(0).stap, t.plan(1).stap]).toEqual([1, 'wacht', 'wacht']);
+            expect(await t.draai()).toMatchObject({ gelezen: 2, mislukt: 0, kosten_cents: 2 });
+            expect([t.geteld.ai, t.plan(0).stap, t.plan(1).stap]).toEqual([2, 'geplaatst', 'geplaatst']);
+            await t.draai(); expect(t.geteld.ai).toBe(2);
+        });
+        it('twee keer tikken betaalt niet twee keer', async () => {
+            const t = await stuk();
+            await leesOpnieuw(t.sb, 'org', t.id);
+            expect(await leesOpnieuw(t.sb, 'org', t.id)).toEqual({ reden: expect.stringContaining('staat al klaar') });
+            await t.draai(); await t.draai();
+            expect(t.geteld.ai).toBe(2);
+        });
+        it('gaat het weer mis, dan stopt het weer en kan hij het opnieuw vragen', async () => {
+            const t = await stuk();
+            t.hulp.leesAi = async () => { t.geteld.ai++; return { fout: 'niet bereikbaar' }; };
+            await leesOpnieuw(t.sb, 'org', t.id); await t.draai(); await t.draai();
+            expect([t.geteld.ai, t.plan().stap]).toEqual([2, 'fout']);
+            expect(await leesOpnieuw(t.sb, 'org', t.id)).toEqual({ ok: true });
+        });
+        it('niet als de mail weg is, de factuur gewoon gelezen is, of hij van een ander is', async () => {
+            const t = await stuk();
+            expect(await leesOpnieuw(t.sb, 'ander', t.id)).toHaveProperty('reden');
+            t.db.mail_berichten = [];
+            expect(await leesOpnieuw(t.sb, 'org', t.id)).toEqual({ reden: expect.stringContaining('zelf in') });
+            const g = opzet(); await g.draai();
+            expect(await leesOpnieuw(g.sb, 'org', stukken(g.db)[0].id as string)).toHaveProperty('reden');
+            expect(g.plan().stap).toBe('geplaatst');
+        });
     });
     it('twee rondes met elk een mail met dezelfde pdf betalen samen één keer; de kopie volgt later gratis', async () => {
         const a = opzet({ mails: [mail(1), mail(2)] });

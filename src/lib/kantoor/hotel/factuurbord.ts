@@ -15,7 +15,7 @@ export function factuurbord(kaarten: Bordkaart[]): OpdrachtRij[] {
         if (k.stand === 'dubbel') return [rij('secretariaat', 'manager', 'klaar')];
 
         const vraag = k.vraag === 'dubbel' || (k.vraag === 'leverancier' && k.vraagtekst) ? 'Stond deze factuur er al?' : k.vraag === 'leverancier' ? 'Van welke leverancier is deze factuur?' : k.nieuweNummers ? 'Horen deze nummers bij deze leverancier?' : null;
-        const lezen: OpdrachtRij['status'] = k.stand === 'bezig' ? 'bezig' : k.stand === 'klopt' ? 'klaar' : 'vast';
+        const lezen: OpdrachtRij['status'] = k.stand === 'bezig' ? 'bezig' : k.stand === 'klopt' || k.alIngevoerd ? 'klaar' : 'vast';
         const punt = lezen === 'vast' ? k.punten[0] ?? 'De factuur telt niet op.' : null;
         const uit = [
             rij('secretariaat', 'manager', vraag ? 'wacht_op_jou' : 'klaar', vraag),

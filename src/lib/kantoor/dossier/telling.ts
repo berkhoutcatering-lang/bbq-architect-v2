@@ -78,7 +78,7 @@ export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId
 
 /** Ligt deze levering er al, zelf ingevoerd zonder op de factuur te wachten? Dan zou hij twee keer in de voorraad komen. */
 async function zoekIngevoerd(sb: SupabaseClient, orgId: string, dossierId: string, f: Parameters<typeof alIngevoerd>[0]) {
-    const al = eis<{ id: string } | null>(await sb.from('voorraad_invoer').select('id').eq('organization_id', orgId).eq('dossier_id', dossierId).limit(1).maybeSingle(), 'levering lezen');
+    const al = eis<{ id: string } | null>(await sb.from('voorraad_invoer').select('id').eq('organization_id', orgId).eq('dossier_id', dossierId).neq('status', 'verworpen').limit(1).maybeSingle(), 'levering lezen');
     if (al) return null;
     const rijen = eis<Ingevoerd[]>(await sb.from('voorraad_invoer').select('id, status, leverancier_id, leverancier_naam, factuurnummer, datum, created_at, voorraad_invoer_regels(count)')
         .eq('organization_id', orgId).is('dossier_id', null).neq('status', 'verworpen').order('created_at', { ascending: false }).limit(500), 'eigen ontvangsten lezen');
@@ -123,12 +123,30 @@ async function leesTaken(sb: SupabaseClient, orgId: string, dossierId: string): 
     return nieuwste.map((t) => ({ ...t, voorstel: keuzes.find((k) => k.opdracht_id === t.id)?.voorstel ?? null }));
 }
 
+interface Plafond { regel: number; aantal: number; geboekt: number; akkoord_invoer_id: string | null; akkoord_aantal: number | null; akkoord_rest: number | null; akkoord_product: string | null }
+
+/** De regels waar het akkoord op de levering nog past bij wat er nu geteld en gekoppeld is. Zelfde regel als de boekfunctie. */
+async function geldigeAkkoorden(sb: SupabaseClient, orgId: string, dossierId: string, invoerId: string, regels: Getelderegel[]): Promise<Set<number>> {
+    const [plafonds, rijen] = await Promise.all([
+        sb.from('kantoor_plafonds').select('regel, aantal, geboekt, akkoord_invoer_id, akkoord_aantal, akkoord_rest, akkoord_product').eq('organization_id', orgId).eq('dossier_id', dossierId),
+        sb.from('voorraad_invoer_regels').select('volgorde, winkel_product_id').eq('organization_id', orgId).eq('invoer_id', invoerId),
+    ]);
+    const product = new Map(eis<{ volgorde: number; winkel_product_id: string | null }[]>(rijen, 'telling lezen').map((r) => [Number(r.volgorde), r.winkel_product_id ?? null]));
+    const geteld = new Map(regels.map((r) => [r.regel, r.ontvangen]));
+    return new Set(eis<Plafond[]>(plafonds, 'akkoorden lezen').filter((p) => p.akkoord_invoer_id === invoerId && Number(p.akkoord_aantal) === geteld.get(p.regel)
+        && Number(p.akkoord_rest) === Number(p.aantal) - Number(p.geboekt) && (p.akkoord_product ?? null) === (product.get(p.regel) ?? null)).map((p) => p.regel));
+}
+
 /**
  * Eén besluit per regel met een verschil. Opnieuw geteld: het oude voorstel vervalt, ook
  * een akkoord daarop. Geeft hoeveel vragen er nu open liggen. Gaat het bij één regel mis,
  * dan gaan de andere gewoon door en komt de fout er aan het eind uit.
+ *
+ * echt: het kantoor mag deze levering boeken. Dan komt er ook een nieuwe vraag als een akkoord
+ * dat al op de levering stond niet meer past (anders geteld of anders gekoppeld), en als je na
+ * een "nee" nog eens op Klaar tikt. Zonder vraag zou de levering voor altijd vastzitten.
  */
-export async function legVerschillenVoor(sb: SupabaseClient, orgId: string, dossierId: string, invoerId: string, regels: Getelderegel[]): Promise<number> {
+export async function legVerschillenVoor(sb: SupabaseClient, orgId: string, dossierId: string, invoerId: string, regels: Getelderegel[], echt = false): Promise<number> {
     const rondeVan = (t: Taak) => Number(t.object.split('#')[1]);
     let taken = await leesTaken(sb, orgId, dossierId);
     const laatste = (regel: number) => taken.filter((t) => t.object.startsWith(`regel:${regel}#`)).sort((a, b) => rondeVan(b) - rondeVan(a))[0];
@@ -139,10 +157,13 @@ export async function legVerschillenVoor(sb: SupabaseClient, orgId: string, doss
     }
 
     const metVerschil = regels.map((r) => ({ r, v: verschilVraag(r, invoerId) }));
+    const uitgevoerd = metVerschil.some(({ r, v }) => v && ['uitgevoerd', 'bevestigd'].includes(laatste(r.regel)?.taakstatus ?? ''));
+    const geldig = echt && uitgevoerd ? await geldigeAkkoorden(sb, orgId, dossierId, invoerId, regels) : null;
     const nodig = metVerschil.flatMap(({ r, v }) => {
         const t = laatste(r.regel);
         /* Afgewezen met precies deze telling is beslist. Een vervallen taak begint opnieuw onder een nieuw nummer. */
-        const opnieuw = !t || (DOOD.includes(t.taakstatus) && !(t.taakstatus === 'afgewezen' && v && gelijk(t.voorstel, v.voorstel)));
+        const opnieuw = !t || (DOOD.includes(t.taakstatus) && !(!echt && t.taakstatus === 'afgewezen' && v && gelijk(t.voorstel, v.voorstel)))
+            || (geldig !== null && ['uitgevoerd', 'bevestigd'].includes(t.taakstatus) && !geldig.has(r.regel));
         return v && opnieuw ? [{ taak_id: 'VERSCHIL-01', team: 'T04', object: `regel:${r.regel}#${t ? rondeVan(t) + 1 : 1}`, voorgangers: [] }] : [];
     });
     if (nodig.length) {
@@ -154,7 +175,7 @@ export async function legVerschillenVoor(sb: SupabaseClient, orgId: string, doss
     const fouten: unknown[] = [];
     for (const { r, v } of metVerschil) {
         try {
-            if (await legEen(sb, orgId, laatste(r.regel), v)) n++;
+            if (await legEen(sb, orgId, laatste(r.regel), v, echt)) n++;
         } catch (e) { fouten.push(e); }
     }
     if (fouten.length) throw fouten[0];
@@ -164,14 +185,15 @@ export async function legVerschillenVoor(sb: SupabaseClient, orgId: string, doss
 const GEDAAN: Status[] = ['uitgevoerd', 'uitvoering_onzeker', 'bevestigd'];
 
 /** Waar: er ligt nu een open vraag. */
-async function legEen(sb: SupabaseClient, orgId: string, t: Taak | undefined, v: Voorstel | null): Promise<boolean> {
+async function legEen(sb: SupabaseClient, orgId: string, t: Taak | undefined, v: Voorstel | null, echt: boolean): Promise<boolean> {
     if (!t) return false;
     if (!v) {
         if (!DOOD.includes(t.taakstatus) && !GEDAAN.includes(t.taakstatus)) await zetTaak(sb, orgId, t.id, t.taakstatus, 'verouderd', 'registerbeheerder');
         return false;
     }
     if (t.taakstatus === 'akkoord_nodig' || t.taakstatus === 'goedgekeurd') {
-        if (gelijk(t.voorstel, v.voorstel)) return t.taakstatus === 'akkoord_nodig';
+        /* Een ja uit de tijd dat het kantoor alleen meekeek, is nooit uitgevoerd. Voor een echte levering vraagt het kantoor het opnieuw. */
+        if (gelijk(t.voorstel, v.voorstel) && !(echt && t.taakstatus === 'goedgekeurd')) return t.taakstatus === 'akkoord_nodig';
         await wijzigBesluit(sb, orgId, t.id, v);
         return true;
     }
@@ -202,7 +224,8 @@ export async function werkVragenBij(sb: SupabaseClient, orgId: string): Promise<
         const v = r.ontvangen_aantal === null ? null : verschilVraag({
             regel: r.volgorde, naam: r.bron_naam, gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
         }, r.invoer_id);
-        try { await legEen(sb, orgId, { ...t, object: '', voorstel: k.voorstel }, v); } catch (e) { fouten.push(e); }
+        /* Of een oud ja nog telt, bekijkt "Klaar met tellen" (echt). Hier gaat het alleen om een aantal dat veranderde. */
+        try { await legEen(sb, orgId, { ...t, object: '', voorstel: k.voorstel }, v, false); } catch (e) { fouten.push(e); }
     }
     if (fouten.length) throw fouten[0];
 }

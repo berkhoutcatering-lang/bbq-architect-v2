@@ -48,6 +48,20 @@ describe('wat het hotel ophaalt', () => {
         expect((await kamer({ kantoor_ketens: [keten('a', { modus: 'echt' })] })).k.lampje).toBe('proef');
         expect((await kamer({ kantoor_ketens: [keten('a', { modus: 'echt' })] }, 'echt')).k.lampje).toBe('wacht_op_jou');
     });
+    it('een teruggedraaide telling telt niet meer mee: de factuur is dan niet geboekt', async () => {
+        const lezing = { herkomst: 'ai', verdacht: [], nietGevonden: [], regels: [], kop: { factuurnummer: 'VF-1', datum: null, btwCents: [] } };
+        const ontvangst = async (status: string) => (await kamer({
+            kantoor_ketens: [keten('f', { soort: 'levering', status: 'schaduw', bron_type: 'kantoor_post', plan: { stap: 'geplaatst', dossier_id: 'd', lezing } })],
+            kantoor_dossiers: [{ id: 'd', organization_id: 'org', status: 'open', soort: 'factuur', vraag: null, leverancier_id: 7, hoort_bij: null }],
+            leveranciers: [{ id: 7, naam: 'Test', organization_id: 'org' }], voorraad_invoer: [invoer({ ketting_id: 'f', dossier_id: 'd', status })],
+        })).b.facturen!.filter((o) => o.kamer === 'ontvangst').map((o) => o.status);
+        expect([await ontvangst('geboekt'), await ontvangst('concept'), await ontvangst('verworpen')]).toEqual([['klaar'], ['wacht_op_jou'], []]);
+    });
+    it('een vraag die al weken wacht blijft staan; wat al klaar is van toen niet', async () => {
+        const oud = { created_at: '2026-10-01T05:00:00Z', updated_at: '2026-10-01T05:00:00Z', modus: 'echt' };
+        const t = await kamer({ kantoor_ketens: [keten('a', oud), keten('b', { ...oud, status: 'klaar' })] }, 'echt');
+        expect([t.b.ketens.map((k) => k.id), t.k.lampje]).toEqual([['a'], 'wacht_op_jou']);
+    });
     it('een uitpaklijst van proefwerk wacht niet op jou, een echte wel', async () => {
         const proef = await kamer({ kantoor_ketens: [keten('a')], voorraad_invoer: [invoer({ ketting_id: 'a' })] });
         expect([proef.b.teUitpakken, proef.k.lampje]).toEqual([0, 'proef']);

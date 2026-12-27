@@ -1,7 +1,7 @@
 /**
  * Tikken op de besluitenlijst. Alleen de eigenaar, en elk antwoord gaat met zijn
- * eigen login naar de database; die controleert het nog een keer. Hier wordt
- * nooit voorraad geboekt.
+ * eigen login naar de database; die controleert het nog een keer. Voorraad verandert
+ * hier maar op één manier: na "Goed" bij het laatste verschil van een echte, getelde levering.
  */
 
 'use server';
@@ -9,7 +9,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { bewaarNummers, leesNummers } from '@/app/leveranciers/nummers';
-import { allesZoalsGetoond, kiesBesluit, maakTaken } from '@/lib/kantoor/dossier/opslag';
+import { boekLevering, boekzin } from '@/lib/kantoor/dossier/boeken';
+import { leesOpnieuw } from '@/lib/kantoor/dossier/levering';
+import { allesZoalsGetoond, keurGoed, kiesBesluit, maakTaken } from '@/lib/kantoor/dossier/opslag';
+import { normId } from '@/lib/kantoor/dossier/plek';
 import { zetTellingKlaar } from '@/lib/kantoor/dossier/telling';
 import type { KetenRij } from '@/lib/kantoor/dossier/kaart';
 import type { Lezing } from '@/lib/kantoor/dossier/lees';
@@ -27,6 +30,11 @@ const TEKST: Record<string, string> = {
     P0002: VERANDERD,
     22023: VERANDERD,
     42501: 'Alleen de eigenaar kan dit beslissen.',
+    WV008: 'Deze levering is al geboekt.',
+    WV010: 'Deze regel is intussen teruggezet. Tel hem eerst opnieuw.',
+    WV021: 'Van deze regel is niet bekend hoeveel stuks er op de factuur staan. Koppel eerst het product bij Uitpakken.',
+    WV022: 'Er is meer geteld dan op de factuur staat. Het kantoor boekt nooit meer dan de factuur. Tel alleen wat op de factuur staat en vraag een factuur voor de rest.',
+    WV034: 'Dit kan niet meer terug: er is al op geboekt, er loopt nog iets, of er hangt nog een andere factuur aan deze levering.',
 };
 
 async function eigenaar() {
@@ -60,6 +68,26 @@ async function roep<T>(s: Eigenaar, functie: string, invoer: Record<string, unkn
     return data as T;
 }
 
+type Plan = KetenRij['plan'];
+/** De ketting van een gelezen factuur, altijd van de eigen organisatie. */
+async function leesPlan(orgId: string, ketenId: string): Promise<{ plan: Plan; updated_at: string } | null> {
+    const { data, error } = await createServiceSupabase().from('kantoor_ketens').select('plan, updated_at').eq('id', ketenId).eq('organization_id', orgId).eq('soort', 'levering').maybeSingle();
+    if (error) throw error;
+    return data as { plan: Plan; updated_at: string } | null;
+}
+/** Onwaar: er is intussen iets aan veranderd, en dat wint. */
+async function zetPlan(orgId: string, ketenId: string, van: string, plan: Plan, op = new Date().toISOString()): Promise<boolean> {
+    const { data, error } = await createServiceSupabase().from('kantoor_ketens').update({ plan, updated_at: op }).eq('id', ketenId).eq('organization_id', orgId).eq('updated_at', van).select('id');
+    if (error) throw error;
+    return Boolean(data?.length);
+}
+async function leesDossier(orgId: string, id: string | undefined) {
+    if (!id) return null;
+    const { data, error } = await createServiceSupabase().from('kantoor_dossiers').select('status, vraag, leverancier_id').eq('id', id).eq('organization_id', orgId).maybeSingle();
+    if (error) throw error;
+    return data as { status: string; vraag: string | null; leverancier_id: number | null } | null;
+}
+
 /** Een open dossier krijgt zijn taken. Mislukt dat, dan blijft het antwoord van Mathijs gewoon staan. Onwaar: het dossier is nog niet open. */
 async function naOpen(orgId: string, dossierId: string): Promise<boolean> {
     try {
@@ -91,55 +119,101 @@ export async function isAndere(invoer: unknown): Promise<Uit> {
     });
 }
 
+/** "Dat is dezelfde levering." De database kijkt zelf welke van de twee al geboekt is; die blijft, de ander hangt eraan. */
 export async function hoortBij(invoer: unknown): Promise<Uit> {
-    return tik(z.object({ dossierId: z.uuid(), levering: z.uuid() }), invoer, async (s, v) => {
-        /* Lijkt hij op een factuur die zelf al aan een levering hangt, dan hoort hij bij diezelfde levering. */
-        const { data, error } = await createServiceSupabase().from('kantoor_dossiers').select('id, hoort_bij').eq('id', v.levering).eq('organization_id', s.orgId).maybeSingle();
+    return tik(z.object({ ketenId: z.uuid(), dossierId: z.uuid(), levering: z.uuid() }), invoer, async (s, v) => {
+        /* Buiten het kantoor om geboekt: dan is er geen dossier om aan te hangen, maar wel een ontvangst. */
+        const { data: i, error } = await createServiceSupabase().from('voorraad_invoer').select('id').eq('id', v.levering).eq('organization_id', s.orgId).is('dossier_id', null).maybeSingle();
         if (error) throw error;
-        if (!data) return { fout: 'Dit kan hier nog niet: die levering is buiten het kantoor om geboekt. Er is niets veranderd.' };
-        await roep(s, 'kantoor_dossier_koppel', { p_factuur: v.dossierId, p_levering: data.hoort_bij ?? v.levering });
-        await naOpen(s.orgId, v.dossierId);
-        return { ok: 'Factuur aan de levering gekoppeld. De voorraad verandert niet.' };
+        if (i) return bewaarAlIngevoerd(s, v.ketenId, v.levering);
+        const r = await roep<{ factuur: string }>(s, 'kantoor_dossier_zelfde', { p_a: v.dossierId, p_b: v.levering });
+        await naOpen(s.orgId, r.factuur);
+        return { ok: 'Aan de levering gekoppeld. Er wordt niets dubbel geteld en de voorraad verandert niet.' };
     });
 }
 
-/** Dezelfde factuur kwam nog een keer binnen. Het stuk blijft bewaard, er komt geen tweede dossier uit. */
+/** Dezelfde factuur kwam nog een keer binnen. Het stuk blijft bewaard en wordt niet nog eens geteld. */
 export async function isDubbel(invoer: unknown): Promise<Uit> {
     return tik(z.object({ ketenId: z.uuid() }), invoer, async (s, v) => {
-        const sb = createServiceSupabase();
-        const { data: k, error } = await sb.from('kantoor_ketens').select('plan').eq('id', v.ketenId).eq('organization_id', s.orgId).eq('soort', 'levering').maybeSingle();
-        if (error) throw error;
-        const plan = k?.plan as KetenRij['plan'] | undefined;
-        const { data: d, error: e2 } = await sb.from('kantoor_dossiers').select('status, vraag').eq('id', plan?.dossier_id ?? v.ketenId).eq('organization_id', s.orgId).maybeSingle();
-        if (e2) throw e2;
-        if (d?.status !== 'wacht_op_leverancier' || !d.vraag) return { fout: VERANDERD };
-        const { error: e3 } = await sb.from('kantoor_ketens').update({ plan: { ...plan, dubbel: { door: s.wie, op: new Date().toISOString() } } }).eq('id', v.ketenId).eq('organization_id', s.orgId);
-        if (e3) throw e3;
-        return { ok: 'Klaar. Deze telt niet dubbel mee.' };
+        const k = await leesPlan(s.orgId, v.ketenId);
+        const d = await leesDossier(s.orgId, k?.plan.dossier_id);
+        if (!k || k.plan.dubbel || !d?.vraag || !['wacht_op_leverancier', 'voorlopig'].includes(d.status)) return { fout: VERANDERD };
+        return (await zetPlan(s.orgId, v.ketenId, k.updated_at, { ...k.plan, dubbel: { door: s.wie, op: new Date().toISOString() } })) ? { ok: 'Klaar. Deze telt niet dubbel mee.' } : { fout: VERANDERD };
+    });
+}
+
+/** "Ja, dubbel" of "Ja, dezelfde levering" was een vergissing. De vraag komt terug; wat er eerst stond blijft bewaard. */
+export async function tochNiet(invoer: unknown): Promise<Uit> {
+    return tik(z.object({ ketenId: z.uuid() }), invoer, async (s, v) => {
+        const k = await leesPlan(s.orgId, v.ketenId);
+        const wat = k?.plan.dubbel ? 'dubbel' : k?.plan.al_ingevoerd ? 'al_ingevoerd' : null;
+        if (!k || !wat) return { fout: VERANDERD };
+        const { [wat]: was, ...rest } = k.plan;
+        const plan: Plan = { ...rest, teruggedraaid: [...(k.plan.teruggedraaid ?? []), { wat, was, door: s.wie, op: new Date().toISOString() }] };
+        return (await zetPlan(s.orgId, v.ketenId, k.updated_at, plan)) ? { ok: 'Teruggedraaid. De factuur staat weer in de lijst.' } : { fout: VERANDERD };
+    });
+}
+
+/** De verkeerde leverancier gekozen. Alles wat daaruit volgde gaat mee terug: de telling, wat er onthouden is en de nummers. */
+export async function leverancierTerug(invoer: unknown): Promise<Uit> {
+    return tik(z.object({ dossierId: z.uuid() }), invoer, async (s, v) => {
+        const r = await roep<{ leverancier_was: number; telling_weg: boolean }>(s, 'kantoor_dossier_terug', { p_dossier: v.dossierId });
+        revalidatePath('/m/uitpakken');
+        const nummers = await nummersWeg(s, v.dossierId, r.leverancier_was).catch((e) => { console.error('[besluiten] nummers weghalen', e instanceof Error ? e.message : (e as { message?: string }).message); return false; });
+        return { ok: ['Teruggedraaid. Kies nu de goede leverancier.', r.telling_weg ? 'De telling is vervallen: zet de levering daarna opnieuw klaar.' : '',
+            nummers ? '' : 'Let op: de nummers van deze factuur staan nog bij de verkeerde leverancier. Haal ze daar zelf weg.'].filter(Boolean).join(' ') };
+    });
+}
+
+/** Haalt bij de verkeerde leverancier weer weg wat er van deze factuur bewaard was, als het daar nog precies zo staat. */
+async function nummersWeg(s: Eigenaar, dossierId: string, leverancierId: number): Promise<boolean> {
+    const { data, error } = await createServiceSupabase().from('kantoor_ketens').select('id, plan, updated_at').eq('organization_id', s.orgId).eq('soort', 'levering').eq('plan->>dossier_id', dossierId);
+    if (error) throw error;
+    let goed = true;
+    for (const k of (data ?? []) as { id: string; plan: Plan; updated_at: string }[]) {
+        const b = k.plan.nummers_bewaard;
+        if (b?.leverancier_id !== leverancierId) continue;
+        const nu = await leesNummers(leverancierId);
+        if ('error' in nu) { goed = false; continue; }
+        const blijft = (veld: 'kvk' | 'btw' | 'iban') => (b[veld] && normId(b[veld]) === normId(nu.data[veld]) ? '' : nu.data[veld]);
+        const r = await bewaarNummers({ id: leverancierId, kvk: blijft('kvk'), btw: blijft('btw'), iban: blijft('iban'), ibanVan: nu.data.iban });
+        if (!('data' in r)) { goed = false; continue; }
+        const { nummers_bewaard: was, ...rest } = k.plan;
+        await zetPlan(s.orgId, k.id, k.updated_at, { ...rest, teruggedraaid: [...(k.plan.teruggedraaid ?? []), { wat: 'leverancier', was, door: s.wie, op: new Date().toISOString() }] });
+    }
+    return goed;
+}
+
+/** Een factuur die mislukte na een storing nog één keer laten lezen. */
+export async function opnieuwLezen(invoer: unknown): Promise<Uit> {
+    return tik(z.object({ ketenId: z.uuid() }), invoer, async (s, v) => {
+        const r = await leesOpnieuw(createServiceSupabase(), s.orgId, v.ketenId);
+        return 'reden' in r ? { fout: r.reden } : { ok: 'Staat klaar. Het kantoor leest hem de volgende ochtend nog een keer. Dat kost hooguit een paar cent.' };
     });
 }
 
 /** Vult alleen lege vakjes bij de leverancier van dit dossier. Wat er al staat, blijft staan. */
 export async function bewaarFactuurnummers(invoer: unknown): Promise<Uit> {
     return tik(z.object({ ketenId: z.uuid() }), invoer, async (s, v) => {
-        const sb = createServiceSupabase();
-        const { data: k, error } = await sb.from('kantoor_ketens').select('plan').eq('id', v.ketenId).eq('organization_id', s.orgId).eq('soort', 'levering').maybeSingle();
-        if (error) throw error;
-        const plan = k?.plan as KetenRij['plan'] | undefined;
-        const { data: d, error: e2 } = await sb.from('kantoor_dossiers').select('leverancier_id').eq('id', plan?.dossier_id ?? v.ketenId).eq('organization_id', s.orgId).maybeSingle();
-        if (e2) throw e2;
-        const kop = plan?.lezing?.kop;
-        if (!kop || !d?.leverancier_id) return { fout: VERANDERD };
-        const { alle, eigen } = await leesLeveranciers(sb, s.orgId);
-        const l = alle.find((x) => x.id === d.leverancier_id);
+        const k = await leesPlan(s.orgId, v.ketenId);
+        const id = (await leesDossier(s.orgId, k?.plan.dossier_id))?.leverancier_id;
+        const kop = k?.plan.lezing?.kop;
+        if (!k || !kop || !id) return { fout: VERANDERD };
+        const { alle, eigen } = await leesLeveranciers(createServiceSupabase(), s.orgId);
+        const l = alle.find((x) => x.id === id);
         const nieuw = l && nieuweNummers({ kvk: kop.kvk ?? null, btw: kop.btwNummer ?? null, iban: kop.iban ?? null }, l, alle, eigen);
         if (!nieuw) return { fout: VERANDERD };
-        const nu = await leesNummers(d.leverancier_id as number);
+        const nu = await leesNummers(id);
         if ('error' in nu) return { fout: nu.error };
-        const r = await bewaarNummers({
-            id: d.leverancier_id, kvk: nu.data.kvk || (nieuw.kvk ?? ''), btw: nu.data.btw || (nieuw.btw ?? ''), iban: nu.data.iban || (nieuw.iban ?? ''),
-        });
+        /* Eerst onthouden wat er bij komt. Bleek het de verkeerde leverancier, dan kan precies dit weer weg. */
+        const erbij = { kvk: nu.data.kvk ? null : nieuw.kvk, btw: nu.data.btw ? null : nieuw.btw, iban: nu.data.iban ? null : nieuw.iban };
+        const eerder = k.plan.nummers_bewaard?.leverancier_id === id ? k.plan.nummers_bewaard : null;
+        const op = new Date().toISOString();
+        const bewaard = { leverancier_id: id, kvk: erbij.kvk ?? eerder?.kvk ?? null, btw: erbij.btw ?? eerder?.btw ?? null, iban: erbij.iban ?? eerder?.iban ?? null };
+        if (!(await zetPlan(s.orgId, v.ketenId, k.updated_at, { ...k.plan, nummers_bewaard: bewaard }, op))) return { fout: VERANDERD };
+        const r = await bewaarNummers({ id, kvk: nu.data.kvk || (erbij.kvk ?? ''), btw: nu.data.btw || (erbij.btw ?? ''), iban: nu.data.iban || (erbij.iban ?? '') });
         if ('data' in r) return { ok: 'Nummers bewaard bij de leverancier.' };
+        await zetPlan(s.orgId, v.ketenId, op, k.plan);
         if ('error' in r) return { fout: r.error };
         if ('fouten' in r) return { fout: Object.values(r.fouten).join(' ') };
         return { fout: VERANDERD };
@@ -179,39 +253,59 @@ export async function zetKlaar(invoer: unknown): Promise<Uit> {
 
 /** Dezelfde levering, al met de hand ingevoerd. De factuur komt niet nog eens op het uitpakscherm. */
 export async function wasAlIngevoerd(invoer: unknown): Promise<Uit> {
-    return tik(z.object({ ketenId: z.uuid(), invoerId: z.uuid() }), invoer, async (s, v) => {
-        const sb = createServiceSupabase();
-        const { data: k, error } = await sb.from('kantoor_ketens').select('plan, updated_at').eq('id', v.ketenId).eq('organization_id', s.orgId).eq('soort', 'levering').maybeSingle();
-        if (error) throw error;
-        const plan = k?.plan as KetenRij['plan'] | undefined;
-        const { data: i, error: e2 } = await sb.from('voorraad_invoer').select('id').eq('id', v.invoerId).eq('organization_id', s.orgId).is('dossier_id', null).maybeSingle();
-        if (e2) throw e2;
-        /* Staat hij intussen toch klaar om te tellen, dan niet stil verbergen. */
-        const { data: al, error: e3 } = await sb.from('voorraad_invoer').select('id').eq('organization_id', s.orgId).eq('dossier_id', plan?.dossier_id ?? v.ketenId).limit(1).maybeSingle();
-        if (e3) throw e3;
-        if (!k || !i || al || plan?.stap !== 'geplaatst') return { fout: VERANDERD };
-        const op = new Date().toISOString();
-        const { data: mijn, error: e4 } = await sb.from('kantoor_ketens').update({ plan: { ...plan, al_ingevoerd: { door: s.wie, op, invoer_id: v.invoerId } }, updated_at: op }).eq('id', v.ketenId).eq('organization_id', s.orgId).eq('updated_at', k.updated_at).select('id');
-        if (e4) throw e4;
-        return mijn?.length ? { ok: 'Bewaard. Deze levering telt niet dubbel.' } : { fout: VERANDERD };
-    });
+    return tik(z.object({ ketenId: z.uuid(), invoerId: z.uuid() }), invoer, (s, v) => bewaarAlIngevoerd(s, v.ketenId, v.invoerId));
+}
+async function bewaarAlIngevoerd(s: Eigenaar, ketenId: string, invoerId: string): Promise<Uit> {
+    const sb = createServiceSupabase();
+    const k = await leesPlan(s.orgId, ketenId);
+    const { data: i, error: e2 } = await sb.from('voorraad_invoer').select('id').eq('id', invoerId).eq('organization_id', s.orgId).is('dossier_id', null).maybeSingle();
+    if (e2) throw e2;
+    /* Staat hij intussen toch klaar om te tellen, dan niet stil verbergen. Een teruggedraaide telling telt niet meer. */
+    const { data: al, error: e3 } = await sb.from('voorraad_invoer').select('id').eq('organization_id', s.orgId).eq('dossier_id', k?.plan.dossier_id ?? ketenId).neq('status', 'verworpen').limit(1).maybeSingle();
+    if (e3) throw e3;
+    if (!k || !i || al || k.plan.stap !== 'geplaatst') return { fout: VERANDERD };
+    const bewaard = await zetPlan(s.orgId, ketenId, k.updated_at, { ...k.plan, al_ingevoerd: { door: s.wie, op: new Date().toISOString(), invoer_id: invoerId } });
+    return bewaard ? { ok: 'Bewaard. Deze levering telt niet dubbel.' } : { fout: VERANDERD };
 }
 
 const Besluit = z.object({ id: z.uuid(), versie: z.number().int().positive() });
 const TIK: Record<string, string> = { veranderd: 'Het voorstel is intussen veranderd. Ververs de lijst.', al_beslist: 'Dit is al beslist.', reden_nodig: 'Schrijf er kort bij waarom.' };
 
+/** Na een akkoord op een echte levering: boeken als dit het laatste was. Het akkoord zelf staat dan al vast. */
+async function boekNa(orgId: string, invoerIds: string[]): Promise<string> {
+    const zinnen = new Set<string>();
+    for (const id of invoerIds) {
+        try {
+            zinnen.add(boekzin(await boekLevering(createServiceSupabase(), orgId, id)));
+        } catch (e) {
+            console.error('[besluiten] boeken', e instanceof Error ? e.message : e);
+            zinnen.add('Het boeken lukte nu niet. Je antwoord is bewaard: open de levering bij Uitpakken en tik op Klaar met tellen.');
+        }
+        revalidatePath(`/m/uitpakken/${id}`);
+    }
+    return zin(...zinnen);
+}
+const zin = (...delen: string[]) => delen.filter(Boolean).join(' ');
+
 export async function beslis(invoer: unknown): Promise<Uit> {
     return tik(Besluit.extend({ keuze: z.enum(['goedkeuren', 'terugsturen', 'afwijzen']), reden: z.string().trim().max(500).optional() }), invoer, async (s, v) => {
+        if (v.keuze === 'goedkeuren') {
+            const g = await keurGoed(s.sb, s.orgId, v.id, v.versie);
+            return g.ok === false ? { fout: TIK[g.reden] } : { ok: zin('Goedgekeurd.', g.invoerId ? await boekNa(s.orgId, [g.invoerId]) : '') };
+        }
         const r = await kiesBesluit(s.sb, s.orgId, v.id, v.versie, v.keuze, v.reden || undefined);
         if (r.ok === false) return { fout: TIK[r.reden] };
-        return { ok: { goedkeuren: 'Goedgekeurd.', terugsturen: 'Teruggestuurd.', afwijzen: 'Afgewezen.' }[v.keuze] };
+        return { ok: v.keuze === 'terugsturen' ? 'Teruggestuurd. Tel deze regel opnieuw bij Uitpakken.' : 'Afgewezen.' };
     });
 }
 
 export async function allesGoed(invoer: unknown): Promise<Uit> {
     return tik(z.array(Besluit).min(1).max(50), invoer, async (s, v) => {
         const r = await allesZoalsGetoond(s.sb, s.orgId, v.map((b) => ({ besluitId: b.id, versie: b.versie })));
+        const geboekt = await boekNa(s.orgId, r.leveringen);
         const n = r.tegengehouden.length;
-        return n ? { fout: `${r.akkoord.length} goedgekeurd, ${n} niet: die ${n === 1 ? 'is' : 'zijn'} intussen veranderd.` } : { ok: `${r.akkoord.length} goedgekeurd.` };
+        if (!n) return { ok: zin(`${r.akkoord.length} goedgekeurd.`, geboekt) };
+        const waarom = new Set(r.tegengehouden.map((t) => TEKST[t.code ?? ''] ?? (n === 1 ? 'Die is intussen veranderd.' : 'Die zijn intussen veranderd.')));
+        return { fout: zin(`${r.akkoord.length} goedgekeurd, ${n} niet.`, ...waarom, geboekt) };
     });
 }

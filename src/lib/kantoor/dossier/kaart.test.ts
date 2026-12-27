@@ -23,6 +23,18 @@ describe('Eén kaart per gelezen factuur', () => {
         expect(maakKaarten([keten(goed)], [d({ status: 'voorlopig', leverancier_id: 7, vraag: 'is deze al geboekt?' })], lev)[0]).toMatchObject({ vraag: 'dubbel', vraagtekst: 'is deze al geboekt?' });
         expect(maakKaarten([keten(goed)], [d({ vraag: 'zelfde factuur als dossier x' })], lev)[0]).toMatchObject({ vraag: 'leverancier', vraagtekst: 'zelfde factuur als dossier x' });
     });
+    it('terugdraaien kan zolang de leverancier vaststaat; opnieuw lezen alleen na een fout', () => {
+        const kaart = (plan: object, r: Partial<DossierRij>) => maakKaarten([keten(plan)], [d(r)], lev)[0];
+        expect(kaart(goed, { status: 'open', leverancier_id: 7 })).toMatchObject({ magTerug: true, magOpnieuw: false });
+        expect(kaart(goed, {})).toMatchObject({ magTerug: false });
+        expect(kaart({ ...goed, dubbel: { door: 'x', op: 'y' } }, { status: 'voorlopig', leverancier_id: 7, vraag: 'dezelfde?' })).toMatchObject({ stand: 'dubbel', vraag: null, vraagtekst: null, magTerug: false });
+        expect(maakKaarten([keten({ stap: 'fout', reden: 'x' })], [], lev)[0]).toMatchObject({ magOpnieuw: true, magTerug: false });
+        expect(kaart(goed, { vraag: 'leverancier teruggedraaid: van wie is deze factuur?' })).toMatchObject({ vraag: 'leverancier', vraagtekst: null, teruggedraaid: true });
+    });
+    it('hangt hij aan een levering, dan mist er geen nummer en is er niets te tellen', () => {
+        const zonder = keten({ ...goed, lezing: { ...lezing, kop: { ...lezing.kop, factuurnummer: null } } });
+        expect(maakKaarten([zonder], [d({ status: 'voorlopig', leverancier_id: 7, hoort_bij: 'd9' })], lev)[0]).toMatchObject({ vraag: null, hoortBij: true, punten: [], magKlaar: false });
+    });
     it('een factuur zonder nummer: eerst de leverancier, daarna staat erbij waarom hij wacht', () => {
         const zonder = keten({ ...goed, lezing: { ...lezing, kop: { ...lezing.kop, factuurnummer: null } } });
         expect(maakKaarten([zonder], [d({ status: 'voorlopig', vraag: 'geen nummer' })], lev)[0]).toMatchObject({ vraag: 'leverancier', vraagtekst: null });

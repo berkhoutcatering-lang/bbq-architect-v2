@@ -44,7 +44,7 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
                     rijen(tabel).push(r);
                     gedaan.push(r);
                 }
-                return { data: terug ? gedaan.map((x) => ({ ...x })) : null, error: null };
+                return { data: !terug ? null : enkel ? { ...gedaan[0] } : gedaan.map((x) => ({ ...x })), error: null };
             }
             let set = rijen(tabel).filter((r) => filters.every((f) => f(r)));
             if (soort === 'update') { set.forEach((r) => Object.assign(r, wijziging)); return { data: terug ? set.map((x) => ({ ...x })) : null, error: null }; }
@@ -70,6 +70,7 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
             limit: (n: number) => { max = n; return q; },
             range: (van: number, tot: number) => { vanaf = van; max = tot - van + 1; return q; },
             maybeSingle: () => { enkel = true; return q; },
+            single: () => { enkel = true; return q; },
             insert: (r: Rij | Rij[]) => { soort = 'insert'; invoer = Array.isArray(r) ? r : [r]; return q; },
             upsert: (r: Rij | Rij[], o: typeof opties = {}) => { soort = 'upsert'; invoer = Array.isArray(r) ? r : [r]; opties = o; return q; },
             update: (w: Rij) => { soort = 'update'; wijziging = w; return q; },

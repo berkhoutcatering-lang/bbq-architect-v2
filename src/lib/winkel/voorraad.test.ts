@@ -110,6 +110,7 @@ describe('waarde en tekst', () => {
     });
     it('foutcodes in mensentaal', () => {
         expect(voorraadFout('WV002', 'x')).toMatch(/Tel het eerst/);
+        expect(voorraadFout('WV035', 'factuur T-1 staat al bij het kantoor: tel hem daar')).toBe('Niet geboekt: factuur T-1 staat al bij het kantoor: tel hem daar. Dat doe je bij Uitpakken.');
         expect(voorraadFout('WV001', 'onder nul: Bier (er is 3, gevraagd 5)')).toMatch(/onder nul\. Bier/);
     });
 });

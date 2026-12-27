@@ -197,6 +197,8 @@ export function kamerlamp(r: Ruimte, b: { soort: Dagsoort; vandaag: string; nu: 
     if (heeft('wacht_op_jou')) return b.soort === 'werk' ? { lamp: 'vrij', zin: 'Kan wachten tot zondag' } : { lamp: 'wacht', zin: 'Wacht op jou' };
     if (heeft('bezig')) return { lamp: 'bezig', zin: 'Aan het werk' };
     if (heeft('proef')) return { lamp: 'vrij', zin: 'Draait op proef' };
+    /* Een fout van langer dan een dag geleden: het lampje brandt er niet om, maar alles klaar is het ook niet. */
+    if (open.some((k) => k.oudeFout)) return { lamp: 'vrij', zin: 'Er ligt nog een oude fout' };
     return heeft('klaar') ? { lamp: 'klaar', zin: 'Alles klaar' } : { lamp: 'vrij', zin: 'Rustig' };
 }
 

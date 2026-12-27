@@ -94,6 +94,7 @@ describe('zetTellingKlaar', () => {
         it('zonder leverancier ingevoerd: ook vragen', async () => { start({}); eigen({ leverancier_id: null }); expect(await doe()).toHaveProperty('misschienDezelfde'); });
         it('hetzelfde factuurnummer weegt zwaarder dan de datum', async () => { start({}); eigen({ factuurnummer: 'vf 1', datum: '2026-10-01' }); expect(await doe()).toHaveProperty('misschienDezelfde'); });
         it.each([['weken geleden', { datum: '2026-11-20' }], ['een ander factuurnummer', { factuurnummer: 'VF-2' }], ['een andere leverancier', { leverancier_id: 2 }], ['weggegooid', { status: 'verworpen' }], ['leeg begonnen', { voorraad_invoer_regels: [{ count: 0 }] }], ['van een ander bedrijf', { organization_id: 'ander' }]])('%s: geen vraag', async (_, o) => { start({}); eigen(o); expect(await doe()).toEqual({ invoerId: 'inv', nieuw: true }); });
+        it('een teruggedraaide telling telt niet meer: de levering komt opnieuw klaar te staan', async () => { start({}); nep.db.voorraad_invoer = [{ id: 'oud', organization_id: 'org', status: 'verworpen', dossier_id: 'd' }]; expect(await doe()).toEqual({ invoerId: 'inv', nieuw: true }); });
         it('stond deze factuur al klaar, dan die levering terug zonder vraag', async () => { start({}); eigen(); nep.db.voorraad_invoer.push({ id: 'inv', organization_id: 'org', status: 'concept', dossier_id: 'd' }); expect(await doe()).toHaveProperty('invoerId'); });
     });
     it('van een andere organisatie: niet klaarzetten', async () => { start({}); expect(await zetTellingKlaar(maakSb(), 'ander', 'k')).toHaveProperty('reden'); });
@@ -132,6 +133,34 @@ describe('verschillen', () => {
         await leg(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'afgewezen';
         expect(await leg(regel())).toBe(0); expect(taken()).toEqual(['regel:1#1 v1 afgewezen']);
         await leg(regel({ ontvangen: 8 })); expect(taken()).toEqual(['regel:1#1 v1 afgewezen', 'regel:1#2 v1 akkoord_nodig']);
+    });
+    describe('een levering die echt geboekt gaat worden', () => {
+        const echt = (...x: Getelderegel[]) => legVerschillenVoor(maakSb(), 'org', 'd', 'inv', x, true);
+        const akkoord = (o: object = {}) => {
+            nep.db.kantoor_plafonds = [{ organization_id: 'org', dossier_id: 'd', regel: 1, aantal: 12, geboekt: 0, akkoord_invoer_id: 'inv', akkoord_aantal: 10, akkoord_rest: 12, akkoord_product: 'p', ...o }];
+            nep.db.voorraad_invoer_regels = [{ organization_id: 'org', invoer_id: 'inv', volgorde: 1, winkel_product_id: 'p' }];
+        };
+        it('past het akkoord nog, dan komt er geen nieuwe vraag', async () => {
+            await echt(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'uitgevoerd'; akkoord();
+            expect(await echt(regel())).toBe(0); expect(taken()).toEqual(['regel:1#1 v1 uitgevoerd']);
+        });
+        it.each([['anders geteld', regel({ ontvangen: 9 }), {}], ['ander product', regel(), { akkoord_product: 'q' }], ['bij een andere levering gegeven', regel(), { akkoord_invoer_id: 'oud' }], ['er is intussen op geboekt', regel(), { geboekt: 2 }]])('%s na het akkoord: een nieuwe vraag', async (_, r2, o) => {
+            await echt(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'uitgevoerd'; akkoord(o);
+            expect(await echt(r2)).toBe(1); expect(taken()).toEqual(['regel:1#1 v1 uitgevoerd', 'regel:1#2 v1 akkoord_nodig']);
+        });
+        it('klopt de telling daarna wel, dan is er niets meer te vragen', async () => {
+            await echt(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'uitgevoerd'; akkoord();
+            expect(await echt(regel({ ontvangen: 12 }))).toBe(0); expect(taken()).toEqual(['regel:1#1 v1 uitgevoerd']);
+        });
+        it('na een nee ligt de vraag er weer als hij nog eens op Klaar tikt, anders zit de levering vast', async () => {
+            await echt(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'afgewezen';
+            expect(await echt(regel())).toBe(1); expect(taken()).toEqual(['regel:1#1 v1 afgewezen', 'regel:1#2 v1 akkoord_nodig']);
+        });
+        it('een ja uit de tijd dat het kantoor alleen meekeek, telt niet', async () => {
+            await leg(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'goedgekeurd';
+            expect(await leg(regel())).toBe(0);
+            expect(await echt(regel())).toBe(1); expect(taken()).toEqual(['regel:1#1 v1 verouderd', 'regel:1#1 v2 akkoord_nodig']);
+        });
     });
     it('teruggestuurd: na het hertellen ligt de vraag er weer', async () => {
         await leg(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'teruggestuurd';

@@ -20,7 +20,7 @@ import { isDrankfactuur, type Mailgebeurtenis } from '../poortwachter';
 import { laadAfzenders, startKetting } from '../poortwachterServer';
 import { laadModi, type Modi } from '../schaduw';
 import { isTestwerk } from '../testwerk';
-import { bedragStaat, natel, tekstPerPagina, type Lezing, type Natelling } from './lees';
+import { bedragStaat, leesDatum, natel, tekstPerPagina, type Lezing, type Natelling } from './lees';
 import { herreken, REKEN_VERSIE, vulAan } from './aanvul';
 import { magToevoegen, naamOpPapier, voegToe, zoekLeverancier, type Bekend, type LevRij } from './herken';
 import { bewaarPost, maakTaken, plaatsPost } from './opslag';
@@ -71,7 +71,8 @@ function eis<T>(r: { data: unknown; error: { message: string } | null }, wat: st
 const zoekKetens = async (sb: SupabaseClient, orgId: string, postIds: string[]): Promise<Keten[]> => postIds.length === 0 ? []
     : eis(await sb.from('kantoor_ketens').select('id, bron_id, plan, created_at').eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').in('bron_id', postIds), 'kettingen lezen');
 const zetPlan = async (sb: SupabaseClient, id: string, plan: Plan) => {
-    eis(await sb.from('kantoor_ketens').update({ plan, status: plan.stap === 'fout' ? 'fout' : 'schaduw', updated_at: new Date().toISOString() }).eq('id', id), 'ketting bewaren');
+    /* Is het stuk geplaatst, dan blijft de stand van de ketting staan: die kan al klaar zijn omdat de levering geboekt is. */
+    eis(await sb.from('kantoor_ketens').update({ plan, ...(plan.stap === 'geplaatst' ? {} : { status: plan.stap === 'fout' ? 'fout' : 'schaduw' }), updated_at: new Date().toISOString() }).eq('id', id), 'ketting bewaren');
 };
 
 /** bron_id is in de database een uuid: dezelfde inhoud geeft altijd dezelfde. */
@@ -91,6 +92,32 @@ async function claim(sb: SupabaseClient, orgId: string, hash: string, ketenId: s
 }
 async function geefVrij(sb: SupabaseClient, orgId: string, hash: string, ketenId: string) {
     eis(await sb.from('kantoor_ketens').update({ plan: { stap: 'vrij', keten: ketenId }, updated_at: new Date().toISOString() }).eq('soort', 'levering').eq('bron_type', 'kantoor_hash').eq('bron_id', claimId(orgId, hash)), 'claim vrijgeven');
+}
+
+const AL_MIS = 'hetzelfde bestand ging eerder mis: niet nog eens betaald';
+
+/**
+ * Een stuk dat mislukte nog één keer laten lezen, omdat Mathijs erom vraagt. Het leest hier niet zelf: het stuk
+ * gaat terug in de rij voor de volgende ronde. Dan is het weer een betaalde lezing.
+ */
+export async function leesOpnieuw(sb: SupabaseClient, orgId: string, ketenId: string): Promise<{ ok: true } | { reden: string }> {
+    const k = eis<Keten | null>(await sb.from('kantoor_ketens').select('id, bron_id, plan, created_at').eq('id', ketenId).eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').maybeSingle(), 'ketting lezen');
+    if (k?.plan.stap === 'wacht') return { reden: 'Deze factuur staat al klaar om opnieuw gelezen te worden.' };
+    if (k?.plan.stap !== 'fout') return { reden: 'Dit is intussen veranderd. Ververs de lijst.' };
+    const post = eis<{ hash: string; bericht_id: string } | null>(await sb.from('kantoor_post').select('hash, bericht_id').eq('id', k.bron_id).eq('organization_id', orgId).maybeSingle(), 'post lezen');
+    const mail = post && eis<{ id: string } | null>(await sb.from('mail_berichten').select('id').eq('organization_id', orgId).eq('gmail_id', post.bericht_id.replace(/^gmail:/, '')).limit(1).maybeSingle(), 'mail lezen');
+    if (!post || !mail) return { reden: 'De mail met deze factuur is er niet meer. Voer de levering zelf in.' };
+    /* Eerst het bestand vrijgeven. Valt het daarna weg, dan staat dit stuk nog op mislukt en kan het gewoon nog eens. */
+    const c = eis<{ plan: { keten?: string } } | null>(await sb.from('kantoor_ketens').select('plan').eq('soort', 'levering').eq('bron_type', 'kantoor_hash').eq('bron_id', claimId(orgId, post.hash)).maybeSingle(), 'claim lezen');
+    if (c && c.plan.keten !== ketenId) return { reden: 'Hetzelfde bestand wordt al via een andere mail gelezen.' };
+    if (c) await geefVrij(sb, orgId, post.hash, ketenId);
+    const wachtrij = (x: Keten) => sb.from('kantoor_ketens').update({ plan: { ...x.plan, stap: 'wacht', reden: 'opnieuw lezen', pogingen: 0 }, status: 'schaduw', updated_at: new Date().toISOString() }).eq('id', x.id).eq('plan->>stap', x.plan.stap).select('id');
+    const mijn = eis<{ id: string }[]>(await wachtrij(k), 'stuk klaarzetten');
+    if (!mijn.length) return { reden: 'Dit is intussen veranderd. Ververs de lijst.' };
+    /* Dezelfde factuur, nog eens gemaild: die bleef liggen omdat deze mislukte. Hij neemt straks de lezing over. */
+    const zelfde = eis<{ id: string }[]>(await sb.from('kantoor_post').select('id').eq('organization_id', orgId).eq('hash', post.hash), 'post lezen').map((p) => p.id).filter((id) => id !== k.bron_id);
+    for (const x of await zoekKetens(sb, orgId, zelfde)) if (x.plan.stap === 'niet_gelezen' && x.plan.reden === AL_MIS) eis(await wachtrij(x), 'kopie klaarzetten');
+    return { ok: true };
 }
 
 /** De mail staat niet meer in Gmail: wat nog moest, komt niet meer. */
@@ -291,7 +318,7 @@ async function eenStuk(sb: SupabaseClient, hulp: Hulp, orgId: string, m: Leverin
         if (id) await klaar(sb, orgId, stuk.id, id, plan, uit);
         return;
     }
-    if (kopieen.some((k) => k.plan.stap === 'fout')) return nietGelezen('hetzelfde bestand ging eerder mis: niet nog eens betaald');
+    if (kopieen.some((k) => k.plan.stap === 'fout')) return nietGelezen(AL_MIS);
 
     const reden = ronde.stop ?? (ronde.betaald >= MAX_PER_RONDE ? 'genoeg voor deze ronde' : ronde.tijdOp() ? TIJD_OP : await hulp.magLezen(orgId));
     if (reden) return wacht(reden);
@@ -377,7 +404,7 @@ async function herken(sb: SupabaseClient, orgId: string, ketenId: string, plan: 
 /** Zet het gelezen stuk in zijn dossier. Is niet zeker van wie het is, dan wacht het dossier op Mathijs. */
 async function plaats(sb: SupabaseClient, orgId: string, postId: string, ketenId: string, plan0: Plan) {
     const { koppeling: k, plan } = await herken(sb, orgId, ketenId, plan0);
-    const d = await plaatsPost(sb, orgId, postId, { leverancierId: k.soort === 'gekoppeld' ? Number(k.id) : null, factuurnummer: plan.lezing!.kop.factuurnummer, gelezen: plan.afzender ?? null }, plan.lezing!.credit ? 'creditnota' : 'inkoopfactuur');
+    const d = await plaatsPost(sb, orgId, postId, { leverancierId: k.soort === 'gekoppeld' ? Number(k.id) : null, factuurnummer: plan.lezing!.kop.factuurnummer, gelezen: plan.afzender ?? null, datum: leesDatum(plan.lezing!.kop.datum) }, plan.lezing!.credit ? 'creditnota' : 'inkoopfactuur');
     await zetPlan(sb, ketenId, { ...plan, stap: 'geplaatst', koppeling: k, dossier_id: d.dossierId, dossier_status: d.status, vraag: d.vraag });
 }
 
