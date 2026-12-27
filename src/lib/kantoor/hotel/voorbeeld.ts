@@ -7,7 +7,7 @@ import type { Bronnen, OpdrachtRij } from './stand';
 
 const kaart: Bordkaart = {
     id: '', dossierId: null, afzender: 'facturen@voorbeeld.test', factuurnummer: null, datum: null, totaalCents: null, credit: false, stand: 'klopt', punten: [], leverancier: 'Voorbeeldbrouwer',
-    vraag: null, vraagtekst: null, magKlaar: false, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '', telling: null, verschillen: 0,
+    vraag: null, vraagtekst: null, vraagjes: [], zelfInvoeren: false, magKlaar: false, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '', telling: null, verschillen: 0,
 };
 
 export function voorbeeldBronnen(nu = new Date()): Bronnen {

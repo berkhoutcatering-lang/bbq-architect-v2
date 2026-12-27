@@ -22,6 +22,9 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
     /* Kan de stand niet gelezen worden, dan is het schaduw: dan staat de boekknop uit. */
     const schaduw = await uitpakStand(createServiceSupabase(), kop.organization_id as string, id).catch(() => 'schaduw') !== 'echt';
 
+    /* Klopt de factuur nog niet, dan zegt het scherm dat de lijst niet volledig hoeft te zijn. Niet te lezen telt als niet zeker. */
+    const keten = kop.dossier_id ? (await createServiceSupabase().from('kantoor_ketens').select('sluit:plan->natelling->sluit').eq('id', kop.ketting_id).eq('organization_id', kop.organization_id).maybeSingle()).data as { sluit?: unknown } | null : { sluit: true };
+
     const [{ data: mag }, { data: lid }] = await Promise.all([
         supabase.rpc('kantoor_mag_tellen', { p_org: kop.organization_id }),
         supabase.from('organization_members').select('role').eq('organization_id', kop.organization_id).eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? '').eq('status', 'active').maybeSingle(),
@@ -31,7 +34,7 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
     const getal = (x: unknown) => (x === null || x === undefined ? null : Number(x));
 
     const regels: UitpakRegel[] = (rijen ?? []).map((r) => {
-        const c = (r.concept ?? {}) as { naam?: string; nieuw?: boolean; foto_url?: string | null; inhoud_cl?: number | null; verpakking?: string | null };
+        const c = (r.concept ?? {}) as { naam?: string; nieuw?: boolean; foto_url?: string | null; inhoud_cl?: number | null; verpakking?: string | null; factuur_inhoud?: number; onthouden_inhoud?: number };
         const p = r.winkel_producten as unknown as { naam: string; ean: string | null; foto_url: string | null } | null;
         return {
             id: r.id as string,
@@ -45,7 +48,7 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
             opFactuur: getal(r.bron_aantal), eenheid: (r.bron_eenheid as string | null) ?? null, inhoud: getal(r.omrekening),
             dozen: getal(r.geteld_dozen), telInhoud: getal(r.geteld_inhoud), los: getal(r.geteld_los), kapot: getal(r.geteld_kapot) ?? 0,
             kapotFoto: links?.find((l) => l.path === r.kapot_foto)?.signedUrl ?? null,
-            gekoppeld: Boolean(r.winkel_product_id),
+            gekoppeld: Boolean(r.winkel_product_id), andersPer: r.omrekening === null && c.factuur_inhoud && c.onthouden_inhoud ? { factuur: Number(c.factuur_inhoud), vorige: Number(c.onthouden_inhoud) } : null,
             afwijking: (r.afwijking as UitpakRegel['afwijking']) ?? null,
             notitie: (r.afwijking_notitie as string | null) ?? null,
             barcode: p?.ean ?? (r.ean_gescand ? (r.ean as string | null) : null),
@@ -61,6 +64,7 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
             geboekt={kop.status === 'geboekt'}
             schaduw={schaduw}
             kantoor={Boolean(kop.dossier_id)}
+            onzeker={keten?.sluit !== true}
             magTellen={mag === true}
             eigenaar={lid?.role === 'Admin'}
             regels={regels}

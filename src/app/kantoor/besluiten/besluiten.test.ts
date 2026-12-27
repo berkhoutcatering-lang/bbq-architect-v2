@@ -160,3 +160,54 @@ describe('tikken', () => {
         expect(await a.allesGoed([{ id: B1, versie: 1 }])).toEqual({ fout: '0 goedgekeurd, 1 niet: die is intussen veranderd.' });
     });
 });
+
+describe('een gemist gegeven zelf invullen', () => {
+    const regel = { nr: 1, omschrijving: 'Testbier', aantal: 2, eenheid: 'doos', inhoud: 24, prijsCents: null, regeltotaalCents: 10000, btwPct: 21 };
+    const zet = (plan: object = {}) => Object.assign(nep.db.kantoor_ketens[0], { updated_at: 'nu', plan: { stap: 'geplaatst', dossier_id: D1, natelling: { sluit: false, waar: ['x'] },
+        lezing: { kop: { ...kop, totaalExclCents: 10000, btwCents: [{ pct: 21, cents: 2100 }] }, regels: [regel], nietGevonden: [] }, ...plan } });
+    const vul = (waarde: string) => a.vulFactuurIn({ ketenId: K1, antwoorden: [{ veld: 'regel1.prijsCents', waarde }] });
+    it('bewaart het antwoord, rekent na en onthoudt wie het was', async () => {
+        zet();
+        expect(await vul('50,00')).toEqual({ ok: expect.stringContaining('telt nu op') });
+        expect(nep.db.kantoor_ketens[0].plan).toMatchObject({ natelling: { sluit: true }, verbeterd: [{ veld: 'regel1.prijsCents', oud: null, nieuw: 5000, wie: 'u' }] });
+        expect(roepen).toEqual([]);
+    });
+    it('een fout getal wordt bewaard maar sluit niet; onzin verandert niets', async () => {
+        zet(); expect(await vul('5,00')).toEqual({ ok: expect.stringContaining('nog niet op') });
+        zet(); const voor = JSON.stringify(nep.db.kantoor_ketens[0]);
+        expect(await vul('vijf')).toHaveProperty('fout');
+        expect(JSON.stringify(nep.db.kantoor_ketens[0])).toBe(voor);
+    });
+    it('is er tussendoor iets veranderd, dan wint dat', async () => {
+        zet(); let keer = 0;
+        Object.defineProperty(nep.db.kantoor_ketens[0], 'updated_at', { enumerable: true, get: () => (keer++ ? 'later' : 'nu') });
+        const voor = JSON.stringify(nep.db.kantoor_ketens[0].plan);
+        expect(await vul('50,00')).toHaveProperty('fout');
+        expect(JSON.stringify(nep.db.kantoor_ketens[0].plan)).toBe(voor);
+    });
+    it('niet voor een medewerker, een andere organisatie of een factuur die al klopt', async () => {
+        zet({ natelling: { sluit: true } }); expect(await vul('50,00')).toHaveProperty('fout');
+        zet(); nep.db.kantoor_ketens[0].organization_id = 'ander'; expect(await vul('50,00')).toHaveProperty('fout');
+        nep.db.kantoor_ketens[0].organization_id = 'org'; nep.db.organization_members[0].role = 'Medewerker';
+        expect(await vul('50,00')).toEqual({ fout: 'Alleen de eigenaar kan dit beslissen.' });
+    });
+});
+
+describe('wasAlIngevoerd', () => {
+    const Z = '55555555-1111-4111-8111-111111111111';
+    const doe = () => a.wasAlIngevoerd({ ketenId: K1, invoerId: Z });
+    const plan = () => nep.db.kantoor_ketens[0].plan as { al_ingevoerd?: unknown; lezing?: unknown };
+    beforeEach(() => { nep.db.voorraad_invoer = [{ id: Z, organization_id: 'org', dossier_id: null }]; nep.db.kantoor_ketens[0].updated_at = 't0'; });
+    it('onthoudt welke ontvangst het was, raakt de factuur niet, en de knop om klaar te zetten verdwijnt', async () => {
+        expect(await doe()).toHaveProperty('ok');
+        expect(plan()).toMatchObject({ al_ingevoerd: { door: 'u', invoer_id: Z }, lezing: { kop } });
+        expect((await laadLijst(metRpc('server') as never, 'org')).kaarten[0]).toMatchObject({ magKlaar: false, alIngevoerd: Z });
+        expect(roepen.filter((r) => r.f !== 'kantoor_besluiten_lees').map((r) => r.f)).not.toContain('kantoor_telling_klaarzetten');
+    });
+    it.each([
+        ['een medewerker', () => { rol = 'Medewerker'; nep.db.organization_members[0].role = 'Medewerker'; }],
+        ['een ontvangst van een ander bedrijf', () => { nep.db.voorraad_invoer[0].organization_id = 'ander'; }],
+        ['een levering van het kantoor zelf', () => { nep.db.voorraad_invoer[0].dossier_id = D2; }],
+        ['de factuur staat intussen al klaar', () => { nep.db.voorraad_invoer.push({ id: 'k', organization_id: 'org', dossier_id: D1 }); }],
+    ])('%s: niets bewaard', async (_, zet) => { zet(); expect(await doe()).toHaveProperty('fout'); expect(plan().al_ingevoerd).toBeUndefined(); });
+});

@@ -16,7 +16,8 @@
 .knoppen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .vraag button, .kaart > button { min-height: 44px; justify-content: center; }
 .veld { display: grid; gap: 4px; font-size: 0.9rem; }
-.veld select, .veld textarea { font: inherit; font-size: 1rem; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-solid, var(--card)); color: var(--text); }
+.papier { font-size: 0.9rem; color: var(--text); padding: 6px 0; justify-self: start; }
+.veld select, .veld textarea, .veld input { font: inherit; font-size: 1rem; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-solid, var(--card)); color: var(--text); }
 .nummers { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 0.9rem; }
 .nummers dt { color: var(--muted); }
 .nummers dd { margin: 0; overflow-wrap: anywhere; }
