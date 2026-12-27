@@ -10,10 +10,11 @@
 import { lijstkeurder } from './hotel/reviewers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
-import { gevolgVan, lijstMelding, maakLijst, type WachtendeKetting } from './lijstmaker';
+import { laadHerinneringen } from '@/lib/mail/herinnering';
+import { afzenderVan, gevolgVan, lijstMelding, maakLijst, waaromLeeg, type WachtendeKetting } from './lijstmaker';
 import { afzenderOmTeOnthouden } from './poortwachter';
 import { magPushen, pushNaarOrg, type Verstuurder } from './pusher';
-import { laadModi, standVan } from './schaduw';
+import { laadModi, modusVan, standVan } from './schaduw';
 
 const KOLOMMEN = 'id, organization_id, soort, titel, modus, akkoord_niveau, plan, created_at';
 
@@ -31,9 +32,14 @@ export async function maakOchtendlijsten(sb: SupabaseClient, stuur: Verstuurder 
     const datum = amsterdamDatum(nu);
     const uit: LijstUitslag = { lijsten: 0, keuzes: 0, doorgeschoven: 0, gepusht: 0, al_gemaakt: 0, mislukt: 0, fouten: [] };
 
-    const { data: orgRijen, error } = await sb.from('kantoor_ketens').select('organization_id').eq('status', 'wacht_op_jou').limit(1000);
+    /* Ook wie alleen een telefoon aanmeldde: een betalingsherinnering komt door zonder dat er iets te kiezen is. */
+    const [ketens, telefoons] = await Promise.all([
+        sb.from('kantoor_ketens').select('organization_id').eq('status', 'wacht_op_jou').limit(1000),
+        sb.from('kantoor_push_abonnementen').select('organization_id, user_id').limit(1000),
+    ]);
+    const error = ketens.error ?? telefoons.error;
     if (error) throw new Error(`organisaties lezen: ${error.message}`);
-    const orgs = [...new Set((orgRijen ?? []).map((r) => r.organization_id as string))];
+    const orgs = [...new Set([...(ketens.data ?? []), ...(telefoons.data ?? [])].map((r) => r.organization_id as string))];
 
     for (const orgId of orgs) {
         try {
@@ -74,14 +80,22 @@ export async function maakOchtendlijsten(sb: SupabaseClient, stuur: Verstuurder 
             const open = new Set(wachtend.filter((k) => k.modus === 'echt').map((k) => k.id));
             const { data: keuzes } = await sb.from('kantoor_keuzes').select('keten_id, positie, vraag, opties, gekozen')
                 .eq('organization_id', orgId).eq('datum', datum).order('positie');
-            const melding = lijstMelding({
+            const lijst = {
                 keuzes: (keuzes ?? []).filter((k) => !k.gekozen && open.has(k.keten_id as string)) as never,
                 doorgeschoven: Array.from({ length: Number(stand.doorgeschoven) || 0 }, () => ''),
                 schaduw: [],
-            });
-            if (!melding) continue;
-            const r = await pushNaarOrg(sb, orgId, { ...melding, url: '/kantoor/vandaag', tag: `ochtendlijst-${datum}` }, stuur);
-            if (r.verstuurd > 0) {
+            };
+            /* Per persoon: een herinnering staat in iemands eigen mail en gaat alleen naar zijn eigen telefoons. */
+            let verstuurd = 0;
+            for (const wie of new Set((telefoons.data ?? []).filter((t) => t.organization_id === orgId).map((t) => (t.user_id as string | null) ?? undefined))) {
+                const herinneringen = wie ? await laadHerinneringen(sb, orgId, wie).catch((e) => {
+                    uit.fouten.push(e instanceof Error ? e.message : String(e));
+                    return [];
+                }) : [];
+                const melding = lijstMelding(lijst, herinneringen.reduce((n, h) => n + h.aantal, 0));
+                if (melding) verstuurd += (await pushNaarOrg(sb, orgId, { ...melding, url: '/kantoor/vandaag', tag: `ochtendlijst-${datum}` }, stuur, wie)).verstuurd;
+            }
+            if (verstuurd > 0) {
                 await sb.from('kantoor_lijsten').update({ gepusht_at: new Date().toISOString() }).eq('organization_id', orgId).eq('datum', datum);
                 uit.gepusht++;
             }
@@ -118,7 +132,30 @@ export async function kies(sb: SupabaseClient, orgId: string, keuzeId: string, l
             .eq('id', k.id);
         if (e4) return { ok: false, fout: e4.message };
     }
+    /* Er lag misschien meer van dezelfde afzender: dat is met dit ene ja of nee ook beantwoord. */
+    const afzender = letter === 'C' ? null : afzenderVan(k);
+    if (afzender) {
+        const zelfde = (await laadWachtend(sb, orgId)).filter((w) => w.id !== k.id && w.modus === 'echt' && afzenderVan(w) === afzender);
+        for (const w of zelfde) {
+            const { error: e6 } = await sb.from('kantoor_ketens').update({ status: gevolg.ketting, plan: { ...w.plan, keuze: letter, gekozen_via: k.id, gekozen_at: new Date().toISOString() }, updated_at: new Date().toISOString() })
+                .eq('id', w.id).eq('status', 'wacht_op_jou');
+            if (e6) return { ok: false, fout: e6.message };
+        }
+    }
     const { error: e5 } = await sb.from('kantoor_keuzes').update({ gekozen: letter, gekozen_at: new Date().toISOString() }).eq('id', keuzeId);
     if (e5) return { ok: false, fout: e5.message };
     return { ok: true, ketting: gevolg.ketting };
+}
+
+/** Alles voor "waarom is mijn lijstje leeg?": de stand van onbekende mail, wat er wacht en of de post is nagekeken. */
+export async function laadLeeg(sb: SupabaseClient, wachtend: readonly WachtendeKetting[], gemaakt: boolean, nu = new Date()): Promise<{ aan: boolean; zin: string }> {
+    const [modi, ronde] = await Promise.all([
+        laadModi(sb),
+        sb.from('cron_runs').select('gestart_at, gelukt').eq('taak', 'kantoor-receptie')
+            .gte('gestart_at', new Date(nu.getTime() - 26 * 3_600_000).toISOString()).order('gestart_at', { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    const aan = modusVan(modi, 'twijfel') === 'echt';
+    const twijfel = wachtend.filter((k) => k.soort === 'twijfel');
+    const fout = ronde.error ? 'het logboek is nu niet te lezen.' : !ronde.data ? 'de ronde van vannacht draaide niet.' : ronde.data.gelukt ? null : 'de ronde van vannacht gaf een fout.';
+    return { aan, zin: waaromLeeg({ gemaakt, aan, proef: twijfel.filter((k) => k.modus !== 'echt').length, wacht: wachtend.filter((k) => k.modus === 'echt').length, fout }) };
 }

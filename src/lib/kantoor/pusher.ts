@@ -51,10 +51,11 @@ export async function webPushVerstuurder(): Promise<Verstuurder> {
 
 export interface PushUitslag { verstuurd: number; mislukt: number; opgeruimd: number }
 
-/** Stuur één melding naar alle telefoons van de organisatie. Verlopen abonnementen (404/410) gaan weg. */
-export async function pushNaarOrg(sb: SupabaseClient, orgId: string, m: Melding, stuur: Verstuurder): Promise<PushUitslag> {
+/** Stuur één melding naar alle telefoons van de organisatie, of met `userId` alleen naar die van hem. Verlopen abonnementen (404/410) gaan weg. */
+export async function pushNaarOrg(sb: SupabaseClient, orgId: string, m: Melding, stuur: Verstuurder, userId?: string): Promise<PushUitslag> {
     const uit: PushUitslag = { verstuurd: 0, mislukt: 0, opgeruimd: 0 };
-    const { data, error } = await sb.from('kantoor_push_abonnementen').select('id, endpoint, p256dh, auth').eq('organization_id', orgId);
+    const vraag = sb.from('kantoor_push_abonnementen').select('id, endpoint, p256dh, auth').eq('organization_id', orgId);
+    const { data, error } = await (userId ? vraag.eq('user_id', userId) : vraag);
     if (error) throw new Error(`abonnementen lezen: ${error.message}`);
     const payload = JSON.stringify({ title: m.title, body: m.body, tag: m.tag, data: { url: m.url }, actions: [{ action: 'view', title: 'Openen' }] });
     for (const abo of (data ?? []) as Abonnement[]) {

@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
-import { laadWachtend } from '@/lib/kantoor/ochtendlijst';
+import { laadHerinneringen } from '@/lib/mail/herinnering';
+import { laadLeeg, laadWachtend } from '@/lib/kantoor/ochtendlijst';
 import { isTestwerk } from '@/lib/kantoor/testwerk';
 import { zin } from '@/lib/kantoor/lijstmaker';
+import { zetOnbekendeMail } from './actions';
 import Vandaag, { type KeuzeKaart, type SchaduwRegel } from './Vandaag';
 
 export const dynamic = 'force-dynamic';
@@ -13,19 +15,23 @@ export default async function KantoorVandaag() {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) redirect('/login?redirect=/kantoor/vandaag');
-    const { data: lid } = await sb.from('organization_members').select('organization_id')
+    const { data: lid } = await sb.from('organization_members').select('organization_id, role')
         .eq('user_id', user.id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
     const orgId = lid?.organization_id as string | undefined;
     if (!orgId) redirect('/');
+    /* Kiezen doet de eigenaar. Wie alleen telt, ziet hier geen prijzen en geen mail van een ander. */
+    if (lid?.role !== 'Admin') redirect('/m/uitpakken');
 
     /* De kantoortabellen hebben geen policies: lezen met de service-rol, altijd gefilterd op jouw organisatie. */
     const admin = createServiceSupabase();
     const datum = amsterdamDatum(new Date());
-    const [{ data: keuzes }, { data: lijst }, wachtend] = await Promise.all([
+    const [{ data: keuzes }, { data: lijst }, wachtend, herinneringen] = await Promise.all([
         admin.from('kantoor_keuzes').select('id, positie, vraag, opties, gekozen, keten_id').eq('organization_id', orgId).eq('datum', datum).order('positie'),
         admin.from('kantoor_lijsten').select('doorgeschoven, gemaakt_at').eq('organization_id', orgId).eq('datum', datum).maybeSingle(),
         laadWachtend(admin, orgId),
+        laadHerinneringen(admin, orgId, user.id).catch(() => null),
     ]);
+    const leeg = await laadLeeg(admin, wachtend, Boolean(lijst));
 
     const ketenIds = (keuzes ?? []).map((k) => k.keten_id as string);
     const { data: ketens } = ketenIds.length
@@ -69,7 +75,10 @@ export default async function KantoorVandaag() {
             datum={datum}
             kaarten={kaarten}
             doorgeschoven={Number(lijst?.doorgeschoven ?? 0)}
-            lijstGemaakt={Boolean(lijst)}
+            herinneringen={herinneringen}
+            leeg={leeg.zin}
+            onbekendeMail={leeg.aan}
+            zetOnbekendeMail={zetOnbekendeMail}
             schaduw={schaduw}
             vapidPublic={process.env.VAPID_PUBLIC_KEY ?? ''}
         />

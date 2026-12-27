@@ -19,6 +19,7 @@
  * los; ga altijd langs standVan of alleenEcht.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { amsterdamDatum } from '@/lib/souschef/tijd';
 
 export type Modus = 'schaduw' | 'echt';
 export type Modi = Map<string, Modus>;
@@ -30,6 +31,14 @@ export async function laadModi(sb: SupabaseClient): Promise<Modi> {
     const { data, error } = await sb.from('kantoor_kettingsoorten').select('soort, modus');
     if (error) throw new Error(`kettingsoorten lezen: ${error.message}`);
     return alsModi(data);
+}
+
+/** De enige schakelaar met een knop. Vaste soort: drank en levering kunnen hier nooit mee aan. */
+export async function zetOnbekendeMailOp(sb: SupabaseClient, modus: Modus): Promise<void> {
+    const nu = new Date();
+    const { data, error } = await sb.from('kantoor_kettingsoorten')
+        .update({ modus, ...(modus === 'echt' ? { echt_sinds: amsterdamDatum(nu) } : {}), updated_at: nu.toISOString() }).eq('soort', 'twijfel').select('soort');
+    if (error || !data?.length) throw new Error(error?.message ?? 'soort twijfel bestaat niet');
 }
 
 /** De stand van de schakelaar: hiermee begint nieuw werk. */

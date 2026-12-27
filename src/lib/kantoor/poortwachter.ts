@@ -33,10 +33,13 @@ export const KETTINGEN: Kettinginfo[] = [
     { soort: 'assortiment', naam: 'Nieuws van een leverancier', wanneer: 'een leverancier meldt nieuwe producten, releases of aanbiedingen', gebouwd: false },
 ];
 
+export const ZELF = 'zelf';
 export const KETTINGNAAM: Record<string, string> = Object.fromEntries([
     ...KETTINGEN.map((k) => [k.soort, k.naam]),
     ['twijfel', 'Onbekende mail'],
     ['negeren', 'Negeren'],
+    /* De afzender telt, maar er hoort geen ketting bij: Mathijs leest hem zelf. Er start niets. */
+    [ZELF, 'Zelf bekijken'],
 ]);
 
 export interface Mailgebeurtenis {

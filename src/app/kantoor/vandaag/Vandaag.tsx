@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import type { Herinnering } from '@/lib/mail/herinnering';
 import Button from '@/components/Button';
 import { getRegistration } from '@/lib/pushNotifications';
 import s from './vandaag.module.css';
@@ -18,7 +20,7 @@ export interface KeuzeKaart {
 }
 export interface SchaduwRegel { id: string; soort: string; vraag: string }
 
-type PushStand = 'onbekend' | 'kan_niet' | 'uit' | 'aan' | 'bezig' | 'geweigerd';
+type PushStand = 'onbekend' | 'kan_niet' | 'uit' | 'aan' | 'bezig' | 'geweigerd' | 'geen_sleutel';
 
 function sleutelNaarBytes(b64: string): Uint8Array {
     const pad = '='.repeat((4 - (b64.length % 4)) % 4);
@@ -32,18 +34,28 @@ export default function Vandaag(props: {
     datum: string;
     kaarten: KeuzeKaart[];
     doorgeschoven: number;
-    lijstGemaakt: boolean;
+    /** Betalingsherinneringen uit je eigen mail; null = niet te lezen. */
+    herinneringen: Herinnering[] | null;
+    /** Waarom het lijstje leeg is. */
+    leeg: string;
+    /** Staat onbekende mail aan? Los van de andere proefstanden. */
+    onbekendeMail: boolean;
+    /** Geeft een foutzin terug, of null als het lukte. */
+    zetOnbekendeMail: (aan: boolean) => Promise<string | null>;
     schaduw: SchaduwRegel[];
     vapidPublic: string;
 }) {
     const [kaarten, setKaarten] = useState(props.kaarten);
     const [open, setOpen] = useState<string | null>(null);
     const [fout, setFout] = useState<string | null>(null);
+    const [mailAan, setMailAan] = useState(props.onbekendeMail);
+    const [mailBezig, setMailBezig] = useState(false);
     const [push, setPush] = useState<PushStand>('onbekend');
 
     useEffect(() => {
         (async () => {
-            if (!('serviceWorker' in navigator) || !('PushManager' in window) || !props.vapidPublic) return setPush('kan_niet');
+            if (!props.vapidPublic) return setPush('geen_sleutel');
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return setPush('kan_niet');
             if (Notification.permission === 'denied') return setPush('geweigerd');
             const reg = await getRegistration();
             const abo = await reg?.pushManager.getSubscription();
@@ -72,6 +84,14 @@ export default function Vandaag(props: {
             setFout(e instanceof Error ? e.message : String(e));
             setPush('uit');
         }
+    }
+
+    async function zetMail(aan: boolean) {
+        setFout(null);
+        setMailBezig(true);
+        const mis = await props.zetOnbekendeMail(aan).catch(() => 'Dat lukte niet. Er is niets veranderd.');
+        setMailBezig(false);
+        if (mis) setFout(mis); else setMailAan(aan);
     }
 
     async function proef() {
@@ -104,13 +124,25 @@ export default function Vandaag(props: {
             <header className={s.kop}>
                 <p className={s.klein}>Kantoor · {props.datum}</p>
                 <h1 className={s.titel}>
-                    {kaarten.length === 0 ? 'Niets van je nodig' : nogTeDoen === 0 ? 'Alles gekozen' : `${nogTeDoen} ${nogTeDoen === 1 ? 'keuze' : 'keuzes'} voor jou`}
+                    {kaarten.length === 0 ? 'Niets te kiezen' : nogTeDoen === 0 ? 'Alles gekozen' : `${nogTeDoen} ${nogTeDoen === 1 ? 'keuze' : 'keuzes'} voor jou`}
                 </h1>
-                {!props.lijstGemaakt && <p className={s.klein}>Het lijstje komt om 07:00.</p>}
+                {kaarten.length === 0 && <p className={s.klein}>{props.leeg}</p>}
                 {props.doorgeschoven > 0 && <p className={s.klein}>{props.doorgeschoven} schuift door naar morgen.</p>}
             </header>
 
             {fout && <p className={s.fout} role="alert">{fout}</p>}
+
+            {props.herinneringen === null && <p className={s.fout} role="alert">Je mail is nu niet te lezen. Er kan een betalingsherinnering liggen die hier niet staat.</p>}
+            {!!props.herinneringen?.length && (
+                <section className={s.eerst} aria-labelledby="herinneringen">
+                    <h2 id="herinneringen" className={s.sub}>{props.herinneringen.length === 1 ? 'Betalingsherinnering' : 'Betalingsherinneringen'}</h2>
+                    <ul className={s.lijst}>
+                        {props.herinneringen.map((h) => (
+                            <li key={h.mailId}><Link href={`/mailbox?mail=${h.mailId}`} className={s.herinnering}><strong>{h.titel}</strong><span className={s.klein}>{h.onder}</span></Link></li>
+                        ))}
+                    </ul>
+                </section>
+            )}
 
             <ol className={s.lijst}>
                 {kaarten.map((k) => (
@@ -156,6 +188,14 @@ export default function Vandaag(props: {
             </ol>
 
             <section className={s.blok}>
+                <h2 className={s.sub}>Vragen over onbekende mail</h2>
+                <p className={s.klein}>{mailAan
+                    ? 'Staat aan. Schrijft een nieuwe afzender je, dan vraag ik één keer of die telt. Er wordt niets verstuurd en niets geboekt.'
+                    : 'Staat uit. Zet je dit aan, dan vraag ik bij elke nieuwe afzender één keer of die telt. Er wordt niets verstuurd en niets geboekt.'}</p>
+                <Button type="button" variant="ghost" size="touch" onClick={() => zetMail(!mailAan)} loading={mailBezig}>{mailAan ? 'Uitzetten' : 'Aanzetten'}</Button>
+            </section>
+
+            <section className={s.blok}>
                 <h2 className={s.sub}>Meldingen op deze telefoon</h2>
                 {push === 'aan' && (
                     <>
@@ -168,6 +208,7 @@ export default function Vandaag(props: {
                         Meldingen aanzetten
                     </Button>
                 )}
+                {push === 'geen_sleutel' && <p className={s.klein}>Meldingen zijn op de server nog niet ingesteld. Aan je telefoon ligt het niet.</p>}
                 {push === 'geweigerd' && <p className={s.klein}>Meldingen staan uit in je browser. Zet ze aan bij de instellingen van deze site.</p>}
                 {push === 'kan_niet' && (
                     <p className={s.klein}>Deze browser kan geen meldingen ontvangen. Op een iPhone: open BBQ Architect in Safari, kies Deel → Zet op beginscherm, en open hem vanaf daar.</p>

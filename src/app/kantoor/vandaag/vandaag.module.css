@@ -18,3 +18,5 @@
 .letop { width: 100%; color: var(--amber); font-size: 0.85rem; }
 .blok { margin-top: 28px; }
 .schaduw { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.9rem; display: grid; gap: 4px; }
+.eerst { margin: 0 0 24px; }
+.herinnering { display: grid; gap: 2px; min-height: 56px; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--text); text-decoration: none; }

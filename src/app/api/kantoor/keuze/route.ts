@@ -9,7 +9,9 @@ import { kies } from '@/lib/kantoor/ochtendlijst';
 
 export const runtime = 'nodejs';
 
-export const POST = withTenantAuth(async (req: NextRequest, { orgId }: TenantAuthCtx) => {
+export const POST = withTenantAuth(async (req: NextRequest, { orgId, userId, supabase }: TenantAuthCtx) => {
+    const { data: lid } = await supabase.from('organization_members').select('role').eq('user_id', userId).eq('organization_id', orgId).eq('status', 'active').maybeSingle();
+    if (lid?.role !== 'Admin') return NextResponse.json({ error: 'Alleen de eigenaar kiest hier.' }, { status: 403 });
     const body = (await req.json().catch(() => null)) as { id?: unknown; letter?: unknown } | null;
     const id = typeof body?.id === 'string' ? body.id : null;
     const letter = body?.letter === 'A' || body?.letter === 'B' || body?.letter === 'C' ? body.letter : null;

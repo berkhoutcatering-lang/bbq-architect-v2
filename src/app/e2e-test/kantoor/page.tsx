@@ -4,18 +4,28 @@
  * zonder die env een 404, dus nooit in productie.
  */
 import { notFound } from 'next/navigation';
+import { waaromLeeg } from '@/lib/kantoor/lijstmaker';
 import Vandaag from '@/app/kantoor/vandaag/Vandaag';
 
 export const dynamic = 'force-dynamic';
 
-export default function KantoorProefPagina() {
+/** Zet niets om: dit is een proefscherm. */
+async function doeAlsof(aan: boolean): Promise<string | null> { 'use server'; return typeof aan === 'boolean' ? null : 'Fout'; }
+
+export default async function KantoorProefPagina({ searchParams }: { searchParams: Promise<{ leeg?: string }> }) {
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
+    const { leeg } = await searchParams;
+    const vandaag = { datum: '2026-12-21', vapidPublic: '', leeg: waaromLeeg({ gemaakt: true, aan: leeg !== 'proef', proef: 41, wacht: 0, fout: null }), onbekendeMail: leeg !== 'proef', zetOnbekendeMail: doeAlsof };
+    const herinneringen = [
+        { mailId: 'm1', van: 'Proefgroothandel Noord', aantal: 2, titel: '2 betalingsherinneringen van Proefgroothandel Noord', onder: '€ 127,40 en het bedrag staat alleen in de bijlage · laatste mail 18 december' },
+        { mailId: 'm2', van: 'Proefverpakking', aantal: 1, titel: 'Betalingsherinnering van Proefverpakking', onder: 'Het bedrag staat alleen in de bijlage · 9 december' },
+    ];
+    if (leeg) return <Vandaag {...vandaag} doorgeschoven={0} herinneringen={leeg === 'proef' ? herinneringen : []} kaarten={[]} schaduw={[]} />;
     return (
         <Vandaag
-            datum="2026-12-21"
-            lijstGemaakt
+            {...vandaag}
+            herinneringen={herinneringen}
             doorgeschoven={2}
-            vapidPublic=""
             kaarten={[
                 {
                     id: 'a', ketenId: 'k1', positie: 1, soort: 'drank', reden: null, gekozen: null,
@@ -29,15 +39,15 @@ export default function KantoorProefPagina() {
                 {
                     id: 'b', ketenId: 'k2', positie: 2, soort: 'twijfel', gekozen: 'A',
                     reden: 'Factuur van Bidfood met factuurref en klantnummer.',
-                    vraag: 'Onbekende mail van Bidfood: "Informatieve Factuur 11FVN7". Voorstel: Inkoopbon.',
-                    opties: [{ letter: 'A', tekst: 'Ja, inkoopbon' }, { letter: 'B', tekst: 'Nee, negeer deze afzender' }, { letter: 'C', tekst: 'Later' }],
+                    vraag: 'Telt deze afzender? Bidfood stuurde "Informatieve Factuur 11FVN7".',
+                    opties: [{ letter: 'A', tekst: 'Ja, telt als inkoopbon' }, { letter: 'B', tekst: 'Nee, vraag er niet meer naar' }, { letter: 'C', tekst: 'Later' }],
                     regels: [],
                 },
                 {
                     id: 'c', ketenId: 'k3', positie: 3, soort: 'twijfel', gekozen: null,
                     reden: 'Eerste contact met leverancier, nog geen order of levering.',
-                    vraag: 'Onbekende mail van Setz-Apart Specerijen: "RE: Contactformulier". Voorstel: negeren.',
-                    opties: [{ letter: 'A', tekst: 'Negeer deze afzender voortaan' }, { letter: 'B', tekst: 'Zelf bekijken' }, { letter: 'C', tekst: 'Later' }],
+                    vraag: 'Telt deze afzender? Setz-Apart Specerijen stuurde "RE: Contactformulier".',
+                    opties: [{ letter: 'A', tekst: 'Ja, ik lees zijn mail zelf' }, { letter: 'B', tekst: 'Nee, vraag er niet meer naar' }, { letter: 'C', tekst: 'Later' }],
                     regels: [],
                 },
             ]}
