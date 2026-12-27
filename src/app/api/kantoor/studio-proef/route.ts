@@ -2,12 +2,13 @@
  * GET /api/kantoor/studio-proef?naam=In%20The%20Steep%20-%20DDH%20Strata&cl=44
  *
  * Proef van de Studio (20 dec 2026): zoekt het bier bij Elings, maakt de
- * studiofoto en geeft de PNG terug. Slaat niets op. Alleen ingelogd.
+ * studiofoto en geeft de PNG terug. Slaat niets op. Alleen voor een lid.
  * Met &ruw=1 het onbewerkte beeld van Gemini (alleen om te controleren; kost een beeld extra).
  * Kop X-Studio-Stap zegt of Gemini meedeed of dat het bij stap 1 bleef.
  */
 import { NextRequest } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { isKantoorLid } from '@/lib/kantoorLid';
 import { elingsFetch, zoekBijElings } from '@/lib/kantoor/elings';
 import { studiofotoVoorBier } from '@/lib/kantoor/studio/elings';
 
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    if (!(await isKantoorLid(sb, user))) return Response.json({ error: 'forbidden' }, { status: 403 });
 
     const naam = req.nextUrl.searchParams.get('naam')?.trim();
     const cl = Number(req.nextUrl.searchParams.get('cl') ?? '33');

@@ -8,7 +8,7 @@
  * Persistence: organizations.kvk_number/btw_number/address/onboarding_completed (030 migratie).
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Flame, ArrowRight, ArrowLeft, Check, Building2, Palette,
@@ -18,6 +18,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import { logActivationEvent } from '@/lib/activation';
+import { telplekVoor } from './telplek';
 
 type BusinessType = 'foodtruck' | 'bedrijfsevents' | 'bruiloften' | 'mix';
 
@@ -39,8 +40,11 @@ const STEPS: { key: StepKey; label: string; icon: React.ComponentType<{ classNam
 ];
 
 export default function OnboardingPage() {
-  const { orgId } = useOrg();
+  const { orgId, loading } = useOrg();
   const [stepIdx, setStepIdx] = useState(0);
+  useEffect(() => {
+    if (supabase) void telplekVoor(supabase, { loading, orgId }).then((plek) => { if (plek) window.location.replace(plek); });
+  }, [loading, orgId]);
   const current = STEPS[stepIdx];
 
   function next() {

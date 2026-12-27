@@ -13,11 +13,12 @@
  * &opnieuw=1: zoek opnieuw een bron (de vastgelegde telt niet), bv. om een render te vervangen.
  * &zoek=0: geen Fotozoeker (geen Claude-zoektocht); meteen de Elings-foto, alleen met de code-keuring.
  * Koppen: X-Keuring, X-Fouten, X-Metingen, X-Oordeel, X-Kosten-Eur, X-Bron, X-Pad.
- * Alleen ingelogd.
+ * Alleen voor een lid.
  */
 import { NextRequest } from 'next/server';
 import sharp from 'sharp';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { isKantoorLid } from '@/lib/kantoorLid';
 import { elingsFetch, zoekBijElings, ELINGS_WINKEL } from '@/lib/kantoor/elings';
 import { droogBelichter, kiesBelichterModel } from '@/lib/kantoor/studio/keten/belichter';
 import { bronSleutel, haalBron, legVast, tabelOntbreekt } from '@/lib/kantoor/studio/keten/bronvastlegger';
@@ -37,6 +38,7 @@ export async function GET(req: NextRequest) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    if (!(await isKantoorLid(sb, user))) return Response.json({ error: 'forbidden' }, { status: 403 });
 
     const q = req.nextUrl.searchParams;
     const naam = q.get('naam')?.trim();
@@ -176,6 +178,7 @@ export async function POST(req: NextRequest) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    if (!(await isKantoorLid(sb, user))) return Response.json({ error: 'forbidden' }, { status: 403 });
     const q = req.nextUrl.searchParams;
     const naam = q.get('naam')?.trim(), brouwerij = q.get('brouwerij')?.trim(), cl = Number(q.get('cl') ?? '');
     const verpakking = q.get('verpakking') as 'blik' | 'fles' | null;

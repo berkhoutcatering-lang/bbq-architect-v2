@@ -4,9 +4,12 @@
  * Een verzonnen levering met vier bieren: één geteld, één met kapot, één nog open en
  * één zonder aantal op de factuur. ?kijk=1: iemand zonder recht om te tellen. Geen auth, geen database (de
  * knoppen doen hier niets nuttigs). ?geteld=1
- * alles afgetikt. Gated achter NEXT_PUBLIC_E2E=1.
+ * alles afgetikt. ?teller=1: iemand die alleen telt (wel tellen, niet koppelen).
+ * ?terug=1: de telling is teruggedraaid. Gated achter NEXT_PUBLIC_E2E=1.
  */
 import { notFound } from 'next/navigation';
+import Melding from '@/app/m/uitpakken/Melding';
+import { TERUGGEDRAAID } from '@/app/m/uitpakken/toegang';
 import Uitpakscherm, { type UitpakRegel } from '@/app/m/uitpakken/[id]/Uitpakscherm';
 
 export const dynamic = 'force-dynamic';
@@ -22,9 +25,10 @@ const REGELS: UitpakRegel[] = [
     { ...leeg, id: id(5), naam: 'Testweizen', bron: 'Testweizen BLIK 24x33CL', gefactureerd: null, opFactuur: 2, eenheid: 'Doos', inhoud: null, andersPer: { factuur: 24, vorige: 12 } },
 ];
 
-export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string; kijk?: string; onzeker?: string }> }) {
-    const { stand, geteld, kijk, onzeker } = await searchParams;
+export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string; kijk?: string; onzeker?: string; teller?: string; terug?: string }> }) {
+    const { stand, geteld, kijk, onzeker, teller, terug } = await searchParams;
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
-    return <Uitpakscherm invoerId={id(9)} leverancier="Groothandel Test" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'} kantoor magTellen={!kijk} eigenaar={!kijk} onzeker={Boolean(onzeker)}
+    if (terug) return <Melding tekst={TERUGGEDRAAID} terug />;
+    return <Uitpakscherm invoerId={id(9)} leverancier="Groothandel Test" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'} kantoor magTellen={!kijk} eigenaar={!kijk && !teller} onzeker={Boolean(onzeker)}
         regels={geteld ? REGELS.map((r) => ({ ...r, afgetikt: true, ontvangen: r.ontvangen ?? r.gefactureerd ?? 96 })) : REGELS} />;
 }

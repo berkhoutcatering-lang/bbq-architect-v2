@@ -1,0 +1,243 @@
+/** Wie mag er tellen, en wat ziet iemand die alleen telt? Alle gegevens verzonnen. */
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { nepSupabase } from '@/lib/kantoor/nepSupabase.test-helper';
+
+const ORG = '00000000-0000-4000-8000-0000000000a1', ANDER = '00000000-0000-4000-8000-0000000000b1';
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+const REGEL = id(8);
+type Wie = 'teller' | 'baas' | 'mede' | 'niemand';
+interface Vraag { wie: 'eigen' | 'server'; tabel: string; select: string; eq: Record<string, unknown>; niet: unknown[]; schrijft: string | null }
+
+let wie: Wie, recht: boolean, migratie: boolean, telfout: { code: string; message: string } | null, server: ReturnType<typeof nepSupabase>;
+let vragen: Vraag[], rpcs: { naam: string; args: Record<string, unknown> }[], fotos: { wie: string; pad: string }[], links: string[];
+
+/** De nep-database, met een lijst van wat er door wie gevraagd is. */
+const met = (naam: Vraag['wie'], sb: { from: (t: string) => object }) => (tabel: string) => {
+    const v: Vraag = { wie: naam, tabel, select: '', eq: {}, niet: [], schrijft: null };
+    vragen.push(v);
+    const q: object = new Proxy(sb.from(tabel), { get(o, k: string) {
+        const f = (o as Record<string, (...a: unknown[]) => unknown>)[k];
+        if (k === 'then') return f;
+        return (...a: unknown[]) => {
+            if (k === 'select') v.select = String(a[0]);
+            if (k === 'eq') v.eq[String(a[0])] = a[1];
+            if (k === 'not') v.niet.push(a[0]);
+            if (['insert', 'update', 'upsert', 'delete'].includes(k)) v.schrijft = k;
+            f?.(...a);
+            return q;
+        };
+    } });
+    return q;
+};
+const opslag = (naam: string) => ({ from: () => ({
+    upload: async (pad: string) => { fotos.push({ wie: naam, pad }); return { error: null }; },
+    createSignedUrls: async (p: string[]) => { links.push(...p); return { data: p.map((path) => ({ path, signedUrl: `https://foto.test/${path}` })) }; },
+}) });
+const rpc = async (naam: string, args: Record<string, unknown> = {}) => {
+    rpcs.push({ naam, args });
+    if (naam === 'kantoor_tel_org') return migratie ? { data: wie === 'teller' ? ORG : null, error: null } : { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+    if (naam === 'kantoor_mag_tellen') return { data: wie === 'teller' || wie === 'baas' || recht, error: null };
+    if (naam === 'kantoor_tel_zet') return { data: null, error: telfout };
+    if (naam === 'kantoor_koppeling_zet') return { data: null, error: { code: '42501', message: 'alleen de eigenaar' } };
+    throw new Error(`onverwacht: ${naam}`);
+};
+vi.mock('@/lib/supabase-server', () => ({
+    createServerSupabase: async () => {
+        /* Zoals RLS: een lid ziet alles van zijn bedrijf, wie geen lid is niets. */
+        const lid = wie === 'baas' || wie === 'mede';
+        const eigen = lid ? server : nepSupabase({});
+        const leden = nepSupabase({ organization_members: lid ? [{ organization_id: ORG, user_id: 'u', status: 'active', role: wie === 'baas' ? 'Admin' : 'Medewerker' }] : [] });
+        const from = met('eigen', { from: (t) => ((t === 'organization_members' ? leden : eigen).client as unknown as { from: (t: string) => object }).from(t) });
+        return { auth: { getUser: async () => ({ data: { user: { id: 'u' } } }) }, from, rpc, storage: opslag('eigen') };
+    },
+    createServiceSupabase: () => ({ from: met('server', server.client as unknown as { from: (t: string) => object }), storage: opslag('server') }),
+}));
+vi.mock('@/lib/kantoor/dossier/telling', () => ({ werkVragenBij: async () => {}, legVerschillenVoor: async () => 0, besteProducten: () => [] }));
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => '/m/uitpakken', notFound: () => { throw new Error('niet gevonden'); } }));
+
+import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zoekProduct } from './actions';
+import Lijst from './page';
+import Levering from './[id]/page';
+import { telSessie } from './toegang';
+
+const FOTO = `${ORG}/kantoor/11111111-2222-4333-8444-555555555555.jpg`;
+const kop = (n: number, o: Record<string, unknown>) => ({ id: id(n), organization_id: ORG, status: 'concept', ketting_id: 'k', dossier_id: 'd', leverancier_naam: `Levering ${n}`, datum: '2027-01-04', totaal_cents: 987654, created_at: `2027-01-0${n}`, voorraad_invoer_regels: [{ overslaan: false, afgetikt_at: null }], ...o });
+beforeEach(() => {
+    wie = 'teller'; recht = false; migratie = true; telfout = null; vragen = []; rpcs = []; fotos = []; links = [];
+    const koppen = [kop(1, {}), kop(2, { status: 'verworpen', ketting_id: null }), kop(3, { organization_id: ANDER }), kop(4, { dossier_id: null }), kop(5, { status: 'geboekt' })];
+    const regel = (n: number) => ({ id: n === 1 ? REGEL : `r${n}`, organization_id: koppen[n - 1].organization_id, invoer_id: id(n), volgorde: 1, bron_naam: 'Testblond 24x33CL', bron_aantal: 2, bron_eenheid: 'Tray', omrekening: 24, bron_prijs_cents: 456789, gefactureerd_aantal: 48,
+        overslaan: false, concept: { prijs_cents: 456789 }, kapot_foto: `${ORG}/bonnen/pakbon.jpg`, ean: null, winkel_product_id: null, voorraad_invoer: koppen[n - 1], winkel_producten: null });
+    server = nepSupabase({ voorraad_invoer: koppen, voorraad_invoer_regels: koppen.map((_, i) => regel(i + 1)), winkel_producten: [], kantoor_ketens: [{ id: 'k', organization_id: ORG, soort: 'levering', modus: 'schaduw' }], kantoor_kettingsoorten: [] });
+});
+
+const VERBODEN = /cents|prijs|bedrag|totaal|\*/i;
+/** Alles wat de server voor een teller vroeg: altijd bij zijn eigen bedrijf, en nooit een prijs. */
+const eisVeilig = () => {
+    const door = vragen.filter((v) => v.wie === 'server' && v.tabel !== 'kantoor_kettingsoorten');
+    expect(door.length).toBeGreaterThan(0);
+    for (const v of door) { expect(v.eq.organization_id, `${v.tabel} zonder organisatie`).toBe(ORG); expect(v.select).not.toMatch(VERBODEN); expect(v.schrijft).toBeNull(); }
+    expect(vragen.filter((v) => v.wie === 'eigen').map((v) => v.tabel).filter((t) => t !== 'organization_members')).toEqual([]);
+};
+const html = async (p: Promise<ReactElement>) => renderToStaticMarkup(await p);
+const lijst = () => Lijst() as Promise<ReactElement>;
+const levering = (n: number) => Levering({ params: Promise.resolve({ id: id(n) }) }) as Promise<ReactElement>;
+const tel = { invoerId: id(1), regelId: REGEL, dozen: 2, inhoud: 24, los: 0, kapot: 0 };
+
+describe('telSessie', () => {
+    it('een teller: de server leest, hij is geen eigenaar', async () => {
+        expect(await telSessie()).toMatchObject({ orgId: ORG, eigenaar: false, magTellen: true, alleenTellen: true });
+    });
+    it('de eigenaar leest zelf en kost geen extra vraag', async () => {
+        wie = 'baas';
+        const s = await telSessie();
+        expect(s).toMatchObject({ orgId: ORG, eigenaar: true, magTellen: true, alleenTellen: false });
+        expect(s!.lees).toBe(s!.supabase);
+        expect(rpcs).toEqual([]);
+    });
+    it.each([[true], [false]])('een medewerker mag tellen: %s, zoals de database zegt', async (mag) => {
+        wie = 'mede'; recht = mag;
+        expect(await telSessie()).toMatchObject({ eigenaar: false, magTellen: mag, alleenTellen: false });
+        expect(rpcs.map((r) => r.naam)).toEqual(['kantoor_mag_tellen']);
+    });
+    it('geen lid en geen teller: niets', async () => { wie = 'niemand'; expect(await telSessie()).toBeNull(); });
+    it('zonder de migratie: een teller komt er niet in, een lid merkt niets', async () => {
+        migratie = false;
+        expect(await telSessie()).toBeNull();
+        wie = 'baas';
+        expect(await telSessie()).toMatchObject({ eigenaar: true, magTellen: true });
+    });
+});
+
+describe('De lijst', () => {
+    it('een teller ziet de levering, zonder bedrag', async () => {
+        const h = await html(lijst());
+        expect(h).toContain('Levering 1'); expect(h).toContain('0 van 1 afgetikt'); expect(h).toContain('Uitloggen');
+        expect(h).not.toMatch(/€|9\.?876/); expect(h).not.toContain('Levering 3');
+        expect(vragen.find((v) => v.tabel === 'voorraad_invoer')!.niet).toContain('dossier_id');
+        eisVeilig();
+    });
+    it('de eigenaar ziet het totaal nog wel', async () => {
+        wie = 'baas';
+        const h = await html(lijst());
+        expect(h).toContain('9.876,54'); expect(h).not.toContain('Uitloggen');
+        expect(vragen.find((v) => v.tabel === 'voorraad_invoer')!.wie).toBe('eigen');
+    });
+    it('een medewerker krijgt het totaal niet', async () => {
+        wie = 'mede';
+        expect(await html(lijst())).not.toMatch(/€|9\.?876/);
+        expect(vragen.find((v) => v.tabel === 'voorraad_invoer')!.select).not.toMatch(VERBODEN);
+    });
+    it.each([['niemand', true], ['teller', false]] as [Wie, boolean][])('%s (migratie %s): een nette zin, geen lijst', async (w, m) => {
+        wie = w; migratie = m;
+        const h = await html(lijst());
+        expect(h).toContain('Je kunt hier nu niet tellen.'); expect(h).not.toContain('Levering 1');
+    });
+});
+
+describe('Eén levering', () => {
+    it('een teller: wel tellen, geen prijs in wat er naar de telefoon gaat', async () => {
+        const e = await levering(1);
+        const naarTelefoon = JSON.stringify(e.props);
+        expect(e.props).toMatchObject({ magTellen: true, eigenaar: false, kantoor: true });
+        expect(naarTelefoon).not.toMatch(/cents|prijs|bedrag|totaal|456789|987654/i);
+        const h = renderToStaticMarkup(e);
+        expect(h).toContain('Geteld: alle 48 heel binnen'); expect(h).toContain('Bewaar deze telling');
+        expect(h).not.toMatch(/€|Welk product is dit|nog scannen/);
+        /* Alleen een foto van het tellen krijgt een link, niet zomaar een foto van het bedrijf. */
+        expect(links).toEqual([]);
+        eisVeilig();
+    });
+    it('een foto van het tellen krijgt wel een link', async () => {
+        server.db.voorraad_invoer_regels[0].kapot_foto = FOTO;
+        await levering(1);
+        expect(links).toEqual([FOTO]);
+    });
+    it('de eigenaar koppelt ook', async () => {
+        wie = 'baas';
+        const h = await html(levering(1));
+        expect(h).toContain('Welk product is dit?'); expect(h).toContain('nog scannen');
+    });
+    it.each([['teller'], ['baas'], ['mede']] as [Wie][])('een teruggedraaide telling opent %s niet meer', async (w) => {
+        wie = w;
+        const h = await html(levering(2));
+        expect(h).toContain('Deze telling is teruggedraaid.'); expect(h).toContain('href="/m/uitpakken"'); expect(h).not.toContain('Testblond');
+    });
+    it.each([[3], [4]])('een teller vindt levering %s niet: een ander bedrijf, of niet van het kantoor', async (n) => { await expect(levering(n)).rejects.toThrow('niet gevonden'); });
+    it('een medewerker opent een gewone levering zoals altijd', async () => { wie = 'mede'; expect((await levering(4)).props).toMatchObject({ kantoor: false }); });
+});
+
+describe('Tellen', () => {
+    it('een teller schrijft via de database, en alleen telvelden', async () => {
+        expect(await tikAf(tel)).toEqual({ data: { regelId: REGEL } });
+        const r = rpcs.find((x) => x.naam === 'kantoor_tel_zet')!;
+        expect(r.args).toEqual({ p_invoer: id(1), p_regel: REGEL, p_velden: { geteld_dozen: 2, geteld_inhoud: 24, geteld_los: 0, geteld_kapot: 0, kapot_foto: null, ontvangen_aantal: 48, afwijking: null, afwijking_notitie: null } });
+        eisVeilig();
+    });
+    it('terugzetten gaat dezelfde weg', async () => {
+        expect(await tikTerug({ invoerId: id(1), regelId: REGEL })).toEqual({ data: { regelId: REGEL } });
+        expect(rpcs.at(-1)!.args.p_velden).toMatchObject({ ontvangen_aantal: null, geteld_dozen: null });
+        eisVeilig();
+    });
+    it('kapot: de foto komt in de map van het tellen', async () => {
+        expect(await tikAf({ ...tel, kapot: 1, foto: 'data:image/jpeg;base64,/9j/4AAQ' })).toEqual({ data: { regelId: REGEL } });
+        expect(fotos).toEqual([{ wie: 'server', pad: expect.stringMatching(new RegExp(`^${ORG}/kantoor/[0-9a-f-]{36}\\.jpg$`)) }]);
+        expect((rpcs.at(-1)!.args.p_velden as Record<string, unknown>).kapot_foto).toBe(fotos[0].pad);
+    });
+    it.each([['WV037', 'Deze telling is teruggedraaid.'], ['WV008', 'Deze levering is al geboekt.'], ['42501', 'Je mag deze levering niet tellen. Vraag het aan de eigenaar.']])('zegt de database %s, dan staat het er gewoon', async (code, tekst) => {
+        telfout = { code, message: 'intern' };
+        expect(await tikAf(tel)).toEqual({ error: tekst });
+    });
+    it('teruggedraaid, geboekt, een ander bedrijf of niet van het kantoor: niets geschreven', async () => {
+        const uit = [2, 5, 3, 4].map((n) => ({ invoerId: id(n), regelId: `00000000-0000-4000-8000-00000000009${n}` }));
+        server.db.voorraad_invoer_regels.forEach((r, i) => { if (i) r.id = `00000000-0000-4000-8000-00000000009${i + 1}`; });
+        const zeg = ['Deze telling is teruggedraaid.', 'Deze levering is al geboekt.', 'Deze regel is niet gevonden.', 'Deze levering is niet gevonden.'];
+        for (const [i, r] of uit.entries()) { expect(await tikAf({ ...tel, ...r })).toEqual({ error: zeg[i] }); expect(await tikTerug(r)).toEqual({ error: zeg[i] }); }
+        expect(rpcs.filter((r) => r.naam === 'kantoor_tel_zet')).toEqual([]);
+    });
+    it('een medewerker met het recht schrijft zelf, zoals het was', async () => {
+        wie = 'mede'; recht = true;
+        expect(await tikAf(tel)).toEqual({ data: { regelId: REGEL } });
+        expect(server.db.voorraad_invoer_regels[0]).toMatchObject({ ontvangen_aantal: 48, afgetikt_door: 'u' });
+        expect(vragen.find((v) => v.schrijft)).toMatchObject({ wie: 'eigen', eq: { id: REGEL, invoer_id: id(1), organization_id: ORG } });
+    });
+    it('een medewerker zonder het recht telt niet, en er komt ook geen foto', async () => {
+        wie = 'mede';
+        expect(await tikAf({ ...tel, kapot: 1, foto: 'data:image/jpeg;base64,/9j/4AAQ' })).toEqual({ error: 'Je mag deze levering niet tellen. Vraag het aan de eigenaar.' });
+        expect(fotos).toEqual([]);
+    });
+    it('klaar met tellen kan een teller ook', async () => {
+        Object.assign(server.db.voorraad_invoer_regels[0], { afgetikt_at: 'nu', ontvangen_aantal: 48 });
+        expect(await geteld({ invoerId: id(1) })).toEqual({ data: { verschillen: 0 } });
+    });
+    it('geen recht meer: alles dicht', async () => {
+        wie = 'niemand';
+        for (const f of [tikAf(tel), tikTerug(tel), geteld(tel), scan({ invoerId: id(1), code: '8712345678906' })]) expect(await f).toEqual({ error: 'Log opnieuw in.' });
+    });
+});
+
+describe('Barcodes en producten', () => {
+    const code = '8712345678906';
+    it('een onbekende barcode: de teller krijgt geen lijst om uit te kiezen', async () => {
+        const r = await scan({ invoerId: id(1), code });
+        expect(r).toEqual({ data: { soort: 'onbekend', melding: expect.stringContaining('De eigenaar koppelt hem later') } });
+        eisVeilig();
+    });
+    it('een bekende barcode opent gewoon de regel', async () => {
+        server.db.voorraad_invoer_regels[0].ean = code;
+        expect(await scan({ invoerId: id(1), code })).toMatchObject({ data: { soort: 'gevonden', regelId: REGEL } });
+    });
+    it('de eigenaar krijgt de lijst wel', async () => { wie = 'baas'; expect(await scan({ invoerId: id(1), code })).toMatchObject({ data: { soort: 'koppel' } }); });
+    it.each([['teller'], ['mede']] as [Wie][])('%s koppelt geen barcode op een levering van het kantoor', async (w) => {
+        wie = w; recht = true;
+        expect(await koppel({ invoerId: id(1), regelId: REGEL, code })).toEqual({ error: 'Alleen de eigenaar koppelt een barcode.' });
+        expect(vragen.filter((v) => v.schrijft)).toEqual([]);
+    });
+    it('producten zoeken, koppelen en boeken is niet voor een teller', async () => {
+        expect(await zoekProduct({ tekst: 'blond' })).toEqual({ error: 'Alleen de eigenaar koppelt een product.' });
+        expect(await koppelProduct({ invoerId: id(1), regelId: REGEL, productId: id(7), perEenheid: 24 })).toEqual({ error: 'Alleen de eigenaar koppelt een product.' });
+        expect(await klaar({ invoerId: id(1) })).toEqual({ error: 'Alleen de eigenaar boekt een levering.' });
+    });
+});

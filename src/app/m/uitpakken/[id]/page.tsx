@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 import { uitpakStand } from '@/lib/kantoor/schaduw';
-import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { createServiceSupabase } from '@/lib/supabase-server';
+import Melding from '../Melding';
+import { isTelfoto, kopFout, telSessie, TERUGGEDRAAID, type Kop } from '../toegang';
 import Uitpakscherm, { type UitpakRegel } from './Uitpakscherm';
 
 export const dynamic = 'force-dynamic';
@@ -9,28 +11,27 @@ export const metadata = { title: 'Uitpakken · BBQ Architect' };
 
 export default async function UitpakLevering({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const supabase = await createServerSupabase();
-    const { data: kop } = await supabase.from('voorraad_invoer')
-        .select('id, status, ketting_id, dossier_id, organization_id, leverancier_naam, datum, geboekt_at')
-        .eq('id', id).maybeSingle();
-    if (!kop || !kop.ketting_id) notFound();
+    const s = await telSessie();
+    if (!s) return <Melding tekst="Je kunt hier nu niet tellen. Ververs de pagina, of vraag het aan de eigenaar." />;
+    const { data: kop } = await s.lees.from('voorraad_invoer')
+        .select('status, ketting_id, dossier_id, leverancier_naam, datum')
+        .eq('id', id).eq('organization_id', s.orgId).maybeSingle();
+    if (kopFout(s, kop as Kop | null) === TERUGGEDRAAID) return <Melding tekst={TERUGGEDRAAID} terug />;
+    if (!kop?.ketting_id || (s.alleenTellen && !kop.dossier_id)) notFound();
 
-    const { data: rijen } = await supabase.from('voorraad_invoer_regels')
+    /* Hier hoort geen prijs in: ook wie alleen telt krijgt dit scherm. */
+    const { data: rijen } = await s.lees.from('voorraad_invoer_regels')
         .select('id, bron_naam, bron_aantal, bron_eenheid, omrekening, geteld_dozen, geteld_inhoud, geteld_los, geteld_kapot, kapot_foto, concept, gefactureerd_aantal, ontvangen_aantal, afwijking, afwijking_notitie, ean, ean_gescand, afgetikt_at, winkel_product_id, volgorde, winkel_producten(naam, ean, foto_url)')
-        .eq('invoer_id', id).eq('overslaan', false).order('volgorde');
+        .eq('invoer_id', id).eq('organization_id', s.orgId).eq('overslaan', false).order('volgorde');
 
     /* Kan de stand niet gelezen worden, dan is het schaduw: dan staat de boekknop uit. */
-    const schaduw = await uitpakStand(createServiceSupabase(), kop.organization_id as string, id).catch(() => 'schaduw') !== 'echt';
+    const schaduw = await uitpakStand(createServiceSupabase(), s.orgId, id).catch(() => 'schaduw') !== 'echt';
 
     /* Klopt de factuur nog niet, dan zegt het scherm dat de lijst niet volledig hoeft te zijn. Niet te lezen telt als niet zeker. */
-    const keten = kop.dossier_id ? (await createServiceSupabase().from('kantoor_ketens').select('sluit:plan->natelling->sluit').eq('id', kop.ketting_id).eq('organization_id', kop.organization_id).maybeSingle()).data as { sluit?: unknown } | null : { sluit: true };
+    const keten = kop.dossier_id ? (await createServiceSupabase().from('kantoor_ketens').select('sluit:plan->natelling->sluit').eq('id', kop.ketting_id).eq('organization_id', s.orgId).maybeSingle()).data as { sluit?: unknown } | null : { sluit: true };
 
-    const [{ data: mag }, { data: lid }] = await Promise.all([
-        supabase.rpc('kantoor_mag_tellen', { p_org: kop.organization_id }),
-        supabase.from('organization_members').select('role').eq('organization_id', kop.organization_id).eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? '').eq('status', 'active').maybeSingle(),
-    ]);
-    const fotos = (rijen ?? []).map((r) => r.kapot_foto as string | null).filter((x): x is string => Boolean(x));
-    const { data: links } = fotos.length ? await supabase.storage.from('voorraad-fotos').createSignedUrls(fotos, 3600) : { data: [] };
+    const fotos = (rijen ?? []).map((r) => r.kapot_foto as string | null).filter((x): x is string => Boolean(x) && isTelfoto(s, x!));
+    const { data: links } = fotos.length ? await s.lees.storage.from('voorraad-fotos').createSignedUrls(fotos, 3600) : { data: [] };
     const getal = (x: unknown) => (x === null || x === undefined ? null : Number(x));
 
     const regels: UitpakRegel[] = (rijen ?? []).map((r) => {
@@ -65,8 +66,8 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
             schaduw={schaduw}
             kantoor={Boolean(kop.dossier_id)}
             onzeker={keten?.sluit !== true}
-            magTellen={mag === true}
-            eigenaar={lid?.role === 'Admin'}
+            magTellen={s.magTellen}
+            eigenaar={s.eigenaar}
             regels={regels}
         />
     );

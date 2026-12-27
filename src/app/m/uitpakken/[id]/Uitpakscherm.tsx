@@ -326,7 +326,8 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                         <span>{status}</span>
                         {r.maat && <span>· {r.maat}</span>}
                         {r.nieuw && <span style={{ color: 'var(--brand)' }}>· nieuw</span>}
-                        <span style={{ color: r.barcode ? 'var(--muted)' : 'var(--warning)' }}>· {r.barcode ? 'barcode ✓' : 'nog scannen'}</span>
+                        {/* Alleen wie een barcode mag koppelen krijgt te zien dat die er nog niet is. */}
+                        {(r.barcode || koppelen || !kantoor) && <span style={{ color: r.barcode ? 'var(--muted)' : 'var(--warning)' }}>· {r.barcode ? 'barcode ✓' : 'nog scannen'}</span>}
                     </span>
                 </span>
                 {r.afgetikt && <CheckCircle2 size={22} style={{ color: 'var(--success)', flex: '0 0 22px' }} />}
