@@ -21,6 +21,7 @@ export async function chefRem(service: SupabaseClient, orgId: string, eur: numbe
     const begin = new Date(); begin.setUTCDate(1); begin.setUTCHours(0, 0, 0, 0);
     const { data, error } = await alles<{ cost_eur_cents: number | string }>((van, tot) => service.from('ai_usage').select('cost_eur_cents').eq('organization_id', orgId).eq('metadata->>klus', 'chef').gte('created_at', begin.toISOString()).order('created_at').order('id').range(van, tot));
     if (error) return 'Het verbruik van deze maand is niet te lezen, dus ik vraag nu niets. Dit staat al vast:';
-    const op = data.reduce((s, r) => s + (Number(r.cost_eur_cents) || 0), 0) / 100, max = maandRem();
+    // De meter rondt af op hele centen: elke aanroep telt minstens als één, anders tellen de korte controles nooit mee.
+    const op = data.reduce((s, r) => s + Math.max(1, Number(r.cost_eur_cents) || 0), 0) / 100, max = maandRem();
     return op + eur > max ? `De chef zit aan zijn maandrem van ${formatEur(max)}. Dit staat al vast:` : null;
 }

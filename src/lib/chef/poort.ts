@@ -47,17 +47,20 @@ Dit mag niet, ook niet met andere woorden, tussen de regels of in het proefvoors
 Dit mag wel: advies over smaak, malsheid, korst en rook, zeggen dat iets onbekend is, en waarschuwen of zeggen dat iets niet mag.
 Is alles goed, geef dan een lege lijst. Twijfel je over een zin, zet hem erbij.`;
 
+/** Kosten komen afgerond binnen; een korte controle zou dan gratis lijken. Hij telt daarom altijd als minstens één cent. */
+const cent = (n: number) => Math.max(1, n);
+
 export async function poortVraag(vraag: string, product: string | null, claude: VraagKamer, model: string): Promise<{ soort: PoortSoort; kostenCents: number }> {
     const r = await claude({ systeem: VRAAG, vraag: invoer({ vraag, product }), model, effort: 'low', maxTokens: 1500, schema: POORT_VRAAG });
     const soort = (r.json as { soort?: unknown } | null)?.soort as PoortSoort;
     if (!SOORTEN.includes(soort)) throw new Error('De veiligheidscontrole van de vraag gaf geen geldig antwoord.');
-    return { soort, kostenCents: r.kostenCents };
+    return { soort, kostenCents: cent(r.kostenCents) };
 }
 
 /** De bezwaren tegen een antwoord. Leeg betekent: niets gevonden. */
 export async function poortAntwoord(a: ChefAntwoord, b: Bundel, claude: VraagKamer, model: string): Promise<{ bezwaren: string[]; kostenCents: number }> {
     const r = await claude({ systeem: ANTWOORD, vraag: invoer({ vraag: b.vraag, product: b.product, antwoord: a, bewijs: b.stukken.map((x) => x.tekst) }), model, effort: 'low', maxTokens: 2500, schema: POORT_ANTWOORD });
     const lijst = (r.json as { bezwaren?: unknown } | null)?.bezwaren;
-    if (!Array.isArray(lijst) || !lijst.every((x) => typeof x?.zin === 'string' && typeof x?.waarom === 'string')) return { bezwaren: ['De veiligheidscontrole van het antwoord gaf geen geldig antwoord.'], kostenCents: r.kostenCents };
-    return { bezwaren: lijst.map((x) => `Tweede controle: "${x.zin.slice(0, 160)}" ${x.waarom.slice(0, 200)}`), kostenCents: r.kostenCents };
+    if (!Array.isArray(lijst) || !lijst.every((x) => typeof x?.zin === 'string' && typeof x?.waarom === 'string')) return { bezwaren: ['De veiligheidscontrole van het antwoord gaf geen geldig antwoord.'], kostenCents: cent(r.kostenCents) };
+    return { bezwaren: lijst.map((x) => `Tweede controle: "${x.zin.slice(0, 160)}" ${x.waarom.slice(0, 200)}`), kostenCents: cent(r.kostenCents) };
 }
