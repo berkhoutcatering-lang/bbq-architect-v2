@@ -34,9 +34,9 @@ export interface Schapregel {
     inkoop_cents: number | null;
     /**
      * Het product zoals het was toen dit voorstel werd gemaakt; de inkoop zoals die was vóór het boeken.
-     * btw en statiegeld: wat er nu geldt, null als dat er nooit echt gezet is. De database leest die twee niet.
+     * btw en statiegeld: wat er nu geldt, null als dat er nooit echt gezet is. De database leest die twee en alcohol hier niet.
      */
-    oud: { inkoop_cents: number | null; prijs_cents: number | null; actief: boolean; btw_pct?: number | null; statiegeld_cents?: number | null } | null;
+    oud: { inkoop_cents: number | null; prijs_cents: number | null; actief: boolean; btw_pct?: number | null; statiegeld_cents?: number | null; /** 18+ op de kassa. */ alcohol?: boolean } | null;
     /** Winkelprijs met btw, zonder statiegeld. */
     prijs_cents: number | null;
     btw_pct: number | null;
@@ -45,6 +45,10 @@ export interface Schapregel {
     /** opslag_locaties.id, de plek in de winkel. */
     afdeling_id: string | null;
     alcohol_pct: number | null;
+    /** Het percentage zonder zijn eigen keuze: van het product, of bij nieuw wat er bij Uitpakken is ingevuld. De database vergelijkt dit bij een nieuw product. */
+    alcohol_bron: number | null;
+    /** Telt als 18+ zolang het percentage onbekend is. Zelfde regel als kantoor_schap_zet. */
+    drank: boolean;
     /** kantoor_concepten.id van een goedgekeurde foto van dit product. */
     foto_id: string | null;
     /** Houdt tegen: deze regel gaat niet mee met het ja. */
@@ -55,7 +59,19 @@ export interface Schapregel {
     prijs_van?: 'blijft' | 'berekend' | 'zelf' | null;
     /** Vracht per stuk, afgerond. Telt mee in de marge. Null = onbekend. */
     vracht_cents?: number | null;
+    /** Staat live op de site. */
+    site?: true;
+    /** Staat het op meer regels van de factuur, dan de andere inkoopprijzen per stuk. Gerekend is met de hoogste. */
+    inkoop_ook?: number[];
+    /** Nieuw, maar er is al een ander product met deze naam. */
+    bestaat?: true;
+    /** De andere artikelen van hetzelfde product. mee: krijgt met dit ja dezelfde prijs; anders houdt het zijn eigen prijs. */
+    andere?: { naam: string; prijs_cents: number | null; actief: boolean; mee: boolean }[];
+    /** Wat Mathijs zelf koos. Blijft gelden als het voorstel opnieuw gemaakt wordt. */
+    zelf?: Wijziging;
 }
+/** Leeg (null) haalt zijn keuze weg. Een alcoholpercentage kan alleen ingevuld worden, niet leeggemaakt. */
+export type Wijziging = Partial<Pick<Schapregel, 'prijs_cents' | 'btw_pct' | 'statiegeld_cents' | 'afdeling_id'>> & { alcohol_pct?: number };
 
 /* ---------- Wat de app aanlevert ---------- */
 
@@ -79,20 +95,30 @@ export interface Leverregel {
     /** De eigenaar zei bij het koppelen: het is wel dezelfde verpakking. */
     verpakking_akkoord?: boolean;
 }
-/** Een eigen artikel van dit product met één vak en hoeveelheid 1, op kanaal toonbank. */
-export interface Toonbankartikel { prijs_cents: number | null; btw_pct: number; actief: boolean }
+/** Een eigen artikel van dit product: per stuk, met één vak en hoeveelheid 1. Dezelfde keuze als kantoor_schap_eigen in de database. */
+export interface EigenArtikel {
+    id: string; naam: string; prijs_cents: number | null; btw_pct: number; actief: boolean;
+    /** Kanaal toonbank. */
+    kassa: boolean;
+    /** Heeft een eigen adres op de website (website_slug). */
+    website: boolean;
+}
 /** De rij uit winkel_producten, met wat eromheen hangt. */
 export interface Winkelproduct {
     id: string; naam: string; type: string;
     /** 'stuk' met prijs_per 1; al het andere is verkoop op gewicht. */
     eenheid: string; prijs_per: number;
     inkoop_cents: number | null; prijs_cents: number | null; btw_pct: number; statiegeld_cents: number | null; actief: boolean; alcohol_pct: number | null;
+    /** 18+ */
+    alcohol: boolean;
     heeft_barcode: boolean; heeft_foto: boolean;
     /** pagina_status is 'live': dan staat het ook op de site. */
     op_site: boolean;
+    /** Een artikel gebruikt het adres (slug) van dit product al. */
+    adres_bezet: boolean;
     /** Waar het nu staat; null als het nog geen plek heeft. */
     afdeling_id: string | null;
-    artikelen: Toonbankartikel[];
+    artikelen: EigenArtikel[];
 }
 export interface Schapinvoer {
     invoer_id: string;
@@ -102,6 +128,8 @@ export interface Schapinvoer {
     producten: Winkelproduct[];
     /** Per type product de afdeling waar die meestal staan. */
     plekken: Record<string, string | null>;
+    /** Alle producten van de winkel, om te zien of een nieuw product al bestaat. Mag leeg zijn als er geen nieuw product bij zit. */
+    winkelnamen: { id: string; naam: string }[];
     /** De naam van elke plek in de winkel, op opslag_locaties.id. */
     pleknamen: Record<string, string>;
     /** Per product de goedgekeurde foto. */
@@ -121,7 +149,7 @@ const VAK: Record<string, string> = {
     barcode: 'de barcode', foto: 'een foto', alcoholpercentage: 'het alcoholpercentage', inkoopprijs: 'de inkoopprijs',
     vracht: 'de vracht', korting: 'of de korting blijft', verpakking: 'of het dezelfde verpakking is',
     /* Deze zegt de database soms na het ja. */
-    artikel: 'welk van de kassa-artikelen het is', gewicht: 'een prijs per stuk, want dit gaat op gewicht', slug: 'een eigen adres op de site', niet_geleverd: 'de levering zelf',
+    artikel: 'welk van de kassa-artikelen het is', gewicht: 'een prijs per stuk, want dit gaat op gewicht', slug: 'een eigen adres op de site', site: 'jouw knop voor de site: daar is het nu niet te koop', niet_geleverd: 'de levering zelf',
 };
 export const vaknaam = (vak: string): string => VAK[vak] ?? vak;
 
@@ -130,17 +158,23 @@ const DRANK = ['bier', 'wijn'];
 const VAN_ALLES = ['doos', 'verpakking', 'overig'];
 const BTW = [9, 21];
 
-const ZELF_NA_TE_REKENEN = ['prijs', 'btw', 'statiegeld', 'plek'];
+const ZELF_NA_TE_REKENEN = ['prijs', 'btw', 'statiegeld', 'plek', 'alcoholpercentage'];
+/** 18+ op de kassa na dit ja. */
+const achttien = (r: Schapregel) => (r.alcohol_pct === null ? r.drank : r.alcohol_pct > ALCOHOLVRIJ_TOT);
+/** Dezelfde grenzen als kantoor_schap_zet. */
+const MAX_PRIJS = 9_999_999, MAX_STATIEGELD = 10_000, SITE_TOT_PCT = 15;
 /**
  * Wat er moet staan voor iets op de kassa kan. Leeg = de regel gaat mee met het ja. De database rekent dit zelf ook na.
- * Wat niet uit de regel zelf blijkt (artikel, alcoholpercentage) komt uit mist, zoals het bij het maken is vastgesteld.
+ * Wat niet uit de regel zelf blijkt (artikel, slug, site) komt uit mist, zoals het bij het maken is vastgesteld.
  */
-export function mistVoorKassa(r: Pick<Schapregel, 'prijs_cents' | 'btw_pct' | 'statiegeld_cents' | 'afdeling_id'> & { mist?: string[] }): string[] {
+export function mistVoorKassa(r: Pick<Schapregel, 'prijs_cents' | 'btw_pct' | 'statiegeld_cents' | 'afdeling_id'> & Partial<Pick<Schapregel, 'mist' | 'site' | 'drank' | 'alcohol_pct'>>): string[] {
+    const pct = r.alcohol_pct ?? null;
     return [
-        ...(Number.isInteger(r.prijs_cents) && r.prijs_cents! > 0 ? [] : ['prijs']),
+        ...(Number.isInteger(r.prijs_cents) && r.prijs_cents! > 0 && r.prijs_cents! <= MAX_PRIJS ? [] : ['prijs']),
         ...(BTW.includes(r.btw_pct!) ? [] : ['btw']),
-        ...(statiegeld(r.statiegeld_cents).naarKassa ? [] : ['statiegeld']),
+        ...(statiegeld(r.statiegeld_cents).naarKassa && r.statiegeld_cents! <= MAX_STATIEGELD ? [] : ['statiegeld']),
         ...(r.afdeling_id ? [] : ['plek']),
+        ...(r.site && (pct === null ? r.drank : pct >= SITE_TOT_PCT) ? ['alcoholpercentage'] : []),
         ...(r.mist ?? []).filter((vak) => !ZELF_NA_TE_REKENEN.includes(vak)),
     ];
 }
@@ -211,6 +245,45 @@ const tekst = (w: unknown) => (typeof w === 'string' && w.trim() ? w.trim() : nu
 const getal = (w: unknown) => (w !== null && w !== '' && Number.isFinite(Number(w)) ? Number(w) : null);
 const btwOf = (w: number | null) => (w !== null && BTW.includes(w) ? w : null);
 
+/**
+ * Welk artikel de prijs krijgt: het enige op de toonbank, of het enige dat aan staat, of het enige dat aan staat voor de prijs van het product
+ * (de andere is dan een koker). Staat er geen op de toonbank, dan dat van de webshop als het dezelfde fles is: nog zonder prijs, of voor de prijs
+ * van het product. Null: er komt een nieuw artikel. Zelfde keuze als kantoor_schap_zet.
+ */
+function kiesArtikel(p: Winkelproduct): EigenArtikel | null | 'twijfel' {
+    const zelfde = (a: EigenArtikel) => a.prijs_cents !== null && a.prijs_cents === p.prijs_cents;
+    const kassa = p.artikelen.filter((a) => a.kassa), aan = kassa.filter((a) => a.actief), site = p.artikelen.filter((a) => !a.kassa && (a.prijs_cents === null || zelfde(a)));
+    const keus = kassa.length === 1 ? kassa : !kassa.length ? site : aan.length === 1 ? aan : aan.filter(zelfde);
+    return keus.length === 1 ? keus[0] : kassa.length || site.length ? 'twijfel' : null;
+}
+
+/** Een nieuw product krijgt bij het boeken 18+ om de 21% btw. Een pot augurken is daarmee nog geen drank; in een doos of "overig" kan het wel zitten. */
+function isDrank(p: Winkelproduct | undefined, type: string, l: Leverregel): boolean {
+    if (DRANK.includes(type)) return true;
+    const vers = l.concept?.nieuw === true && !p?.actief;
+    return (p ? p.alcohol : (l.btw_pct ?? 21) === 21) && (!vers || ['overig', 'doos'].includes(type));
+}
+
+/** Wat er aan het product zelf schort. Dat kan niet op de kaart opgelost worden, alleen bij Winkel. */
+function mistBijProduct(p: Winkelproduct, a: ReturnType<typeof kiesArtikel>): string[] {
+    if (a === 'twijfel') return ['artikel'];
+    return [
+        ...(!a && p.adres_bezet ? ['slug'] : []),
+        /* Te koop zetten op de site blijft de knop van Mathijs. Nu niet te koop, en met dit ja wel: dan gaat het niet mee. */
+        ...((p.op_site || a?.website) && !(p.actief && a?.actief && a.prijs_cents !== null) ? ['site'] : []),
+    ];
+}
+
+/** Hoort deze regel van een eerder voorstel bij dit product? Vóór het boeken heeft een nieuw product nog geen id. */
+const hoortBij = (v: Schapregel, nu: { regel: number; product_id: string | null; nieuw: boolean }) => (v.product_id ? v.product_id === nu.product_id : nu.nieuw && v.regel === nu.regel);
+
+/**
+ * Gaat zijn keuze nog over hetzelfde? Bij een nieuw product is het regelnummer niet genoeg: hangt er bij Uitpakken een andere naam, soort of
+ * percentage aan, dan is het iets anders. Zonder dit kwam een tripel met de prijs, de btw en zonder 18+ van een alcoholvrij bier op de kassa.
+ */
+export const zelfdeProduct = (v: Schapregel, r: Schapregel) => hoortBij(v, { regel: r.regel, product_id: r.product_id, nieuw: r.soort === 'nieuw' })
+    && (v.product_id !== null || (v.naam.trim() === r.naam.trim() && v.type === r.type && v.alcohol_bron === r.alcohol_bron));
+
 /** kost: inkoop plus vracht per stuk, niet afgerond. */
 interface Rekenregel { r: Schapregel; kost: number | null; stuks: number; inhoudCl: number | null }
 interface Werk extends Rekenregel { weet: Parameters<typeof openVakken>[1] }
@@ -221,6 +294,8 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
     const factuur = i.factuur?.regels ?? [];
     const opFactuur = new Map(factuur.map((f) => [f.nr, f]));
     const statiegelden = statiegeldVanFactuur(factuur, new Map(i.regels.map((l) => [l.regel, l.factor])));
+    /** Wat het boeken van deze levering zelf maakte telt niet als "bestaat al". */
+    const eigenNieuw = new Set(i.regels.filter((l) => l.concept?.nieuw === true).map((l) => l.product_id));
     const kosten = kostprijzenVanFactuur(factuur.filter(isProduct).map((f) => {
         const l = lever.get(f.nr), stuks = prijsBasis(f) !== null && l?.factor ? f.aantal! * l.factor : null;
         return { nr: f.nr, stukCents: l ? stukprijs(l) : null, stuks, regelCents: f.regeltotaalCents };
@@ -237,8 +312,9 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
 
     const werk: Werk[] = [];
     for (const groep of groepen.values()) {
-        /* Twee regels met hetzelfde product: bij het boeken blijft de laatste inkoopprijs staan. */
-        const l = groep.findLast((x) => x.prijs_cents !== null) ?? groep[groep.length - 1];
+        /* Twee regels met hetzelfde product: de duurste telt, want gratis of goedkoper erbij mag een prijsstijging niet verbergen. Gratis zegt minder dan onbekend. */
+        const telt = (x: Leverregel) => { const s = stukprijs(x); return s === null ? 0 : s > 0 ? s : -1; };
+        const l = groep.reduce((a, b) => (telt(b) >= telt(a) ? b : a));
         for (const x of groep) if (x !== l) overgeslagen.push({ regel: x.regel, naam: x.naam, waarom: 'zelfde_product' });
         const p = l.product_id ? producten.get(l.product_id) : undefined;
         if (l.product_id && !p) throw new Error(`schapvoorstel: product ${l.product_id} van regel ${l.regel} is niet meegegeven`);
@@ -254,7 +330,9 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
         const exact = stukprijs(l);
         const inkoop = exact === null ? null : rond(exact);
         const vracht = kosten.get(l.regel)?.vrachtCents ?? null;
-        const aan = p?.artikelen.filter((a) => a.actief && a.prijs_cents) ?? [];
+        const artikel = p ? kiesArtikel(p) : null;
+        /* Is duidelijk welk artikel het is, dan telt alleen dat: een koker heeft zijn eigen prijs. */
+        const aan = (p?.artikelen ?? []).filter((a) => a.kassa && a.actief && a.prijs_cents && (artikel === 'twijfel' || a === artikel));
         const kassaprijzen = new Set(aan.map((a) => a.prijs_cents));
         const kassaprijs = kassaprijzen.size === 1 ? aan[0].prijs_cents : null;
         /* btw en statiegeld hebben in de database een standaardwaarde. Die telt pas als de kassa er al mee verkoopt. */
@@ -262,7 +340,7 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
         const btw = btwOf(l.btw_pct) ?? (verkoopt ? btwOf(aan[0].btw_pct) : null);
         const oudStat = p && (verkoopt || p.statiegeld_cents) ? p.statiegeld_cents : null;
         const stat = statiegelden.get(l.regel) ?? oudStat;
-        const eerder = i.vorig?.regels.find((v) => (v.product_id ? v.product_id === p?.id : isNieuw && v.regel === l.regel));
+        const eerder = i.vorig?.regels.find((v) => hoortBij(v, { regel: l.regel, product_id: p?.id ?? null, nieuw: isNieuw }));
         const oudeInkoop = (eerder ? eerder.oud?.inkoop_cents : p?.inkoop_cents) ?? null;
         const andereVerpakking = p !== undefined && groep.some((x) => !x.verpakking_akkoord && verpakkingBotst(x.naam, p.naam) !== null);
         if (p?.actief && kassaprijs !== null && kassaprijs === p.prijs_cents && !andereVerpakking && stat !== null && stat === p.statiegeld_cents
@@ -272,19 +350,27 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
         /* Zonder type maakt de boekfunctie er bier van. */
         const type = p?.type ?? tekst(l.concept?.type) ?? 'bier';
         const prijs = kassaprijs ?? (p?.prijs_cents || null);
+        const andere = (p?.artikelen ?? []).filter((a) => a !== artikel).map((a) => ({
+            naam: a.naam, prijs_cents: a.prijs_cents, actief: a.actief,
+            mee: artikel !== null && artikel !== 'twijfel' && a.prijs_cents !== null && [p!.prijs_cents, artikel.prijs_cents].includes(a.prijs_cents),
+        }));
+        /* Een plek die er niet meer is, of die geen plek in de winkel is, neemt de database niet aan. */
+        const plek = p?.afdeling_id ?? i.plekken[type] ?? null;
+        /* Op twee cijfers, zoals het product het straks bewaart. */
+        const bij = getal(l.concept?.alcohol_pct), percentage = p ? p.alcohol_pct : bij === null ? null : Math.round(bij * 100) / 100;
+        const ook = [...new Set(groep.map(stukprijs).filter((x): x is number => x !== null && x > 0).map((x) => rond(x)))].filter((x) => x !== inkoop);
         const r: Schapregel = {
             /* Blijft nieuw als het boeken het product net maakte: de database bepaalt daarmee of het 18+ is. */
             regel: l.regel, soort: isNieuw ? 'nieuw' : 'bekend', naam, type, product_id: p?.id ?? null, inkoop_cents: inkoop,
             /* Zonder kassa-artikel telt de btw van het product, als iemand er al een prijs op zette (het kan op de webshop staan). */
-            oud: p ? { inkoop_cents: oudeInkoop, prijs_cents: p.prijs_cents, actief: p.actief, btw_pct: aan[0]?.btw_pct ?? (p.prijs_cents ? p.btw_pct : null), statiegeld_cents: oudStat } : null,
-            prijs_cents: prijs, btw_pct: btw, statiegeld_cents: stat, afdeling_id: p?.afdeling_id ?? i.plekken[type] ?? null,
-            alcohol_pct: p ? p.alcohol_pct : getal(l.concept?.alcohol_pct), foto_id: p ? i.fotos[p.id] ?? null : null, open: [],
-            mist: [
-                /* Twee kassa-artikelen, en niet precies één aan: dan weet niemand welke de prijs krijgt. */
-                ...(p && p.artikelen.length > 1 && p.artikelen.filter((a) => a.actief).length !== 1 ? ['artikel'] : []),
-                ...(p?.op_site && p.alcohol_pct === null && DRANK.includes(type) ? ['alcoholpercentage'] : []),
-            ],
+            oud: p ? { inkoop_cents: oudeInkoop, prijs_cents: p.prijs_cents, actief: p.actief, btw_pct: aan[0]?.btw_pct ?? (p.prijs_cents ? p.btw_pct : null), statiegeld_cents: oudStat, alcohol: p.alcohol } : null,
+            prijs_cents: prijs, btw_pct: btw, statiegeld_cents: stat, afdeling_id: plek !== null && i.pleknamen[plek] !== undefined ? plek : null,
+            alcohol_pct: percentage, alcohol_bron: percentage, drank: isDrank(p, type, l), foto_id: p ? i.fotos[p.id] ?? null : null, open: [],
+            mist: p ? mistBijProduct(p, artikel) : [],
             prijs_van: prijs === null ? null : 'blijft', vracht_cents: vracht === null ? null : rond(vracht),
+            ...(p?.op_site ? { site: true as const } : {}), ...(ook.length ? { inkoop_ook: ook } : {}),
+            ...(isNieuw && i.winkelnamen.some((x) => !eigenNieuw.has(x.id) && sleutel(x.naam) === sleutel(naam) && !verpakkingBotst(x.naam, naam)) ? { bestaat: true as const } : {}),
+            ...(andere.length ? { andere } : {}),
         };
         return {
             r, kost: exact === null || exact <= 0 ? null : exact + (vracht ?? 0), stuks: groep.reduce((s, x) => s + x.geteld!, 0), inhoudCl: inhoudInNaam(l.naam) ?? inhoudInNaam(naam),
@@ -304,6 +390,7 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
     const los = factuur.filter((f) => f.bijkomend && !isStatiegeld(f) && !['transport', 'korting'].includes(soortVan(f) ?? '') && (f.regeltotaalCents ?? 0) > 0);
     const meldingen = [
         ...regels.map((r) => korting(opFactuur.get(r.regel), r.naam)), kortingOpAlles(factuur),
+        ...regels.filter((r) => (r.inkoop_cents ?? 0) > 0 && i.regels.some((l) => l.product_id !== null && l.product_id === r.product_id && l.prijs_cents === 0 && (l.geteld ?? 0) > 0)).map((r) => `Van ${r.naam} zat er ook gratis bij. Daar rekent het kantoor niet mee.`),
         los.length ? `Op de factuur staan ook andere kosten (${euro(los.reduce((s, f) => s + f.regeltotaalCents!, 0))}). Die zitten niet in de marge.` : null,
     ].filter((x): x is string => x !== null);
     return { voorstel, kaart: schapkaart(voorstel, i.pleknamen), meldingen, overgeslagen };
@@ -332,21 +419,64 @@ function zetPrijzen(werk: Rekenregel[]): void {
 
 /* ---------- Aanpassen ---------- */
 
+/** zelf: wat er daarna als zijn eigen keuze bij de regel staat. */
+function pasToe(r: Schapregel, w: Wijziging, zelf: Wijziging): Schapregel {
+    const n: Schapregel = { ...r, ...w, zelf, ...(w.prijs_cents !== undefined ? { prijs_van: 'zelf' as const } : {}) };
+    if (n.prijs_cents === null) n.prijs_van = null;
+    if (n.prijs_cents === null && n.inkoop_cents !== null && n.inkoop_cents > 0) zetPrijzen([{ r: n, kost: n.inkoop_cents + (n.vracht_cents ?? 0), stuks: 1, inhoudCl: inhoudInNaam(n.naam) }]);
+    if (!Object.keys(zelf).length) delete n.zelf;
+    const heeft = (vak: string) => !r.open.includes(vak);
+    return { ...n, mist: mistVoorKassa(n), open: openVakken(n, { barcode: heeft('barcode'), foto: heeft('foto'), korting: !heeft('korting'), andereVerpakking: !heeft('verpakking') }) };
+}
+const ingevuld = (w: Wijziging) => Object.fromEntries(Object.entries(w).filter(([, x]) => x !== null && x !== undefined)) as Wijziging;
+
 /**
  * Wat Mathijs zelf kiest. Geeft een nieuw voorstel met dezelfde regels; de lijst met wat mist klopt dan weer.
  * Was er alleen geen prijs omdat de btw onbekend was, dan rekent het kantoor hem nu alsnog uit. Een prijs die er staat blijft staan.
+ * Alleen wat echt anders is geldt als zijn keuze; de rest volgt gewoon het kantoor.
  */
-export function wijzigRegel(v: Schapvoorstel, regel: number, w: Partial<Pick<Schapregel, 'prijs_cents' | 'btw_pct' | 'statiegeld_cents' | 'afdeling_id' | 'alcohol_pct'>>): Schapvoorstel {
+export function wijzigRegel(v: Schapvoorstel, regel: number, w: Wijziging): Schapvoorstel {
     if (!v.regels.some((r) => r.regel === regel)) throw new Error(`schapvoorstel: regel ${regel} staat er niet in`);
     return {
         ...v, regels: v.regels.map((r) => {
             if (r.regel !== regel) return r;
-            const n = { ...r, ...w, mist: r.mist.filter((vak) => vak !== 'alcoholpercentage' || (w.alcohol_pct ?? r.alcohol_pct) === null), ...(w.prijs_cents !== undefined && w.prijs_cents !== r.prijs_cents ? { prijs_van: 'zelf' as const } : {}) };
-            if (n.prijs_cents === null && n.inkoop_cents !== null && n.inkoop_cents > 0) zetPrijzen([{ r: n, kost: n.inkoop_cents + (n.vracht_cents ?? 0), stuks: 1, inhoudCl: inhoudInNaam(n.naam) }]);
-            const heeft = (vak: string) => !r.open.includes(vak);
-            return { ...n, mist: mistVoorKassa(n), open: openVakken(n, { barcode: heeft('barcode'), foto: heeft('foto'), korting: !heeft('korting'), andereVerpakking: !heeft('verpakking') }) };
+            const anders = Object.fromEntries(Object.entries(w).filter(([k, x]) => x !== undefined && x !== r[k as keyof Wijziging])) as Wijziging;
+            return pasToe(r, anders, ingevuld({ ...r.zelf, ...anders }));
         }),
     };
+}
+
+/** Wat hij eerder zelf koos en nu nog geldt. Staat er intussen een ander percentage bij het product, dan is dat het nieuwste. */
+function geldig(r: Schapregel, eerder: Schapvoorstel | null, pleknamen: Record<string, string>): Wijziging {
+    const v = eerder?.regels.find((x) => zelfdeProduct(x, r)), zelf = ingevuld(v?.zelf ?? {});
+    if (zelf.afdeling_id && pleknamen[zelf.afdeling_id] === undefined) delete zelf.afdeling_id;
+    if (v && v.alcohol_bron !== r.alcohol_bron) delete zelf.alcohol_pct;
+    return zelf;
+}
+
+/** Een vers voorstel met daaroverheen wat Mathijs eerder zelf koos. */
+export function neemKeuzesOver(vers: Schapvoorstel, eerder: Schapvoorstel | null, pleknamen: Record<string, string>): Schapvoorstel {
+    return { ...vers, regels: vers.regels.map((r) => { const zelf = geldig(r, eerder, pleknamen); return Object.keys(zelf).length ? pasToe(r, zelf, zelf) : r; }) };
+}
+
+/** Koos hij eerder iets op een regel waar nu iets anders aan hangt? Dan moet hij weten dat het weg is. */
+export const keuzeKwijt = (nu: Schapvoorstel, eerder: Schapvoorstel | null): boolean => nu.regels.some((r) => {
+    const v = eerder?.regels.find((x) => x.regel === r.regel), zelf = ingevuld(v?.zelf ?? {});
+    return v !== undefined && Object.keys(zelf).length > 0 && (!zelfdeProduct(v, r) || (zelf.alcohol_pct !== undefined && v.alcohol_bron !== r.alcohol_bron));
+});
+
+/**
+ * Is dit voor Mathijs nog hetzelfde voorstel? Wat open mag blijven (barcode, foto) telt niet mee: daar verandert zijn ja niet door.
+ * Een nieuw product krijgt zijn nummer pas bij het boeken; ook dat is geen ander voorstel.
+ */
+export function zelfdeVoorstel(a: Schapvoorstel, b: Schapvoorstel): boolean {
+    const kern = (v: Schapvoorstel) => JSON.stringify(v.regels.map((r) => [
+        r.regel, r.soort, r.naam, r.type, r.soort === 'nieuw' ? null : r.product_id, r.inkoop_cents,
+        r.oud?.inkoop_cents ?? null, r.oud?.prijs_cents ?? null, r.oud?.actief ?? false, r.oud?.btw_pct ?? null, r.oud?.statiegeld_cents ?? null, r.oud?.actief ? r.oud.alcohol : null,
+        r.prijs_cents, r.btw_pct, r.statiegeld_cents, r.afdeling_id, r.alcohol_pct, r.alcohol_bron, r.drank, r.prijs_van ?? null, r.vracht_cents ?? null, r.inkoop_ook ?? [], r.bestaat ?? false,
+        [...mistVoorKassa(r)].sort(), (r.andere ?? []).map((x) => [x.naam, x.prijs_cents, x.actief, x.mee]),
+    ]));
+    return a.invoer_id === b.invoer_id && kern(a) === kern(b);
 }
 
 /* ---------- Wat Mathijs leest ---------- */
@@ -394,16 +524,25 @@ export interface Kaartregel {
     btw: string; btw_was: string | null;
     /** '€ 0,15', 'geen' of 'onbekend'. */
     statiegeld: string; statiegeld_was: string | null;
+    /** '6,5%' of 'onbekend'. Null: geen drank, dus niets te laten zien. was: wat er bij Uitpakken of bij het product staat, alleen als hij iets anders koos. */
+    alcohol: string | null; alcohol_was: string | null;
+    /** De kassa vraagt na dit ja om de leeftijd. */
+    achttien_plus: boolean;
     /** De naam van de plek, 'nog geen', of 'onbekend' als die plek er niet meer is. */
     plek: string;
     /** In gewone woorden, klaar om te tonen. */
     mist: string[]; open: string[];
+    /** Per ander artikel van hetzelfde product één zin: gaat de prijs mee of niet. */
+    andere: string[];
+    /** Waar hij bij dit product op moet letten, ook als er nog iets mist. Hetzelfde als in de waarschuwing boven de kaart, zonder de naam. */
+    let_op: string[];
 }
 export interface Schapkaart { vraag: string; waarschuwing: string | null; regels: Kaartregel[] }
 
 /** Wat er nu geldt, als dit ja daar iets anders van maakt. Null: het blijft gelijk, of er stond nog niets. */
 const was = (nu: number | null, oud: number | null | undefined): number | null => (nu !== null && oud != null && nu !== oud ? oud : null);
 const btwtekst = (b: number | null) => (b === null ? 'onbekend' : `${b}%`);
+const pcttekst = (p: number) => `${String(p).replace('.', ',')}%`;
 const stattekst = (c: number | null) => (c === null ? 'onbekend' : c === 0 ? 'geen' : euro(c));
 
 /** Alles op de kaart komt uit het voorstel zelf, alleen de namen van de plekken niet. Na een wijziging dus gewoon opnieuw aanroepen. */
@@ -416,7 +555,14 @@ export function schapkaart(v: Schapvoorstel, pleknamen: Record<string, string>):
                 marge, kleur: marge === null ? null : kleurVan(marge), prijszin: prijszin(r),
                 btw: btwtekst(r.btw_pct), btw_was: btwWas === null ? null : btwtekst(btwWas),
                 statiegeld: stattekst(statiegeld(r.statiegeld_cents).cents), statiegeld_was: statWas === null ? null : stattekst(statWas),
+                alcohol: r.alcohol_pct !== null ? pcttekst(r.alcohol_pct) : r.drank ? 'onbekend' : null, alcohol_was: r.alcohol_pct === r.alcohol_bron ? null : r.alcohol_bron === null ? 'onbekend' : pcttekst(r.alcohol_bron), achttien_plus: achttien(r),
+                let_op: letOp(r).map((t) => t[0].toUpperCase() + t.slice(1)),
                 plek: r.afdeling_id ? pleknamen[r.afdeling_id] ?? 'onbekend' : 'nog geen', mist: mist.map(vaknaam), open: r.open.map(vaknaam),
+                andere: (r.andere ?? []).map((x) => {
+                    const nu = x.prijs_cents === null ? 'zonder prijs' : euro(x.prijs_cents), naam = `${x.naam}${x.actief ? '' : ' (staat uit)'}`;
+                    if (!x.mee) return `${naam}: blijft ${nu}.`;
+                    return x.prijs_cents === r.prijs_cents ? `${naam}: houdt ook ${nu}.` : `${naam}: gaat mee van ${nu} naar ${r.prijs_cents === null ? 'de nieuwe prijs' : euro(r.prijs_cents)}.`;
+                }),
             };
         }),
     };
@@ -435,24 +581,30 @@ export function schapvraag(v: Schapvoorstel): { vraag: string; waarschuwing: str
 /** Hooguit drie bij naam. */
 const noem = (rs: Schapregel[], f: (r: Schapregel) => string) => (rs.length <= 3 ? rs.map(f) : [...rs.slice(0, 3).map(f), `nog ${rs.length - 3}`]);
 
+function letOp(r: Schapregel): string[] {
+    const m = margeBij(r), bron = r.alcohol_bron ?? null;
+    const alcohol = r.alcohol_pct === null ? DRANK.includes(r.type) : r.alcohol_pct > ALCOHOLVRIJ_TOT;
+    const btwHoort = alcohol ? 21 : r.alcohol_pct === null && VAN_ALLES.includes(r.type) ? null : 9;
+    const btwWas = was(r.btw_pct, r.oud?.btw_pct), statWas = was(r.statiegeld_cents, r.oud?.statiegeld_cents);
+    return [
+        ...(r.open.includes('verpakking') ? ['op de factuur staat een andere verpakking of inhoud. Is dit wel hetzelfde product?'] : []),
+        ...(r.bestaat ? ['er is al een product met deze naam. Met dit ja komen er twee op de kassa. Klopt dat?'] : []),
+        ...(r.inkoop_ook?.length ? [`de inkoop is niet op elke regel gelijk: ${euro(r.inkoop_cents!)} en ${opsomming(r.inkoop_ook.map(euro))} per stuk. Het kantoor rekent met de hoogste.`] : []),
+        ...(m !== null && m <= 0 ? [`bij ${euro(r.prijs_cents!)} verdien je er niets aan.`] : m !== null && kleurVan(m) === 'rood' ? [`maar ${pct(m)} marge bij ${euro(r.prijs_cents!)}.`] : []),
+        ...(r.type === 'bier' && r.prijs_van === 'berekend' && r.prijs_cents! > 500 ? [`${euro(r.prijs_cents!)} is boven de € 5, omdat er 44 cl of meer in zit.`] : []),
+        /* Een verkeerd percentage hier, en de kassa vraagt niet meer om de leeftijd. */
+        ...(!achttien(r) && ((bron ?? 0) > ALCOHOLVRIJ_TOT || (r.oud?.actief && r.oud.alcohol)) ? [`${bron !== null && bron !== r.alcohol_pct ? `er stond ${pcttekst(bron)} alcohol; ` : ''}dit ja haalt de 18+ eraf. Klopt dat?`] : []),
+        /* Bij dezelfde prijs merk je dit nergens aan, en de winkel draagt wel iets anders af. */
+        ...(btwWas === null ? [] : [`de btw gaat van ${btwtekst(btwWas)} naar ${btwtekst(r.btw_pct)}. Klopt dat?`]),
+        ...(statWas === null ? [] : [`het statiegeld gaat van ${euro(statWas)} naar ${euro(r.statiegeld_cents!)}. Klopt dat?`]),
+        ...(btwHoort === null || r.btw_pct === null || r.btw_pct === btwHoort ? [] : [`${r.btw_pct}% btw past niet bij ${r.alcohol_pct !== null ? `${pcttekst(r.alcohol_pct)} alcohol` : alcohol ? 'een onbekend alcoholpercentage' : r.type}.`]),
+    ];
+}
+
 function waarschuwingen(mee: Schapregel[]): string[] {
     const nieuw = mee.filter((r) => !r.product_id).map((r) => sleutel(r.naam));
     return [
-        ...mee.flatMap((r) => {
-            const m = margeBij(r), kaal = `${r.naam}: `;
-            const alcohol = r.alcohol_pct === null ? DRANK.includes(r.type) : r.alcohol_pct > ALCOHOLVRIJ_TOT;
-            const btwHoort = alcohol ? 21 : r.alcohol_pct === null && VAN_ALLES.includes(r.type) ? null : 9;
-            const btwWas = was(r.btw_pct, r.oud?.btw_pct), statWas = was(r.statiegeld_cents, r.oud?.statiegeld_cents);
-            return [
-                ...(r.open.includes('verpakking') ? [`${kaal}op de factuur staat een andere verpakking of inhoud. Is dit wel hetzelfde product?`] : []),
-                ...(m !== null && m <= 0 ? [`${kaal}bij ${euro(r.prijs_cents!)} verdien je er niets aan.`] : m !== null && kleurVan(m) === 'rood' ? [`${kaal}maar ${pct(m)} marge bij ${euro(r.prijs_cents!)}.`] : []),
-                ...(r.type === 'bier' && r.prijs_van === 'berekend' && r.prijs_cents! > 500 ? [`${kaal}${euro(r.prijs_cents!)} is boven de € 5, omdat er 44 cl of meer in zit.`] : []),
-                /* Bij dezelfde prijs merk je dit nergens aan, en de winkel draagt wel iets anders af. */
-                ...(btwWas === null ? [] : [`${kaal}de btw gaat van ${btwtekst(btwWas)} naar ${btwtekst(r.btw_pct)}. Klopt dat?`]),
-                ...(statWas === null ? [] : [`${kaal}het statiegeld gaat van ${euro(statWas)} naar ${euro(r.statiegeld_cents!)}. Klopt dat?`]),
-                ...(btwHoort === null || r.btw_pct === btwHoort ? [] : [`${kaal}${r.btw_pct}% btw past niet bij ${r.alcohol_pct !== null ? `${String(r.alcohol_pct).replace('.', ',')}% alcohol` : alcohol ? 'een onbekend alcoholpercentage' : r.type}.`]),
-            ];
-        }),
+        ...mee.flatMap((r) => letOp(r).map((t) => `${r.naam}: ${t}`)),
         ...(new Set(nieuw).size < nieuw.length ? ['Hetzelfde nieuwe product staat er twee keer in. Dan komen er twee losse producten.'] : []),
     ];
 }

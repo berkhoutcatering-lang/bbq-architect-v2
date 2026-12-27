@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Factuurregel, Lezing } from './lees';
 import {
-    controleerKassaprijs, herprintlijst, maakSchapvoorstel, margeBij, mistVoorKassa, openVakken, prijszin, schapkaart, schapvraag, statiegeldVanFactuur, vaknaam, wijzigRegel,
-    type Leverregel, type Schapinvoer, type Schapregel, type Winkelproduct,
+    controleerKassaprijs, herprintlijst, keuzeKwijt, maakSchapvoorstel, margeBij, mistVoorKassa, neemKeuzesOver, openVakken, prijszin, schapkaart, schapvraag, statiegeldVanFactuur, vaknaam, wijzigRegel, zelfdeVoorstel,
+    type EigenArtikel, type Leverregel, type Schapinvoer, type Schapregel, type Winkelproduct,
 } from './schap';
 import { telregels } from './telling';
 
@@ -12,13 +12,14 @@ const f = (nr: number, o: Partial<Factuurregel> = {}): Factuurregel => ({ nr, om
 const stat = (nr: number, o: Partial<Factuurregel> = {}) => f(nr, { omschrijving: 'Statiegeld blik', aantal: 48, eenheid: 'stuk', inhoud: null, prijsCents: 15, regeltotaalCents: 720, btwPct: 0, bijkomend: true, ...o });
 const l = (regel: number, o: Partial<Leverregel> = {}): Leverregel => ({ regel, naam: 'Testblond 24x33cl', concept: null, product_id: 'p1', geteld: 48, prijs_cents: 4320, factor: 24, btw_pct: 21, barcode: false, ...o });
 const nieuw = (regel: number, o: Partial<Leverregel> = {}, c: Record<string, unknown> = {}) => l(regel, { product_id: null, concept: { nieuw: true, naam: 'Testblond', type: 'bier', ...c }, ...o });
+const art = (o: Partial<EigenArtikel> = {}): EigenArtikel => ({ id: 'a1', naam: 'Testblond', prijs_cents: 375, btw_pct: 21, actief: true, kassa: true, website: false, ...o });
 const p = (o: Partial<Winkelproduct> = {}): Winkelproduct => ({
-    id: 'p1', naam: 'Testblond', type: 'bier', eenheid: 'stuk', prijs_per: 1, inkoop_cents: 180, prijs_cents: 375, btw_pct: 21, statiegeld_cents: 15, actief: true, alcohol_pct: 6.5,
-    heeft_barcode: true, heeft_foto: true, op_site: false, afdeling_id: 'plek-bier', artikelen: [{ prijs_cents: 375, btw_pct: 21, actief: true }], ...o,
+    id: 'p1', naam: 'Testblond', type: 'bier', eenheid: 'stuk', prijs_per: 1, inkoop_cents: 180, prijs_cents: 375, btw_pct: 21, statiegeld_cents: 15, actief: true, alcohol_pct: 6.5, alcohol: true,
+    heeft_barcode: true, heeft_foto: true, op_site: false, adres_bezet: false, afdeling_id: 'plek-bier', artikelen: [art()], ...o,
 });
 const inv = (o: Partial<Schapinvoer> = {}): Schapinvoer => ({
     invoer_id: 'inv', regels: [l(1)], factuur: { regels: [f(1), stat(2)], sluit: true }, producten: [p()], plekken: { bier: 'plek-bier', wijn: 'plek-wijn' },
-    pleknamen: { 'plek-bier': 'Bierwand', 'plek-wijn': 'Wijnkist' }, fotos: {}, vorig: null, ...o,
+    pleknamen: { 'plek-bier': 'Bierwand', 'plek-wijn': 'Wijnkist' }, fotos: {}, winkelnamen: [], vorig: null, ...o,
 });
 const eerste = (o: Partial<Schapinvoer>): Schapregel => maakSchapvoorstel(inv(o)).voorstel!.regels[0];
 
@@ -30,11 +31,11 @@ describe('bekend product', () => {
         ['andere inkoop', { producten: [p({ inkoop_cents: 175 })] }],
         ['nog nooit een inkoopprijs', { producten: [p({ inkoop_cents: null })] }],
         ['inkoop niet op de factuur', { regels: [l(1, { prijs_cents: null })] }],
-        ['artikel staat uit', { producten: [p({ artikelen: [{ prijs_cents: 375, btw_pct: 21, actief: false }] })] }],
+        ['artikel staat uit', { producten: [p({ artikelen: [art({ actief: false })] })] }],
         ['geen artikel op de kassa', { producten: [p({ artikelen: [] })] }],
         ['product staat uit', { producten: [p({ actief: false })] }],
-        ['kassa vraagt een andere prijs dan het product', { producten: [p({ artikelen: [{ prijs_cents: 350, btw_pct: 21, actief: true }] })] }],
-        ['andere btw op de factuur', { producten: [p({ btw_pct: 9, artikelen: [{ prijs_cents: 375, btw_pct: 9, actief: true }] })] }],
+        ['kassa vraagt een andere prijs dan het product', { producten: [p({ artikelen: [art({ prijs_cents: 350 })] })] }],
+        ['andere btw op de factuur', { producten: [p({ btw_pct: 9, artikelen: [art({ btw_pct: 9 })] })] }],
         ['ander statiegeld op de factuur', { producten: [p({ statiegeld_cents: 0 })] }],
         ['blik op de factuur, fles in de winkel', { regels: [l(1, { naam: 'Testblond blik 24x33cl' })], producten: [p({ naam: 'Testblond fles 33cl' })] }],
         ['andere inhoud', { producten: [p({ naam: 'Testblond 44cl' })] }],
@@ -53,18 +54,18 @@ describe('bekend product', () => {
         expect(prijszin(r)).toBe('€ 3,75 blijft staan; de inkoop ging van € 1,70 naar € 1,80 per stuk en de marge is nu 42%.');
     });
     it('rood met de nieuwe inkoop: een nieuwe prijs op 40%', () => {
-        const u = maakSchapvoorstel(inv({ producten: [p({ inkoop_cents: 150, prijs_cents: 300, artikelen: [{ prijs_cents: 300, btw_pct: 21, actief: true }] })] }));
+        const u = maakSchapvoorstel(inv({ producten: [p({ inkoop_cents: 150, prijs_cents: 300, artikelen: [art({ prijs_cents: 300 })] })] }));
         expect(u.voorstel!.regels[0]).toMatchObject({ prijs_cents: 375, prijs_van: 'berekend', oud: { prijs_cents: 300 } });
         expect(u.kaart!.regels[0].prijszin).toBe('Van € 3,00 naar € 3,75: met deze inkoop bleef er bij de oude prijs 27% marge over, met 40% over de levering wordt het 42%.');
         expect(u.kaart!.waarschuwing).toBeNull();
     });
     it('oranje is een melding, geen nieuwe prijs', () => {
-        const u = maakSchapvoorstel(inv({ producten: [p({ inkoop_cents: 150, prijs_cents: 325, artikelen: [{ prijs_cents: 325, btw_pct: 21, actief: true }] })] }));
+        const u = maakSchapvoorstel(inv({ producten: [p({ inkoop_cents: 150, prijs_cents: 325, artikelen: [art({ prijs_cents: 325 })] })] }));
         expect(u.voorstel!.regels[0]).toMatchObject({ prijs_cents: 325, prijs_van: 'blijft' });
         expect(u.kaart!.regels[0].kleur).toBe('oranje');
     });
     it('een prijs boven de biergrens gaat nooit omlaag; rood blijft dan een waarschuwing', () => {
-        const u = maakSchapvoorstel(inv({ regels: [l(1, { prijs_cents: 8400 })], factuur: null, producten: [p({ prijs_cents: 550, artikelen: [{ prijs_cents: 550, btw_pct: 21, actief: true }] })] }));
+        const u = maakSchapvoorstel(inv({ regels: [l(1, { prijs_cents: 8400 })], factuur: null, producten: [p({ prijs_cents: 550, artikelen: [art({ prijs_cents: 550 })] })] }));
         expect(u.voorstel!.regels[0]).toMatchObject({ prijs_cents: 550, prijs_van: 'blijft' });
         expect(u.kaart!.waarschuwing).toBe('Testblond: maar 23% marge bij € 5,50.');
     });
@@ -80,7 +81,7 @@ describe('bekend product', () => {
         }
     });
     it('twee kassa-artikelen aan: de regel gaat niet mee, ook niet na een wijziging', () => {
-        const aan = { prijs_cents: 375, btw_pct: 21, actief: true };
+        const aan = art();
         const v = maakSchapvoorstel(inv({ producten: [p({ inkoop_cents: 170, artikelen: [aan, aan] })] })).voorstel!;
         expect(v.regels[0].mist).toEqual(['artikel']);
         expect(wijzigRegel(v, 1, { prijs_cents: 400 }).regels[0].mist).toEqual(['artikel']);
@@ -103,16 +104,32 @@ describe('bekend product', () => {
         const r = eerste({ regels: [l(1, { btw_pct: null })], factuur: { regels: [f(1)], sluit: true }, producten: [kaal], plekken: {} });
         expect(r).toMatchObject({ statiegeld_cents: null, btw_pct: null, prijs_cents: null, mist: ['prijs', 'btw', 'statiegeld', 'plek'] });
     });
-    it('twee regels met hetzelfde product worden één; de laatste inkoop telt, zoals bij het boeken', () => {
-        const u = maakSchapvoorstel(inv({ regels: [l(1), l(3, { prijs_cents: 4560 })], factuur: { regels: [f(1), f(3, { prijsCents: 4560, regeltotaalCents: 9120 })], sluit: true } }));
-        expect(u.voorstel!.regels.map((r) => [r.regel, r.inkoop_cents])).toEqual([[3, 190]]);
-        expect(u.overgeslagen).toEqual([{ regel: 1, naam: 'Testblond 24x33cl', waarom: 'zelfde_product' }]);
+    it('twee regels met hetzelfde product worden één; de duurste inkoop telt, in welke volgorde ze ook staan', () => {
+        for (const [a, b] of [[4320, 4560], [4560, 4320]]) {
+            const u = maakSchapvoorstel(inv({ regels: [l(1, { prijs_cents: a }), l(3, { prijs_cents: b })], factuur: { regels: [f(1, { prijsCents: a, regeltotaalCents: a * 2 }), f(3, { prijsCents: b, regeltotaalCents: b * 2 })], sluit: true } }));
+            const duur = a > b ? 1 : 3;
+            expect(u.voorstel!.regels.map((r) => [r.regel, r.inkoop_cents, r.inkoop_ook])).toEqual([[duur, 190, [180]]]);
+            expect(u.overgeslagen).toEqual([{ regel: 4 - duur, naam: 'Testblond 24x33cl', waarom: 'zelfde_product' }]);
+            expect(u.kaart!.waarschuwing).toBe('Testblond: de inkoop is niet op elke regel gelijk: € 1,90 en € 1,80 per stuk. Het kantoor rekent met de hoogste.');
+        }
+    });
+    it('gratis erbij verbergt geen prijsstijging, in welke volgorde ze ook staan', () => {
+        const producten = [p({ inkoop_cents: 150, prijs_cents: 300, artikelen: [art({ prijs_cents: 300 })] })];
+        for (const [a, b] of [[4320, 0], [0, 4320]]) {
+            const u = maakSchapvoorstel(inv({ regels: [l(1, { prijs_cents: a }), l(3, { prijs_cents: b })], factuur: { regels: [f(1, { prijsCents: a, regeltotaalCents: a * 2 }), f(3, { prijsCents: b, regeltotaalCents: b * 2 })], sluit: true }, producten }));
+            expect(u.voorstel!.regels).toMatchObject([{ inkoop_cents: 180, prijs_cents: 375, prijs_van: 'berekend' }]);
+            expect(u.voorstel!.regels[0].inkoop_ook).toBeUndefined();
+            expect(u.meldingen).toContain('Van Testblond zat er ook gratis bij. Daar rekent het kantoor niet mee.');
+        }
+        /* Alleen gratis is echt gratis; gratis naast een onbekende prijs is onbekend. */
+        expect(eerste({ regels: [l(1, { prijs_cents: 0 })], factuur: null })).toMatchObject({ inkoop_cents: 0, prijs_cents: 375 });
+        for (const [a, b] of [[null, 0], [0, null]]) expect(eerste({ regels: [l(1, { prijs_cents: a }), l(3, { prijs_cents: b })], factuur: null }).inkoop_cents).toBeNull();
     });
     it('een product dat niet is meegegeven is een fout, geen stille gok', () => expect(() => maakSchapvoorstel(inv({ producten: [] }))).toThrow('p1'));
 });
 
 describe('wat er verandert zonder dat de prijs verandert', () => {
-    const crackers = (o: Partial<Winkelproduct> = {}) => p({ naam: 'Testcrackers', type: 'crackers', inkoop_cents: 100, prijs_cents: 250, btw_pct: 9, statiegeld_cents: 0, alcohol_pct: null, artikelen: [{ prijs_cents: 250, btw_pct: 9, actief: true }], ...o });
+    const crackers = (o: Partial<Winkelproduct> = {}) => p({ naam: 'Testcrackers', type: 'crackers', inkoop_cents: 100, prijs_cents: 250, btw_pct: 9, statiegeld_cents: 0, alcohol_pct: null, artikelen: [art({ prijs_cents: 250, btw_pct: 9 })], ...o });
     const levering = (btw: number | null, product = crackers()) => maakSchapvoorstel(inv({
         regels: [l(1, { naam: 'Testcrackers', factor: 12, prijs_cents: 1200, btw_pct: btw })], producten: [product],
         factuur: { regels: [f(1, { omschrijving: 'Testcrackers', inhoud: 12, prijsCents: 1200, regeltotaalCents: 2400, btwPct: btw })], sluit: true },
@@ -127,7 +144,7 @@ describe('wat er verandert zonder dat de prijs verandert', () => {
         expect([terug.waarschuwing, terug.regels[0].btw, terug.regels[0].btw_was]).toEqual([null, '9%', null]);
     });
     it('ook als het nieuwe tarief wel bij het product past', () => {
-        const u = maakSchapvoorstel(inv({ producten: [p({ btw_pct: 9, artikelen: [{ prijs_cents: 375, btw_pct: 9, actief: true }] })] }));
+        const u = maakSchapvoorstel(inv({ producten: [p({ btw_pct: 9, artikelen: [art({ btw_pct: 9 })] })] }));
         expect(u.kaart!.waarschuwing).toBe('Testblond: de btw gaat van 9% naar 21%. Klopt dat?');
     });
     it('de kassa telt, en zonder kassa-artikel de btw van een product met een prijs', () => {
@@ -163,7 +180,7 @@ describe('nieuw product', () => {
         expect(u.voorstel).toEqual({
             invoer_id: 'inv', regels: [{
                 regel: 1, soort: 'nieuw', naam: 'Testblond', type: 'bier', product_id: null, inkoop_cents: 180, oud: null, prijs_cents: 375, btw_pct: 21, statiegeld_cents: 15,
-                afdeling_id: 'plek-bier', alcohol_pct: null, foto_id: null, mist: [], open: ['barcode', 'foto', 'alcoholpercentage'], prijs_van: 'berekend', vracht_cents: 0,
+                afdeling_id: 'plek-bier', alcohol_pct: null, alcohol_bron: null, drank: true, foto_id: null, mist: [], open: ['barcode', 'foto', 'alcoholpercentage'], prijs_van: 'berekend', vracht_cents: 0,
             }],
         });
         expect(u.kaart).toMatchObject({ vraag: 'Naar het schap: Testblond voor € 3,75. Goed zo?', waarschuwing: null });
@@ -209,7 +226,7 @@ describe('ronde 2, na het boeken', () => {
         const wacht = { naam: 'Testtripel 24x33cl' }, vorig = maakSchapvoorstel(inv({ regels: [nieuw(2, wacht, { naam: 'Testtripel' })], factuur, producten: [] })).voorstel;
         const u = maakSchapvoorstel(inv({ regels: [nieuw(2, { ...wacht, product_id: 'p2' }, { naam: 'Testtripel' })], factuur, producten: [gemaakt], vorig }));
         expect(u.voorstel!.regels).toEqual([expect.objectContaining({
-            regel: 2, soort: 'nieuw', product_id: 'p2', oud: { inkoop_cents: null, prijs_cents: null, actief: false, btw_pct: null, statiegeld_cents: null }, inkoop_cents: 180, vracht_cents: 20, prijs_cents: 425, statiegeld_cents: null, mist: ['statiegeld'],
+            regel: 2, soort: 'nieuw', product_id: 'p2', oud: { inkoop_cents: null, prijs_cents: null, actief: false, btw_pct: null, statiegeld_cents: null, alcohol: true }, inkoop_cents: 180, vracht_cents: 20, prijs_cents: 425, statiegeld_cents: null, mist: ['statiegeld'],
         })]);
     });
     it('wat al in het schap ligt komt niet terug', () => {
@@ -217,7 +234,7 @@ describe('ronde 2, na het boeken', () => {
     });
 
     /* Kassaprijs € 3,00, de inkoop gaat van € 1,50 naar € 1,80. Na het boeken staat er alleen nog € 1,80. */
-    const aan = { prijs_cents: 300, btw_pct: 21, actief: true };
+    const aan = art({ prijs_cents: 300 });
     const duurder = (o: Partial<Winkelproduct> = {}) => p({ inkoop_cents: 150, prijs_cents: 300, artikelen: [aan], ...o });
     it('opnieuw vragen na het boeken: de verhoging blijft een vraag, met de oude inkoop uit het vorige voorstel', () => {
         const eerst = maakSchapvoorstel(inv({ producten: [duurder()] }));
@@ -354,11 +371,50 @@ describe('de vraag', () => {
         expect(v({ prijs_cents: 200 }).waarschuwing).toBe('Test a: bij € 2,00 verdien je er niets aan.');
         expect(v({ btw_pct: 9 }).waarschuwing).toBe('Test a: 9% btw past niet bij 6% alcohol.');
         expect(v({ btw_pct: 9, alcohol_pct: null }).waarschuwing).toBe('Test a: 9% btw past niet bij een onbekend alcoholpercentage.');
-        expect(v({ btw_pct: 9, alcohol_pct: 0.3 }).waarschuwing).toBeNull();
+        expect(v({ btw_pct: 9, alcohol_pct: 0.3, alcohol_bron: 0.3 }).waarschuwing).toBeNull();
         expect(v({ type: 'zuur', btw_pct: 9, alcohol_pct: null, prijs_cents: 375 }).waarschuwing).toBeNull();
         expect(v({ type: 'zuur', btw_pct: 21, alcohol_pct: null }).waarschuwing).toBe('Test a: 21% btw past niet bij zuur.');
         /* In een doos kan van alles zitten: dat weet het kantoor niet. */
         for (const btw_pct of [9, 21]) expect(v({ type: 'doos', btw_pct, alcohol_pct: null }).waarschuwing).toBeNull();
+    });
+    it('18+ en het percentage staan op de kaart; haalt een ja de 18+ eraf, dan is dat een waarschuwing', () => {
+        const kaart = (v: Schapregel, pct?: number) => { const heen = { invoer_id: 'inv', regels: [v] }; return schapkaart(pct === undefined ? heen : wijzigRegel(heen, 1, { alcohol_pct: pct, btw_pct: 9 }), {}); };
+        const tripel = eerste({ regels: [nieuw(1, {}, { alcohol_pct: 9 })] }), onbekend = eerste({ regels: [nieuw(1)] });
+        expect(kaart(tripel).regels[0]).toMatchObject({ alcohol: '9%', alcohol_was: null, achttien_plus: true, let_op: [] });
+        expect(kaart(tripel, 0.3).regels[0]).toMatchObject({ alcohol: '0,3%', alcohol_was: '9%', achttien_plus: false, let_op: ['Er stond 9% alcohol; dit ja haalt de 18+ eraf. Klopt dat?'] });
+        expect(kaart(tripel, 0.3).waarschuwing).toBe('Testblond: er stond 9% alcohol; dit ja haalt de 18+ eraf. Klopt dat?');
+        expect(kaart(tripel, 8.5).regels[0]).toMatchObject({ alcohol_was: '9%', achttien_plus: true });
+        expect(kaart(onbekend).regels[0]).toMatchObject({ alcohol: 'onbekend', achttien_plus: true });
+        /* Hij vult het in bij iets dat nog nooit verkocht is: niets om voor te waarschuwen. Gaat het nu als 18+ over de kassa, dan wel. */
+        expect(kaart(onbekend, 0.3)).toMatchObject({ waarschuwing: null, regels: [{ alcohol_was: 'onbekend', achttien_plus: false }] });
+        expect(kaart(eerste({ producten: [p({ inkoop_cents: 170, alcohol_pct: null })] }), 0.3).waarschuwing).toContain('Testblond: dit ja haalt de 18+ eraf. Klopt dat?');
+    });
+    it.each<[string, boolean, Record<string, unknown>, number | null]>([
+        ['een pot met 21% btw is geen drank', false, { type: 'zuur' }, 21], ['in een doos met 21% btw kan drank zitten', true, { type: 'doos' }, 21],
+        ['een doos met 9% btw', false, { type: 'doos' }, 9], ['een doos zonder tarief: dan rekent het boeken met 21%', true, { type: 'doos' }, null],
+    ])('18+ zonder percentage: %s', (_, drank, c, btw_pct) => {
+        expect(eerste({ regels: [nieuw(1, { btw_pct }, c)] }).drank).toBe(drank);
+        /* Na het boeken zegt het product hetzelfde. */
+        expect(eerste({ regels: [nieuw(1, { btw_pct, product_id: 'p1' }, c)], producten: [p({ type: c.type as string, actief: false, alcohol_pct: null, alcohol: (btw_pct ?? 21) === 21, artikelen: [] })] }).drank).toBe(drank);
+    });
+    it('het product dat het boeken zelf maakte is geen dubbel, ook niet als de regel er twee keer op stond', () => {
+        const winkelnamen = [{ id: 'p1', naam: 'Testblond' }, { id: 'p2', naam: 'Testblond' }], producten = [p({ id: 'p1', actief: false }), p({ id: 'p2', actief: false })];
+        const u = (los: Partial<Leverregel>) => maakSchapvoorstel(inv({ regels: [nieuw(1, { product_id: 'p1' }), nieuw(3, { product_id: 'p2', ...los })], factuur: null, producten, winkelnamen })).voorstel!.regels.map((r) => r.bestaat ?? false);
+        expect(u({})).toEqual([false, false]);
+        /* Is het gekoppeld aan iets wat er al was, dan wel. */
+        expect(u({ concept: {} })[0]).toBe(true);
+    });
+    it('bewaart het percentage zoals het product het straks bewaart', () => expect(eerste({ regels: [nieuw(1, {}, { alcohol_pct: 5.678 })] })).toMatchObject({ alcohol_pct: 5.68, alcohol_bron: 5.68 }));
+    it('bestaat er al een product met die naam, dan zegt de kaart dat meteen, ook als er nog iets mist', () => {
+        const mk = (naam: string, o: Partial<Leverregel> = {}, producten: Winkelproduct[] = []) => maakSchapvoorstel(inv({ regels: [nieuw(1, o)], producten, winkelnamen: [{ id: 'p1', naam: 'Iets anders' }, { id: 'p7', naam }] }));
+        expect(mk('  testblond').kaart!.waarschuwing).toBe('Testblond: er is al een product met deze naam. Met dit ja komen er twee op de kassa. Klopt dat?');
+        expect(maakSchapvoorstel(inv({ regels: [nieuw(1)], factuur: null, winkelnamen: [{ id: 'p7', naam: 'Testblond' }] })).kaart!.regels[0]).toMatchObject({ gaat_mee: false, let_op: ['Er is al een product met deze naam. Met dit ja komen er twee op de kassa. Klopt dat?'] });
+        for (const naam of ['Testblond Tripel', 'Test']) expect(mk(naam).kaart!.waarschuwing, naam).toBeNull();
+        /* Een ander formaat is een ander product, en na het boeken is hij het zelf. */
+        const ander = (naam: string, c: string) => maakSchapvoorstel(inv({ regels: [nieuw(1, {}, { naam: c })], winkelnamen: [{ id: 'p7', naam }] })).voorstel!.regels[0].bestaat;
+        expect([ander('Testblond 44cl', 'Testblond 33cl'), ander('Testblond fles', 'Testblond blik'), ander('Testblond 33cl', 'Testblond 33 cl')]).toEqual([undefined, undefined, true]);
+        expect(mk('Ander', { product_id: 'p7' }, [p({ id: 'p7', actief: false })]).voorstel!.regels[0].bestaat).toBeUndefined();
+        expect(maakSchapvoorstel(inv({ regels: [nieuw(1, { product_id: 'p7' })], producten: [p({ id: 'p7', actief: false })], winkelnamen: [{ id: 'p7', naam: 'Testblond' }] })).voorstel!.regels[0].bestaat).toBeUndefined();
     });
     it('gelooft de lijst mist niet, maar kijkt zelf', () => expect(v({ prijs_cents: null, mist: [] }).waarschuwing).toContain('nog niets naar het schap'));
     it('de kaart is na bewaren in de database nog dezelfde', () => {
@@ -393,4 +449,114 @@ it('herprintlijst (ETIKET-04): nieuw, andere prijs en weer terug; niet wat gelij
     const r = eerste({ producten: [p({ inkoop_cents: 170 })] }), oud = r.oud!;
     const regels = [r, { ...r, regel: 2, oud: null }, { ...r, regel: 3, prijs_cents: 400 }, { ...r, regel: 4, oud: { ...oud, actief: false } }, { ...r, regel: 5, oud: null, afdeling_id: null }];
     expect(herprintlijst({ invoer_id: 'inv', regels }).map((x) => [x.regel, x.waarom])).toEqual([[2, 'nieuw'], [3, 'andere_prijs'], [4, 'weer_in_het_schap']]);
+});
+
+describe('welk artikel de prijs krijgt, en wat de database zou overslaan', () => {
+    const web = (o: Partial<EigenArtikel> = {}) => art({ id: 'w1', naam: 'Testblond los', kassa: false, ...o });
+    /** De inkoop is anders, dus de regel staat altijd in het voorstel. */
+    const van = (o: Partial<Winkelproduct>) => eerste({ producten: [p({ inkoop_cents: 170, ...o })] });
+
+    it.each<[string, string[], Partial<Winkelproduct>]>([
+        ['één op de kassa', [], {}],
+        ['twee op de kassa, allebei aan', ['artikel'], { artikelen: [art(), art({ id: 'a2' })] }],
+        ['een fles en een koker, allebei aan', [], { artikelen: [art({ id: 'a2', naam: 'Koker', prijs_cents: 695 }), art()] }],
+        ['twee aan en geen van beide voor de prijs van het product', ['artikel'], { artikelen: [art({ prijs_cents: 395 }), art({ id: 'a2', prijs_cents: 695 })] }],
+        ['een fles en een koker, allebei uit', ['artikel'], { artikelen: [art({ actief: false }), art({ id: 'a2', prijs_cents: 695, actief: false })] }],
+        ['twee op de kassa, één aan', [], { artikelen: [art(), art({ id: 'a2', actief: false })] }],
+        ['twee op de webshop, geen op de kassa', ['artikel'], { artikelen: [web(), web({ id: 'w2', prijs_cents: null })] }],
+        ['twee op de webshop, wel een op de kassa', [], { artikelen: [art(), web(), web({ id: 'w2' })] }],
+        ['een op de webshop voor een andere prijs', [], { artikelen: [web(), web({ id: 'w2', prijs_cents: 900 })] }],
+        ['adres bezet en geen artikel', ['slug'], { artikelen: [], adres_bezet: true }],
+        ['adres bezet door het eigen artikel', [], { adres_bezet: true }],
+        ['live en te koop', [], { op_site: true }],
+        ['live, product uit', ['site'], { op_site: true, actief: false }],
+        ['live, artikel uit', ['site'], { op_site: true, artikelen: [art({ actief: false })] }],
+        ['artikel met een adres op de site, zonder prijs', ['site'], { artikelen: [web({ website: true, prijs_cents: null })] }],
+        ['live, percentage onbekend', ['alcoholpercentage'], { op_site: true, alcohol_pct: null }],
+        ['live, te sterk voor online', ['alcoholpercentage'], { op_site: true, alcohol_pct: 17 }],
+        ['live, 18+ zonder percentage en geen bier of wijn', ['alcoholpercentage'], { op_site: true, type: 'doos', alcohol_pct: null }],
+        ['live, geen drank', [], { op_site: true, type: 'zuur', alcohol: false, alcohol_pct: null }],
+    ])('%s', (_, mist, o) => expect(van(o).mist).toEqual(mist));
+
+    it('site staat in gewone woorden op de kaart, en vult hij het percentage in dan gaat de regel mee', () => {
+        const r = van({ op_site: true, alcohol_pct: null }), v = { invoer_id: 'inv', regels: [r] };
+        expect(wijzigRegel(v, 1, { alcohol_pct: 6 }).regels[0].mist).toEqual([]);
+        expect(wijzigRegel(v, 1, { alcohol_pct: 15 }).regels[0].mist).toEqual(['alcoholpercentage']);
+        expect(schapkaart({ invoer_id: 'inv', regels: [van({ op_site: true, actief: false })] }, {}).regels[0]).toMatchObject({ gaat_mee: false, mist: ['jouw knop voor de site: daar is het nu niet te koop'] });
+    });
+    it('noemt de andere artikelen met hun eigen prijs, en of ze meegaan', () => {
+        const r = van({ artikelen: [art(), web(), web({ id: 'w2', naam: 'Koker', prijs_cents: 550 }), web({ id: 'w3', naam: 'Oud', prijs_cents: null, actief: false })] });
+        expect(r.andere!.map((x) => x.mee)).toEqual([true, false, false]);
+        const zinnen = (v: Schapregel) => schapkaart({ invoer_id: 'inv', regels: [v] }, {}).regels[0].andere;
+        expect(zinnen(r)).toEqual(['Testblond los: houdt ook € 3,75.', 'Koker: blijft € 5,50.', 'Oud (staat uit): blijft zonder prijs.']);
+        expect(zinnen(wijzigRegel({ invoer_id: 'inv', regels: [r] }, 1, { prijs_cents: 400 }).regels[0])[0]).toBe('Testblond los: gaat mee van € 3,75 naar € 4,00.');
+        expect(van({ artikelen: [] }).andere).toBeUndefined();
+        /* Weet het kantoor niet welk artikel het is, dan gaat er ook niets mee. */
+        expect(van({ artikelen: [art(), art({ id: 'a2' })] }).andere!.map((x) => x.mee)).toEqual([false, false]);
+    });
+    it('fles en koker allebei aan: de fles krijgt de prijs, de koker houdt de zijne, en zonder verandering is er niets te vragen', () => {
+        const artikelen = [art({ id: 'a2', naam: 'Koker', prijs_cents: 695, btw_pct: 9 }), art()];
+        expect(schapkaart({ invoer_id: 'inv', regels: [van({ artikelen })] }, {}).regels[0]).toMatchObject({ gaat_mee: true, prijs: '€ 3,75', btw_was: null, andere: ['Koker: blijft € 6,95.'] });
+        expect(maakSchapvoorstel(inv({ producten: [p({ artikelen })] })).voorstel).toBeNull();
+    });
+    it('een plek die geen plek in de winkel is telt niet', () => expect(van({ afdeling_id: 'lade' })).toMatchObject({ afdeling_id: null, mist: ['plek'] }));
+    it('grenzen: dezelfde als in de database', () => {
+        const goed = { prijs_cents: 9_999_999, btw_pct: 21, statiegeld_cents: 10_000, afdeling_id: 'a' };
+        expect(mistVoorKassa(goed)).toEqual([]);
+        expect(mistVoorKassa({ ...goed, prijs_cents: 10_000_000, statiegeld_cents: 10_001 })).toEqual(['prijs', 'statiegeld']);
+    });
+});
+
+describe('zijn eigen keuzes en een vers voorstel', () => {
+    const maak = (o: Partial<Schapinvoer> = {}) => maakSchapvoorstel(inv({ producten: [p({ inkoop_cents: 170 })], ...o })).voorstel!;
+    const plekken = { 'plek-bier': 'Bierwand', 'plek-wijn': 'Wijnkist' };
+
+    it('alleen wat hij echt anders koos is zijn keuze, en dat blijft gelden', () => {
+        const w = wijzigRegel(maak(), 1, { prijs_cents: 400, btw_pct: 21, statiegeld_cents: 15 });
+        expect(w.regels[0].zelf).toEqual({ prijs_cents: 400 });
+        const vers = neemKeuzesOver(maak({ producten: [p({ inkoop_cents: 170, statiegeld_cents: 25 })], factuur: null }), w, plekken);
+        expect(vers.regels[0]).toMatchObject({ prijs_cents: 400, prijs_van: 'zelf', statiegeld_cents: 25, zelf: { prijs_cents: 400 } });
+        /* Nog een keer overnemen verandert niets meer. */
+        expect(neemKeuzesOver(maak({ producten: [p({ inkoop_cents: 170, statiegeld_cents: 25 })], factuur: null }), vers, plekken)).toEqual(vers);
+    });
+    it('leeg haalt zijn keuze weg, en een plek die er niet meer is vervalt', () => {
+        const w = wijzigRegel(maak(), 1, { prijs_cents: 400, afdeling_id: 'plek-wijn' });
+        expect(wijzigRegel(w, 1, { prijs_cents: null }).regels[0].zelf).toEqual({ afdeling_id: 'plek-wijn' });
+        expect(neemKeuzesOver(maak(), w, { 'plek-bier': 'Bierwand' }).regels[0]).toMatchObject({ afdeling_id: 'plek-bier', prijs_cents: 400, zelf: { prijs_cents: 400 } });
+    });
+    it('hoort bij het product, niet bij het regelnummer', () => {
+        const w = wijzigRegel(maak(), 1, { prijs_cents: 400 }), ander = maak({ regels: [l(1, { product_id: 'p2' })], producten: [p({ id: 'p2', inkoop_cents: 170 })] });
+        expect(neemKeuzesOver(ander, w, plekken)).toEqual(ander);
+        const n = wijzigRegel(maak({ regels: [nieuw(1)] }), 1, { prijs_cents: 450 });
+        /* Na het boeken heeft het nieuwe product een nummer. */
+        const geboekt = maak({ regels: [nieuw(1, { product_id: 'p1' })], producten: [p({ prijs_cents: null, inkoop_cents: 180, actief: false, statiegeld_cents: 0, alcohol_pct: null, afdeling_id: null, artikelen: [] })], vorig: n });
+        expect(neemKeuzesOver(geboekt, n, plekken).regels[0]).toMatchObject({ product_id: 'p1', soort: 'nieuw', prijs_cents: 450 });
+        expect(zelfdeVoorstel(n, neemKeuzesOver(geboekt, n, plekken))).toBe(true);
+    });
+    it('een ander nieuw product op dezelfde regel begint zonder zijn oude keuzes', () => {
+        const mk = (c: Record<string, unknown>) => maak({ regels: [nieuw(1, {}, c)] }), malt = { naam: 'Testmalt', alcohol_pct: 0 };
+        const koos = wijzigRegel(mk(malt), 1, { statiegeld_cents: 0, btw_pct: 9, alcohol_pct: 0.3, prijs_cents: 295 });
+        expect(neemKeuzesOver(mk(malt), koos, plekken).regels[0]).toMatchObject({ prijs_cents: 295, alcohol_pct: 0.3 });
+        expect(keuzeKwijt(neemKeuzesOver(mk(malt), koos, plekken), koos)).toBe(false);
+        for (const c of [{ naam: 'Testtripel', alcohol_pct: 0 }, { ...malt, type: 'zuur' }, { ...malt, alcohol_pct: 9 }, { naam: 'Testmalt' }]) {
+            const vers = neemKeuzesOver(mk(c), koos, plekken);
+            expect(vers, JSON.stringify(c)).toEqual(mk(c));
+            expect(keuzeKwijt(vers, koos)).toBe(true);
+        }
+    });
+    it('verbeterde iemand het percentage bij het product, dan vervalt alleen zijn keuze daarover', () => {
+        const met = (pct: number | null) => maak({ producten: [p({ inkoop_cents: 170, alcohol_pct: pct })] }), koos = wijzigRegel(met(null), 1, { alcohol_pct: 0.4, prijs_cents: 425 });
+        const vers = neemKeuzesOver(met(8), koos, plekken);
+        expect(vers.regels[0]).toMatchObject({ alcohol_pct: 8, prijs_cents: 425, zelf: { prijs_cents: 425 } });
+        expect(keuzeKwijt(vers, koos)).toBe(true);
+        expect(zelfdeVoorstel(met(6), { ...met(6), regels: [{ ...met(6).regels[0], alcohol_bron: 5 }] })).toBe(false);
+    });
+    it('zelfdeVoorstel: een scan, een foto en de volgorde van de velden tellen niet, een andere prijs of telling wel', () => {
+        const v = maak(), r = v.regels[0], met = (o: Partial<Schapregel>) => ({ ...v, regels: [{ ...r, ...o }] });
+        expect(zelfdeVoorstel(v, met({ open: ['barcode'], foto_id: 'f1' }))).toBe(true);
+        expect(zelfdeVoorstel(v, { regels: [Object.fromEntries(Object.entries(r).reverse()) as unknown as Schapregel], invoer_id: 'inv' })).toBe(true);
+        for (const o of [{ prijs_cents: 380 }, { btw_pct: 9 }, { statiegeld_cents: 25 }, { inkoop_cents: 190 }, { afdeling_id: 'plek-wijn' }, { mist: ['artikel'] }, { product_id: 'p9' }]) expect(zelfdeVoorstel(v, met(o)), JSON.stringify(o)).toBe(false);
+        expect(zelfdeVoorstel(v, { ...v, regels: [] })).toBe(false);
+        expect(zelfdeVoorstel(v, { ...v, invoer_id: 'ander' })).toBe(false);
+    });
 });

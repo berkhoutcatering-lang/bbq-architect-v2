@@ -28,7 +28,7 @@
 --    prijs, btw, statiegeld, plek   niet ingevuld, of geen geldige waarde
 --    niet_geleverd                  er is niets van binnengekomen
 --    gewicht                        dit product gaat niet per stuk
---    artikel                        er zijn meer kassa-artikelen van dit product
+--    artikel                        er zijn meer kassa-artikelen van dit product, en niet één daarvan is duidelijk het gewone
 --    slug                           het adres van dit product is al van een ander artikel, of van een met een eigen prijs
 --    site                           het is nu niet te koop op de site, en met dit ja zou het dat wel zijn
 --    alcoholpercentage              het staat op de site, en die vraagt een percentage onder de 15
@@ -293,6 +293,7 @@ DECLARE
     v_mist    TEXT[];
     v_kassa   INTEGER;
     v_aan     INTEGER;
+    v_gelijk  INTEGER;
     v_site    INTEGER;
     v_mee     UUID[];
     v_alcohol BOOLEAN;
@@ -377,25 +378,28 @@ BEGIN
 
         -- Is dit nog wat Mathijs zag? Prijs, btw, statiegeld, 18+, plek en artikelen staan er nog net zo bij als toen het gevraagd werd.
         v_nu := public.kantoor_schap_stand(p_org, p.id, NULL) - ARRAY['slug', 'pagina_status'];
-        -- Bestond het toen nog niet, dan is het nog precies wat de boekfunctie van deze regel maakte.
+        -- Bestond het toen nog niet, dan is het nog precies wat de boekfunctie van deze regel maakte. alcohol_bron is het percentage dat bij het
+        -- vragen bij Uitpakken stond; verbeterde Mathijs het op de kaart, dan staat zijn percentage in alcohol_pct.
         v_toen := CASE WHEN r ->> 'product_id' IS NOT NULL THEN (k.stand -> p.id::TEXT) - ARRAY['slug', 'pagina_status']
                        ELSE v_nu || jsonb_build_object('btw_pct', COALESCE(x.btw_pct, 21), 'statiegeld_cents', 0, 'afdeling_id', NULL, 'andere_artikelen', '[]'::JSONB,
-                                                       'alcohol_pct', CASE WHEN p.alcohol_pct IS NOT NULL THEN v_pct END) END;
+                                                       'alcohol_pct', CASE WHEN r ? 'alcohol_bron' THEN round((r ->> 'alcohol_bron')::NUMERIC, 2) WHEN p.alcohol_pct IS NOT NULL THEN v_pct END) END;
         IF cardinality(v_mist) = 0 AND ((v_nu = v_toen AND p.actief = COALESCE((r -> 'oud' ->> 'actief')::BOOLEAN, false)) IS NOT TRUE OR p.winkelprijs_incl_cents IS DISTINCT FROM (r -> 'oud' ->> 'prijs_cents')::INTEGER) THEN
             RAISE EXCEPTION '"%" is veranderd sinds het voorstel', p.naam USING ERRCODE = 'WV051';
         END IF;
 
-        -- Het kassa-artikel: het enige op de toonbank, of het enige dat aan staat. Staat er geen op de toonbank, dan het artikel van de webshop, als dat
-        -- dezelfde fles is: nog zonder prijs, of voor de prijs van het product. Een artikel met een eigen prijs (een fles in een koker) blijft zoals het is.
+        -- Het kassa-artikel: het enige op de toonbank, of het enige dat aan staat, of het enige dat aan staat voor de prijs van het product. Staat er geen
+        -- op de toonbank, dan het artikel van de webshop, als dat dezelfde fles is: nog zonder prijs, of voor de prijs van het product. Een artikel met een
+        -- eigen prijs (een fles in een koker) blijft zoals het is. Zelfde keuze als kiesArtikel in schap.ts.
         SELECT count(*) FILTER (WHERE 'toonbank' = ANY (e.kanalen)), count(*) FILTER (WHERE 'toonbank' = ANY (e.kanalen) AND e.actief),
-               count(*) FILTER (WHERE NOT 'toonbank' = ANY (e.kanalen) AND (e.prijs_cents IS NULL OR e.prijs_cents = p.winkelprijs_incl_cents)) INTO v_kassa, v_aan, v_site
+               count(*) FILTER (WHERE 'toonbank' = ANY (e.kanalen) AND e.actief AND e.prijs_cents = p.winkelprijs_incl_cents),
+               count(*) FILTER (WHERE NOT 'toonbank' = ANY (e.kanalen) AND (e.prijs_cents IS NULL OR e.prijs_cents = p.winkelprijs_incl_cents)) INTO v_kassa, v_aan, v_gelijk, v_site
           FROM public.kantoor_schap_eigen(p_org, p.id) e;
         a := NULL;
-        IF (v_kassa > 1 AND v_aan <> 1) OR (v_kassa = 0 AND v_site > 1) THEN
+        IF (v_kassa > 1 AND v_aan <> 1 AND v_gelijk <> 1) OR (v_kassa = 0 AND v_site > 1) THEN
             v_mist := v_mist || 'artikel'::TEXT;
         ELSE
             SELECT * INTO a FROM public.kantoor_schap_eigen(p_org, p.id) e
-             WHERE 'toonbank' = ANY (e.kanalen) OR (v_kassa = 0 AND (e.prijs_cents IS NULL OR e.prijs_cents = p.winkelprijs_incl_cents)) ORDER BY e.actief DESC, e.id LIMIT 1;
+             WHERE 'toonbank' = ANY (e.kanalen) OR (v_kassa = 0 AND (e.prijs_cents IS NULL OR e.prijs_cents = p.winkelprijs_incl_cents)) ORDER BY e.actief DESC, (e.prijs_cents = p.winkelprijs_incl_cents) IS TRUE DESC, e.id LIMIT 1;
             -- De site haalt de prijs bij het artikel met hetzelfde adres. Is dat adres van iets anders, dan zou daar een verkeerde prijs staan.
             IF a.id IS NULL AND EXISTS (SELECT 1 FROM public.winkel_artikelen WHERE organization_id = p_org AND p.slug IN (slug, website_slug)) THEN v_mist := v_mist || 'slug'::TEXT; END IF;
             -- Iets op de site te koop zetten blijft de knop van Mathijs. Hoort dit bij een pagina die live staat of bij een adres van de website, maar is het

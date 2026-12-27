@@ -145,7 +145,7 @@ describe('Content-ketting', () => {
 
 describe('Opslaan', () => {
     /** Nep-Supabase die bijhoudt welke tabellen en buckets geraakt worden. */
-    function nep(rijen: { id: string; soort: string; product_sleutel: string | null; status: string }[] = []) {
+    function nep(rijen: { id: string; soort: string; product_sleutel: string | null; status: string }[] = [], tussendoor = false) {
         const tabellen = new Set<string>(), buckets = new Set<string>(), log: string[] = [];
         const sb = {
             from(t: string) {
@@ -153,7 +153,10 @@ describe('Opslaan', () => {
                 return {
                     select: () => ({ eq: () => ({ eq: async () => ({ data: rijen, error: null }) }) }),
                     insert: async (r: { soort: string }) => { log.push(`insert ${r.soort}`); return { error: null }; },
-                    update: (r: { soort: string }) => ({ eq: async () => { log.push(`update ${r.soort}`); return { error: null }; } }),
+                    update: (r: { soort: string }) => {
+                        const q = { eq: () => q, select: async () => { log.push(`update ${r.soort}`); return { data: tussendoor ? [] : [{ id: '2' }], error: null }; } };
+                        return q;
+                    },
                 };
             },
             storage: { from(b: string) { buckets.add(b); return { upload: async () => ({ error: null }) }; } },
@@ -178,5 +181,10 @@ describe('Opslaan', () => {
         expect(r).toEqual({ nieuw: 9, bijgewerkt: 1, vastgezet: 1 });
         expect(n.log).toContain('update quiz');
         expect(n.log).not.toContain('update post');
+    });
+    it('keurt Mathijs goed terwijl het bestand omhoog gaat, dan telt het niet als bijgewerkt', async () => {
+        const u = await maakLevering(TESTLEVERING, hulp);
+        const n = nep([{ id: '2', soort: 'quiz', product_sleutel: null, status: 'concept' }], true);
+        expect(await bewaarLevering(n.sb, { organizationId: 'org', leveringSleutel: 'proef' }, u)).toEqual({ nieuw: 10, bijgewerkt: 0, vastgezet: 1 });
     });
 });

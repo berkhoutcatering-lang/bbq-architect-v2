@@ -21,11 +21,11 @@ export async function bewaarLevering(
     const uit: Opgeslagen = { nieuw: 0, bijgewerkt: 0, vastgezet: 0 };
     const { data: al, error } = await sb
         .from('kantoor_concepten')
-        .select('id, soort, product_sleutel, status')
+        .select('id, soort, product_sleutel, status, updated_at')
         .eq('organization_id', o.organizationId)
         .eq('levering_sleutel', o.leveringSleutel);
     if (error) throw new Error(`concepten lezen: ${error.message}`);
-    const bestaand = new Map((al ?? []).map((r) => [`${r.soort}|${r.product_sleutel ?? ''}`, r as { id: string; status: string }]));
+    const bestaand = new Map((al ?? []).map((r) => [`${r.soort}|${r.product_sleutel ?? ''}`, r as { id: string; status: string; updated_at: string }]));
 
     for (const c of uitslag.concepten) {
         const oud = bestaand.get(`${c.soort}|${c.product_sleutel ?? ''}`);
@@ -47,11 +47,12 @@ export async function bewaarLevering(
             ai_uitvoer_tokens: c.ai?.uitvoer ?? 0,
             updated_at: new Date().toISOString(),
         };
-        const r = oud
-            ? await sb.from('kantoor_concepten').update(rij).eq('id', oud.id)
+        /* Keurde jij het goed terwijl het bestand nog omhoog ging, dan blijft jouw keuze staan. */
+        const r: { error: { message: string } | null; data?: unknown[] | null } = oud
+            ? await sb.from('kantoor_concepten').update(rij).eq('id', oud.id).eq('status', 'concept').eq('updated_at', oud.updated_at).select('id')
             : await sb.from('kantoor_concepten').insert(rij);
         if (r.error) throw new Error(`${c.titel}: ${r.error.message}`);
-        if (oud) uit.bijgewerkt++; else uit.nieuw++;
+        if (!oud) uit.nieuw++; else if (r.data?.length) uit.bijgewerkt++; else uit.vastgezet++;
     }
     return uit;
 }

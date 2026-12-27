@@ -11,8 +11,8 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
     const rijen = (t: string) => (db[t] ??= []);
     const botst = (t: string, r: Rij, sleutels: string[]) => rijen(t).find((x) => sleutels.every((s) => x[s] === r[s]));
 
-    /** Ook 'plan->>stap', zoals de database. */
-    const waarde = (r: Rij, k: string) => { const [kol, veld] = k.split('->>'); return veld ? (r[kol] as Rij | undefined)?.[veld] : r[kol]; };
+    /** Ook 'plan->>stap' en 'inhoud->product->>id', zoals de database. */
+    const waarde = (r: Rij, k: string) => k.split(/->>?/).reduce<unknown>((w, veld) => (w as Rij | undefined)?.[veld], r);
 
     function from(tabel: string) {
         const filters: ((r: Rij) => boolean)[] = [];

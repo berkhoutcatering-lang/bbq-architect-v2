@@ -378,7 +378,7 @@ INSERT INTO winkel_artikel_slots (organization_id, artikel_id, volgorde, slot_ty
 INSERT INTO winkel_plaatsingen (organization_id, product_id, locatie_id, rol) SELECT pg_temp.o(), pg_temp.p(n), pg_temp.l(4), 'verkoop' FROM generate_series(11, 16) n;
 
 DO $$
-DECLARE d UUID; e UUID; r JSONB; n JSONB; u TEXT; z TEXT; p UUID;
+DECLARE d UUID; e UUID; r JSONB; n JSONB; u TEXT; w TEXT; z TEXT; p UUID;
 BEGIN
     UPDATE kantoor_kettingsoorten SET modus = 'echt' WHERE soort = 'levering';
     -- Tussen het ja en het boeken.
@@ -387,6 +387,13 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.geval(d, n || r) LIKE '{%', 'Ja: verandert er niets, dan gaat het gewoon door');
     PERFORM pg_temp.eis(pg_temp.geval(d, n, format('SELECT pg_temp.nieuw(%L, 1, ''Heel Andere Wijn'', ''bier'', 5)', d)) = 'fout:WV051' AND pg_temp.geval(d, n, format('SELECT pg_temp.nieuw(%L, 1, ''Hopje Goud'', ''wijn'', 5)', d)) = 'fout:WV051',
         'Ja op een nieuw product: een andere naam of een andere soort is een ander product, opnieuw vragen');
+    -- alcohol_bron = wat er bij Uitpakken stond toen het gevraagd werd.
+    PERFORM pg_temp.eis(pg_temp.geval(d, jsonb_build_array(pg_temp.wil(1, NULL, 425, '{"alcohol_pct": 6.5, "alcohol_bron": 5}')), NULL, format('SELECT p.alcohol_pct::text FROM winkel_producten p WHERE p.id = (pg_temp.regel(%L, 1)).winkel_product_id', d)) = '6.50'
+        AND pg_temp.geval(d, jsonb_build_array(pg_temp.wil(1, NULL, 425, '{"alcohol_pct": 6.5, "alcohol_bron": 5}')), format('SELECT pg_temp.nieuw(%L, 1, ''Hopje Goud'', ''bier'', 9)', d)) = 'fout:WV051'
+        AND pg_temp.geval(d, jsonb_build_array(pg_temp.wil(1, NULL, 425, '{"alcohol_pct": 9, "alcohol_bron": 5}')), format('SELECT pg_temp.nieuw(%L, 1, ''Hopje Goud'', ''bier'', 9)', d)) = 'fout:WV051'
+        AND pg_temp.geval(d, jsonb_build_array(pg_temp.wil(1, NULL, 425, '{"alcohol_pct": 6.5, "alcohol_bron": null}')), format('SELECT pg_temp.nieuw(%L, 1, ''Hopje Goud'', ''bier'')', d)) LIKE '{%'
+        AND pg_temp.geval(d, jsonb_build_array(pg_temp.wil(1, NULL, 425, '{"alcohol_pct": 6.5, "alcohol_bron": null}'))) = 'fout:WV051',
+        'Ja op een nieuw product: verbeterde Mathijs het percentage op de kaart, dan geldt zijn ja; veranderde het bij Uitpakken, dan opnieuw vragen');
     PERFORM pg_temp.eis(pg_temp.geval(d, n, format('SELECT pg_temp.nieuw(%L, 1, ''Hopje Goud'', ''bier'', 5, f => 4), pg_temp.tel(%1$L, 1, 8)', d)) = 'fout:WV051' AND pg_temp.geval(d, r, format('SELECT pg_temp.koppel(%L, 2, pg_temp.p(11), 4), pg_temp.tel(%1$L, 2, 8)', d)) = 'fout:WV051',
         'Ja: een ander aantal per doos is een andere inkoop en een andere marge, bij nieuw en bij bekend');
     PERFORM pg_temp.eis(pg_temp.geval(d, n, format('SELECT pg_temp.koppel(%L, 1, pg_temp.p(12))', d)) = 'fout:WV051' AND pg_temp.geval(d, r, format('SELECT pg_temp.nieuw(%L, 2, ''Merk Blond'')', d)) = 'fout:WV051'
@@ -424,6 +431,13 @@ BEGIN
     u := pg_temp.geval(d, r, NULL, format('SELECT concat_ws('' '', j ->> ''voor'', ''|'', j ->> ''na'') FROM (SELECT jsonb_build_object(''voor'', (SELECT string_agg(concat(m ->> ''naam'', '' '', m ->> ''prijs_cents''), '','') FROM jsonb_array_elements(g #> ''{voor,andere_artikelen}'') m), ''na'',
         (SELECT string_agg(concat(m ->> ''naam'', '' '', m ->> ''prijs_cents''), '','') FROM jsonb_array_elements(g #> ''{na,andere_artikelen}'') m)) AS j FROM kantoor_opdrachten o, LATERAL (SELECT o.bewijs #> ''{uitgevoerd,regels,0}'' AS g) h WHERE o.dossier_id = %L AND o.object = ''schap#90'') k', d));
     PERFORM pg_temp.eis(u = 'Blond in een koker 950,Blond los 400,Blond nog zonder prijs  | Blond in een koker 950,Blond los 425,Blond nog zonder prijs ', 'Prijs: het bewijs noemt ook de andere artikelen van dit product, met voor en na (' || u || ')');
+    -- Fles en koker staan allebei aan op de kassa.
+    w := format('UPDATE winkel_artikelen SET kanalen = ''{webshop,toonbank}'' WHERE id = %L', pg_temp.a(22));
+    PERFORM pg_temp.eis(pg_temp.geval(d, r, NULL, z, w) LIKE '21:425:21:t:% 22:950:9:t:t:f:%', 'Artikel: staan de fles en een koker allebei aan, dan krijgt de fles de prijs en houdt de koker de zijne');
+    PERFORM pg_temp.eis(pg_temp.mist(pg_temp.geval(d, r, NULL, NULL, w || format('; UPDATE winkel_artikelen SET prijs_cents = 410 WHERE id = %L', pg_temp.a(21)))) = 'artikel'
+        AND pg_temp.mist(pg_temp.geval(d, r, NULL, NULL, w || format('; UPDATE winkel_artikelen SET prijs_cents = 400 WHERE id = %L', pg_temp.a(22)))) = 'artikel'
+        AND pg_temp.mist(pg_temp.geval(d, r, NULL, NULL, w || format('; UPDATE winkel_artikelen SET actief = false WHERE id IN (%L, %L)', pg_temp.a(21), pg_temp.a(22)))) = 'artikel',
+        'Artikel: heeft geen van beide de prijs van het product, of allebei, of staan ze uit: niet gokken');
     PERFORM pg_temp.eis(pg_temp.geval(d, r, NULL, z, format('UPDATE winkel_artikelen SET prijs_cents = 350 WHERE id IN (%L, %L)', pg_temp.a(21), pg_temp.a(23))) LIKE '21:425:%23:425:%', 'Prijs: ook wie de oude kassaprijs had gaat mee, al stond er op het product iets anders');
     PERFORM pg_temp.eis(pg_temp.geval(d, r, format($x$CREATE FUNCTION public.proef_mee() RETURNS TRIGGER LANGUAGE plpgsql AS $f$ BEGIN IF NEW.id = %L THEN NEW.prijs_cents := OLD.prijs_cents; END IF; RETURN NEW; END $f$;
         CREATE TRIGGER proef_mee BEFORE UPDATE ON winkel_artikelen FOR EACH ROW EXECUTE FUNCTION public.proef_mee()$x$, pg_temp.a(23))) = 'fout:WV052', 'Teruglezen: ook het artikel dat meegaat moet de nieuwe prijs echt hebben');
