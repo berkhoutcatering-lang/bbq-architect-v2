@@ -2,6 +2,7 @@
  * Tikken op de besluitenlijst. Alleen de eigenaar, en elk antwoord gaat met zijn
  * eigen login naar de database; die controleert het nog een keer. Voorraad verandert
  * hier maar op één manier: na "Goed" bij het laatste verschil van een echte, getelde levering.
+ * De prijs op de kassa ook: na "Ja, zet klaar" op de kaart Naar het schap, als die levering geboekt is.
  */
 
 'use server';
@@ -9,18 +10,21 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { bewaarNummers, leesNummers } from '@/app/leveranciers/nummers';
-import { boekLevering, boekzin } from '@/lib/kantoor/dossier/boeken';
+import { boekLevering, boekzin, type Boekuitslag } from '@/lib/kantoor/dossier/boeken';
 import { leesOpnieuw } from '@/lib/kantoor/dossier/levering';
 import { allesZoalsGetoond, keurGoed, kiesBesluit, maakTaken } from '@/lib/kantoor/dossier/opslag';
 import { normId } from '@/lib/kantoor/dossier/plek';
+import { leesSchap, leveringenVan, sluitSchap, wijzigSchap, type Schapwijziging } from '@/lib/kantoor/dossier/schapServer';
 import { zetTellingKlaar } from '@/lib/kantoor/dossier/telling';
 import type { KetenRij } from '@/lib/kantoor/dossier/kaart';
 import type { Lezing } from '@/lib/kantoor/dossier/lees';
 import { MAX_VRAGEN, vulIn } from '@/lib/kantoor/dossier/navraag';
-import { leesLeveranciers, nieuweNummers } from './laad';
+import { leesLeveranciers, leesStukken, magIneens, nieuweNummers, type Schapstuk } from './laad';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 
 export type Uit = { ok: string } | { fout: string } | { /** Eerst antwoord van Mathijs nodig. */ vraag: string; ketenId: string; invoerId: string };
+/** kijk: er is nog niets goedgekeurd. De kaart is ververst; hij kijkt nog een keer en zegt dan pas ja. */
+export type SchapUit = { ok: string } | { fout: string } | { kijk: string };
 
 const ONGELDIG = { fout: 'Dit klopt niet. Ververs de lijst.' };
 const VERANDERD = 'Dit is intussen veranderd. Ververs de lijst.';
@@ -46,7 +50,7 @@ async function eigenaar() {
 }
 type Eigenaar = NonNullable<Awaited<ReturnType<typeof eigenaar>>>;
 
-async function tik<T>(vorm: z.ZodType<T>, invoer: unknown, doe: (s: Eigenaar, v: T) => Promise<Uit>): Promise<Uit> {
+async function tik<T, U = Uit>(vorm: z.ZodType<T>, invoer: unknown, doe: (s: Eigenaar, v: T) => Promise<U>): Promise<U | { fout: string }> {
     const p = vorm.safeParse(invoer);
     if (!p.success) return ONGELDIG;
     const s = await eigenaar();
@@ -289,18 +293,23 @@ async function bewaarAlIngevoerd(s: Eigenaar, ketenId: string, invoerId: string)
 const Besluit = z.object({ id: z.uuid(), versie: z.number().int().positive() });
 const TIK: Record<string, string> = { veranderd: 'Het voorstel is intussen veranderd. Ververs de lijst.', al_beslist: 'Dit is al beslist.', reden_nodig: 'Schrijf er kort bij waarom.' };
 
-/** Na een akkoord op een echte levering: boeken als dit het laatste was. Het akkoord zelf staat dan al vast. */
-async function boekNa(orgId: string, invoerIds: string[]): Promise<string> {
-    const zinnen = new Set<string>();
-    for (const id of invoerIds) {
-        try {
-            zinnen.add(boekzin(await boekLevering(createServiceSupabase(), orgId, id)));
-        } catch (e) {
-            console.error('[besluiten] boeken', e instanceof Error ? e.message : e);
-            zinnen.add('Het boeken lukte nu niet. Je antwoord is bewaard: open de levering bij Uitpakken en tik op Klaar met tellen.');
-        }
-        revalidatePath(`/m/uitpakken/${id}`);
+const MEEKIJKEN = 'Het kantoor kijkt nu alleen mee: er gaat niets naar de kassa.';
+const BOEKEN_MISLUKT = 'Het boeken lukte nu niet. Je antwoord is bewaard: open de levering bij Uitpakken en tik op Klaar met tellen.';
+/** Null: een storing. Het akkoord zelf staat dan al vast, en nog eens proberen is veilig. */
+async function boek(orgId: string, invoerId: string): Promise<Boekuitslag | null> {
+    try {
+        return await boekLevering(createServiceSupabase(), orgId, invoerId);
+    } catch (e) {
+        console.error('[besluiten] boeken', e instanceof Error ? e.message : e);
+        return null;
+    } finally {
+        revalidatePath(`/m/uitpakken/${invoerId}`);
     }
+}
+/** Na een akkoord op een echte levering: boeken als dit het laatste was. Een ja op het schap gaat daarna mee naar de kassa. */
+async function boekNa(orgId: string, invoerIds: string[], bijSchaduw = ''): Promise<string> {
+    const zinnen = new Set<string>();
+    for (const id of invoerIds) { const b = await boek(orgId, id); zinnen.add(!b ? BOEKEN_MISLUKT : b.stand === 'schaduw' ? bijSchaduw : boekzin(b)); }
     return zin(...zinnen);
 }
 const zin = (...delen: string[]) => delen.filter(Boolean).join(' ');
@@ -317,13 +326,91 @@ export async function beslis(invoer: unknown): Promise<Uit> {
     });
 }
 
+/** Eén ja voor alles wat op het scherm stond, ook het schap van dezelfde levering. Een schapkaart met een waarschuwing gaat niet mee. */
 export async function allesGoed(invoer: unknown): Promise<Uit> {
     return tik(z.array(Besluit).min(1).max(50), invoer, async (s, v) => {
-        const r = await allesZoalsGetoond(s.sb, s.orgId, v.map((b) => ({ besluitId: b.id, versie: b.versie })));
-        const geboekt = await boekNa(s.orgId, r.leveringen);
+        const svc = createServiceSupabase();
+        const schap = (await Promise.all((await leveringenVan(svc, s.orgId, v.map((b) => b.id))).map((id) => leesSchap(svc, s.orgId, id)))).flat();
+        const zelf = v.filter((b) => schap.some((x) => x.besluitId === b.id && !magIneens(x)));
+        const r = await allesZoalsGetoond(s.sb, s.orgId, v.filter((b) => !zelf.includes(b)).map((b) => ({ besluitId: b.id, versie: b.versie })));
+        const metSchap = r.akkoord.some((id) => schap.some((x) => x.besluitId === id));
+        const geboekt = await boekNa(s.orgId, [...new Set([...r.leveringen, ...await leveringenVan(svc, s.orgId, r.akkoord)])], metSchap ? MEEKIJKEN : '');
         const n = r.tegengehouden.length;
-        if (!n) return { ok: zin(`${r.akkoord.length} goedgekeurd.`, geboekt) };
+        if (!n && !zelf.length) return { ok: zin(`${r.akkoord.length} goedgekeurd.`, geboekt) };
         const waarom = new Set(r.tegengehouden.map((t) => TEKST[t.code ?? ''] ?? (n === 1 ? 'Die is intussen veranderd.' : 'Die zijn intussen veranderd.')));
-        return { fout: zin(`${r.akkoord.length} goedgekeurd, ${n} niet.`, ...waarom, geboekt) };
+        if (zelf.length) waarom.add('Bij Naar het schap moet je zelf even kijken.');
+        return { fout: zin(`${r.akkoord.length} goedgekeurd, ${n + zelf.length} niet.`, ...waarom, geboekt) };
     });
+}
+
+/* ---------- Naar het schap ---------- */
+
+/** wijzigingen: alleen wat hij aanraakte. Of de waarden kunnen, kijkt wijzigSchap na. */
+const Schaptik = z.object({ besluitId: z.uuid(), versie: z.number().int().positive(), wijzigingen: z.array(z.unknown()).max(500).default([]) });
+const SCHAP: Record<'veranderd' | 'al_beslist' | 'ongeldig', string> = { veranderd: TIK.veranderd, al_beslist: TIK.al_beslist, ongeldig: 'Deze waarde kan niet.' };
+const NIETS_MEER = 'Er is niets meer te vragen.';
+const KIJK = 'Het voorstel is intussen veranderd. Kijk nog een keer en zeg dan ja.';
+
+/** De waarschuwing op de kaart die hij voor zich had. */
+async function zagHij(orgId: string, besluitId: string): Promise<string> {
+    const { data, error } = await createServiceSupabase().from('kantoor_keuzes').select('waarschuwing').eq('organization_id', orgId).eq('id', besluitId).eq('actie', 'schap').maybeSingle();
+    if (error) throw error;
+    return (data?.waarschuwing as string | null | undefined) ?? '';
+}
+
+/**
+ * "Ja, zet klaar." Eerst zijn wijzigingen bewaren, dan pas goedkeuren, met zijn eigen login en precies die versie. Werd er iets
+ * anders veranderd, of kwam er door zijn wijziging een waarschuwing bij, dan ziet hij eerst de nieuwe kaart. Daarna boeken als
+ * dat nog moet, en dan pas naar de kassa.
+ */
+export async function jaSchap(invoer: unknown): Promise<SchapUit> {
+    return tik(Schaptik, invoer, async (s, v): Promise<SchapUit> => {
+        const svc = createServiceSupabase(), zag = await zagHij(s.orgId, v.besluitId);
+        const w = await wijzigSchap(svc, s.orgId, { ...v, wijzigingen: v.wijzigingen as Schapwijziging[] });
+        if (w.ok === false) return { fout: SCHAP[w.reden] };
+        if (w.besluitId === null) return { ok: NIETS_MEER };
+        if (w.veranderd) return { kijk: KIJK };
+        if (!w.kaart.regels.some((r) => r.gaat_mee)) return { kijk: 'Er kan nog niets naar het schap. Vul eerst in wat er ontbreekt.' };
+        const { waarschuwing } = w.kaart;
+        if (waarschuwing && !(w.besluitId === v.besluitId && w.versie === v.versie) && !zag.includes(waarschuwing)) return { kijk: `Let op. ${waarschuwing} Klopt het zo? Zeg dan nog een keer ja.` };
+        const g = await keurGoed(s.sb, s.orgId, w.besluitId, w.versie);
+        if (g.ok === false) return { fout: TIK[g.reden] };
+        const [invoerId] = await leveringenVan(svc, s.orgId, [w.besluitId]), b = invoerId ? await boek(s.orgId, invoerId) : null;
+        if (!b) return { ok: 'Je ja is bewaard, maar het boeken of het zetten op de kassa lukte nu niet. Staat de levering nog niet in de voorraad, open hem dan bij Uitpakken en tik op Klaar met tellen. Anders probeert het kantoor het vanzelf opnieuw.' };
+        if (b.stand === 'schaduw') return { ok: `Bewaard. ${MEEKIJKEN}` };
+        if (b.stand === 'wacht') return { ok: `Bewaard. Het gaat naar de kassa zodra de levering geboekt is. ${b.waarom}` };
+        if (b.schap?.stand === 'klaar' && b.schap.veranderd) return { kijk: KIJK };
+        return { ok: zin('Bewaard.', boekzin(b)) };
+    });
+}
+
+/** Zijn wijzigingen bewaren zonder ja, of met een lege lijst: laat het voorstel van nu zien. */
+export async function kijkOpnieuw(invoer: unknown): Promise<SchapUit> {
+    return tik(Schaptik, invoer, async (s, v): Promise<SchapUit> => {
+        const w = await wijzigSchap(createServiceSupabase(), s.orgId, { ...v, wijzigingen: v.wijzigingen as Schapwijziging[] });
+        if (w.ok === false) return { fout: SCHAP[w.reden] };
+        if (w.besluitId === null) return { ok: NIETS_MEER };
+        return { ok: v.wijzigingen.length ? 'Bewaard. Er is nog niets naar de kassa.' : 'Dit is het voorstel van nu.' };
+    });
+}
+
+/** Nee. gezien: er stond alleen iets op gewicht op, en daar valt niets aan goed te keuren. Na het boeken blijft nee nee; telt hij de levering daarvoor opnieuw, dan vraagt het kantoor het weer. */
+export async function neeSchap(invoer: unknown): Promise<SchapUit> {
+    return tik(z.object({ besluitId: z.uuid(), versie: z.number().int().positive(), reden: z.string().trim().max(500).optional(), gezien: z.boolean().optional() }), invoer, async (s, v): Promise<SchapUit> => {
+        const r = await kiesBesluit(s.sb, s.orgId, v.besluitId, v.versie, 'afwijzen', v.gezien ? 'Gezien. De winkelprijs kijkt hij zelf na.' : v.reden || undefined);
+        return r.ok === false ? { fout: TIK[r.reden] } : { ok: v.gezien ? 'Gezien. De prijs pas je aan bij Winkel.' : 'Dit gaat niet naar het schap.' };
+    });
+}
+
+/** Klaar met deze kaart: wat bleef liggen hoeft niet meer, of het kantoor voert dit ja toch niet uit. Aan de winkel verandert niets. */
+export async function sluitKaart(invoer: unknown): Promise<SchapUit> {
+    return tik(Besluit.omit({ id: true }).extend({ besluitId: z.uuid() }), invoer, async (s, v): Promise<SchapUit> => {
+        const r = await sluitSchap(createServiceSupabase(), s.orgId, v);
+        return r.ok === false ? { fout: r.reden === 'loopt' ? 'Het kantoor zet dit nog op de kassa. Deze kaart gaat daarna vanzelf weg.' : TIK[r.reden] } : { ok: 'De kaart is weg. Aan de winkel is niets veranderd.' };
+    });
+}
+
+/** Kaartjes, siteteksten en foto's van een levering die al op het schap staat, om te bekijken en te printen. */
+export async function schapstukken(invoer: unknown): Promise<{ data: Schapstuk[] } | { fout: string }> {
+    return tik(z.object({ dossierId: z.uuid() }), invoer, async (s, v) => ({ data: await leesStukken(createServiceSupabase(), s.orgId, v.dossierId) }));
 }

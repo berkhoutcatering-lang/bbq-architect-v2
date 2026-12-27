@@ -10,6 +10,7 @@
 .goed { color: var(--green); }
 .letop { color: var(--amber); font-size: 0.9rem; margin: 0; }
 .vraag { display: grid; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+.deel { margin: 8px 0 0; font-size: 1rem; font-weight: 700; color: var(--brand); }
 .vraagtekst { font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 .keuze { display: grid; gap: 8px; }
 .keuze + .keuze { border-top: 1px solid var(--border); padding-top: 12px; }
@@ -21,7 +22,7 @@
 .nummers { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 0.9rem; }
 .nummers dt { color: var(--muted); }
 .nummers dd { margin: 0; overflow-wrap: anywhere; }
-.kaart summary { cursor: pointer; font-size: 0.9rem; padding: 10px 0; }
+.kaart summary { cursor: pointer; font-size: 0.9rem; padding: 14px 0; }
 .regels { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: 0.9rem; }
 .regels li { display: flex; gap: 12px; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 6px; }
 .regels li span:first-child { overflow-wrap: anywhere; min-width: 0; }

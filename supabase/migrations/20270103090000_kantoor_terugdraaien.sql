@@ -550,8 +550,9 @@ CREATE TRIGGER kantoor_akkoord_vervalt AFTER UPDATE ON public.voorraad_invoer_re
     WHEN (OLD.ontvangen_aantal IS DISTINCT FROM NEW.ontvangen_aantal OR OLD.geteld_kapot IS DISTINCT FROM NEW.geteld_kapot)
     EXECUTE FUNCTION public.kantoor_akkoord_vervalt();
 
--- Als in kantoor_plafond, met drie dingen anders: de inkoopprijs volgt prijs_per van het product, iets kapot
--- wacht ook op een ja, en na het boeken ligt er geen vraag meer over deze levering.
+-- Als in kantoor_plafond, met vier dingen anders: de inkoopprijs volgt prijs_per van het product, bij twee regels
+-- van hetzelfde product telt de hoogste inkoop, iets kapot wacht ook op een ja, en na het boeken ligt er geen vraag
+-- meer over deze levering.
 CREATE OR REPLACE FUNCTION public.kantoor_ontvangst_boek_v2(p_org UUID, p_invoer_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -581,6 +582,8 @@ DECLARE
     v_prijs    NUMERIC;
     v_inkoop   INTEGER;
     v_per      NUMERIC;
+    v_was      INTEGER;
+    v_hoogste  JSONB := '{}'::jsonb;
     v_kapot    NUMERIC;
 BEGIN
     IF v_uid IS NOT NULL AND p_org NOT IN (SELECT private.user_org_ids()) THEN
@@ -732,7 +735,7 @@ BEGIN
 
         -- Boeken met de vaste sleutel: dossier, regel, product, levering.
         v_sleutel := 'kantoor:' || v_d.id || ':r' || r.volgorde || ':p' || v_id || ':o' || v_invoer.id;
-        SELECT voorraad, prijs_per INTO v_voor, v_per FROM public.winkel_producten WHERE id = v_id FOR UPDATE;
+        SELECT voorraad, prijs_per, inkoop_excl_cents INTO v_voor, v_per, v_was FROM public.winkel_producten WHERE id = v_id FOR UPDATE;
         IF v_voor IS NULL THEN
             PERFORM public.winkel_muteer_voorraad(p_org, v_id, 'telling', 0,
                 p_notitie => 'Start bij eerste ontvangst', p_door_user_id => v_uid,
@@ -746,6 +749,13 @@ BEGIN
             p_notitie => COALESCE(v_invoer.leverancier_naam || ' · ', '') || r.bron_naam
                 || CASE WHEN v_akkoord THEN format(' · akkoord Mathijs: %s van %s', v_nu, v_rest) || CASE WHEN v_kapot > 0 THEN format(', %s kapot', v_kapot) ELSE '' END ELSE '' END,
             p_idempotency_key => v_sleutel, p_door_user_id => v_uid);
+        -- In het logboek staat de prijs van de regel zelf. Op het product blijft de hoogste van deze levering, zoals de
+        -- kaart rekent: gratis of goedkoper erbij is niet wat het bier kost. Alles gratis: de prijs die er al stond.
+        IF v_inkoop > 0 THEN
+            v_hoogste := v_hoogste || jsonb_build_object(v_id::TEXT, GREATEST(v_inkoop, (v_hoogste ->> v_id::TEXT)::INTEGER));
+        END IF;
+        v_inkoop := COALESCE((v_hoogste ->> v_id::TEXT)::INTEGER, v_was);
+        UPDATE public.winkel_producten SET inkoop_excl_cents = v_inkoop WHERE id = v_id AND inkoop_excl_cents IS DISTINCT FROM v_inkoop;
 
         -- Teruglezen in dezelfde transactie: voor + mutatie = na, sleutel één keer.
         SELECT voorraad INTO v_na FROM public.winkel_producten WHERE id = v_id;

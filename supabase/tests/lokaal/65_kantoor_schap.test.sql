@@ -86,6 +86,10 @@ CREATE OR REPLACE FUNCTION pg_temp.schap(d UUID, regels JSONB, ronde INT DEFAULT
 DECLARE t UUID := pg_temp.vraag(d, regels, ronde);
 BEGIN PERFORM pg_temp.ja(t); RETURN pg_temp.zet(t); END $$;
 CREATE OR REPLACE FUNCTION pg_temp.onthoud(d UUID, wie TEXT DEFAULT 'server') RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als(wie, format('SELECT kantoor_nieuw_onthoud(%L, %L)', pg_temp.o(), pg_temp.inv(d))) $$;
+-- De regels zoals de app ze leest vlak voor het boeken, en boeken zoals de app het doet.
+CREATE OR REPLACE FUNCTION pg_temp.gezien(d UUID) RETURNS JSONB LANGUAGE sql AS $$
+    SELECT jsonb_agg(jsonb_build_object('regel', volgorde, 'product', winkel_product_id, 'factor', omrekening) ORDER BY volgorde, id) FROM voorraad_invoer_regels WHERE invoer_id = pg_temp.inv(d) $$;
+CREATE OR REPLACE FUNCTION pg_temp.samen(d UUID, gezien JSONB, wie TEXT DEFAULT 'server') RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als(wie, format('SELECT kantoor_levering_boek(%L, %L, %L)', pg_temp.o(), pg_temp.inv(d), gezien)) $$;
 CREATE OR REPLACE FUNCTION pg_temp.prod(id_ UUID) RETURNS winkel_producten LANGUAGE sql AS $$ SELECT x FROM winkel_producten x WHERE id = id_ $$;
 CREATE OR REPLACE FUNCTION pg_temp.art(id_ UUID) RETURNS winkel_artikelen LANGUAGE sql AS $$ SELECT x FROM winkel_artikelen x WHERE id = id_ $$;
 CREATE OR REPLACE FUNCTION pg_temp.taak(t UUID) RETURNS TEXT LANGUAGE sql AS $$ SELECT taakstatus FROM kantoor_opdrachten WHERE id = t $$;
@@ -187,6 +191,29 @@ BEGIN
 
     d := pg_temp.post('N-4', 1802); PERFORM pg_temp.klaar(d, '[["Dubbel op papier","80",21],["Dubbel op papier","80",21]]');
     PERFORM pg_temp.eis(pg_temp.nieuw(d, 1, 'Twee keer') = 'fout:WV053' AND NOT (pg_temp.regel(d, 1)).concept ? 'nieuw', 'Nieuw: hetzelfde artikel twee keer op een levering wordt nooit twee producten');
+END $$;
+
+-- ── Boeken en onthouden in één stap ──
+DO $$
+DECLARE a UUID; b UUID; g JSONB; h JSONB; u TEXT; w TEXT; p UUID;
+BEGIN
+    a := pg_temp.post('E-1', 1802); b := pg_temp.post('E-2', 1802);
+    PERFORM pg_temp.klaar(a, '[["Tweeling 33cl","95",21]]'); PERFORM pg_temp.klaar(b, '[["Tweeling 33cl","95",21]]');
+    PERFORM pg_temp.nieuw(a, 1, 'Tweeling'); PERFORM pg_temp.nieuw(b, 1, 'Tweeling'); PERFORM pg_temp.tel(a, 1); PERFORM pg_temp.tel(b, 1);
+    g := pg_temp.gezien(a); h := pg_temp.gezien(b);
+    PERFORM pg_temp.eis(pg_temp.samen(a, g, 'baas') = 'fout:42501' AND pg_temp.samen(a, g, 'mede') = 'fout:42501' AND pg_temp.samen(a, g, 'niemand') = 'fout:42501', 'Boeken en onthouden: alleen de server');
+    PERFORM pg_temp.eis(pg_temp.als('server', format('SELECT kantoor_levering_boek(''00000000-0000-0000-0000-0000000008b0'', %L, %L)', pg_temp.inv(a), g)) = 'fout:P0002', 'Boeken en onthouden: niet voor een ander bedrijf');
+    PERFORM pg_temp.eis(pg_temp.samen(a, NULL) = 'fout:WV055' AND pg_temp.samen(a, '[]') = 'fout:WV055' AND (SELECT status FROM voorraad_invoer WHERE id = pg_temp.inv(a)) = 'concept', 'Boeken en onthouden: zonder de regels van nu gebeurt er niets');
+    u := pg_temp.samen(a, g); p := (pg_temp.regel(a, 1)).winkel_product_id;
+    PERFORM pg_temp.eis(u LIKE '{%' AND (pg_temp.prod(p)).voorraad = 24 AND EXISTS (SELECT 1 FROM kantoor_artikelkoppelingen WHERE winkel_product_id = p AND actief), 'Boeken en onthouden: geboekt, en het artikel is meteen bekend (' || u || ')');
+    PERFORM pg_temp.eis((pg_temp.regel(b, 1)).winkel_product_id = p AND pg_temp.samen(b, h) = 'fout:WV055' AND (pg_temp.prod(p)).voorraad = 24, 'Boeken en onthouden: de tweede levering hangt nu aan dat product, en boekt pas na opnieuw kijken');
+    u := pg_temp.samen(b, pg_temp.gezien(b)); w := pg_temp.samen(b, h);
+    PERFORM pg_temp.eis(u LIKE '{%' AND w LIKE '%"al_geboekt": true%' AND (SELECT count(*) = 1 FROM winkel_producten WHERE naam = 'Tweeling') AND (pg_temp.prod(p)).voorraad = 48, 'Boeken en onthouden: twee leveringen met hetzelfde nieuwe bier is één product, en nog eens boeken doet niets');
+    /* Kan het onthouden niet, dan is er ook niet geboekt. */
+    a := pg_temp.post('E-3', 1802); PERFORM pg_temp.klaar(a, '[["Los 33cl","96",21]]'); PERFORM pg_temp.nieuw(a, 1, 'Los'); PERFORM pg_temp.tel(a, 1);
+    UPDATE voorraad_invoer_regels SET concept = concept || '{"nieuw_door": "geen nummer"}' WHERE invoer_id = pg_temp.inv(a);
+    u := pg_temp.samen(a, pg_temp.gezien(a));
+    PERFORM pg_temp.eis(u LIKE 'fout:%' AND (SELECT status FROM voorraad_invoer WHERE id = pg_temp.inv(a)) = 'concept' AND NOT EXISTS (SELECT 1 FROM winkel_producten WHERE naam = 'Los'), 'Boeken en onthouden: lukt het onthouden niet, dan is er niets geboekt (' || u || ')');
 END $$;
 
 -- ── Naar het schap: een nieuw product ──
@@ -514,10 +541,10 @@ DO $$ BEGIN PERFORM pg_temp.eis((SELECT v.versie = z.voor + 1 FROM winkel_catalo
 
 -- ── Rechten ──
 DO $$ BEGIN
-    PERFORM pg_temp.eis((SELECT bool_and(p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=public, pg_temp') AND count(*) = 10 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
-        AND p.proname IN ('kantoor_regel_koppel', 'kantoor_koppeling_zet', 'kantoor_regel_nieuw', 'kantoor_nieuw_onthoud', 'kantoor_schap_eigen', 'kantoor_schap_slug', 'kantoor_schap_stand', 'kantoor_schap_zet', 'kantoor_besluit_rij', 'kantoor_telling_weg')), 'Rechten: elke functie heeft een vast zoekpad');
+    PERFORM pg_temp.eis((SELECT bool_and(p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=public, pg_temp') AND count(*) = 11 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+        AND p.proname IN ('kantoor_regel_koppel', 'kantoor_koppeling_zet', 'kantoor_regel_nieuw', 'kantoor_nieuw_onthoud', 'kantoor_levering_boek', 'kantoor_schap_eigen', 'kantoor_schap_slug', 'kantoor_schap_stand', 'kantoor_schap_zet', 'kantoor_besluit_rij', 'kantoor_telling_weg')), 'Rechten: elke functie heeft een vast zoekpad');
     PERFORM pg_temp.eis(NOT EXISTS (SELECT 1 FROM pg_proc p CROSS JOIN (VALUES ('anon'), ('authenticated'), ('service_role')) r(rol) WHERE p.pronamespace = 'public'::regnamespace
-        AND p.proname IN ('kantoor_regel_koppel', 'kantoor_koppeling_zet', 'kantoor_regel_nieuw', 'kantoor_nieuw_onthoud', 'kantoor_schap_eigen', 'kantoor_schap_slug', 'kantoor_schap_stand', 'kantoor_schap_zet', 'kantoor_besluit_rij', 'kantoor_telling_weg')
-        AND has_function_privilege(r.rol, p.oid, 'EXECUTE') AND (p.proname, r.rol) NOT IN (('kantoor_koppeling_zet', 'authenticated'), ('kantoor_regel_nieuw', 'authenticated'), ('kantoor_nieuw_onthoud', 'service_role'), ('kantoor_schap_zet', 'service_role'), ('kantoor_telling_weg', 'service_role'))),
+        AND p.proname IN ('kantoor_regel_koppel', 'kantoor_koppeling_zet', 'kantoor_regel_nieuw', 'kantoor_nieuw_onthoud', 'kantoor_levering_boek', 'kantoor_schap_eigen', 'kantoor_schap_slug', 'kantoor_schap_stand', 'kantoor_schap_zet', 'kantoor_besluit_rij', 'kantoor_telling_weg')
+        AND has_function_privilege(r.rol, p.oid, 'EXECUTE') AND (p.proname, r.rol) NOT IN (('kantoor_koppeling_zet', 'authenticated'), ('kantoor_regel_nieuw', 'authenticated'), ('kantoor_nieuw_onthoud', 'service_role'), ('kantoor_levering_boek', 'service_role'), ('kantoor_schap_zet', 'service_role'), ('kantoor_telling_weg', 'service_role'))),
         'Rechten: verder kan niemand bij deze functies');
 END $$;

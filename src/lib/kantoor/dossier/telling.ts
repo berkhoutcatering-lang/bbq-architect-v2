@@ -14,6 +14,20 @@ import { maakTaken, vraagBesluit, wijzigBesluit, zetTaak, type Voorstel } from '
 import type { Status } from './register';
 import { alIngevoerd, type Ingevoerd } from './zelfingevoerd';
 
+/**
+ * Zei de eigenaar bij het koppelen dat het wel dezelfde verpakking is? Dat geldt voor deze naam op de factuur met dit product, ook bij een
+ * volgende levering. Hangt die regel intussen aan een ander product, dan telt het niet meer.
+ */
+export async function leesVerpakkingAkkoord(sb: SupabaseClient, orgId: string, productIds: string[]): Promise<(naam: string, productId: string | null) => boolean> {
+    const ja = new Set<string>();
+    for (let i = 0; i < productIds.length; i += 100) {
+        const { data, error } = await sb.from('voorraad_invoer_regels').select('bron_naam, winkel_product_id, concept').eq('organization_id', orgId).in('winkel_product_id', productIds.slice(i, i + 100)).not('concept->>verpakking_akkoord', 'is', null).limit(1000);
+        if (error) throw new Error(`verpakkingen lezen: ${error.message}`);
+        for (const r of (data ?? []) as { bron_naam: string; winkel_product_id: string; concept: { verpakking_akkoord?: string } | null }[]) if (r.concept?.verpakking_akkoord === r.winkel_product_id) ja.add(`${r.bron_naam}\n${r.winkel_product_id}`);
+    }
+    return (naam, productId) => ja.has(`${naam}\n${productId}`);
+}
+
 export interface Telregel { nr: number; naam: string; code: string | null; aantal: number | null; eenheid: string | null; inhoud: number | null; prijs_cents: number | null; btw_pct: number | null }
 
 /** Retour, niet geleverd, of een korting (bedrag onder nul): er valt niets uit te pakken. De kaart op de besluitenlijst meldt het. */

@@ -5,7 +5,7 @@
 import type { Factuurkaart } from '../dossier/kaart';
 import type { OpdrachtRij } from './stand';
 
-export interface Bordkaart extends Factuurkaart { sinds: string; telling: 'open' | 'geteld' | 'geboekt' | null; /** Leveringen staan op echt: na het tellen hoort er geboekt te worden. */ echt?: boolean; verschillen: number; /** Er staan nummers op die bij deze leverancier nog leeg zijn. */ nieuweNummers?: boolean }
+export interface Bordkaart extends Factuurkaart { sinds: string; telling: 'open' | 'geteld' | 'geboekt' | null; /** Leveringen staan op echt: na het tellen hoort er geboekt te worden. */ echt?: boolean; verschillen: number; /** Het voorstel voor het schap wacht op zijn ja. */ schap?: boolean; /** Na zijn ja bleef er een product liggen: er mist nog iets wat hij moet invullen. */ schapRest?: boolean; /** Er staan nummers op die bij deze leverancier nog leeg zijn. */ nieuweNummers?: boolean }
 
 export function factuurbord(kaarten: Bordkaart[]): OpdrachtRij[] {
     return kaarten.flatMap((k) => {
@@ -23,9 +23,11 @@ export function factuurbord(kaarten: Bordkaart[]): OpdrachtRij[] {
             rij('factuur-prijs', k.stand === 'klopt_niet' ? 'factuurkeurder' : 'factuurlezer', lezen, punt),
         ];
         if (k.magKlaar && k.telling === null) uit.push(rij('ontvangst', 'manager', 'wacht_op_jou', 'Klaarzetten om te tellen? Dat doe je op de besluitenlijst'));
-        if (k.telling === 'geboekt') uit.push(rij('ontvangst', 'manager', 'klaar'));
+        /* Eén regel per levering: ligt er nog iets anders van dezelfde levering, dan staat dat er, en op Besluiten staat het schap erbij. */
+        const klaar = () => k.schap ? rij('ontvangst', 'manager', 'wacht_op_jou', 'Geteld. Mag dit naar het schap?') : k.schapRest ? rij('ontvangst', 'manager', 'wacht_op_jou', 'Naar het schap: bij een product mist nog iets') : rij('ontvangst', 'manager', 'klaar');
+        if (k.telling === 'geboekt') uit.push(klaar());
         /* Kijkt het kantoor alleen mee, dan is het na het tellen klaar. Op echt wacht er nog iets: anders was er al geboekt. */
-        if (k.telling === 'geteld' && !k.verschillen) uit.push(k.echt ? rij('ontvangst', 'manager', 'wacht_op_jou', 'Geteld, maar nog niet geboekt. Bij Besluiten staat waarom') : rij('ontvangst', 'manager', 'klaar'));
+        if (k.telling === 'geteld' && !k.verschillen) uit.push(k.echt ? rij('ontvangst', 'manager', 'wacht_op_jou', 'Geteld, maar nog niet geboekt. Bij Besluiten staat waarom') : klaar());
         if (k.telling === 'open' || (k.telling === 'geteld' && k.verschillen)) uit.push(rij('ontvangst', 'manager', 'wacht_op_jou', k.verschillen ? `${k.verschillen} ${k.verschillen === 1 ? 'verschil wacht' : 'verschillen wachten'} op jouw besluit` : 'Wacht op uitpakken en tellen'));
         return uit;
     });

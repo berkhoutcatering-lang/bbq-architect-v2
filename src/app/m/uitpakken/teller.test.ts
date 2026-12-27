@@ -10,7 +10,7 @@ const REGEL = id(8);
 type Wie = 'teller' | 'baas' | 'mede' | 'niemand';
 interface Vraag { wie: 'eigen' | 'server'; tabel: string; select: string; eq: Record<string, unknown>; niet: unknown[]; schrijft: string | null }
 
-let wie: Wie, recht: boolean, migratie: boolean, telfout: { code: string; message: string } | null, server: ReturnType<typeof nepSupabase>;
+let wie: Wie, recht: boolean, migratie: boolean, telfout: { code: string; message: string } | null, koppelfout: typeof telfout, server: ReturnType<typeof nepSupabase>;
 let vragen: Vraag[], rpcs: { naam: string; args: Record<string, unknown> }[], fotos: { wie: string; pad: string }[], links: string[];
 
 /** De nep-database, met een lijst van wat er door wie gevraagd is. */
@@ -40,8 +40,13 @@ const rpc = async (naam: string, args: Record<string, unknown> = {}) => {
     if (naam === 'kantoor_tel_org') return migratie ? { data: wie === 'teller' ? ORG : null, error: null } : { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
     if (naam === 'kantoor_mag_tellen') return { data: wie === 'teller' || wie === 'baas' || recht, error: null };
     if (naam === 'kantoor_tel_zet') return { data: null, error: telfout };
+    if (naam === 'kantoor_levering_boek') return { data: { al_geboekt: true }, error: null };
+    if (naam === 'kantoor_ontvangst_controleer') return { data: { ok: true }, error: null };
+    if (naam === 'kantoor_nieuw_onthoud') return { data: 0, error: null };
     if (naam === 'kantoor_regel_aantal_zet') return { data: null, error: telfout };
-    if (naam === 'kantoor_koppeling_zet') return { data: null, error: { code: '42501', message: 'alleen de eigenaar' } };
+    if (naam === 'kantoor_koppeling_zet' && !koppelfout) { server.db.voorraad_invoer_regels[0].winkel_product_id = args.p_product; return { data: 1, error: null }; }
+    if (naam === 'kantoor_regel_nieuw' && !koppelfout) return { data: 48, error: null };
+    if (naam === 'kantoor_koppeling_zet' || naam === 'kantoor_regel_nieuw') return { data: null, error: koppelfout };
     throw new Error(`onverwacht: ${naam}`);
 };
 vi.mock('@/lib/supabase-server', () => ({
@@ -53,14 +58,18 @@ vi.mock('@/lib/supabase-server', () => ({
         const from = met('eigen', { from: (t) => ((t === 'organization_members' ? leden : eigen).client as unknown as { from: (t: string) => object }).from(t) });
         return { auth: { getUser: async () => ({ data: { user: { id: 'u' } } }) }, from, rpc, storage: opslag('eigen') };
     },
-    createServiceSupabase: () => ({ from: met('server', server.client as unknown as { from: (t: string) => object }), storage: opslag('server') }),
+    createServiceSupabase: () => ({ rpc, from: met('server', server.client as unknown as { from: (t: string) => object }), storage: opslag('server') }),
 }));
-let verschillen = 0;
+let verschillen = 0, schapvraag = 0;
 vi.mock('@/lib/kantoor/dossier/telling', async (echt) => ({ ...(await echt<typeof import('@/lib/kantoor/dossier/telling')>()), werkVragenBij: async () => {}, legVerschillenVoor: async () => verschillen, besteProducten: () => [] }));
+/* Boeken en het schap hebben hun eigen tests; hier gaat het om wie wat te lezen krijgt. */
+vi.mock('@/lib/kantoor/dossier/schapServer', () => ({ legSchapVoor: async () => schapvraag, zetSchap: async () => ({ stand: 'klaar', gezet: 2, veranderd: false, vragen: 1 }) }));
+let straks: (() => Promise<unknown>)[] = [];
+vi.mock('next/server', () => ({ after: (doe: () => Promise<unknown>) => { straks.push(doe); } }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => '/m/uitpakken', notFound: () => { throw new Error('niet gevonden'); } }));
 
-import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zetFactuuraantal, zoekProduct } from './actions';
+import { geteld, klaar, koppel, koppelProduct, nieuwProduct, scan, tikAf, tikTerug, zetFactuuraantal, zoekProduct } from './actions';
 import Lijst from './page';
 import Levering from './[id]/page';
 import { cijfers } from './[id]/Uitpakscherm';
@@ -69,7 +78,7 @@ import { telSessie } from './toegang';
 const FOTO = `${ORG}/kantoor/11111111-2222-4333-8444-555555555555.jpg`;
 const kop = (n: number, o: Record<string, unknown>) => ({ id: id(n), organization_id: ORG, status: 'concept', ketting_id: 'k', dossier_id: 'd', leverancier_naam: `Levering ${n}`, datum: '2027-01-04', totaal_cents: 987654, created_at: `2027-01-0${n}`, voorraad_invoer_regels: [{ overslaan: false, afgetikt_at: null }], ...o });
 beforeEach(() => {
-    verschillen = 0; wie = 'teller'; recht = false; migratie = true; telfout = null; vragen = []; rpcs = []; fotos = []; links = [];
+    verschillen = 0; schapvraag = 0; wie = 'teller'; recht = false; migratie = true; telfout = null; koppelfout = null; straks = []; vragen = []; rpcs = []; fotos = []; links = [];
     const koppen = [kop(1, {}), kop(2, { status: 'verworpen', ketting_id: null }), kop(3, { organization_id: ANDER }), kop(4, { dossier_id: null }), kop(5, { status: 'geboekt' })];
     const regel = (n: number) => ({ id: n === 1 ? REGEL : `r${n}`, organization_id: koppen[n - 1].organization_id, invoer_id: id(n), volgorde: 1, bron_naam: 'Testblond 24x33CL', bron_aantal: 2, bron_eenheid: 'Tray', omrekening: 24, bron_prijs_cents: 456789, gefactureerd_aantal: 48,
         overslaan: false, concept: { prijs_cents: 456789 }, kapot_foto: `${ORG}/bonnen/pakbon.jpg`, ean: null, winkel_product_id: null, voorraad_invoer: koppen[n - 1], winkel_producten: null });
@@ -268,7 +277,22 @@ describe('Tellen', () => {
             wie = 'teller';
             expect(await zin()).toBe('Je telling is bewaard. De eigenaar maakt het af.');
         });
+        it('kijkt het kantoor mee en ligt er een schapvraag, dan leest alleen de eigenaar waar die staat', async () => {
+            af(); schapvraag = 1; wie = 'baas';
+            expect(await zin()).toBe('Alles klopt met de factuur. Het voorstel voor het schap staat bij Besluiten.');
+            wie = 'teller'; expect(await zin()).toBe('');
+            wie = 'baas'; verschillen = 1; expect(await zin()).toBe('');
+        });
         it('staat alles op meekijken, dan staat dat er niet bij', async () => { af(); wie = 'baas'; expect(await zin()).toBe(''); });
+        it('geboekt: over het schap leest alleen de eigenaar iets, en het tekenen van kaartjes wacht tot na het antwoord', async () => {
+            const k = server.db.voorraad_invoer[4]; Object.assign(k, { kantoor_echt_periode: 'T2' });
+            server.db.kantoor_ketens[0].modus = 'echt'; opEcht();
+            const zeg = async () => ((await geteld({ invoerId: id(5) })) as { data: unknown }).data;
+            expect(await zeg()).toEqual({ verschillen: 0, geboekt: true, zin: 'De levering staat in de voorraad.' });
+            wie = 'baas';
+            expect(await zeg()).toEqual({ verschillen: 0, geboekt: true, zin: 'De levering staat in de voorraad. Er staan 2 producten klaar op de kassa. Kijk bij Besluiten wat er naar het schap mag.' });
+            expect(straks).toHaveLength(2);
+        });
         it('is er al beslist over een verschil, dan klopt niet alles', async () => { af({ ontvangen_aantal: 40 }); expect(await zin()).toBe('Over het verschil is al beslist.'); });
     });
     it('het aantal op de factuur vult alleen de eigenaar in, met zijn eigen login', async () => {
@@ -309,5 +333,103 @@ describe('Barcodes en producten', () => {
         expect(await zoekProduct({ tekst: 'blond' })).toEqual({ error: 'Alleen de eigenaar koppelt een product.' });
         expect(await koppelProduct({ invoerId: id(1), regelId: REGEL, productId: id(7), perEenheid: 24 })).toEqual({ error: 'Alleen de eigenaar koppelt een product.' });
         expect(await klaar({ invoerId: id(1) })).toEqual({ error: 'Alleen de eigenaar boekt een levering.' });
+    });
+
+    describe('welk product is dit, en is het nieuw?', () => {
+        const FLES = id(7), k = { invoerId: id(1), regelId: REGEL, productId: FLES, perEenheid: 24 };
+        const n = { invoerId: id(1), regelId: REGEL, naam: ' Testmango ', type: 'bier', perEenheid: 24, alcoholPct: 6.5 };
+        const regel = () => server.db.voorraad_invoer_regels[0] as { bron_naam: string; concept: Record<string, unknown> };
+        const gedaan = () => rpcs.filter((r) => /koppeling_zet|regel_nieuw/.test(r.naam));
+        beforeEach(() => { wie = 'baas'; server.db.winkel_producten = [{ id: FLES, organization_id: ORG, naam: 'Testblond fles 33cl' }]; regel().bron_naam = 'Testblond blik 24x33cl'; });
+
+        it.each([['teller'], ['mede']] as [Wie][])('%s mag het geen van beide, en krijgt er niets van te zien', async (w) => {
+            wie = w; recht = true;
+            expect(await koppelProduct({ ...k, zelfdeVerpakking: true })).toEqual({ error: 'Alleen de eigenaar koppelt een product.' });
+            expect(await nieuwProduct(n)).toEqual({ error: 'Alleen de eigenaar zegt dat iets nieuw is.' });
+            expect([gedaan(), vragen.filter((v) => v.schrijft)]).toEqual([[], []]);
+            expect((await levering(1)).props).toMatchObject({ kiezen: null });
+        });
+        it('een andere verpakking: de server stopt en zegt waarom, ook als het scherm niets vroeg', async () => {
+            expect(await koppelProduct(k)).toEqual({ error: expect.stringContaining('blik in plaats van fles'), botst: 'blik in plaats van fles' });
+            expect(gedaan()).toEqual([]);
+        });
+        it('zegt hij dat het toch dezelfde is, dan wordt dat bij de regel bewaard, voor dit product', async () => {
+            expect(await koppelProduct({ ...k, zelfdeVerpakking: true })).toEqual({ data: { regels: 1 } });
+            expect(gedaan()).toEqual([{ naam: 'kantoor_koppeling_zet', args: { p_org: ORG, p_regel: REGEL, p_product: FLES, p_factor: 24 } }]);
+            expect(regel().concept).toEqual({ prijs_cents: 456789, verpakking_akkoord: FLES });
+            expect(vragen.find((v) => v.schrijft)).toMatchObject({ wie: 'server', eq: { id: REGEL, organization_id: ORG, winkel_product_id: FLES } });
+            /* Een ander aantal per doos: niet nog eens vragen. */
+            expect(await koppelProduct({ ...k, perEenheid: 12 })).toEqual({ data: { regels: 1 } });
+        });
+        it('wordt dat niet bewaard, dan hoort hij dat', async () => {
+            const echt = server.db.voorraad_invoer_regels[0]; koppelfout = null;
+            Object.defineProperty(echt, 'winkel_product_id', { get: () => 'een ander', set: () => {}, configurable: true });
+            expect(await koppelProduct({ ...k, zelfdeVerpakking: true })).toEqual({ error: expect.stringContaining('is niet bewaard') });
+            expect(regel().concept).not.toHaveProperty('verpakking_akkoord');
+        });
+        it('dezelfde verpakking koppelt gewoon, zonder ja', async () => {
+            regel().bron_naam = 'Testblond 24x33CL';
+            expect(await koppelProduct(k)).toEqual({ data: { regels: 1 } });
+            expect(regel().concept).toEqual({ prijs_cents: 456789 });
+        });
+        it('een regel of product van een ander bedrijf: niets gedaan', async () => {
+            server.db.winkel_producten[0].organization_id = ANDER;
+            expect(await koppelProduct({ ...k, zelfdeVerpakking: true })).toEqual({ error: expect.stringContaining('niet bewaard') });
+            expect(gedaan()).toEqual([]);
+        });
+        it('een nieuw product: met zijn eigen inlog, en een onbekend percentage blijft leeg', async () => {
+            expect(await nieuwProduct(n)).toEqual({ data: { stuks: 48 } });
+            expect(await nieuwProduct({ ...n, alcoholPct: undefined })).toEqual({ data: { stuks: 48 } });
+            expect(gedaan().map((r) => r.args)).toEqual([6.5, null].map((p_alcohol_pct) => ({ p_org: ORG, p_regel: REGEL, p_naam: 'Testmango', p_type: 'bier', p_factor: 24, p_alcohol_pct })));
+        });
+        it.each([[{ naam: ' ' }, 'Vul een naam in.'], [{ type: 'raket' }, 'Kies wat voor product het is.'], [{ perEenheid: 0 }, 'Vul in hoeveel stuks er in één zitten.'], [{ perEenheid: 1.5 }, 'Vul een heel aantal stuks in.'], [{ alcoholPct: 100 }, 'Dit alcoholpercentage kan niet.'], [{ alcoholPct: '6' }, 'Dit alcoholpercentage kan niet.'], [{ regelId: 'x' }, 'Dit is niet bewaard. Ververs de pagina en probeer het nog eens.']])('%j kan niet, en dat staat er gewoon', async (fout, zin) => {
+            expect(await nieuwProduct({ ...n, ...fout })).toEqual({ error: zin });
+            expect(gedaan()).toEqual([]);
+        });
+        it.each([['42501', 'Alleen de eigenaar'], ['P0002', 'staat niet meer open'], ['WV028', 'al geboekt'], ['WV053', 'staat vaker op deze levering'], ['57014', 'niet bewaard']])('zegt de database %s, dan in gewone taal', async (code, deel) => {
+            koppelfout = { code, message: 'intern' };
+            const u = await nieuwProduct(n);
+            expect(u).toEqual({ error: expect.stringContaining(deel) }); expect(JSON.stringify(u)).not.toContain('intern');
+        });
+        it('zei hij het bij een eerdere levering met dezelfde naam, dan vraagt hij het niet nog eens; bij een andere naam wel', async () => {
+            const [, , , , eerder] = server.db.voorraad_invoer_regels;
+            Object.assign(eerder, { bron_naam: regel().bron_naam, winkel_product_id: FLES, concept: { verpakking_akkoord: FLES } });
+            expect(await koppelProduct(k)).toEqual({ data: { regels: 1 } });
+            Object.assign(regel(), { winkel_producten: { naam: 'Testblond fles 33cl', ean: null, foto_url: null } });
+            const botst = async () => ((await levering(1)).props as { kiezen: { regels: Record<string, { botst: string | null }> } }).kiezen.regels[REGEL].botst;
+            expect(await botst()).toBeNull();
+            eerder.bron_naam = 'Testblond blik 6x33cl';
+            expect(await botst()).toBe('blik in plaats van fles'); expect(await koppelProduct(k)).toHaveProperty('botst');
+            /* Hangt die eerdere regel intussen aan iets anders, dan telt zijn ja niet meer. */
+            Object.assign(eerder, { bron_naam: regel().bron_naam, concept: { verpakking_akkoord: 'een ander' } });
+            expect(await botst()).toBe('blik in plaats van fles');
+        });
+        it('staat er al een product met die naam, dan vraagt hij het eerst; pas daarna is het nieuw', async () => {
+            const dubbel = { ...n, naam: 'testblond FLES 33 cl' };
+            expect(await nieuwProduct(dubbel)).toEqual({ error: expect.stringContaining('al een product met deze naam'), bestaat: 'Testblond fles 33cl' });
+            expect(gedaan()).toEqual([]);
+            expect(await nieuwProduct({ ...dubbel, tochNieuw: true })).toEqual({ data: { stuks: 48 } });
+        });
+        it('staat dezelfde naam al als nieuw op een andere regel die nog niet geboekt is, dan vraagt hij het eerst', async () => {
+            const [, ander] = server.db.voorraad_invoer_regels;
+            const invoer = server.db.voorraad_invoer.find((i) => i.id === ander.invoer_id)!;
+            Object.assign(invoer, { organization_id: ORG, status: 'concept' });
+            Object.assign(ander, { organization_id: ORG, overslaan: false, winkel_product_id: null, concept: { nieuw: true, naam: 'TESTMANGO' } });
+            expect(await nieuwProduct(n)).toEqual({ error: expect.stringContaining('nog niet geboekt'), elders: 'TESTMANGO' });
+            expect(gedaan()).toEqual([]);
+            expect(await nieuwProduct({ ...n, tochNieuw: true })).toEqual({ data: { stuks: 48 } });
+            /* Al geboekt: dan is het een gewoon product en geldt de andere vraag. Zijn eigen regel telt nooit mee. */
+            invoer.status = 'geboekt'; expect(await nieuwProduct(n)).toEqual({ data: { stuks: 48 } });
+            invoer.status = 'concept'; ander.concept = {}; regel().concept = { nieuw: true, naam: 'Testmango' };
+            expect(await nieuwProduct(n)).toEqual({ data: { stuks: 48 } });
+        });
+        it('de eigenaar krijgt de soorten, wat er al ingevuld is en of de verpakking anders is', async () => {
+            regel().concept = { naam: 'Testblond', type: 'bier', alcohol_pct: 6.5 }; Object.assign(regel(), { winkel_product_id: FLES, winkel_producten: { naam: 'Testblond fles 33cl', ean: null, foto_url: null } });
+            const kiezen = async () => ((await levering(1)).props as { kiezen: { soorten: { type: string; naam: string }[]; regels: Record<string, unknown> } }).kiezen;
+            expect((await kiezen()).regels).toEqual({ [REGEL]: { naam: 'Testblond', type: 'bier', alcoholPct: 6.5, botst: 'blik in plaats van fles' } });
+            for (const x of (await kiezen()).soorten) expect(await nieuwProduct({ ...n, type: x.type })).toEqual({ data: { stuks: 48 } });
+            regel().concept = { verpakking_akkoord: FLES };
+            expect((await kiezen()).regels).toEqual({ [REGEL]: { naam: 'Testblond blik 24x33cl', type: null, alcoholPct: null, botst: null } });
+        });
     });
 });

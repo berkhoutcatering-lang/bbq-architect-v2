@@ -1,6 +1,8 @@
 'use client';
+import { useMemo, useRef, useState } from 'react';
 import Besluiten, { type Acties } from '@/app/kantoor/besluiten/Besluiten';
-import type { Kaart, Lijst } from '@/app/kantoor/besluiten/laad';
+import type { Kaart, Lijst, Schapkaartje } from '@/app/kantoor/besluiten/laad';
+import { AL_JA, nepJa, OP, SCHAP, stukkenVan, VEL } from './schap';
 
 const basis: Kaart = {
     id: 'a', dossierId: 'd1', afzender: 'facturen@brouwerij.test', factuurnummer: 'VF-9', datum: '2026-12-20', totaalCents: 12345, credit: false,
@@ -32,6 +34,32 @@ const LIJST: Lijst = {
     ],
 };
 const goed = async () => ({ ok: 'Bewaard.' });
-const acties: Acties = { kiesLeverancier: goed, isAndere: goed, hoortBij: goed, isDubbel: goed, bewaarFactuurnummers: async () => ({ fout: 'Dit nummer hoort al bij een andere leverancier.' }), beslis: goed, allesGoed: goed, wasAlIngevoerd: goed, zetKlaar: async (i) => ((i as { apart?: string }).apart ? { ok: 'Staat klaar bij Uitpakken.' } : { vraag: 'Op 18 december voerde je zelf al een ontvangst in van Groothandel Proef. Is dat deze levering?', ketenId: 'h', invoerId: 'x' }), vulFactuurIn: goed, leverancierTerug: goed, tochNiet: goed, opnieuwLezen: goed };
+const acties: Acties = { kiesLeverancier: goed, isAndere: goed, hoortBij: goed, isDubbel: goed, bewaarFactuurnummers: async () => ({ fout: 'Dit nummer hoort al bij een andere leverancier.' }), beslis: goed, allesGoed: goed, wasAlIngevoerd: goed, zetKlaar: async (i) => ((i as { apart?: string }).apart ? { ok: 'Staat klaar bij Uitpakken.' } : { vraag: 'Op 18 december voerde je zelf al een ontvangst in van Groothandel Proef. Is dat deze levering?', ketenId: 'h', invoerId: 'x' }), vulFactuurIn: goed, leverancierTerug: goed, tochNiet: goed, opnieuwLezen: goed,
+    jaSchap: goed, neeSchap: goed, kijkOpnieuw: goed, sluitKaart: goed, schapstukken: async () => ({ data: [...stukkenVan('p9', 'Testblond'), VEL(1)] }) };
 
-export default function Proef() { return <Besluiten lijst={LIJST} acties={acties} />; }
+/** Alleen het schap. De knoppen doen na wat de server doet, zodat de hele weg te lopen is: wijzigen, waarschuwing, tweede tik, klaar. */
+function Schapproef({ deel }: { deel: string }) {
+    const [schap, setSchap] = useState<Schapkaartje[]>(() => { const alle = { ...SCHAP, ...AL_JA }; return deel === 'alles' ? Object.values(alle) : deel in alle ? [alle[deel]] : []; });
+    const [op, setOp] = useState(OP);
+    const [verschil, setVerschil] = useState(deel === 'alles' || deel === 'd9');
+    const nu = useRef(schap);
+    const nep: Acties = useMemo(() => {
+        const doe = (ja: boolean) => async (i: unknown) => {
+            const v = i as { besluitId: string; wijzigingen?: ({ regel: number } & Record<string, unknown>)[] };
+            await new Promise((klaar) => setTimeout(klaar, 400));
+            const u = nepJa(nu.current.find((x) => x.besluitId === v.besluitId)!, v.wijzigingen ?? [], ja);
+            nu.current = nu.current.flatMap((x) => (x.besluitId !== v.besluitId ? [x] : u.x ? [{ ...u.x, veranderd: false }] : []));
+            setSchap(nu.current);
+            if (u.op) setOp((o) => [u.op!, ...o]);
+            return u.uit;
+        };
+        const weg = (id: string) => { nu.current = nu.current.filter((x) => x.besluitId !== id); setSchap(nu.current); };
+        return { ...acties, jaSchap: doe(true), kijkOpnieuw: doe(false), neeSchap: async (i) => { weg((i as { besluitId: string }).besluitId); return { ok: 'Dit gaat niet naar het schap.' }; },
+            sluitKaart: async (i) => { weg((i as { besluitId: string }).besluitId); return { ok: 'De kaart is weg. Aan de winkel is niets veranderd.' }; },
+            allesGoed: async () => { weg('s-d9'); setVerschil(false); setOp((o) => [{ dossierId: 'd9', titel: 'Brouwerij Test, factuur VF-7', op: '2026-12-27T10:00:00Z' }, ...o]); return { ok: '2 goedgekeurd. De levering staat in de voorraad. Er staat 1 product klaar op de kassa.' }; } };
+    }, []);
+    const d9 = { dossierId: 'd9', titel: 'Brouwerij Test, factuur VF-7', besluiten: [LIJST.besluiten[0].besluiten[0]], ineens: [{ besluitId: 'x', versie: 1 }, ...schap.filter((x) => x.dossierId === 'd9' && !x.kaart.waarschuwing).map((x) => ({ besluitId: x.besluitId, versie: x.versie }))] };
+    return <Besluiten lijst={{ ...LIJST, kaarten: [], besluiten: verschil ? [d9] : [], schap, opSchap: op }} acties={nep} />;
+}
+
+export default function Proef({ schap }: { schap?: string }) { return schap ? <Schapproef deel={schap} /> : <Besluiten lijst={LIJST} acties={acties} />; }

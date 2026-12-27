@@ -5,7 +5,10 @@ import { maakKaarten, zonderCode, type DossierRij, type Factuurkaart, type Keten
 import { andereNummers, eenKeerVragen, voorstelLeverancier } from '@/lib/kantoor/dossier/herken';
 import { leesBesluiten } from '@/lib/kantoor/dossier/opslag';
 import { keurNummers } from '@/lib/kantoor/leverancier';
+import { BUCKET } from '@/lib/kantoor/content/conceptenServer';
 import { ALLEEN_GEKEKEN } from '@/lib/kantoor/dossier/boeken';
+import { leesSchap, type Schaplevering } from '@/lib/kantoor/dossier/schapServer';
+import { leesSchapstukken, type Stukregel } from '@/lib/kantoor/dossier/schapStukken';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { laadLeveringstand } from '@/lib/kantoor/schaduw';
 
@@ -31,9 +34,24 @@ export interface Kaart extends Factuurkaart {
     afmaken: boolean;
 }
 export interface BesluitRegel { id: string; versie: number; vraag: string; waarschuwing: string | null; /** Meer geteld dan op de factuur, en de levering is echt: goedkeuren kan niet. */ teVeel?: boolean; /** Het aantal op de factuur vulde de eigenaar zelf in: in deze levering is het te verbeteren. */ zelfAantal?: string }
+/** ineens: wat "Alles zoals voorgesteld" goedkeurt. Ook het schap van dezelfde levering, als daar geen waarschuwing op staat. */
 export interface DossierBesluiten { dossierId: string; titel: string; besluiten: BesluitRegel[]; ineens: Lijstvoorstel[] }
+/** Een kaartje, sitetekst, foto of printvel. link: een uur geldig; null = er is geen bestand om te openen. */
+export interface Schapstuk extends Stukregel { link: string | null }
+/** De kaart "Naar het schap", één per levering. Bij 'vraag' en 'wacht' kan alleen hij verder: die tellen mee. */
+export interface Schapkaartje extends Schaplevering {
+    titel: string;
+    /** Staat de levering al in de voorraad? Zo niet, dan gaat een ja pas na het boeken naar de kassa. */
+    geboekt: boolean;
+    /** Onwaar: het kantoor kijkt bij deze levering alleen mee. Een ja wordt bewaard, maar er gaat niets naar de kassa. */
+    boektZelf: boolean;
+    /** Van wat al op het schap staat. Leeg: nog niets. Null: nu niet te lezen. */
+    stukken: Schapstuk[] | null;
+}
+/** Een levering die helemaal op het schap staat. De stukken haalt het scherm op met schapstukken(). */
+export interface OpSchap { dossierId: string; titel: string; op: string }
 /** echt: leveringen staan op echt, dus een akkoord kan de voorraad veranderen. */
-export interface Lijst { kaarten: Kaart[]; besluiten: DossierBesluiten[]; leveranciers: { id: number; naam: string }[]; echt: boolean }
+export interface Lijst { kaarten: Kaart[]; besluiten: DossierBesluiten[]; schap?: Schapkaartje[]; opSchap?: OpSchap[]; leveranciers: { id: number; naam: string }[]; echt: boolean }
 
 function eis<T>(r: { data: unknown; error: { message: string } | null }, wat: string): T {
     if (r.error) throw new Error(`${wat}: ${r.error.message}`);
@@ -77,16 +95,36 @@ function watNog(regels: Telregel[], verschil: boolean, vraag: boolean): string[]
     return nog.length ? nog : ['Open de levering en tik op Klaar met tellen.'];
 }
 
+/** Wat er bij een levering klaarligt voor het schap, met een tijdelijke link naar elk bestand. Leest alleen. */
+export async function leesStukken(sb: SupabaseClient, orgId: string, dossierId: string): Promise<Schapstuk[]> {
+    const stukken = await leesSchapstukken(sb, orgId, dossierId);
+    /* Een bestand van een ander bedrijf krijgt nooit een link. */
+    const paden = stukken.flatMap((x) => (x.bestand_pad?.startsWith(`${orgId}/`) ? [x.bestand_pad] : []));
+    const { data, error } = paden.length ? await sb.storage.from(BUCKET).createSignedUrls(paden, 3600) : { data: [], error: null };
+    if (error) console.error('[besluiten] links', error.message);
+    return stukken.map((x) => ({ ...x, link: data?.find((l) => l.path === x.bestand_pad)?.signedUrl || null }));
+}
+
+/** Leveringen die helemaal op het schap staan, de nieuwste eerst. Even lang in beeld als wat bleef liggen: twee maanden. */
+async function leesOpSchap(sb: SupabaseClient, orgId: string): Promise<{ dossier_id: string; updated_at: string }[]> {
+    const rijen = eis<{ dossier_id: string; updated_at: string; gezet?: unknown[] | null }[]>(await sb.from('kantoor_opdrachten').select('dossier_id, updated_at, gezet:bewijs->uitgevoerd->regels').eq('organization_id', orgId).eq('taak_id', 'SCHAP-01').in('taakstatus', ['uitgevoerd', 'bevestigd'])
+        .gte('updated_at', new Date(Date.now() - 60 * 86_400_000).toISOString()).order('updated_at', { ascending: false }).limit(200), 'schap lezen').filter((r) => r.gezet?.length !== 0);
+    return rijen.filter((r, i) => rijen.findIndex((x) => x.dossier_id === r.dossier_id) === i);
+}
+
 export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijst> {
-    const [ketens, { alle, eigen }, open, { echt, boektZelf: mag }] = await Promise.all([
+    const [ketens, { alle, eigen }, open, { echt, boektZelf: mag }, schap, gezet] = await Promise.all([
         sb.from('kantoor_ketens').select('id, titel, created_at, plan, modus').eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').order('created_at', { ascending: false }).limit(500),
         leesLeveranciers(sb, orgId),
         leesBesluiten(sb, orgId),
         laadLeveringstand(sb),
+        leesSchap(sb, orgId),
+        leesOpSchap(sb, orgId),
     ]);
     const rijen = eis<(KetenRij & { modus?: string })[]>(ketens, 'facturen lezen');
-    const besluiten = open.filter((b) => b.status === 'open');
-    const ids = [...new Set([...rijen.map((k) => k.plan.dossier_id), ...besluiten.map((b) => b.dossierId)].filter((x): x is string => Boolean(x)))];
+    /* Het schap heeft een eigen kaart. */
+    const besluiten = open.filter((b) => b.status === 'open' && b.actie !== 'schap');
+    const ids = [...new Set([...rijen.map((k) => k.plan.dossier_id), ...besluiten.map((b) => b.dossierId), ...schap.map((x) => x.dossierId), ...gezet.map((x) => x.dossier_id)].filter((x): x is string => Boolean(x)))];
     /* In groepjes: honderden codes in één vraag wordt een te lang adres. */
     const groepen = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
     const dossiers = (await Promise.all(groepen.map(async (g) =>
@@ -133,18 +171,31 @@ export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijs
             /* Staat de telling er al, dan hangt "ja" de factuur aan die andere levering en gaat de telling eraf. */
             keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag), zelfdeFactuur: !boekvragen.length && /dezelfde factuur\?$/.test(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
     }));
+    const titel = (dossierId: string) => {
+        const d = dossierOp.get(dossierId), naam = levOp.get(d?.leverancier_id ?? -1)?.naam ?? 'Onbekende leverancier';
+        return d?.factuurnummer ? `${naam}, factuur ${d.factuurnummer}` : naam;
+    };
+    /* Een ja terwijl het kantoor alleen meekijkt wordt nooit uitgevoerd. Na twee maanden hoeft dat niet meer in beeld. */
+    const grens = new Date(Date.now() - 60 * 86_400_000).toISOString();
+    const inBeeld = schap.filter((x) => { const t = tellingen.get(x.dossierId); return x.stand !== 'goedgekeurd' || x.op >= grens || t?.status === 'geboekt' || Boolean(t && boektZelf(t)); });
+    const schapkaarten = await Promise.all(inBeeld.map(async (x): Promise<Schapkaartje> => {
+        const t = tellingen.get(x.dossierId);
+        return { ...x, titel: titel(x.dossierId), geboekt: t?.status === 'geboekt', boektZelf: Boolean(t && boektZelf(t)),
+            stukken: x.gedaan.length ? await leesStukken(sb, orgId, x.dossierId).catch((e) => { console.error('[besluiten] stukken', e instanceof Error ? e.message : e); return null; }) : [] };
+    }));
     return {
         kaarten: eenKeerVragen(kaarten, (k) => dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? null),
-        besluiten: bundel(besluiten).map((r) => {
-            const d = dossierOp.get(r.dossierId);
-            const naam = levOp.get(d?.leverancier_id ?? -1)?.naam ?? 'Onbekende leverancier';
-            return {
-                dossierId: r.dossierId, titel: d?.factuurnummer ? `${naam}, factuur ${d.factuurnummer}` : naam,
-                besluiten: r.besluiten.map((b) => ({ id: b.id, versie: b.versie, vraag: b.voorstel, waarschuwing: b.waarschuwing, ...(teVeel.has(b.id) ? { teVeel: true, zelfAantal: zelfAantal(b) } : {}) })),
-                ineens: stelLijstSamen(r),
-            };
-        }),
+        besluiten: bundel(besluiten).map((r) => ({
+            dossierId: r.dossierId, titel: titel(r.dossierId),
+            besluiten: r.besluiten.map((b) => ({ id: b.id, versie: b.versie, vraag: b.voorstel, waarschuwing: b.waarschuwing, ...(teVeel.has(b.id) ? { teVeel: true, zelfAantal: zelfAantal(b) } : {}) })),
+            ineens: [...stelLijstSamen(r), ...schap.filter((x) => x.dossierId === r.dossierId && magIneens(x)).map((x) => ({ besluitId: x.besluitId, versie: x.versie }))],
+        })),
+        schap: schapkaarten,
+        opSchap: gezet.filter((x) => !schap.some((k) => k.dossierId === x.dossier_id)).map((x) => ({ dossierId: x.dossier_id, titel: titel(x.dossier_id), op: x.updated_at })),
         leveranciers: alle.filter((l) => !l.archived_at).map((l) => ({ id: l.id, naam: l.naam })),
         echt,
     };
 }
+
+/** Mag dit mee met "Alles zoals voorgesteld"? Met een waarschuwing, of als er iets veranderd is, moet hij de kaart zelf bekijken. */
+export const magIneens = (x: Schaplevering) => x.stand === 'vraag' && x.kanJa && !x.kaart.waarschuwing;

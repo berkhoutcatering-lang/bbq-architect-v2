@@ -19,7 +19,7 @@ import { boekLevering } from './boeken';
 import type { Factuurregel, Lezing } from './lees';
 import { bewaarPost, keurGoed, kiesBesluit, plaatsPost, wijzigBesluit } from './opslag';
 import { mistVoorKassa, schapvraag, type Schapvoorstel } from './schap';
-import { leesSchap, legSchapVoor, leveringenVan, wijzigSchap, zetSchap, type Schaplevering } from './schapServer';
+import { leesSchap, legSchapVoor, leveringenVan, sluitSchap, wijzigSchap, zetSchap, type Schaplevering } from './schapServer';
 import { zetTellingKlaar } from './telling';
 
 const env = process.env.TESTDB_ENV
@@ -268,6 +268,71 @@ describe.skipIf(!lokaal)('van levering naar schap (testdatabase)', () => {
         expect(await leesSchap(sb, ORG, k.invoerId)).toEqual([]);
     });
 
+    it('wat bleef liggen kan hij sluiten: het is weg en komt niet terug, en wat al klaarstond blijft', async () => {
+        const goed = await product('Sluit goed', { inkoop_excl_cents: 180 }), k = await geteld([{ naam: 'Sluit goed 24x33cl', product: goed }, { naam: 'Sluit nieuw 24x33cl', nieuw: { naam: 'Sluit nieuw' } }]);
+        await leg(k); await boek(k); const een = await kaart(k); await ja(een);
+        await zetSchap(sb, ORG, k.invoerId);
+        if ((await kaart(k)).stand === 'vraag') { await ja(await kaart(k)); await zetSchap(sb, ORG, k.invoerId); }
+        const wacht = await kaart(k), voor = (await taken(k)).length;
+        expect(wacht.stand).toBe('wacht');
+        expect(await sluitSchap(sb, ORG, { besluitId: een.besluitId, versie: 99 })).toEqual({ ok: false, reden: 'veranderd' });
+        expect(await sluitSchap(sb, ANDER, wacht)).toEqual({ ok: false, reden: 'veranderd' });
+        expect(await sluitSchap(sb, ORG, wacht)).toEqual({ ok: true });
+        expect(await leesSchap(sb, ORG, k.invoerId)).toEqual([]);
+        expect(await zetSchap(sb, ORG, k.invoerId)).toMatchObject({ gezet: 0, vragen: 0 });
+        expect(await leesSchap(sb, ORG, k.invoerId)).toEqual([]);
+        const na = await taken(k);
+        expect([na.length, na.at(-1)]).toEqual([voor + 1, `schap#${voor + 1} v1 verouderd`]);
+        expect(await lees(goed)).toMatchObject({ actief: true, inkoop_excl_cents: 200 });
+    });
+
+    it('geboekt met een ja, en dan de schakelaar uit en weer aan: het ja gaat niet meer naar de kassa en hij kan de kaart sluiten', async () => {
+        const id = await product('Schakel', { inkoop_excl_cents: 180 }), k = await geteld([{ naam: 'Schakel 24x33cl', product: id, prijs: 7200 }]);
+        await leg(k);
+        const s = await kaart(k); await ja(s);
+        expect(await sluitSchap(sb, ORG, s)).toEqual({ ok: false, reden: 'loopt' });
+        /* Boeken met een storing bij het schap: het ja blijft liggen. */
+        await boekLevering(storing('kantoor_schap_zet', false), ORG, k.invoerId);
+        expect(await kaart(k)).toMatchObject({ stand: 'goedgekeurd' });
+        const zet = async (modus: string) => eis(await sb.from('kantoor_kettingsoorten').update({ modus }).eq('soort', 'levering').select());
+        await zet('schaduw'); await zet('echt');
+        expect(await zetSchap(sb, ORG, k.invoerId)).toEqual({ stand: 'schaduw' });
+        expect(await lees(id)).toMatchObject({ winkelprijs_incl_cents: 375 });
+        expect(await sluitSchap(sb, ORG, await kaart(k))).toEqual({ ok: true });
+        expect(await leesSchap(sb, ORG, k.invoerId)).toEqual([]);
+    });
+
+    it('op gewicht: een andere inkoop staat op de kaart, en na het ja op de rest komt er geen tweede vraag over', async () => {
+        const kaas = await product('Kaas', { type: 'kaas', eenheid: 'gram', prijs_per: 100, btw_pct: 9, winkelprijs_incl_cents: 250, inkoop_excl_cents: 50, statiegeld_cents: 0, alcohol: false, alcohol_pct: null }, []);
+        const bier = await product('Bij kaas', { inkoop_excl_cents: 180 });
+        const k = await geteld([{ naam: 'Kaas', product: kaas, prijs: 24, btw: 9 }, { naam: 'Bij kaas 24x33cl', product: bier }]);
+        expect(await leg(k)).toBe(1);
+        const s = await kaart(k);
+        expect(s.kaart.waarschuwing).toMatch(/de inkoop ging van € 0,50 naar € 1,00 per 100 gram/);
+        expect(s.kaart.regels.map((r) => [r.gaat_mee, r.per])).toEqual([[false, '100 gram'], [true, undefined]]);
+        await ja(s); await boek(k); await zetSchap(sb, ORG, k.invoerId);
+        expect(await leesSchap(sb, ORG, k.invoerId)).toEqual([]);
+        expect(await lees(kaas)).toMatchObject({ winkelprijs_incl_cents: 250, inkoop_excl_cents: 100 });
+        /* Alleen de kaas: hij zegt Gezien, en ook na het boeken is het klaar. */
+        eis(await sb.from('winkel_producten').update({ inkoop_excl_cents: 50 }).eq('id', kaas).select());
+        const l = await geteld([{ naam: 'Kaas', product: kaas, prijs: 24, btw: 9 }]);
+        expect(await leg(l)).toBe(1);
+        const alleen = await kaart(l);
+        expect(alleen.kanJa).toBe(false);
+        expect(await kiesBesluit(baas, ORG, alleen.besluitId, alleen.versie, 'afwijzen', 'Gezien.')).toMatchObject({ ok: true });
+        await boek(l);
+        expect(await leesSchap(sb, ORG, l.invoerId)).toEqual([]);
+    });
+
+    it('toch aanpassen: zonder wijziging trekt hij zijn ja in, en dan boekt het schap niet mee', async () => {
+        const id = await product('Terugkomen', { inkoop_excl_cents: 180 }), k = await geteld([{ naam: 'Terugkomen 24x33cl', product: id }]);
+        await leg(k); const s = await kaart(k); await ja(s);
+        expect(await wijzigSchap(sb, ORG, { besluitId: s.besluitId, versie: s.versie, wijzigingen: [] })).toMatchObject({ ok: true, besluitId: expect.any(String) });
+        expect((await kaart(k)).stand).toBe('vraag');
+        await boek(k);
+        expect(await kaart(k)).toMatchObject({ stand: 'vraag', gedaan: [] });
+    });
+
     it('in schaduw gebeurt er niets, ook niet na een ja', async () => {
         const id = await product('Schaduw', { inkoop_excl_cents: 180 }), k = await geteld([{ naam: 'Schaduw 24x33cl', product: id }], { modus: 'schaduw' }), was = await lees(id);
         expect(await legSchapVoor(sb, ORG, k.dossierId, k.invoerId, false)).toBe(1);
@@ -276,6 +341,8 @@ describe.skipIf(!lokaal)('van levering naar schap (testdatabase)', () => {
         expect(await boekLevering(sb, ORG, k.invoerId)).toEqual({ stand: 'schaduw' });
         expect(await lees(id)).toEqual(was);
         expect(await kaart(k)).toMatchObject({ stand: 'goedgekeurd', gedaan: [] });
+        expect(await sluitSchap(sb, ORG, await kaart(k))).toEqual({ ok: true });
+        expect(await leesSchap(sb, ORG, k.invoerId)).toEqual([]);
     });
 
     it('zegt hij dat het dezelfde verpakking is, dan vraagt het kantoor het bij de volgende levering niet weer', async () => {
@@ -297,8 +364,9 @@ describe.skipIf(!lokaal)('van levering naar schap (testdatabase)', () => {
         const s = await kaart(k), w = await wijzigSchap(sb, ORG, { besluitId: s.besluitId, versie: s.versie, wijzigingen: [{ regel: 1, statiegeld_cents: 10, alcohol_pct: 6.5 }] });
         if (!w.ok || !w.kaart) throw new Error('niet bewaard');
         expect(w.kaart.regels[0]).toMatchObject({ alcohol: '6,5%', alcohol_was: '6%', achttien_plus: true });
-        await ja(w); await boek(k);
-        expect(await zetSchap(sb, ORG, k.invoerId)).toEqual({ stand: 'klaar', gezet: 1, veranderd: false, vragen: 0 });
+        await ja(w);
+        /* Boeken voert het ja meteen uit. */
+        expect(await boekLevering(sb, ORG, k.invoerId)).toMatchObject({ stand: 'geboekt', schap: { stand: 'klaar', gezet: 1, veranderd: false, vragen: 0 } });
         expect(eis<Rij[]>(await sb.from('winkel_producten').select('alcohol, alcohol_pct').eq('organization_id', ORG).eq('naam', `${merk} Procent`))).toEqual([{ alcohol: true, alcohol_pct: 6.5 }]);
     });
 
@@ -389,8 +457,9 @@ describe.skipIf(!lokaal)('van levering naar schap (testdatabase)', () => {
         /* De database telt mist uit het voorstel ook mee. Die halen we eruit: dan zegt ze wat ze er zelf van vindt. */
         const kaal = { ...s.voorstel, regels: s.voorstel.regels.map((r) => ({ ...r, mist: [] })) };
         const [taak] = eis<{ opdracht_id: string }[]>(await sb.from('kantoor_keuzes').select('opdracht_id').eq('id', s.besluitId));
-        const nieuw = await wijzigBesluit(sb, ORG, taak.opdracht_id, { ...schapvraag(kaal), voorstel: kaal as unknown as Rij });
+        /* Pas na het boeken: vlak daarvoor rekent het kantoor zijn eigen voorstel nog een keer uit. */
         await boek(k);
+        const nieuw = await wijzigBesluit(sb, ORG, taak.opdracht_id, { ...schapvraag(kaal), voorstel: kaal as unknown as Rij });
         await ja({ besluitId: nieuw.besluitId, versie: s.versie + 1 });
         const db = eis<{ regels: { regel: number; na: { prijs_cents: number; andere_artikelen: { naam: string; prijs_cents: number | null }[] }; voor: { andere_artikelen: { prijs_cents: number | null }[] } }[]; overgeslagen: { regel: number; mist: string[] }[] }>(await sb.rpc('kantoor_schap_zet', { p_org: ORG, p_opdracht: nieuw.opdrachtId }));
         const sloeg = new Map(db.overgeslagen.map((o) => [o.regel, [...o.mist].sort()]));

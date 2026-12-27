@@ -8,6 +8,7 @@
 --    product; dat maakt de boekfunctie bij het boeken.
 -- 2. kantoor_nieuw_onthoud: na het boeken weet het kantoor welk artikel van de leverancier
 --    bij dat nieuwe product hoort, zodat de volgende factuur het herkent.
+--    kantoor_levering_boek: boeken en dat onthouden in één stap, voor één levering tegelijk per leverancier.
 -- 3. kantoor_schap_zet: voert het ja van Mathijs op "Naar het schap" uit. Prijs, btw,
 --    statiegeld, 18+, plek en het kassa-artikel in één keer: alles of niets, nooit twee keer.
 -- 4. kantoor_koppeling_zet haalt "nieuw" van een regel af als je hem alsnog koppelt.
@@ -23,6 +24,7 @@
 --                   WV052 na het schrijven staat er niet overal dezelfde prijs: alles terug
 --                   WV053 dit artikel staat vaker op de levering: maak het product eerst zelf
 --                   WV054 twee regels willen voor hetzelfde product iets anders
+--                   WV055 een regel hangt aan een ander product dan net gelezen: opnieuw lezen en vragen, dan pas boeken
 --
 --  Waarom een regel is overgeslagen ("mist"):
 --    prijs, btw, statiegeld, plek   niet ingevuld, of geen geldige waarde
@@ -201,6 +203,32 @@ BEGIN
         END LOOP;
     END LOOP;
     RETURN v_n;
+END $$;
+
+-- Boeken en onthouden in één transactie: het lukt allebei, of er gebeurt niets. De leverancier zit vanaf het begin op slot. Staat hetzelfde
+-- nieuwe bier op twee leveringen, dan kent de tweede het product dus al voor hij boekt, ook als ze tegelijk komen of de verbinding wegvalt.
+-- p_gezien: de regels zoals de app ze las vóór de vraag over het schap. Hangt er intussen iets anders aan, dan wist die vraag niet welke
+-- inkoopprijs het boeken overschrijft (WV055). De sloten staan in dezelfde volgorde als bij het koppelen.
+CREATE OR REPLACE FUNCTION public.kantoor_levering_boek(p_org UUID, p_invoer UUID, p_gezien JSONB) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_lev INTEGER;
+    v_uit JSONB;
+BEGIN
+    SELECT d.leverancier_id INTO v_lev FROM public.voorraad_invoer i JOIN public.kantoor_dossiers d ON d.id = i.dossier_id WHERE i.id = p_invoer AND i.organization_id = p_org;
+    IF v_lev IS NOT NULL THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_koppeling:' || p_org || ':' || v_lev, 0));
+        PERFORM 1 FROM public.voorraad_invoer i JOIN public.kantoor_dossiers d ON d.id = i.dossier_id
+          WHERE i.organization_id = p_org AND i.status = 'concept' AND d.leverancier_id = v_lev ORDER BY i.id FOR UPDATE OF i, d;
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.voorraad_invoer WHERE id = p_invoer AND organization_id = p_org AND status = 'concept')
+       AND p_gezien IS DISTINCT FROM (SELECT COALESCE(jsonb_agg(jsonb_build_object('regel', volgorde, 'product', winkel_product_id, 'factor', omrekening::FLOAT8) ORDER BY volgorde, id), '[]')
+                                        FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer AND organization_id = p_org) THEN
+        RAISE EXCEPTION 'een regel hangt intussen aan een ander product' USING ERRCODE = 'WV055';
+    END IF;
+    v_uit := public.kantoor_ontvangst_boek_v2(p_org, p_invoer);
+    PERFORM public.kantoor_nieuw_onthoud(p_org, p_invoer);
+    RETURN v_uit;
 END $$;
 
 -- ── Naar het schap ──────────────────────────────────────────────────────────
@@ -497,6 +525,8 @@ REVOKE ALL ON FUNCTION public.kantoor_regel_nieuw(UUID, UUID, TEXT, TEXT, INTEGE
 GRANT EXECUTE ON FUNCTION public.kantoor_regel_nieuw(UUID, UUID, TEXT, TEXT, INTEGER, NUMERIC) TO authenticated;
 -- Alleen de server.
 REVOKE ALL ON FUNCTION public.kantoor_nieuw_onthoud(UUID, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kantoor_levering_boek(UUID, UUID, JSONB) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_schap_zet(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.kantoor_nieuw_onthoud(UUID, UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kantoor_levering_boek(UUID, UUID, JSONB) TO service_role;
 GRANT EXECUTE ON FUNCTION public.kantoor_schap_zet(UUID, UUID) TO service_role;

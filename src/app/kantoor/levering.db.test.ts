@@ -9,16 +9,16 @@
  * Hij zet het kantoor op de testdatabase even op echt en daarna terug. Geboekte leveringen laten zich
  * niet wissen; daarom werkt hij in het tweede bedrijf uit mensen.sql, met elke keer nieuwe namen.
  */
-import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { leesHertellingen } from '@/lib/kantoor/dossier/telling';
-import { draaiLevering, type Hulp } from '@/lib/kantoor/dossier/levering';
+import { draaiLevering } from '@/lib/kantoor/dossier/levering';
+import { alsGebruiker, alsServer, eis, factuur, factuurmail, lokaal, type Regel } from './levering.test-helper';
 
 const { deur } = vi.hoisted(() => ({ deur: { server: null as unknown, eigen: null as unknown, wie: '' } }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+/* De kaartjes hebben hun eigen proef (schapStukken.db). */
+vi.mock('next/server', () => ({ after: () => {} }));
 vi.mock('@/lib/supabase-server', () => ({
     createServiceSupabase: () => deur.server,
     createServerSupabase: async () => {
@@ -27,57 +27,24 @@ vi.mock('@/lib/supabase-server', () => ({
     },
 }));
 
-const env = process.env.TESTDB_ENV
-    ? Object.fromEntries(readFileSync(process.env.TESTDB_ENV, 'utf8').split('\n').filter((l) => /^\w+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^"|"$/g, '')]))
-    : {};
-const url: string = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 const besluiten = await import('./besluiten/actions');
 const uitpakken = await import('@/app/m/uitpakken/actions');
 const { laadLijst } = await import('./besluiten/laad');
 /* Uit tools/testdb/mensen.sql. */
 const ORG = '00000000-0000-4000-8000-0000000000a4', EIGENAAR = '00000000-0000-4000-8000-0000000000e4', BUITEN = '00000000-0000-4000-8000-0000000000e2';
 
-function alsGebruiker(id: string): SupabaseClient {
-    const { jwt_secret } = JSON.parse(readFileSync(join(dirname(process.env.TESTDB_ENV!), 'geheim.json'), 'utf8'));
-    const deel = (x: object) => Buffer.from(JSON.stringify(x)).toString('base64url');
-    const nu = Math.floor(Date.now() / 1000), romp = `${deel({ alg: 'HS256', typ: 'JWT' })}.${deel({ sub: id, role: 'authenticated', aud: 'authenticated', iat: nu, exp: nu + 600 })}`;
-    const Authorization = `Bearer ${romp}.${createHmac('sha256', jwt_secret).update(romp).digest('base64url')}`;
-    return createClient(url, env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false }, global: { headers: { Authorization } } });
-}
-
-const eur = (c: number) => (c / 100).toFixed(2).replace('.', ',');
-/** totaal: wat er achter de regel staat. Leeg laten: aantal keer prijs. */
-interface Regel { oms: string; aantal: number; prijs: number; totaal?: number }
-/** Een verzonnen factuur: de regels op papier, en wat de lezer daarvan zou teruggeven. */
-function factuur(nummer: string, kvk: string, regels: Regel[]) {
-    const excl = regels.reduce((s, r) => s + r.aantal * r.prijs, 0), btw = Math.round(excl * 0.21), n = regels.length;
-    const papier = [[`Factuur ${nummer}`, `KvK ${kvk}`, ...regels.map((r) => `${r.oms} ${r.aantal} ${eur(r.prijs)} ${eur(r.totaal ?? r.aantal * r.prijs)} 21%`), `Totaal excl ${eur(excl)}`, `21% ${eur(excl)} ${eur(btw)}`, `Totaal incl ${eur(excl + btw)}`]];
-    const op = (w: string | number, r: number) => ({ w, p: 1, r });
-    const antwoord = { blok: 1, kop: { factuurnummer: op(nummer, 1), kvk: op(kvk, 2), totaalExcl: op(excl, n + 3), totaalIncl: op(excl + btw, n + 5) }, btw: [{ pct: 21, basis: excl, btw, p: 1, r: n + 4 }],
-        regels: regels.map((r, i) => ({ p: 1, r: 3 + i, soort: 'artikel', oms: r.oms, aantal: r.aantal, prijs: r.prijs, totaal: r.totaal ?? r.aantal * r.prijs, btw: 21 })) };
-    return { papier, antwoord };
-}
-
 describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
-    const sb = lokaal ? createClient(url, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }) : (null as never);
+    const sb = lokaal ? alsServer() : (null as never);
     const merk = `P${Math.floor(Math.random() * 1e6)}`, kvk = String(10_000_000 + Math.floor(Math.random() * 89_999_999));
     const product: Record<string, string> = {};
     let ai = 0;
-    const eis = <T>(r: { data: unknown; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data as T; };
     const stand = async (naam: string) => Number(eis<{ voorraad: number }>(await sb.from('winkel_producten').select('voorraad').eq('id', product[naam]).single()).voorraad);
     const mutaties = async (naam: string) => eis<{ type: string; hoeveelheid: number }[]>(await sb.from('winkel_voorraad_mutaties').select('type, hoeveelheid').eq('winkel_product_id', product[naam]).eq('type', 'ontvangst')).length;
     const zetStand = async (modus: 'echt' | 'schaduw') => eis(await sb.from('kantoor_kettingsoorten').update({ modus }).eq('soort', 'levering').select());
 
     /** De mail komt binnen, wordt gelezen en staat klaar om te tellen. */
     async function binnen(nummer: string, regels: Regel[], sluit = true) {
-        const f = factuur(nummer, kvk, regels), gmail = `${merk}-${nummer}-${Math.random()}`;
-        eis(await sb.from('mail_berichten').insert({ organization_id: ORG, user_id: EIGENAAR, gmail_id: gmail, thread_id: gmail, van_naam: 'Proefhandel', van_email: `factuur@${merk.toLowerCase()}.test`, onderwerp: `Factuur ${nummer}`, ontvangen_at: new Date().toISOString(), heeft_bijlage: true, map: 'facturen' }).select());
-        const hulp: Hulp = {
-            haalBijlagen: async (m) => (m.gmail_id === gmail ? [{ naam: 'factuur.pdf', mime: 'application/pdf', bytes: Buffer.from(`%PDF-1.7 ${gmail}`) }] : []),
-            leesPaginas: async () => f.papier, magLezen: async () => null,
-            leesAi: async () => { ai++; return { antwoord: JSON.stringify(f.antwoord), kostenCents: 0, afgekapt: false }; },
-        };
+        const hulp = await factuurmail(sb, { org: ORG, eigenaar: EIGENAAR, van: `factuur@${merk.toLowerCase()}.test`, nummer }, factuur(nummer, kvk, regels), () => { ai++; });
         const uit = await draaiLevering(sb, hulp);
         expect(uit.fouten).toEqual([]);
         const [keten] = eis<{ id: string; plan: { stap: string; dossier_id: string; natelling: { sluit: boolean }; lezing: { kop: { factuurnummer: string } } } }[]>(await sb.from('kantoor_ketens').select('id, plan').eq('organization_id', ORG).eq('soort', 'levering').eq('bron_type', 'kantoor_post').order('created_at', { ascending: false }).limit(1));
@@ -97,8 +64,9 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         return { keten, invoerId, regels: await lijst() };
     }
     const tel = async (invoerId: string, r: { id: string }, goed: number, kapot = 0) => expect(await uitpakken.tikAf({ invoerId, regelId: r.id, dozen: 0, inhoud: 24, los: goed + kapot, kapot })).toHaveProperty('data');
+    /** Alleen de verschillen. Of het naar het schap mag is een eigen vraag. */
     const vragen = async (dossierId: string) => {
-        const taken = eis<{ id: string }[]>(await sb.from('kantoor_opdrachten').select('id').eq('dossier_id', dossierId).eq('taakstatus', 'akkoord_nodig'));
+        const taken = eis<{ id: string }[]>(await sb.from('kantoor_opdrachten').select('id').eq('dossier_id', dossierId).eq('taak_id', 'VERSCHIL-01').eq('taakstatus', 'akkoord_nodig'));
         return eis<{ id: string; versie: number }[]>(await sb.from('kantoor_keuzes').select('id, versie').in('opdracht_id', taken.map((t) => t.id)));
     };
 
@@ -120,8 +88,8 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         await tel(t.invoerId, t.regels[0], 48); await tel(t.invoerId, t.regels[1], 24);
         expect([await stand(blond), await stand(dubbel)]).toEqual([0, 0]);
         const uit = await Promise.all([1, 2, 3].map(() => uitpakken.geteld({ invoerId: t.invoerId })));
-        for (const u of uit) expect(u).toEqual({ data: { verschillen: 0, geboekt: true, zin: 'De levering staat in de voorraad.' } });
-        expect(await uitpakken.geteld({ invoerId: t.invoerId })).toEqual({ data: { verschillen: 0, geboekt: true, zin: 'De levering staat in de voorraad.' } });
+        for (const u of uit) expect(u).toEqual({ data: { verschillen: 0, geboekt: true, zin: 'De levering staat in de voorraad. Kijk bij Besluiten wat er naar het schap mag.' } });
+        expect(await uitpakken.geteld({ invoerId: t.invoerId })).toEqual({ data: { verschillen: 0, geboekt: true, zin: 'De levering staat in de voorraad. Kijk bij Besluiten wat er naar het schap mag.' } });
         expect([await stand(blond), await stand(dubbel), await mutaties(blond), await mutaties(dubbel)]).toEqual([48, 24, 1, 1]);
         expect(eis(await sb.from('kantoor_ketens').select('status').eq('id', t.keten.id).single())).toEqual({ status: 'klaar' });
         /* Daarna kan er aan de telling niets meer veranderen. */
@@ -138,10 +106,36 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         expect(await stand(tripel)).toBe(0);
         const [v] = await vragen(t.keten.plan.dossier_id);
         const uit = await Promise.all([1, 2].map(() => besluiten.beslis({ id: v.id, versie: v.versie, keuze: 'goedkeuren' })));
-        expect(uit.filter((u) => 'ok' in u)).toEqual([{ ok: 'Goedgekeurd. De levering staat in de voorraad.' }]);
+        expect(uit.filter((u) => 'ok' in u)).toEqual([{ ok: 'Goedgekeurd. De levering staat in de voorraad. Kijk bij Besluiten wat er naar het schap mag.' }]);
         expect([await stand(tripel), await mutaties(tripel)]).toEqual([22, 1]);
         await besluiten.beslis({ id: v.id, versie: v.versie, keuze: 'goedkeuren' }); await uitpakken.geteld({ invoerId: t.invoerId });
         expect([await stand(tripel), await mutaties(tripel)]).toEqual([22, 1]);
+    });
+
+    it('naar het schap: aanvullen, één ja, en pas dan staat het klaar op de kassa', async () => {
+        const naam = `${merk}Schap`;
+        const plek = eis<{ id: string }>(await sb.from('opslag_locaties').upsert({ organization_id: ORG, code: 'PROEFWAND', naam: 'Proefwand', soort: 'afdeling' }, { onConflict: 'organization_id,code' }).select('id').single()).id;
+        product[naam] = eis<{ id: string }>(await sb.from('winkel_producten').insert({ organization_id: ORG, naam: `${naam} blik 33cl`, type: 'bier', eenheid: 'stuk', btw_pct: 21, alcohol: true, alcohol_pct: 6, actief: false }).select('id').single()).id;
+        const t = await klaarOmTeTellen(`${merk}-S`, [{ oms: `${naam} 24x33cl`, aantal: 1, prijs: 2400 }]);
+        await tel(t.invoerId, t.regels[0], 24); await uitpakken.geteld({ invoerId: t.invoerId });
+        const kaartje = async () => (await laadLijst(sb, ORG)).schap!.find((x) => x.invoerId === t.invoerId);
+        const lees = async () => eis(await sb.from('winkel_producten').select('winkelprijs_incl_cents, actief').eq('id', product[naam]).single());
+        const k = (await kaartje())!;
+        expect(k).toMatchObject({ stand: 'vraag', geboekt: true, boektZelf: true, stukken: [] });
+        expect((await laadLijst(sb, ORG)).besluiten.filter((d) => d.dossierId === k.dossierId)).toEqual([]);
+        /* Er mist nog iets, dus ja zeggen kan niet en er gebeurt niets. */
+        expect(await besluiten.jaSchap({ besluitId: k.besluitId, versie: k.versie })).toHaveProperty('kijk');
+        expect(await lees()).toEqual({ winkelprijs_incl_cents: null, actief: false });
+        const vul = { regel: k.kaart.regels[0].regel, prijs_cents: 395, statiegeld_cents: 15, afdeling_id: plek };
+        let uit = await besluiten.jaSchap({ besluitId: k.besluitId, versie: k.versie, wijzigingen: [vul] });
+        /* Kwam er een waarschuwing bij, dan is dit de tweede tik, op de nieuwe kaart. */
+        if ('kijk' in uit) { const n = (await kaartje())!; uit = await besluiten.jaSchap({ besluitId: n.besluitId, versie: n.versie }); }
+        expect(uit).toEqual({ ok: 'Bewaard. De levering staat in de voorraad. Er staat 1 product klaar op de kassa.' });
+        expect(await lees()).toEqual({ winkelprijs_incl_cents: 395, actief: true });
+        expect(await stand(naam)).toBe(24);
+        const na = await laadLijst(sb, ORG);
+        expect([na.schap!.some((x) => x.invoerId === t.invoerId), na.opSchap!.some((x) => x.dossierId === k.dossierId)]).toEqual([false, true]);
+        expect(await besluiten.jaSchap({ besluitId: k.besluitId, versie: k.versie })).toHaveProperty('fout');
     });
 
     it('anders geteld na het ja: er komt een nieuwe vraag en er wordt niets geboekt', async () => {
@@ -155,7 +149,7 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         expect(await stand(tripel)).toBe(was);
         await uitpakken.geteld({ invoerId: t.invoerId });
         const [tweede] = await vragen(t.keten.plan.dossier_id);
-        expect(await besluiten.allesGoed([{ id: tweede.id, versie: tweede.versie }])).toEqual({ ok: '1 goedgekeurd. De levering staat in de voorraad.' });
+        expect(await besluiten.allesGoed([{ id: tweede.id, versie: tweede.versie }])).toEqual({ ok: '1 goedgekeurd. De levering staat in de voorraad. Kijk bij Besluiten wat er naar het schap mag.' });
         expect(await stand(tripel)).toBe(was + 41);
     });
 
@@ -163,7 +157,7 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         const blond = `${merk}Blond`, [was, eerder] = [await stand(blond), await mutaties(blond)];
         const t = await klaarOmTeTellen(`${merk}-4${gebeurd ? 'b' : 'a'}`, [{ oms: `${blond} 24x33cl`, aantal: 1, prijs: 2400 }]);
         await tel(t.invoerId, t.regels[0], 24);
-        deur.server = new Proxy(sb, { get: (c, k) => (k === 'rpc' ? async (f: string, p: object) => { if (f !== 'kantoor_ontvangst_boek_v2') return c.rpc(f, p); if (gebeurd) await c.rpc(f, p); return { data: null, error: { code: '', message: 'verbinding weg' } }; } : Reflect.get(c, k)) });
+        deur.server = new Proxy(sb, { get: (c, k) => (k === 'rpc' ? async (f: string, p: object) => { if (f !== 'kantoor_levering_boek') return c.rpc(f, p); if (gebeurd) await c.rpc(f, p); return { data: null, error: { code: '', message: 'verbinding weg' } }; } : Reflect.get(c, k)) });
         vi.spyOn(console, 'error').mockImplementation(() => {});
         try { expect(await uitpakken.geteld({ invoerId: t.invoerId })).toHaveProperty('error'); } finally { deur.server = sb; vi.restoreAllMocks(); }
         expect(await stand(blond), naam).toBe(gebeurd ? was + 24 : was);
@@ -240,7 +234,7 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         await tel(t.invoerId, t.regels[1], 24);
         expect(await uitpakken.geteld({ invoerId: t.invoerId })).toMatchObject({ data: { verschillen: 1, geboekt: false } });
         expect([await stand(blond), await stand(tripel)]).toEqual(was);
-        expect(await kies(blond, 'goedkeuren')).toEqual({ ok: 'Goedgekeurd. De levering staat in de voorraad.' });
+        expect(await kies(blond, 'goedkeuren')).toEqual({ ok: 'Goedgekeurd. De levering staat in de voorraad. Kijk bij Besluiten wat er naar het schap mag.' });
         expect([await stand(blond), await stand(tripel)]).toEqual([was[0] + 40, was[1] + 24]);
         expect(await vragen(t.keten.plan.dossier_id)).toEqual([]);
     });
@@ -253,7 +247,7 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         expect(await uitpakken.zetFactuuraantal({ invoerId: t.invoerId, regelId: t.regels[0].id, aantal: 2 })).toHaveProperty('data');
         /* De vraag ging over een onbekend aantal. Nu klopt het, dus die is weg. */
         expect(await vragen(t.keten.plan.dossier_id)).toEqual([]);
-        expect(await uitpakken.geteld({ invoerId: t.invoerId })).toEqual({ data: { verschillen: 0, geboekt: true, zin: 'De levering staat in de voorraad.' } });
+        expect(await uitpakken.geteld({ invoerId: t.invoerId })).toEqual({ data: { verschillen: 0, geboekt: true, zin: 'De levering staat in de voorraad. Kijk bij Besluiten wat er naar het schap mag.' } });
         expect(await stand(blond)).toBe(was + 48);
         /* Een aantal dat wel gelezen was, verandert hier nooit. */
         const u = await klaarOmTeTellen(`${merk}-9b`, [{ oms: `${blond} 24x33cl`, aantal: 2, prijs: 2400 }]);

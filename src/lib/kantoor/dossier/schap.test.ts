@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Factuurregel, Lezing } from './lees';
 import {
-    controleerKassaprijs, herprintlijst, keuzeKwijt, maakSchapvoorstel, margeBij, mistVoorKassa, neemKeuzesOver, openVakken, prijszin, schapkaart, schapvraag, statiegeldVanFactuur, vaknaam, wijzigRegel, zelfdeVoorstel,
+    bestaatAl, controleerKassaprijs, herprintlijst, keuzeKwijt, maakSchapvoorstel, margeBij, mistVoorKassa, neemKeuzesOver, openVakken, prijszin, schapkaart, schapvraag, statiegeldVanFactuur, vaknaam, wijzigRegel, zelfdeVoorstel,
     type EigenArtikel, type Leverregel, type Schapinvoer, type Schapregel, type Winkelproduct,
 } from './schap';
 import { telregels } from './telling';
@@ -75,10 +75,58 @@ describe('bekend product', () => {
         expect(margeBij(r)).toBeNull();
         expect(prijszin(r)).toBe('€ 3,75 blijft staan, maar de inkoopprijs is onbekend en de marge dus ook.');
     });
-    it('verkoop op gewicht: geen vraag die Mathijs niet kan beantwoorden, wel zichtbaar overgeslagen', () => {
-        for (const o of [{ eenheid: 'gram', prijs_per: 100 }, { prijs_per: 100 }]) {
-            expect(maakSchapvoorstel(inv({ producten: [p({ type: 'kaas', ...o })] }))).toMatchObject({ voorstel: null, overgeslagen: [{ regel: 1, waarom: 'op_gewicht' }] });
-        }
+    describe('verkoop op gewicht', () => {
+        /* 5 kilo kaas voor € 120,00: 2,4 cent per gram, € 2,40 per 100 gram. */
+        const kaas = (o: Partial<Winkelproduct> = {}) => p({ naam: 'Testkaas', type: 'kaas', eenheid: 'gram', prijs_per: 100, inkoop_cents: 100, prijs_cents: 250, btw_pct: 9, statiegeld_cents: null, alcohol: false, alcohol_pct: null, artikelen: [], ...o });
+        const uit = (o: Partial<Winkelproduct> = {}, r: Partial<Leverregel> = {}, extra: Partial<Schapinvoer> = {}) => maakSchapvoorstel(inv({ regels: [l(1, { naam: 'Testkaas 5 kg', geteld: 5000, prijs_cents: 12000, factor: 5000, btw_pct: 9, ...r })], factuur: null, producten: [kaas(o)], ...extra }));
+
+        it('dezelfde inkoop, of er valt niets te vergelijken: geen vraag, wel zichtbaar overgeslagen', () => {
+            for (const u of [uit({ inkoop_cents: 240 }), uit({ inkoop_cents: null }), uit({}, { prijs_cents: null }), uit({}, { prijs_cents: 0 }), uit({ eenheid: 'stuk', inkoop_cents: 240 })]) {
+                expect(u).toMatchObject({ voorstel: null, overgeslagen: [{ regel: 1, waarom: 'op_gewicht' }] });
+            }
+        });
+        it('een andere inkoop staat er met de oude en de nieuwe bij; het kantoor zet de prijs niet', () => {
+            const u = uit();
+            expect(u.voorstel!.regels[0]).toMatchObject({ per: '100 gram', inkoop_cents: 240, oud: { inkoop_cents: 100 }, prijs_cents: 250, mist: ['gewicht'], open: [] });
+            expect(u.kaart).toMatchObject({
+                vraag: 'Van Testkaas is de inkoop veranderd. Kijk je de winkelprijs na?',
+                waarschuwing: 'Testkaas: de inkoop ging van € 1,00 naar € 2,40 per 100 gram. Het kantoor zet deze prijs niet: kijk bij Winkel of € 2,50 per 100 gram nog klopt.',
+                regels: [{ gaat_mee: false, per: '100 gram', mist: [], prijszin: '€ 2,50 blijft staan; de inkoop ging van € 1,00 naar € 2,40 per 100 gram en de marge is nu -5%.' }],
+            });
+            expect(uit({ inkoop_cents: 300 }).kaart!.waarschuwing).toContain('van € 3,00 naar € 2,40');
+            expect(uit({ prijs_cents: null }).kaart).toMatchObject({ waarschuwing: expect.stringContaining('zet hem zelf bij Winkel'), regels: [{ prijszin: 'Nog geen winkelprijs per 100 gram.' }] });
+        });
+        it('na het boeken staat de oude inkoop er nog bij, en een prijs invullen helpt niet', () => {
+            const v = uit().voorstel!, na = uit({ inkoop_cents: 240 }, {}, { vorig: v }).voorstel!;
+            expect(zelfdeVoorstel(v, na)).toBe(true);
+            expect(mistVoorKassa(wijzigRegel(v, 1, { prijs_cents: 400 }).regels[0])).toEqual(['gewicht']);
+            expect(herprintlijst(v)).toEqual([]);
+        });
+        it('naast een gewoon bier: het bier gaat mee, de kaas staat in de waarschuwing', () => {
+            const u = maakSchapvoorstel(inv({ regels: [l(1), l(2, { naam: 'Testkaas 5 kg', product_id: 'p2', geteld: 5000, prijs_cents: 12000, factor: 5000, btw_pct: 9 })], factuur: null, producten: [p({ inkoop_cents: 170 }), kaas({ id: 'p2' })] }));
+            expect(u.kaart).toMatchObject({ vraag: 'Naar het schap: Testblond voor € 3,75. Goed zo?', waarschuwing: expect.stringContaining('Testkaas: de inkoop ging') });
+        });
+    });
+    describe('staat ook op de site', () => {
+        const duurder = (a: Partial<EigenArtikel>, o: Partial<Winkelproduct> = {}) => maakSchapvoorstel(inv({ producten: [p({ inkoop_cents: 150, prijs_cents: 300, artikelen: [art({ prijs_cents: 300, ...a })], ...o })] }));
+        it('verandert de prijs, dan staat erbij dat de site meegaat', () => {
+            const u = duurder({ website: true });
+            expect(u.voorstel!.regels[0]).toMatchObject({ prijs_cents: 375, site_cents: 300 });
+            expect(u.kaart!.waarschuwing).toBe('Testblond: staat ook op de site: daar wordt het ook € 3,75 (nu € 3,00).');
+            expect(zelfdeVoorstel(u.voorstel!, duurder({}).voorstel!)).toBe(false);
+        });
+        it('ook als niet het kassa-artikel maar een artikel dat meegaat op de site staat', () => {
+            const site = art({ id: 'a2', naam: 'Testblond thuis', kassa: false, website: true, prijs_cents: 300 });
+            expect(duurder({}, { artikelen: [art({ prijs_cents: 300 }), site] }).kaart!.waarschuwing).toContain('daar wordt het ook € 3,75');
+            expect(duurder({}, { artikelen: [art({ prijs_cents: 300 }), { ...site, prijs_cents: 900 }] }).kaart!.waarschuwing).toBeNull();
+        });
+        it('blijft de prijs, of staat het niet op de site: geen woord erover', () => {
+            for (const u of [duurder({}), maakSchapvoorstel(inv({ producten: [p({ inkoop_cents: 170, artikelen: [art({ website: true })] })] }))]) expect(u.kaart!.waarschuwing).toBeNull();
+        });
+    });
+    it('kent een naam die er al is; een andere verpakking is een ander product', () => {
+        const namen = [{ naam: 'Testblond blik 33cl' }];
+        expect([bestaatAl('testblond  BLIK 33cl', namen), bestaatAl('Testblond fles 33cl', namen), bestaatAl('Testtripel', namen)]).toEqual(['Testblond blik 33cl', null, null]);
     });
     it('twee kassa-artikelen aan: de regel gaat niet mee, ook niet na een wijziging', () => {
         const aan = art();
@@ -325,7 +373,12 @@ describe('statiegeld van de factuur', () => {
         expect(uit([f(1), stat(3)])).toEqual({ 1: 15 });
         expect(uit([f(1), tripel, stat(3)])).toEqual({});
     });
-    it('per tray gerekend: gedeeld door de stuks', () => expect(uit([f(1), stat(3, { aantal: 2, prijsCents: 360 })])).toEqual({ 1: 15 }));
+    it('evenveel als er dozen zijn: dat kan het statiegeld van de kratten zelf zijn, dus het vak blijft leeg', () => {
+        const kratten = (aantal: number, inhoud: number, omschrijving: string, prijsCents: number) => statiegeldVanFactuur([f(1, { aantal, inhoud }), stat(3, { omschrijving, aantal, prijsCents, regeltotaalCents: aantal * prijsCents })], new Map([[1, inhoud]]));
+        for (const m of [kratten(1, 10, 'Emballage', 250), kratten(2, 6, 'Statiegeld', 210), kratten(3, 15, 'Leeggoed', 300)]) expect([...m]).toEqual([]);
+        /* Is een doos één fles, dan is het gewoon per fles. */
+        expect([...kratten(3, 1, 'Statiegeld', 15)]).toEqual([[1, 15]]);
+    });
     it.each<[string, Factuurregel[]]>([
         ['twee producten passen op de naam', [f(1), f(2, { omschrijving: 'Kade Testblond 24x33cl' }), stat(3, { omschrijving: 'Testblond statiegeld' })]],
         ['twee statiegeldregels bij één product', [f(1), stat(3), stat(4, { prijsCents: 10, regeltotaalCents: 480 })]],

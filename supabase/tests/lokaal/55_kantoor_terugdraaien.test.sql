@@ -235,7 +235,7 @@ BEGIN
 END $$;
 -- ── Goede prijs, geen oud ja, en verder kunnen als een levering vastloopt ──
 INSERT INTO leveranciers (id, organization_id, naam) VALUES (1605, pg_temp.o(), 'Vast Brouwerij');
-INSERT INTO winkel_producten (id, organization_id, naam, eenheid, prijs_per) VALUES (pg_temp.p(3), pg_temp.o(), 'Vast Kaas', 'gram', 100), (pg_temp.p(4), pg_temp.o(), 'Vast Stout', 'stuk', 1), (pg_temp.p(5), pg_temp.o(), 'Vast Bok', 'stuk', 1);
+INSERT INTO winkel_producten (id, organization_id, naam, eenheid, prijs_per) VALUES (pg_temp.p(3), pg_temp.o(), 'Vast Kaas', 'gram', 100), (pg_temp.p(4), pg_temp.o(), 'Vast Stout', 'stuk', 1), (pg_temp.p(5), pg_temp.o(), 'Vast Bok', 'stuk', 1), (pg_temp.p(6), pg_temp.o(), 'Vast Saison', 'stuk', 1);
 CREATE OR REPLACE FUNCTION pg_temp.telk(d UUID, n INT, goed INT, stuk INT) RETURNS TEXT LANGUAGE sql AS $$
     SELECT pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 0, geteld_los = %s, geteld_kapot = %s, kapot_foto = %L, ontvangen_aantal = %s, afgetikt_at = now() WHERE id = %L', goed + stuk, stuk, pg_temp.o() || '/kantoor/x.jpg', goed, (pg_temp.regel(d, n)).id)) $$;
 CREATE OR REPLACE FUNCTION pg_temp.koppel(d UUID, n INT, p UUID, f INT) RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als('baas', format('SELECT kantoor_koppeling_zet(%L, %L, %L, %s)', pg_temp.o(), (pg_temp.regel(d, n)).id, p, f)) $$;
@@ -254,6 +254,24 @@ BEGIN
     u := pg_temp.boek(a);
     PERFORM pg_temp.eis(u LIKE '{%' AND (SELECT inkoop_excl_cents = 200 FROM winkel_producten WHERE id = pg_temp.p(3))
         AND (SELECT waarde_cents = 4000 FROM winkel_voorraad_mutaties WHERE winkel_product_id = pg_temp.p(3) AND type = 'ontvangst'), 'Prijs: een prijs per 100 gram blijft een prijs per 100 gram (' || u || ')');
+
+    -- Twee regels met hetzelfde product: de hoogste inkoop blijft staan, gratis of goedkoper erbij telt niet.
+    UPDATE winkel_producten SET inkoop_excl_cents = 111 WHERE id = pg_temp.p(6);
+    v := pg_temp.post('K8', 1605, 'K-8', '2027-01-05'); a := (v ->> 'dossier_id')::uuid;
+    PERFORM pg_temp.klaar(a, '[{"nr":1,"naam":"Vast saison","code":"96","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":4800,"btw_pct":21},{"nr":2,"naam":"Vast saison","code":"96","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":3600,"btw_pct":21},{"nr":3,"naam":"Vast saison","code":"96","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":0,"btw_pct":21}]');
+    FOR k IN 1..3 LOOP PERFORM pg_temp.koppel(a, k, pg_temp.p(6), 24); PERFORM pg_temp.tel(a, k, 24); END LOOP;
+    u := pg_temp.boek(a);
+    PERFORM pg_temp.eis(u LIKE '{%' AND pg_temp.v(6) = 72 AND (SELECT inkoop_excl_cents = 200 FROM winkel_producten WHERE id = pg_temp.p(6)), 'Inkoop: bij drie regels van één product blijft de hoogste staan, niet die van de laatste (' || u || ')');
+    PERFORM pg_temp.eis((SELECT array_agg(waarde_cents ORDER BY id) = ARRAY[4800, 3600, 0] FROM winkel_voorraad_mutaties WHERE winkel_product_id = pg_temp.p(6) AND type = 'ontvangst'), 'Inkoop: in het logboek houdt elke regel zijn eigen waarde');
+    -- Alleen gratis: dan blijft staan wat er stond. Een lagere prijs op één regel telt wel.
+    v := pg_temp.post('K9', 1605, 'K-9', '2027-01-05'); a := (v ->> 'dossier_id')::uuid;
+    PERFORM pg_temp.klaar(a, '[{"nr":1,"naam":"Vast saison","code":"96","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":0,"btw_pct":21}]');
+    PERFORM pg_temp.koppel(a, 1, pg_temp.p(6), 24); PERFORM pg_temp.tel(a, 1, 24); u := pg_temp.boek(a);
+    PERFORM pg_temp.eis(u LIKE '{%' AND pg_temp.v(6) = 96 AND (SELECT inkoop_excl_cents = 200 FROM winkel_producten WHERE id = pg_temp.p(6)), 'Inkoop: alleen gratis binnen maakt de inkoop geen nul (' || u || ')');
+    v := pg_temp.post('K10', 1605, 'K-10', '2027-01-05'); a := (v ->> 'dossier_id')::uuid;
+    PERFORM pg_temp.klaar(a, '[{"nr":1,"naam":"Vast saison","code":"96","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":3600,"btw_pct":21}]');
+    PERFORM pg_temp.koppel(a, 1, pg_temp.p(6), 24); PERFORM pg_temp.tel(a, 1, 24); u := pg_temp.boek(a);
+    PERFORM pg_temp.eis(u LIKE '{%' AND (SELECT inkoop_excl_cents = 150 FROM winkel_producten WHERE id = pg_temp.p(6)), 'Inkoop: de volgende levering mag gewoon goedkoper zijn (' || u || ')');
 
     -- Een oud ja telt niet meer als er opnieuw geteld is, ook niet als er weer hetzelfde uit komt.
     v := pg_temp.post('K2', 1605, 'K-2', '2027-01-06'); a := (v ->> 'dossier_id')::uuid;

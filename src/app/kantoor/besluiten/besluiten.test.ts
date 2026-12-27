@@ -12,9 +12,17 @@ const bewaard: unknown[] = [];
 let nu: { kvk: string; btw: string; iban: string };
 let bewaarFout: string | null;
 let boek: unknown;
+const GEBOEKT = { stand: 'geboekt', al: false, klopt: true, schap: { stand: 'klaar', gezet: 0, veranderd: false, vragen: 0 } };
 const geboekt: unknown[] = [];
+let schap: Schaplevering[];
+let stukken: Partial<Stukregel>[] | 'stuk';
+let wijzig: Wijziguitslag;
+let sluit: Awaited<ReturnType<typeof import('@/lib/kantoor/dossier/schapServer').sluitSchap>>;
+const gewijzigd: unknown[] = [];
+const links = vi.fn(async (paden: string[]) => ({ data: paden.map((path) => ({ path, signedUrl: `https://link.test/${path}` })), error: null }));
 const metRpc = (wie: 'eigen' | 'server') => ({
     from: (t: string) => (nep.client as unknown as { from: (t: string) => unknown }).from(t),
+    storage: { from: () => ({ createSignedUrls: links }) },
     auth: { getUser: async () => ({ data: { user: rol ? { id: 'u' } : null } }) },
     rpc: async (f: string, v: Record<string, unknown>) => { roepen.push({ wie, f, v }); const a = antwoord[f] ?? {}; return { data: a.data ?? null, error: a.error ?? null }; },
 });
@@ -22,7 +30,16 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabase: async () => metRpc('eigen'), createServiceSupabase: () => metRpc('server') }));
 vi.mock('@/app/leveranciers/nummers', () => ({ leesNummers: async () => ({ data: { naam: 'Testbrouwer', ...nu } }), bewaarNummers: async (v: unknown) => { bewaard.push(v); return bewaarFout ? { error: bewaarFout } : { data: true }; } }));
 vi.mock('@/lib/kantoor/dossier/boeken', async (echt) => ({ ...(await echt<typeof import('@/lib/kantoor/dossier/boeken')>()), boekLevering: async (_: unknown, org: string, id: string) => { geboekt.push([org, id]); if (boek === 'stuk') throw new Error('weg'); return boek; } }));
+vi.mock('@/lib/kantoor/dossier/schapServer', () => ({
+    leesSchap: async (_: unknown, __: string, id?: string) => schap.filter((x) => !id || x.invoerId === id),
+    leveringenVan: async (_: unknown, __: string, ids: string[]) => [...new Set(schap.filter((x) => ids.includes(x.besluitId)).map((x) => x.invoerId))],
+    wijzigSchap: async (_: unknown, __: string, v: unknown) => { gewijzigd.push(v); return wijzig; },
+    sluitSchap: async (_: unknown, __: string, v: unknown) => { gewijzigd.push(v); return sluit; },
+}));
+vi.mock('@/lib/kantoor/dossier/schapStukken', () => ({ leesSchapstukken: async () => { if (stukken === 'stuk') throw new Error('weg'); return stukken; } }));
 
+import type { Schaplevering, Wijziguitslag } from '@/lib/kantoor/dossier/schapServer';
+import type { Stukregel } from '@/lib/kantoor/dossier/schapStukken';
 import * as a from './actions';
 import Besluiten, { type Acties } from './Besluiten';
 import { laadLijst } from './laad';
@@ -30,7 +47,8 @@ import { laadLijst } from './laad';
 const [D1, D2, K1, B1] = ['1', '2', '3', '4'].map((n) => `${n.repeat(8)}-1111-4111-8111-111111111111`);
 const kop = { factuurnummer: 'VF-9', datum: '2026-12-20', totaalInclCents: 12100, kvk: '12345678', btwNummer: 'NL999999999B01', iban: 'GB82WEST12345698765432' };
 beforeEach(() => {
-    rol = 'Admin'; antwoord = {}; roepen.length = 0; bewaard.length = 0; geboekt.length = 0; bewaarFout = null; boek = { stand: 'geboekt', al: false, klopt: true }; nu = { kvk: '', btw: '', iban: '' };
+    schap = []; stukken = []; sluit = { ok: true }; gewijzigd.length = 0; links.mockClear();
+    rol = 'Admin'; antwoord = {}; roepen.length = 0; bewaard.length = 0; geboekt.length = 0; bewaarFout = null; boek = GEBOEKT; nu = { kvk: '', btw: '', iban: '' };
     nep = nepSupabase({
         organization_members: [{ user_id: 'u', status: 'active', organization_id: 'org', role: 'Admin' }],
         kantoor_ketens: [
@@ -105,10 +123,11 @@ describe('tikken', () => {
         nep.db.organization_members[0].role = 'Medewerker';
         for (const f of [() => a.kiesLeverancier({ dossierId: D1, leverancierId: 1 }), () => a.isAndere({ dossierId: D1, van: [D2] }), () => a.hoortBij({ ketenId: K1, dossierId: D1, levering: D2 }),
             () => a.leverancierTerug({ dossierId: D1 }), () => a.tochNiet({ ketenId: K1 }), () => a.opnieuwLezen({ ketenId: K1 }), () => a.wasAlIngevoerd({ ketenId: K1, invoerId: D2 }), () => a.zetKlaar({ ketenId: K1 }),
-            () => a.isDubbel({ ketenId: K1 }), () => a.bewaarFactuurnummers({ ketenId: K1 }), () => a.beslis({ id: B1, versie: 1, keuze: 'goedkeuren' }), () => a.allesGoed([{ id: B1, versie: 1 }])]) {
+            () => a.isDubbel({ ketenId: K1 }), () => a.bewaarFactuurnummers({ ketenId: K1 }), () => a.beslis({ id: B1, versie: 1, keuze: 'goedkeuren' }), () => a.allesGoed([{ id: B1, versie: 1 }]),
+            () => a.jaSchap({ besluitId: B1, versie: 1 }), () => a.neeSchap({ besluitId: B1, versie: 1 }), () => a.kijkOpnieuw({ besluitId: B1, versie: 1 }), () => a.sluitKaart({ besluitId: B1, versie: 1 }), () => a.schapstukken({ dossierId: D1 })]) {
             expect(await f()).toEqual({ fout: 'Alleen de eigenaar kan dit beslissen.' });
         }
-        expect([roepen, bewaard]).toEqual([[], []]);
+        expect([roepen, bewaard, gewijzigd, geboekt]).toEqual([[], [], [], []]);
     });
     it('leverancier kiezen gaat met de eigen login; daarna maakt de server de taken', async () => {
         antwoord.kantoor_dossier_leverancier = { data: { ok: true } };
@@ -270,7 +289,7 @@ describe('tikken', () => {
             expect(geboekt).toEqual([['org', D2]]);
             boek = { stand: 'wacht', waarom: 'Een verschil heeft nog geen akkoord.' };
             expect(await goed()).toEqual({ ok: 'Goedgekeurd. De levering is nog niet geboekt. Een verschil heeft nog geen akkoord.' });
-            boek = { stand: 'geboekt', al: false, klopt: false };
+            boek = { ...GEBOEKT, klopt: false };
             expect(await goed()).toEqual({ ok: expect.stringContaining('nacontrole') });
         });
         it('een storing bij het boeken neemt het antwoord niet terug', async () => {
@@ -430,4 +449,155 @@ describe('wasAlIngevoerd', () => {
         ['een levering van het kantoor zelf', () => { nep.db.voorraad_invoer[0].dossier_id = D2; }],
         ['de factuur staat intussen al klaar', () => { nep.db.voorraad_invoer.push({ id: 'k', organization_id: 'org', dossier_id: D1, status: 'concept' }); }],
     ])('%s: niets bewaard', async (_, zet) => { zet(); expect(await doe()).toHaveProperty('fout'); expect(plan().al_ingevoerd).toBeUndefined(); });
+});
+
+describe('naar het schap', () => {
+    const S1 = '55555555-1111-4111-8111-111111111111', S2 = '66666666-1111-4111-8111-111111111111';
+    const kaart = (o: object = {}) => ({ vraag: 'Naar het schap: Testbier voor € 3,95. Goed zo?', waarschuwing: null, regels: [{ gaat_mee: true }], ...o }) as unknown as Schaplevering['kaart'];
+    const rij = (o: object = {}) => ({ dossierId: D1, invoerId: D2, stand: 'vraag', besluitId: S1, versie: 1, voorstel: {}, kaart: kaart(), kanJa: true, veranderd: false, meldingen: [], bleef: [], gedaan: [], afdelingen: [], op: new Date().toISOString(), ...o }) as unknown as Schaplevering;
+    const besluit = (id: string, actie: string) => ({ id, organization_id: 'org', versie: 1, actie, bestemming: 'x', vraag: 'Klopt dit?', waarschuwing: null, urgentie: 'vandaag', gekozen: null, voorstel: { geteld: 20, gefactureerd: 24 }, 'taak.taakstatus': 'akkoord_nodig', taak: { id: `t${id}`, dossier_id: D1, kamer: 'T04', taak_id: 'X', taakstatus: 'akkoord_nodig' } });
+    const laad = () => laadLijst(metRpc('server') as never, 'org');
+    const uitslag = (o: object = {}) => ({ ok: true, besluitId: S1, versie: 1, veranderd: false, kaart: kaart(), ...o }) as unknown as Wijziguitslag;
+    const ja = (o: object = {}) => a.jaSchap({ besluitId: S1, versie: 1, wijzigingen: [], ...o });
+    const goedgekeurd = () => roepen.filter((r) => r.f === 'kantoor_besluit_tik').map((r) => [r.wie, r.v.p_besluit, r.v.p_versie]);
+    beforeEach(() => { schap = [rij()]; wijzig = uitslag(); antwoord.kantoor_besluit_tik = { data: { ok: true, uitgevoerd: false } }; nep.db.kantoor_keuzes = [besluit(S1, 'schap')]; });
+
+    describe('de lijst', () => {
+        it('het schap is een eigen kaart, geen gewone vraag', async () => {
+            const l = await laad();
+            expect(l.besluiten).toEqual([]);
+            expect(l.schap).toMatchObject([{ titel: 'Testbrouwer, factuur VF-9', besluitId: S1, geboekt: false, boektZelf: false, stukken: [] }]);
+        });
+        it('één ja neemt de verschillen en het schap van dezelfde levering mee', async () => {
+            nep.db.kantoor_keuzes.push(besluit(B1, 'verschil_akkoord'));
+            const ineens = async () => { const [d] = (await laad()).besluiten; return [d.besluiten.map((b) => b.id), d.ineens.map((i) => i.besluitId)]; };
+            expect(await ineens()).toEqual([[B1], [B1, S1]]);
+            for (const o of [{ kaart: kaart({ waarschuwing: 'Let op.' }) }, { kanJa: false }, { stand: 'goedgekeurd' }, { dossierId: D2 }]) { schap = [rij(o)]; expect(await ineens()).toEqual([[B1], [B1]]); }
+        });
+        it('geboekt en op echt: dat staat op de kaart', async () => {
+            for (const x of [nep.db.kantoor_dossiers[0], nep.db.kantoor_ketens[0]]) Object.assign(x, { modus: 'echt' });
+            nep.db.kantoor_kettingsoorten = [{ soort: 'levering', modus: 'echt', echt_periode: 'T2' }];
+            nep.db.voorraad_invoer = [{ id: D2, organization_id: 'org', dossier_id: D1, status: 'geboekt', ketting_id: K1, kantoor_echt_periode: 'T2', voorraad_invoer_regels: [] }];
+            expect((await laad()).schap).toMatchObject([{ geboekt: true, boektZelf: true }]);
+        });
+        it('een ja terwijl het kantoor alleen meekijkt gaat na twee maanden uit beeld; een vraag, of wat al geboekt is, niet', async () => {
+            const op = new Date(Date.now() - 61 * 86_400_000).toISOString(), n = async (o: object) => { schap = [rij({ op, ...o })]; return (await laad()).schap!.length; };
+            expect([await n({ stand: 'goedgekeurd' }), await n({ stand: 'goedgekeurd', op: new Date().toISOString() }), await n({})]).toEqual([0, 1, 1]);
+            nep.db.voorraad_invoer = [{ id: D2, organization_id: 'org', dossier_id: D1, status: 'geboekt', ketting_id: K1, voorraad_invoer_regels: [] }];
+            expect(await n({ stand: 'goedgekeurd' })).toBe(1);
+        });
+        it('de stukken staan erbij met een tijdelijke link, nooit naar een bestand van een ander', async () => {
+            schap = [rij({ gedaan: [{ naam: 'x' }] })]; stukken = [{ bestand_pad: 'org/a.pdf' }, { bestand_pad: 'ander/b.pdf' }, { bestand_pad: null }];
+            expect((await laad()).schap![0].stukken!.map((x) => x.link)).toEqual(['https://link.test/org/a.pdf', null, null]);
+            expect(links).toHaveBeenCalledWith(['org/a.pdf'], 3600);
+        });
+        it('zijn de stukken niet te lezen, dan blijft de lijst staan en zegt hij dat hij het niet weet', async () => {
+            vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+            schap = [rij({ gedaan: [{ naam: 'x' }] })]; stukken = 'stuk';
+            expect((await laad()).schap![0].stukken).toBeNull();
+        });
+        it('wat helemaal op het schap staat komt één keer terug, tot twee maanden later', async () => {
+            const t = (dagen: number, o: object = {}) => ({ organization_id: 'org', dossier_id: D1, taak_id: 'SCHAP-01', taakstatus: 'bevestigd', updated_at: new Date(Date.now() - dagen * 86_400_000).toISOString(), ...o });
+            nep.db.kantoor_opdrachten = [t(1), t(2), t(1, { organization_id: 'ander' })];
+            expect((await laad()).opSchap).toEqual([]);
+            schap = [];
+            expect((await laad()).opSchap).toMatchObject([{ dossierId: D1, titel: 'Testbrouwer, factuur VF-9' }]);
+            nep.db.kantoor_opdrachten = [t(61), t(1, { taakstatus: 'akkoord_nodig' }), t(1, { taak_id: 'VERSCHIL-01' })];
+            expect((await laad()).opSchap).toEqual([]);
+        });
+    });
+
+    describe('Ja, zet klaar', () => {
+        it('bewaart eerst zijn wijzigingen, keurt dan met zijn eigen login die versie goed, en boekt daarna', async () => {
+            wijzig = uitslag({ besluitId: S2, versie: 2 }); schap = [rij({ besluitId: S2 })];
+            boek = { stand: 'geboekt', al: true, klopt: true, schap: { stand: 'klaar', gezet: 1, veranderd: false, vragen: 0 } };
+            const r = await ja({ wijzigingen: [{ product: 'p', prijs_cents: 395 }] });
+            expect(gewijzigd).toEqual([{ besluitId: S1, versie: 1, wijzigingen: [{ product: 'p', prijs_cents: 395 }] }]);
+            expect(goedgekeurd()).toEqual([['eigen', S2, 2]]);
+            expect(geboekt).toEqual([['org', D2]]);
+            expect(r).toEqual({ ok: expect.stringMatching(/^Bewaard\..*1 product/) });
+        });
+        it.each([
+            ['een verouderde kaart', { ok: false, reden: 'veranderd' }, { fout: expect.any(String) }],
+            ['een waarde die niet kan', { ok: false, reden: 'ongeldig' }, { fout: 'Deze waarde kan niet.' }],
+            ['een voorstel dat intussen anders is', { ok: true, veranderd: true, besluitId: S2, versie: 2 }, { kijk: expect.stringContaining('intussen veranderd') }],
+            ['niets dat mee kan', { ok: true, veranderd: false, besluitId: S1, versie: 1, kaart: { waarschuwing: 'x', regels: [{ gaat_mee: false }] } }, { kijk: expect.stringContaining('Vul eerst in') }],
+            ['niets meer te vragen', { ok: true, veranderd: true, besluitId: null, versie: null, kaart: null }, { ok: 'Er is niets meer te vragen.' }],
+        ])('%s: er wordt niets goedgekeurd en niets geboekt', async (_, w, uit) => {
+            wijzig = w as unknown as Wijziguitslag;
+            expect(await ja()).toEqual(uit);
+            expect([goedgekeurd(), geboekt]).toEqual([[], []]);
+        });
+        it('komt er door zijn wijziging een waarschuwing bij, dan vraagt hij het nog een keer; wat hij al zag niet', async () => {
+            const met = kaart({ waarschuwing: 'Je verkoopt onder de inkoop.' });
+            wijzig = uitslag({ besluitId: S2, versie: 2, kaart: met });
+            expect(await ja()).toEqual({ kijk: 'Let op. Je verkoopt onder de inkoop. Klopt het zo? Zeg dan nog een keer ja.' });
+            expect(goedgekeurd()).toEqual([]);
+            /* De tweede tik: dezelfde kaart, met de waarschuwing die hij nu voor zich heeft. */
+            wijzig = uitslag({ kaart: met });
+            expect(await ja()).toHaveProperty('ok');
+            /* Een andere wijziging bij een waarschuwing die er al stond. */
+            nep.db.kantoor_keuzes[0].waarschuwing = 'Je verkoopt onder de inkoop.'; wijzig = uitslag({ besluitId: S2, versie: 2, kaart: met }); schap = [rij({ besluitId: S2 })];
+            expect(await ja()).toHaveProperty('ok');
+        });
+        it('wat er daarna gebeurde staat er eerlijk bij', async () => {
+            const na = async (b: unknown) => { boek = b; return ja(); };
+            expect(await na({ stand: 'schaduw' })).toEqual({ ok: 'Bewaard. Het kantoor kijkt nu alleen mee: er gaat niets naar de kassa.' });
+            expect(await na({ stand: 'wacht', waarom: 'Een verschil wacht nog.' })).toEqual({ ok: 'Bewaard. Het gaat naar de kassa zodra de levering geboekt is. Een verschil wacht nog.' });
+            expect(await na({ stand: 'geboekt', al: true, klopt: true, schap: { stand: 'klaar', gezet: 0, veranderd: true, vragen: 1 } })).toEqual({ kijk: expect.stringContaining('intussen veranderd') });
+            expect(await na({ stand: 'geboekt', al: true, klopt: true, schap: null })).toEqual({ ok: expect.stringMatching(/schap bijwerken lukte nu niet/) });
+            vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+            expect(await na('stuk')).toEqual({ ok: expect.stringContaining('Je ja is bewaard') });
+        });
+        it('lukt het goedkeuren niet, dan wordt er niets geboekt', async () => {
+            antwoord.kantoor_besluit_tik = { data: { ok: false, reden: 'veranderd', uitgevoerd: false } };
+            expect(await ja()).toHaveProperty('fout');
+            expect(geboekt).toEqual([]);
+        });
+    });
+    it('kijkOpnieuw bewaart alleen: geen ja en niets geboekt', async () => {
+        expect(await a.kijkOpnieuw({ besluitId: S1, versie: 1, wijzigingen: [{ product: 'p' }] })).toEqual({ ok: 'Bewaard. Er is nog niets naar de kassa.' });
+        expect(await a.kijkOpnieuw({ besluitId: S1, versie: 1 })).toEqual({ ok: 'Dit is het voorstel van nu.' });
+        expect([gewijzigd.length, goedgekeurd(), geboekt]).toEqual([2, [], []]);
+    });
+    it('een kaart sluiten: wat er gebeurde staat er eerlijk bij, en er wordt niets goedgekeurd of geboekt', async () => {
+        const doe = () => a.sluitKaart({ besluitId: S1, versie: 1 });
+        expect(await doe()).toEqual({ ok: 'De kaart is weg. Aan de winkel is niets veranderd.' });
+        expect(gewijzigd).toEqual([{ besluitId: S1, versie: 1 }]);
+        sluit = { ok: false, reden: 'loopt' }; expect(await doe()).toEqual({ fout: expect.stringContaining('nog op de kassa') });
+        sluit = { ok: false, reden: 'veranderd' }; expect(await doe()).toHaveProperty('fout');
+        expect([goedgekeurd(), geboekt]).toEqual([[], []]);
+    });
+    it('Gezien is een nee met een vaste reden', async () => {
+        antwoord.kantoor_besluit_kies = { data: { ok: true } };
+        expect(await a.neeSchap({ besluitId: S1, versie: 1, gezien: true })).toEqual({ ok: 'Gezien. De prijs pas je aan bij Winkel.' });
+        expect(roepen.map((r) => [r.v.p_keuze, r.v.p_reden])).toEqual([['afwijzen', 'Gezien. De winkelprijs kijkt hij zelf na.']]);
+    });
+    it('nee is nee, met de eigen login', async () => {
+        antwoord.kantoor_besluit_kies = { data: { ok: false, reden: 'reden_nodig' } };
+        expect(await a.neeSchap({ besluitId: S1, versie: 1 })).toEqual({ fout: 'Schrijf er kort bij waarom.' });
+        antwoord.kantoor_besluit_kies = { data: { ok: true } }; roepen.length = 0;
+        expect(await a.neeSchap({ besluitId: S1, versie: 1, reden: 'niet nu' })).toEqual({ ok: 'Dit gaat niet naar het schap.' });
+        expect(roepen.map((r) => [r.wie, r.f, r.v.p_keuze, r.v.p_reden])).toEqual([['eigen', 'kantoor_besluit_kies', 'afwijzen', 'niet nu']]);
+    });
+    describe('Alles zoals voorgesteld', () => {
+        it('gaat het schap mee, dan wordt die levering één keer geboekt', async () => {
+            boek = { stand: 'geboekt', al: false, klopt: true, schap: { stand: 'klaar', gezet: 2, veranderd: false, vragen: 0 } };
+            expect(await a.allesGoed([{ id: B1, versie: 1 }, { id: S1, versie: 1 }])).toEqual({ ok: expect.stringMatching(/^2 goedgekeurd\. De levering staat in de voorraad\. .*2 producten/) });
+            expect(geboekt).toEqual([['org', D2]]);
+        });
+        it('kijkt het kantoor alleen mee, dan staat er dat er niets naar de kassa gaat', async () => {
+            boek = { stand: 'schaduw' };
+            expect(await a.allesGoed([{ id: B1, versie: 1 }, { id: S1, versie: 1 }])).toEqual({ ok: '2 goedgekeurd. Het kantoor kijkt nu alleen mee: er gaat niets naar de kassa.' });
+        });
+        it('kwam er intussen een waarschuwing op, dan gaat het schap niet mee en de rest wel', async () => {
+            schap = [rij({ kaart: kaart({ waarschuwing: 'Let op.' }) })];
+            expect(await a.allesGoed([{ id: B1, versie: 1 }, { id: S1, versie: 1 }])).toEqual({ fout: '1 goedgekeurd, 1 niet. Bij Naar het schap moet je zelf even kijken.' });
+            expect(goedgekeurd()).toEqual([['eigen', B1, 1]]);
+        });
+    });
+    it('de stukken van een levering die al op het schap staat', async () => {
+        stukken = [{ bestand_pad: 'org/a.pdf' }];
+        expect(await a.schapstukken({ dossierId: D1 })).toEqual({ data: [{ bestand_pad: 'org/a.pdf', link: 'https://link.test/org/a.pdf' }] });
+    });
 });

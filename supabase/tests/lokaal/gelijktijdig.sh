@@ -128,4 +128,12 @@ eis "$(echo "$uit" | grep -c 'veranderd sinds')+$($P -c "select btw_pct||','||ac
 I=$($P -c "select proef_schap('GS4',false)"); R=$($P -c "select id from voorraad_invoer_regels where invoer_id='$I'")
 $P -c "begin" -c "select kantoor_ontvangst_boek_v2('$ORG','$I')" -c "select pg_sleep(0.8)" -c "commit" >/dev/null & sleep 0.3; uit=$($P -c "set request.jwt.claim.sub='$BAAS'" -c "select kantoor_regel_nieuw('$ORG','$R','Te laat','bier',12)" 2>&1 || true); wait
 eis "$(echo "$uit" | grep -c 'niet gevonden')+$($P -c "select count(*) from winkel_producten where organization_id='$ORG' and naam in ('GS4','Te laat')")" "1+1" "Gelijktijdig: 'nieuw product' zeggen terwijl er net geboekt wordt komt te laat"
+# Hetzelfde nieuwe bier op twee leveringen, tegelijk geboekt: de tweede wacht, ziet dat hij nu bij een product hoort en boekt pas na opnieuw kijken.
+I=$($P -c "select proef_schap('GS6',false)"); J=$($P -c "select proef_schap('GS6b',false)")
+$P -c "update voorraad_invoer_regels x set leverancier_code='GS6', bron_naam='GS6' where invoer_id in ('$I','$J')" >/dev/null
+gezien() { $P -c "select jsonb_agg(jsonb_build_object('regel',volgorde,'product',winkel_product_id,'factor',omrekening)) from voorraad_invoer_regels where invoer_id='$1'"; }
+GI=$(gezien $I); GJ=$(gezien $J)
+$P -c "begin" -c "select kantoor_levering_boek('$ORG','$I','$GI')" -c "select pg_sleep(0.8)" -c "commit" >/dev/null & sleep 0.3; uit=$($P -c "select kantoor_levering_boek('$ORG','$J','$GJ')" 2>&1 || true); wait
+$P -c "select kantoor_levering_boek('$ORG','$J','$(gezien $J)')" >/dev/null
+eis "$(echo "$uit" | grep -c 'ander product')+$($P -c "select count(*)||','||sum(voorraad)::int from winkel_producten where organization_id='$ORG' and naam in ('GS6','GS6b')")" "1+1,48" "Gelijktijdig: hetzelfde nieuwe bier op twee leveringen wordt één product"
 $P -c "drop function public.proef_schap(text,boolean,boolean)" >/dev/null

@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { uitpakStand } from '@/lib/kantoor/schaduw';
 import { createServiceSupabase } from '@/lib/supabase-server';
-import { leesHertellingen, nogTellen } from '@/lib/kantoor/dossier/telling';
+import { leesHertellingen, leesVerpakkingAkkoord, nogTellen } from '@/lib/kantoor/dossier/telling';
+import { verpakkingBotst } from '@/lib/voorraad/invoer';
 import Melding from '../Melding';
 import { isTelfoto, kopFout, telSessie, TERUGGEDRAAID, type Kop } from '../toegang';
 import Uitpakscherm, { type UitpakRegel } from './Uitpakscherm';
@@ -9,6 +10,12 @@ import Uitpakscherm, { type UitpakRegel } from './Uitpakscherm';
 export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Uitpakken · BBQ Architect' };
+
+/** Waar de eigenaar uit kiest bij "Dit is een nieuw product". Dezelfde soorten als kantoor_regel_nieuw. */
+const SOORTEN = [
+    ['bier', 'Bier'], ['wijn', 'Wijn'], ['worst', 'Worst'], ['vleeswaar', 'Vleeswaar'], ['kaas', 'Kaas'], ['zuur', 'Zuur'], ['krokant', 'Krokant'], ['amandelen', 'Amandelen'],
+    ['crackers', 'Crackers'], ['marmelade', 'Marmelade'], ['doos', 'Cadeaudoos'], ['verpakking', 'Verpakking'], ['overig', 'Iets anders'],
+].map(([type, naam]) => ({ type, naam }));
 
 export default async function UitpakLevering({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
@@ -61,8 +68,23 @@ export default async function UitpakLevering({ params }: { params: Promise<{ id:
         };
     });
 
+    /* Zei hij bij een eerdere levering al dat het dezelfde verpakking is, dan vraagt het scherm het niet nog eens. Net als op Besluiten. */
+    const producten = [...new Set((rijen ?? []).flatMap((r) => (r.winkel_product_id ? [r.winkel_product_id as string] : [])))];
+    const akkoord = s.eigenaar && kop.dossier_id && kop.status === 'concept' ? await leesVerpakkingAkkoord(createServiceSupabase(), s.orgId, producten).catch(() => () => false) : () => false;
+
+    /* Zeggen dat iets nieuw is of toch dezelfde verpakking, doet alleen de eigenaar. Een ander krijgt hier niets van te zien. */
+    const kiezen = s.eigenaar && kop.dossier_id && kop.status === 'concept' ? {
+        soorten: SOORTEN,
+        regels: Object.fromEntries((rijen ?? []).map((r) => {
+            const c = (r.concept ?? {}) as { naam?: string; type?: string; alcohol_pct?: number | string | null; verpakking_akkoord?: string };
+            const p = r.winkel_producten as unknown as { naam: string } | null, botst = p && verpakkingBotst(r.bron_naam as string, p.naam);
+            return [r.id as string, { naam: c.naam ?? (r.bron_naam as string), type: c.type ?? null, alcoholPct: getal(c.alcohol_pct), botst: botst && c.verpakking_akkoord !== r.winkel_product_id && !akkoord(r.bron_naam as string, r.winkel_product_id as string) ? botst : null }];
+        })),
+    } : null;
+
     return (
         <Uitpakscherm
+            {...{ kiezen }}
             invoerId={id}
             leverancier={(kop.leverancier_naam as string | null) ?? 'Levering'}
             datum={(kop.datum as string | null) ?? null}

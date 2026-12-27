@@ -20,6 +20,7 @@ import type { Lezing, Natelling } from './lees';
 import { OpslagFout, vraagBesluit, wijzigBesluit, zetTaak, type Voorstel } from './opslag';
 import type { Status } from './register';
 import { keuzeKwijt, maakSchapvoorstel, neemKeuzesOver, schapkaart, schapvraag, vaknaam, wijzigRegel, zelfdeProduct, zelfdeVoorstel, type EigenArtikel, type Leverregel, type Schapinvoer, type Schapkaart, type Schapuitslag, type Schapvoorstel, type Winkelproduct, type Wijziging } from './schap';
+import { leesVerpakkingAkkoord } from './telling';
 
 const eis = <T>(r: { data: unknown; error: { message: string } | null }, wat: string): T => { if (r.error) throw new Error(`${wat} lezen: ${r.error.message}`); return (r.data ?? null) as T; };
 const getal = (w: unknown) => (w === null || w === undefined ? null : Number(w));
@@ -72,19 +73,16 @@ async function leesAlles(sb: SupabaseClient, orgId: string, invoerId: string, ko
     const winkel = plekken.find((p) => p.code === 'WINKEL')?.id;
     const afdelingen = plekken.filter((p) => p.soort === 'afdeling' || (winkel !== undefined && p.parent_id === winkel)).map(({ id, naam }) => ({ id, naam }));
     const ids = [...new Set(regelrijen.flatMap((r) => r.winkel_product_id ?? []))];
-    const [producten, akkoorden, fotorijen, namen] = await Promise.all([
+    const [producten, zelfdeVerpakking, fotorijen, namen] = await Promise.all([
         leesProducten(sb, orgId, ids, new Map(staat.toReversed().map((p) => [p.product_id, p.locatie_id]))),
-        per100<{ bron_naam: string; winkel_product_id: string; akkoord: string }>(ids, 'verpakkingen', (deel) => sb.from('voorraad_invoer_regels').select('bron_naam, winkel_product_id, akkoord:concept->>verpakking_akkoord')
-            .eq('organization_id', orgId).in('winkel_product_id', deel).not('concept->>verpakking_akkoord', 'is', null).limit(1000)),
+        leesVerpakkingAkkoord(sb, orgId, ids),
         per100<{ id: string; product: string; updated_at: string }>(ids, 'foto\'s', (deel) => sb.from('kantoor_concepten').select('id, product:inhoud->product->>id, updated_at')
             .eq('organization_id', orgId).eq('soort', 'foto').eq('status', 'goedgekeurd').in('inhoud->product->>id', deel).order('updated_at').limit(1000)),
         regelrijen.some((r) => r.concept?.nieuw === true) ? alles<{ id: string; naam: string }>((van, tot) => sb.from('winkel_producten').select('id, naam').eq('organization_id', orgId).order('id').range(van, tot)) : { data: [], error: null },
     ]);
-    /* Het akkoord geldt voor deze naam op de factuur met dit product, ook bij een volgende levering. Anders gekoppeld: dan telt het niet meer. */
-    const zelfdeVerpakking = new Set(akkoorden.filter((a) => a.akkoord === a.winkel_product_id).map((a) => `${a.bron_naam}\n${a.winkel_product_id}`));
     const regels: Leverregel[] = regelrijen.map((r) => ({
         regel: r.volgorde, naam: r.bron_naam, concept: r.concept, product_id: r.winkel_product_id, geteld: getal(r.ontvangen_aantal), prijs_cents: r.bron_prijs_cents, factor: getal(r.omrekening),
-        btw_pct: getal(r.btw_pct), barcode: r.ean_gescand, verpakking_akkoord: zelfdeVerpakking.has(`${r.bron_naam}\n${r.winkel_product_id}`),
+        btw_pct: getal(r.btw_pct), barcode: r.ean_gescand, verpakking_akkoord: zelfdeVerpakking(r.bron_naam, r.winkel_product_id),
     }));
     return {
         dossierId, geboekt: kop.status === 'geboekt', invoer_id: invoerId, regels, producten, winkelnamen: eis<{ id: string; naam: string }[]>(namen, 'productnamen'), afdelingen, pleknamen: Object.fromEntries(afdelingen.map((a) => [a.id, a.naam])),
@@ -104,13 +102,13 @@ interface Productrij {
     id: string; naam: string; type: string; eenheid: string; prijs_per: unknown; inkoop_excl_cents: number | null; winkelprijs_incl_cents: number | null; btw_pct: number; statiegeld_cents: number | null;
     actief: boolean; alcohol: boolean; alcohol_pct: unknown; ean: string | null; foto: unknown; foto_url: string | null; pagina_status: string; slug: string | null;
 }
-interface Artikelrij { id: string; naam: string; prijs_cents: number | null; btw_pct: number; actief: boolean; verkoop_per: string; toonbank_gebeurtenis_id: string | null; kanalen: string[]; website_slug: string | null }
+interface Artikelrij { id: string; slug: string; naam: string; prijs_cents: number | null; btw_pct: number; actief: boolean; verkoop_per: string; toonbank_gebeurtenis_id: string | null; kanalen: string[]; website_slug: string | null }
 interface Vakrij { artikel_id: string; standaard_product_id: string | null; hoeveelheid: unknown; eenheid: string; per: string; artikel: Artikelrij }
 
 async function leesProducten(sb: SupabaseClient, orgId: string, ids: string[], plek: Map<string, string>): Promise<Winkelproduct[]> {
     const [producten, vakken] = await Promise.all([
         per100<Productrij>(ids, 'producten', (deel) => sb.from('winkel_producten').select('id, naam, type, eenheid, prijs_per, inkoop_excl_cents, winkelprijs_incl_cents, btw_pct, statiegeld_cents, actief, alcohol, alcohol_pct, ean, foto, foto_url, pagina_status, slug').eq('organization_id', orgId).in('id', deel)),
-        per100<Vakrij>(ids, 'artikelen', (deel) => sb.from('winkel_artikel_slots').select('artikel_id, standaard_product_id, hoeveelheid, eenheid, per, artikel:winkel_artikelen!inner(id, naam, prijs_cents, btw_pct, actief, verkoop_per, toonbank_gebeurtenis_id, kanalen, website_slug)')
+        per100<Vakrij>(ids, 'artikelen', (deel) => sb.from('winkel_artikel_slots').select('artikel_id, standaard_product_id, hoeveelheid, eenheid, per, artikel:winkel_artikelen!inner(id, slug, naam, prijs_cents, btw_pct, actief, verkoop_per, toonbank_gebeurtenis_id, kanalen, website_slug)')
             .eq('organization_id', orgId).eq('artikel.organization_id', orgId).in('standaard_product_id', deel).limit(1000)),
     ]);
     const slugs = producten.flatMap((p) => p.slug ?? []);
@@ -127,7 +125,7 @@ async function leesProducten(sb: SupabaseClient, orgId: string, ids: string[], p
         id: p.id, naam: p.naam, type: p.type, eenheid: p.eenheid, prijs_per: Number(p.prijs_per), inkoop_cents: p.inkoop_excl_cents, prijs_cents: p.winkelprijs_incl_cents, btw_pct: p.btw_pct, statiegeld_cents: p.statiegeld_cents,
         actief: p.actief, alcohol: p.alcohol, alcohol_pct: getal(p.alcohol_pct), heeft_barcode: Boolean(p.ean), heeft_foto: Boolean(p.foto ?? p.foto_url), op_site: p.pagina_status === 'live',
         adres_bezet: p.slug !== null && bezet.has(p.slug), afdeling_id: plek.get(p.id) ?? null,
-        artikelen: eigen.filter((v) => v.standaard_product_id === p.id).map(({ artikel: a }): EigenArtikel => ({ id: a.id, naam: a.naam, prijs_cents: a.prijs_cents, btw_pct: a.btw_pct, actief: a.actief, kassa: a.kanalen.includes('toonbank'), website: a.website_slug !== null }))
+        artikelen: eigen.filter((v) => v.standaard_product_id === p.id).map(({ artikel: a }): EigenArtikel => ({ id: a.id, naam: a.naam, prijs_cents: a.prijs_cents, btw_pct: a.btw_pct, actief: a.actief, kassa: a.kanalen.includes('toonbank'), website: a.website_slug !== null || (p.pagina_status === 'live' && a.slug === p.slug) }))
             .sort((a, b) => (a.id < b.id ? -1 : 1)),
     }));
 }
@@ -151,8 +149,10 @@ async function leesRondes(sb: SupabaseClient, orgId: string, dossierIds: string[
         .select('id, opdracht_id, versie, echt_periode, voorstel, waarschuwing').eq('organization_id', orgId).in('opdracht_id', deel).order('versie').limit(1000));
     return nieuwste.map((t) => {
         const k = keuzes.findLast((x) => x.opdracht_id === t.id);
+        /* Op gewicht: die zag hij met de nieuwe inkoop erbij toen hij ja zei. Daar komt geen tweede vraag over. */
+        const gezien = new Set(k?.voorstel.regels.filter((x) => x.per).map((x) => x.regel));
         return {
-            id: t.id, dossierId: t.dossier_id, nr: Number(t.object.split('#')[1]), versie: t.versie, status: t.taakstatus, gezet: t.bewijs?.uitgevoerd?.regels ?? [], bleef: t.bewijs?.uitgevoerd?.overgeslagen ?? [],
+            id: t.id, dossierId: t.dossier_id, nr: Number(t.object.split('#')[1]), versie: t.versie, status: t.taakstatus, gezet: t.bewijs?.uitgevoerd?.regels ?? [], bleef: (t.bewijs?.uitgevoerd?.overgeslagen ?? []).filter((x) => !gezien.has(x.regel)),
             besluit: k ? { id: k.id, versie: k.versie, echtPeriode: k.echt_periode, voorstel: k.voorstel, waarschuwing: k.waarschuwing } : null,
         };
     }).sort((a, b) => a.nr - b.nr);
@@ -377,10 +377,39 @@ export async function wijzigSchap(sb: SupabaseClient, orgId: string, w: { beslui
     });
 }
 
+/**
+ * Hij is klaar met deze kaart. Dat kan als er regels bleven liggen, en bij een ja dat het kantoor nooit uitvoert omdat het bij deze levering
+ * alleen meekijkt. Er verandert niets aan de winkel; na het boeken komt de vraag niet terug.
+ */
+export async function sluitSchap(sb: SupabaseClient, orgId: string, w: { besluitId: string; versie: number }): Promise<{ ok: true } | { ok: false; reden: 'veranderd' | 'al_beslist' | 'loopt' }> {
+    return metGeduld(async () => {
+        const k = eis<{ voorstel: Schapvoorstel; taak: { dossier_id: string } } | null>(await sb.from('kantoor_keuzes').select('voorstel, taak:kantoor_opdrachten!opdracht_id!inner(dossier_id)').eq('organization_id', orgId).eq('id', w.besluitId).eq('actie', 'schap').maybeSingle(), 'besluit');
+        const rondes = k ? await leesRondes(sb, orgId, [k.taak.dossier_id]) : [], t = rondes.at(-1);
+        if (!k || !t?.besluit || t.besluit.id !== w.besluitId || t.besluit.versie !== w.versie) return { ok: false, reden: 'veranderd' };
+        const dicht = (x: Ronde) => zetTaak(sb, orgId, x.id, x.status, 'verouderd', 'registerbeheerder');
+        if (t.status === 'goedgekeurd') {
+            /* Op echt voert het kantoor dit ja nog uit. */
+            if (await uitpakStand(sb, orgId, k.voorstel.invoer_id) === 'echt') return { ok: false, reden: 'loopt' };
+            await dicht(t);
+            return { ok: true };
+        }
+        if (!GEDAAN.includes(t.status) || !t.bleef.length) return { ok: false, reden: 'al_beslist' };
+        /* Wat uitgevoerd is blijft uitgevoerd. Er komt een ronde bij over wat bleef liggen, en die gaat meteen dicht. */
+        const s = await leesStand(sb, orgId, k.voorstel.invoer_id), v = s && maakVers(s, laatsteVoorstel(s, rondes)).voorstel;
+        if (!v) return { ok: true };
+        await nieuweRonde(sb, orgId, t.dossierId, t.nr + 1, v, null);
+        const nu = (await leesRondes(sb, orgId, [t.dossierId])).at(-1)!;
+        if (nu.status === 'akkoord_nodig') await dicht(nu);
+        return { ok: true };
+    });
+}
+
 /* ---------- Lezen voor het scherm ---------- */
 
 export interface Schaplevering {
     dossierId: string; invoerId: string;
+    /** Wanneer er voor het laatst iets met deze vraag gebeurde. */
+    op: string;
     /** vraag: wacht op zijn antwoord. goedgekeurd: hij zei ja, het zetten moet nog. wacht: na zijn ja bleven er regels liggen en er is geen nieuwe vraag. */
     stand: 'vraag' | 'goedgekeurd' | 'wacht';
     besluitId: string; versie: number;
@@ -409,28 +438,30 @@ export async function leesSchap(sb: SupabaseClient, orgId: string, invoerId: str
     const grens = new Date(nu.getTime() - 60 * 86_400_000).toISOString();
     const loopt = eis<typeof taken.data>(taken, 'schaptaken').filter((t) => !GEDAAN.includes(t.taakstatus) || (t.bleef?.length && t.updated_at >= grens));
     const rondes = await leesRondes(sb, orgId, [...new Set(loopt.map((t) => t.dossier_id))]);
-    const uit: Schaplevering[] = [];
-    for (const dossierId of [...new Set(rondes.map((r) => r.dossierId))]) {
+    const lees = async (dossierId: string): Promise<Schaplevering | null> => {
         const eigen = rondes.filter((r) => r.dossierId === dossierId), t = eigen.at(-1)!;
         const wacht = GEDAAN.includes(t.status) && t.bleef.length > 0;
-        if (!t.besluit || !(wacht || ['akkoord_nodig', 'goedgekeurd'].includes(t.status)) || (invoerId && t.besluit.voorstel.invoer_id !== invoerId)) continue;
+        if (!t.besluit || !(wacht || ['akkoord_nodig', 'goedgekeurd'].includes(t.status)) || (invoerId && t.besluit.voorstel.invoer_id !== invoerId)) return null;
         const s = await leesStand(sb, orgId, t.besluit.voorstel.invoer_id);
-        if (!s) continue;
+        if (!s) return null;
         const eerder = laatsteVoorstel(s, eigen)!, u = maakVers(s, eerder);
         /* Wat bleef liggen en nu vanzelf klopt, hoeft hij niet meer te zien. */
-        if (wacht && !u.voorstel) continue;
+        if (wacht && !u.voorstel) return null;
         const basis = wacht ? u.voorstel! : eerder;
         const voorstel = { ...basis, regels: basis.regels.map((r) => ({ ...r, open: u.voorstel?.regels.find((x) => x.regel === r.regel)?.open ?? r.open })) };
         const kaart = schapkaart(voorstel, s.pleknamen), veranderd = !u.voorstel || !zelfdeVoorstel(eerder, u.voorstel);
         const naam = (r: Ronde, regel: number) => r.besluit?.voorstel.regels.find((x) => x.regel === regel)?.naam ?? `Regel ${regel}`;
-        uit.push({
-            dossierId, invoerId: s.invoer_id, stand: wacht ? 'wacht' : t.status === 'akkoord_nodig' ? 'vraag' : 'goedgekeurd', besluitId: t.besluit.id, versie: t.besluit.versie, voorstel,
+        return {
+            dossierId, invoerId: s.invoer_id, op: loopt.filter((x) => x.dossier_id === dossierId).map((x) => x.updated_at).sort().at(-1)!, stand: wacht ? 'wacht' : t.status === 'akkoord_nodig' ? 'vraag' : 'goedgekeurd', besluitId: t.besluit.id, versie: t.besluit.versie, voorstel,
             /* De bewaarde waarschuwing telt: daar staat ook in dat er na zijn ja iets veranderde. */
             kaart: wacht ? kaart : { ...kaart, waarschuwing: t.besluit.waarschuwing }, kanJa: t.status === 'akkoord_nodig' && !veranderd && kaart.regels.some((r) => r.gaat_mee), veranderd, meldingen: u.meldingen,
             bleef: wacht ? t.bleef.map((b) => ({ regel: b.regel, naam: naam(t, b.regel), waarom: b.mist.map(vaknaam) })) : [],
             gedaan: eigen.flatMap((r) => r.gezet.map((z) => ({ regel: z.regel, naam: naam(r, z.regel), product_id: z.product_id, prijs_cents: z.na.prijs_cents }))), afdelingen: s.afdelingen,
-        });
-    }
+        };
+    };
+    /* Een paar tegelijk: elke levering is een handvol vragen aan de database. */
+    const dossiers = [...new Set(rondes.map((r) => r.dossierId))], uit: Schaplevering[] = [];
+    for (let i = 0; i < dossiers.length; i += 10) uit.push(...(await Promise.all(dossiers.slice(i, i + 10).map(lees))).filter((x): x is Schaplevering => x !== null));
     return uit;
 }
 

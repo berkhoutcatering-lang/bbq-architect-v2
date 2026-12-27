@@ -15,9 +15,13 @@
 import { laadModi, modusVan, uitpakStand } from '@/lib/kantoor/schaduw';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { alles } from '@/lib/alles';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { ALLEEN_GEKEKEN, boekLevering, boekzin, rondTellingAf, type Boekuitslag } from '@/lib/kantoor/dossier/boeken';
-import { besteProducten, verschilVraag, werkVragenBij } from '@/lib/kantoor/dossier/telling';
+import { bestaatAl } from '@/lib/kantoor/dossier/schap';
+import { besteProducten, leesVerpakkingAkkoord, verschilVraag, werkVragenBij } from '@/lib/kantoor/dossier/telling';
 import { verpakkingBotst } from '@/lib/voorraad/invoer';
 import { aftikken } from '@/lib/kantoor/ontvangst/aftik';
 import { zetOpBord } from '@/lib/kantoor/ontvangst/bord';
@@ -150,6 +154,27 @@ export async function tikAf(input: unknown): Promise<Uit<{ regelId: string }>> {
 
 export interface Productkeuze { id: string; naam: string; /** Waarom dit het waarschijnlijk niet is: blik tegenover fles, of een andere maat. */ letOp?: string }
 
+const NIET_TE_LEZEN = 'De producten zijn nu niet te lezen.';
+/** Null: nu niet te lezen. */
+async function winkelproducten(sb: SupabaseClient, orgId: string): Promise<{ id: string; naam: string }[] | null> {
+    const { data, error } = await alles<{ id: string; naam: string }>((van, tot) => sb.from('winkel_producten').select('id, naam').eq('organization_id', orgId).order('id').range(van, tot));
+    return error ? null : data;
+}
+
+/** De namen van nieuwe producten op andere regels die nog niet geboekt zijn. Het product zelf bestaat dan nog niet. */
+async function nogNieuw(sb: SupabaseClient, orgId: string, regelId: string): Promise<{ naam: string }[] | null> {
+    const { data: open, error } = await alles<{ id: string }>((van, tot) => sb.from('voorraad_invoer').select('id').eq('organization_id', orgId).eq('status', 'concept').order('id').range(van, tot));
+    if (error) return null;
+    const uit: { naam: string }[] = [];
+    for (let i = 0; i < open.length; i += 100) {
+        const { data, error: e2 } = await alles<{ id: string; overslaan: boolean | null; concept: { nieuw?: boolean; naam?: string } | null }>((van, tot) => sb.from('voorraad_invoer_regels').select('id, overslaan, concept')
+            .eq('organization_id', orgId).in('invoer_id', open.slice(i, i + 100).map((x) => x.id)).is('winkel_product_id', null).order('id').range(van, tot));
+        if (e2) return null;
+        for (const r of data) if (r.id !== regelId && !r.overslaan && r.concept?.nieuw === true && r.concept.naam) uit.push({ naam: r.concept.naam });
+    }
+    return uit;
+}
+
 /** De producten die het meest lijken op de naam of zoekwoorden. */
 export async function zoekProduct(input: unknown): Promise<Uit<Productkeuze[]>> {
     const p = z.object({ tekst: z.string().trim().min(1).max(200), factuur: z.string().max(500).optional() }).safeParse(input);
@@ -157,27 +182,95 @@ export async function zoekProduct(input: unknown): Promise<Uit<Productkeuze[]>> 
     const s = await telSessie();
     if (!s) return { error: 'Log opnieuw in.' };
     if (s.alleenTellen) return { error: 'Alleen de eigenaar koppelt een product.' };
-    const alle: Productkeuze[] = [];
-    for (let van = 0; ; van += 1000) {
-        const { data, error } = await s.supabase.from('winkel_producten').select('id, naam').eq('organization_id', s.orgId).order('id').range(van, van + 999);
-        if (error) return { error: 'De producten zijn nu niet te lezen.' };
-        alle.push(...((data ?? []) as Productkeuze[]));
-        if ((data ?? []).length < 1000) break;
-    }
+    const alle = await winkelproducten(s.supabase, s.orgId);
+    if (!alle) return { error: NIET_TE_LEZEN };
     const factuur = p.data.factuur ?? p.data.tekst;
     return { data: besteProducten(p.data.tekst, alle, factuur).map((x) => { const letOp = verpakkingBotst(factuur, x.naam); return letOp ? { ...x, letOp } : x; }) };
 }
 
-export async function koppelProduct(input: unknown): Promise<Uit<{ regels: number }>> {
-    const p = z.object({ invoerId: Id, regelId: Id, productId: Id, perEenheid: z.number().positive().max(10000) }).safeParse(input);
+const NIET_BEWAARD = 'Dit is niet bewaard. Ververs de pagina en probeer het nog eens.';
+
+/**
+ * Deze factuurregel is dit product. Zegt de factuur blik en het product fles (of een andere maat), dan stopt hij met `botst`:
+ * waarom het waarschijnlijk iets anders is. Pas met zelfdeVerpakking gaat hij door, en dat ja wordt bij de regel bewaard.
+ */
+export async function koppelProduct(input: unknown): Promise<{ data: { regels: number } } | { error: string; botst?: string }> {
+    const p = z.object({ invoerId: Id, regelId: Id, productId: Id, perEenheid: z.number().positive().max(10000), zelfdeVerpakking: z.boolean().optional() }).safeParse(input);
     if (!p.success) return { error: 'Kies een product en vul in hoeveel stuks er in één zitten.' };
     const s = await telSessie();
     if (!s) return { error: 'Log opnieuw in.' };
-    const { data, error } = await s.supabase.rpc('kantoor_koppeling_zet', { p_org: s.orgId, p_regel: p.data.regelId, p_product: p.data.productId, p_factor: p.data.perEenheid });
-    if (error) return { error: error.code === '42501' ? 'Alleen de eigenaar koppelt een product.' : 'Dit is niet bewaard. Ververs de pagina en probeer het nog eens.' };
+    if (!s.eigenaar) return { error: 'Alleen de eigenaar koppelt een product.' };
+    const { invoerId, regelId, productId, perEenheid, zelfdeVerpakking } = p.data;
+    const [regel, product] = await Promise.all([
+        s.supabase.from('voorraad_invoer_regels').select('bron_naam, concept').eq('id', regelId).eq('invoer_id', invoerId).eq('organization_id', s.orgId).maybeSingle(),
+        s.supabase.from('winkel_producten').select('naam').eq('id', productId).eq('organization_id', s.orgId).maybeSingle(),
+    ]);
+    if (regel.error || product.error || !regel.data || !product.data) return { error: NIET_BEWAARD };
+    const botst = verpakkingBotst(regel.data.bron_naam as string, product.data.naam as string);
+    /* Zei hij het bij een eerdere levering met dezelfde naam op de factuur, dan geldt dat hier ook. Niet te lezen: dan vraagt hij het gewoon. */
+    const alGezegd = (regel.data.concept as { verpakking_akkoord?: string } | null)?.verpakking_akkoord === productId
+        || (botst !== null && (await leesVerpakkingAkkoord(createServiceSupabase(), s.orgId, [productId]).catch(() => () => false))(regel.data.bron_naam as string, productId));
+    if (botst && !alGezegd && !zelfdeVerpakking) return { error: `Op de factuur staat iets anders: ${botst}. Kies een ander product, of zeg dat het een nieuw product is.`, botst };
+    const { data, error } = await s.supabase.rpc('kantoor_koppeling_zet', { p_org: s.orgId, p_regel: regelId, p_product: productId, p_factor: perEenheid });
+    if (error) return { error: error.code === '42501' ? 'Alleen de eigenaar koppelt een product.' : NIET_BEWAARD };
+    const bewaard = !botst || alGezegd || await zegZelfdeVerpakking(s.orgId, invoerId, regelId, productId);
     await vragenBij(s.orgId);
-    revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
-    return { data: { regels: Number(data) } };
+    revalidatePath(`/m/uitpakken/${invoerId}`);
+    return bewaard ? { data: { regels: Number(data) } } : { error: 'Het product is gekoppeld, maar dat het dezelfde verpakking is, is niet bewaard. Koppel het nog een keer.' };
+}
+
+/** Zijn eigen inlog mag dit vak niet wijzigen. Koppelde iemand net iets anders, dan gaat het ja daar niet over. */
+async function zegZelfdeVerpakking(orgId: string, invoerId: string, regelId: string, productId: string): Promise<boolean> {
+    const svc = createServiceSupabase();
+    const { data: nu } = await svc.from('voorraad_invoer_regels').select('concept').eq('id', regelId).eq('invoer_id', invoerId).eq('organization_id', orgId).eq('winkel_product_id', productId).maybeSingle();
+    if (!nu) return false;
+    const { data, error } = await svc.from('voorraad_invoer_regels').update({ concept: { ...(nu.concept as object | null), verpakking_akkoord: productId } })
+        .eq('id', regelId).eq('invoer_id', invoerId).eq('organization_id', orgId).eq('winkel_product_id', productId).select('id');
+    if (error) console.error('[uitpakken] verpakking bewaren', error.message);
+    return Boolean(data?.length);
+}
+
+const NIEUW_FOUT: Record<string, string> = {
+    '42501': 'Alleen de eigenaar zegt dat iets nieuw is.',
+    P0002: 'Deze regel staat niet meer open. Ververs de pagina.',
+    WV008: 'Deze levering is al geboekt.',
+    WV028: 'Op deze regel is al geboekt.',
+    WV053: 'Dit staat vaker op deze levering. Maak het product eerst zelf aan bij Winkel, en koppel het dan hier.',
+};
+
+/**
+ * "Dit is een nieuw product." Het product zelf komt er pas bij het boeken, zonder prijs. alcoholPct leeg: dat weten we niet, dat is geen nul.
+ * Staat er al een product met deze naam, dan stopt hij met `bestaat`: na het boeken zijn het er twee en is dat niet zomaar terug te draaien.
+ * Staat dezelfde naam al als nieuw op een regel die nog niet geboekt is, dan stopt hij met `elders`: anders maakt het boeken er straks ook twee.
+ * Pas met tochNieuw gaat hij door.
+ */
+export async function nieuwProduct(input: unknown): Promise<{ data: { stuks: number | null } } | { error: string; bestaat?: string; elders?: string }> {
+    const s = await telSessie();
+    if (!s) return { error: 'Log opnieuw in.' };
+    if (!s.eigenaar) return { error: 'Alleen de eigenaar zegt dat iets nieuw is.' };
+    const p = z.object({
+        invoerId: z.uuid({ error: NIET_BEWAARD }), regelId: z.uuid({ error: NIET_BEWAARD }), naam: z.string({ error: 'Vul een naam in.' }).trim().min(1, 'Vul een naam in.').max(120, 'Deze naam is te lang.'),
+        type: z.enum(['bier', 'wijn', 'worst', 'amandelen', 'crackers', 'marmelade', 'doos', 'vleeswaar', 'kaas', 'zuur', 'krokant', 'verpakking', 'overig'], { error: 'Kies wat voor product het is.' }),
+        perEenheid: z.number({ error: 'Vul in hoeveel stuks er in één zitten.' }).int('Vul een heel aantal stuks in.').min(1, 'Vul in hoeveel stuks er in één zitten.').max(10000, 'Dit aantal stuks kan niet.'),
+        alcoholPct: z.number({ error: 'Dit alcoholpercentage kan niet.' }).min(0, 'Dit alcoholpercentage kan niet.').max(99.99, 'Dit alcoholpercentage kan niet.').nullish(), tochNieuw: z.boolean().optional(),
+    }).safeParse(input);
+    if (!p.success) return { error: p.error.issues[0].message };
+    const v = p.data;
+    if (!v.tochNieuw) {
+        const alle = await winkelproducten(s.supabase, s.orgId);
+        if (!alle) return { error: NIET_TE_LEZEN };
+        const bestaat = bestaatAl(v.naam, alle);
+        if (bestaat) return { error: `Er is al een product met deze naam: ${bestaat}.`, bestaat };
+        const open = await nogNieuw(s.supabase, s.orgId, v.regelId);
+        if (!open) return { error: NIET_TE_LEZEN };
+        const elders = bestaatAl(v.naam, open);
+        if (elders) return { error: `Dit staat al als nieuw product op een regel die nog niet geboekt is: ${elders}.`, elders };
+    }
+    const { data, error } = await s.supabase.rpc('kantoor_regel_nieuw', { p_org: s.orgId, p_regel: v.regelId, p_naam: v.naam, p_type: v.type, p_factor: v.perEenheid, p_alcohol_pct: v.alcoholPct ?? null });
+    if (error) return { error: NIEUW_FOUT[error.code ?? ''] ?? NIET_BEWAARD };
+    await vragenBij(s.orgId);
+    revalidatePath(`/m/uitpakken/${v.invoerId}`);
+    return { data: { stuks: data === null || data === undefined ? null : Number(data) } };
 }
 
 /** Het aantal op de factuur was niet te lezen: de eigenaar zegt wat er staat. Een aantal dat wel gelezen is, verandert de database niet. */
@@ -198,6 +291,7 @@ export async function zetFactuuraantal(input: unknown): Promise<Uit<{ regelId: s
 export interface Geteld { verschillen: number; geboekt: boolean; zin: string }
 const AFMAKEN = 'Je telling is bewaard. De eigenaar maakt het af.';
 const BESLIST = 'Over het verschil is al beslist.';
+const NAAR_SCHAP = 'Het voorstel voor het schap staat bij Besluiten.';
 
 /**
  * Alles geteld: elk verschil wordt één vraag op de besluitenlijst. Is er geen vraag, dan boekt een echte levering
@@ -213,11 +307,11 @@ export async function geteld(input: unknown): Promise<Uit<Geteld>> {
     const { data: kop, error } = await svc.from('voorraad_invoer').select('status, dossier_id').eq('id', invoerId).eq('organization_id', s.orgId).maybeSingle();
     if (error || !kop?.dossier_id) return { error: 'Deze levering is niet gevonden.' };
     if (kop.status === 'verworpen') return { error: TERUGGEDRAAID };
-    /* Een teller kan niets koppelen of beslissen: die hoort alleen dat de eigenaar verder gaat. */
-    const zin = (b: Boekuitslag | null) => (!b || b.stand === 'geboekt' || s.eigenaar ? (b ? boekzin(b) : '') : b.stand === 'schaduw' ? '' : AFMAKEN);
+    /* Een teller kan niets koppelen of beslissen: die hoort alleen dat de eigenaar verder gaat, en niets over het schap. */
+    const zin = (b: Boekuitslag | null) => (!b || b.stand === 'schaduw' ? '' : s.eigenaar ? boekzin(b) : b.stand === 'geboekt' ? boekzin({ ...b, schap: { stand: 'schaduw' } }) : AFMAKEN);
     try {
         if (kop.status !== 'concept') {
-            const b = await boekLevering(svc, s.orgId, invoerId);
+            const b = await boekLevering(svc, s.orgId, invoerId, after);
             return { data: { verschillen: 0, geboekt: true, zin: zin(b) } };
         }
         const { data: rijen, error: e2 } = await svc.from('voorraad_invoer_regels').select('volgorde, bron_naam, gefactureerd_aantal, ontvangen_aantal, geteld_kapot, afgetikt_at, overslaan').eq('invoer_id', invoerId).eq('organization_id', s.orgId);
@@ -227,13 +321,15 @@ export async function geteld(input: unknown): Promise<Uit<Geteld>> {
         const getelde = regels.map((r) => ({
             regel: Number(r.volgorde), naam: String(r.bron_naam), gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
         }));
-        const { verschillen, boeking } = await rondTellingAf(svc, s.orgId, kop.dossier_id as string, invoerId, getelde);
+        const { verschillen, boeking, schapvraag } = await rondTellingAf(svc, s.orgId, kop.dossier_id as string, invoerId, getelde, after);
         if (boeking?.stand === 'geboekt') return { data: { verschillen, geboekt: true, zin: zin(boeking) } };
         /* Leveringen staan op echt, maar deze begon toen het kantoor alleen meekeek: die gaat hier nooit de voorraad in. Dat moet hij weten. */
         const gemist = modusVan(await laadModi(svc), 'levering') === 'echt' && await uitpakStand(svc, s.orgId, invoerId) !== 'echt';
         /* Geen vraag meer, maar er is wel een verschil: dan klopt niet "alles". */
         const beslist = verschillen === 0 && getelde.some((r) => verschilVraag(r, invoerId));
-        return { data: { verschillen, geboekt: false, zin: gemist ? (s.eigenaar ? ALLEEN_GEKEKEN : AFMAKEN) : zin(boeking) || (beslist ? BESLIST : '') } };
+        /* Kijkt het kantoor alleen mee en klopt alles, dan ligt er toch iets op hem te wachten. Een teller hoort daar niets over. */
+        const naSchap = s.eigenaar && schapvraag && verschillen === 0 ? ` ${NAAR_SCHAP}` : '';
+        return { data: { verschillen, geboekt: false, zin: gemist ? (s.eigenaar ? ALLEEN_GEKEKEN : AFMAKEN) : zin(boeking) || (beslist ? `${BESLIST}${naSchap}` : naSchap && `Alles klopt met de factuur.${naSchap}`) } };
     } catch (e) {
         console.error('[uitpakken] afronden', e instanceof Error ? e.message : (e as { message?: string }).message);
         return { error: 'Je telling is bewaard, maar het afronden lukte nu niet. Tik zo nog eens op Klaar met tellen.' };

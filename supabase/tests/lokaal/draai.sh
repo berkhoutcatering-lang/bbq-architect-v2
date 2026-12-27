@@ -76,6 +76,8 @@ terug=supabase/terugweg/20261221210000_kantoor_plafond_terug.sql
 if $P -d kantoor_proef -f $terug >/dev/null 2>&1; then echo "MISLUKT: terugweg draait terwijl er al geboekt is"; fout=1; else echo "GESLAAGD: Terugweg: weigert zolang er al geboekt of gekoppeld is"; fi
 bouw kantoor_proef_terug
 $P -d kantoor_proef_terug -c "update kantoor_kettingsoorten set modus = 'echt' where soort = 'levering'" -c "update kantoor_dossiers set modus = 'echt'"
+# Terugdraaien kan pas als het schap eraf is: anders blijft kantoor_schap_zet staan zonder de functies die hij roept.
+if $P -d kantoor_proef_terug -f supabase/terugweg/20270103090000_kantoor_terugdraaien_terug.sql >/dev/null 2>&1; then echo "MISLUKT: terugweg terugdraaien draait terwijl het schap er nog staat"; fout=1; else echo "GESLAAGD: Terugweg terugdraaien: weigert zolang het schap er nog staat"; fi
 # Het schap: weigert als er al iets op het schap staat, ook als het net loopt. Een open vraag houdt hem niet tegen.
 schapterug=supabase/terugweg/20270105090000_kantoor_schap_terug.sql
 if $P -d kantoor_proef -f $schapterug >/dev/null 2>&1; then echo "MISLUKT: terugweg schap draait terwijl er al iets op het schap staat"; fout=1; else echo "GESLAAGD: Terugweg schap: weigert zolang er iets op het schap gezet is"; fi

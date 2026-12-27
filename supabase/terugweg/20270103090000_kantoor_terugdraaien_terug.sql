@@ -1,9 +1,13 @@
 -- Terugweg van migratie 20270103090000_kantoor_terugdraaien. Alleen na akkoord van Mathijs.
 -- Zet de functies terug zoals ze in 20261221210000_kantoor_plafond en 20270102090000_kantoor_inhoud stonden.
--- Weigert zodra er iets is wat de oude functies niet begrijpen.
+-- Weigert zodra er iets is wat de oude functies niet begrijpen, en zolang 20270105090000_kantoor_schap er nog staat:
+-- die gebruikt functies die hier weggaan. Eerst diens terugweg.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 DO $$ BEGIN
+    IF to_regprocedure('public.kantoor_schap_zet(uuid, uuid)') IS NOT NULL THEN
+        RAISE EXCEPTION 'eerst de terugweg van 20270105090000_kantoor_schap: het schap gebruikt functies die hier weggaan';
+    END IF;
     IF EXISTS (SELECT 1 FROM public.voorraad_invoer WHERE dossier_id IS NOT NULL AND status = 'verworpen')
        OR EXISTS (SELECT 1 FROM public.kantoor_dossiers WHERE factuurnummer <> public.kantoor_nummer_kaal(factuurnummer) OR (hoort_bij IS NOT NULL AND factuurnummer_norm IS NULL)) THEN
         RAISE EXCEPTION 'er is al iets teruggedraaid of een nummer met een jaar erbij bewaard: de oude functies kennen dat niet';

@@ -3,6 +3,7 @@ import { KAMERS, KETTINGEN, kamerVan } from './register';
 import { isTestwerk } from '../testwerk';
 import { bouwStand, kamerzin, voorJou, zwaarste, type Bronnen } from './stand';
 import { factuurbord, type Bordkaart } from './factuurbord';
+import { kantoorTaken } from './lijst';
 import { voorbeeldBronnen } from './voorbeeld';
 import { dbBoek, geenBoek, metKlus, verdeel, type Boek, type NieuweOpdracht } from './opdrachten';
 import { factuurkeurder, isMooiePrijs, lijstkeurder, ontvangstkeurder, paspoortkeurder, reparatiekeurder } from './reviewers';
@@ -71,6 +72,13 @@ describe('gelezen facturen op het bord', () => {
         expect(kamer('ontvangst', kaart({ telling: 'geteld', echt: true })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: expect.stringContaining('nog niet geboekt') });
         expect(kamer('ontvangst', kaart({ telling: 'geteld' })).bord[0].status).toBe('klaar');
         expect(kamer('ontvangst', kaart({ telling: 'geteld', verschillen: 1 })).bord[0].onderwerp).toContain('1 verschil wacht');
+    });
+    it('het voorstel voor het schap wacht één keer per levering, en staat op je lijst', () => {
+        for (const o of [{ telling: 'geboekt', echt: true }, { telling: 'geteld' }] as const) expect(kamer('ontvangst', kaart({ ...o, schap: true })).bord).toMatchObject([{ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Geteld. Mag dit naar het schap?' }]);
+        for (const o of [{ verschillen: 1 }, { echt: true }, {}]) expect(factuurbord([kaart({ telling: 'geteld', schap: true, ...o })]).filter((r) => r.status === 'wacht_op_jou')).toHaveLength(1);
+        const facturen = factuurbord([kaart({ telling: 'geboekt', schap: true })]);
+        expect(bouwStand(leeg({ facturen })).penthouse.facturen).toBe(1);
+        expect(kantoorTaken(leeg({ facturen }))).toMatchObject([{ soort: 'tellen', titel: 'Geteld. Mag dit naar het schap?', href: '/kantoor/besluiten' }]);
     });
     it('wat op jou wacht valt niet van een vol bord, en andere kettingen blijven staan', () => {
         const vol = Array.from({ length: 9 }, (_, i) => kaart({ id: `n${i}`, sinds: '2026-12-21T10:00:00Z' }));

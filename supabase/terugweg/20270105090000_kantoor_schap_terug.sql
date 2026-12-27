@@ -118,6 +118,7 @@ DROP FUNCTION IF EXISTS public.kantoor_schap_zet(UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_schap_stand(UUID, UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_schap_slug(UUID, TEXT);
 DROP FUNCTION IF EXISTS public.kantoor_schap_eigen(UUID, UUID);
+DROP FUNCTION IF EXISTS public.kantoor_levering_boek(UUID, UUID, JSONB);
 DROP FUNCTION IF EXISTS public.kantoor_nieuw_onthoud(UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_regel_nieuw(UUID, UUID, TEXT, TEXT, INTEGER, NUMERIC);
 DROP FUNCTION IF EXISTS public.kantoor_regel_koppel(UUID, UUID, UUID, UUID, NUMERIC);

@@ -84,6 +84,27 @@ describe('wat het hotel ophaalt', () => {
         };
         expect([await met('echt', null), await met('echt', 'nu'), await met('schaduw', 'nu')]).toEqual([[1, 'wacht_op_jou'], [0, 'wacht_op_jou'], [0, 'klaar']]);
     });
+    it('een open vraag over het schap wacht op jou; een andere taak van de levering of een ja niet', async () => {
+        const met = async (taak_id: string, taakstatus: string) => (await kamer({
+            leveranciers: [{ id: 7, naam: 'Test', organization_id: 'org' }], kantoor_dossiers: [{ id: 'd', organization_id: 'org', status: 'open', soort: 'factuur', vraag: null, leverancier_id: 7, hoort_bij: null }],
+            kantoor_ketens: [keten('f', { soort: 'levering', status: 'schaduw', bron_type: 'kantoor_post', plan: { stap: 'geplaatst', dossier_id: 'd', lezing: { herkomst: 'ai', verdacht: [], nietGevonden: [], regels: [], kop: { factuurnummer: 'VF-1', datum: null, btwCents: [] } } } })],
+            voorraad_invoer: [invoer({ ketting_id: 'f', dossier_id: 'd', status: 'geboekt' })], kantoor_opdrachten: [{ id: 't', organization_id: 'org', dossier_id: 'd', taak_id, taakstatus, created_at: TOEN }],
+        })).b.facturen!.filter((o) => o.kamer === 'ontvangst').map((o) => o.status);
+        expect([await met('SCHAP-01', 'akkoord_nodig'), await met('SCHAP-01', 'bevestigd'), await met('TEL-01', 'akkoord_nodig'), await met('VERSCHIL-01', 'akkoord_nodig')]).toEqual([['wacht_op_jou'], ['klaar'], ['klaar'], ['klaar']]);
+    });
+    it('bleef er na zijn ja iets liggen, dan wacht dat op hem; niet als het op gewicht gaat, oud is of al gesloten is', async () => {
+        const taak = (n: number, taakstatus: string, mist: string[] | null, o: object = {}) => ({ id: `t${n}`, organization_id: 'org', dossier_id: 'd', taak_id: 'SCHAP-01', object: `schap#${n}`, versie: 1, taakstatus, created_at: TOEN, updated_at: new Date().toISOString(), bewijs: mist && { uitgevoerd: { overgeslagen: [{ regel: 1, mist }] } }, ...o });
+        const met = async (...taken: object[]) => (await kamer({
+            leveranciers: [{ id: 7, naam: 'Test', organization_id: 'org' }], kantoor_dossiers: [{ id: 'd', organization_id: 'org', status: 'open', soort: 'factuur', vraag: null, leverancier_id: 7, hoort_bij: null }],
+            kantoor_ketens: [keten('f', { soort: 'levering', status: 'schaduw', bron_type: 'kantoor_post', plan: { stap: 'geplaatst', dossier_id: 'd', lezing: { herkomst: 'ai', verdacht: [], nietGevonden: [], regels: [], kop: { factuurnummer: 'VF-1', datum: null, btwCents: [] } } } })],
+            voorraad_invoer: [invoer({ ketting_id: 'f', dossier_id: 'd', status: 'geboekt' })], kantoor_opdrachten: taken,
+        } as never)).b.facturen!.find((o) => o.kamer === 'ontvangst')!.status;
+        expect(await met(taak(1, 'bevestigd', ['prijs']))).toBe('wacht_op_jou');
+        expect(await met(taak(1, 'bevestigd', ['gewicht']))).toBe('klaar');
+        expect(await met(taak(1, 'bevestigd', ['prijs'], { updated_at: '2020-01-01T00:00:00Z' }))).toBe('klaar');
+        expect(await met(taak(2, 'verouderd', null), taak(1, 'bevestigd', ['prijs']))).toBe('klaar');
+        expect(await met(taak(10, 'bevestigd', ['prijs']), taak(9, 'bevestigd', []))).toBe('wacht_op_jou');
+    });
     it('de testfactuur staat nergens, ook niet als werkbon', async () => {
         const t = await kamer({ kantoor_ketens: [keten('t', { titel: TEST })], kantoor_opdrachten: [bon('b', 't', TEST)] });
         expect([t.b.ketens, t.b.opdrachten, t.k.bord]).toEqual([[], [], []]);

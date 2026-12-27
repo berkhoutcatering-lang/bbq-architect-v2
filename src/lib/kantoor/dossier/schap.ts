@@ -61,6 +61,10 @@ export interface Schapregel {
     vracht_cents?: number | null;
     /** Staat live op de site. */
     site?: true;
+    /** Wat de site er nu voor vraagt, als dit ja ook die prijs verandert. */
+    site_cents?: number;
+    /** Gaat op gewicht: '100 gram'. Alle bedragen op de regel zijn dan daarvoor. De inkoop is veranderd; het kantoor zet deze prijs niet, het meldt het alleen. */
+    per?: string;
     /** Staat het op meer regels van de factuur, dan de andere inkoopprijzen per stuk. Gerekend is met de hoogste. */
     inkoop_ook?: number[];
     /** Nieuw, maar er is al een ander product met deze naam. */
@@ -100,7 +104,7 @@ export interface EigenArtikel {
     id: string; naam: string; prijs_cents: number | null; btw_pct: number; actief: boolean;
     /** Kanaal toonbank. */
     kassa: boolean;
-    /** Heeft een eigen adres op de website (website_slug). */
+    /** Staat op de website: een eigen adres (website_slug), of het hoort bij de pagina van dit product. */
     website: boolean;
 }
 /** De rij uit winkel_producten, met wat eromheen hangt. */
@@ -167,7 +171,8 @@ const MAX_PRIJS = 9_999_999, MAX_STATIEGELD = 10_000, SITE_TOT_PCT = 15;
  * Wat er moet staan voor iets op de kassa kan. Leeg = de regel gaat mee met het ja. De database rekent dit zelf ook na.
  * Wat niet uit de regel zelf blijkt (artikel, slug, site) komt uit mist, zoals het bij het maken is vastgesteld.
  */
-export function mistVoorKassa(r: Pick<Schapregel, 'prijs_cents' | 'btw_pct' | 'statiegeld_cents' | 'afdeling_id'> & Partial<Pick<Schapregel, 'mist' | 'site' | 'drank' | 'alcohol_pct'>>): string[] {
+export function mistVoorKassa(r: Pick<Schapregel, 'prijs_cents' | 'btw_pct' | 'statiegeld_cents' | 'afdeling_id'> & Partial<Pick<Schapregel, 'mist' | 'site' | 'drank' | 'alcohol_pct' | 'per'>>): string[] {
+    if (r.per) return ['gewicht'];
     const pct = r.alcohol_pct ?? null;
     return [
         ...(Number.isInteger(r.prijs_cents) && r.prijs_cents! > 0 && r.prijs_cents! <= MAX_PRIJS ? [] : ['prijs']),
@@ -225,7 +230,8 @@ export function statiegeldVanFactuur(regels: Factuurregel[], factoren: Map<numbe
 
 function perStuk(s: Factuurregel, p: Factuurregel, factor: number | null): number | null {
     if (prijsBasis(s) !== 'eenheid' || EIGEN_STATIEGELD.test(s.omschrijving) || p.aantal === null || !factor) return null;
-    const cents = s.aantal === p.aantal * factor ? s.prijsCents! : s.aantal === p.aantal ? s.prijsCents! / factor : null;
+    /* Alleen per fles. Evenveel als er dozen zijn kan ook het statiegeld van de kratten zelf zijn: dan blijft het vak leeg. */
+    const cents = s.aantal === p.aantal * factor ? s.prijsCents! : null;
     return cents !== null && Number.isInteger(cents) && cents > 0 && cents <= 100 ? cents : null;
 }
 
@@ -284,6 +290,9 @@ const hoortBij = (v: Schapregel, nu: { regel: number; product_id: string | null;
 export const zelfdeProduct = (v: Schapregel, r: Schapregel) => hoortBij(v, { regel: r.regel, product_id: r.product_id, nieuw: r.soort === 'nieuw' })
     && (v.product_id !== null || (v.naam.trim() === r.naam.trim() && v.type === r.type && v.alcohol_bron === r.alcohol_bron));
 
+/** Staat er al een ander product met deze naam in de winkel? Een andere verpakking of inhoud is een ander product. */
+export const bestaatAl = (naam: string, namen: { naam: string }[]): string | null => namen.find((x) => sleutel(x.naam) === sleutel(naam) && !verpakkingBotst(x.naam, naam))?.naam ?? null;
+
 /** kost: inkoop plus vracht per stuk, niet afgerond. */
 interface Rekenregel { r: Schapregel; kost: number | null; stuks: number; inhoudCl: number | null }
 interface Werk extends Rekenregel { weet: Parameters<typeof openVakken>[1] }
@@ -318,10 +327,37 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
         for (const x of groep) if (x !== l) overgeslagen.push({ regel: x.regel, naam: x.naam, waarom: 'zelfde_product' });
         const p = l.product_id ? producten.get(l.product_id) : undefined;
         if (l.product_id && !p) throw new Error(`schapvoorstel: product ${l.product_id} van regel ${l.regel} is niet meegegeven`);
-        /* Per gram valt er niets te vergelijken met een prijs per doos, en de database zet deze ook niet. */
-        if (p && (p.eenheid !== 'stuk' || p.prijs_per !== 1)) { overgeslagen.push({ regel: l.regel, naam: p.naam, waarom: 'op_gewicht' }); continue; }
+        /* Op gewicht zet het kantoor geen prijs. Is de inkoop veranderd, dan staat dat er wel bij: het boeken zet die over de oude heen. */
+        if (p && (p.eenheid !== 'stuk' || p.prijs_per !== 1)) {
+            const g = opGewicht(l, p);
+            if (g) werk.push(g); else overgeslagen.push({ regel: l.regel, naam: p.naam, waarom: 'op_gewicht' });
+            continue;
+        }
         const w = maakRegel(l, groep, p);
         if (w) werk.push(w); else overgeslagen.push({ regel: l.regel, naam: p!.naam, waarom: 'niets_te_vragen' });
+    }
+
+    /** Wat er bij dit product stond vóór het boeken. */
+    function oudeInkoopVan(l: Leverregel, p: Winkelproduct | undefined): number | null {
+        const eerder = i.vorig?.regels.find((v) => hoortBij(v, { regel: l.regel, product_id: p?.id ?? null, nieuw: l.concept?.nieuw === true }));
+        return (eerder ? eerder.oud?.inkoop_cents : p?.inkoop_cents) ?? null;
+    }
+
+    /** Null: dezelfde inkoop, of er valt niets te vergelijken. */
+    function opGewicht(l: Leverregel, p: Winkelproduct): Werk | null {
+        const exact = stukprijs(l), vracht = kosten.get(l.regel)?.vrachtCents ?? null, oud = oudeInkoopVan(l, p);
+        /* Zelfde som als de boekfunctie. */
+        const inkoop = exact === null || exact <= 0 ? null : rond(exact * p.prijs_per);
+        if (vergelijkInkoop(inkoop, oud).soort !== 'anders') return null;
+        const prijs = p.prijs_cents || null;
+        return {
+            r: {
+                regel: l.regel, soort: 'bekend', naam: p.naam, type: p.type, product_id: p.id, inkoop_cents: inkoop, per: p.prijs_per === 1 ? p.eenheid : `${p.prijs_per} ${p.eenheid}`,
+                oud: { inkoop_cents: oud, prijs_cents: p.prijs_cents, actief: p.actief }, prijs_cents: prijs, btw_pct: btwOf(p.btw_pct), statiegeld_cents: p.statiegeld_cents, afdeling_id: p.afdeling_id,
+                alcohol_pct: p.alcohol_pct, alcohol_bron: p.alcohol_pct, drank: false, foto_id: null, mist: [], open: [], prijs_van: prijs === null ? null : 'blijft', vracht_cents: vracht === null ? null : rond(vracht * p.prijs_per),
+            },
+            kost: null, stuks: 0, inhoudCl: null, weet: { barcode: true, foto: true },
+        };
     }
 
     /** Null: niets te vragen. */
@@ -340,8 +376,7 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
         const btw = btwOf(l.btw_pct) ?? (verkoopt ? btwOf(aan[0].btw_pct) : null);
         const oudStat = p && (verkoopt || p.statiegeld_cents) ? p.statiegeld_cents : null;
         const stat = statiegelden.get(l.regel) ?? oudStat;
-        const eerder = i.vorig?.regels.find((v) => hoortBij(v, { regel: l.regel, product_id: p?.id ?? null, nieuw: isNieuw }));
-        const oudeInkoop = (eerder ? eerder.oud?.inkoop_cents : p?.inkoop_cents) ?? null;
+        const oudeInkoop = oudeInkoopVan(l, p);
         const andereVerpakking = p !== undefined && groep.some((x) => !x.verpakking_akkoord && verpakkingBotst(x.naam, p.naam) !== null);
         if (p?.actief && kassaprijs !== null && kassaprijs === p.prijs_cents && !andereVerpakking && stat !== null && stat === p.statiegeld_cents
             && [p.btw_pct, ...aan.map((a) => a.btw_pct)].every((b) => b === btw) && vergelijkInkoop(inkoop, oudeInkoop).soort === 'gelijk') return null;
@@ -350,10 +385,12 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
         /* Zonder type maakt de boekfunctie er bier van. */
         const type = p?.type ?? tekst(l.concept?.type) ?? 'bier';
         const prijs = kassaprijs ?? (p?.prijs_cents || null);
+        const mee = (a: EigenArtikel) => artikel !== null && artikel !== 'twijfel' && a.prijs_cents !== null && [p!.prijs_cents, artikel.prijs_cents].includes(a.prijs_cents);
         const andere = (p?.artikelen ?? []).filter((a) => a !== artikel).map((a) => ({
             naam: a.naam, prijs_cents: a.prijs_cents, actief: a.actief,
-            mee: artikel !== null && artikel !== 'twijfel' && a.prijs_cents !== null && [p!.prijs_cents, artikel.prijs_cents].includes(a.prijs_cents),
+            mee: mee(a),
         }));
+        const opSite = (p?.artikelen ?? []).find((a) => a.website && a.actief && a.prijs_cents !== null && (a === artikel || mee(a)))?.prijs_cents;
         /* Een plek die er niet meer is, of die geen plek in de winkel is, neemt de database niet aan. */
         const plek = p?.afdeling_id ?? i.plekken[type] ?? null;
         /* Op twee cijfers, zoals het product het straks bewaart. */
@@ -368,8 +405,8 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
             alcohol_pct: percentage, alcohol_bron: percentage, drank: isDrank(p, type, l), foto_id: p ? i.fotos[p.id] ?? null : null, open: [],
             mist: p ? mistBijProduct(p, artikel) : [],
             prijs_van: prijs === null ? null : 'blijft', vracht_cents: vracht === null ? null : rond(vracht),
-            ...(p?.op_site ? { site: true as const } : {}), ...(ook.length ? { inkoop_ook: ook } : {}),
-            ...(isNieuw && i.winkelnamen.some((x) => !eigenNieuw.has(x.id) && sleutel(x.naam) === sleutel(naam) && !verpakkingBotst(x.naam, naam)) ? { bestaat: true as const } : {}),
+            ...(p?.op_site ? { site: true as const } : {}), ...(opSite ? { site_cents: opSite } : {}), ...(ook.length ? { inkoop_ook: ook } : {}),
+            ...(isNieuw && bestaatAl(naam, i.winkelnamen.filter((x) => !eigenNieuw.has(x.id))) ? { bestaat: true as const } : {}),
             ...(andere.length ? { andere } : {}),
         };
         return {
@@ -382,7 +419,7 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
     }
 
     zetPrijzen(werk);
-    for (const w of werk) { w.r.mist = mistVoorKassa(w.r); w.r.open = openVakken(w.r, w.weet); }
+    for (const w of werk) { w.r.mist = mistVoorKassa(w.r); w.r.open = w.r.per ? [] : openVakken(w.r, w.weet); }
     const regels = werk.map((w) => w.r).sort((a, b) => a.regel - b.regel);
     overgeslagen.sort((a, b) => a.regel - b.regel);
     if (!regels.length) return { voorstel: null, kaart: null, meldingen: [], overgeslagen };
@@ -404,7 +441,7 @@ const kortingOpAlles = (factuur: Factuurregel[]) => kortingsvraag({ naam: null, 
  * Alleen bier heeft een afgesproken marge en grens. Een prijs die al goed genoeg is blijft staan, en gaat nooit omlaag.
  */
 function zetPrijzen(werk: Rekenregel[]): void {
-    let nodig = werk.filter(({ r, kost }) => r.type === 'bier' && kost !== null && btwOf(r.btw_pct) !== null && (r.prijs_cents === null
+    let nodig = werk.filter(({ r, kost }) => r.type === 'bier' && !r.per && kost !== null && btwOf(r.btw_pct) !== null && (r.prijs_cents === null
         || bewaak([{ productId: r.product_id!, naam: r.naam, oudeInkoopExclCents: r.oud?.inkoop_cents ?? null, nieuweInkoopExclCents: kost, winkelprijsInclCents: r.prijs_cents, btwPct: r.btw_pct }])[0].keuze));
     const reken = () => new Map(rekenPrijzen(nodig.map(({ r, kost, stuks, inhoudCl }) => ({ sleutel: String(r.regel), stukprijsExclCents: kost!, btwPct: r.btw_pct!, aantalStuks: stuks, inhoudCl }))).prijzen.map((p) => [p.sleutel, p]));
     /* Blijft er onder de hoogste bierprijs niets over, dan is dat geen voorstel, en het mag de andere prijzen ook niet opdrijven. */
@@ -473,7 +510,7 @@ export function zelfdeVoorstel(a: Schapvoorstel, b: Schapvoorstel): boolean {
     const kern = (v: Schapvoorstel) => JSON.stringify(v.regels.map((r) => [
         r.regel, r.soort, r.naam, r.type, r.soort === 'nieuw' ? null : r.product_id, r.inkoop_cents,
         r.oud?.inkoop_cents ?? null, r.oud?.prijs_cents ?? null, r.oud?.actief ?? false, r.oud?.btw_pct ?? null, r.oud?.statiegeld_cents ?? null, r.oud?.actief ? r.oud.alcohol : null,
-        r.prijs_cents, r.btw_pct, r.statiegeld_cents, r.afdeling_id, r.alcohol_pct, r.alcohol_bron, r.drank, r.prijs_van ?? null, r.vracht_cents ?? null, r.inkoop_ook ?? [], r.bestaat ?? false,
+        r.prijs_cents, r.btw_pct, r.statiegeld_cents, r.afdeling_id, r.alcohol_pct, r.alcohol_bron, r.drank, r.prijs_van ?? null, r.vracht_cents ?? null, r.inkoop_ook ?? [], r.bestaat ?? false, r.site_cents ?? null, r.per ?? null,
         [...mistVoorKassa(r)].sort(), (r.andere ?? []).map((x) => [x.naam, x.prijs_cents, x.actief, x.mee]),
     ]));
     return a.invoer_id === b.invoer_id && kern(a) === kern(b);
@@ -490,7 +527,7 @@ const pct = (m: number) => `${Math.round(m * 100)}%`;
 
 /** Eén zin per regel: wat de prijs wordt en waar die vandaan komt. */
 export function prijszin(r: Schapregel): string {
-    if (r.prijs_cents === null) return `Nog geen prijs: ${geenPrijs(r)}.`;
+    if (r.prijs_cents === null) return r.per ? `Nog geen winkelprijs per ${r.per}.` : `Nog geen prijs: ${geenPrijs(r)}.`;
     const m = margeBij(r), p = euro(r.prijs_cents), was = r.oud?.prijs_cents || null;
     const marge = m === null ? '' : `, marge ${pct(m)}`;
     if (r.prijs_van === 'zelf') return `${p}, door jou gekozen${marge}.`;
@@ -501,9 +538,11 @@ export function prijszin(r: Schapregel): string {
     const v = vergelijkInkoop(r.inkoop_cents, r.oud?.inkoop_cents ?? null);
     if (v.soort === 'onbekend') return `${p} blijft staan, maar de inkoopprijs is onbekend en de marge dus ook.`;
     if (v.soort === 'gelijk') return `${p} blijft staan${marge}.`;
-    const inkoop = v.soort === 'eerste' ? `de inkoop is ${euro(r.inkoop_cents!)} per stuk` : `de inkoop ging van ${euro(r.oud!.inkoop_cents!)} naar ${euro(r.inkoop_cents!)} per stuk`;
+    const inkoop = v.soort === 'eerste' ? `de inkoop is ${euro(r.inkoop_cents!)} per stuk` : inkoopging(r);
     return `${p} blijft staan; ${inkoop}${m === null ? '' : ` en de marge is nu ${pct(m)}`}.`;
 }
+
+const inkoopging = (r: Schapregel) => `de inkoop ging van ${euro(r.oud!.inkoop_cents!)} naar ${euro(r.inkoop_cents!)} per ${r.per ?? 'stuk'}`;
 
 function geenPrijs(r: Schapregel): string {
     if (r.inkoop_cents === null) return 'de inkoopprijs is onbekend';
@@ -517,6 +556,8 @@ export interface Kaartregel {
     regel: number; naam: string; soort: 'bekend' | 'nieuw';
     /** Nee: er mist nog iets, deze regel blijft wachten. */
     gaat_mee: boolean;
+    /** '100 gram': gaat op gewicht. Hier valt niets in te vullen of goed te keuren, alleen te weten. */
+    per?: string;
     prijs: string | null;
     /** 0 tot 1, niet afgerond. */
     marge: number | null; kleur: Kleur | null; prijszin: string;
@@ -551,13 +592,13 @@ export function schapkaart(v: Schapvoorstel, pleknamen: Record<string, string>):
         ...schapvraag(v), regels: v.regels.map((r) => {
             const marge = margeBij(r), mist = mistVoorKassa(r), btwWas = was(r.btw_pct, r.oud?.btw_pct), statWas = was(r.statiegeld_cents, r.oud?.statiegeld_cents);
             return {
-                regel: r.regel, naam: r.naam, soort: r.soort, gaat_mee: mist.length === 0, prijs: r.prijs_cents === null ? null : euro(r.prijs_cents),
+                regel: r.regel, naam: r.naam, soort: r.soort, gaat_mee: mist.length === 0, ...(r.per ? { per: r.per } : {}), prijs: r.prijs_cents === null ? null : euro(r.prijs_cents),
                 marge, kleur: marge === null ? null : kleurVan(marge), prijszin: prijszin(r),
                 btw: btwtekst(r.btw_pct), btw_was: btwWas === null ? null : btwtekst(btwWas),
                 statiegeld: stattekst(statiegeld(r.statiegeld_cents).cents), statiegeld_was: statWas === null ? null : stattekst(statWas),
                 alcohol: r.alcohol_pct !== null ? pcttekst(r.alcohol_pct) : r.drank ? 'onbekend' : null, alcohol_was: r.alcohol_pct === r.alcohol_bron ? null : r.alcohol_bron === null ? 'onbekend' : pcttekst(r.alcohol_bron), achttien_plus: achttien(r),
                 let_op: letOp(r).map((t) => t[0].toUpperCase() + t.slice(1)),
-                plek: r.afdeling_id ? pleknamen[r.afdeling_id] ?? 'onbekend' : 'nog geen', mist: mist.map(vaknaam), open: r.open.map(vaknaam),
+                plek: r.afdeling_id ? pleknamen[r.afdeling_id] ?? 'onbekend' : 'nog geen', mist: r.per ? [] : mist.map(vaknaam), open: r.open.map(vaknaam),
                 andere: (r.andere ?? []).map((x) => {
                     const nu = x.prijs_cents === null ? 'zonder prijs' : euro(x.prijs_cents), naam = `${x.naam}${x.actief ? '' : ' (staat uit)'}`;
                     if (!x.mee) return `${naam}: blijft ${nu}.`;
@@ -572,16 +613,21 @@ const opsomming = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0
 
 /** De vraag boven de kaart. Een waarschuwing vraagt een eigen tik: dan gaat het niet mee met "Alles zoals voorgesteld". */
 export function schapvraag(v: Schapvoorstel): { vraag: string; waarschuwing: string | null } {
-    const mee = v.regels.filter((r) => !mistVoorKassa(r).length), wacht = v.regels.length - mee.length;
-    if (!mee.length) return { vraag: `Naar het schap: ${opsomming(noem(v.regels, (r) => r.naam))}. Vul je aan wat er mist?`, waarschuwing: 'Er kan nog niets naar het schap: bij elk product mist nog iets.' };
-    const rest = wacht ? ` Bij ${wacht === 1 ? '1 ander product' : `${wacht} andere producten`} mist nog iets; ${wacht === 1 ? 'dat blijft' : 'die blijven'} wachten.` : '';
-    const w = waarschuwingen(mee);
-    return { vraag: `Naar het schap: ${opsomming(noem(mee, (r) => `${r.naam} voor ${euro(r.prijs_cents!)}`))}. Goed zo?${rest}`, waarschuwing: w.length ? w.join(' ') : null };
+    const gewicht = v.regels.filter((r) => r.per), rest = v.regels.filter((r) => !r.per), mee = rest.filter((r) => !mistVoorKassa(r).length), wacht = rest.length - mee.length;
+    const w = waarschuwingen([...mee, ...gewicht]).join(' ') || null;
+    if (!rest.length) return { vraag: `Van ${opsomming(noem(gewicht, (r) => r.naam))} is de inkoop veranderd. Kijk je de winkelprijs na?`, waarschuwing: w };
+    if (!mee.length) return { vraag: `Naar het schap: ${opsomming(noem(rest, (r) => r.naam))}. Vul je aan wat er mist?`, waarschuwing: `Er kan nog niets naar het schap: bij elk product mist nog iets.${w ? ` ${w}` : ''}` };
+    const nog = wacht ? ` Bij ${wacht === 1 ? '1 ander product' : `${wacht} andere producten`} mist nog iets; ${wacht === 1 ? 'dat blijft' : 'die blijven'} wachten.` : '';
+    return { vraag: `Naar het schap: ${opsomming(noem(mee, (r) => `${r.naam} voor ${euro(r.prijs_cents!)}`))}. Goed zo?${nog}`, waarschuwing: w };
 }
 /** Hooguit drie bij naam. */
 const noem = (rs: Schapregel[], f: (r: Schapregel) => string) => (rs.length <= 3 ? rs.map(f) : [...rs.slice(0, 3).map(f), `nog ${rs.length - 3}`]);
 
+/** Dit ja verandert ook wat een klant op de site betaalt. */
+export const siteVerandert = (r: Schapregel): boolean => r.site_cents !== undefined && r.prijs_cents !== null && r.site_cents !== r.prijs_cents;
+
 function letOp(r: Schapregel): string[] {
+    if (r.per) return [`${inkoopging(r)}. Het kantoor zet deze prijs niet: ${r.prijs_cents === null ? 'zet hem zelf bij Winkel.' : `kijk bij Winkel of ${euro(r.prijs_cents)} per ${r.per} nog klopt.`}`];
     const m = margeBij(r), bron = r.alcohol_bron ?? null;
     const alcohol = r.alcohol_pct === null ? DRANK.includes(r.type) : r.alcohol_pct > ALCOHOLVRIJ_TOT;
     const btwHoort = alcohol ? 21 : r.alcohol_pct === null && VAN_ALLES.includes(r.type) ? null : 9;
@@ -589,6 +635,7 @@ function letOp(r: Schapregel): string[] {
     return [
         ...(r.open.includes('verpakking') ? ['op de factuur staat een andere verpakking of inhoud. Is dit wel hetzelfde product?'] : []),
         ...(r.bestaat ? ['er is al een product met deze naam. Met dit ja komen er twee op de kassa. Klopt dat?'] : []),
+        ...(siteVerandert(r) ? [`staat ook op de site: daar wordt het ook ${euro(r.prijs_cents!)} (nu ${euro(r.site_cents!)}).`] : []),
         ...(r.inkoop_ook?.length ? [`de inkoop is niet op elke regel gelijk: ${euro(r.inkoop_cents!)} en ${opsomming(r.inkoop_ook.map(euro))} per stuk. Het kantoor rekent met de hoogste.`] : []),
         ...(m !== null && m <= 0 ? [`bij ${euro(r.prijs_cents!)} verdien je er niets aan.`] : m !== null && kleurVan(m) === 'rood' ? [`maar ${pct(m)} marge bij ${euro(r.prijs_cents!)}.`] : []),
         ...(r.type === 'bier' && r.prijs_van === 'berekend' && r.prijs_cents! > 500 ? [`${euro(r.prijs_cents!)} is boven de € 5, omdat er 44 cl of meer in zit.`] : []),

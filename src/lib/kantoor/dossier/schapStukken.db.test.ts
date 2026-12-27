@@ -186,7 +186,8 @@ describe.skipIf(!lokaal)('stukken voor het schap (testdatabase)', () => {
         const { producten } = await haal(maakVoorbeeldToken(org, nieuw));
         expect(producten).toMatchObject([{ slug: `proefbrouwerij-blond-${merk}`, prijsCenten: 400, concept: true, alcoholPct: 6.5, allergenen: null, foto: { breedte: 960 } }]);
         /* Zonder token, met een verlopen token of met dat van een ander bedrijf is er niets te zien. */
-        for (const t of [null, 'onzin', maakVoorbeeldToken(org, nieuw, Date.now() - 25 * 3_600_000), maakVoorbeeldToken(randomUUID(), nieuw)]) expect((await haal(t)).producten).toEqual([]);
+        const anderBedrijf = randomUUID();
+        for (const t of [null, 'onzin', maakVoorbeeldToken(org, nieuw, Date.now() - 25 * 3_600_000), maakVoorbeeldToken(anderBedrijf, nieuw)]) expect((await haal(t)).producten).toEqual([]);
         expect(eis<{ publiek: boolean; kanalen: string[] }[]>(await sb.from('winkel_artikelen').select('publiek, kanalen').eq('organization_id', org))).toEqual([{ publiek: false, kanalen: ['toonbank'] }, { publiek: false, kanalen: ['toonbank'] }]);
     });
 });

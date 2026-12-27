@@ -5,12 +5,13 @@
  * één zonder aantal op de factuur. ?kijk=1: iemand zonder recht om te tellen. Geen auth, geen database (de
  * knoppen doen hier niets nuttigs). ?geteld=1
  * alles afgetikt. ?teller=1: iemand die alleen telt (wel tellen, niet koppelen).
+ * ?nieuw=1: regel 3 is al als nieuw product gezet, en bij regel 1 past het product niet bij de factuur.
  * ?terug=1: de telling is teruggedraaid. Gated achter NEXT_PUBLIC_E2E=1.
  */
 import { notFound } from 'next/navigation';
 import Melding from '@/app/m/uitpakken/Melding';
 import { TERUGGEDRAAID } from '@/app/m/uitpakken/toegang';
-import Uitpakscherm, { type UitpakRegel } from '@/app/m/uitpakken/[id]/Uitpakscherm';
+import Uitpakscherm, { type Kiezen, type UitpakRegel } from '@/app/m/uitpakken/[id]/Uitpakscherm';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,10 +26,17 @@ const REGELS: UitpakRegel[] = [
     { ...leeg, id: id(5), naam: 'Testweizen', bron: 'Testweizen BLIK 24x33CL', gefactureerd: null, opFactuur: 2, eenheid: 'Doos', inhoud: null, andersPer: { factuur: 24, vorige: 12 } },
 ];
 
-export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string; kijk?: string; onzeker?: string; teller?: string; terug?: string }> }) {
-    const { stand, geteld, kijk, onzeker, teller, terug } = await searchParams;
+/** Waar de eigenaar uit kiest. Een teller krijgt dit niet. */
+const KIEZEN: Kiezen = {
+    soorten: [{ type: 'bier', naam: 'Bier' }, { type: 'wijn', naam: 'Wijn' }, { type: 'zuur', naam: 'Zuur' }, { type: 'overig', naam: 'Iets anders' }],
+    regels: Object.fromEntries(REGELS.map((r) => [r.id, { naam: r.bron, type: null, alcoholPct: null, botst: null }])),
+};
+const KIEZEN_NIEUW: Kiezen = { ...KIEZEN, regels: { ...KIEZEN.regels, [id(1)]: { naam: 'Testblond', type: null, alcoholPct: null, botst: 'blik in plaats van fles' }, [id(3)]: { naam: 'Triple fruited mango', type: 'bier', alcoholPct: 5.5, botst: null } } };
+
+export default async function UitpakkenTest({ searchParams }: { searchParams: Promise<{ stand?: string; geteld?: string; kijk?: string; onzeker?: string; teller?: string; terug?: string; nieuw?: string }> }) {
+    const { stand, geteld, kijk, onzeker, teller, terug, nieuw } = await searchParams;
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
     if (terug) return <Melding tekst={TERUGGEDRAAID} terug />;
-    return <Uitpakscherm invoerId={id(9)} leverancier="Groothandel Test" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'} kantoor magTellen={!kijk} eigenaar={!kijk && !teller} onzeker={Boolean(onzeker)}
-        regels={geteld ? REGELS.map((r) => ({ ...r, afgetikt: true, ontvangen: r.ontvangen ?? r.gefactureerd ?? 96 })) : REGELS} />;
+    return <Uitpakscherm invoerId={id(9)} leverancier="Groothandel Test" datum="2026-12-20" geboekt={false} schaduw={stand !== 'echt'} kantoor magTellen={!kijk} eigenaar={!kijk && !teller} onzeker={Boolean(onzeker)} kiezen={kijk || teller ? null : nieuw ? KIEZEN_NIEUW : KIEZEN}
+        regels={nieuw ? REGELS.map((r) => (r.id === id(3) ? { ...r, naam: 'Triple fruited mango', nieuw: true } : r)) : geteld ? REGELS.map((r) => ({ ...r, afgetikt: true, ontvangen: r.ontvangen ?? r.gefactureerd ?? 96 })) : REGELS} />;
 }
