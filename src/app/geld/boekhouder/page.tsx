@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -61,6 +60,7 @@ interface Row {
   ai_classify_reasoning: string | null;
   classified_at: string | null;
   locked_at: string | null;
+  voorbelasting_bevestigd: boolean;
   leverancier: { id: number; naam: string; type: string } | null;
   event: { id: number; name: string; date: string; guests: number } | null;
 }
@@ -167,7 +167,7 @@ export default function BoekhouderPage() {
 
   const pendingIds = useMemo(function () {
     return rows
-      .filter(r => !r.ai_classify_status || r.ai_classify_status === 'pending')
+      .filter(r => !r.voorbelasting_bevestigd && (!r.ai_classify_status || r.ai_classify_status === 'pending'))
       .map(r => r.id);
   }, [rows]);
 
@@ -205,6 +205,8 @@ export default function BoekhouderPage() {
     } else if (action === 'link_leverancier') {
       const j = await r.json().catch(() => ({}));
       toast(j.created ? 'Leverancierskaart aangemaakt en gekoppeld' : 'Gekoppeld aan bestaande leverancier', 'success');
+    } else if ((await r.json().catch(() => ({}))).opnieuw_nakijken) {
+      toast('De btw van deze bon telt niet meer mee. Kijk hem opnieuw na bij Bonnen nakijken.', 'info');
     }
     await herlaad();
   }
@@ -542,7 +544,7 @@ function BonRow({ row, expanded, onToggle, onPatch, onReclassify, onOpenFile }: 
               {status !== 'twijfel' && (
                 <Button variant="ghost" size="sm" icon={<AlertCircle size={12} />} onClick={() => onPatch(row.id, 'mark_twijfel')}>Naar twijfel</Button>
               )}
-              {status !== 'pending' && status !== null && (
+              {status !== 'pending' && status !== null && !row.voorbelasting_bevestigd && (
                 <Button variant="ghost" size="sm" icon={<RefreshCw size={12} />} onClick={() => onReclassify(row.id)} title="Laat de AI opnieuw kijken, nu met leverancier en factuurregels">Opnieuw classificeren</Button>
               )}
               {row.heeft_bestand && (
@@ -1086,7 +1088,9 @@ function ArchiefTab() {
                   CSV
                 </Button>
               </div>
-              {p.sent_at
+              {p.status === 'concept'
+                ? <span className="bh-status bh-status--warn">niet op slot</span>
+                : p.sent_at
                 ? <span className="bh-status bh-status--ok" title={`Verstuurd naar ${p.sent_to_email}`}>
                     <Mail size={10} /> verstuurd
                   </span>

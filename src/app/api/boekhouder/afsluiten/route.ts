@@ -12,7 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createServerSupabase } from '@/lib/supabase-server';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { quarterPeriod, computeBtwAangifte, bonWachtOpVoorbelasting } from '@/lib/financeAnalytics';
 import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
 import { kassabonVragen } from '@/lib/factuurBijKassabon';
@@ -49,6 +49,19 @@ async function bonnenVanSlot(sb: SupabaseClient, orgId: string, start: string, e
     for (let i = 0; i < ids.length; i += 10) await Promise.all(ids.slice(i, i + 10).map((id) => sb.rpc('unlock_bon', { p_bon_id: id })));
     const na = await opSlot();
     return na.error ? null : (na.data ?? []).length;
+}
+
+/**
+ * Alleen hierna legt "pakket maken" opnieuw vast, met de cijfers van dan. Een pakket van een maand die dicht bleef houdt de zijne.
+ * Een vastgelegd pakket kan niemand via de app wijzigen, dus dit gaat met de serversleutel; dat het de eigenaar is, is hieronder gekeurd.
+ */
+async function pakkettenOpen(orgId: string, jaar: number, maand: number): Promise<boolean> {
+    try {
+        const { error } = await createServiceSupabase().from('boekhouder_pakketten').update({ status: 'concept' })
+            .eq('organization_id', orgId).eq('period_year', jaar).in('status', ['locked', 'sent'])
+            .or(`period_type.eq.jaar,and(period_type.eq.kwartaal,period_quarter.eq.${Math.ceil(maand / 3)}),and(period_type.eq.maand,period_month.eq.${maand})`);
+        return !error;
+    } catch { return false; }
 }
 
 export async function GET(req: NextRequest) {
@@ -149,14 +162,17 @@ export async function POST(req: NextRequest) {
         if (vast) {
             return NextResponse.json({ error: `Kwartaal Q${kwartaal} is al vastgezet — ontgrendel eerst de aangifte.` }, { status: 409 });
         }
-        /* Eerst de bonnen: lukt dat niet, dan blijft de maand dicht en is er niets half open. */
-        const over = await bonnenVanSlot(supabase, org.orgId, start, eind);
-        if (over !== 0) return NextResponse.json({ error: over === null ? 'Het is niet te zien of alle bonnen van slot zijn. Probeer het nog eens.' : `${over} ${over === 1 ? 'bon bleef' : 'bonnen bleven'} op slot. Probeer het nog eens.` }, { status: 500 });
+        /* De bonnen als laatste: zolang die op slot zitten staat de knop er nog, en kan het na een fout opnieuw. */
+        if (!await pakkettenOpen(org.orgId, jaar, maand)) return NextResponse.json({ error: 'Het pakket voor de boekhouder kon niet open. Er is niets van slot; probeer het nog eens.' }, { status: 500 });
         const { error: fFout } = await supabase.from('facturen').update({ locked_at: null })
             .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind);
-        const { error: mFout } = fFout ? { error: fFout } : await supabase.from('maand_afsluitingen').delete()
+        if (fFout) return NextResponse.json({ error: 'De facturen kwamen niet van slot, en de bonnen dus ook nog niet. Probeer het nog eens.' }, { status: 500 });
+        const over = await bonnenVanSlot(supabase, org.orgId, start, eind);
+        if (over !== 0) return NextResponse.json({ error: over === null ? 'Het is niet te zien of alle bonnen van slot zijn. Probeer het nog eens.' : `${over} ${over === 1 ? 'bon bleef' : 'bonnen bleven'} op slot. Probeer het nog eens.` }, { status: 500 });
+        /* Een pakket zet bonnen op slot zonder de maand af te sluiten; dan is er hier niets te halen. */
+        const { error: mFout } = await supabase.from('maand_afsluitingen').delete()
             .eq('organization_id', org.orgId).eq('jaar', jaar).eq('maand', maand);
-        if (mFout) return NextResponse.json({ error: 'De bonnen zijn van slot, maar de maand staat nog op afgesloten. Probeer het nog eens.' }, { status: 500 });
+        if (mFout) return NextResponse.json({ error: 'De bonnen en facturen zijn van slot. Of de maand zelf ook weer open is, is niet te zien. Staat hij nog op afgesloten? Probeer het dan nog eens.' }, { status: 500 });
         return NextResponse.json({ ok: true });
     }
 

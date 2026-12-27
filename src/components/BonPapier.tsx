@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { blobLink } from '@/lib/losOpenen';
 import s from './BonPapier.module.css';
 
 export interface Papier { url: string; mime: string | null }
@@ -54,6 +55,17 @@ export default function BonPapier({ papier, naam, bijFout }: { papier: Papier; n
         return () => { weg = true; };
     }, [papier.url, pdf]);
 
+    /* Een foto die in de rij zelf zit: van de data-link een echte link maken, en die weer opruimen. */
+    const inRij = papier.url.startsWith('data:');
+    const [los, setLos] = useState<string | null>(null);
+    useEffect(() => {
+        if (!inRij) return;
+        const link = blobLink(papier.url);
+        void Promise.resolve(link).then(setLos);
+        return () => { if (link) URL.revokeObjectURL(link); };
+    }, [papier.url, inRij]);
+    const link = inRij ? los : papier.url;
+
     const onzichtbaar = stand === 'fout' || (!pdf && !plaatje);
     useEffect(() => { if (onzichtbaar) bijFout?.(); }, [onzichtbaar, bijFout]);
 
@@ -64,12 +76,12 @@ export default function BonPapier({ papier, naam, bijFout }: { papier: Papier; n
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {plaatje && <img src={papier.url} alt={`Bon van ${naam}`} onLoad={() => setStand('klaar')} onError={() => setStand('fout')} />}
                 {(pdf || plaatje) && stand === 'laden' && <p role="status">De bon wordt geopend…</p>}
-                {(pdf || plaatje) && stand === 'fout' && <p role="status">De bon kon hier niet getoond worden. Open hem los.</p>}
-                {!pdf && !plaatje && <p>Dit bestand heeft geen plaatje. Open het los om het te bekijken.</p>}
+                {(pdf || plaatje) && stand === 'fout' && <p role="status">De bon kon hier niet getoond worden.{link && ' Open hem los.'}</p>}
+                {!pdf && !plaatje && <p>Dit bestand heeft geen plaatje.{link && ' Open het los om het te bekijken.'}</p>}
             </div>
             <figcaption>
                 {bladen > 1 && <span>{bladen > MAX_BLADEN ? `De eerste ${MAX_BLADEN} van ${bladen} bladzijden` : `${bladen} bladzijden`}</span>}
-                <a href={papier.url} target="_blank" rel="noreferrer">Groot openen<ExternalLink size={15} aria-hidden /></a>
+                {link && <a href={link} target="_blank" rel="noreferrer">Groot openen<ExternalLink size={15} aria-hidden /></a>}
             </figcaption>
         </figure>
     );

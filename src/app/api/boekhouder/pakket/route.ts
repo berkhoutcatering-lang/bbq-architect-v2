@@ -17,7 +17,8 @@ export const maxDuration = 60;
  * Body: { month: "JJJJ-MM" } of { quarter: "JJJJ-Q1" } of { year: JJJJ }, met format: 'zip' voor alles in één bestand.
  *
  * De inhoud komt uit `laadPakket`, dezelfde als in de mail (./email). Is de periode al vergrendeld, dan wordt
- * alleen het bestand opnieuw gemaakt; het vastgelegde pakket verandert niet.
+ * alleen het bestand opnieuw gemaakt; het vastgelegde pakket verandert niet. Haalde de eigenaar een maand van slot
+ * (../afsluiten), dan staat het pakket weer op concept en legt dit het opnieuw vast.
  */
 
 /** Vertaal data-URL naar Buffer voor in de zip. */
@@ -109,7 +110,8 @@ export async function POST(req: NextRequest) {
         ...cijfers,
         btw_voorbelasting_eur: rubrieken.rubriek_5b, btw_verschuldigd_eur: rubrieken.rubriek_5a,
         voorraadwaarde_eur: Math.round(pdf.voorraadwaarde_eur * 100) / 100,
-        delivery_method: 'download', status: 'locked', ...slot,
+        /* Wat eerder verstuurd is, was het pakket met de oude cijfers. */
+        delivery_method: 'download', sent_at: null, sent_to_email: null, status: 'locked', ...slot,
       };
       const { data: vast, error } = pakketId
         ? await supabase.from('boekhouder_pakketten').update(rij).eq('id', pakketId).select('id').single()

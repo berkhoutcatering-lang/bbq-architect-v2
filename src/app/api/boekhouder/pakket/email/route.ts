@@ -95,7 +95,8 @@ async function legVast(orgId: string, periode: PakketPeriode, ontvanger: string)
   try {
     const { data, error } = await createServiceSupabase().from('boekhouder_pakketten')
       .update({ sent_at: new Date().toISOString(), sent_to_email: ontvanger, delivery_method: 'email' })
-      .eq('organization_id', orgId).match(zelfdePeriode(periode)).select('id');
+      /* Een pakket dat weer open staat heeft nog de oude cijfers: daar hoort deze mail niet bij. */
+      .eq('organization_id', orgId).match(zelfdePeriode(periode)).in('status', ['locked', 'sent']).select('id');
     if (error) throw new Error(error.message);
     return data.length > 0;
   } catch (err) {

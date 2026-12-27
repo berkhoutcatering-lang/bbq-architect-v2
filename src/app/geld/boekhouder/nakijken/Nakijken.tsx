@@ -8,7 +8,7 @@ import { getSignedUrlAction } from '@/app/archief/actions';
 import BonPapier, { type Papier } from '@/components/BonPapier';
 import Button from '@/components/Button';
 import { Leeg, Lijst, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
-import { isOpen, keurInvoer, NIETS_DICHT, perKwartaal, PRIVE, watMist, type Dicht, type NakijkBon, type NakijkInvoer } from '@/lib/bonnenNakijken';
+import { blijftStaan, isOpen, kaartSleutel, keurInvoer, NIETS_DICHT, perKwartaal, PRIVE, watMist, type Dicht, type NakijkBon, type NakijkInvoer } from '@/lib/bonnenNakijken';
 import { formatEur } from '@/lib/format';
 import { leesBedrag } from '@/lib/kantoor/dossier/navraag';
 import { PURCHASE_CODES, RGS_BY_CODE } from '@/lib/rgsCategories';
@@ -80,7 +80,7 @@ function Kaart({ bon, vandaag, eigenNaam, andere, dicht, daden, concept, verlope
         const btw9 = v.btw9.trim() ? euro(v.btw9) : 0, btw21 = v.btw21.trim() ? euro(v.btw21) : 0;
         if (nu.totaal === null || nu.netto === null || btw9 === null || btw21 === null) { setFout('Vul de bedragen in zoals ze op de bon staan, bijvoorbeeld 12,50.'); return; }
         const i: NakijkInvoer = { datum: v.datum, totaal: nu.totaal, netto: nu.netto, btw9, btw21, verlegd: nu.verlegd, rgs: v.rgs, zakelijkPct: v.pct.trim() ? Number(v.pct) : NaN };
-        const nee = keurInvoer(i, vandaag, dicht) ?? (zelfPakken && !papierVink ? 'Zet eerst het vinkje dat je de bon zelf hebt.' : vragen.length && !gezien ? 'Kijk eerst of deze bon hier echt hoort, en zet dan het vinkje.' : null);
+        const nee = (bon.bevestigd ? blijftStaan(bon.datum, dicht) : null) ?? keurInvoer(i, vandaag, dicht) ?? (zelfPakken && !papierVink ? 'Zet eerst het vinkje dat je de bon zelf hebt.' : vragen.length && !gezien ? 'Kijk eerst of deze bon hier echt hoort, en zet dan het vinkje.' : null);
         if (nee) { setFout(nee); return; }
         start(async () => {
             const r = await daden.bevestig({ ...i, bonId: bon.id, versie: bon.versie }).catch((): Uitslag => ({ ok: false, fout: 'Geen verbinding. Vernieuw de pagina om te zien of deze bon al bewaard is.' }));
@@ -184,7 +184,7 @@ export default function Nakijken({ bonnen, vandaag, eigenNaam, dicht = NIETS_DIC
                                 <button type="button" aria-label="Volgende bon" disabled={plek >= groep.open.length - 1} onClick={() => naar(plek + 1)}><ChevronRight size={20} aria-hidden /></button>
                             </div>
                         </div>
-                        <Kaart key={bon.id} bon={bon} vandaag={vandaag} eigenNaam={eigenNaam} andere={bonnen} dicht={dicht} daden={daden}
+                        <Kaart key={kaartSleutel(bon)} bon={bon} vandaag={vandaag} eigenNaam={eigenNaam} andere={bonnen} dicht={dicht} daden={daden}
                             concept={concepten[bon.id]?.versie === bon.versie ? concepten[bon.id].v : undefined} verlopen={concepten[bon.id] !== undefined && concepten[bon.id].versie !== bon.versie}
                             bewaar={(v) => setConcepten((o) => ({ ...o, [bon.id]: { v, versie: bon.versie } }))}
                             klaar={() => { setMelding(null); const volgende = groep.open[plek + 1] ?? groep.open[plek - 1]; setGekozen(groep.sleutel); setLaatste({ id: bon.id, naam: bon.naam ?? `Bon ${bon.id}` }); setGedaan((o) => [...o, bon.id]); setBonId(volgende?.id ?? null); setFout(null); window.scrollTo({ top: 0 }); }}

@@ -22,6 +22,7 @@ import { WerkbladKop, Tabs } from '@/components/werkblad/Werkblad';
 import { getSignedUrlAction, setBonLeverancierAction } from './actions';
 import { Werkbank } from './_components/Werkbank';
 import { fmtEur } from './_components/format';
+import { verseBon } from './_lib/bonLade';
 import { BonSearchBar } from './_components/BonSearchBar';
 import { ActiveFilterPills } from './_components/ActiveFilterPills';
 import { BonFilters } from './_components/BonFilters';
@@ -271,7 +272,7 @@ export function ArchiefClient({
 
             {/* Detail drawer */}
             <BonPreview
-                bon={detailBon}
+                bon={verseBon(detailBon, bonnen, beginBon)}
                 onClose={() => setDetailBon(null)}
                 onAuditLoad={loadAudit}
                 onStockLoad={loadStock}

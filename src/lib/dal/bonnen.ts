@@ -468,7 +468,7 @@ export interface Werkbank {
 export async function getWerkbank(sb: SupabaseClient, orgId: string): Promise<Werkbank> {
     const { data, error } = await sb
         .from('bonnen')
-        .select('id, winkel, leverancier_id, ai_classify_status, totaal_bedrag, datum, leveranciers(naam)')
+        .select('id, winkel, leverancier_id, ai_classify_status, totaal_bedrag, datum, voorbelasting_bevestigd, leveranciers(naam)')
         .eq('organization_id', orgId)
         .is('locked_at', null)
         .order('datum', { ascending: false })
@@ -477,7 +477,7 @@ export async function getWerkbank(sb: SupabaseClient, orgId: string): Promise<We
 
     type Row = {
         id: number; winkel: string | null; leverancier_id: number | null;
-        ai_classify_status: string | null; totaal_bedrag: number | string | null; datum: string | null;
+        ai_classify_status: string | null; totaal_bedrag: number | string | null; datum: string | null; voorbelasting_bevestigd: boolean;
         leveranciers: { naam: string } | { naam: string }[] | null;
     };
     const rows = (data ?? []) as unknown as Row[];
@@ -496,8 +496,9 @@ export async function getWerkbank(sb: SupabaseClient, orgId: string): Promise<We
         if (!seen.has(k)) { seen.add(k); losseNamen.push(l.naam); }
     }
 
+    /* Wat de eigenaar al bevestigde classificeert de AI niet opnieuw, dus dat wacht nergens op. */
     const pending = rows
-        .filter((r) => !r.ai_classify_status || r.ai_classify_status === 'pending')
+        .filter((r) => !r.voorbelasting_bevestigd && (!r.ai_classify_status || r.ai_classify_status === 'pending'))
         .map((r) => ({ id: r.id, naam: naamVan(r) }));
 
     const twijfelRows = rows.filter((r) => r.ai_classify_status === 'twijfel');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOpen, keurInvoer, nakijkBon, perKwartaal, watMist, type BonRijRuw, type NakijkBon } from './bonnenNakijken';
+import { blijftStaan, isOpen, kaartSleutel, keurInvoer, nakijkBon, perKwartaal, watMist, type BonRijRuw, type NakijkBon } from './bonnenNakijken';
 
 const VANDAAG = '2026-12-27';
 const ruw = (o: Partial<BonRijRuw> = {}): BonRijRuw => ({
@@ -37,6 +37,24 @@ describe('wat mist er aan een bon', () => {
         expect(ids({}, { dicht })).toEqual([]);
         expect(ids({ datum: '0026-11-03' })).toEqual(['oud']);
         expect(ids({ datum: '2023-11-03' })).toEqual(['jaar']);
+    });
+    it('een bon die al meetelt blijft in een dichte periode zoals hij is', () => {
+        const dicht = { maanden: ['2026-10'], kwartalen: ['2026-3'] };
+        expect(blijftStaan('2026-09-30', dicht)).toBe('Derde kwartaal 2026 is al vastgezet voor de aangifte. Deze bon telt daar al in mee en blijft zoals hij is.');
+        expect(blijftStaan('2026-10-31', dicht)).toContain('Oktober 2026 is afgesloten');
+        for (const d of ['2026-11-01', '2025-09-30', null]) expect(blijftStaan(d, dicht), String(d)).toBeNull();
+    });
+    it('staat bij een bevestigde bon alleen de kostensoort nog open, dan zegt hij waar dat nog kan', () => {
+        const dicht = { maanden: ['2026-10'], kwartalen: ['2026-3'] }, open = { voorbelasting_bevestigd: true, ai_classify_status: 'twijfel' };
+        const zegt = (datum: string) => watMist(bon({ ...open, datum }), VANDAAG, { dicht }).find((m) => m.id === 'dicht');
+        expect(zegt('2026-09-30')).toMatchObject({ nodig: true, tekst: expect.stringMatching(/telt daar al in mee.*Alleen de kostensoort kun je nog kiezen/) });
+        expect(zegt('2026-10-31')!.tekst).toBe(blijftStaan('2026-10-31', dicht));
+        expect(zegt('2026-11-03')).toBeUndefined();
+    });
+    it('veranderde de bon ergens anders, dan is het een nieuwe kaart', () => {
+        expect(kaartSleutel(bon())).toBe(kaartSleutel(bon()));
+        expect(kaartSleutel(bon({ updated_at: 'v2' }))).not.toBe(kaartSleutel(bon()));
+        expect(kaartSleutel(bon({ id: 2 }))).not.toBe(kaartSleutel(bon()));
     });
     it('een foto die nog in de rij zelf zit telt ook als foto', () => {
         expect(nakijkBon(ruw({ file_path: null })).heeftBestand).toBe(false);

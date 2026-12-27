@@ -14,6 +14,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { waaromVast } from '@/lib/dal/afgesloten';
 import {
     lockBon as lockBonDAL,
     unlockBon as unlockBonDAL,
@@ -346,6 +347,8 @@ const bonIdSchema = z.object({ bonId: z.number().int().positive() });
  *   - bon_items / raw_analysis (zodat extracted_text doorzoekbaar blijft
  *     tot er nieuwe scan-resultaten komen)
  *
+ * Bij een vergrendelde bon, of een bevestigde bon in een dichte periode, blijft het bestand staan.
+ *
  * Storage cleanup gebruikt service-role client (RLS strikt op bonnen-bucket).
  */
 export async function removeBonFileAction(input: unknown) {
@@ -356,7 +359,7 @@ export async function removeBonFileAction(input: unknown) {
         // 1. Lees bon (RLS valideert ownership + locked-check)
         const { data: bon, error: readErr } = await sb
             .from('bonnen')
-            .select('id, file_path, locked_at, organization_id')
+            .select('id, datum, file_path, locked_at, organization_id, voorbelasting_bevestigd')
             .eq('id', bonId)
             .eq('organization_id', orgId)
             .single();
@@ -374,6 +377,9 @@ export async function removeBonFileAction(input: unknown) {
         if (!bon.file_path) {
             return { ok: false as const, error: 'Aan deze bon hangt geen bestand.' };
         }
+        /* Het bestand is het bewijs bij de aangifte. */
+        const vast = await waaromVast(sb, orgId, bon);
+        if (vast) return { ok: false as const, error: vast.fout };
 
         // 2. Verwijder uit Storage (service-role, RLS-bypass nodig voor delete)
         const { createServiceSupabase } = await import('@/lib/supabase-server');
@@ -428,6 +434,7 @@ export async function removeBonFileAction(input: unknown) {
  *
  * Beveiliging:
  *   - vergrendelde bonnen kunnen niet weg (RLS-check + applicatie-check)
+ *   - een bevestigde bon in een vastgezet kwartaal of afgesloten maand ook niet
  *   - audit-trigger uit migratie 138000 is delete-safe (NULL user_id okay)
  */
 export async function deleteBonAction(input: unknown) {
@@ -438,7 +445,7 @@ export async function deleteBonAction(input: unknown) {
         // 1. Lees bon voor file_path + lock-check
         const { data: bon, error: readErr } = await sb
             .from('bonnen')
-            .select('id, file_path, locked_at, organization_id')
+            .select('id, datum, file_path, locked_at, organization_id, voorbelasting_bevestigd')
             .eq('id', bonId)
             .eq('organization_id', orgId)
             .single();
@@ -452,6 +459,8 @@ export async function deleteBonAction(input: unknown) {
                 error: 'Vergrendelde bonnen kunnen niet verwijderd worden. Eerst ontgrendelen.',
             };
         }
+        const vast = await waaromVast(sb, orgId, bon);
+        if (vast) return { ok: false as const, error: vast.fout };
 
         // 2. Verwijder file uit Storage (service-role)
         if (bon.file_path) {

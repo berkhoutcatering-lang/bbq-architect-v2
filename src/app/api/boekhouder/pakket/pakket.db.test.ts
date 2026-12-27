@@ -170,8 +170,16 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
         expect((await vraag(download, maand)).j).toMatchObject({ regenerated: true, gewijzigd: false });
         await zet('bonnen', bon(2));
         expect((await vraag(download, maand)).j).toMatchObject({ regenerated: true, gewijzigd: true, bonnen_count: 2 });
+        const vast = async () => (await sb.from('boekhouder_pakketten').select('status, bonnen_count, sent_at').eq('organization_id', org).eq('period_year', jaar).eq('period_month', 10).single()).data;
+        expect(await vast()).toEqual({ status: 'locked', bonnen_count: 1, sent_at: null });
         /* Wat op slot zit, kan niet meer bevestigd worden; alleen de nieuwe bon nog. */
         expect((await (await bekijk(new NextRequest(`http://proef.test/api?month=${jaar}-10`))).json()).voorbeeld.btw_open).toBe(1);
+        /* Haalde de eigenaar de maand van slot, dan hoort een mail niet bij de oude cijfers. Opnieuw maken legt de nieuwe vast. */
+        await sb.from('boekhouder_pakketten').update({ status: 'concept' }).eq('organization_id', org).eq('period_year', jaar).eq('period_month', 10);
+        expect((await verstuur(maand)).j.vastgelegd).toBe(false);
+        expect(await vast()).toEqual({ status: 'concept', bonnen_count: 1, sent_at: null });
+        expect((await vraag(download, maand)).j).toMatchObject({ regenerated: false, gewijzigd: false });
+        expect(await vast()).toEqual({ status: 'locked', bonnen_count: 2, sent_at: null });
     });
 
     it('een maand zonder iets geeft een duidelijke melding', async () => {

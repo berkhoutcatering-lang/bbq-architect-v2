@@ -88,6 +88,15 @@ export function periodeDicht(datum: string, dicht: Dicht): string | null {
     return null;
 }
 
+/** Met de versie erbij: veranderde de bon ergens anders, dan begint zijn kaart opnieuw en gaan ook de vinkjes uit. */
+export const kaartSleutel = (b: NakijkBon) => `${b.id} ${b.versie}`;
+
+/** Een bevestigde bon telt al mee. Is zijn periode dicht, dan blijft hij zoals hij is. Waarom, of `null` als hij nog mag veranderen. */
+export function blijftStaan(datum: string | null, dicht: Dicht): string | null {
+    const nee = datum ? periodeDicht(datum, dicht) : null, k = kwartaalVan(datum);
+    return nee && dicht.kwartalen.includes(k) ? `${kwartaalNaam(k)} is al vastgezet voor de aangifte. Deze bon telt daar al in mee en blijft zoals hij is.` : nee;
+}
+
 const cent = (n: number | null) => Math.round((n ?? 0) * 100);
 /** Afronden per regel geeft een paar cent verschil; meer is een leesfout. */
 const SPELING = 5;
@@ -120,8 +129,9 @@ export function watMist(b: NakijkBon, vandaag: string, { eigenNaam = null, ander
     else if (b.datum > vandaag) uit.push({ id: 'toekomst', tekst: 'De datum ligt in de toekomst.', nodig: true });
     else if (b.datum < EERSTE_DAG) uit.push({ id: 'oud', tekst: OUD, nodig: true });
     else {
-        const nee = periodeDicht(b.datum, dicht);
-        if (nee) uit.push({ id: 'dicht', tekst: nee, nodig: true });
+        const nee = b.bevestigd ? blijftStaan(b.datum, dicht) : periodeDicht(b.datum, dicht);
+        /* Een bevestigde bon staat hier alleen nog omdat zijn kostensoort open is. Die mag ook dan nog: dat raakt de btw niet. */
+        if (nee) uit.push({ id: 'dicht', tekst: b.bevestigd && dicht.kwartalen.includes(kwartaalVan(b.datum)) ? `${nee} Alleen de kostensoort kun je nog kiezen, bij Boekhouder onder Inkoopbonnen.` : nee, nodig: true });
         if (Number(vandaag.slice(0, 4)) - Number(b.datum.slice(0, 4)) > 1) uit.push({ id: 'jaar', tekst: `Deze bon is uit ${b.datum.slice(0, 4)}. Klopt dat jaar?`, nodig: false });
     }
     uit.push(...bedragenFout(b));

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
-import { keurInvoer, periodeDicht, type NakijkInvoer } from '@/lib/bonnenNakijken';
+import { blijftStaan, keurInvoer, type NakijkInvoer } from '@/lib/bonnenNakijken';
 import { leesDicht } from '@/lib/dal/afgesloten';
 import { RGS_BY_CODE } from '@/lib/rgsCategories';
 import { vandaagAmsterdam } from '@/lib/toonbank/overzicht';
@@ -30,9 +30,10 @@ export async function bevestigBon(ruw: unknown): Promise<Uitslag> {
     const { supabase, user, orgId, isAdmin } = await toonbankLid();
     if (!user || !orgId || !isAdmin) return { ok: false, fout: 'Alleen de eigenaar kan bonnen bevestigen.' };
     /* Vers gelezen: het kwartaal kan vastgezet zijn terwijl dit scherm openstond. */
-    const dicht = await leesDicht(supabase, orgId);
-    if (!dicht) return { ok: false, fout: 'Het is niet te zien welke maanden al dicht zijn. Er is niets bewaard; probeer het zo nog eens.' };
-    const fout = keurInvoer(i, vandaagAmsterdam(new Date()), dicht);
+    const [{ data: oud, error: leesFout }, dicht] = await Promise.all([supabase.from('bonnen').select('datum, voorbelasting_bevestigd').eq('id', i.bonId).eq('organization_id', orgId).maybeSingle(), leesDicht(supabase, orgId)]);
+    if (leesFout || !dicht) return { ok: false, fout: 'Het is niet te zien welke maanden al dicht zijn. Er is niets bewaard; probeer het zo nog eens.' };
+    /* Een andere datum mag een bon niet uit een periode halen waar hij al in meetelt. */
+    const fout = (oud?.voorbelasting_bevestigd ? blijftStaan(oud.datum as string | null, dicht) : null) ?? keurInvoer(i, vandaagAmsterdam(new Date()), dicht);
     if (fout) return { ok: false, fout };
 
     let schrijf = supabase.from('bonnen').update({
@@ -56,7 +57,7 @@ export async function trekIn(bonId: number): Promise<Uitslag> {
     const [{ data: bon }, dicht] = await Promise.all([supabase.from('bonnen').select('datum').eq('id', bonId).eq('organization_id', orgId).maybeSingle(), leesDicht(supabase, orgId)]);
     if (!bon || !dicht) return { ok: false, fout: 'Deze bon is nu niet te lezen. Er is niets veranderd; probeer het zo nog eens.' };
     /* Anders wijken de cijfers af van de aangifte die al vaststaat, en kan hij de bon niet opnieuw bevestigen. */
-    const nee = bon.datum ? periodeDicht(bon.datum as string, dicht) : null;
+    const nee = blijftStaan(bon.datum as string | null, dicht);
     if (nee) return { ok: false, fout: nee };
     const { data, error } = await supabase.from('bonnen').update({ voorbelasting_bevestigd: false }).eq('id', bonId).eq('organization_id', orgId).is('locked_at', null).select('id');
     if (error || !data?.length) return { ok: false, fout: error ? `Terugdraaien lukte niet: ${error.message}` : 'Deze bon zit in een afgesloten maand.' };

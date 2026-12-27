@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { PRIVE } from '@/lib/bonnenNakijken';
+import { kostensoortOpen, PRIVE } from '@/lib/bonnenNakijken';
+import { waaromVast } from '@/lib/dal/afgesloten';
 import { RGS_BY_CODE } from '@/lib/rgsCategories';
 
 export const runtime = 'nodejs';
@@ -12,7 +13,10 @@ export const runtime = 'nodejs';
  * PATCH /api/boekhouder/bonnen
  *      Body: { id, action: 'accept'|'mark_twijfel'|'set_category'|'link_leverancier',
  *              rgs_code?, event_id?, leverancier_naam? }
- *      Update categorie + status. Locked bonnen worden geweigerd.
+ *      Update categorie + status. Locked bonnen worden geweigerd. Een bon die al voor de btw
+ *      bevestigd is wijzigt alleen de eigenaar, en niemand meer als zijn periode dicht is. Alleen een
+ *      kostensoort die nog open staat mag dan in een vastgezet kwartaal nog ingevuld worden.
+ *      mark_twijfel haalt de bevestiging voor de btw eraf (`opnieuw_nakijken` in het antwoord).
  *      link_leverancier: zoekt-of-maakt een leverancierskaart op de naam
  *      van de factuur (bon.winkel) en koppelt die aan de bon.
  */
@@ -45,7 +49,7 @@ export async function GET(req: NextRequest) {
         notities, categorie, image_url, file_path, winkel, status, processed_at,
         leverancier_id, event_id, rgs_code, rgs_category_label,
         ai_classify_status, ai_classify_confidence, ai_classify_reasoning,
-        classified_at, locked_at,
+        classified_at, locked_at, voorbelasting_bevestigd,
         leverancier:leverancier_id (id, naam, type)
       `)
       .eq('organization_id', orgId)
@@ -175,12 +179,22 @@ export async function PATCH(req: NextRequest) {
     // Eerst checken of bon niet vergrendeld is
     const { data: bonRow } = await supabase
       .from('bonnen')
-      .select('id, locked_at, rgs_code, ai_classify_status, winkel, leverancier_id')
+      .select('id, datum, locked_at, rgs_code, ai_classify_status, winkel, leverancier_id, voorbelasting_bevestigd')
       .eq('id', body.id)
       .eq('organization_id', orgId)
       .single();
     if (!bonRow) return NextResponse.json({ error: 'Bon niet gevonden' }, { status: 404 });
     if (bonRow.locked_at) return NextResponse.json({ error: 'Bon is vergrendeld in een maandpakket' }, { status: 409 });
+    /* Van of naar privé verandert hoeveel btw terugkomt. */
+    const wisseltPrive = body.action === 'set_category' && (body.rgs_code === PRIVE) !== (bonRow.rgs_code === PRIVE);
+    if (bonRow.voorbelasting_bevestigd) {
+      /* Een leverancier koppelen verandert niets aan wat de eigenaar bevestigde. */
+      if (memberships?.[0]?.role !== 'Admin' && body.action !== 'link_leverancier') return NextResponse.json({ error: 'Deze bon is al nagekeken voor de btw. Alleen de eigenaar kan hem nog veranderen.' }, { status: 403 });
+      /* Een open kostensoort invullen raakt de btw niet, en zonder kan het boekhouderspakket nooit meer. Een dichte maand kan gewoon weer open. */
+      const invullen = kostensoortOpen(bonRow) && (body.action === 'accept' || (body.action === 'set_category' && !wisseltPrive));
+      const vast = await waaromVast(supabase, orgId, bonRow);
+      if (vast && !(vast.soort === 'kwartaal' && invullen)) return NextResponse.json({ error: vast.fout }, { status: vast.status });
+    }
 
     const updates: Record<string, unknown> = {
       classified_at: new Date().toISOString(),
@@ -198,6 +212,8 @@ export async function PATCH(req: NextRequest) {
     } else if (body.action === 'mark_twijfel') {
       updates.ai_classify_status = 'twijfel';
       updates.status = 'twijfel';
+      /* Wie twijfelt, bevestigt niet: anders telt de btw mee terwijl het pakket op deze bon vastloopt. */
+      updates.voorbelasting_bevestigd = false;
       if (body.notes) updates.ai_classify_reasoning = body.notes;
     } else if (body.action === 'set_category') {
       const code = body.rgs_code || '';
@@ -206,8 +222,8 @@ export async function PATCH(req: NextRequest) {
       updates.rgs_category_label = RGS_BY_CODE[code].label;
       updates.ai_classify_status = 'manual';
       updates.status = 'bevestigd';
-      /* Van of naar privé verandert hoeveel btw terugkomt. Dan moet hij de bon opnieuw nakijken. */
-      if ((code === PRIVE) !== (bonRow.rgs_code === PRIVE)) {
+      /* Dan moet hij de bon opnieuw nakijken. */
+      if (wisseltPrive) {
         updates.zakelijk_pct = code === PRIVE ? 0 : 100;
         updates.voorbelasting_bevestigd = false;
       }
@@ -246,14 +262,19 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Onbekende action' }, { status: 400 });
     }
 
-    const { error } = await supabase
+    /* Is hij sinds het lezen bevestigd of op slot gezet, dan klopt de controle hierboven niet meer. */
+    const { data: gedaan, error } = await supabase
       .from('bonnen')
       .update(updates)
       .eq('id', body.id)
-      .eq('organization_id', orgId);
+      .eq('organization_id', orgId)
+      .eq('voorbelasting_bevestigd', bonRow.voorbelasting_bevestigd)
+      .is('locked_at', null)
+      .select('id');
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!gedaan?.length) return NextResponse.json({ error: 'Deze bon is intussen veranderd. Vernieuw de pagina.' }, { status: 409 });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, ...(bonRow.voorbelasting_bevestigd && updates.voorbelasting_bevestigd === false ? { opnieuw_nakijken: true } : {}) });
   } catch (err: any) {
     console.error('[boekhouder/bonnen PATCH]', err);
     return NextResponse.json({ error: err?.message || 'Onbekende fout' }, { status: 500 });

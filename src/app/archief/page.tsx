@@ -26,6 +26,7 @@ import {
 } from '@/lib/dal/bonnen';
 import { ArchiefClient } from './_client';
 import { expandFilterStatus, type DisplayStatus } from './_lib/statusMap';
+import { bonUitLink } from './_lib/bonLade';
 
 export const metadata = {
     title: 'Bonnenkistje — BBQ Architect',
@@ -155,7 +156,7 @@ export default async function ArchiefPage({ searchParams }: PageProps) {
         limit: 200,
     };
 
-    const bonId = Number(sp.bon);
+    const bonId = bonUitLink(sp.bon);
     const [searchResult, tags, rgs, inboxItems, totalCount, werkbank, gevraagd] = await Promise.all([
         searchBonnen(sb, orgId, filters),
         listDistinctTags(sb, orgId),
@@ -163,7 +164,7 @@ export default async function ArchiefPage({ searchParams }: PageProps) {
         listInboxFacturen(sb, orgId, { onlyNew: false }),
         sb.from('bonnen').select('id', { count: 'exact', head: true }).eq('organization_id', orgId),
         getWerkbank(sb, orgId),
-        Number.isInteger(bonId) && bonId > 0 ? searchBonnen(sb, orgId, { id: bonId, limit: 1 }) : null,
+        bonId ? searchBonnen(sb, orgId, { id: bonId, limit: 1 }) : null,
     ]);
 
     const isEmpty = (totalCount.count ?? 0) === 0;

@@ -8,30 +8,54 @@ import { formatEur } from '@/lib/format';
 export interface HerinneringMail { id: string; van_naam: string | null; van_email: string | null; onderwerp: string | null; stukje: string | null; ontvangen_at: string; heeft_bijlage: boolean | null; factuur_bedrag_cents: number | null }
 export interface Herinnering { /** De nieuwste mail; die gaat open bij een tik. */ mailId: string; van: string; aantal: number; titel: string; /** Bedrag en datum, of waar het bedrag staat. */ onder: string }
 
+/** Een factuur, ook "energiefactuur" of "factuurnummer", maar niet het factuuradres of de factuurgegevens. */
+const FACTUUR = String.raw`\b\w*factu(?:ur(?!adres|gegevens|instelling|sjabloon|programma)|ren|rat)\w*`;
+/** Hier valt altijd iets te betalen, wat er verder ook in de regel staat. */
 const DUIDELIJK = new RegExp([
     String.raw`\b(?:betalings|betaal|factuur)herinnering|\bherinnerings?(?:factu|nota)`,
     String.raw`\baanmaning|\bsommatie\b|\bingebrekestelling\b|\b(?:betalings|betaal|huur|premie)achterstand`,
     String.raw`\bachterstallige?\b(?!\s+(?:onderhoud|vakantie|verlof|administratie|uren|werk|taken|was|mails?))`,
-    String.raw`\bopenstaande?\s+(?:facturen|factuur|rekening|nota|posten|post(?!\s+bij\b)|bedrag|saldo)|\bonbetaalde?\s+(?:factu|rekening|nota)`,
-    String.raw`\bherinnering\b.*\b(?:factu|rekening(?:en)?\b|nota\b)|\b(?:factu\w*|rekening(?:en)?|nota)\b.*\bherinnering\b`,
-    String.raw`\bfactu\w*\b[^:]*\bverlopen\b|\bincasso\b.*\b(?:mislukt|niet\s+gelukt|geweigerd|gestorneerd)\b`,
-    String.raw`\bpayment\s+reminder\b|\boverdue\b|\bpast\s+due\b|\breminder\b.*\binvoice|\binvoice\w*\b.*\breminder\b|\bmahnung\b|\bzahlungserinnerung\b`,
+    String.raw`\bopenstaande?\s+(?:factu|rekening|nota|betaling|posten|post(?!\s+bij\s+post\s?nl\b)|bedrag|saldo)|\bonbetaalde?\s+(?:factu|rekening|nota)`,
+    String.raw`(?:${FACTUUR}|\b(?:rekening(?:en)?|nota|betaling(?:en)?|bedrag|saldo)\b).*\bnog\s+open\b`,
+    String.raw`\bniet\s+(?:volledig\s+)?(?:betaald|voldaan)\b|\bbetaling(?:en)?\b.*\bniet\s+(?:mogen\s+)?ontvangen\b|\bniet\s+(?:mogen\s+)?ontvangen\b.*\bbetaling|\bgeen\s+betaling\b.*\bontvangen\b`,
+    String.raw`(?:${FACTUUR}|\bnota\b)[^:]*\b(?:verlopen|(?<!\bte\s)vervallen)\b|\b(?:verlopen|vervallen):?\s+(?:${FACTUUR}|nota\b)`,
+    String.raw`\b(?:incasso\w*|betaling(?:en)?|afschrijving)\b.*\b(?:mislukt|niet\s+gelukt|geweigerd|gestorneerd)\b|\bmislukte\s+(?:\w+\s+)?(?:incasso|betaling|afschrijving)`,
+    String.raw`\bpayment\s+reminder\b|\boverdue\b|\bpast\s+due\b|\b(?:payment|invoice|amount|balance)s?\b.*\bdue\b|\bpayment\s+(?:failed|declined)\b|\bfailed\s+payment`,
+    String.raw`\b(?:unpaid|outstanding)\s+(?:invoice|bill|balance|amount|payment)|\binvoice\w*\b.*\b(?:unpaid|outstanding)\b`,
+    String.raw`\bmahnung|\bzahlungserinnerung|\boffene[nr]?\s+(?:rechnung|posten|betrag)`,
 ].join('|'), 'i');
-/** Het woord rekening zonder dat er iets te betalen valt, of een bericht dat onze eigen herinnering verstuurd is. */
-const GEEN_REKENING = /\bhou(?:d|dt|den)?\b.*\brekening\b|\brekening\s+(?:houd|mee\b)|\b(?:bevestig|vul|activeer|controleer|koppel|verifieer|wijzig|open(?!\s+rekening))\b.*\brekening\b|herinnering\s+is\s+ver(?:zonden|stuurd)\b/i;
-/** Hiermee zoekt de database in de mappen met honderden mails. Elke vorm hierboven heeft er minstens één. */
-const ZOEKWOORDEN = ['herinnering', 'aanmaning', 'sommatie', 'ingebreke', 'achterstand', 'achterstallig', 'openstaand', 'onbetaald', 'verlopen', 'incasso', 'reminder', 'overdue', 'past due', 'mahnung', 'zahlungserinnerung'];
+/** Een bericht dat onze eigen herinnering verstuurd is, of uitleg hoe je er een verstuurt. */
+const NIET_AAN_ONS = /^\s*(?:je|jouw|uw)\s+betalingsherinnering\s+is\s+ver(?:zonden|stuurd)\b|^\s*(?:zo|hoe)\s+(?:(?:je|jij|u|ik)\b.*\b)?(?:ver)?stu(?:ur|ren)/i;
+const HERINNERING_FACTUUR = new RegExp(String.raw`\bherinnering(?:en)?\b.*(?:${FACTUUR}|\bnota\b)|(?:${FACTUUR}|\bnota\b).*\bherinnering\b|\breminder\b.*\binvoice|\binvoice\w*\b.*\breminder\b`, 'i');
+/** De factuur is er, meer niet. Dat geldt niet als het de zoveelste herinnering is, als er een nummer bij staat of als er om geld gevraagd wordt: liever één keer te veel dan een aanmaning gemist. */
+const STAAT_KLAAR = /\b(?:staat|staan|is|zijn)\s+(?:nu\s+|weer\s+)?(?:klaar|beschikbaar)\b|\b(?:is|are)\s+(?:now\s+)?(?:ready|available)\b/i;
+const TOCH_MANEN = /\d|\b(?:eerste|tweede|derde|vierde|laatste|first|second|third|final|last)\b|beta+l|\bvold(?:oe|aan)|\bovermaken\b|\bpay/i;
+const HERINNERING_REKENING = /\bherinnering(?:en)?\b.*\brekening(?:en)?\b|\brekening(?:en)?\b.*\bherinnering\b/i;
+/** Het woord rekening zonder dat er iets te betalen valt. Geldt alleen voor "herinnering ... rekening", en niet als er toch om geld gevraagd wordt. */
+const GEEN_REKENING = /\bhou(?:d|dt|den)?\b.*\brekening\b|\brekening\s+(?:houd|mee\b)|\b(?:bevestig|vul|activeer|controleer|koppel|verifieer|wijzig|open(?!\s+rekening))\b.*\brekening\b/i;
+const TOCH_GELD = /aanmaning|sommatie|betalingsherinnering|openstaand|onbetaald|achterstand|\bbeta(?:al|len)\b|\bvoldoen\b|\b(?:tweede|derde|vierde|laatste|\d+(?:e|de|ste))\s+herinnering\b/i;
+/** Hiermee zoekt de database in de mappen met honderden mails. Elke vorm hierboven heeft er minstens één; de test bewaakt dat, en dat elk woord nodig is. */
+export const ZOEKWOORDEN = ['herinnering', 'aanmaning', 'sommatie', 'ingebreke', 'achterstand', 'achterstallig', 'openstaand', 'onbetaald', 'nog open', 'niet betaald', 'niet voldaan', 'niet volledig', 'niet ontvangen', 'niet mogen ontvangen', 'geen betaling',
+    'verlopen', 'vervallen', 'mislukt', 'niet gelukt', 'geweigerd', 'gestorneerd', 'reminder', 'overdue', ' due', 'payment failed', 'failed payment', 'payment declined', 'unpaid', 'outstanding', 'mahnung', 'zahlungserinnerung', 'offene'];
 /** Een antwoord op onze eigen herinnering (zie emailHelper: "Betalingsherinnering — Factuur 12 — ..."). Alleen met dat lange streepje, en niet doorgestuurd: een leverancier schrijft het bijna net zo. */
 const OP_DIE_VAN_ONS = /^(?:(?:re|antw?|aw|sv)\s*:\s*)+betalingsherinnering\s+—\s+factuur\b/i;
 /** Een automatisch antwoord of een mail die niet aankwam. */
 const AUTOMATISCH = /^\s*(?:automati(?:sch(?:e)?|c)\s+(?:antwoord|reply|response)|auto[-\s]?reply|out\s+of\s+(?:the\s+)?office|afwezig|onbestelbaar|niet\s+(?:bezorgd|afgeleverd)|undeliver|mail\s+delivery|delivery\s+(?:status|has|fail)|returned\s+mail|failure\s+notice)/i;
 const POSTBODE = /^(?:mailer-daemon|postmaster)@/i;
-const MISSCHIEN = /\bherinnering\b|\breminder\b/i;
+const MISSCHIEN = /\bherinnering(?:en)?\b|\breminder\b/i;
 /** "Herinnering, klantnummer 12": dan zegt het begin van de mail of het om geld gaat. */
-const OM_GELD = /\bopenstaand|\bnog\s+niet\s+\(?(?:volledig\)?\s+)?(?:betaald|voldaan|ontvangen)|\bbetalingstermijn|\bvervallen\s+factu|\boutstanding\b/i;
+const OM_GELD = /\bopenstaand|\bniet\s+\(?(?:volledig\)?\s+)?(?:betaald|voldaan)\b|\bgeen\s+(?:\w+\s+)?betaling\b.*\bontvangen\b|\bbetalingstermijn|\bvervallen\s+factu|\b(?:outstanding|unpaid|overdue)\b|\bpayment\b.*\bdue\b/i;
+/** Dit zegt een leverancier over zijn geld, maar ook iemand over een afspraak of een inschrijving. */
+const NOG_OPEN = /\bsta(?:at|an)\s+(?:er\s+)?nog\b.{0,40}\bopen\b|\bnog\s+niet\s+(?:mogen\s+|volledig\s+)?ontvangen\b/i;
+const GELD = /€|\beuro?\b|\bbetaling|\bbedrag|factu(?:ur|ren)|\brekening(?:en)?\b|\bnota\b/i;
+const AFSPRAAK = /afspra(?:ak|ken)|reservering|inschrijv|aanmeld|uitnodiging|webinar|training|cursus|vergadering|vacature|enqu[eê]te|\bplek/i;
 
-export const isHerinnering = (m: Pick<HerinneringMail, 'onderwerp' | 'stukje'> & { van_email?: string | null }): boolean =>
-    !OP_DIE_VAN_ONS.test(m.onderwerp ?? '') && !AUTOMATISCH.test(m.onderwerp ?? '') && !POSTBODE.test(m.van_email ?? '') && ((DUIDELIJK.test(m.onderwerp ?? '') && !GEEN_REKENING.test(m.onderwerp ?? '')) || (MISSCHIEN.test(m.onderwerp ?? '') && OM_GELD.test(m.stukje ?? '')));
+export function isHerinnering(m: Pick<HerinneringMail, 'onderwerp' | 'stukje'> & { van_email?: string | null }): boolean {
+    const o = m.onderwerp ?? '', t = m.stukje ?? '';
+    if (OP_DIE_VAN_ONS.test(o) || AUTOMATISCH.test(o) || POSTBODE.test(m.van_email ?? '') || NIET_AAN_ONS.test(o)) return false;
+    if (DUIDELIJK.test(o) || (HERINNERING_FACTUUR.test(o) && (!STAAT_KLAAR.test(o) || TOCH_MANEN.test(o))) || (HERINNERING_REKENING.test(o) && (!GEEN_REKENING.test(o) || TOCH_GELD.test(o)))) return true;
+    return MISSCHIEN.test(o) && (OM_GELD.test(t) || (NOG_OPEN.test(t) && (GELD.test(t) || !AFSPRAAK.test(`${o} ${t}`))));
+}
 
 const dag = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
 /** Nooit een bedrag raden: is het niet gelezen, dan staat er waar hij moet kijken. Hier is alleen het begin van de mail bekend, dus nooit zeggen dat er niets in staat. */
@@ -67,7 +91,7 @@ export async function laadHerinneringen(svc: SupabaseClient, orgId: string, user
     const [post, overig] = await Promise.all([
         vraag(['facturen', 'vragen']).order('ontvangen_at', { ascending: false }).limit(1000),
         /* In Overig staan honderden mails: daar alleen op het onderwerp. */
-        vraag(['overig', 'aanvragen', 'offertes']).or(ZOEKWOORDEN.map((w) => `onderwerp.ilike.%${w}%`).join(',')).order('ontvangen_at', { ascending: false }).limit(200),
+        vraag(['overig', 'aanvragen', 'offertes']).or(ZOEKWOORDEN.map((w) => `onderwerp.ilike.%${w}%`).join(',')).order('ontvangen_at', { ascending: false }).limit(1000),
     ]);
     const fout = post.error ?? overig.error;
     if (fout) throw new Error(`herinneringen lezen: ${fout.message}`);
