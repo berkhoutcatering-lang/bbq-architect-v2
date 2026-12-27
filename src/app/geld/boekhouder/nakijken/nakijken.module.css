@@ -8,7 +8,9 @@
 .blad button:disabled { opacity: 0.35; }
 .bon { display: grid; gap: 14px; }
 .kaart { display: grid; gap: 14px; align-content: start; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card-solid); }
-.kaart h2 { margin: 0; color: var(--text); font: inherit; font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+.naam { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; color: var(--text); font: inherit; font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+.naam span { flex: none; font-variant-numeric: tabular-nums; }
+.link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .geen { margin: 0; padding: 26px 16px; border: 1px dashed var(--border); border-radius: 14px; color: var(--muted); font-size: 15px; text-align: center; }
 .mist { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.4; color: var(--muted); }
 .mist li { padding-left: 13px; border-left: 3px solid var(--border); }
@@ -29,4 +31,5 @@
 .gedaan button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 960px) {
     .bon { grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); align-items: start; }
+    .naam { grid-column: 1 / -1; }
 }

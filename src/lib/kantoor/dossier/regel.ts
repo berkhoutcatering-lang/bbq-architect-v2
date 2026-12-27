@@ -13,8 +13,8 @@ const WOORDEN: { soort: Regelsoort; woord: RegExp }[] = [
 ];
 const KOSTEN = /^(\p{L}+kosten|\p{L}*toeslag|milieubijdrage)$/u;
 /** Woorden die niets over een product zeggen. Verpakking hoort alleen bij statiegeld: "transport krat 40L" is iets wat je koopt. */
-const VULWOORD = /^(art|nr|st|stuks?|per|op|van|voor|totaal|saldo|diverse|geleverde?|retour|order|factuur|btw|eur|euro|x)$/;
-const VERPAKKING = /^(fust|fusten|krat|kratten|fles|flessen|doos|dozen|tray|trays|pallet|pallets|cl|ml|l|liter)$/;
+const VULWOORD = /^(art|nr|st|stuks?|per|op|van|voor|totaal|saldo|diverse|geleverde?|retour|order|factuur|btw|eur|euro|x|nl|nederland)$/;
+const VERPAKKING = /^(fust|fusten|krat|kratten|fles|flessen|blik|blikken|doos|dozen|tray|trays|pallet|pallets|cl|ml|l|liter)$/;
 
 /** Een los getal, percentage of maat. "7UP" en "V8" zijn namen. */
 const GETAL = /^[\d.,%]+(cl|ml|l|kg|gr?|st|x)?[.,]*$/;

@@ -229,6 +229,9 @@ describe('Ochtendlijst en Pusher', () => {
         expect(await zin(stand('schaduw', goed))).toContain('op proef');
         expect(await zin(stand('echt', []))).toContain('niet gebeurd');
         expect(await zin(stand('echt', [run('mail-ophalen', false), run('kantoor-receptie')]))).toContain('ophalen van je mail gaf vannacht een fout');
+        /* Alleen de oude facturen haperden: de nieuwe mail is er gewoon. */
+        expect(await zin(stand('echt', [run('mail-ophalen', false, { mislukt: 0, error: 'Nieuwe mail is binnen.' }), run('kantoor-receptie')]))).toContain('geen mail');
+        expect(await zin(stand('echt', [run('mail-ophalen', false, { mislukt: 1 }), run('kantoor-receptie')]))).toContain('ophalen van je mail gaf vannacht een fout');
         expect(await zin(stand('echt', [run('mail-ophalen'), run('kantoor-receptie', false)]))).toContain('nakijken van je mail gaf vannacht een fout');
         expect(await zin(stand('echt', goed, '2026-12-20'))).toContain('sinds vandaag aan');
         expect(await laadLeeg(stand('echt', goed), [], true, ZEVEN_UUR)).toMatchObject({ aan: true, zin: expect.stringContaining('geen mail') });

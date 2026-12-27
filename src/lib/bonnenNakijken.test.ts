@@ -26,6 +26,26 @@ describe('wat mist er aan een bon', () => {
         expect(ids({ totaal_bedrag: 100, netto_bedrag: 100, btw_laag_bedrag: 0, btw_hoog_bedrag: 21 })).toEqual(['telt']);
         expect(ids({ totaal_bedrag: 130, netto_bedrag: 100, btw_laag_bedrag: 0, btw_hoog_bedrag: 30 })).toEqual(['hoog']);
     });
+    it('alles nul is niet gelezen, en btw met een ander teken klopt niet', () => {
+        expect(ids({ totaal_bedrag: 0, netto_bedrag: 0, btw_laag_bedrag: 0 })).toEqual(['totaal']);
+        expect(ids({ totaal_bedrag: -79, netto_bedrag: -100, btw_laag_bedrag: 0, btw_hoog_bedrag: 21 })).toEqual(['teken']);
+    });
+    it('ziet een dichte maand, een vastgezet kwartaal en een vreemd jaar', () => {
+        const dicht = { maanden: ['2026-10'], kwartalen: ['2026-3'] };
+        expect(watMist(bon({ datum: '2026-10-31' }), VANDAAG, { dicht })).toMatchObject([{ id: 'dicht', nodig: true, tekst: expect.stringContaining('Oktober 2026 is afgesloten') }]);
+        expect(watMist(bon({ datum: '2026-09-30' }), VANDAAG, { dicht })).toMatchObject([{ id: 'dicht', tekst: expect.stringContaining('Derde kwartaal 2026 is al vastgezet') }]);
+        expect(ids({}, { dicht })).toEqual([]);
+        expect(ids({ datum: '0026-11-03' })).toEqual(['oud']);
+        expect(ids({ datum: '2023-11-03' })).toEqual(['jaar']);
+    });
+    it('een foto die nog in de rij zelf zit telt ook als foto', () => {
+        expect(nakijkBon(ruw({ file_path: null })).heeftBestand).toBe(false);
+        expect(nakijkBon(ruw({ file_path: null }), new Set([1])).heeftBestand).toBe(true);
+    });
+    it('dubbel en eigen naam vragen een eigen ja', () => {
+        expect(watMist(bon(), VANDAAG, { andere: [bon({ id: 2 })] })).toMatchObject([{ id: 'dubbel', vraagt: true }]);
+        expect(watMist(bon(), VANDAAG, { eigenNaam: 'Proefgroothandel' })).toMatchObject([{ id: 'eigen', vraagt: true }]);
+    });
     it('vraagt na bij geen btw, en is stil bij verlegd', () => {
         const geen = { totaal_bedrag: 144, netto_bedrag: 144, btw_laag_bedrag: 0, btw_hoog_bedrag: 0 };
         expect(watMist(bon(geen), VANDAAG)).toMatchObject([{ id: 'geenbtw', nodig: false }]);
@@ -53,6 +73,15 @@ describe('bevestigen', () => {
         expect(keurInvoer({ ...goed, totaal: 100 }, VANDAAG)).toMatch('totaal');
         expect(keurInvoer({ ...goed, zakelijkPct: 101 }, VANDAAG)).toMatch('100');
         expect(keurInvoer({ ...goed, verlegd: 'binnen_eu' }, VANDAAG)).toMatch('verlegde');
+        expect(keurInvoer({ ...goed, totaal: 109.05 }, VANDAAG)).toBeNull();
+        expect(keurInvoer({ ...goed, totaal: 109.06 }, VANDAAG)).toMatch('totaal');
+        expect(keurInvoer({ ...goed, datum: '2019-12-31' }, VANDAAG)).toMatch('2020');
+        expect(keurInvoer(goed, VANDAAG, { maanden: ['2026-11'], kwartalen: [] })).toMatch('afgesloten');
+        expect(keurInvoer(goed, VANDAAG, { maanden: [], kwartalen: ['2026-4'] })).toMatch('vastgezet');
+    });
+    it('privé geeft nooit btw terug', () => {
+        expect(keurInvoer({ ...goed, rgs: 'WPriv' }, VANDAAG)).toMatch('privé');
+        expect(keurInvoer({ ...goed, rgs: 'WPriv', zakelijkPct: 0 }, VANDAAG)).toBeNull();
     });
 });
 

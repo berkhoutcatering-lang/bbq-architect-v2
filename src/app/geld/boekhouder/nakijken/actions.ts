@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
 import { keurInvoer, type NakijkInvoer } from '@/lib/bonnenNakijken';
+import { leesDicht } from '@/lib/dal/afgesloten';
 import { logBonAction } from '@/lib/dal/bonnen';
 import { RGS_BY_CODE } from '@/lib/rgsCategories';
 import { vandaagAmsterdam } from '@/lib/toonbank/overzicht';
@@ -27,11 +28,13 @@ export async function bevestigBon(ruw: unknown): Promise<Uitslag> {
     const gelezen = invoer.safeParse(ruw);
     if (!gelezen.success) return { ok: false, fout: 'Niet alles is goed ingevuld.' };
     const i = gelezen.data as NakijkInvoer & { bonId: number; versie: string | null };
-    const fout = keurInvoer(i, vandaagAmsterdam(new Date()));
-    if (fout) return { ok: false, fout };
-
     const { supabase, user, orgId, isAdmin } = await toonbankLid();
     if (!user || !orgId || !isAdmin) return { ok: false, fout: 'Alleen de eigenaar kan bonnen bevestigen.' };
+    /* Vers gelezen: het kwartaal kan vastgezet zijn terwijl dit scherm openstond. */
+    const dicht = await leesDicht(supabase, orgId);
+    if (!dicht) return { ok: false, fout: 'Het is niet te zien welke maanden al dicht zijn. Er is niets bewaard; probeer het zo nog eens.' };
+    const fout = keurInvoer(i, vandaagAmsterdam(new Date()), dicht);
+    if (fout) return { ok: false, fout };
 
     let schrijf = supabase.from('bonnen').update({
         datum: i.datum, totaal_bedrag: i.totaal, netto_bedrag: i.netto, btw_laag_bedrag: i.btw9, btw_hoog_bedrag: i.btw21, btw_verlegd: i.verlegd,

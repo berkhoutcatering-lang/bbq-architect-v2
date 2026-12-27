@@ -45,7 +45,8 @@ export const kostensoortOpen = (b: { rgs_code: string | null; ai_classify_status
 
 const getal = (v: number | string | null | undefined) => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
 
-export function nakijkBon(r: BonRijRuw): NakijkBon {
+/** Oude bonnen hebben hun foto in de rij zelf. Die is te groot om voor de hele lijst op te halen; vraag alleen welke er een hebben. */
+export function nakijkBon(r: BonRijRuw, metOudeFoto: ReadonlySet<number> = new Set()): NakijkBon {
     const lev = Array.isArray(r.leveranciers) ? r.leveranciers[0] : r.leveranciers;
     return {
         id: r.id, datum: r.datum, naam: lev?.naam || r.winkel || null,
@@ -54,7 +55,7 @@ export function nakijkBon(r: BonRijRuw): NakijkBon {
         zakelijkPct: r.zakelijk_pct ?? 100, rgs: r.rgs_code,
         rgsVoorstel: Boolean(r.rgs_code) && r.ai_classify_status !== 'manual' && r.ai_classify_status !== 'verified',
         rgsOpen: kostensoortOpen(r),
-        gekoppeld: r.leverancier_id !== null, heeftBestand: Boolean(r.file_path || r.image_url),
+        gekoppeld: r.leverancier_id !== null, heeftBestand: Boolean(r.file_path || r.image_url) || metOudeFoto.has(r.id),
         opSlot: Boolean(r.locked_at), bevestigd: r.voorbelasting_bevestigd === true, versie: r.updated_at,
     };
 }
@@ -62,16 +63,40 @@ export function nakijkBon(r: BonRijRuw): NakijkBon {
 /** Ook een bevestigde bon zonder datum of kostensoort is nog niet klaar: die mist het pakket. */
 export const isOpen = (b: NakijkBon) => !b.bevestigd || !b.datum || b.rgsOpen;
 
-export interface Mist { id: string; tekst: string; /** Moet eerst ingevuld of verbeterd worden; anders is het alleen een waarschuwing. */ nodig: boolean }
+export interface Mist {
+    id: string; tekst: string;
+    /** Moet eerst ingevuld of verbeterd worden; anders is het alleen een waarschuwing. */
+    nodig: boolean;
+    /** Hier moet hij zelf ja op zeggen: anders telt de btw misschien twee keer, of van een verkoopfactuur. */
+    vraagt?: boolean;
+}
+
+/** Privé kost de zaak niets: de btw komt niet terug. */
+export const PRIVE = 'WPriv';
+
+/** Welke maanden zijn afgesloten ('2026-09') en welke kwartalen al vastgezet voor de aangifte ('2026-3'). */
+export interface Dicht { maanden: readonly string[]; kwartalen: readonly string[] }
+export const NIETS_DICHT: Dicht = { maanden: [], kwartalen: [] };
+
+const MAANDEN = ['Januari', 'Februari', 'Maart', 'April', 'Mei', 'Juni', 'Juli', 'Augustus', 'September', 'Oktober', 'November', 'December'];
+
+/** Een bon in een vastgezet kwartaal telt nergens meer mee. Waarom deze datum niet kan, of `null`. */
+export function periodeDicht(datum: string, dicht: Dicht): string | null {
+    const k = kwartaalVan(datum);
+    if (dicht.kwartalen.includes(k)) return `${kwartaalNaam(k)} is al vastgezet voor de aangifte. Deze bon telt daar niet meer in mee. Vraag je boekhouder hoe je hem alsnog meeneemt.`;
+    if (dicht.maanden.includes(datum.slice(0, 7))) return `${MAANDEN[Number(datum.slice(5, 7)) - 1]} ${datum.slice(0, 4)} is afgesloten. Open die maand eerst weer bij Btw en afsluiten.`;
+    return null;
+}
 
 const cent = (n: number | null) => Math.round((n ?? 0) * 100);
 /** Afronden per regel geeft een paar cent verschil; meer is een leesfout. */
 const SPELING = 5;
 
 function bedragenFout(b: Pick<NakijkBon, 'totaal' | 'netto' | 'btw9' | 'btw21' | 'verlegd'>): Mist[] {
-    if (b.totaal === null) return [{ id: 'totaal', tekst: 'Het totaal is niet gelezen.', nodig: true }];
+    if (b.totaal === null || (b.totaal === 0 && cent(b.netto) === 0 && cent(b.btw9) + cent(b.btw21) === 0)) return [{ id: 'totaal', tekst: 'Het totaal is niet gelezen.', nodig: true }];
     const btw = cent(b.btw9) + cent(b.btw21);
     if (b.netto === null || (b.netto === 0 && b.totaal !== 0)) return [{ id: 'netto', tekst: 'Het bedrag zonder btw is niet gelezen.', nodig: true }];
+    if (cent(b.netto) * btw < 0) return [{ id: 'teken', tekst: 'De btw en het bedrag zonder btw horen allebei plus of allebei min te zijn. Bij een creditbon staat er overal een min voor.', nodig: true }];
     const uit: Mist[] = [];
     const verschil = cent(b.netto) + btw - cent(b.totaal);
     if (Math.abs(verschil) > SPELING) uit.push({ id: 'telt', tekst: `Zonder btw plus btw is ${formatEur((cent(b.netto) + btw) / 100)}, maar het totaal is ${formatEur(b.totaal)}.`, nodig: true });
@@ -82,34 +107,47 @@ function bedragenFout(b: Pick<NakijkBon, 'totaal' | 'netto' | 'btw9' | 'btw21' |
     return uit;
 }
 
+/** Eerder dan dit kan de aangifte niet eens getoond worden: dan is het jaar verkeerd gelezen. */
+const EERSTE_DAG = '2020-01-01';
+const OUD = 'De datum is van voor 2020. Kijk het jaar na.';
 const naamSleutel = (n: string | null) => (n ?? '').toLowerCase().replace(/\b(b\.?v\.?|vof|n\.?v\.?)\b/g, '').replace(/[^a-z0-9]/g, '');
 const dagen = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
 
 /** Alles wat er aan deze bon ontbreekt of niet klopt, het belangrijkste eerst. */
-export function watMist(b: NakijkBon, vandaag: string, { eigenNaam = null, andere = [] }: { eigenNaam?: string | null; andere?: readonly NakijkBon[] } = {}): Mist[] {
+export function watMist(b: NakijkBon, vandaag: string, { eigenNaam = null, andere = [], dicht = NIETS_DICHT }: { eigenNaam?: string | null; andere?: readonly NakijkBon[]; dicht?: Dicht } = {}): Mist[] {
     const uit: Mist[] = [];
     if (!b.datum) uit.push({ id: 'datum', tekst: 'Er staat geen datum bij. Zonder datum telt hij in geen enkel kwartaal mee.', nodig: true });
     else if (b.datum > vandaag) uit.push({ id: 'toekomst', tekst: 'De datum ligt in de toekomst.', nodig: true });
+    else if (b.datum < EERSTE_DAG) uit.push({ id: 'oud', tekst: OUD, nodig: true });
+    else {
+        const nee = periodeDicht(b.datum, dicht);
+        if (nee) uit.push({ id: 'dicht', tekst: nee, nodig: true });
+        if (Number(vandaag.slice(0, 4)) - Number(b.datum.slice(0, 4)) > 1) uit.push({ id: 'jaar', tekst: `Deze bon is uit ${b.datum.slice(0, 4)}. Klopt dat jaar?`, nodig: false });
+    }
     uit.push(...bedragenFout(b));
     if (!b.rgs || !RGS_BY_CODE[b.rgs]) uit.push({ id: 'rgs', tekst: 'De kostensoort ontbreekt.', nodig: true });
     else if (b.rgsVoorstel) uit.push({ id: 'voorstel', tekst: 'De kostensoort is een voorstel van de computer.', nodig: false });
     if (!b.heeftBestand) uit.push({ id: 'bestand', tekst: 'Er zit geen foto of pdf bij.', nodig: false });
     if (!b.naam) uit.push({ id: 'naam', tekst: 'De leverancier is niet gelezen.', nodig: false });
-    else if (eigenNaam && naamSleutel(b.naam) === naamSleutel(eigenNaam)) uit.push({ id: 'eigen', tekst: 'Je eigen bedrijf staat als leverancier. Kijk of dit wel een inkoopbon is.', nodig: false });
+    else if (eigenNaam && naamSleutel(b.naam) === naamSleutel(eigenNaam)) uit.push({ id: 'eigen', tekst: 'Je eigen bedrijf staat als leverancier. Kijk of dit wel een inkoopbon is.', nodig: false, vraagt: true });
     else if (!b.gekoppeld) uit.push({ id: 'koppel', tekst: 'Nog niet aan een vaste leverancier gekoppeld. Voor de btw hoeft dat niet.', nodig: false });
     const dubbel = b.datum && b.totaal ? andere.find((x) => x.id !== b.id && x.datum && x.totaal === b.totaal && naamSleutel(x.naam) === naamSleutel(b.naam) && dagen(x.datum, b.datum!) <= 5) : null;
-    if (dubbel) uit.push({ id: 'dubbel', tekst: `Lijkt dubbel: er is nog een bon van ${formatEur(dubbel.totaal)} met dezelfde naam.`, nodig: false });
+    if (dubbel) uit.push({ id: 'dubbel', tekst: `Lijkt dubbel: er is nog een bon van ${formatEur(dubbel.totaal)} met dezelfde naam.`, nodig: false, vraagt: true });
     return uit.sort((x, y) => Number(y.nodig) - Number(x.nodig));
 }
 
 export interface NakijkInvoer { datum: string; totaal: number; netto: number; btw9: number; btw21: number; verlegd: BtwVerlegd | null; rgs: string; zakelijkPct: number }
 
 /** Waarom deze bon nog niet bevestigd kan worden, of `null` als het goed is. */
-export function keurInvoer(i: NakijkInvoer, vandaag: string): string | null {
+export function keurInvoer(i: NakijkInvoer, vandaag: string, dicht: Dicht = NIETS_DICHT): string | null {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(i.datum) || Number.isNaN(Date.parse(i.datum)) || new Date(i.datum).toISOString().slice(0, 10) !== i.datum) return 'Vul de datum in die op de bon staat.';
     if (i.datum > vandaag) return 'De datum ligt in de toekomst.';
+    if (i.datum < EERSTE_DAG) return OUD;
+    const nee = periodeDicht(i.datum, dicht);
+    if (nee) return nee;
     if (!RGS_BY_CODE[i.rgs]) return 'Kies een kostensoort.';
     if (!Number.isInteger(i.zakelijkPct) || i.zakelijkPct < 0 || i.zakelijkPct > 100) return 'Zakelijk is een heel getal van 0 tot en met 100.';
+    if (i.rgs === PRIVE && i.zakelijkPct !== 0) return 'Bij privé hoort 0 procent zakelijk. Je krijgt die btw niet terug.';
     return bedragenFout(i).find((m) => m.nodig)?.tekst ?? null;
 }
 

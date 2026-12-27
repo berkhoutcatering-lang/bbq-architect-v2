@@ -347,6 +347,8 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
                   btw_hoog_bedrag: body.bon_preview.btw_hoog_bedrag,
                   reconciliation_status: body.reconciliation_status ?? null,
                   ai_passes: body.ai_passes ?? null,
+                  // Andere bedragen dan die hij goedkeurde: opnieuw nakijken.
+                  voorbelasting_bevestigd: false,
               }
             : {};
         const { error: updErr } = await supabase

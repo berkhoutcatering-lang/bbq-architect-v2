@@ -5,16 +5,16 @@ const mail = (id: string, onderwerp: string, p: Partial<HerinneringMail> = {}): 
 
 describe('betalingsherinneringen', () => {
     it('herkent herinneringen en aanmaningen', () => {
-        for (const o of ['Laatste sommatie factuur 12', 'Openstaande rekening', 'Herinneringsfactuur 12', 'Betalingsachterstand', 'Reminder invoice 12', 'Tweede aanmaning', 'Aanmaningen', 'Factuurherinnering', 'Achterstallige betaling', 'RE: Herinnering factuur 12', 'Betalingsherinnering 901', 'Aanmaning factuur 12', 'Herinnering openstaande facturen', 'Tweede herinnering: factuur 88', 'Openstaande posten', 'Payment reminder'])
+        for (const o of ['Laatste sommatie factuur 12', 'Openstaande rekening', 'Herinneringsfactuur 12', 'Betalingsachterstand', 'Reminder invoice 12', 'Tweede aanmaning', 'Aanmaningen', 'Factuurherinnering', 'Achterstallige betaling', 'RE: Herinnering factuur 12', 'Betalingsherinnering 901', 'Aanmaning factuur 12', 'Herinnering openstaande facturen', 'Tweede herinnering: factuur 88', 'Openstaande posten', 'Payment reminder', 'RE: Betalingsherinnering - Factuur 88', 'Fwd: Betalingsherinnering — Factuur 88', 'Herinnering: rekening 88', 'Achterstallige facturen'])
             expect(isHerinnering({ onderwerp: o, stukje: '' }), o).toBe(true);
         expect(isHerinnering({ onderwerp: 'Herinnering klant 12', stukje: 'Volgens onze administratie is dit nog niet betaald.' })).toBe(true);
     });
     it('gewone mail met het woord herinnering telt niet', () => {
-        for (const o of ['Een herinnering om je aankoop te beoordelen', 'Reminder: maak jouw collega nog lid', 'Machtigen voor automatische incasso', 'Factuur 901', null])
+        for (const o of ['Een herinnering om je aankoop te beoordelen', 'Reminder: maak jouw collega nog lid', 'Machtigen voor automatische incasso', 'Factuur 901', 'Herinnering: houd rekening met drukte rond de feestdagen', 'Herinnering: bevestig je rekening', 'Achterstallig onderhoud aan uw dak?', null])
             expect(isHerinnering({ onderwerp: o, stukje: 'Laat weten wat je vond.' }), String(o)).toBe(false);
     });
     it('een antwoord op onze eigen herinnering, een automatisch antwoord en een teruggekomen mail tellen niet', () => {
-        for (const [o, van] of [['Re: Betalingsherinnering — Factuur F-12 — Proefzaak', 'klant@voorbeeld.test'], ['Antw: RE: Betalingsherinnering - Factuur F-12', 'klant@voorbeeld.test'], ['Automatisch antwoord: Betalingsherinnering — Factuur F-12', 'klant@voorbeeld.test'], ['Automatic reply: Payment reminder', 'klant@voorbeeld.test'], ['Undeliverable: Betalingsherinnering', 'x@voorbeeld.test'], ['Betalingsherinnering', 'MAILER-DAEMON@voorbeeld.test']])
+        for (const [o, van] of [['Re: Betalingsherinnering — Factuur F-12 — Proefzaak', 'klant@voorbeeld.test'], ['Antw: RE: Betalingsherinnering — Factuur F-12 — Proefzaak', 'klant@voorbeeld.test'], ['Automatisch antwoord: Betalingsherinnering — Factuur F-12', 'klant@voorbeeld.test'], ['Automatic reply: Payment reminder', 'klant@voorbeeld.test'], ['Undeliverable: Betalingsherinnering', 'x@voorbeeld.test'], ['Betalingsherinnering', 'MAILER-DAEMON@voorbeeld.test']])
             expect(isHerinnering({ onderwerp: o, stukje: '', van_email: van }), o).toBe(false);
     });
     it('twee leveranciers via hetzelfde boekhoudpakket blijven twee regels', () => {

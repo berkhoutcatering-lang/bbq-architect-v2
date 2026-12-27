@@ -1,6 +1,7 @@
 /**
  * Het vierde kwartaal van open bon tot pakket: de echte acties en route tegen een echte database, met verzonnen gegevens.
  *
+ *   npm --prefix tools/testdb run sql -- "$PWD/tools/testdb/mensen.sql"
  *   TESTDB_ENV=tools/testdb/.api/ba.env npx vitest run src/app/geld/boekhouder/nakijken/nakijken.db.test.ts
  *
  * Zonder TESTDB_ENV, of met een adres dat niet op deze computer staat, slaat hij zichzelf over.
@@ -31,6 +32,9 @@ const url: string = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 const { bevestigBon, trekIn } = await import('./actions');
 const { POST: download, GET: bekijk } = await import('@/app/api/boekhouder/pakket/route');
+const { GET: cijfers } = await import('@/app/api/boekhouder/afsluiten/route');
+/* Uit tools/testdb/mensen.sql. */
+const MEDEWERKER = '00000000-0000-4000-8000-0000000000e3', ANDER_BEDRIJF = '00000000-0000-4000-8000-0000000000e4';
 
 function alsGebruiker(id: string): SupabaseClient {
     const { jwt_secret } = JSON.parse(readFileSync(join(dirname(process.env.TESTDB_ENV!), 'geheim.json'), 'utf8'));
@@ -43,7 +47,7 @@ function alsGebruiker(id: string): SupabaseClient {
 describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
     const sb = lokaal ? createClient(url, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }) : (null as never);
     /* Een jaar dat voorbij is: een bon in de toekomst mag niet bevestigd worden. */
-    const jaar = 2001 + Math.floor(Math.random() * 18);
+    const jaar = 2020 + Math.floor(Math.random() * 6);
     let org = '';
     const id: Record<string, number> = {};
     const zet = async (tabel: string, rij: object) => {
@@ -51,7 +55,7 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         if (error) throw new Error(`${tabel}: ${error.message}`);
         return data.id as number;
     };
-    const lees = async () => ((await (deur.sb as SupabaseClient).from('bonnen').select(NAKIJK_KOLOMMEN).eq('organization_id', org).gte('datum', `${jaar}-10-01`).lte('datum', `${jaar}-12-31`)).data as unknown as BonRijRuw[]).map(nakijkBon);
+    const lees = async () => ((await (deur.sb as SupabaseClient).from('bonnen').select(NAKIJK_KOLOMMEN).eq('organization_id', org).gte('datum', `${jaar}-10-01`).lte('datum', `${jaar}-12-31`)).data as unknown as BonRijRuw[]).map((r) => nakijkBon(r));
     const een = async (naam: string) => (await lees()).find((b) => b.id === id[naam])!;
     const kwartaal = async () => (await (await bekijk(new NextRequest(`http://proef.test/api?quarter=${jaar}-Q4`))).json()).voorbeeld as { regels: [string, string][]; nakijken: string[]; blokkade: string | null };
     const pakket = async () => {
@@ -62,6 +66,7 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         await sb.from('boekhouder_pakketten').delete().eq('organization_id', org).eq('period_year', jaar);
         await sb.from('bonnen').update({ locked_at: null }).eq('organization_id', org).gte('datum', `${jaar}-01-01`).lte('datum', `${jaar}-12-31`);
         for (const t of ['bonnen', 'facturen']) await sb.from(t).delete().eq('organization_id', org).gte('datum', `${jaar}-01-01`).lte('datum', `${jaar}-12-31`);
+        for (const t of ['btw_aangiftes', 'maand_afsluitingen']) await sb.from(t).delete().eq('organization_id', org).eq('jaar', jaar);
         await sb.from('pos_orders').delete().eq('org_id', org).gte('created_at', `${jaar}-01-01`).lte('created_at', `${jaar}-12-31`);
     };
 
@@ -102,12 +107,33 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         expect(await bevestigBon({ ...basis, versie: '2001-01-01T00:00:00Z' })).toMatchObject({ ok: false, fout: expect.stringContaining('intussen veranderd') });
         expect(await bevestigBon([basis, basis])).toMatchObject({ ok: false });
         expect(await een('fout')).toEqual(b);
-        const wie = deur.wie;
-        const { data: ander } = await sb.from('organization_members').select('user_id').neq('organization_id', org).limit(1).maybeSingle();
-        deur.wie = ander?.user_id ?? '00000000-0000-0000-0000-000000000000';
-        expect(await bevestigBon(basis)).toMatchObject({ ok: false });
-        deur.wie = wie;
-        expect(await een('fout')).toEqual(b);
+    });
+
+    it('een medewerker en iemand van een ander bedrijf bevestigen niets en draaien niets terug', async () => {
+        const b = await een('goed'), eigenaar = deur.sb, wie = deur.wie;
+        const klopt = { bonId: b.id, versie: b.versie, datum: b.datum, totaal: 218, netto: 200, btw9: 18, btw21: 0, verlegd: null, rgs: 'WKprIng', zakelijkPct: 100 };
+        for (const ander of [MEDEWERKER, ANDER_BEDRIJF]) {
+            expect((await sb.from('organization_members').select('user_id').eq('user_id', ander)).data, 'draai eerst tools/testdb/mensen.sql').toHaveLength(1);
+            deur.wie = ander; deur.sb = alsGebruiker(ander);
+            expect(await bevestigBon(klopt)).toMatchObject({ ok: false });
+            expect(await trekIn(b.id)).toMatchObject({ ok: false });
+        }
+        deur.sb = eigenaar; deur.wie = wie;
+        expect(await een('goed')).toEqual(b);
+    });
+
+    it('in een vastgezet kwartaal of een afgesloten maand komt er geen bon bij', async () => {
+        const los = await zet('bonnen', { organization_id: org, winkel: 'Proefpomp', datum: null, netto_bedrag: 100, btw_laag_bedrag: 0, btw_hoog_bedrag: 21, totaal_bedrag: 121, ai_classify_status: 'pending' });
+        const versie = async () => (await sb.from('bonnen').select('updated_at').eq('id', los).single()).data!.updated_at as string;
+        const klopt = { bonId: los, totaal: 121, netto: 100, btw9: 0, btw21: 21, verlegd: null, rgs: 'WBedKostOv', zakelijkPct: 100 };
+        await sb.from('btw_aangiftes').insert({ organization_id: org, jaar, kwartaal: 3, periode_start: `${jaar}-07-01`, periode_eind: `${jaar}-09-30`, rubrieken: {}, saldo: 0, meta: {}, vastgezet_by: deur.wie });
+        await sb.from('maand_afsluitingen').insert({ organization_id: org, jaar, maand: 6, afgesloten_by: deur.wie });
+        expect(await bevestigBon({ ...klopt, versie: await versie(), datum: `${jaar}-09-15` })).toMatchObject({ ok: false, fout: expect.stringContaining('al vastgezet') });
+        expect(await bevestigBon({ ...klopt, versie: await versie(), datum: `${jaar}-06-30` })).toMatchObject({ ok: false, fout: expect.stringContaining('afgesloten') });
+        expect((await sb.from('bonnen').select('datum, voorbelasting_bevestigd').eq('id', los).single()).data).toEqual({ datum: null, voorbelasting_bevestigd: false });
+        /* Een open maand mag wel, en dan staat de datum die hij invulde er ook echt. */
+        expect(await bevestigBon({ ...klopt, versie: await versie(), datum: `${jaar}-04-02`, rgs: 'WPriv', zakelijkPct: 0 })).toEqual({ ok: true });
+        expect((await sb.from('bonnen').select('datum, voorbelasting_bevestigd, zakelijk_pct').eq('id', los).single()).data).toEqual({ datum: `${jaar}-04-02`, voorbelasting_bevestigd: true, zakelijk_pct: 0 });
     });
 
     it('bevestigt één bon per keer, ook bij twee keer tikken maar één keer', async () => {
@@ -132,6 +158,11 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         expect(v.regels).toContainEqual(['Inkoopbonnen (3)', '€ 389,00']);
         expect(v.regels).toContainEqual(['Totaal verkoop', '€ 1.320,00']);
         expect(v.nakijken.some((z) => z.includes('nog niet bevestigd'))).toBe(false);
+        const { kwartalen } = await (await cijfers(new NextRequest(`http://proef.test/api?year=${jaar}`))).json() as { kwartalen: { na_te_kijken: number; rubrieken: { rubriek_4a: { omzet: number; btw: number }; rubriek_5a: number; rubriek_5b: number } }[] };
+        expect(kwartalen[3].rubrieken).toMatchObject({ rubriek_4a: { omzet: 50, btw: 10.5 }, rubriek_5a: 130.5, rubriek_5b: 39 });
+        expect(kwartalen[3].na_te_kijken).toBe(0);
+        /* De privé-bon van april geeft niets terug. */
+        expect(kwartalen[1].rubrieken.rubriek_5b).toBe(0);
         const p = await pakket();
         expect(p.j.error).toBeUndefined();
         expect(p.j.btw_af_te_dragen).toBe(91.5);

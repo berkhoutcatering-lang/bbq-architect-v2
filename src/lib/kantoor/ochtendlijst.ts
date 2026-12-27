@@ -183,12 +183,14 @@ export async function laadLeeg(sb: SupabaseClient, wachtend: readonly WachtendeK
     ]);
     const aan = modusVan(modi, 'twijfel') === 'echt';
     const twijfel = wachtend.filter((k) => k.soort === 'twijfel');
-    type Ronde = { taak: string; gestart_at: string; gelukt: boolean; uitslag: { overgeslagen?: unknown } | null };
+    type Ronde = { taak: string; gestart_at: string; gelukt: boolean; uitslag: { overgeslagen?: unknown; mislukt?: unknown } | null };
     /* De lijst heeft twee kloktijden, voor zomer en winter; de overgeslagen ronde telt niet. */
     const laatste = (taak: string) => ((rondes.data ?? []) as Ronde[]).find((r) => r.taak === taak && !r.uitslag?.overgeslagen);
     const lijst = laatste('kantoor-lijst');
     const vandaag = lijst && amsterdamDatum(new Date(lijst.gestart_at)) === amsterdamDatum(nu) ? lijst : undefined;
-    const mis = (taak: string, wat: string) => { const r = laatste(taak); return !r ? `${wat} is vannacht niet gebeurd.` : r.gelukt ? null : `${wat} gaf vannacht een fout.`; };
+    /* Haperde alleen het ophalen van oude facturen, dan is de nieuwe mail er gewoon (zie naCron in lib/mail/ronde). */
+    const alleenOud = (r: Ronde) => r.taak === 'mail-ophalen' && r.uitslag?.mislukt === 0;
+    const mis = (taak: string, wat: string) => { const r = laatste(taak); return !r ? `${wat} is vannacht niet gebeurd.` : r.gelukt || alleenOud(r) ? null : `${wat} gaf vannacht een fout.`; };
     const fout = rondes.error ? 'het logboek is nu niet te lezen.'
         : mis('mail-ophalen', 'het ophalen van je mail') ?? mis('kantoor-receptie', 'het nakijken van je mail') ?? (vandaag?.gelukt === false && !gemaakt ? 'het maken van het lijstje gaf een fout.' : null);
     /* Zonder vragen en zonder telefoon komt er geen lijst in de database, maar de ronde is dan wel geweest. */

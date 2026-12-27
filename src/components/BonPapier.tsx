@@ -37,12 +37,12 @@ async function tekenPdf(url: string, doel: HTMLElement, gestopt: () => boolean):
     }
 }
 
-export default function BonPapier({ papier, naam }: { papier: Papier; naam: string }) {
+export default function BonPapier({ papier, naam, bijFout }: { papier: Papier; naam: string; /** Hij is hier niet te zien: laat de gebruiker hem dan zelf pakken. */ bijFout?: () => void }) {
     const doel = useRef<HTMLDivElement>(null);
     const [stand, setStand] = useState<'laden' | 'klaar' | 'fout'>('laden');
     const [bladen, setBladen] = useState(0);
     const pad = papier.url.split('?')[0];
-    const pdf = papier.mime ? papier.mime.includes('pdf') : /\.pdf$/i.test(pad);
+    const pdf = papier.mime ? papier.mime.includes('pdf') : /\.pdf$/i.test(pad) || papier.url.startsWith('data:application/pdf');
     const plaatje = !pdf && (papier.mime ? papier.mime.startsWith('image/') : /\.(png|jpe?g|webp|gif)$/i.test(pad) || papier.url.startsWith('data:image/'));
 
     useEffect(() => {
@@ -53,6 +53,9 @@ export default function BonPapier({ papier, naam }: { papier: Papier; naam: stri
         tekenPdf(papier.url, vak, () => weg).then((n) => { if (!weg) { setBladen(n); setStand('klaar'); } }, () => { if (!weg) setStand('fout'); });
         return () => { weg = true; };
     }, [papier.url, pdf]);
+
+    const onzichtbaar = stand === 'fout' || (!pdf && !plaatje);
+    useEffect(() => { if (onzichtbaar) bijFout?.(); }, [onzichtbaar, bijFout]);
 
     return (
         <figure className={s.papier}>

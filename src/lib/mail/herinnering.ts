@@ -8,11 +8,11 @@ import { formatEur } from '@/lib/format';
 export interface HerinneringMail { id: string; van_naam: string | null; van_email: string | null; onderwerp: string | null; stukje: string | null; ontvangen_at: string; heeft_bijlage: boolean | null; factuur_bedrag_cents: number | null }
 export interface Herinnering { /** De nieuwste mail; die gaat open bij een tik. */ mailId: string; van: string; aantal: number; titel: string; /** Bedrag en datum, of waar het bedrag staat. */ onder: string }
 
-const DUIDELIJK = /\b(?:betalings|betaal|factuur)herinnering|\bherinnerings?(?:factu|nota)|\baanmaning|\bsommatie\b|\bingebrekestelling\b|\b(?:betalings|betaal)achterstand|\bachterstallig|\bopenstaande?\s+(?:facturen|factuur|rekening|nota|posten|post|bedrag|saldo)|\bherinnering\b.*\b(?:factu|rekening|nota\b)|\b(?:factu\w*|rekening|nota)\b.*\bherinnering\b|\bpayment\s+reminder\b|\boverdue\b|\breminder\b.*\binvoice|\binvoice\w*\b.*\breminder\b/i;
+const DUIDELIJK = /\b(?:betalings|betaal|factuur)herinnering|\bherinnerings?(?:factu|nota)|\baanmaning|\bsommatie\b|\bingebrekestelling\b|\b(?:betalings|betaal)achterstand|\bachterstallige?\s+(?:betaling|factu|bedrag|nota\b|rekening|saldo|post)|\bopenstaande?\s+(?:facturen|factuur|rekening|nota|posten|post|bedrag|saldo)|\bherinnering\b.*\b(?:factu|(?<!\b(?:houdt?|houden|je|jouw|uw)\s)rekening(?!\s+(?:houd|mee\b))|nota\b)|\b(?:factu\w*|(?<!\b(?:houdt?|houden|je|jouw|uw)\s)rekening(?!\s+(?:houd|mee\b))|nota)\b.*\bherinnering\b|\bpayment\s+reminder\b|\boverdue\b|\breminder\b.*\binvoice|\binvoice\w*\b.*\breminder\b/i;
 /** Hiermee zoekt de database in de mappen met honderden mails. Elke vorm hierboven heeft er minstens één. */
 const ZOEKWOORDEN = ['herinnering', 'aanmaning', 'sommatie', 'ingebreke', 'achterstand', 'achterstallig', 'openstaand', 'reminder', 'overdue'];
-/** Een antwoord op onze eigen herinnering (zie emailHelper: "Betalingsherinnering — Factuur 12 — ..."). */
-const OP_DIE_VAN_ONS = /^(?:(?:re|antw?|aw|sv|fwd?)\s*:\s*)+betalingsherinnering\s+[—–-]+\s+factuur\b/i;
+/** Een antwoord op onze eigen herinnering (zie emailHelper: "Betalingsherinnering — Factuur 12 — ..."). Alleen met dat lange streepje, en niet doorgestuurd: een leverancier schrijft het bijna net zo. */
+const OP_DIE_VAN_ONS = /^(?:(?:re|antw?|aw|sv)\s*:\s*)+betalingsherinnering\s+—\s+factuur\b/i;
 /** Een automatisch antwoord of een mail die niet aankwam. */
 const AUTOMATISCH = /^\s*(?:automati(?:sch(?:e)?|c)\s+(?:antwoord|reply|response)|auto[-\s]?reply|out\s+of\s+(?:the\s+)?office|afwezig|onbestelbaar|niet\s+(?:bezorgd|afgeleverd)|undeliver|mail\s+delivery|delivery\s+(?:status|has|fail)|returned\s+mail|failure\s+notice)/i;
 const POSTBODE = /^(?:mailer-daemon|postmaster)@/i;

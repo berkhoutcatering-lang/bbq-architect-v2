@@ -64,6 +64,8 @@ export async function GET(req: NextRequest) {
         maand: i + 1,
         heeft_data: heeftData(i + 1),
         afgesloten: afgesloten.has(i + 1),
+        /* Een pakket zet bonnen op slot zonder de maand af te sluiten. Zonder dit is er dan geen weg terug. */
+        op_slot: bonnen.some(r => !!r.locked_at && Number((r.datum || '').slice(5, 7)) === i + 1),
     }));
 
     const kwartalen = [1, 2, 3, 4].map(q => {
@@ -78,6 +80,8 @@ export async function GET(req: NextRequest) {
             /* Elke kassadag van het kwartaal — ook uitgesloten dagen — zodat
                testbestellingen zichtbaar zijn en Mathijs zelf kiest. */
             kassa_dagen: bronnen.kassa_dagen.filter(d => d.datum >= period.start_date && d.datum <= period.end_date),
+            /* Ook bonnen zonder btw en creditbonnen: die verdwenen anders uit beeld. */
+            na_te_kijken: bonnen.filter(b => !!b.datum && b.datum >= period.start_date && b.datum <= period.end_date && b.voorbelasting_bevestigd !== true).length,
             /* Wachtende bonnen die op slot zitten kunnen pas na heropenen van de maand bevestigd worden. */
             wachtend_vergrendeld: wachtend.filter(b => !!b.locked_at).length,
             /* Facturen met een kassabon die nagekeken moeten worden. */

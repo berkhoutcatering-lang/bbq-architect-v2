@@ -143,6 +143,8 @@ describe('Een omschrijving die doorloopt op de regel eronder', () => {
         const l = lees([...heel, statie]);
         const h = herreken(l, `Een extra regel\n${doc}`)!;
         expect([h.natelling.sluit, h.lezing.regels.map((x) => x.vindplaats?.regel)]).toEqual([true, [2, 4, 6, 8]]);
+        expect(herreken(l, doc.replace('\nvan 24 stuks', '\nvan 24 stuks tht 02-2030'))?.natelling.sluit).toBe(true);
         expect(herreken(l, doc.replace('\nvan 24 stuks', '\nvan 12 stuks'))).toBeNull();
+        expect(herreken(l, doc.replace('\nvan 24 stuks', '\nvan 24 stuksprijzen'))).toBeNull();
     });
 });

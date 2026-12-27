@@ -134,10 +134,9 @@ export function vulAan(l0: Lezing, doc: string): Lezing {
 /** De omschrijving staat op deze regel, of begint hier en eindigt op de regel eronder. */
 function staatOp(t: string, onder: string | undefined, oms: string): boolean {
     if (t.includes(oms)) return true;
-    const rest = onder?.trim();
-    if (!rest || !oms.endsWith(rest)) return false;
-    const begin = oms.slice(0, -rest.length).trim();
-    return begin.length > 0 && t.includes(begin);
+    const eronder = `${onder?.trim() ?? ''} `, woorden = oms.split(' ');
+    /* Achter het vervolg mag nog iets anders staan: "van 24 stuks tht 02-2030". */
+    return woorden.some((_, i) => i > 0 && eronder.startsWith(`${woorden.slice(i).join(' ')} `) && t.includes(woorden.slice(0, i).join(' ')));
 }
 
 /**

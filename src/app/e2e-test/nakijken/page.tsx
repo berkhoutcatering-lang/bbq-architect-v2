@@ -14,8 +14,8 @@ async function proefPdf() {
     return `data:application/pdf;base64,${await doc.saveAsBase64()}`;
 }
 
-export default async function NakijkProef({ searchParams }: { searchParams: Promise<{ stand?: string; k?: string }> }) {
+export default async function NakijkProef({ searchParams }: { searchParams: Promise<{ stand?: string; k?: string; bon?: string }> }) {
     if (process.env.NEXT_PUBLIC_E2E !== '1') notFound();
     const q = await searchParams;
-    return <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh', padding: 16 }}><Proef stand={q.stand ?? ''} kwartaal={q.k ?? null} pdf={await proefPdf()} /></div>;
+    return <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh', padding: 16 }}><Proef stand={q.stand ?? ''} kwartaal={q.k ?? null} bon={Number(q.bon) || null} pdf={await proefPdf()} /></div>;
 }

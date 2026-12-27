@@ -37,7 +37,7 @@ export default function VoorbelastingLijst({ year, quarter, onSluit }: { year: n
                 {!stand ? <Leeg titel="Laden…" /> : 'fout' in stand ? <Leeg titel="Dat lukte niet" tekst={stand.fout} />
                     : !open.length && <Leeg titel={opSlot ? 'Niets meer dat je nu kunt nakijken' : 'Alle bonnen van dit kwartaal zijn nagekeken'} />}
                 {open.map((b) => <Rij key={b.id} titel={b.naam || `Bon ${b.id}`} sub={`${datumNL(b.datum)} · ${b.btw ? `${formatEur(b.btw)} btw` : 'geen btw op de bon'}`} rechts={formatEur(b.totaal)} href={`${NAKIJK_SCHERM}?bon=${b.id}`} />)}
-                {opSlot > 0 && <Leeg titel={`${opSlot} ${opSlot === 1 ? 'bon zit' : 'bonnen zitten'} in een afgesloten maand`} tekst="Heropen die maand hierboven om ze te kunnen nakijken. Dat kan zolang het kwartaal niet is vastgezet." />}
+                {opSlot > 0 && <Leeg titel={`${opSlot} ${opSlot === 1 ? 'bon zit' : 'bonnen zitten'} op slot`} tekst="Haal die maand hierboven van slot om ze te kunnen nakijken. Dat kan zolang het kwartaal niet is vastgezet." />}
             </Lijst>
         </div>
     );

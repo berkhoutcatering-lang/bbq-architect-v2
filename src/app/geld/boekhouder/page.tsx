@@ -8,6 +8,7 @@ import {
   Loader2, ShieldCheck, Download, Mail, Settings, Archive, Plus, Link2, Receipt, RefreshCw,
 } from 'lucide-react';
 import { pakketPeriode } from '@/lib/boekhouderPakket';
+import { NAKIJK_SCHERM } from '@/lib/kantoor/cijfers/btw';
 import { RGS_CATERING_CATEGORIES, RGS_BY_CODE } from '@/lib/rgsCategories';
 import Button from '@/components/Button';
 import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Tabs, Werkbalk, FilterChips, Lijst, Leeg, Melding } from '@/components/werkblad/Werkblad';
@@ -777,7 +778,7 @@ function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string)
           </div>
         )}
 
-        {tegen && <div className="bh-pakket__warn"><AlertCircle size={14} /> {tegen}</div>}
+        {tegen && <div className="bh-pakket__warn"><AlertCircle size={14} /> <span>{tegen}{voorbeeld?.blokkade && !nu?.fout && <> <Link href={NAKIJK_SCHERM} style={{ textDecoration: 'underline', textUnderlineOffset: 3 }}>Kijk ze na</Link></>}</span></div>}
         {nu?.fout && <Button variant="ghost" onClick={() => { setBekeken(null); setPoging(n => n + 1); }}>Opnieuw proberen</Button>}
         {canLock && voorbeeld.btw_open > 0 && !generated && (
           <div className="bh-pakket__warn">
