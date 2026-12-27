@@ -101,6 +101,16 @@ function foutVan<T>(e: unknown): Uitkomst<T> {
     return mislukt('mypos_onbereikbaar', 'myPOS is nu niet bereikbaar. Tik het bedrag met de hand in op de myPOS.', { oorzaak: melding.slice(0, 200) });
 }
 
+/**
+ * Bewaart wat myPOS zei (stap K1): daarvoor zag je achteraf alleen "nam de betaling niet aan". Mislukt
+ * het bewaren, dan verandert er niets aan het pinnen. Cijferreeksen gaan eruit, voor de zekerheid.
+ */
+async function bewaarReden(store: ToonbankStore, ctx: PinContext, pogingId: string, e: unknown): Promise<void> {
+    const status = e instanceof MyposFout ? e.status : 0;
+    const tekst = (e instanceof Error ? e.message : String(e)).replace(/\d{9,}/g, '…');
+    await store.zetPinReden(ctx.orgId, pogingId, `${status || 'geen antwoord'}: ${tekst}`.slice(0, 300)).catch(() => undefined);
+}
+
 export async function startPinbetaling(store: ToonbankStore, ctx: PinContext, v: PinbetalingVerzoek, dep: PinAfhankelijk = standaardMypos()): Promise<Uitkomst<PinbetalingAntwoord>> {
     const terminal = await koppelTerminal(store, ctx, dep);
     if (!terminal || !dep.client) return mislukt('pin_koppeling_uit', 'De koppeling met de myPOS staat uit voor deze kassa. Tik het bedrag met de hand in.');
@@ -126,6 +136,7 @@ export async function startPinbetaling(store: ToonbankStore, ctx: PinContext, v:
         const b = await dep.client.betaling({ terminal_id: terminal.terminal_id, bedrag_cents: v.bedrag_cents, referentie: v.bonnummer, omschrijving: `Hop & Bites ${v.bonnummer}` });
         return gelukt(antwoord(await legVast(store, ctx, rij, b)));
     } catch (e) {
+        await bewaarReden(store, ctx, v.poging_id, e);
         // De sleutels werkten niet (of de rem staat erop): er is niets naar de terminal gegaan.
         if (e instanceof MyposFout && e.sleutels) {
             await store.werkPinbetalingBij(ctx.orgId, v.poging_id, { stand: 'mislukt', melding: 'De koppeling met myPOS werkt nu niet (sleutels).' });

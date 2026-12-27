@@ -10,6 +10,7 @@ import { AlertTriangle, Gift, Keyboard } from 'lucide-react';
 import { Blok, Cijfer, Cijfers, FilterChips, Label, Leeg, Lijst, Melding, Rij, Werkbalk, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { euro } from '@/lib/toonbank/overzicht';
 import { PERIODES, aandeelTekst, type Ingetikt, type IngetiktBedrag, type IngetiktWeek, type PeriodeId } from '@/lib/toonbank/ingetikt';
+import { GROEP_TEKST, type ErvoorCijfers, type Teller } from '@/lib/toonbank/ingetiktErvoor';
 import ToonbankTabs from '../_components/ToonbankTabs';
 
 /** Vanaf zo vaak staat een bedrag in de lijst; de rest staat er als één regel onder. */
@@ -78,7 +79,52 @@ function BedragRij({ b }: { b: IngetiktBedrag }) {
     );
 }
 
-export default function IngetiktScherm({ cijfers, periode, laatsteBon, wachtend, teControleren }: {
+function TellerRijen({ rijen }: { rijen: Teller[] }) {
+    return rijen.slice(0, 10).map((t) => (
+        <Rij key={t.wat} titel={<span className="tabular-nums">{t.wat}</span>} sub={`Laatst ${moment(t.laatst)}`} rechts={<span className="wb-bedrag">{t.keer} keer</span>} />
+    ));
+}
+
+/** Stap K1: wat de kassa zelf meeschreef, vlak voor een ingetikt bedrag. */
+function Ervoor({ aan, cijfers: c }: { aan: boolean; cijfers: ErvoorCijfers | null }) {
+    if (!c) return <Melding icoon={<AlertTriangle size={15} />}>Wat de kassa meeschreef kon nu niet geladen worden.</Melding>;
+    if (c.scans === 0 && c.open_ingaves === 0 && c.woorden.length === 0) {
+        return (
+            <Melding icoon={<Keyboard size={15} />} actie={aan ? undefined : <Link href="/instellingen/toonbank" className="btn btn-ghost btn-sm">Instellingen</Link>}>
+                {aan ? 'De kassa schrijft mee. Er is in deze periode nog niets binnen.' : 'De kassa schrijft nog niet mee wat er vlak voor een ingetikt bedrag gebeurt.'}
+            </Melding>
+        );
+    }
+    return (
+        <>
+            {!aan && <Melding icoon={<AlertTriangle size={15} />}>Het meeschrijven staat uit. Dit zijn de cijfers van toen het aan stond.</Melding>}
+            <div className="vd-raster">
+                <Blok kop="Wat er vlak voor gebeurde" breed={4}>
+                    {c.open_ingaves === 0 ? <p className="text-[13px] text-[var(--muted)]">Nog geen ingetikt bedrag gemeten.</p> : c.groepen.filter((g) => g.keer > 0).map((g) => (
+                        <div key={g.groep} className="flex items-baseline justify-between gap-3 py-2 border-t border-[var(--border)] first:border-t-0 text-[14px] text-[var(--text)]">
+                            <span>{GROEP_TEKST[g.groep]}</span>
+                            <span className="font-semibold tabular-nums">{g.keer}</span>
+                        </div>
+                    ))}
+                    <p className="mt-3 pt-3 border-t border-[var(--border)] text-[12.5px] leading-relaxed text-[var(--muted)]">
+                        In de minuut ervoor, van {keerTekst(c.open_ingaves, 'gemeten bedrag', 'gemeten bedragen')}. Dat bewijst niet dat het daardoor kwam.
+                        {c.stille_scans > 0 && ` ${keerTekst(c.stille_scans, 'scan', 'scans')} van de ${c.scans} ${c.stille_scans === 1 ? 'gaf' : 'gaven'} geen reactie.`}
+                    </p>
+                </Blok>
+                <div className="vd-8 grid gap-4 sm:grid-cols-2 items-start" style={{ minWidth: 0 }}>
+                    <Lijst kop="Codes die de kassa niet kent">
+                        {c.codes.length === 0 ? <Leeg titel="Geen onbekende codes" /> : <TellerRijen rijen={c.codes} />}
+                    </Lijst>
+                    <Lijst kop="Gezocht en niet gevonden">
+                        {c.woorden.length === 0 ? <Leeg titel="Geen zoekwoorden" /> : <TellerRijen rijen={c.woorden} />}
+                    </Lijst>
+                </div>
+            </div>
+        </>
+    );
+}
+
+export default function IngetiktScherm({ cijfers, periode, laatsteBon, wachtend, teControleren, ervoor = null }: {
     /** Null als de kassabonnen niet (helemaal) te laden waren. */
     cijfers: Ingetikt | null;
     periode: PeriodeId;
@@ -86,6 +132,8 @@ export default function IngetiktScherm({ cijfers, periode, laatsteBon, wachtend,
     /** Bonnen die nog verwerkt moeten worden; null = niet bekend. */
     wachtend: number | null;
     teControleren?: number | null;
+    /** Stap K1; null als de database het nog niet kent. */
+    ervoor?: { aan: boolean; cijfers: ErvoorCijfers | null } | null;
 }) {
     const [filter, setFilter] = useState<Filter>('alle');
     const c = cijfers;
@@ -194,6 +242,7 @@ export default function IngetiktScherm({ cijfers, periode, laatsteBon, wachtend,
                     </div>
                 </>
             )}
+            {ervoor && <div className="mt-6"><Ervoor {...ervoor} /></div>}
         </Werkblad>
     );
 }

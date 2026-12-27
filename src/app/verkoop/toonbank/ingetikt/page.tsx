@@ -1,5 +1,6 @@
 import { Leeg, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { geldigePeriode, telIngetikt, wekenTot } from '@/lib/toonbank/ingetikt';
+import { telErvoor } from '@/lib/toonbank/ingetiktErvoor';
 import { laadIngetikt } from '@/lib/toonbank/ingetiktLaden';
 import { vandaagAmsterdam } from '@/lib/toonbank/overzicht';
 import ToonbankTabs from '../_components/ToonbankTabs';
@@ -28,6 +29,6 @@ export default async function IngetiktPagina({ searchParams }: { searchParams: P
     }
     const vandaag = vandaagAmsterdam(new Date());
     const weken = wekenTot(vandaag, periode.weken);
-    const { regels, artikelen, laatsteBon, wachtend, teControleren } = await laadIngetikt(supabase, orgId, weken[0]);
-    return <IngetiktScherm cijfers={regels && telIngetikt(regels, artikelen, weken, vandaag)} periode={periode.id} laatsteBon={laatsteBon} wachtend={wachtend} teControleren={teControleren} />;
+    const { regels, artikelen, laatsteBon, wachtend, teControleren, metenAan, meetregels } = await laadIngetikt(supabase, orgId, weken[0]);
+    return <IngetiktScherm cijfers={regels && telIngetikt(regels, artikelen, weken, vandaag)} periode={periode.id} laatsteBon={laatsteBon} wachtend={wachtend} teControleren={teControleren} ervoor={metenAan === null ? null : { aan: metenAan, cijfers: meetregels && telErvoor(meetregels) }} />;
 }

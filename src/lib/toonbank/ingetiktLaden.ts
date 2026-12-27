@@ -37,10 +37,14 @@ export interface IngetiktBron {
     wachtend: number | null;
     /** De teller op het tabblad Te controleren; null = niet bekend. */
     teControleren: number | null;
+    /** Stap K1: staat het meeschrijven aan? Null als de database het nog niet kent. */
+    metenAan: boolean | null;
+    /** De meetregels vanaf de eerste dag; null als ze niet te laden waren. */
+    meetregels: unknown[] | null;
 }
 
 export async function laadIngetikt(sb: SupabaseClient, orgId: string, vanaf: string): Promise<IngetiktBron> {
-    const [regels, artikelen, laatste, wachtend, controleren] = await Promise.all([
+    const [regels, artikelen, laatste, wachtend, controleren, meten, meetregels] = await Promise.all([
         alles((van, tot) => sb.from('toonbank_bon_regels')
             .select('id, bon_id, soort, naam, prijs_bron, artikel_id, aantal, stuk_cents, bedrag_cents, btw, toonbank_bonnen!inner(bedrijfsdag, soort, status, kanaal)')
             .eq('organization_id', orgId)
@@ -60,6 +64,14 @@ export async function laadIngetikt(sb: SupabaseClient, orgId: string, vanaf: str
             .in('soort', ['bon', 'tegenbon']).in('verwerk_status', ['wacht', 'fout']),
         sb.from('toonbank_journaal').select('id', { count: 'exact', head: true }).eq('organization_id', orgId)
             .in('verwerk_status', ['fout', 'conflict']),
+        sb.from('winkel_instellingen').select('toonbank_meten_aan').eq('organization_id', orgId).maybeSingle(),
+        alles((van, tot) => sb.from('toonbank_meetregels')
+            .select('meet_id, soort, moment, app_versie, online, bon_id, gegevens')
+            .eq('organization_id', orgId)
+            .in('soort', ['scan', 'zoek', 'open_ingave'])
+            .gte('moment', vanaf)
+            .order('meet_id', { ascending: true })
+            .range(van, tot)),
     ]);
     if (regels.fout) console.error('[ingetikt] bonregels laden mislukt:', regels.fout);
     if (artikelen.fout) console.error('[ingetikt] artikelen laden mislukt:', artikelen.fout);
@@ -95,5 +107,8 @@ export async function laadIngetikt(sb: SupabaseClient, orgId: string, vanaf: str
         laatsteBon: laatste.error ? null : tekst(laatste.data?.ontvangen_at),
         wachtend: wachtend.error ? null : wachtend.count ?? null,
         teControleren: controleren.error ? null : controleren.count ?? null,
+        /* Zonder de migratie van stap K1 geven beide een fout: dan blijft het blok weg. */
+        metenAan: meten.error || !meten.data ? null : (meten.data as { toonbank_meten_aan?: unknown }).toonbank_meten_aan === true,
+        meetregels: meetregels.fout ? null : meetregels.rijen,
     };
 }

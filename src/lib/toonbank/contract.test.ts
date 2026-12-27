@@ -24,7 +24,7 @@ import {
 
 const MAP = path.join(__dirname, 'contract', 'voorbeelden');
 /** SHA-256 van MANIFEST.sha256 zelf: vastgepind, zodat een stille wijziging opvalt. */
-const MANIFEST_HASH = '7bffbe515ebc6e8e215dda3d2b5e8b33396fcc846d94167c4b53f6292bc2cd52';
+const MANIFEST_HASH = '5386761646834430ced8d3fd1b35c2a4402e64dc2653655e66da8c99b563ff44';
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 const lees = (naam: string): unknown => JSON.parse(readFileSync(path.join(MAP, naam), 'utf8'));

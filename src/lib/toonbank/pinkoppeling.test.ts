@@ -112,6 +112,14 @@ describe('pinbetalingStand en annuleren', () => {
         expect(u).toMatchObject({ ok: true, body: { stand: 'geannuleerd', melding: 'Afgebroken op de myPOS.' } });
     });
 
+    it('K1: bewaart wat myPOS zei, zonder lange nummers; lukt bewaren niet, dan verandert er niets aan het pinnen', async () => {
+        const weigert: MyposClient = { ...nepClient([]).client, betaling: async () => { throw new MyposFout(400, 'Terminal 123456789012 offline'); } };
+        await startPinbetaling(store, CTX, VERZOEK, { config: CFG, client: weigert });
+        expect(store.g.pinRedenen[POGING]).toBe('400: Terminal … offline');
+        const kapot = { ...store, zetPinReden: async () => { throw new Error('kolom bestaat niet'); } };
+        expect(await startPinbetaling(kapot, CTX, { ...VERZOEK, poging_id: '9a000000-0000-4000-8000-000000000009' }, { config: CFG, client: weigert })).toMatchObject({ ok: false, code: 'terminal_bezet' });
+    });
+
     it('een andere tablet ziet de pinbetaling niet', async () => {
         await startPinbetaling(store, CTX, VERZOEK, { config: CFG, client: nepClient(['InProgress']).client });
         expect(await pinbetalingStand(store, { orgId: ORG, apparaatId: T2 }, POGING, { config: CFG, client: null })).toMatchObject({ ok: false, code: 'niet_gevonden' });

@@ -446,6 +446,34 @@ export function maakToonbankSupabaseStore(client?: SupabaseClient): ToonbankStor
             return (data as { toonbank_gewicht_toegestaan?: unknown } | null)?.toonbank_gewicht_toegestaan === true;
         },
 
+        /* ── Stap K1: de kassa schrijft mee (migratie 20270102090000) ── */
+        async metenAan(orgId) {
+            const { data, error } = await sb.from('winkel_instellingen')
+                .select('toonbank_meten_aan')
+                .eq('organization_id', orgId).maybeSingle();
+            if (error && NOG_NIET_GEMIGREERD.has(String(error.code))) return false;
+            if (error) throw new OpslagFout('winkel_instellingen.toonbank_meten_aan', error);
+            return (data as { toonbank_meten_aan?: unknown } | null)?.toonbank_meten_aan === true;
+        },
+
+        async bewaarMeetregels(orgId, apparaatId, regels) {
+            const { data, error } = await sb.from('toonbank_meetregels')
+                .upsert(regels.map((r) => ({
+                    organization_id: orgId, apparaat_id: apparaatId, meet_id: r.meet_id, soort: r.soort,
+                    moment: r.moment, app_versie: r.app_versie, online: r.online, bon_id: r.bon_id, gegevens: r.gegevens,
+                })), { onConflict: 'organization_id,meet_id', ignoreDuplicates: true })
+                .select('meet_id');
+            if (error) throw new OpslagFout('toonbank_meetregels', error);
+            return data?.length ?? 0;
+        },
+
+        async zetPinReden(orgId, pogingId, reden) {
+            const { error } = await sb.from('toonbank_pinbetalingen')
+                .update({ mypos_reden: reden })
+                .eq('organization_id', orgId).eq('poging_id', pogingId);
+            if (error) throw new OpslagFout('toonbank_pinbetalingen.mypos_reden', error);
+        },
+
         async bonKop(orgId) {
             const { data, error } = await sb.from('settings')
                 .select('bedrijfsnaam,adres,kvk,btw,btw_nummer')
