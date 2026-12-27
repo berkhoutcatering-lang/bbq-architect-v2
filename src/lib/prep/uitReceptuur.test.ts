@@ -36,8 +36,13 @@ describe('duurVanStap', () => {
         expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x', duur_actief_min: 5, duur_passief_min: 60 }))).toBe(65);
     });
 
-    it('onbekend telt als nul, niet als een schatting', () => {
-        expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x' }))).toBe(0);
+    it('onbekend blijft onbekend, en wordt geen nul', () => {
+        expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x' }))).toBeNull();
+    });
+
+    it('telt het deel dat wel bekend is', () => {
+        expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x', duur_actief_min: 5 }))).toBe(5);
+        expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x', duur_passief_min: 60 }))).toBe(60);
     });
 });
 

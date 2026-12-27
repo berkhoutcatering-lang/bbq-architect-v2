@@ -16,9 +16,10 @@
  * het eind. Een stap met zeven dagen pekelen duwt daarmee alles wat ervóór komt
  * een week naar voren, en dat is precies het getal dat je wilt zien.
  *
- * Onbekende duren tellen als nul minuten. Dat is geen schatting maar een
- * erkenning: we weten het niet, dus we doen alsof het niets kost en de volgorde
- * blijft in elk geval kloppen. Zodra er gemeten is schuift het vanzelf recht.
+ * Een onbekende duur blijft onbekend: de taak krijgt geen duur, en het scherm
+ * zegt "tijd nog invullen". Alleen bij het terugrekenen schuift zo'n stap niets
+ * op — de volgorde klopt dan nog, maar het begin kan te laat staan. Zodra er
+ * een tijd is ingevuld of gemeten schuift het vanzelf recht.
  */
 
 /** Een receptstap zoals hij uit `recipe_steps` komt. */
@@ -95,9 +96,12 @@ const MS = 60_000;
 /**
  * Hoeveel minuten deze stap in beslag neemt.
  *
- * Werk plus wachten. Onbekend telt als nul — zie de kop van dit bestand.
+ * Werk plus wachten. Staat geen van beide er, dan `null` en nooit nul: nul
+ * minuten is een uitspraak, en die heeft niemand gedaan. Is maar één van de
+ * twee bekend, dan telt dat deel.
  */
-export function duurVanStap(stap: ReceptStap): number {
+export function duurVanStap(stap: Pick<ReceptStap, 'duur_actief_min' | 'duur_passief_min'>): number | null {
+    if (stap.duur_actief_min == null && stap.duur_passief_min == null) return null;
     return (stap.duur_actief_min ?? 0) + (stap.duur_passief_min ?? 0);
 }
 
@@ -160,7 +164,8 @@ export function minutenNa(stappen: ReceptStap[]): Map<string, number> {
         for (const kind of kinderen) {
             const stap = opId.get(kind);
             if (!stap) continue;
-            langste = Math.max(langste, duurVanStap(stap) + reken(kind));
+            /* Onbekend schuift niets op; de taak zelf houdt wel een lege duur. */
+            langste = Math.max(langste, (duurVanStap(stap) ?? 0) + reken(kind));
         }
 
         bezig.delete(id);
@@ -198,7 +203,7 @@ export function takenUitReceptuur(invoer: PlanInvoer): TaakUitStap[] {
 
     return stappen.map((stap) => {
         const eigenDuur = duurVanStap(stap);
-        const startMs = eindMs - (na.get(stap.id) ?? 0) * MS - eigenDuur * MS;
+        const startMs = eindMs - (na.get(stap.id) ?? 0) * MS - (eigenDuur ?? 0) * MS;
         const start = new Date(startMs);
 
         /* Hele dagen ervoor. Een stap die om 23:00 de avond ervóór begint is
@@ -222,7 +227,7 @@ export function takenUitReceptuur(invoer: PlanInvoer): TaakUitStap[] {
             duur_passief_min: stap.duur_passief_min,
             /* `duration_min` is het oude veld waar het kookbord op rekent.
                Vullen met de som, zodat bestaande schermen blijven werken. */
-            duration_min: eigenDuur > 0 ? eigenDuur : null,
+            duration_min: eigenDuur != null && eigenDuur > 0 ? eigenDuur : null,
             /* Erbij blijven volgt ook uit een herhaling: moet er elk half uur
                iets gebeuren, dan is die wachttijd niet vrij. */
             toezicht_nodig: stap.toezicht_nodig === true || stap.herhaal_interval_min != null,

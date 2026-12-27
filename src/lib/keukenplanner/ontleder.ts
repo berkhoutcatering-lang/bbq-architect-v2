@@ -663,7 +663,7 @@ export function toezichtUitKeuze(optie: string): boolean {
     return /doorlopend|onafgebroken|blijf(?:t|en)? (?:erbij|bij de pan|in de buurt|staan)/i.test(optie);
 }
 
-const HITTE_OF_WACHTEN = /^(sudderen|koken|reduceren|inkoken|bakken|fruiten|garen|grillen|roken|smoren|stoven|braden|verhitten|opwarmen|frituren|pocheren|blancheren|karamelliseren|roosteren|wachten|rusten|marineren|pekelen|koelen|terugkoelen|rijzen|uitlekken|trekken|weken)$/i;
+export const HITTE_OF_WACHTEN = /^(sudderen|koken|reduceren|inkoken|bakken|fruiten|garen|grillen|roken|smoren|stoven|braden|verhitten|opwarmen|frituren|pocheren|blancheren|karamelliseren|roosteren|wachten|rusten|marineren|pekelen|koelen|terugkoelen|rijzen|uitlekken|trekken|weken)$/i;
 
 export function metKeuzesVerwerkt(controle: Controle, antwoorden: Antwoorden = {}): GecontroleerdeStap[] {
     const gekozen = antwoorden.keuzes ?? {};

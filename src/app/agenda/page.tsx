@@ -1012,9 +1012,9 @@ function mapPersonalToAgendaEvent(p: AgendaPersonal): AgendaEvent {
 function mapPrepTaskToAgendaEvent(p: PrepTask, eventDateMap: Record<number, string>): AgendaEvent | null {
     const eventDate = eventDateMap[p.event_id];
     if (!eventDate) return null;
-    /* dagen is offset t.o.v. event-datum (negatief = vooraf, positief = erna) */
+    /* dagen = zoveel dagen vooraf. Oude taken hebben het met een min ervoor bewaard; voorbereiden doe je nooit na het feest. */
     const dt = new Date(eventDate);
-    dt.setDate(dt.getDate() + (p.dagen || 0));
+    dt.setDate(dt.getDate() - Math.abs(p.dagen || 0));
     return ev(
         'pt_' + p.id,
         'prep',

@@ -49,4 +49,12 @@ ALTER TABLE public.pos_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pos_order_items ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pos_orders_read_members ON public.pos_orders FOR SELECT USING (EXISTS (SELECT 1 FROM public.organization_members m WHERE m.organization_id = org_id AND m.user_id = (SELECT auth.uid()) AND m.status = 'active'));
 CREATE POLICY pos_order_items_read_members ON public.pos_order_items FOR SELECT USING (EXISTS (SELECT 1 FROM public.organization_members m WHERE m.organization_id = pos_order_items.org_id AND m.user_id = (SELECT auth.uid()) AND m.status = 'active'));
+-- De keuken: kolommen die live met de hand gezet zijn. De soort is afgeleid uit wat de code erin schrijft, niet op live nagekeken.
+ALTER TABLE public.gerechten ADD COLUMN IF NOT EXISTS battle_plan_steps TEXT[];
+ALTER TABLE public.offertes ADD COLUMN IF NOT EXISTS menu_selectie JSONB;
+ALTER TABLE public.recipe_steps ADD COLUMN IF NOT EXISTS kunde TEXT;
+ALTER TABLE public.prep_tasks ADD COLUMN IF NOT EXISTS recipe_step_id UUID, ADD COLUMN IF NOT EXISTS plaats TEXT, ADD COLUMN IF NOT EXISTS kunde TEXT,
+    ADD COLUMN IF NOT EXISTS duur_actief_min INTEGER, ADD COLUMN IF NOT EXISTS duur_passief_min INTEGER, ADD COLUMN IF NOT EXISTS toezicht_nodig BOOLEAN;
+-- Het bestelvoorstel van de keuken leest het streefniveau en het rendement. Ook dit is uit de code afgeleid, niet op live nagekeken.
+ALTER TABLE public.inventory ADD COLUMN IF NOT EXISTS par_level NUMERIC, ADD COLUMN IF NOT EXISTS yield_factor NUMERIC;
 NOTIFY pgrst, 'reload schema';
