@@ -446,6 +446,17 @@ BEGIN
     RETURN NEW;
 END $$;
 
+/* Staat er iets open dat onveilig kan zijn, of is er een partij ingetrokken, waar deze bakjes (ook verder terug) uit komen? */
+CREATE FUNCTION public.chef_proef_dicht(p_proef UUID) RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+    WITH RECURSIVE op(id) AS (
+        SELECT run_id FROM public.chef_porties WHERE proef_id = p_proef
+        UNION
+        SELECT coalesce(a.van_run_id, p.run_id) FROM op JOIN public.chef_afstamming a ON a.naar_run_id = op.id LEFT JOIN public.chef_porties p ON p.id = a.van_portie_id
+    )
+    SELECT EXISTS (SELECT 1 FROM op JOIN public.chef_afwijkingen w ON w.run_id = op.id WHERE w.veiligheid AND w.afgesloten_at IS NULL)
+        OR EXISTS (SELECT 1 FROM op JOIN public.chef_runs r ON r.id = op.id WHERE r.status = 'ingetrokken')
+$$;
+
 CREATE FUNCTION public.chef_proef_bewaken() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE v_compleet BOOLEAN;
 BEGIN
@@ -464,6 +475,7 @@ BEGIN
     NEW.gestart_at := OLD.gestart_at; NEW.onthuld_at := OLD.onthuld_at;
     IF NEW.status = OLD.status THEN RETURN NEW; END IF;
     IF OLD.status = 'concept' AND NEW.status = 'bezig' THEN
+        IF public.chef_proef_dicht(NEW.id) THEN RAISE EXCEPTION 'Niet proeven: er staat iets open dat onveilig kan zijn, of een partij is ingetrokken.' USING ERRCODE = 'P0001'; END IF;
         IF (SELECT count(DISTINCT variant_id) FROM public.chef_sleutels WHERE proef_id = NEW.id) < 2
            OR (SELECT count(*) FROM public.chef_varianten WHERE proef_id = NEW.id) <> (SELECT count(DISTINCT variant_id) FROM public.chef_sleutels WHERE proef_id = NEW.id) THEN
             RAISE EXCEPTION 'Maak eerst voor elke variant minstens één bakje.' USING ERRCODE = 'P0001';
@@ -607,6 +619,7 @@ DECLARE v RECORD;
 BEGIN
     SELECT status, schaal INTO v FROM public.chef_proeven WHERE id = NEW.proef_id AND organization_id = NEW.organization_id FOR SHARE;
     IF v.status IS DISTINCT FROM 'bezig' THEN RAISE EXCEPTION 'Er wordt nu niet geproefd.' USING ERRCODE = 'P0001'; END IF;
+    IF public.chef_proef_dicht(NEW.proef_id) THEN RAISE EXCEPTION 'Niet proeven: er staat iets open dat onveilig kan zijn, of een partij is ingetrokken.' USING ERRCODE = 'P0001'; END IF;
     IF NOT EXISTS (SELECT 1 FROM public.chef_porties WHERE id = NEW.portie_id AND proef_id = NEW.proef_id) THEN
         RAISE EXCEPTION 'Dit bakje hoort niet bij deze proef.' USING ERRCODE = 'P0001';
     END IF;

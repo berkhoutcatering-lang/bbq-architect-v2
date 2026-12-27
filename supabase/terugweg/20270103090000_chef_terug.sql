@@ -16,7 +16,7 @@ DROP TABLE public.chef_vragen, public.chef_beweringen, public.chef_passages, pub
     public.chef_runs, public.chef_versieregels, public.chef_versies, public.chef_producten;
 DO $$ DECLARE f RECORD; BEGIN
     FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.proname IN
-        ('chef_org_weg','chef_vast','chef_stempel','chef_product_bewaken','chef_versie_bewaken','chef_versieregel_bewaken','chef_run_bewaken','chef_proef_bewaken','chef_variant_bewaken','chef_portie_bewaken','chef_meting_bewaken',
+        ('chef_org_weg','chef_vast','chef_stempel','chef_product_bewaken','chef_versie_bewaken','chef_versieregel_bewaken','chef_run_bewaken','chef_proef_dicht','chef_proef_bewaken','chef_variant_bewaken','chef_portie_bewaken','chef_meting_bewaken',
          'chef_afstamming_bewaken','chef_voorspelling_bewaken','chef_beoordeling_bewaken','chef_besluit_bewaken','chef_besluit_na','chef_stand_bewaken','chef_controle_bewaken','chef_afwijking_bewaken','chef_vraag_bewaken',
          'chef_mijn','chef_sleutel','chef_presentatie','chef_zoek') LOOP
         EXECUTE format('DROP FUNCTION %s', f.sig);

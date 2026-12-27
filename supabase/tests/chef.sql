@@ -99,6 +99,10 @@ begin
     select array_agg(portie_id) into v_ids from chef_sleutel(v_proef);
     if array_length(v_ids, 1) <> 6 then raise exception 'FOUT: bij het inpakken moet de sleutel te zien zijn'; end if;
     perform pg_temp.weigert(format('insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (%L, %L, %L, ''Jan'', 1, 3, gen_random_uuid())', v_org, v_proef, v_ids[1]), 'nu niet geproefd');
+    -- Mogelijk onveilig: niet starten, ook niet als het in een partij verder terug zit.
+    insert into chef_afwijkingen (organization_id, run_id, fase, wat, ernst, veiligheid, blokkeert, sleutel) values (v_org, v_run, 'garen', 'te lang warm', 'groot', true, true, gen_random_uuid()) returning id into v_afw;
+    perform pg_temp.weigert(format('update chef_proeven set status = ''bezig'' where id = %L', v_proef), 'niet proeven');
+    update chef_afwijkingen set maatregel = 'x', sluiting = 'y', afgesloten_at = now() where id = v_afw;
     update chef_proeven set status = 'bezig' where id = v_proef;
     select count(*) into n from chef_sleutel(v_proef);
     if n <> 0 then raise exception 'FOUT: tijdens het proeven is de sleutel te lezen'; end if;
@@ -109,6 +113,9 @@ begin
     select array_agg(portie_id order by volgorde) into v_ids from chef_presentatie(v_proef, 'Jan');
     if array_length(v_ids, 1) <> 2 then raise exception 'FOUT: Jan hoort twee bakjes te krijgen'; end if;
     perform pg_temp.weigert(format('insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (%L, %L, %L, ''Jan'', 1, 7, gen_random_uuid())', v_org, v_proef, v_ids[1]), 'past niet op de schaal');
+    insert into chef_afwijkingen (organization_id, run_id, fase, wat, ernst, veiligheid, blokkeert, sleutel) values (v_org, v_run, 'proeven', 'glas', 'groot', true, true, gen_random_uuid()) returning id into v_afw;
+    perform pg_temp.weigert(format('insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (%L, %L, %L, ''Jan'', 1, 5, gen_random_uuid())', v_org, v_proef, v_ids[1]), 'niet proeven');
+    update chef_afwijkingen set maatregel = 'x', sluiting = 'y', afgesloten_at = now() where id = v_afw;
     insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (v_org, v_proef, v_ids[1], 'Jan', 1, 5, gen_random_uuid());
     perform pg_temp.weigert(format('update chef_proeven set status = ''onthuld'' where id = %L', v_proef), 'nog niet iedereen');
     insert into chef_beoordelingen (organization_id, proef_id, portie_id, proever, volgorde, score, sleutel) values (v_org, v_proef, v_ids[2], 'Jan', 2, 0, gen_random_uuid());
