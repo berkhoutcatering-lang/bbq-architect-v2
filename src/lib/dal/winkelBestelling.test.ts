@@ -6,23 +6,27 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { laadWinkelBestelRegels } from './winkelBestelling';
+import { laadWinkelBestelling, laadWinkelBestelRegels } from './winkelBestelling';
 
 type Rij = Record<string, unknown>;
 
-function nep(t: { producten: Rij[]; slots?: Rij[]; artikelen?: Rij[]; lijnen?: Rij[]; vrij?: Rij[] | null }) {
+function nep(t: { producten: Rij[]; slots?: Rij[]; artikelen?: Rij[]; lijnen?: Rij[]; vrij?: Rij[] | null; logboek?: Rij[]; kapot?: string; code?: string }) {
     const rpcs: string[] = [];
     const tabellen: Record<string, Rij[]> = {
         winkel_producten: t.producten,
         winkel_artikel_slots: t.slots ?? [],
         winkel_artikelen: t.artikelen ?? [],
         inkoop_order_lines: t.lijnen ?? [],
+        winkel_voorraad_mutaties: t.logboek ?? [],
     };
     const client = {
         from(tabel: string) {
             const keten: Record<string, unknown> = {};
-            for (const m of ['select', 'eq', 'or', 'in']) keten[m] = () => keten;
-            keten.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: tabellen[tabel] ?? [], error: null }).then(ok);
+            const antwoord = () => (tabel === t.kapot ? { data: null, error: { message: 'kapot', code: t.code } } : { data: tabellen[tabel] ?? [], error: null });
+            for (const m of ['select', 'eq', 'or', 'in', 'not', 'gte', 'order', 'limit']) keten[m] = () => keten;
+            keten.range = (van: number, tot: number) => { const a = antwoord(); return Promise.resolve({ ...a, data: a.data?.slice(van, tot + 1) ?? null }); };
+            keten.maybeSingle = () => { const a = antwoord(); return Promise.resolve({ ...a, data: a.data?.[0] ?? null }); };
+            keten.then = (ok: (v: unknown) => unknown) => Promise.resolve(antwoord()).then(ok);
             return keten;
         },
         async rpc(naam: string) {
@@ -74,5 +78,52 @@ describe('bestellijst winkel (V4)', () => {
         const [r] = await laadWinkelBestelRegels(client, 'org-1');
         expect(r).toMatchObject({ beschikbaar: 9 });
         expect(rpcs).toEqual(['winkel_vrij_producten', 'winkel_bezetting_product']);
+    });
+});
+
+describe('geen aantal gokken', () => {
+    const NU = new Date('2027-02-15T10:00:00Z');
+    /* Vier weken logboek: elke week 7 verkocht. Het logboek zelf begon ruim daarvoor. */
+    const weken = (id = 'p-mrhop'): Rij[] => [
+        { winkel_product_id: 'p-ander', type: 'telling', hoeveelheid: 5, resultaat: 5, created_at: '2027-01-02T10:00:00Z' },
+        ...['01-20', '01-27', '02-03', '02-10'].map((d, i) => ({ winkel_product_id: id, type: i % 2 ? 'verkoop_online' : 'verkoop_kassa', hoeveelheid: -7, resultaat: 40 - i * 7, created_at: `2027-${d}T10:00:00Z` })),
+    ];
+    const zonderMinimum = (over: Rij = {}) => mrHop({ drempel: null, par_niveau: null, voorraad: 3, ...over });
+
+    it('geen minimum, wel geteld en verkocht: genoeg voor twee weken, met waar het vandaan komt', async () => {
+        const { client } = nep({ producten: [zonderMinimum()], logboek: weken() });
+        const { regels, zonderAantal } = await laadWinkelBestelling(client, 'org-1', NU);
+        expect(regels[0]).toMatchObject({ herkomst: 'verkoop', verkocht_per_week: 7, nodig: 11, besteld: 24, eenheid_label: '1 krat (24)', minimum: null, mist: [] });
+        expect(regels[0]!.uitleg).toBe('3 st. vrij · 7 st. per week verkocht (28 dagen) · genoeg voor twee weken → 11 st. nodig → 1 krat (24)');
+        expect(zonderAantal).toEqual([]);
+    });
+    it('wat onderweg is gaat eraf; is er genoeg onderweg, dan niets', async () => {
+        const lijnen = (n: number) => [{ winkel_product_id: 'p-mrhop', qty_ordered: n, qty_received: 0 }];
+        const een = await laadWinkelBestelling(nep({ producten: [zonderMinimum()], logboek: weken(), lijnen: lijnen(5) }).client, 'org-1', NU);
+        expect(een.regels[0]).toMatchObject({ nodig: 6, onderweg: 5 });
+        expect((await laadWinkelBestelling(nep({ producten: [zonderMinimum()], logboek: weken(), lijnen: lijnen(24) }).client, 'org-1', NU)).regels).toEqual([]);
+    });
+    it('nooit geteld: geen aantal, wel dat de voorraad mist', async () => {
+        const { regels, zonderAantal } = await laadWinkelBestelling(nep({ producten: [mrHop({ voorraad: null })], logboek: weken() }).client, 'org-1', NU);
+        expect(regels).toEqual([]);
+        expect(zonderAantal).toEqual([{ winkel_product_id: 'p-mrhop', naam: 'Mr. Hop', leverancier_id: 4, mist: ['voorraad'], uitleg: 'Nog niet geteld, dus er is niet te zeggen of dit op raakt.' }]);
+    });
+    it('zelf op de lijst gezet mag wel zonder telling; onbekend blijft onbekend en geen 0', async () => {
+        const { regels } = await laadWinkelBestelling(nep({ producten: [zonderMinimum({ voorraad: null, bestel_handmatig: 10 })] }).client, 'org-1', NU);
+        expect(regels[0]).toMatchObject({ herkomst: 'zelf', nodig: 10, besteld: 24, beschikbaar: null, minimum: null });
+    });
+    it('zonder prijs of leverancier staat het aantal er wel, met wat er mist', async () => {
+        const { regels } = await laadWinkelBestelling(nep({ producten: [mrHop({ bestel_prijs_cents: null, leverancier_id: null })] }).client, 'org-1', NU);
+        expect(regels[0]).toMatchObject({ herkomst: 'minimum', prijs_per_eenheid_eur: null, mist: ['prijs', 'leverancier'] });
+    });
+    it.each(['winkel_producten', 'winkel_artikel_slots', 'winkel_artikelen', 'inkoop_order_lines', 'winkel_voorraad_mutaties'])('kan %s niet gelezen worden, dan een fout en geen half voorstel', async (kapot) => {
+        await expect(laadWinkelBestelling(nep({ producten: [mrHop()], logboek: weken(), kapot }).client, 'org-1', NU)).rejects.toThrow('kapot');
+    });
+    it('een bedrijf zonder winkel heeft geen tabel, en dat is geen fout', async () => {
+        expect(await laadWinkelBestelling(nep({ producten: [], kapot: 'winkel_producten', code: '42P01' }).client, 'org-1', NU)).toEqual({ regels: [], zonderAantal: [] });
+    });
+    it('meer dan duizend producten: allemaal gelezen', async () => {
+        const veel = Array.from({ length: 1_250 }, (_, i) => mrHop({ id: `p-${i}` }));
+        expect((await laadWinkelBestelling(nep({ producten: veel }).client, 'org-1', NU)).regels).toHaveLength(1_250);
     });
 });

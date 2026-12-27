@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * /inkoop — full-page InkoopLijst (bucket D · P0-1)
  * ─────────────────────────────────────────────────
@@ -20,6 +19,7 @@ import '@/styles/menu-hub.css';
 import { Werkblad, WerkbladKop, Tabs, Leeg, Melding } from '@/components/werkblad/Werkblad';
 import { RequireTier } from '@/components/PaywallPrompt';
 import InkoopLijst from './InkoopLijst';
+import ZonderAantal from './ZonderAantal';
 import OntvangstSectie, { type SentOrder } from './OntvangstSectie';
 import FactuurNaarVoorraadButton from './FactuurNaarVoorraadButton';
 
@@ -127,6 +127,7 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
         );
     }
 
+    const zonder = summary.keuken_zonder_aantal ?? [];
     return (
         <RequireTier feature="inkoop">
             <Werkblad>
@@ -152,6 +153,10 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                     </Melding>
                 )}
 
+                {(opWinkel ? summary.winkel_leesfout : summary.keuken_leesfout) && (
+                    <Melding>Niet alles kon gelezen worden, dus deze lijst kan te kort zijn of verkeerde aantallen hebben. Bestel hier nu niet van; herlaad de pagina.</Melding>
+                )}
+
                 {!summary.vakje && (
                     <Tabs
                         label="Bestellijst van"
@@ -163,6 +168,12 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                     />
                 )}
 
+                {zonder.length > 0 && (
+                    <Melding actie={<a href="#zonder-aantal">Bekijk ze</a>}>
+                        {zonder.length === 1 ? 'Eén ingrediënt staat onderaan zonder aantal: het is nog nooit geteld.' : `${zonder.length} ingrediënten staan onderaan zonder aantal: ze zijn nog nooit geteld.`}
+                    </Melding>
+                )}
+
                 <InkoopLijst
                     initialSummary={summary}
                     leveranciers={leveranciers}
@@ -171,6 +182,8 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                     letOp={letOp}
                     plek={plek}
                 />
+
+                {zonder.length > 0 && <ZonderAantal regels={zonder} leveranciers={leveranciers} vakje={summary.vakje?.sleutel ?? null} />}
 
                 {!summary.vakje && <OntvangstSectie orders={sentOrders} />}
             </Werkblad>

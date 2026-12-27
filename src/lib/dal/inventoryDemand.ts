@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Inventory demand DAL
  * ────────────────────
@@ -23,12 +22,14 @@
  *   overhouden voor een spoedaanvraag én vraagt een catering 6 kg, dan moet er
  *   10 kg staan — bij max() zou je op 6 uitkomen en na het event op nul.
  *   in_flight = verzonden-maar-niet-ontvangen orderregels (uit inkoop_order_lines),
- *   met een guard tegen vergeten/oude 'sent'-orders (P0-1 uit de review).
+ *   hoe oud de order ook is: een vergeten order staat op de lijst Onderweg met
+ *   "Is deze al binnen?". Hier stil weglaten zou hetzelfde nog eens bestellen.
  *
  * Math is server-side & deterministic — AI bemoeit zich NIET met de getallen.
  * Naam-matching + derving-constante komen uit de gedeelde inventoryMatch-module.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { alles, type Antwoord } from '@/lib/alles';
 import { gastenVoorGerecht } from '@/lib/menuGasten';
 import { vandaagISO } from '@/lib/winkel/rekenen';
 import { WEBSHOP_VRAAG_STATUSSEN, webshopRegelsNaarVraag, type VakjeFilter, type WebshopRegel } from './vakje';
@@ -55,6 +56,8 @@ export interface InventoryDemandRow {
   categorie: string;
   unit: string;
   current_stock: number;
+  /** Er staat geen voorraad ingevuld. `current_stock` is dan 0, maar dat is geen gemeten nul. */
+  stock_onbekend: boolean;
   min_stock: number;
   par_level: number | null;
   reserved_qty: number;
@@ -121,6 +124,8 @@ export interface InventoryDemandSummary {
   rows: InventoryDemandRow[];
   events_in_window: Array<{ id: number; name: string; date: string; guests: number; status: string }>;
   unmatched: UnmatchedIngredient[];
+  /** Bronnen die niet te lezen waren: de aantallen hieronder kunnen dus te hoog of te laag zijn. Leeg = alles gelezen. */
+  leesfouten: string[];
   totals: {
     items_with_demand: number;
     items_with_shortfall: number;
@@ -204,19 +209,29 @@ export async function getInventoryWithDemand(
   const now = new Date();
   const windowEnd = new Date(now.getTime() + windowDays * 86400000);
   const vakje = opties.vakje ?? null;
+  /* Een bron die niet te lezen is, mag geen "niets nodig" worden. Een tabel die een
+     andere cateraar niet heeft, is geen fout. */
+  const leesfouten: string[] = [];
+  const lees = function (wat: string, fout: { message: string; code?: string } | null | undefined) {
+    if (!fout || fout.code === '42P01' || fout.code === 'PGRST205') return;
+    console.error(`[inventoryDemand] ${wat}:`, fout.message);
+    leesfouten.push(wat);
+  };
 
   // 1. Inventory voor deze org.
-  const { data: inventoryRaw } = await supabase
+  const { data: inventoryRaw, error: inventoryFout } = await supabase
     .from('inventory')
     .select('id, naam, categorie, unit, current_stock, min_stock, par_level, leverancier_id, yield_factor, derving_pct')
     .eq('organization_id', orgId);
+  lees('voorraad', inventoryFout);
   const inventory = inventoryRaw || [];
 
   // 2. Events in window met demand-status.
-  const { data: eventsRaw } = await supabase
+  const { data: eventsRaw, error: eventsFout } = await supabase
     .from('events')
     .select('id, name, date, guests, status, menu, organization_id, menu_gasten')
     .eq('organization_id', orgId);
+  lees('events', eventsFout);
   const events = (eventsRaw || []).filter(function (e: any) {
     if (!DEMAND_STATUSES.includes(String(e.status || '').toLowerCase())) return false;
     /* Vakje: alleen dát event, ook buiten het venster; een dag-vakje heeft geen event. */
@@ -227,10 +242,11 @@ export async function getInventoryWithDemand(
   });
 
   // 3. Gerechten voor naam-resolving en ingredient_costs lookup.
-  const { data: gerechtenRaw } = await supabase
+  const { data: gerechtenRaw, error: gerechtenFout } = await supabase
     .from('gerechten')
     .select('id, naam, ingredient_costs')
     .eq('organization_id', orgId);
+  lees('gerechten', gerechtenFout);
   const gerechten = gerechtenRaw || [];
 
   const gerechtenById = new Map<string | number, string>();
@@ -241,13 +257,15 @@ export async function getInventoryWithDemand(
   });
 
   // 4. Gedeelde naam-resolver (exact → org_product_aliases → meat_taxonomy).
-  const { data: aliasRows } = await supabase
+  const { data: aliasRows, error: aliasFout } = await supabase
     .from('org_product_aliases')
     .select('alias_normalized, master_product_id')
     .eq('organization_id', orgId);
-  const { data: taxonomyRows } = await supabase
+  const { data: taxonomyRows, error: taxonomyFout } = await supabase
     .from('meat_taxonomy')
     .select('id, aliassen');
+  lees('productnamen', aliasFout);
+  lees('vleessoorten', taxonomyFout);
   const matchCtx: MatchContext = buildMatchContext(inventory, aliasRows, taxonomyRows);
 
   // 5. Fallback-pad (P0-6): gerecht_components → component_ingredients → inventory,
@@ -278,12 +296,13 @@ export async function getInventoryWithDemand(
   if (gerechtenZonderIcosts.length > 0) {
     const gerechtIds = gerechtenZonderIcosts.map(function (g: any) { return g.id; }).filter(Boolean);
 
-    const { data: gcRows } = await supabase
+    const { data: gcRows, error: gcFout } = await supabase
       .from('gerecht_components')
       .select('gerecht_id, component_id, quantity_used, unit, components!inner(id, base_quantity, base_unit)')
       .eq('organization_id', orgId)
       .in('gerecht_id', gerechtIds);
 
+    lees('receptuur', gcFout);
     const componentIds: number[] = [];
     (gcRows || []).forEach(function (r: any) {
       if (typeof r.component_id === 'number') componentIds.push(r.component_id);
@@ -291,10 +310,11 @@ export async function getInventoryWithDemand(
 
     let ciRows: any[] = [];
     if (componentIds.length > 0) {
-      const { data: ci } = await supabase
+      const { data: ci, error: ciFout } = await supabase
         .from('component_ingredients')
         .select('component_id, inventory_id, fallback_name, quantity, unit, yield_override')
         .in('component_id', componentIds);
+      lees('ingrediënten', ciFout);
       ciRows = ci || [];
     }
     const ciByComponent = new Map<number, any[]>();
@@ -457,7 +477,8 @@ export async function getInventoryWithDemand(
         .is('opgehaald_at', null)
         .not('winkel_artikelen.inventory_id', 'is', null);
       if (!vakje) q = q.lte('klaar_op', vensterEind);
-      const { data: regelRows } = await q;
+      const { data: regelRows, error: regelFout } = await q;
+      lees('webshopbestellingen', regelFout);
       const regels: WebshopRegel[] = (regelRows || []).map(function (r: any) {
         const a = Array.isArray(r.winkel_artikelen) ? r.winkel_artikelen[0] : r.winkel_artikelen;
         return {
@@ -474,32 +495,30 @@ export async function getInventoryWithDemand(
         exactByInv.set(v.inventory_id, (exactByInv.get(v.inventory_id) || 0) + v.qty);
       });
     } catch (e) {
-      console.warn('[inventoryDemand] webshop-regels niet geladen:', e instanceof Error ? e.message : e);
+      lees('webshopbestellingen', { message: e instanceof Error ? e.message : String(e) });
     }
   }
 
   // 7. In-flight: verzonden-maar-niet-ontvangen orderregels per inventory_id.
   //    Bron = durable inkoop_order_lines (deel-ontvangst = qty_received < qty_ordered).
-  //    Guard (P0-1): negeer vergeten 'sent'-orders waarvan het window ver voorbij is,
-  //    anders zou zo'n order de vraag eeuwig blijven wegdrukken → onderbestelling.
+  //    Zonder leeftijdsgrens: wat bij Onderweg staat, telt hier ook mee.
   const inFlightByInv = new Map<number, number>();
   try {
-    const { data: openLines } = await supabase
+    type OpenLijn = { inventory_id: number; qty_ordered: unknown; qty_received: unknown };
+    const { data: openLines, error: openFout } = await alles<OpenLijn>((a, b) => supabase
       .from('inkoop_order_lines')
-      .select('inventory_id, qty_ordered, qty_received, concept_inkoop_orders!inner(status, window_end)')
+      .select('inventory_id, qty_ordered, qty_received, concept_inkoop_orders!inner(status)')
       .eq('organization_id', orgId)
-      .eq('concept_inkoop_orders.status', 'sent');
-    const staleBefore = new Date(now.getTime() - 30 * 86400000);
-    (openLines || []).forEach(function (l: any) {
-      if (l.inventory_id == null) return;
-      const parent = Array.isArray(l.concept_inkoop_orders) ? l.concept_inkoop_orders[0] : l.concept_inkoop_orders;
-      const we = parent?.window_end ? new Date(parent.window_end) : null;
-      if (we && !isNaN(we.getTime()) && we < staleBefore) return; // vergeten order → niet aftrekken
+      .not('inventory_id', 'is', null)
+      .eq('concept_inkoop_orders.status', 'sent')
+      .order('id').range(a, b) as unknown as Antwoord<OpenLijn>);
+    lees('wat onderweg is', openFout);
+    openLines.forEach(function (l) {
       const open = (Number(l.qty_ordered) || 0) - (Number(l.qty_received) || 0);
       if (open > 0) inFlightByInv.set(l.inventory_id, (inFlightByInv.get(l.inventory_id) || 0) + open);
     });
-  } catch {
-    // inkoop_order_lines bestaat mogelijk nog niet (pre-migratie) — dan geen aftrek.
+  } catch (e) {
+    lees('wat onderweg is', { message: e instanceof Error ? e.message : String(e) });
   }
 
   // 8. Bouw rows: par + derving-buffer − voorraad − onderweg.
@@ -525,6 +544,7 @@ export async function getInventoryWithDemand(
       categorie: inv.categorie || '',
       unit: inv.unit || 'kg',
       current_stock: stock,
+      stock_onbekend: inv.current_stock == null,
       min_stock: Number(inv.min_stock) || 0,
       par_level: inv.par_level == null ? null : par,
       reserved_qty: Math.round(reserved * 1000) / 1000,
@@ -565,6 +585,7 @@ export async function getInventoryWithDemand(
       };
     }).sort(function (a, b) { return a.date.localeCompare(b.date); }),
     unmatched,
+    leesfouten,
     totals: {
       items_with_demand: itemsWithDemand,
       items_with_shortfall: itemsWithShortfall,

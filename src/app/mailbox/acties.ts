@@ -4,7 +4,9 @@
  */
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { mailBestelling, type MailUitslag } from '@/lib/kantoor/bestellen/klaarzetten';
 import { GmailToegangFout } from '@/lib/souschef/gmail';
 import { leesFeiten, leesTekst, vanMij, vindMailBijlage } from '@/lib/mail/bericht';
 import { schrijfMailConcept } from '@/lib/mail/concepten';
@@ -179,17 +181,24 @@ const Nieuw = z.object({
     tekst: z.string().trim().min(1, 'Tekst ontbreekt').max(20000),
     vanAdres: z.string().email(),
     klantId: z.number().int().positive().nullable(),
+    /** Een klaargezette bestelling, met de versie die in de tekst staat. */
+    bestelling: z.object({ id: UUID, versie: z.string().min(1).max(40) }).nullable().default(null),
 });
 
-export async function nieuweMail(input: unknown): Promise<Uitslag> {
+export async function nieuweMail(input: unknown): Promise<MailUitslag> {
     const p = Nieuw.safeParse(input);
     if (!p.success) return { ok: false, fout: p.error.issues[0]?.message ?? 'Controleer de mail.' };
-    return met<Uitslag>(async (s) => {
+    return met<MailUitslag>(async (s) => {
         const van = await afzender(s, p.data.vanAdres);
         if (!van) return { ok: false, fout: 'Vanaf dit adres kun je niet versturen.' };
         /* Een klant-id telt alleen als die klant van deze organisatie is. */
         const klant = p.data.klantId ? (await s.sb.from('klanten').select('id').eq('id', p.data.klantId).eq('organization_id', s.orgId).maybeSingle()).data : null;
-        return verstuurNieuw(maakDeur(s.svc, s.userId, s.orgId), s.gmail, { aan: p.data.aan, aanNaam: p.data.aanNaam ?? null, onderwerp: p.data.onderwerp, tekst: p.data.tekst, van, klantId: (klant?.id as number | undefined) ?? null });
+        const stuur = () => verstuurNieuw(maakDeur(s.svc, s.userId, s.orgId), s.gmail, { aan: p.data.aan, aanNaam: p.data.aanNaam ?? null, onderwerp: p.data.onderwerp, tekst: p.data.tekst, van, klantId: (klant?.id as number | undefined) ?? null });
+        if (!p.data.bestelling) return stuur();
+        /* Nog een keer kijken of hij zo klaarstaat: deze mail kan in twee tabbladen open staan. */
+        const uit = await mailBestelling(s.sb, s.orgId, p.data.bestelling, p.data.aan, stuur);
+        for (const pad of ['/inkoop', '/winkel/bestellijst', '/kantoor']) revalidatePath(pad);
+        return uit;
     });
 }
 

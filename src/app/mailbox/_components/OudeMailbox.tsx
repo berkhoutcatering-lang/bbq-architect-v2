@@ -13,7 +13,9 @@ import { Flame, Send, ArrowLeft, Plus, Pencil, Trash2, Search, Mail, FileText, X
 import { WerkbladKop } from '@/components/werkblad/Werkblad';
 import BinnenTab from './BinnenTab';
 import SchrijfstijlTab from './SchrijfstijlTab';
+import type { NaMail } from '@/lib/kantoor/bestellen/klaarzetten';
 import type { Klaargezet } from './NieuweMailLade';
+import { bestellingGemaild, bestellingMailen } from '@/app/kantoor/bestellen/actions';
 import { naVersturen } from './naVersturen';
 import type { Email, EmailTemplate, Klant } from '@/types';
 
@@ -141,6 +143,18 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, kla
         }
         setSending(true);
         try {
+            /* Een bestelling: eerst kijken of hij nog zo klaarstaat. Deze mail kan in twee tabbladen open staan. */
+            const order = concept?.inkoopOrder;
+            let versie = '';
+            if (order) {
+                const mag = await bestellingMailen(order);
+                if ('error' in mag) {
+                    showToast(`${mag.error} Er is nu geen mail verstuurd.`, 'error');
+                    setSending(false);
+                    return;
+                }
+                versie = mag.data.versie;
+            }
             const html = wrapHtml(
                 '<p>' + composeBericht.replace(/\n/g, '<br>') + '</p>',
                 bedrijfsnaam
@@ -151,6 +165,15 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, kla
                 html: html,
                 text: composeBericht,
             });
+            /* Opende alleen je eigen mailprogramma, dan weten we niet of hij echt weg is. */
+            const weg = result.success && !result.fallback;
+            let bestelling: NaMail | undefined;
+            if (order) {
+                const na = await bestellingGemaild({ id: order.id, versie, aan: composeEmail, weg }).catch(() => ({ error: '' }));
+                if ('error' in na) bestelling = 'niet_vastgelegd';
+                else if (na.data.bestelling) bestelling = na.data.bestelling;
+                else setConcept((c) => c && { ...c, inkoopOrder: { id: order.id, versie: na.data.versie } });
+            }
 
             await insertEmail({
                 klant_id: composeKlantId ? parseInt(composeKlantId) : null,
@@ -164,8 +187,8 @@ export default function OudeMailbox({ beginTab = 'binnen', metGmail = false, kla
 
             if (result.success) {
                 showToast(result.fallback ? 'E-mail geopend in je mailclient' : 'E-mail verzonden!', 'success');
-                /* Opende alleen je eigen mailprogramma, dan weten we niet of hij echt weg is. */
-                if (!result.fallback && concept?.aan === composeEmail) void naVersturen(concept, function (t) { showToast(t, 'error'); });
+                if (weg && (order || concept?.aan === composeEmail)) void naVersturen(concept, { aan: composeEmail, tekst: composeBericht, bestelling }, showToast);
+                else if (order) showToast('De bestelling staat nog klaar. Verstuur je hem in je eigen mailprogramma, druk dan in de kamer Bestellen op Ik heb dit besteld.', 'warning');
                 resetCompose();
                 setTab('verzonden');
             } else {

@@ -463,8 +463,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                 setNieuw(false); setConcept(null);
                 if (!verstuurd) return;
                 void haalOp(false);
-                /* Onthouden dat er gevraagd is, dan staat hij niet meer op de lijst van de week. */
-                void naVersturen(concept, (t) => toast(t, 'error'));
+                /* Onthouden dat er gevraagd of besteld is, dan staat hij niet meer op de lijst. */
+                void naVersturen(concept, verstuurd, toast);
             }} />}
         </div>
     );

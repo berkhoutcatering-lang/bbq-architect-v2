@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Inkoop-orders DAL
  * ─────────────────
@@ -130,7 +129,8 @@ export async function markOrderSent(
         subtotal_eur: number;
         btw_laag_eur: number;
         btw_hoog_eur: number;
-        total_eur: number;
+        /** null = er mist een prijs, dus het totaal is niet bekend. */
+        total_eur: number | null;
         sent_to_email: string;
         pdf_url: string;
         send_note?: string;
@@ -251,14 +251,20 @@ export async function markOrderReceived(
     if (stErr) throw new Error('Order-status bijwerken mislukt: ' + stErr.message);
 }
 
-/** Eindigt het bestaan van een concept (UI: "X" op een bucket). */
+/** Zet een bestelling op geannuleerd, alleen als hij nog in de verwachte stand staat. False = hij is intussen veranderd. */
 export async function cancelConceptOrder(
     sb: SupabaseClient,
+    orgId: string,
     orderId: string,
-): Promise<void> {
-    const { error } = await sb
+    van: OrderStatus = 'concept',
+): Promise<boolean> {
+    const { data, error } = await sb
         .from('concept_inkoop_orders')
         .update({ status: 'cancelled' })
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .eq('organization_id', orgId)
+        .eq('status', van)
+        .select('id');
     if (error) throw new Error('Order annuleren mislukt: ' + error.message);
+    return Boolean(data?.length);
 }
