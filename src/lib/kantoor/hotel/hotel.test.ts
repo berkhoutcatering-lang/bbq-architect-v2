@@ -67,6 +67,10 @@ describe('gelezen facturen op het bord', () => {
         expect(kamer('ontvangst', kaart({ telling: 'open' })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Wacht op uitpakken en tellen' });
         expect(kamer('ontvangst', kaart({ telling: 'open', verschillen: 2 })).bord[0].onderwerp).toContain('2 verschillen wachten');
         expect(kamer('ontvangst', kaart({ telling: 'geboekt' })).bord[0].status).toBe('klaar');
+        /* Alles geteld: op echt hoort er dan geboekt te zijn. Kijkt het kantoor alleen mee, dan is het klaar. */
+        expect(kamer('ontvangst', kaart({ telling: 'geteld', echt: true })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: expect.stringContaining('nog niet geboekt') });
+        expect(kamer('ontvangst', kaart({ telling: 'geteld' })).bord[0].status).toBe('klaar');
+        expect(kamer('ontvangst', kaart({ telling: 'geteld', verschillen: 1 })).bord[0].onderwerp).toContain('1 verschil wacht');
     });
     it('wat op jou wacht valt niet van een vol bord, en andere kettingen blijven staan', () => {
         const vol = Array.from({ length: 9 }, (_, i) => kaart({ id: `n${i}`, sinds: '2026-12-21T10:00:00Z' }));

@@ -1,4 +1,6 @@
 /** De besluitenlijst: wat erop staat en wat een tik doet. Alles verzonnen. */
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nepSupabase } from '@/lib/kantoor/nepSupabase.test-helper';
 
@@ -22,6 +24,7 @@ vi.mock('@/app/leveranciers/nummers', () => ({ leesNummers: async () => ({ data:
 vi.mock('@/lib/kantoor/dossier/boeken', async (echt) => ({ ...(await echt<typeof import('@/lib/kantoor/dossier/boeken')>()), boekLevering: async (_: unknown, org: string, id: string) => { geboekt.push([org, id]); if (boek === 'stuk') throw new Error('weg'); return boek; } }));
 
 import * as a from './actions';
+import Besluiten, { type Acties } from './Besluiten';
 import { laadLijst } from './laad';
 
 const [D1, D2, K1, B1] = ['1', '2', '3', '4'].map((n) => `${n.repeat(8)}-1111-4111-8111-111111111111`);
@@ -149,6 +152,29 @@ describe('tikken', () => {
         expect(await a.hoortBij({ ketenId: K1, dossierId: D1, levering: D2 })).toEqual({ ok: expect.stringContaining('niet dubbel') });
         expect([roepen, nep.db.kantoor_ketens[0].plan]).toEqual([[], expect.objectContaining({ al_ingevoerd: expect.objectContaining({ invoer_id: D2 }) })]);
         expect((await laadLijst(metRpc('server') as never, 'org')).kaarten[0]).toMatchObject({ vraag: null, magKlaar: false, alIngevoerd: D2 });
+    });
+    it('dezelfde levering, terwijl hij al geteld werd: eerst gaat de telling eraf, dan pas is het bewaard', async () => {
+        nep.db.voorraad_invoer = [{ id: D2, organization_id: 'org', dossier_id: null, status: 'geboekt' }, { id: 'telling', organization_id: 'org', dossier_id: D1, status: 'concept' }];
+        const doe = () => a.hoortBij({ ketenId: K1, dossierId: D1, levering: D2 });
+        antwoord.kantoor_dossier_al_ingevoerd = { error: { code: 'WV034', message: 'deze levering is al geboekt' } };
+        expect(await doe()).toHaveProperty('fout');
+        expect((nep.db.kantoor_ketens[0].plan as { al_ingevoerd?: unknown }).al_ingevoerd).toBeUndefined();
+        antwoord = {}; roepen.length = 0;
+        /* Wat de database doet: de telling vervalt. */
+        const echt = nep.db.voorraad_invoer[1]; Object.defineProperty(antwoord, 'kantoor_dossier_al_ingevoerd', { get: () => { echt.status = 'verworpen'; return { data: { ok: true } }; } });
+        expect(await doe()).toEqual({ ok: expect.stringContaining('niet dubbel') });
+        expect(roepen).toEqual([{ wie: 'eigen', f: 'kantoor_dossier_al_ingevoerd', v: { p_org: 'org', p_dossier: D1, p_invoer: D2 } }]);
+        expect(nep.db.kantoor_ketens[0].plan).toMatchObject({ al_ingevoerd: { invoer_id: D2 } });
+    });
+    it('nee, een andere levering: dat antwoord gaat eerst naar het dossier, anders houdt het boeken hem later tegen', async () => {
+        (nep.db.kantoor_ketens[0].plan as { lezing: { regels: object[] } }).lezing.regels = [{ nr: 1, omschrijving: 'Testbier', aantal: 2, eenheid: 'doos', inhoud: 24, prijsCents: 5000, regeltotaalCents: 10000, btwPct: 21 }];
+        antwoord.kantoor_telling_klaarzetten = { data: { ok: true, invoer_id: 'i', nieuw: true } };
+        expect(await a.zetKlaar({ ketenId: K1, apart: D2 })).toEqual({ ok: 'Staat klaar bij Uitpakken.' });
+        expect(roepen.map((x) => [x.wie, x.f])).toEqual([['eigen', 'kantoor_dossier_apart'], ['server', 'kantoor_taken_maak'], ['server', 'kantoor_telling_klaarzetten']]);
+        expect(roepen[0].v).toEqual({ p_org: 'org', p_dossier: D1, p_invoer: D2 });
+        roepen.length = 0; antwoord.kantoor_dossier_apart = { error: { code: 'P0002', message: 'niet gevonden' } };
+        expect(await a.zetKlaar({ ketenId: K1, apart: D2 })).toHaveProperty('fout');
+        expect(roepen.map((x) => x.f)).toEqual(['kantoor_dossier_apart']);
     });
     it('dubbel gemaild: na een tik van de lijst, het stuk blijft bewaard', async () => {
         expect(await a.isDubbel({ ketenId: K1 })).toHaveProperty('fout');
@@ -309,6 +335,81 @@ describe('de telling op de kaart', () => {
         expect((await laadLijst(metRpc('server') as never, 'org')).echt).toBe(false);
         nep.db.kantoor_kettingsoorten = [{ soort: 'levering', modus: 'echt' }];
         expect((await laadLijst(metRpc('server') as never, 'org')).echt).toBe(true);
+    });
+});
+
+describe('geteld, en leveringen staan op echt', () => {
+    const regel = (o: object = {}) => ({ afgetikt_at: 'x', overslaan: false, winkel_product_id: 'p', gefactureerd_aantal: 24, nieuw: null, ...o });
+    const zet = (regels: object[], o: object = {}) => {
+        Object.assign(nep.db.kantoor_ketens[0], { modus: 'echt' }); Object.assign(nep.db.kantoor_dossiers[0], { modus: 'echt' }); nep.db.leveranciers[0] = { ...nep.db.leveranciers[0], btw_nummer: 'x', iban: 'y' };
+        nep.db.kantoor_kettingsoorten = [{ soort: 'levering', modus: 'echt', echt_periode: 'T2' }];
+        nep.db.voorraad_invoer = [{ id: 'v', organization_id: 'org', dossier_id: D1, status: 'concept', ketting_id: K1, kantoor_echt_periode: 'T2', voorraad_invoer_regels: regels, ...o }];
+    };
+    const verschil = (voorstel: object) => { nep.db.kantoor_keuzes = [{ id: B1, organization_id: 'org', versie: 1, actie: 'verschil_akkoord', bestemming: 'kantoor_verschil_akkoord', vraag: 'Klopt dit?', waarschuwing: 'let op', urgentie: 'vandaag', gekozen: null, voorstel, 'taak.taakstatus': 'akkoord_nodig', taak: { id: 't', dossier_id: D1, kamer: 'T04', taak_id: 'VERSCHIL-01', taakstatus: 'akkoord_nodig' } }]; };
+    const laad = () => laadLijst(metRpc('server') as never, 'org');
+    const scherm = async () => renderToStaticMarkup(createElement(Besluiten, { lijst: await laad(), acties: {} as Acties }));
+    it.each([
+        ['niets meer open', [regel()], /Klaar met tellen/],
+        ['het aantal op de factuur is onbekend', [regel(), regel({ gefactureerd_aantal: null })], /1 regel is niet bekend hoeveel/],
+        ['een regel zonder product', [regel({ winkel_product_id: null }), regel({ winkel_product_id: null, nieuw: true })], /1 regel is nog geen product/],
+    ])('%s: hij wacht op jou en zegt wat er moet', async (_, regels, tekst) => {
+        zet(regels);
+        const [k] = (await laad()).kaarten;
+        expect([k.afmaken, k.waarom]).toEqual([true, [expect.stringMatching(tekst)]]);
+        const h = await scherm();
+        expect(h).toContain('Er wacht 1 ding op jou.'); expect(h).toContain('nog niet geboekt'); expect(h).toMatch(tekst);
+    });
+    it('dezelfde factuur in twee mails: hij wacht één keer', async () => {
+        zet([regel()]); nep.db.kantoor_ketens[0].created_at = '2027-01-05T08:00:00Z'; nep.db.kantoor_ketens.push({ ...nep.db.kantoor_ketens[0], id: 'tweede', created_at: '2027-01-04T08:00:00Z' });
+        expect((await laad()).kaarten.map((k) => k.afmaken)).toEqual([true, false]);
+    });
+    it('nog niet alles geteld, of het kantoor kijkt alleen mee: dan wacht dat niet op jou', async () => {
+        zet([regel(), regel({ afgetikt_at: null })]);
+        expect((await laad()).kaarten[0]).toMatchObject({ afmaken: false, waarom: [] });
+        zet([regel()]); nep.db.kantoor_kettingsoorten[0].modus = 'schaduw';
+        expect((await laad()).kaarten[0]).toMatchObject({ afmaken: false, waarom: [], alleenGekeken: false });
+    });
+    it('ligt er nog een vraag over een verschil, dan staat er niet "tik op Klaar", en hij telt één keer', async () => {
+        zet([regel()]); verschil({ geteld: 20, gefactureerd: 24 });
+        expect((await laad()).kaarten[0]).toMatchObject({ afmaken: false, waarom: [expect.stringMatching(/vraag over een verschil/)] });
+        const h = await scherm();
+        expect(h).toContain('Er wacht 1 ding op jou.'); expect(h).not.toContain('Klaar met tellen'); expect(h).toContain('>Goed<');
+    });
+    it('meer geteld dan op de factuur: geen knop Goed die toch niet kan, wel opnieuw laten tellen', async () => {
+        zet([regel()]); verschil({ geteld: 25, gefactureerd: 24 });
+        expect((await laad()).besluiten[0].besluiten[0].teVeel).toBe(true);
+        const h = await scherm();
+        expect(h).toContain('Opnieuw laten tellen'); expect(h).not.toContain('>Goed<');
+        /* In schaduw gaat het nergens over boeken: daar kan hij gewoon Goed zeggen. */
+        nep.db.kantoor_kettingsoorten[0].modus = 'schaduw';
+        expect((await laad()).besluiten[0].besluiten[0].teVeel).toBeUndefined();
+    });
+    it.each([['een andere periode', { kantoor_echt_periode: 'T1' }, 'echt'], ['nooit op echt', { kantoor_echt_periode: null }, 'echt'], ['het dossier begon in schaduw', {}, 'schaduw']])('klaargezet toen het kantoor alleen meekeek (%s): hij zegt dat je hem zelf invoert', async (_, o, modus) => {
+        zet([regel()], o); nep.db.kantoor_dossiers[0].modus = modus;
+        expect((await laad()).kaarten[0]).toMatchObject({ alleenGekeken: true, waarom: [expect.stringMatching(/Voer hem zelf in/)] });
+        const h = await scherm();
+        expect(h).toContain('href="/voorraad/ontvangst"'); expect(h).not.toContain('Klaar met tellen');
+    });
+    it('alleen meegekeken en onder een ander nummer zelf ingevoerd: hij kan hem afsluiten zonder nog eens in te voeren', async () => {
+        zet([regel()], { kantoor_echt_periode: 'T1', created_at: '2027-01-04T08:00:00Z' });
+        const eigen = (id: string, o: object = {}) => ({ id, organization_id: 'org', dossier_id: null, status: 'geboekt', leverancier_id: 1, factuurnummer: 'PAKBON-77', geboekt_at: '2027-01-04T23:30:00Z', ...o });
+        nep.db.voorraad_invoer.push(eigen('na'), eigen('zonder', { leverancier_id: null, factuurnummer: null }), eigen('voor', { geboekt_at: '2027-01-02T08:00:00Z' }), eigen('ander', { leverancier_id: 2 }), eigen('open', { status: 'concept' }));
+        expect((await laad()).kaarten[0].zelfNa).toEqual([{ id: 'na', tekst: 'Al ingevoerd op 05-01-2027 als PAKBON-77' }, { id: 'zonder', tekst: 'Al ingevoerd op 05-01-2027' }]);
+        expect(await scherm()).toContain('Al ingevoerd op 05-01-2027 als PAKBON-77');
+    });
+    it('te veel geteld bij een aantal dat hij zelf invulde: eerst dat aantal nakijken', async () => {
+        zet([regel({ volgorde: 1, zelf: 'u' }), regel({ volgorde: 2 })]); verschil({ regel: 1, geteld: 48, gefactureerd: 24 });
+        expect(await scherm()).toContain('href="/m/uitpakken/v">Klopt het niet?');
+        zet([regel({ volgorde: 1 }), regel({ volgorde: 2, zelf: 'u' })]); verschil({ regel: 1, geteld: 48, gefactureerd: 24 });
+        expect(await scherm()).not.toContain('Klopt het niet?');
+    });
+    it('houdt een eigen ontvangst het boeken tegen, dan staat die vraag op de lijst met twee antwoorden', async () => {
+        zet([regel()]);
+        antwoord.kantoor_boekvragen = { data: [{ dossier: D2, vraag: 'een levering is al geboekt zonder dossier op 27-12-2026: is dit dezelfde levering?' }] };
+        expect((await laad()).kaarten[0]).toMatchObject({ vraag: 'dubbel', keuzes: [{ dossier: D2, zelfdeFactuur: false }], waarom: [expect.stringMatching(/vraag hierboven/)] });
+        const h = await scherm();
+        expect(h).toContain('Ja, dezelfde levering'); expect(h).toContain('Nee, een andere');
+        expect(roepen.filter((x) => x.f === 'kantoor_boekvragen').every((x) => x.wie === 'server' && x.v.p_dossier === D1)).toBe(true);
     });
 });
 

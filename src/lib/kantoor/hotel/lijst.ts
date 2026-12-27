@@ -29,10 +29,11 @@ export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' |
         const basis = { id: `factuur-${f.id}`, kamer: f.kamer, onder: f.onderwerp ?? 'Factuur' };
         if (f.kamer !== 'ontvangst') uit.push({ ...basis, soort: 'factuur', titel: f.fout ?? 'Factuur nakijken', href: '/kantoor/besluiten' });
         else if (f.fout?.startsWith('Klaarzetten')) uit.push({ ...basis, soort: 'levering', titel: 'Klaarzetten om te tellen?', href: '/kantoor/besluiten' });
+        /* Is alles geteld, dan telt teUitpakken hem niet mee. */
+        else if (f.fout?.includes('verschil') || f.fout?.startsWith('Geteld')) uit.push({ ...basis, soort: 'tellen', titel: f.fout, href: '/kantoor/besluiten' });
         else {
             geteld++;
-            const verschil = f.fout?.includes('verschil');
-            uit.push({ ...basis, soort: 'tellen', titel: verschil ? f.fout! : 'Levering uitpakken en tellen', href: verschil ? '/kantoor/besluiten' : '/m/uitpakken' });
+            uit.push({ ...basis, soort: 'tellen', titel: 'Levering uitpakken en tellen', href: '/m/uitpakken' });
         }
     }
     const los = b.teUitpakken - geteld;

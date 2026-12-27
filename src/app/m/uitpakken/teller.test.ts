@@ -40,6 +40,7 @@ const rpc = async (naam: string, args: Record<string, unknown> = {}) => {
     if (naam === 'kantoor_tel_org') return migratie ? { data: wie === 'teller' ? ORG : null, error: null } : { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
     if (naam === 'kantoor_mag_tellen') return { data: wie === 'teller' || wie === 'baas' || recht, error: null };
     if (naam === 'kantoor_tel_zet') return { data: null, error: telfout };
+    if (naam === 'kantoor_regel_aantal_zet') return { data: null, error: telfout };
     if (naam === 'kantoor_koppeling_zet') return { data: null, error: { code: '42501', message: 'alleen de eigenaar' } };
     throw new Error(`onverwacht: ${naam}`);
 };
@@ -54,19 +55,21 @@ vi.mock('@/lib/supabase-server', () => ({
     },
     createServiceSupabase: () => ({ from: met('server', server.client as unknown as { from: (t: string) => object }), storage: opslag('server') }),
 }));
-vi.mock('@/lib/kantoor/dossier/telling', () => ({ werkVragenBij: async () => {}, legVerschillenVoor: async () => 0, besteProducten: () => [] }));
+let verschillen = 0;
+vi.mock('@/lib/kantoor/dossier/telling', async (echt) => ({ ...(await echt<typeof import('@/lib/kantoor/dossier/telling')>()), werkVragenBij: async () => {}, legVerschillenVoor: async () => verschillen, besteProducten: () => [] }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => '/m/uitpakken', notFound: () => { throw new Error('niet gevonden'); } }));
 
-import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zoekProduct } from './actions';
+import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zetFactuuraantal, zoekProduct } from './actions';
 import Lijst from './page';
 import Levering from './[id]/page';
+import { cijfers } from './[id]/Uitpakscherm';
 import { telSessie } from './toegang';
 
 const FOTO = `${ORG}/kantoor/11111111-2222-4333-8444-555555555555.jpg`;
 const kop = (n: number, o: Record<string, unknown>) => ({ id: id(n), organization_id: ORG, status: 'concept', ketting_id: 'k', dossier_id: 'd', leverancier_naam: `Levering ${n}`, datum: '2027-01-04', totaal_cents: 987654, created_at: `2027-01-0${n}`, voorraad_invoer_regels: [{ overslaan: false, afgetikt_at: null }], ...o });
 beforeEach(() => {
-    wie = 'teller'; recht = false; migratie = true; telfout = null; vragen = []; rpcs = []; fotos = []; links = [];
+    verschillen = 0; wie = 'teller'; recht = false; migratie = true; telfout = null; vragen = []; rpcs = []; fotos = []; links = [];
     const koppen = [kop(1, {}), kop(2, { status: 'verworpen', ketting_id: null }), kop(3, { organization_id: ANDER }), kop(4, { dossier_id: null }), kop(5, { status: 'geboekt' })];
     const regel = (n: number) => ({ id: n === 1 ? REGEL : `r${n}`, organization_id: koppen[n - 1].organization_id, invoer_id: id(n), volgorde: 1, bron_naam: 'Testblond 24x33CL', bron_aantal: 2, bron_eenheid: 'Tray', omrekening: 24, bron_prijs_cents: 456789, gefactureerd_aantal: 48,
         overslaan: false, concept: { prijs_cents: 456789 }, kapot_foto: `${ORG}/bonnen/pakbon.jpg`, ean: null, winkel_product_id: null, voorraad_invoer: koppen[n - 1], winkel_producten: null });
@@ -155,10 +158,51 @@ describe('Eén levering', () => {
         await levering(1);
         expect(links).toEqual([FOTO]);
     });
+    it('een aantal dat de eigenaar zelf invulde, kan hij verbeteren; een gelezen aantal niet, en een teller nooit', async () => {
+        const r = server.db.voorraad_invoer_regels[0], voor = r.concept;
+        wie = 'baas';
+        Object.assign(r, { bron_aantal: 1, concept: { ...(voor as object), aantal_door: 'baas' } });
+        expect(((await levering(1)).props as { regels: { zelfIngevuld?: boolean }[] }).regels[0].zelfIngevuld).toBe(true);
+        expect(renderToStaticMarkup(await levering(1))).toContain('Verbeter het hier');
+        r.concept = voor;
+        expect(renderToStaticMarkup(await levering(1))).not.toContain('Verbeter het hier');
+        wie = 'teller'; Object.assign(r, { concept: { ...(voor as object), aantal_door: 'baas' } });
+        expect(renderToStaticMarkup(await levering(1))).not.toContain('Verbeter het hier');
+    });
+    it('een half aantal mag, met een komma', () => {
+        expect([cijfers('2,5', true), cijfers('2.5', true), cijfers('1,2,5 kg', true), cijfers('2,5')]).toEqual(['2,5', '2,5', '12,5', '25']);
+    });
     it('de eigenaar koppelt ook', async () => {
         wie = 'baas';
         const h = await html(levering(1));
         expect(h).toContain('Welk product is dit?'); expect(h).toContain('nog scannen');
+    });
+    it('stond het aantal niet leesbaar op de factuur, dan vult de eigenaar het in, met de factuur erbij', async () => {
+        const vraag = 'staan er op de factuur?';
+        wie = 'baas';
+        expect(await html(levering(1))).not.toContain(vraag);
+        Object.assign(server.db.voorraad_invoer_regels[0], { bron_aantal: null, gefactureerd_aantal: null });
+        const h = await html(levering(1));
+        expect(h).toContain(vraag); expect(h).toContain('href="/api/kantoor/factuur/k"');
+        wie = 'teller';
+        const t = await html(levering(1));
+        expect(t).not.toContain(vraag); expect(t).not.toContain('/api/kantoor/factuur');
+    });
+    it('teruggestuurd: in de lijst en bij de regel staat wat er opnieuw moet, tot hij geteld is', async () => {
+        server.db.kantoor_opdrachten = [{ id: 't', organization_id: ORG, dossier_id: 'd', taak_id: 'VERSCHIL-01', taakstatus: 'teruggestuurd', object: 'regel:1#1' }];
+        server.db.kantoor_keuzes = [{ opdracht_id: 't', organization_id: ORG, reden: 'Kijk ook achterin.', gekozen_at: '2027-01-05T10:00:00Z' }];
+        const zet = (afgetikt_at: string) => {
+            Object.assign(server.db.voorraad_invoer_regels[0], { afgetikt_at, ontvangen_aantal: 40 });
+            server.db.voorraad_invoer[0].voorraad_invoer_regels = [{ volgorde: 1, overslaan: false, afgetikt_at }];
+        };
+        zet('2027-01-05T09:00:00Z');
+        expect(await html(lijst())).toContain('1 regel opnieuw tellen');
+        const h = await html(levering(1));
+        expect(h).toContain('Opnieuw tellen: Kijk ook achterin.'); expect(h).toContain('Tel opnieuw');
+        eisVeilig();
+        zet('2027-01-05T11:00:00Z');
+        expect(await html(lijst())).not.toContain('opnieuw tellen');
+        expect(await html(levering(1))).not.toContain('Opnieuw tellen');
     });
     it.each([['teller'], ['baas'], ['mede']] as [Wie][])('een teruggedraaide telling opent %s niet meer', async (w) => {
         wie = w;
@@ -211,6 +255,32 @@ describe('Tellen', () => {
     it('klaar met tellen kan een teller ook', async () => {
         Object.assign(server.db.voorraad_invoer_regels[0], { afgetikt_at: 'nu', ontvangen_aantal: 48 });
         expect(await geteld({ invoerId: id(1) })).toEqual({ data: { verschillen: 0, geboekt: false, zin: '' } });
+    });
+    describe('wat er na Klaar met tellen staat', () => {
+        const af = (o: object = {}) => Object.assign(server.db.voorraad_invoer_regels[0], { afgetikt_at: 'nu', ontvangen_aantal: 48, ...o });
+        const zin = async () => ((await geteld({ invoerId: id(1) })) as { data: { zin: string } }).data.zin;
+        const opEcht = () => { server.db.kantoor_kettingsoorten = [{ soort: 'levering', modus: 'echt', echt_periode: 'T2' }]; };
+        it('klaargezet toen het kantoor meekeek, en nu op echt: de eigenaar hoort dat hij hem zelf moet invoeren', async () => {
+            af(); opEcht(); wie = 'baas';
+            expect(await zin()).toMatch(/boekt hem niet\. Voer hem zelf in bij Ontvangst/);
+            verschillen = 1;
+            expect(await zin()).toMatch(/boekt hem niet/);
+            wie = 'teller';
+            expect(await zin()).toBe('Je telling is bewaard. De eigenaar maakt het af.');
+        });
+        it('staat alles op meekijken, dan staat dat er niet bij', async () => { af(); wie = 'baas'; expect(await zin()).toBe(''); });
+        it('is er al beslist over een verschil, dan klopt niet alles', async () => { af({ ontvangen_aantal: 40 }); expect(await zin()).toBe('Over het verschil is al beslist.'); });
+    });
+    it('het aantal op de factuur vult alleen de eigenaar in, met zijn eigen login', async () => {
+        const v = { invoerId: id(1), regelId: REGEL, aantal: 2 };
+        expect(await zetFactuuraantal(v)).toEqual({ error: 'Alleen de eigenaar vult dit in.' });
+        expect(rpcs.some((r) => r.naam === 'kantoor_regel_aantal_zet')).toBe(false);
+        wie = 'baas';
+        expect(await zetFactuuraantal(v)).toEqual({ data: { regelId: REGEL } });
+        expect(rpcs.at(-1)).toEqual({ naam: 'kantoor_regel_aantal_zet', args: { p_org: ORG, p_regel: REGEL, p_aantal: 2 } });
+        expect(await zetFactuuraantal({ ...v, aantal: 0 })).toEqual({ error: 'Vul in hoeveel er op de factuur staan.' });
+        telfout = { code: 'WV008', message: 'intern' };
+        expect(await zetFactuuraantal(v)).toEqual({ error: 'Deze levering is al geboekt.' });
     });
     it('geen recht meer: alles dicht', async () => {
         wie = 'niemand';

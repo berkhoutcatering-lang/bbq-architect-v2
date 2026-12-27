@@ -150,6 +150,8 @@ BEGIN
     UPDATE voorraad_invoer_regels SET ontvangen_aantal = 30 WHERE id = r;
     PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV027' AND pg_temp.stand(p) IS NULL, 'Bevinding 5: na het akkoord de telling wijzigen = weer stop');
     UPDATE voorraad_invoer_regels SET ontvangen_aantal = 40 WHERE id = r;
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV027' AND pg_temp.stand(p) IS NULL, 'Bevinding 5: ook als er weer 40 uit komt, telt het oude ja niet');
+    PERFORM pg_temp.akkoord(o, 1, 40);
     t := pg_temp.boek(o);
     PERFORM pg_temp.eis(t IS NULL AND pg_temp.stand(p) = 40
         AND (SELECT notitie LIKE '%akkoord Mathijs: 40 van 48%' FROM winkel_voorraad_mutaties WHERE winkel_product_id = p AND type = 'ontvangst'),

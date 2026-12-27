@@ -18,7 +18,7 @@ import BarcodeScanner from '@/components/BarcodeScanner';
 import { AFWIJKING_TEKST, klaarOmTeBoeken, verschilDelen, type Afwijking } from '@/lib/kantoor/ontvangst/aftik';
 import type { ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
 import { verkleinFoto } from '@/app/souschef/_lib/useSouschef';
-import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zoekProduct, type Productkeuze } from '../actions';
+import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zetFactuuraantal, zoekProduct, type Productkeuze } from '../actions';
 
 export interface UitpakRegel {
     id: string;
@@ -30,6 +30,8 @@ export interface UitpakRegel {
     /** In stuks. Null: dat staat niet op de factuur. */
     gefactureerd: number | null;
     opFactuur: number | null;
+    /** Dit aantal vulde de eigenaar zelf in, dus hij mag een tikfout ook verbeteren. */
+    zelfIngevuld?: boolean;
     eenheid: string | null;
     /** Stuks per eenheid: van de factuur of uit de koppeling. */
     inhoud: number | null;
@@ -46,23 +48,27 @@ export interface UitpakRegel {
     notitie: string | null;
     barcode: string | null;
     afgetikt: boolean;
+    /** De eigenaar stuurde deze regel terug: waarom hij opnieuw geteld moet worden. */
+    opnieuw?: string | null;
 }
 
 interface Props { invoerId: string; leverancier: string; datum: string | null; geboekt: boolean; schaduw: boolean; regels: UitpakRegel[];
     /** Van een gelezen factuur: verschillen gaan naar de besluitenlijst, en boeken doet dit scherm niet. */
     kantoor: boolean; magTellen: boolean; eigenaar: boolean;
     /** De factuur telt nog niet op: er kan een product op de lijst ontbreken. */
-    onzeker?: boolean }
+    onzeker?: boolean;
+    /** Alleen voor de eigenaar: het adres van de factuur. */
+    papier?: string | null }
 
 const kaart: React.CSSProperties = { background: 'var(--color-bg-elevated)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)' };
 
 type Melding = { soort: 'fout' | 'let_op' | 'goed'; tekst: string } | null;
 
-export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels, kantoor, magTellen, eigenaar, onzeker }: Props) {
+export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels, kantoor, magTellen, eigenaar, onzeker, papier = null }: Props) {
     const router = useRouter();
     const [code, setCode] = useState('');
     const [camera, setCamera] = useState(false);
-    const [open, setOpen] = useState<string | null>(() => regels.find((r) => !r.afgetikt)?.id ?? null);
+    const [open, setOpen] = useState<string | null>(() => regels.find((r) => !r.afgetikt || r.opnieuw != null)?.id ?? null);
     const [melding, setMelding] = useState<Melding>(null);
     const [kiezen, setKiezen] = useState<Extract<ScanUitslag, { soort: 'koppel' }> | null>(null);
     const [bezig, setBezig] = useState<string | null>(null);
@@ -107,7 +113,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
         if ('error' in r) { setMelding({ soort: 'fout', tekst: r.error }); return; }
         const { verschillen: n, zin } = r.data;
         if (r.data.geboekt) { setKlaarUit({ nieuweProducten: 0, barcodes: 0, zin }); router.refresh(); return; }
-        setMelding(n > 0 ? { soort: 'goed', tekst: `Geteld. ${n} ${n === 1 ? 'verschil staat' : 'verschillen staan'} op de besluitenlijst.` }
+        setMelding(n > 0 ? { soort: 'goed', tekst: `Geteld. ${n} ${n === 1 ? 'verschil staat' : 'verschillen staan'} op de besluitenlijst.${zin ? ` ${zin}` : ''}` }
             : zin ? { soort: 'let_op', tekst: `Geteld. ${zin}` } : { soort: 'goed', tekst: 'Geteld. Alles klopt met de factuur.' });
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -197,7 +203,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
             {/* De regels */}
             <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
                 {regels.map((r) => (
-                    <RegelKaart key={r.id} invoerId={invoerId} r={r} magTellen={magTellen} koppelen={kantoor && eigenaar} kantoor={kantoor} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)}
+                    <RegelKaart key={r.id} invoerId={invoerId} r={r} magTellen={magTellen} koppelen={kantoor && eigenaar} papier={papier} kantoor={kantoor} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)}
                         onKlaar={(volgende) => { setOpen(volgende ? regels.find((x) => !x.afgetikt && x.id !== r.id)?.id ?? null : null); router.refresh(); invoerRef.current?.focus(); }}
                         onFout={(t) => setMelding({ soort: 'fout', tekst: t })} />
                 ))}
@@ -219,9 +225,12 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
 
 const veld: React.CSSProperties = { width: '100%', minWidth: 0, height: 52, textAlign: 'center', fontSize: 20, fontWeight: 600, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text)' };
 
-function Getal({ label, waarde, zet }: { label: string; waarde: string; zet: (v: string) => void }) {
+/** Alleen cijfers; met `komma` ook een half aantal, zoals 2,5 kilo. */
+export const cijfers = (t: string, komma = false) => (komma ? t.replace(/\./g, ',').replace(/[^\d,]/g, '').replace(/,(?=.*,)/g, '') : t.replace(/\D/g, ''));
+
+function Getal({ label, waarde, zet, komma = false }: { label: string; waarde: string; zet: (v: string) => void; komma?: boolean }) {
     return <label style={{ display: 'grid', gap: 4, fontSize: 13, color: 'var(--muted)', minWidth: 0 }}>{label}
-        <input value={waarde} placeholder="0" inputMode="numeric" onChange={(e) => zet(e.target.value.replace(/\D/g, ''))} style={veld} />
+        <input value={waarde} placeholder="0" inputMode={komma ? 'decimal' : 'numeric'} onChange={(e) => zet(cijfers(e.target.value, komma))} style={veld} />
     </label>;
 }
 
@@ -271,8 +280,31 @@ function Productkoppeling({ invoerId, r, onKlaar, onFout }: { invoerId: string; 
     );
 }
 
-function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, onKlaar, onFout }: {
-    invoerId: string; r: UitpakRegel; open: boolean; magTellen: boolean; koppelen: boolean; kantoor: boolean; onOpen: () => void; onKlaar: (volgende: boolean) => void; onFout: (t: string) => void;
+/** Het aantal op de factuur was niet te lezen. Zonder dat aantal boekt het kantoor niet. Tot het boeken blijft het te verbeteren. */
+function Factuuraantal({ invoerId, r, papier, onKlaar, onFout }: { invoerId: string; r: UitpakRegel; papier: string | null; onKlaar: () => void; onFout: (t: string) => void }) {
+    const nu = r.opFactuur === null ? '' : String(r.opFactuur).replace('.', ',');
+    const [aantal, setAantal] = useState(nu);
+    const [bezig, setBezig] = useState(false);
+    const n = Number(aantal.replace(',', '.'));
+    async function bewaar() {
+        setBezig(true);
+        const u = await zetFactuuraantal({ invoerId, regelId: r.id, aantal: n }).catch(() => ({ error: 'Geen verbinding.' }));
+        setBezig(false);
+        if ('error' in u) { onFout(u.error); return; }
+        onKlaar();
+    }
+    return (
+        <form onSubmit={(e) => { e.preventDefault(); void bewaar(); }} style={{ display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+            <span style={{ fontSize: 14 }}>{nu ? 'Dit aantal vulde je zelf in. Klopt het niet? Verbeter het hier.' : 'Het aantal op de factuur kon ik niet lezen.'}</span>
+            {papier && <a href={papier} target="_blank" rel="noreferrer">Bekijk de factuur</a>}
+            <Getal label={`Hoeveel ${r.eenheid ? `(${r.eenheid.toLowerCase()}) ` : ''}staan er op de factuur?`} waarde={aantal} zet={setAantal} komma />
+            <Button type="submit" style={{ justifyContent: 'center', minHeight: 48 }} disabled={!(n > 0) || aantal === nu} loading={bezig}>{nu ? 'Verbeter' : 'Bewaar'}</Button>
+        </form>
+    );
+}
+
+function RegelKaart({ invoerId, r, open, magTellen, koppelen, papier, kantoor, onOpen, onKlaar, onFout }: {
+    invoerId: string; r: UitpakRegel; open: boolean; magTellen: boolean; koppelen: boolean; papier: string | null; kantoor: boolean; onOpen: () => void; onKlaar: (volgende: boolean) => void; onFout: (t: string) => void;
 }) {
     const g = r.gefactureerd;
     /* Zonder dozen op de factuur tel je los. */
@@ -313,7 +345,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
         : g === null ? `${r.opFactuur ?? '?'} ${r.eenheid ?? ''} op de factuur, aantal stuks onbekend` : `${g} op de factuur`;
 
     return (
-        <div style={{ ...kaart, padding: 0, overflow: 'hidden', borderColor: open ? 'var(--brand)' : r.afgetikt ? 'rgba(34,197,94,.35)' : 'var(--border)' }}>
+        <div style={{ ...kaart, padding: 0, overflow: 'hidden', borderColor: open ? 'var(--brand)' : r.opnieuw != null ? 'var(--warning)' : r.afgetikt ? 'rgba(34,197,94,.35)' : 'var(--border)' }}>
             <Button type="button" variant="ghost" onClick={onOpen} aria-expanded={open}
                 style={{ display: 'block', width: '100%', padding: 12, border: 'none', borderRadius: 0, background: 'none', color: 'var(--text)', textAlign: 'left', font: 'inherit' }}>
                 <span style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 12 }}>
@@ -333,9 +365,10 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                         {(r.barcode || koppelen || !kantoor) && <span style={{ color: r.barcode ? 'var(--muted)' : 'var(--warning)' }}>· {r.barcode ? 'barcode ✓' : 'nog scannen'}</span>}
                     </span>
                 </span>
-                {r.afgetikt && <CheckCircle2 size={22} style={{ color: 'var(--success)', flex: '0 0 22px' }} />}
+                {r.afgetikt && r.opnieuw == null && <CheckCircle2 size={22} style={{ color: 'var(--success)', flex: '0 0 22px' }} />}
                 </span>
             </Button>
+            {r.opnieuw != null && <p role="status" style={{ fontSize: 14, color: 'var(--warning)', margin: 0, padding: '0 12px 12px' }}>Opnieuw tellen{r.opnieuw ? `: ${r.opnieuw}` : '.'}</p>}
 
             {open && (
                 <div style={{ padding: '0 12px 14px', borderTop: '1px solid var(--border)' }}>
@@ -344,7 +377,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                             <span style={{ fontSize: 14, color: 'var(--muted)' }}>
                                 {r.notitie ?? 'Geteld.'}{r.kapotFoto && <> <a href={r.kapotFoto} target="_blank" rel="noreferrer">Foto</a></>}
                             </span>
-                            {magTellen && <Button type="button" variant="ghost" size="sm" disabled={bezig} icon={<Undo2 size={14} />} onClick={() => void terug()}>Wijzig</Button>}
+                            {magTellen && <Button type="button" variant="ghost" size="sm" disabled={bezig} icon={<Undo2 size={14} />} onClick={() => void terug()}>{r.opnieuw != null ? 'Tel opnieuw' : 'Wijzig'}</Button>}
                         </div>
                     ) : magTellen && (
                         <>
@@ -384,6 +417,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                             </Button>
                         </>
                     )}
+                    {koppelen && (r.opFactuur === null || r.zelfIngevuld) && <Factuuraantal key={`aantal-${r.opFactuur}`} invoerId={invoerId} r={r} papier={papier} onFout={onFout} onKlaar={() => onKlaar(false)} />}
                     {koppelen && <Productkoppeling key={String(r.gekoppeld)} invoerId={invoerId} r={r} onFout={onFout} onKlaar={() => onKlaar(false)} />}
                     {kantoor && !koppelen && !r.gekoppeld && <p style={{ fontSize: 13, color: 'var(--muted)', margin: '10px 0 0' }}>De eigenaar koppelt dit nog aan een product.</p>}
                 </div>

@@ -12,12 +12,12 @@
 
 'use server';
 
-import { uitpakStand } from '@/lib/kantoor/schaduw';
+import { laadModi, modusVan, uitpakStand } from '@/lib/kantoor/schaduw';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServiceSupabase } from '@/lib/supabase-server';
-import { boekLevering, boekzin, rondTellingAf, type Boekuitslag } from '@/lib/kantoor/dossier/boeken';
-import { besteProducten, werkVragenBij } from '@/lib/kantoor/dossier/telling';
+import { ALLEEN_GEKEKEN, boekLevering, boekzin, rondTellingAf, type Boekuitslag } from '@/lib/kantoor/dossier/boeken';
+import { besteProducten, verschilVraag, werkVragenBij } from '@/lib/kantoor/dossier/telling';
 import { verpakkingBotst } from '@/lib/voorraad/invoer';
 import { aftikken } from '@/lib/kantoor/ontvangst/aftik';
 import { zetOpBord } from '@/lib/kantoor/ontvangst/bord';
@@ -180,9 +180,24 @@ export async function koppelProduct(input: unknown): Promise<Uit<{ regels: numbe
     return { data: { regels: Number(data) } };
 }
 
+/** Het aantal op de factuur was niet te lezen: de eigenaar zegt wat er staat. Een aantal dat wel gelezen is, verandert de database niet. */
+export async function zetFactuuraantal(input: unknown): Promise<Uit<{ regelId: string }>> {
+    const p = z.object({ invoerId: Id, regelId: Id, aantal: z.number().positive().max(10000) }).safeParse(input);
+    if (!p.success) return { error: 'Vul in hoeveel er op de factuur staan.' };
+    const s = await telSessie();
+    if (!s) return { error: 'Log opnieuw in.' };
+    if (!s.eigenaar) return { error: 'Alleen de eigenaar vult dit in.' };
+    const { error } = await s.supabase.rpc('kantoor_regel_aantal_zet', { p_org: s.orgId, p_regel: p.data.regelId, p_aantal: p.data.aantal });
+    if (error) return { error: error.code === '42501' ? 'Alleen de eigenaar vult dit in.' : error.code === 'WV008' || error.code === 'WV034' ? 'Deze levering is al geboekt.' : 'Dit is niet bewaard. Ververs de pagina en probeer het nog eens.' };
+    await vragenBij(s.orgId);
+    revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
+    return { data: { regelId: p.data.regelId } };
+}
+
 /** verschillen: zoveel vragen op de besluitenlijst. zin: wat er over het boeken te zeggen valt; leeg als het kantoor alleen meekijkt of eerst op een antwoord wacht. */
 export interface Geteld { verschillen: number; geboekt: boolean; zin: string }
 const AFMAKEN = 'Je telling is bewaard. De eigenaar maakt het af.';
+const BESLIST = 'Over het verschil is al beslist.';
 
 /**
  * Alles geteld: elk verschil wordt één vraag op de besluitenlijst. Is er geen vraag, dan boekt een echte levering
@@ -209,10 +224,16 @@ export async function geteld(input: unknown): Promise<Uit<Geteld>> {
         if (e2 || !rijen) return { error: 'De telling is nu niet te lezen.' };
         const regels = rijen.filter((r) => !r.overslaan);
         if (!regels.length || regels.some((r) => !r.afgetikt_at || r.ontvangen_aantal === null)) return { error: 'Nog niet alles is geteld.' };
-        const { verschillen, boeking } = await rondTellingAf(svc, s.orgId, kop.dossier_id as string, invoerId, regels.map((r) => ({
+        const getelde = regels.map((r) => ({
             regel: Number(r.volgorde), naam: String(r.bron_naam), gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
-        })));
-        return { data: { verschillen, geboekt: boeking?.stand === 'geboekt', zin: zin(boeking) } };
+        }));
+        const { verschillen, boeking } = await rondTellingAf(svc, s.orgId, kop.dossier_id as string, invoerId, getelde);
+        if (boeking?.stand === 'geboekt') return { data: { verschillen, geboekt: true, zin: zin(boeking) } };
+        /* Leveringen staan op echt, maar deze begon toen het kantoor alleen meekeek: die gaat hier nooit de voorraad in. Dat moet hij weten. */
+        const gemist = modusVan(await laadModi(svc), 'levering') === 'echt' && await uitpakStand(svc, s.orgId, invoerId) !== 'echt';
+        /* Geen vraag meer, maar er is wel een verschil: dan klopt niet "alles". */
+        const beslist = verschillen === 0 && getelde.some((r) => verschilVraag(r, invoerId));
+        return { data: { verschillen, geboekt: false, zin: gemist ? (s.eigenaar ? ALLEEN_GEKEKEN : AFMAKEN) : zin(boeking) || (beslist ? BESLIST : '') } };
     } catch (e) {
         console.error('[uitpakken] afronden', e instanceof Error ? e.message : (e as { message?: string }).message);
         return { error: 'Je telling is bewaard, maar het afronden lukte nu niet. Tik zo nog eens op Klaar met tellen.' };

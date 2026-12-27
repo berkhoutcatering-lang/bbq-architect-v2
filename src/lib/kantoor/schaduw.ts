@@ -75,6 +75,17 @@ export async function uitpakStand(sb: SupabaseClient, orgId: string, invoerId: s
     return ketting ? standVan(alsModi(soorten.data), ketting as { soort: string; modus: string }) : 'schaduw';
 }
 
+/**
+ * Voor een hele lijst leveringen in één keer: staan ze op echt, en boekt het kantoor deze ene zelf?
+ * Zelfde regel als uitpakStand, met het dossier erbij, zoals kantoor_levering_echt in de database.
+ */
+export async function laadLeveringstand(sb: SupabaseClient): Promise<{ echt: boolean; boektZelf: (l: { periode?: string | null; ketting?: string | null; dossier?: string | null }) => boolean }> {
+    const { data, error } = await sb.from('kantoor_kettingsoorten').select('soort, modus, echt_periode').eq('soort', 'levering');
+    if (error) throw new Error(`stand lezen: ${error.message}`);
+    const echt = modusVan(alsModi(data), 'levering') === 'echt', nu = data?.[0]?.echt_periode as string | null | undefined;
+    return { echt, boektZelf: (l) => echt && Boolean(nu) && l.periode === nu && l.ketting === 'echt' && l.dossier === 'echt' };
+}
+
 /** Dezelfde regel als filter op kantoor_ketens. */
 export function alleenEcht<Q>(vraag: Q, modi: Modi): Q {
     const echt = [...modi].filter(([, m]) => m === 'echt').map(([s]) => s);

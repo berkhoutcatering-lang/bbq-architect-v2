@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { nepSupabase } from '@/lib/kantoor/nepSupabase.test-helper';
 import { leesDatum, type Factuurregel, type Lezing } from './lees';
-import { besteProducten, legVerschillenVoor, telregels, verschilVraag, werkVragenBij, zetTellingKlaar, type Getelderegel } from './telling';
+import { besteProducten, leesHertellingen, legVerschillenVoor, nogTellen, telregels, verschilVraag, werkVragenBij, zetTellingKlaar, type Getelderegel } from './telling';
 
 const r = (nr: number, o: Partial<Factuurregel>): Factuurregel => ({ nr, omschrijving: 'Testblond', leverancierscode: null, aantal: 1, eenheid: 'Tray', inhoud: 24, prijsCents: 100, regeltotaalCents: 100, btwPct: 21, vindplaats: null, ...o });
 const lezing = (regels: Factuurregel[], o: Partial<Lezing> = {}): Lezing => ({
@@ -95,14 +95,15 @@ describe('zetTellingKlaar', () => {
     });
     describe('al zelf ingevoerd terwijl de factuur er nog niet was', () => {
         const eigen = (o: object = {}) => { nep.db.voorraad_invoer = [{ id: 'zelf', organization_id: 'org', status: 'geboekt', dossier_id: null, leverancier_id: 1, leverancier_naam: null, factuurnummer: null, datum: '2026-12-19', created_at: '2026-12-19T10:00:00Z', voorraad_invoer_regels: [{ count: 3 }], ...o }]; };
-        const doe = (toch = false) => zetTellingKlaar(maakSb(), 'org', 'k', toch);
+        const doe = () => zetTellingKlaar(maakSb(), 'org', 'k');
+        const apart = (...ids: string[]) => { nep.db.kantoor_dossiers[0].los_van = ids; };
         it('vraagt eerst, en zet niets klaar', async () => {
             start({}); eigen();
             expect(await doe()).toEqual({ misschienDezelfde: { invoerId: 'zelf', vraag: 'Op 19 december voerde je zelf al een ontvangst in van Test. Is dat deze levering?' } });
             expect(roepen).toEqual([]);
         });
-        it('zegt Mathijs dat het een andere is, dan gaat hij gewoon door', async () => { start({}); eigen(); expect(await doe(true)).toEqual({ invoerId: 'inv', nieuw: true }); });
-        it('zegt hij dat het dezelfde is, dan komt hij er ook later niet nog eens in', async () => { start({ al_ingevoerd: { invoer_id: 'zelf' } }); eigen(); expect(await doe(true)).toHaveProperty('reden'); });
+        it('zei Mathijs dat het een andere is, dan staat dat bij het dossier en gaat hij gewoon door', async () => { start({}); eigen(); apart('iets anders'); expect(await doe()).toHaveProperty('misschienDezelfde'); apart('zelf'); expect(await doe()).toEqual({ invoerId: 'inv', nieuw: true }); });
+        it('zegt hij dat het dezelfde is, dan komt hij er ook later niet nog eens in', async () => { start({ al_ingevoerd: { invoer_id: 'zelf' } }); eigen(); expect(await doe()).toHaveProperty('reden'); });
         it('zonder leverancier ingevoerd: ook vragen', async () => { start({}); eigen({ leverancier_id: null }); expect(await doe()).toHaveProperty('misschienDezelfde'); });
         it('hetzelfde factuurnummer weegt zwaarder dan de datum', async () => { start({}); eigen({ factuurnummer: 'vf 1', datum: '2026-10-01' }); expect(await doe()).toHaveProperty('misschienDezelfde'); });
         it.each([['weken geleden', { datum: '2026-11-20' }], ['een ander factuurnummer', { factuurnummer: 'VF-2' }], ['een andere leverancier', { leverancier_id: 2 }], ['weggegooid', { status: 'verworpen' }], ['leeg begonnen', { voorraad_invoer_regels: [{ count: 0 }] }], ['van een ander bedrijf', { organization_id: 'ander' }]])('%s: geen vraag', async (_, o) => { start({}); eigen(o); expect(await doe()).toEqual({ invoerId: 'inv', nieuw: true }); });
@@ -119,7 +120,9 @@ describe('verschillen', () => {
     it('zegt in gewone taal wat er anders is', () => {
         expect(verschilVraag(regel({ ontvangen: 12 }), 'i')).toBeNull();
         expect(verschilVraag(regel({ kapot: 1 }), 'i')?.vraag).toBe('Testblond: 12 op de factuur, 10 heel binnen, 1 kapot, 1 niet geleverd. Klopt deze telling?');
-        expect(verschilVraag(regel({ ontvangen: 13 }), 'i')?.waarschuwing).toContain('meer binnen');
+        /* Meer dan de factuur boekt het kantoor nooit: dat staat er voor de tik, met wat hij dan doet. */
+        expect(verschilVraag(regel({ ontvangen: 13 }), 'i')?.waarschuwing).toMatch(/nooit meer dan de factuur.*opnieuw tellen/);
+        expect(verschilVraag(regel({ gefactureerd: null }), 'i')?.waarschuwing).toMatch(/Vul dat in bij Uitpakken/);
         /* 24 besteld, 22 in de doos, waarvan 1 kapot. */
         expect(verschilVraag(regel({ gefactureerd: 24, ontvangen: 21, kapot: 1 }), 'i')?.vraag).toBe('Testblond: 24 op de factuur, 21 heel binnen, 1 kapot, 2 niet geleverd. Klopt deze telling?');
         expect(verschilVraag(regel({ gefactureerd: 24, ontvangen: 24, kapot: 1 }), 'i')).toMatchObject({ vraag: expect.stringContaining('1 kapot, 1 te veel'), waarschuwing: expect.stringContaining('meer binnen') });
@@ -210,5 +213,20 @@ describe('verschillen', () => {
     it('half weggevallen: de volgende keer gaat hij verder waar hij was', async () => {
         await leg(regel()); nep.db.kantoor_opdrachten[0].taakstatus = 'controle_nodig';
         await leg(regel()); expect(taken()).toEqual(['regel:1#1 v1 akkoord_nodig']);
+    });
+});
+
+describe('teruggestuurd om opnieuw te tellen', () => {
+    it('de regel met de reden, tot hij opnieuw geteld is', async () => {
+        const taak = (id: string, o: object = {}) => ({ id, organization_id: 'org', dossier_id: 'd', taak_id: 'VERSCHIL-01', taakstatus: 'teruggestuurd', object: 'regel:2#1', ...o });
+        nep = nepSupabase({
+            kantoor_opdrachten: [taak('t1'), taak('t2', { object: 'regel:3#1', taakstatus: 'uitgevoerd' }), taak('t3', { organization_id: 'ander', object: 'regel:4#1' })],
+            kantoor_keuzes: [{ opdracht_id: 't1', organization_id: 'org', reden: 'Kijk ook achterin.', gekozen_at: '2027-01-05T10:00:00Z' }],
+        });
+        const h = await leesHertellingen(nep.client, 'org', ['d']);
+        expect(h).toEqual([{ dossierId: 'd', regel: 2, reden: 'Kijk ook achterin.', op: '2027-01-05T10:00:00Z' }]);
+        const nog = (volgorde: number, afgetikt_at: string | null, d = 'd') => nogTellen(h, d, { volgorde, afgetikt_at });
+        expect([nog(2, '2027-01-05T09:00:00+00:00'), nog(2, null), nog(2, '2027-01-05T10:05:00+00:00'), nog(3, null), nog(2, null, 'e')]).toEqual(['Kijk ook achterin.', 'Kijk ook achterin.', null, null, null]);
+        expect(await leesHertellingen(nep.client, 'org', [])).toEqual([]);
     });
 });

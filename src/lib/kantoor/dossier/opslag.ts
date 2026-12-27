@@ -107,24 +107,25 @@ const BESLUITSTATUS: Partial<Record<Status, Besluitstatus>> = {
     uitgevoerd: 'uitgevoerd', uitvoering_onzeker: 'onzeker', bevestigd: 'dicht',
 };
 
-export type OpgeslagenBesluit = Besluit & { opdrachtId: string };
+/** gegevens: wat er na akkoord uitgevoerd wordt, zoals het bewaard is. */
+export type OpgeslagenBesluit = Besluit & { opdrachtId: string; gegevens: Json };
 
 interface Keuzerij {
     id: string; versie: number; actie: string; bestemming: string; vraag: string; waarschuwing: string | null; urgentie: Urgentie; uiterlijk: string | null;
-    reden: string | null; gekozen: string | null; taak: { id: string; dossier_id: string; kamer: string; taak_id: string; taakstatus: Status; bewijs: unknown };
+    reden: string | null; gekozen: string | null; voorstel: Json; taak: { id: string; dossier_id: string; kamer: string; taak_id: string; taakstatus: Status; bewijs: unknown };
 }
 
 /** Alles wat nog loopt op de ene lijst, klaar voor bundel, sorteer en dagstart uit besluit.ts. */
 export async function leesBesluiten(sb: SupabaseClient, orgId: string): Promise<OpgeslagenBesluit[]> {
     const lijst = rijen<Keuzerij>(await sb.from('kantoor_keuzes')
-        .select('id, versie, actie, bestemming, vraag, waarschuwing, urgentie, uiterlijk, reden, gekozen, taak:kantoor_opdrachten!opdracht_id!inner(id, dossier_id, kamer, taak_id, taakstatus, bewijs)')
+        .select('id, versie, actie, bestemming, vraag, waarschuwing, urgentie, uiterlijk, reden, gekozen, voorstel, taak:kantoor_opdrachten!opdracht_id!inner(id, dossier_id, kamer, taak_id, taakstatus, bewijs)')
         .eq('organization_id', orgId).not('opdracht_id', 'is', null)
         .in('taak.taakstatus', ['akkoord_nodig', 'goedgekeurd', 'uitvoering_onzeker', 'uitgevoerd', 'teruggestuurd'])
         .order('created_at').limit(MAX_RIJEN), 'besluiten');
     const nieuwste = new Map<string, number>();
     for (const k of lijst) nieuwste.set(k.taak.id, Math.max(nieuwste.get(k.taak.id) ?? 0, k.versie));
     return lijst.map((k) => ({
-        id: k.id, opdrachtId: k.taak.id, dossierId: k.taak.dossier_id, actie: k.actie, bestemming: k.bestemming, versie: k.versie,
+        id: k.id, opdrachtId: k.taak.id, gegevens: k.voorstel, dossierId: k.taak.dossier_id, actie: k.actie, bestemming: k.bestemming, versie: k.versie,
         gemaaktDoor: { team: k.taak.kamer, taakId: k.taak.taak_id }, voorstel: k.vraag, waarschuwing: k.waarschuwing,
         /* Is er een nieuwer voorstel, of kent dit besluit geen eigen stand, dan telt dit niet meer. */
         status: k.versie < nieuwste.get(k.taak.id)! ? 'verouderd' : BESLUITSTATUS[k.taak.taakstatus] ?? 'verouderd',

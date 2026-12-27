@@ -4,7 +4,7 @@ import type { Kaart, Lijst } from '@/app/kantoor/besluiten/laad';
 
 const basis: Kaart = {
     id: 'a', dossierId: 'd1', afzender: 'facturen@brouwerij.test', factuurnummer: 'VF-9', datum: '2026-12-20', totaalCents: 12345, credit: false,
-    stand: 'klopt', punten: [], leverancier: null, vraag: 'leverancier', vraagtekst: null, vraagjes: [], zelfInvoeren: false, magKlaar: false, telling: null, tellingStand: null, nummers: { kvk: '12345678', btw: 'NL999999999B01', iban: 'GB82 WEST 1234 5698 7654 32' },
+    stand: 'klopt', punten: [], leverancier: null, vraag: 'leverancier', vraagtekst: null, vraagjes: [], zelfInvoeren: false, magKlaar: false, telling: null, tellingStand: null, alleenGekeken: false, waarom: [], afmaken: false, nummers: { kvk: '12345678', btw: 'NL999999999B01', iban: 'GB82 WEST 1234 5698 7654 32' },
     regels: [{ omschrijving: 'Testblond 24 x 33 cl met een erg lange omschrijving erbij', aantal: 2, eenheid: 'doos', totaalCents: 9600 }, { omschrijving: 'Vracht', aantal: null, eenheid: null, totaalCents: 603 }],
     keuzes: [], nieuweNummers: null, voorstel: 1,
 };
@@ -32,6 +32,6 @@ const LIJST: Lijst = {
     ],
 };
 const goed = async () => ({ ok: 'Bewaard.' });
-const acties: Acties = { kiesLeverancier: goed, isAndere: goed, hoortBij: goed, isDubbel: goed, bewaarFactuurnummers: async () => ({ fout: 'Dit nummer hoort al bij een andere leverancier.' }), beslis: goed, allesGoed: goed, wasAlIngevoerd: goed, zetKlaar: async (i) => ((i as { tochApart?: boolean }).tochApart ? { ok: 'Staat klaar bij Uitpakken.' } : { vraag: 'Op 18 december voerde je zelf al een ontvangst in van Groothandel Proef. Is dat deze levering?', ketenId: 'h', invoerId: 'x' }), vulFactuurIn: goed, leverancierTerug: goed, tochNiet: goed, opnieuwLezen: goed };
+const acties: Acties = { kiesLeverancier: goed, isAndere: goed, hoortBij: goed, isDubbel: goed, bewaarFactuurnummers: async () => ({ fout: 'Dit nummer hoort al bij een andere leverancier.' }), beslis: goed, allesGoed: goed, wasAlIngevoerd: goed, zetKlaar: async (i) => ((i as { apart?: string }).apart ? { ok: 'Staat klaar bij Uitpakken.' } : { vraag: 'Op 18 december voerde je zelf al een ontvangst in van Groothandel Proef. Is dat deze levering?', ketenId: 'h', invoerId: 'x' }), vulFactuurIn: goed, leverancierTerug: goed, tochNiet: goed, opnieuwLezen: goed };
 
 export default function Proef() { return <Besluiten lijst={LIJST} acties={acties} />; }

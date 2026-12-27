@@ -28,6 +28,10 @@ describe('kantoorTaken', () => {
         expect(kantoorTaken(b({ facturen, teUitpakken: 1 })).map((t) => [t.titel, t.href])).toEqual([['Levering uitpakken en tellen', '/m/uitpakken']]);
         expect(kantoorTaken(b({ facturen, teUitpakken: 3 })).map((t) => t.titel)).toEqual(['Levering uitpakken en tellen', '2 leveringen uitpakken']);
     });
+    it('geteld maar niet geboekt: naar Besluiten, en een andere levering blijft erop staan', () => {
+        const facturen = [rij('1', 'ontvangst', 'wacht_op_jou', 'Geteld, maar nog niet geboekt. Bij Besluiten staat waarom'), rij('2', 'ontvangst', 'wacht_op_jou', '1 verschil wacht op jouw besluit')];
+        expect(kantoorTaken(b({ facturen, teUitpakken: 1 })).map((t) => t.href)).toEqual(['/kantoor/besluiten', '/kantoor/besluiten', '/m/uitpakken']);
+    });
 });
 
 const HERINNERING = { mailId: 'm7', van: 'Proefhandel', aantal: 1, titel: 'Betalingsherinnering van Proefhandel', onder: 'Het bedrag staat alleen in de bijlage · 9 december' };

@@ -212,7 +212,7 @@ export function voorraadFout(code: string | undefined, bericht: string, details?
         }
         case 'WV011': return 'Deze order is al opgehaald: apart zetten kan niet meer terug. Klopt de voorraad niet, tel dan opnieuw.';
         /* Het kantoor telt deze levering zelf; nog eens boeken zou hem dubbel in de voorraad zetten. */
-        case 'WV035': return `Niet geboekt: ${bericht}. Dat doe je bij Uitpakken.`;
+        case 'WV035': return `Niet geboekt: ${bericht}.${/al geboekt/.test(bericht) ? '' : ' Dat doe je bij Uitpakken.'}`;
         default: return bericht;
     }
 }

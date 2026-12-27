@@ -60,7 +60,7 @@ function Terug({ k, bezig, doe, acties }: { k: Kaart; bezig: boolean; doe: Doe; 
     );
 }
 
-function Factuur({ k, leveranciers, echt, bezig, doe, acties }: { k: Kaart; leveranciers: Lijst['leveranciers']; echt: boolean; bezig: boolean; doe: Doe; acties: Acties }) {
+function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leveranciers: Lijst['leveranciers']; bezig: boolean; doe: Doe; acties: Acties }) {
     const [lev, setLev] = useState(k.voorstel ? String(k.voorstel) : '');
     const heeftNummers = Boolean(k.nummers.kvk || k.nummers.btw || k.nummers.iban);
     return (
@@ -136,7 +136,12 @@ function Factuur({ k, leveranciers, echt, bezig, doe, acties }: { k: Kaart; leve
             )}
 
             {k.telling ? <>
-                    {k.tellingStand === 'geteld' && echt && <p className={s.letop}>Alles is geteld, maar nog niet geboekt. Open de levering en tik op Klaar met tellen.</p>}
+                    {k.waarom.length > 0 && <div className={s.letop}>
+                        {!k.alleenGekeken && <p>Alles is geteld, maar nog niet geboekt.</p>}
+                        {k.waarom.map((w) => <p key={w}>{w}</p>)}
+                    </div>}
+                    {k.alleenGekeken && k.zelfNa?.map((i) => <Button key={i.id} type="button" disabled={bezig} onClick={() => doe(acties.hoortBij, { ketenId: k.id, dossierId: k.dossierId, levering: i.id })}>{i.tekst}</Button>)}
+                    {k.alleenGekeken && <Link className={s.link} href="/voorraad/ontvangst">Zelf invoeren</Link>}
                     <Link className={s.link} href={`/m/uitpakken/${k.telling}`}>{k.tellingStand === 'geboekt' ? 'Geboekt. Bekijk de levering' : 'Naar het uitpakken'}</Link>
                 </> : k.alIngevoerd ? <>
                     <Link className={s.link} href={`/voorraad/ontvangst/${k.alIngevoerd}`}>Zelf al ingevoerd. Bekijk de ontvangst</Link>
@@ -163,20 +168,26 @@ function Factuur({ k, leveranciers, echt, bezig, doe, acties }: { k: Kaart; leve
     );
 }
 
+/** Wat de teller leest als er meer geteld is dan er op de factuur staat. */
+const TE_VEEL = 'Er is meer geteld dan op de factuur staat. Tel alleen wat op de factuur staat en zet de rest apart.';
+
 function Besluit({ b, bezig, doe, acties }: { b: BesluitRegel; bezig: boolean; doe: Doe; acties: Acties }) {
     const [reden, setReden] = useState('');
     const [nee, setNee] = useState(false);
-    const kies = (keuze: string) => doe(acties.beslis, { id: b.id, versie: b.versie, keuze, reden });
+    const kies = (keuze: string, waarom = reden) => doe(acties.beslis, { id: b.id, versie: b.versie, keuze, reden: waarom });
     return (
         <div className={s.keuze}>
             <p className={s.vraagtekst}>{b.vraag}</p>
             {b.waarschuwing && <p className={s.letop}>{b.waarschuwing}</p>}
+            {b.zelfAantal && <p>Het aantal op de factuur vulde je zelf in. <Link className={s.link} href={`/m/uitpakken/${b.zelfAantal}`}>Klopt het niet? Verbeter het eerst</Link></p>}
             {!nee && <div className={s.knoppen}>
-                <Button type="button" disabled={bezig} onClick={() => kies('goedkeuren')}>Goed</Button>
+                {b.teVeel ? <Button type="button" disabled={bezig} onClick={() => kies('terugsturen', TE_VEEL)}>Opnieuw laten tellen</Button>
+                    : <Button type="button" disabled={bezig} onClick={() => kies('goedkeuren')}>Goed</Button>}
                 <Button type="button" variant="ghost" disabled={bezig} onClick={() => setNee(true)}>Niet goed</Button>
             </div>}
             {nee && <>
                 <label className={s.veld}>Waarom niet?<textarea rows={2} maxLength={500} value={reden} onChange={(e) => setReden(e.target.value)} /></label>
+                <p className={s.klein}>Bij Opnieuw laten doen leest de teller dit bij de regel.</p>
                 <div className={s.knoppen}>
                     <Button type="button" disabled={bezig || !reden.trim()} onClick={() => kies('terugsturen')}>Opnieuw laten doen</Button>
                     <Button type="button" variant="ghost" disabled={bezig || !reden.trim()} onClick={() => kies('afwijzen')}>Afwijzen</Button>
@@ -210,7 +221,7 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
             if ('vraag' in u) window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch { setUit({ fout: 'Geen verbinding. Ververs de lijst en kijk of het gedaan is.' }); }
     });
-    const voorJou = lijst.kaarten.filter((k) => k.vraag !== null || k.nieuweNummers !== null || k.vraagjes.length > 0);
+    const voorJou = lijst.kaarten.filter((k) => k.vraag !== null || k.nieuweNummers !== null || k.vraagjes.length > 0 || k.afmaken);
     const rest = lijst.kaarten.filter((k) => !voorJou.includes(k));
     const deel = { bezig, doe, acties };
     const n = voorJou.length + lijst.besluiten.length;
@@ -223,15 +234,15 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
                 <p className={s.klein}>Zo ja, dan zet ik de factuur niet nog eens klaar. Anders telt dezelfde doos dubbel.</p>
                 <Link className={s.link} href={`/voorraad/ontvangst/${uit.invoerId}`}>Bekijk die ontvangst</Link>
                 <Button type="button" disabled={bezig} onClick={() => doe(acties.wasAlIngevoerd, { ketenId: uit.ketenId, invoerId: uit.invoerId })}>Ja, dezelfde levering</Button>
-                <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: uit.ketenId, tochApart: true })}>Nee, zet klaar om te tellen</Button>
+                <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: uit.ketenId, apart: uit.invoerId })}>Nee, zet klaar om te tellen</Button>
             </div>)}</div>
             {n > 0 && <ul className={s.lijst}>
                 {lijst.besluiten.map((d) => <Dossier key={d.dossierId} d={d} {...deel} />)}
-                {voorJou.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} echt={lijst.echt} {...deel} />)}
+                {voorJou.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} {...deel} />)}
             </ul>}
             {rest.length > 0 && <section className={s.blok}>
                 <h2 className={s.sub}>Gelezen facturen</h2>
-                <ul className={s.lijst}>{rest.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} echt={lijst.echt} {...deel} />)}</ul>
+                <ul className={s.lijst}>{rest.map((k) => <Factuur key={k.id} k={k} leveranciers={lijst.leveranciers} {...deel} />)}</ul>
             </section>}
         </main>
     );

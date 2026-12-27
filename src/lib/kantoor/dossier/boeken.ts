@@ -21,7 +21,7 @@ const WACHT: Record<string, string> = {
     WV010: 'Nog niet alles is geteld.',
     WV011: 'Een barcode hoort al bij een ander product. Kijk bij Uitpakken welke dat is.',
     WV020: 'Er staat nog een vraag open bij de factuur. Die vind je bij Besluiten.',
-    WV021: 'Van een of meer regels is niet bekend hoeveel stuks er op de factuur staan. Koppel het product bij Uitpakken, dan rekent het kantoor het na.',
+    WV021: 'Van een of meer regels is niet bekend hoeveel stuks er op de factuur staan. Open die regel bij Uitpakken en vul in wat er op de factuur staat. Tik daarna op Klaar met tellen.',
     WV022: 'Er is meer geteld dan op de factuur staat. Het kantoor boekt nooit meer dan de factuur. Tel hier alleen wat op de factuur staat en vraag een factuur voor de rest.',
     WV025: 'Deze factuur hoort bij een levering die er al is. Die is daar al geteld.',
     WV026: 'Het kantoor keek bij deze levering alleen mee. De voorraad is niet veranderd.',
@@ -30,6 +30,9 @@ const WACHT: Record<string, string> = {
     WV030: 'Deze levering lijkt al geboekt te zijn. Beantwoord eerst de vraag bij Besluiten.',
     WV033: 'Het kantoor keek bij deze levering alleen mee. De voorraad is niet veranderd.',
 };
+
+/** Klaargezet toen het kantoor alleen meekeek, terwijl leveringen nu op echt staan. Die boekt het kantoor nooit. */
+export const ALLEEN_GEKEKEN = 'Het kantoor keek bij deze levering alleen mee en boekt hem niet. Voer hem zelf in bij Ontvangst.';
 
 /** Een storing gooit: dan is het niet zeker of er geboekt is, en mag het gewoon nog een keer. */
 export async function boekLevering(sb: SupabaseClient, orgId: string, invoerId: string): Promise<Boekuitslag> {

@@ -32,7 +32,7 @@ const TEKST: Record<string, string> = {
     42501: 'Alleen de eigenaar kan dit beslissen.',
     WV008: 'Deze levering is al geboekt.',
     WV010: 'Deze regel is intussen teruggezet. Tel hem eerst opnieuw.',
-    WV021: 'Van deze regel is niet bekend hoeveel stuks er op de factuur staan. Koppel eerst het product bij Uitpakken.',
+    WV021: 'Van deze regel is niet bekend hoeveel stuks er op de factuur staan. Vul dat eerst in bij Uitpakken, bij deze regel.',
     WV022: 'Er is meer geteld dan op de factuur staat. Het kantoor boekt nooit meer dan de factuur. Tel alleen wat op de factuur staat en vraag een factuur voor de rest.',
     WV034: 'Dit kan niet meer terug: er is al op geboekt, er loopt nog iets, of er hangt nog een andere factuur aan deze levering.',
 };
@@ -125,7 +125,17 @@ export async function hoortBij(invoer: unknown): Promise<Uit> {
         /* Buiten het kantoor om geboekt: dan is er geen dossier om aan te hangen, maar wel een ontvangst. */
         const { data: i, error } = await createServiceSupabase().from('voorraad_invoer').select('id').eq('id', v.levering).eq('organization_id', s.orgId).is('dossier_id', null).maybeSingle();
         if (error) throw error;
-        if (i) return bewaarAlIngevoerd(s, v.ketenId, v.levering);
+        if (i) {
+            /* Staat de telling er al, dan gaat die er eerst af. Anders zou dezelfde levering nog een keer geteld en geboekt kunnen worden. */
+            const { data: t, error: e2 } = await createServiceSupabase().from('voorraad_invoer').select('id').eq('organization_id', s.orgId).eq('dossier_id', v.dossierId).neq('status', 'verworpen').limit(1).maybeSingle();
+            if (e2) throw e2;
+            if (t) {
+                if ((await leesPlan(s.orgId, v.ketenId))?.plan.dossier_id !== v.dossierId) return { fout: VERANDERD };
+                await roep(s, 'kantoor_dossier_al_ingevoerd', { p_dossier: v.dossierId, p_invoer: v.levering });
+                revalidatePath('/m/uitpakken');
+            }
+            return bewaarAlIngevoerd(s, v.ketenId, v.levering);
+        }
         const r = await roep<{ factuur: string }>(s, 'kantoor_dossier_zelfde', { p_a: v.dossierId, p_b: v.levering });
         await naOpen(s.orgId, r.factuur);
         return { ok: 'Aan de levering gekoppeld. Er wordt niets dubbel geteld en de voorraad verandert niet.' };
@@ -241,10 +251,18 @@ export async function vulFactuurIn(invoer: unknown): Promise<Uit> {
     });
 }
 
-/** Van gelezen factuur naar het uitpakscherm. De voorraad verandert niet. */
+/**
+ * Van gelezen factuur naar het uitpakscherm. De voorraad verandert niet.
+ * apart: "nee, dat is een andere levering" over deze eigen ontvangst. Dat antwoord blijft bij het dossier, zodat het boeken het na het tellen niet nog eens vraagt.
+ */
 export async function zetKlaar(invoer: unknown): Promise<Uit> {
-    return tik(z.object({ ketenId: z.uuid(), tochApart: z.boolean().optional() }), invoer, async (s, v) => {
-        const r = await zetTellingKlaar(createServiceSupabase(), s.orgId, v.ketenId, v.tochApart);
+    return tik(z.object({ ketenId: z.uuid(), apart: z.uuid().optional() }), invoer, async (s, v) => {
+        if (v.apart) {
+            const dossier = (await leesPlan(s.orgId, v.ketenId))?.plan.dossier_id;
+            if (!dossier) return { fout: VERANDERD };
+            await roep(s, 'kantoor_dossier_apart', { p_dossier: dossier, p_invoer: v.apart });
+        }
+        const r = await zetTellingKlaar(createServiceSupabase(), s.orgId, v.ketenId);
         if ('misschienDezelfde' in r) return { ...r.misschienDezelfde, ketenId: v.ketenId };
         revalidatePath('/m/uitpakken');
         return 'reden' in r ? { fout: r.reden } : { ok: r.nieuw ? 'Staat klaar bij Uitpakken.' : 'Stond al klaar bij Uitpakken.' };

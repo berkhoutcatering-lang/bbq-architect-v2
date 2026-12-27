@@ -61,7 +61,7 @@ function eis<T>(r: { data: unknown; error: { message: string } | null }, wat: st
  * Sluit de factuur niet, dan gaat de levering toch door (besluit Mathijs 21-12: boeken hangt niet af van de factuur).
  * Aantallen die niet bewezen zijn blijven dan leeg: er wordt geteld, niet geraden.
  */
-export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId: string, tochApart = false): Promise<{ invoerId: string; nieuw: boolean } | { reden: string } | { misschienDezelfde: { invoerId: string; vraag: string } }> {
+export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId: string): Promise<{ invoerId: string; nieuw: boolean } | { reden: string } | { misschienDezelfde: { invoerId: string; vraag: string } }> {
     const k = eis<{ plan: { dossier_id?: string; dubbel?: unknown; al_ingevoerd?: unknown; lezing?: Lezing; natelling?: Natelling } } | null>(
         await sb.from('kantoor_ketens').select('plan').eq('id', ketenId).eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').maybeSingle(), 'ketting lezen');
     const { dossier_id: dossierId, lezing, natelling, dubbel, al_ingevoerd } = k?.plan ?? {};
@@ -71,13 +71,11 @@ export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId
     if (lezing.credit) return { reden: 'Een creditnota pak je niet uit.' };
     const regels = telregels(lezing, natelling?.sluit === true);
     if (!regels.length) return { reden: 'Van deze factuur is geen enkel product gelezen. Voer de levering zelf in bij Voorraad.' };
-    const d = eis<{ status: string; leverancier_id: number | null } | null>(await sb.from('kantoor_dossiers').select('status, leverancier_id').eq('id', dossierId).eq('organization_id', orgId).maybeSingle(), 'dossier lezen');
+    const d = eis<{ status: string; leverancier_id: number | null; los_van?: string[] | null } | null>(await sb.from('kantoor_dossiers').select('status, leverancier_id, los_van').eq('id', dossierId).eq('organization_id', orgId).maybeSingle(), 'dossier lezen');
     if (d?.status !== 'open') return { reden: 'Beantwoord eerst de vraag bij deze factuur.' };
     const lev = eis<{ naam: string } | null>(await sb.from('leveranciers').select('naam').eq('id', d.leverancier_id).eq('organization_id', orgId).maybeSingle(), 'leverancier lezen');
-    if (!tochApart) {
-        const m = await zoekIngevoerd(sb, orgId, dossierId, { leverancierId: d.leverancier_id, leverancier: lev?.naam ?? null, factuurnummer: lezing.kop.factuurnummer, datum: leesDatum(lezing.kop.datum) });
-        if (m) return { misschienDezelfde: m };
-    }
+    const m = await zoekIngevoerd(sb, orgId, dossierId, { leverancierId: d.leverancier_id, leverancier: lev?.naam ?? null, factuurnummer: lezing.kop.factuurnummer, datum: leesDatum(lezing.kop.datum) }, d.los_van ?? []);
+    if (m) return { misschienDezelfde: m };
     await maakTaken(sb, orgId, dossierId);
     const { data, error } = await sb.rpc('kantoor_telling_klaarzetten', {
         p_org: orgId, p_dossier: dossierId, p_ketting: ketenId, p_leverancier_naam: lev?.naam ?? null, p_datum: leesDatum(lezing.kop.datum),
@@ -88,13 +86,16 @@ export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId
     return r.ok ? { invoerId: r.invoer_id, nieuw: r.nieuw } : { reden: 'Deze factuur kan niet geteld worden.' };
 }
 
-/** Ligt deze levering er al, zelf ingevoerd zonder op de factuur te wachten? Dan zou hij twee keer in de voorraad komen. */
-async function zoekIngevoerd(sb: SupabaseClient, orgId: string, dossierId: string, f: Parameters<typeof alIngevoerd>[0]) {
+/**
+ * Ligt deze levering er al, zelf ingevoerd zonder op de factuur te wachten? Dan zou hij twee keer in de voorraad komen.
+ * losVan: waarvan Mathijs al zei dat het een andere levering is. Dat vraagt het kantoor niet nog eens.
+ */
+async function zoekIngevoerd(sb: SupabaseClient, orgId: string, dossierId: string, f: Parameters<typeof alIngevoerd>[0], losVan: string[]) {
     const al = eis<{ id: string } | null>(await sb.from('voorraad_invoer').select('id').eq('organization_id', orgId).eq('dossier_id', dossierId).neq('status', 'verworpen').limit(1).maybeSingle(), 'levering lezen');
     if (al) return null;
     const rijen = eis<Ingevoerd[]>(await sb.from('voorraad_invoer').select('id, status, leverancier_id, leverancier_naam, factuurnummer, datum, created_at, voorraad_invoer_regels(count)')
         .eq('organization_id', orgId).is('dossier_id', null).neq('status', 'verworpen').order('created_at', { ascending: false }).limit(500), 'eigen ontvangsten lezen');
-    return alIngevoerd(f, rijen);
+    return alIngevoerd(f, rijen.filter((r) => !losVan.includes(r.id)));
 }
 
 /**
@@ -111,13 +112,16 @@ export function besteProducten<P extends { naam: string }>(tekst: string, produc
 
 export interface Getelderegel { regel: number; naam: string; /** Null: we weten niet hoeveel stuks het zijn. */ gefactureerd: number | null; ontvangen: number; kapot: number }
 
+/** Dit kan niet goedgekeurd worden: de database weigert het bij een echte levering. */
+const MEER = 'Er is meer geteld dan op de factuur staat. Het kantoor boekt nooit meer dan de factuur. Laat opnieuw tellen, alleen wat op de factuur staat, en vraag een factuur voor de rest.';
+
 /** Null: alles is heel binnen, er valt niets te beslissen. */
 export function verschilVraag(r: Getelderegel, invoerId: string): Voorstel | null {
     if (r.ontvangen === r.gefactureerd && r.kapot === 0) return null;
     return {
         vraag: `${r.naam}: ${r.gefactureerd === null ? '' : `${r.gefactureerd} op de factuur, `}${[`${r.ontvangen} heel binnen`, ...verschilDelen(r.gefactureerd, r.ontvangen, r.kapot)].join(', ')}. Klopt deze telling?`,
-        waarschuwing: r.gefactureerd === null ? 'Hoeveel stuks er op de factuur staan is niet bekend. Koppel het product bij het uitpakken, dan rekent het kantoor het na.'
-            : r.ontvangen + r.kapot > r.gefactureerd ? 'Er is meer binnen dan op de factuur staat.' : null,
+        waarschuwing: r.gefactureerd === null ? 'Hoeveel stuks er op de factuur staan is niet bekend. Vul dat in bij Uitpakken, bij deze regel. Dan rekent het kantoor het na.'
+            : r.ontvangen > r.gefactureerd ? MEER : r.ontvangen + r.kapot > r.gefactureerd ? 'Er is meer binnen dan op de factuur staat.' : null,
         voorstel: { invoer_id: invoerId, regel: r.regel, geteld: r.ontvangen, gefactureerd: r.gefactureerd, kapot: r.kapot },
     };
 }
@@ -241,3 +245,24 @@ export async function werkVragenBij(sb: SupabaseClient, orgId: string): Promise<
     }
     if (fouten.length) throw fouten[0];
 }
+
+/** Een regel die Mathijs terugstuurde en die daarna niet meer geteld is, met zijn reden. */
+export interface Hertelling { dossierId: string; regel: number; reden: string; /** Wanneer hij hem terugstuurde. */ op: string }
+
+/** Welke regels opnieuw geteld moeten worden. Of dat al gebeurd is, ziet de aanroeper aan het moment van aftikken (nogTellen). */
+export async function leesHertellingen(sb: SupabaseClient, orgId: string, dossierIds: string[]): Promise<Hertelling[]> {
+    if (!dossierIds.length) return [];
+    const taken = eis<{ id: string; dossier_id: string; object: string }[]>(await sb.from('kantoor_opdrachten').select('id, dossier_id, object').eq('organization_id', orgId)
+        .eq('taak_id', 'VERSCHIL-01').eq('taakstatus', 'teruggestuurd').in('dossier_id', dossierIds).limit(500), 'teruggestuurd lezen');
+    if (!taken.length) return [];
+    const keuzes = eis<{ opdracht_id: string; reden: string | null; gekozen_at: string | null }[]>(await sb.from('kantoor_keuzes').select('opdracht_id, reden, gekozen_at').eq('organization_id', orgId)
+        .in('opdracht_id', taken.map((t) => t.id)).order('gekozen_at', { ascending: false }), 'redenen lezen');
+    return taken.flatMap((t) => {
+        const k = keuzes.find((x) => x.opdracht_id === t.id && x.gekozen_at), regel = Number(/^regel:(\d+)#/.exec(t.object)?.[1]);
+        return k && Number.isInteger(regel) ? [{ dossierId: t.dossier_id, regel, reden: k.reden ?? '', op: k.gekozen_at! }] : [];
+    });
+}
+
+/** De reden als deze regel nog opnieuw geteld moet worden. Na het terugsturen nog eens geteld: dan is het gedaan. */
+export const nogTellen = (h: Hertelling[], dossierId: string, r: { volgorde: number; afgetikt_at: string | null }): string | null =>
+    h.find((x) => x.dossierId === dossierId && x.regel === Number(r.volgorde) && (!r.afgetikt_at || Date.parse(r.afgetikt_at) < Date.parse(x.op)))?.reden ?? null;

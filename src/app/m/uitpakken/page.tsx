@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { laadModi, modusVan } from '@/lib/kantoor/schaduw';
+import { leesHertellingen, nogTellen } from '@/lib/kantoor/dossier/telling';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { formatEur } from '@/lib/format';
 import LogUit from './LogUit';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Uitpakken · BBQ Architect' };
 
-interface Levering { id: string; leverancier_naam: string | null; datum: string | null; totaal_cents?: number | null; voorraad_invoer_regels: { overslaan: boolean; afgetikt_at: string | null }[] | null }
+interface Levering { id: string; dossier_id: string | null; leverancier_naam: string | null; datum: string | null; totaal_cents?: number | null; voorraad_invoer_regels: { volgorde: number; overslaan: boolean; afgetikt_at: string | null }[] | null }
 
 /**
  * Uitpakken (agentenkantoor): de leveringen die klaarstaan. Elke levering
@@ -22,15 +23,16 @@ export default async function UitpakkenPage() {
     const s = await telSessie();
     if (!s) return <Melding tekst="Je kunt hier nu niet tellen. Ververs de pagina, of vraag het aan de eigenaar." />;
     const vraag = s.lees.from('voorraad_invoer')
-        .select(`id, leverancier_naam, datum, ${s.eigenaar ? 'totaal_cents, ' : ''}created_at, voorraad_invoer_regels(overslaan, afgetikt_at)`)
+        .select(`id, dossier_id, leverancier_naam, datum, ${s.eigenaar ? 'totaal_cents, ' : ''}created_at, voorraad_invoer_regels(volgorde, overslaan, afgetikt_at)`)
         .eq('organization_id', s.orgId).eq('status', 'concept').not('ketting_id', 'is', null);
     const { data, error } = await (s.alleenTellen ? vraag.not('dossier_id', 'is', null) : vraag)
         .order('created_at', { ascending: false }).limit(30).overrideTypes<Levering[], { merge: false }>();
     if (error) return <Melding tekst="De leveringen zijn nu niet te lezen. Ververs de pagina." />;
     const levering = modusVan(await laadModi(createServiceSupabase()).catch(() => new Map()), 'levering');
+    const terug = await leesHertellingen(createServiceSupabase(), s.orgId, (data ?? []).map((l) => l.dossier_id).filter((x): x is string => Boolean(x))).catch(() => []);
     const leveringen = (data ?? []).map((l) => {
         const regels = (l.voorraad_invoer_regels ?? []).filter((r) => !r.overslaan);
-        return { ...l, totaal: regels.length, klaar: regels.filter((r) => r.afgetikt_at).length };
+        return { ...l, totaal: regels.length, klaar: regels.filter((r) => r.afgetikt_at).length, opnieuw: l.dossier_id ? regels.filter((r) => nogTellen(terug, l.dossier_id!, r) !== null).length : 0 };
     });
 
     return (
@@ -51,6 +53,7 @@ export default async function UitpakkenPage() {
                             <span>{l.klaar} van {l.totaal} afgetikt</span>
                             {s.eigenaar && l.totaal_cents != null && <span>{formatEur(l.totaal_cents / 100)}</span>}
                         </div>
+                        {l.opnieuw > 0 && <div style={{ marginTop: 6, fontSize: 14, color: 'var(--warning)' }}>{l.opnieuw} {l.opnieuw === 1 ? 'regel' : 'regels'} opnieuw tellen</div>}
                         <div aria-hidden style={{ height: 4, borderRadius: 2, background: 'var(--border)', marginTop: 10, overflow: 'hidden' }}>
                             <div style={{ width: `${l.totaal ? (l.klaar / l.totaal) * 100 : 0}%`, height: '100%', background: 'var(--brand)' }} />
                         </div>

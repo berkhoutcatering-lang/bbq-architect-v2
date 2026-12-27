@@ -72,6 +72,18 @@ describe('wat het hotel ophaalt', () => {
         const t = await kamer({ kantoor_ketens: [keten('f', { soort: 'levering', status: 'schaduw' })], voorraad_invoer: [invoer({ ketting_id: 'f', dossier_id: 'd' }), invoer()] });
         expect([t.b.teUitpakken, t.k.lampje]).toEqual([1, 'wacht_op_jou']);
     });
+    it('is alles geteld, dan valt er niets meer uit te pakken; op echt wacht het boeken nog', async () => {
+        const met = async (modus: string, afgetikt_at: string | null) => {
+            const t = await kamer({
+                kantoor_kettingsoorten: [{ soort: 'levering', modus }], leveranciers: [{ id: 7, naam: 'Test', organization_id: 'org' }],
+                kantoor_ketens: [keten('f', { soort: 'levering', status: 'schaduw', bron_type: 'kantoor_post', plan: { stap: 'geplaatst', dossier_id: 'd', lezing: { herkomst: 'ai', verdacht: [], nietGevonden: [], regels: [], kop: { factuurnummer: 'VF-1', datum: null, btwCents: [] } } } })],
+                kantoor_dossiers: [{ id: 'd', organization_id: 'org', status: 'open', soort: 'factuur', vraag: null, leverancier_id: 7, hoort_bij: null }],
+                voorraad_invoer: [invoer({ ketting_id: 'f', dossier_id: 'd', voorraad_invoer_regels: [{ afgetikt_at, overslaan: false }, { afgetikt_at: null, overslaan: true }] })],
+            });
+            return [t.b.teUitpakken, t.b.facturen!.find((o) => o.kamer === 'ontvangst')!.status];
+        };
+        expect([await met('echt', null), await met('echt', 'nu'), await met('schaduw', 'nu')]).toEqual([[1, 'wacht_op_jou'], [0, 'wacht_op_jou'], [0, 'klaar']]);
+    });
     it('de testfactuur staat nergens, ook niet als werkbon', async () => {
         const t = await kamer({ kantoor_ketens: [keten('t', { titel: TEST })], kantoor_opdrachten: [bon('b', 't', TEST)] });
         expect([t.b.ketens, t.b.opdrachten, t.k.bord]).toEqual([[], [], []]);

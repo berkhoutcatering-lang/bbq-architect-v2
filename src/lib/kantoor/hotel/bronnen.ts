@@ -3,7 +3,7 @@
  * gefilterd op jouw organisatie). Elke bron mag ontbreken: een tabel die nog
  * niet bestaat of een fout maakt die bron leeg, nooit het hele scherm stuk.
  */
-import { alleenEcht, laadModi, standVan, type Modi } from '../schaduw';
+import { alleenEcht, laadModi, modusVan, standVan, type Modi } from '../schaduw';
 import { isTestwerk } from '../testwerk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
@@ -22,6 +22,12 @@ function eis<T>(r: { data: unknown; error: unknown }): T[] {
 }
 
 /** De gelezen facturen van de laatste dertig dagen, en oudere zolang ze op jou wachten (net als de besluitenlijst). */
+interface Levering { dossier_id: string | null; status: string; voorraad_invoer_regels?: { afgetikt_at: string | null; overslaan: boolean | null }[] }
+function allesGeteld(l: Pick<Levering, 'voorraad_invoer_regels'>): boolean {
+    const regels = (l.voorraad_invoer_regels ?? []).filter((r) => !r.overslaan);
+    return regels.length > 0 && regels.every((r) => r.afgetikt_at);
+}
+
 async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): Promise<OpdrachtRij[]> {
     const ketens = eis<FactuurRij>(await svc.from('kantoor_ketens').select('id, titel, created_at, plan')
         .eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').order('created_at', { ascending: false }).limit(500));
@@ -30,11 +36,12 @@ async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): 
     /* In groepjes: honderden codes in één vraag wordt een te lang adres. */
     const groepen = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
     const per = async <T,>(f: (g: string[]) => PromiseLike<{ data: unknown; error: unknown }>) => (await Promise.all(groepen.map(async (g) => eis<T>(await f(g))))).flat();
-    const [dossiers, tellingen, verschillen, { alle, eigen }] = await Promise.all([
+    const [dossiers, tellingen, verschillen, { alle, eigen }, modi] = await Promise.all([
         per<DossierRij>((g) => svc.from('kantoor_dossiers').select('id, status, soort, vraag, leverancier_id, hoort_bij').eq('organization_id', orgId).in('id', g)),
-        per<{ dossier_id: string; status: string }>((g) => svc.from('voorraad_invoer').select('dossier_id, status').eq('organization_id', orgId).neq('status', 'verworpen').in('dossier_id', g)),
+        per<Levering>((g) => svc.from('voorraad_invoer').select('dossier_id, status, voorraad_invoer_regels(afgetikt_at, overslaan)').eq('organization_id', orgId).neq('status', 'verworpen').in('dossier_id', g)),
         per<{ dossier_id: string }>((g) => svc.from('kantoor_opdrachten').select('dossier_id').eq('organization_id', orgId).eq('taak_id', 'VERSCHIL-01').eq('taakstatus', 'akkoord_nodig').in('dossier_id', g)),
         leesLeveranciers(svc, orgId),
+        laadModi(svc),
     ]);
     const levOp = new Map(alle.map((l) => [l.id, l]));
     const dossierOp = new Map(dossiers.map((d) => [d.id, d]));
@@ -43,7 +50,7 @@ async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): 
     const kaarten = maakKaarten(ketens, dossiers, new Map(alle.map((l) => [l.id, l.naam]))).map((k): Omit<Bordkaart, 'nieuweNummers'> & { nieuweNummers: Nummers | null } => {
         const l = levOp.get(levVan(k) ?? -1);
         const t = tellingen.find((x) => x.dossier_id === k.dossierId);
-        return { ...k, sinds: sindsOp.get(k.id)!, telling: !t ? null : t.status === 'concept' ? 'open' : 'geboekt', verschillen: verschillen.filter((v) => v.dossier_id === k.dossierId).length, nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
+        return { ...k, sinds: sindsOp.get(k.id)!, echt: modusVan(modi, 'levering') === 'echt', telling: !t ? null : t.status !== 'concept' ? 'geboekt' : allesGeteld(t) ? 'geteld' : 'open', verschillen: verschillen.filter((v) => v.dossier_id === k.dossierId).length, nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
     });
     const bord = factuurbord(eenKeerVragen(kaarten, levVan).map((k) => ({ ...k, nieuweNummers: k.nieuweNummers !== null })));
     const wacht = new Set(bord.filter((r) => r.status === 'wacht_op_jou').map((r) => r.keten_id));
@@ -119,8 +126,10 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             };
         }, { vandaagEur: 0, veertienEur: 0, perKetting: [] }),
         veilig(async () => {
-            const lijsten = eis<{ ketting_id: string | null; dossier_id: string | null }>(await svc.from('voorraad_invoer').select('ketting_id, dossier_id')
-                .eq('organization_id', orgId).eq('status', 'concept').not('ketting_id', 'is', null).limit(200)).filter((r) => r.ketting_id);
+            const lijsten = eis<Pick<Levering, 'dossier_id' | 'voorraad_invoer_regels'> & { ketting_id: string | null }>(await svc.from('voorraad_invoer').select('ketting_id, dossier_id, voorraad_invoer_regels(afgetikt_at, overslaan)')
+                .eq('organization_id', orgId).eq('status', 'concept').not('ketting_id', 'is', null).limit(200))
+                /* Alles al geteld: dan valt er niets meer uit te pakken. Wat er dan nog moet, staat op het bord van de factuur. */
+                .filter((r) => r.ketting_id && !(r.dossier_id && allesGeteld(r)));
             /* Een telling bij een gelezen factuur doe jij, ook in schaduw. Een lijst van de drankketen alleen als die echt draait. */
             const vanKetting = lijsten.filter((r) => !r.dossier_id);
             if (!vanKetting.length) return lijsten.length;
