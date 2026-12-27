@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import { ChefHat, MessageCircle, Plus, Printer } from 'lucide-react';
 import Button from '@/components/Button';
-import { Label, Leeg, Lijst, Rij, Tafel, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
+import { FilterChips, Label, Leeg, Lijst, Rij, Tafel, Werkbalk, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { blokkadesVan, volgendeStap } from '@/lib/chef/dossier';
 import type { ChefData } from '@/lib/chef/laden';
-import { PROEFSTATUS } from '@/lib/chef/types';
+import { PROEFSTATUS, type Product } from '@/lib/chef/types';
 import { bewaarProduct } from '../actions';
 import { NogNiet, useBewaar, WachtMelding } from './deel';
 import ProductLade from './ProductLade';
@@ -23,15 +23,28 @@ export function vanProduct(data: ChefData, productId: string) {
         afwijkingen: data.afwijkingen.filter((a) => rIds.has(a.run_id)), besluiten: data.besluiten.filter((b) => b.product_id === productId).reverse(),
     };
 }
+type Soort = 'alles' | 'mijn' | 'idee' | 'winkel' | 'event';
+const SOORTEN: { id: Soort; label: string }[] = [{ id: 'alles', label: 'Alles' }, { id: 'mijn', label: 'Van jou' }, { id: 'idee', label: 'Ideeën' }, { id: 'winkel', label: 'Voor de winkel' }, { id: 'event', label: 'Alleen event' }];
+const hoortBij = (p: Product, s: Soort) => s === 'alles' || (s === 'mijn' ? p.status !== 'later' : s === 'idee' ? p.status === 'later' : s === 'winkel' ? /winkel/i.test(p.kanaal ?? '') : /event/i.test(p.kanaal ?? '') && !/winkel/i.test(p.kanaal ?? ''));
+/** Zoekbalk en filter pas als de lijst te lang wordt om te overzien. */
+const VEEL = 12;
 const EERSTE = [{ naam: 'Pulled pork', status: 'actief' }, { naam: 'Kippendij', status: 'later' }, { naam: 'Buikspek', status: 'later' }] as const;
 
 export default function ChefOverzicht({ data }: { data: ChefData }) {
     const [nieuw, setNieuw] = useState(false);
+    const [zoek, setZoek] = useState('');
+    const [soort, setSoort] = useState<Soort>('alles');
     const { bewaar, bezig } = useBewaar();
     if (data.ontbreekt) return <NogNiet />;
     const actief = data.producten.filter((p) => p.status === 'actief');
-    const taken = actief.map((product) => volgendeStap({ product, ...vanProduct(data, product.id) })).sort((a, b) => Number(b.dringend ?? 0) - Number(a.dringend ?? 0));
+    const stappen = actief.map((product) => ({ naam: product.naam, stap: volgendeStap({ product, ...vanProduct(data, product.id) }) }));
+    const vast = stappen.filter((s) => s.stap.titel === 'Leg je recept vast');
+    /* Zes keer dezelfde taak is één taak. */
+    const taken = [...stappen.filter((s) => vast.length < 2 || !vast.includes(s)).map((s) => s.stap), ...(vast.length < 2 ? [] : [{ ...vast[0].stap, titel: `Kijk ${vast.length} eigen recepten na en leg ze vast`, sub: vast.map((s) => s.naam).join(', ') }])].sort((a, b) => Number(b.dringend ?? 0) - Number(a.dringend ?? 0));
     const lopend = data.proeven.filter((p) => ['concept', 'bezig', 'onthuld'].includes(p.status));
+    const veel = data.producten.length > VEEL, woorden = zoek.toLowerCase().split(/\s+/).filter(Boolean);
+    const tekstVan = (p: Product) => { const ids = new Set(data.versies.filter((v) => v.product_id === p.id).map((v) => v.id)); return [p.naam, p.belofte, ...data.regels.filter((r) => ids.has(r.versie_id)).map((r) => r.naam)].join(' ').toLowerCase(); };
+    const tonen = data.producten.filter((p) => hoortBij(p, soort) && (woorden.length === 0 || ((t) => woorden.every((w) => t.includes(w)))(tekstVan(p))));
     return (
         <Werkblad>
             <WerkbladKop titel="Chef" zin="Wat je maakte, wat je proefde en wat je besloot."
@@ -53,14 +66,16 @@ export default function ChefOverzicht({ data }: { data: ChefData }) {
                     {lopend.length > 0 && <Lijst kop="Proeven die lopen">{lopend.map((p) => (
                         <Rij key={p.id} titel={p.titel} sub={p.vraag} href={`/keuken/chef/proef/${p.id}`} rechts={<Label toon={p.status === 'bezig' ? 'merk' : p.status === 'onthuld' ? 'let' : 'stil'}>{PROEFSTATUS[p.status]}</Label>} />
                     ))}</Lijst>}
-                    <Lijst kop="Producten">{data.producten.map((p) => {
+                    {veel && <div className="ch-zoek"><Werkbalk zoek={zoek} onZoek={setZoek} zoekTekst="Zoek op naam of ingrediënt"><FilterChips<Soort> opties={SOORTEN.map((s) => ({ ...s, aantal: data.producten.filter((p) => hoortBij(p, s.id)).length }))} actief={soort} onKies={setSoort} /></Werkbalk></div>}
+                    {tonen.length === 0 && <div className="wb-lijst"><Leeg titel="Niets gevonden" tekst="Probeer een ander woord of een ander filter." /></div>}
+                    {([['Je producten', tonen.filter((p) => p.status !== 'later')], ['Ideeën, nog niet geproefd', tonen.filter((p) => p.status === 'later')]] as const).map(([kop, lijst]) => lijst.length > 0 && <Lijst key={kop} kop={kop}>{lijst.map((p) => {
                         const d = vanProduct(data, p.id);
                         const vast = d.versies.find((v) => v.status === 'vastgelegd');
                         const open = vast ? blokkadesVan(vast, data).length : null;
                         const echt = d.runs.filter((r) => !r.is_fictief && r.status !== 'ingetrokken').length;
-                        return <Rij key={p.id} href={`/keuken/chef/product/${p.id}`} titel={p.naam} sub={vast ? `Versie ${vast.nummer} · ${echt} ${echt === 1 ? 'partij' : 'partijen'}` : 'Nog geen vast recept'}
-                            rechts={p.status !== 'actief' ? <Label>{p.status === 'later' ? 'Later' : 'Gestopt'}</Label> : open ? <Label toon="let">{open} open</Label> : undefined} />;
-                    })}</Lijst>
+                        return <Rij key={p.id} href={`/keuken/chef/product/${p.id}`} titel={p.naam} sub={vast ? `Versie ${vast.nummer} · ${echt} ${echt === 1 ? 'partij' : 'partijen'}` : d.versies.length ? p.belofte ?? 'Recept nog niet vastgelegd' : 'Nog geen vast recept'}
+                            rechts={p.status === 'gestopt' ? <Label>Gestopt</Label> : open ? <Label toon="let">{open} open</Label> : !vast && d.versies.length ? <Label toon="let">{p.status === 'later' ? 'Voorstel' : 'Concept'}</Label> : p.status === 'later' ? <Label>Later</Label> : undefined} />;
+                    })}</Lijst>)}
                 </>
             )}
             {nieuw && <ProductLade onSluit={() => setNieuw(false)} />}

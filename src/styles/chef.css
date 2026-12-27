@@ -80,3 +80,20 @@
 .ch-kaart :is(td, th) { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .ch-invul { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin: 14px 0; font-size: 13px; }
 .ch-bronnen { font-size: 12px; }
+
+.ch-recept .ch-fase th { padding-top: 18px; font-size: 13px; font-weight: 600; color: var(--text); }
+.ch-recept tbody:first-of-type .ch-fase th { padding-top: 12px; }
+.ch-taak { display: block; }
+.ch-recept .ch-getal .ch-taak { white-space: normal; }
+.ch-regel { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ch-regel:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ch-opschaal { display: grid; grid-template-columns: minmax(130px, 190px) minmax(0, 1fr); gap: 12px; align-items: end; margin-bottom: 14px; }
+.ch-kopje { font-size: 14px; font-weight: 600; margin: 18px 0 8px; }
+.ch-notities { margin: 20px 0 0; display: grid; gap: 12px; }
+.ch-notities dt { font-size: 13px; font-weight: 600; }
+.ch-notities dd { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.ch-kaart .ch-getal { text-align: right; }
+.ch-voorstel { display: inline-block; padding: 5px 12px; border: 1px solid currentColor; border-radius: 8px; font-weight: 600; }
+.ch-notities dd::first-letter { text-transform: uppercase; }
+.ch-recept + p { margin-top: 12px; }
+.ch-zoek { margin: 22px 0 14px; }

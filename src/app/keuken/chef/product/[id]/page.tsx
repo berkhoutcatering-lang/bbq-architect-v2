@@ -16,7 +16,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     const product = data.producten.find((p) => p.id === id);
     if (!product) notFound();
     const [componenten, gerechten, materieel, beweringen] = await Promise.all([
-        sb.from('components').select('id, naam').eq('organization_id', wie.orgId).order('naam').limit(500),
+        sb.from('components').select('id, naam:name').eq('organization_id', wie.orgId).order('name').limit(500),
         sb.from('gerechten').select('id, naam').eq('organization_id', wie.orgId).order('naam').limit(500),
         sb.from('materieel').select('id, naam').eq('organization_id', wie.orgId).order('naam').limit(500),
         laadBeweringen(sb, wie.orgId, id),

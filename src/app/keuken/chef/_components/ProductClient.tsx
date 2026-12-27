@@ -7,6 +7,7 @@ import SlideOverPanel from '@/components/SlideOverPanel';
 import { Label, Leeg, Lijst, Melding, Rij, Tabs, Tafel, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { blokkadesVan, eigenOpbrengst, runCijfers, standenNu, versieVerschil, versieZout, volgendeStap, type Blokkade } from '@/lib/chef/dossier';
 import type { ChefData } from '@/lib/chef/laden';
+import { kiloNaarGram, leesReden } from '@/lib/chef/recepten';
 import { SCHAALREGELS } from '@/lib/chef/rekenen';
 import { dagKort, gram, mist, toon } from '@/lib/chef/tonen';
 import { CONTROLES, KENNIS, ONDERDELEN, ONTBREEKT, PROEFSTATUS, STANDEN, STERKTES, UITSLAGEN, type Bewering, type ControleSoort, type Onderdeel, type PassageMetBron, type Product, type Versie, type Versieregel } from '@/lib/chef/types';
@@ -14,6 +15,7 @@ import { bewaarRegel, bewaarVersie, legVersieVast, nieuweVersie, wisRegel, zetCo
 import { vanProduct } from './ChefOverzicht';
 import { GroteVeld, KiesVeld, Keuzes, TERUG, useBewaar, Veld, Vink, WachtMelding } from './deel';
 import ProductLade, { type Keuze } from './ProductLade';
+import { kilo, ReceptTabel, Toelichting, Werkwijze } from './Recept';
 import ProefLade from './ProefLade';
 import StartLade from './StartLade';
 import VraagBlok from './VraagBlok';
@@ -21,10 +23,12 @@ import VraagBlok from './VraagBlok';
 type Tab = 'stand' | 'recept' | 'partijen' | 'proeven';
 type Lade = null | 'product' | 'start' | 'proef' | 'nulmeting' | 'versie' | { stand: Onderdeel } | { controle: ControleSoort } | { regel: Versieregel | null } | { tekst: Versie };
 
+const vastRecept = (data: ChefData, id: string) => data.versies.some((v) => v.product_id === id && v.status === 'vastgelegd') || !data.versies.some((v) => v.product_id === id);
+
 export default function ProductClient({ product, data, componenten, gerechten, materieel, beweringen, passages, startTab }: {
     product: Product; data: ChefData; componenten: Keuze[]; gerechten: Keuze[]; materieel: Keuze[]; beweringen: Bewering[]; passages: PassageMetBron[]; startTab?: string;
 }) {
-    const [tab, setTab] = useState<Tab>(() => (['recept', 'partijen', 'proeven'] as Tab[]).find((t) => t === startTab) ?? 'stand');
+    const [tab, setTab] = useState<Tab>(() => (['recept', 'partijen', 'proeven'] as Tab[]).find((t) => t === startTab) ?? (vastRecept(data, product.id) ? 'stand' : 'recept'));
     const [lade, setLade] = useState<Lade>(null);
     const dicht = () => setLade(null);
     const { bewaar, bezig } = useBewaar();
@@ -44,7 +48,8 @@ export default function ProductClient({ product, data, componenten, gerechten, m
                 actie={vast ? <Button size="touch" onClick={() => setLade('start')}>Start partij</Button> : undefined}
                 meer={[
                     { label: 'Product aanpassen', icon: <Pencil size={15} />, onClick: () => setLade('product') },
-                    ...(vast ? [{ label: 'Keukenkaart', href: `${p}/kaart?soort=keuken` }, { label: 'Klantkaart', href: `${p}/kaart?soort=klant` }, { label: 'Cijfers', href: `${p}/kaart?soort=cijfers` }] : []),
+                    ...(vast || concept ? [{ label: 'Keukenkaart', href: `${p}/kaart?soort=keuken` }] : []),
+                    ...(vast ? [{ label: 'Klantkaart', href: `${p}/kaart?soort=klant` }, { label: 'Cijfers', href: `${p}/kaart?soort=cijfers` }] : []),
                     { label: 'Alles downloaden', href: `${p}/export` },
                 ]} />
             <WachtMelding />
@@ -112,29 +117,28 @@ export default function ProductClient({ product, data, componenten, gerechten, m
     );
 }
 
-export function RegelTabel({ regels }: { regels: Versieregel[] }) {
-    return (
-        <table className="ch-tabel"><thead><tr><th>Wat</th><th className="ch-getal">Hoeveel</th><th className="wb-alleen-breed">Groter maken</th></tr></thead>
-            <tbody>{regels.map((r) => <tr key={r.id}><td>{r.naam}{r.functie && <div className="ch-stil">{r.functie}</div>}{!r.etiket_gelezen && <div className="ch-stil">Etiket nog niet gelezen</div>}</td>
-                <td className="ch-getal">{r.gram === null ? (r.ontbreekt ? ONTBREEKT[r.ontbreekt] : '—') : gram(r.gram)}</td><td className="ch-stil wb-alleen-breed">{SCHAALREGELS[r.schaalregel as keyof typeof SCHAALREGELS]}</td></tr>)}</tbody></table>
-    );
-}
-
 function VersieBlok({ versie: v, regels, verschil, open, bezig, opTekst, opRegel, opVast }: { versie: Versie; regels: Versieregel[]; verschil: ReturnType<typeof versieVerschil>; open: boolean; bezig: boolean; opTekst: () => void; opRegel: (r: Versieregel | null) => void; opVast: () => void }) {
     const concept = v.status === 'concept';
     const zout = versieZout(regels, v.basis_gram);
     const [zeker, setZeker] = useState(false);
+    const [voor, setVoor] = useState('');
+    const naar = kiloNaarGram(voor), { titel } = leesReden(v.reden);
     return (
         <div className="wb-lijst"><details open={open}>
-            <summary className="wb-lijst-kop" style={{ cursor: 'pointer' }}><span>Versie {v.nummer}{v.reden ? `: ${v.reden}` : ''}</span><Label toon={concept ? 'let' : 'goed'}>{concept ? 'Concept' : `Vast sinds ${dagKort(v.vastgelegd_at ?? v.created_at)}`}</Label></summary>
+            <summary className="wb-lijst-kop" style={{ cursor: 'pointer' }}><span>Versie {v.nummer}{titel ? `: ${titel}` : ''}</span><Label toon={concept ? 'let' : 'goed'}>{concept ? 'Concept' : `Vast sinds ${dagKort(v.vastgelegd_at ?? v.created_at)}`}</Label></summary>
             {verschil.length > 0 && <div className="ch-stuk"><p className="ch-stil">Veranderd ten opzichte van versie {v.nummer - 1}</p><table className="ch-tabel"><tbody>{verschil.map((x) => <tr key={x.naam}><td>{x.naam}</td><td className="ch-stil">{x.van}</td><td>{x.naar}</td></tr>)}</tbody></table></div>}
-            {concept ? regels.map((r) => <Rij key={r.id} titel={r.naam} sub={r.functie ?? (r.etiket_gelezen ? undefined : 'Etiket nog niet gelezen')} rechts={r.gram === null ? (r.ontbreekt ? ONTBREEKT[r.ontbreekt] : '—') : gram(r.gram)} onClick={() => opRegel(r)} />) : regels.length > 0 && <div className="ch-stuk"><RegelTabel regels={regels} /></div>}
+            {regels.length > 0 && <div className="ch-stuk">
+                {v.basis_gram !== null && <div className="ch-opschaal"><Veld label="Reken om naar (kilo)" inputMode="decimal" value={voor} onChange={(e) => setVoor(e.target.value)} placeholder={kilo(v.basis_gram).replace(' kg', '')} />
+                    <span className="ch-stil" role="status">{voor && naar === null ? 'Dit is geen gewicht.' : naar ? 'Alleen de hoeveelheden gaan mee. Tijd en temperatuur niet.' : `Het recept is geschreven voor ${kilo(v.basis_gram)}.`}</span></div>}
+                <ReceptTabel regels={regels} basis={v.basis_gram} naar={naar} onRegel={concept ? opRegel : undefined} />
+            </div>}
             {concept && <div className="ch-stuk ch-knoppen"><Button size="touch" variant="ghost" icon={<Plus size={16} />} onClick={() => opRegel(null)}>Ingrediënt</Button></div>}
             <div className="ch-stuk">
-                <p>{zout.waarde !== null ? `Zout: ${gram(zout.waarde)}${zout.procent !== null ? `, dat is ${zout.procent.toLocaleString('nl-NL', { maximumFractionDigits: 2 })}% van ${gram(v.basis_gram)}` : ''}.` : regels.length ? `Zout: totaal onbekend. Bekend is ${gram(zout.bekendGram)}. ${mist(zout)}` : 'Zout: nog geen regels.'}</p>
-                <p className="ch-stil">{[['Rekenbasis', v.basis_gram ? gram(v.basis_gram) : null], ['Verpakking', v.verpakking], ['Route', v.route], ['Verkoop', v.kanaal]].map(([k, w]) => `${k}: ${w ?? 'leeg'}`).join(' · ')}</p>
-                {v.stappen.length > 0 && <ol className="ch-stappen">{v.stappen.map((s, i) => <li key={i}>{s.tekst}{[s.apparaat, s.stand, s.klaar_als && `klaar als ${s.klaar_als}`].filter(Boolean).length > 0 && <div className="ch-stil">{[s.apparaat, s.stand, s.klaar_als && `klaar als ${s.klaar_als}`].filter(Boolean).join(' · ')}</div>}</li>)}</ol>}
-                {v.thuis && <p style={{ marginTop: 10 }}>Thuis: {v.thuis}</p>}
+                <p>{zout.waarde !== null ? `Zout: ${gram(zout.waarde)}${zout.procent !== null ? `, dat is ${zout.procent.toLocaleString('nl-NL', { maximumFractionDigits: 2 })}% van ${gram(v.basis_gram)}` : ''}.` : regels.length ? `Zeker is ${gram(zout.bekendGram)} zout. ${mist(zout)}` : 'Zout: nog geen regels.'}</p>
+                <p className="ch-stil">{[['Rekenbasis', v.basis_gram ? kilo(v.basis_gram) : null], ['Verpakking', v.verpakking], ['Route', v.route], ['Verkoop', v.kanaal]].map(([k, w]) => `${k}: ${w ?? 'leeg'}`).join(' · ')}</p>
+                {v.stappen.length > 0 && <h3 className="ch-kopje">Zo maak je het</h3>}<Werkwijze stappen={v.stappen} />
+                {v.thuis && <><h3 className="ch-kopje">Thuis{concept ? ', nog niet getest' : ''}</h3><p>{v.thuis}</p></>}
+                <Toelichting reden={v.reden} />
             </div>
             {concept && <div className="ch-stuk ch-knoppen">
                 <Button size="touch" variant="ghost" onClick={opTekst}>Werkwijze en verpakking</Button>

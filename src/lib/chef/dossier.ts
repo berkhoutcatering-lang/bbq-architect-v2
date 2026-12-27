@@ -186,7 +186,7 @@ export function proefUitslag(proef: Proef, varianten: Variant[], sleutel: Sleute
 
 export interface VolgendeStap { titel: string; sub: string; href: string; dringend?: boolean }
 export interface ProductBeeld { product: Product_; versies: Versie[]; runs: Run[]; proeven: Proef[]; metingen: Meting[]; afwijkingen: Afwijking[]; besluiten: Besluit[] }
-type Product_ = { id: string; naam: string };
+type Product_ = { id: string; naam: string; status?: string };
 
 export function volgendeStap({ product, versies, runs, proeven, metingen, afwijkingen }: ProductBeeld): VolgendeStap {
     const p = `/keuken/chef/product/${product.id}`;
@@ -203,6 +203,7 @@ export function volgendeStap({ product, versies, runs, proeven, metingen, afwijk
         const mist = (['rauw_in', 'gaar', 'jus'] as const).find((m) => !heeft(m));
         return { titel: mist === 'rauw_in' ? 'Weeg het rauwe vlees' : mist ? 'Weeg het gare vlees en de jus' : 'Verdeel over bakjes of rond af', sub: `${product.naam}, partij ${open.nummer}`, href: `/keuken/chef/partij/${open.id}` };
     }
+    if (product.status === 'later' && versies.length && !versies.some((v) => v.status === 'vastgelegd')) return { titel: 'Lees het voorstel na', sub: 'Pas aan wat je anders wilt. Leg het daarna vast, dan kun je een proefpartij starten.', href: `${p}?tab=recept` };
     if (!versies.some((v) => v.status === 'vastgelegd')) return { titel: 'Leg je recept vast', sub: `${product.naam}: zonder vaste versie weet je later niet wat je gemaakt hebt.`, href: p };
     if (concept) return { titel: 'Maak de proef af', sub: concept.titel, href: `/keuken/chef/proef/${concept.id}` };
     if (echt.length === 0) return { titel: 'Start een partij', sub: `${product.naam}: weeg voor en na, dan ken je je eigen opbrengst.`, href: p };

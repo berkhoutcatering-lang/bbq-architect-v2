@@ -4,9 +4,10 @@ import { Leeg, Lijst, Rij, Werkblad, WerkbladKop } from '@/components/werkblad/W
 import { blokkadesVan, eigenOpbrengst, runCijfers, versieZout } from '@/lib/chef/dossier';
 import { laadChef, mijnOrg } from '@/lib/chef/laden';
 import { dagKort, gram, toon } from '@/lib/chef/tonen';
-import { ONTBREEKT } from '@/lib/chef/types';
+import { kiloNaarGram, leesReden } from '@/lib/chef/recepten';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { NogNiet } from '../../../_components/deel';
+import { kilo, ReceptTabel, Toelichting, Werkwijze } from '../../../_components/Recept';
 import PrintKnop from '../../../_components/PrintKnop';
 
 export const dynamic = 'force-dynamic';
@@ -14,8 +15,8 @@ export const metadata = { title: 'Keuken · Chef · kaart' };
 const SOORTEN = { keuken: 'Keukenkaart', porties: 'Codes voor de bakjes', klant: 'Klantkaart', cijfers: 'Cijfers' } as const;
 type Soort = keyof typeof SOORTEN;
 
-export default async function KaartPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ soort?: string; partij?: string }> }) {
-    const [{ id }, { soort: ruw, partij }] = await Promise.all([params, searchParams]);
+export default async function KaartPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ soort?: string; partij?: string; voor?: string }> }) {
+    const [{ id }, { soort: ruw, partij, voor }] = await Promise.all([params, searchParams]);
     const soort: Soort = ruw && Object.hasOwn(SOORTEN, ruw) ? (ruw as Soort) : 'keuken';
     const sb = await createServerSupabase();
     const wie = await mijnOrg(sb);
@@ -24,7 +25,8 @@ export default async function KaartPage({ params, searchParams }: { params: Prom
     const product = d.producten.find((p) => p.id === id);
     if (!product) notFound();
     const versies = d.versies.filter((v) => v.product_id === id).sort((a, b) => b.nummer - a.nummer);
-    const v = versies.find((x) => x.status === 'vastgelegd') ?? null;
+    /* De keukenkaart mag ook van een concept, met de status er groot op. De andere kaarten niet. */
+    const v = versies.find((x) => x.status === 'vastgelegd') ?? (soort === 'keuken' ? versies[0] : null) ?? null;
     const run = d.runs.find((r) => r.id === partij && versies.some((x) => x.id === r.versie_id)) ?? null;
     const terug = run ? { label: run.nummer, href: `/keuken/chef/partij/${run.id}` } : { label: product.naam, href: `/keuken/chef/product/${id}` };
     const blad = (inhoud: ReactNode, print = true) => <Werkblad maat="smal">
@@ -62,12 +64,17 @@ export default async function KaartPage({ params, searchParams }: { params: Prom
             <p className="ch-stil">Een streepje is onbekend, geen nul. Bedragen zijn zonder btw.</p>
         </>);
     }
+    const naar = kiloNaarGram(voor);
     return papier(<>
         <h1>{product.naam}</h1>
-        <p>Versie {v.nummer}, vast sinds {dagKort(v.vastgelegd_at ?? v.created_at)}{v.basis_gram ? `, voor ${gram(v.basis_gram)}` : ''}</p>
-        <table><tbody>{regels.map((r) => <tr key={r.id}><td>{r.naam}</td><td>{r.gram === null ? (r.ontbreekt ? ONTBREEKT[r.ontbreekt] : 'Onbekend') : gram(r.gram)}</td><td>{r.fase}</td></tr>)}</tbody></table>
-        {v.stappen.length > 0 && <><h2>Zo maak je het</h2><ol>{v.stappen.map((s, i) => <li key={i}>{s.tekst}{(s.apparaat || s.stand) && <span className="ch-stil"> {[s.apparaat, s.stand].filter(Boolean).join(', ')}</span>}{s.klaar_als && <><br />Klaar als: {s.klaar_als}</>}</li>)}</ol></>}
+        {v.status === 'concept' && <p className="ch-voorstel">{leesReden(v.reden).titel ?? 'Concept, nog niet vastgelegd'}</p>}
+        {product.belofte && <p>{product.belofte}</p>}
+        <p>Versie {v.nummer}{v.status === 'concept' ? ', concept' : `, vast sinds ${dagKort(v.vastgelegd_at ?? v.created_at)}`}{v.basis_gram ? `, voor ${kilo(naar ?? v.basis_gram)}` : ''}</p>
+        <ReceptTabel regels={regels} basis={v.basis_gram} naar={naar} />
+        {v.stappen.length > 0 && <><h2>Zo maak je het</h2><Werkwijze stappen={v.stappen} /></>}
         {v.verpakking && <p>Verpakking: {v.verpakking}</p>}
+        {v.thuis && <><h2>Thuis{v.status === 'concept' ? ', nog niet getest' : ''}</h2><p>{v.thuis}</p></>}
+        <Toelichting reden={v.reden} />
         <div className="ch-invul"><div>Partij<span className="ch-schrijf" /></div><div>Rauw gewicht<span className="ch-schrijf" /></div><div>Gaar gewicht<span className="ch-schrijf" /></div><div>Jus apart<span className="ch-schrijf" /></div></div>
     </>);
 }
