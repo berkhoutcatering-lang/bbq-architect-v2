@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { kostensoortOpen, PRIVE } from '@/lib/bonnenNakijken';
-import { waaromVast } from '@/lib/dal/afgesloten';
+import { ALLEEN_EIGENAAR, waaromVast } from '@/lib/dal/afgesloten';
 import { RGS_BY_CODE } from '@/lib/rgsCategories';
 
 export const runtime = 'nodejs';
@@ -16,10 +16,14 @@ export const runtime = 'nodejs';
  *      Update categorie + status. Locked bonnen worden geweigerd. Een bon die al voor de btw
  *      bevestigd is wijzigt alleen de eigenaar, en niemand meer als zijn periode dicht is. Alleen een
  *      kostensoort die nog open staat mag dan in een vastgezet kwartaal nog ingevuld worden.
+ *      Een leverancier koppelen raakt de btw niet: dat mag altijd, zolang de bon niet op slot zit.
  *      mark_twijfel haalt de bevestiging voor de btw eraf (`opnieuw_nakijken` in het antwoord).
  *      link_leverancier: zoekt-of-maakt een leverancierskaart op de naam
  *      van de factuur (bon.winkel) en koppelt die aan de bon.
  */
+
+/** Wacht nog op een kostensoort. Een bon die al voor de btw bevestigd is slaat het classificeren over, dus die telt hier niet mee. */
+const wacht = (b: { voorbelasting_bevestigd: boolean; ai_classify_status: string | null }) => !b.voorbelasting_bevestigd && (!b.ai_classify_status || b.ai_classify_status === 'pending');
 
 export async function GET(req: NextRequest) {
   try {
@@ -75,8 +79,8 @@ export async function GET(req: NextRequest) {
 
     if (statusFilter === 'pending') {
       /* Was .is(null).or(eq.pending): dat is "leeg EN wachtend" en gaf dus
-         nooit een bon terug. Wachtend = nog geen status, of status pending. */
-      query = query.or('ai_classify_status.is.null,ai_classify_status.eq.pending');
+         nooit een bon terug. Dezelfde regel als `wacht` hierboven. */
+      query = query.eq('voorbelasting_bevestigd', false).or('ai_classify_status.is.null,ai_classify_status.eq.pending');
     } else if (statusFilter === 'twijfel') {
       query = query.eq('ai_classify_status', 'twijfel');
     } else if (statusFilter === 'auto') {
@@ -131,7 +135,7 @@ export async function GET(req: NextRequest) {
     // Tellingen voor de UI-strip
     const counts = {
       total: enriched.length,
-      pending: enriched.filter((b: any) => !b.ai_classify_status || b.ai_classify_status === 'pending').length,
+      pending: enriched.filter(wacht).length,
       auto_accepted: enriched.filter((b: any) => b.ai_classify_status === 'auto_accepted').length,
       manual: enriched.filter((b: any) => b.ai_classify_status === 'manual').length,
       twijfel: enriched.filter((b: any) => b.ai_classify_status === 'twijfel').length,
@@ -187,9 +191,9 @@ export async function PATCH(req: NextRequest) {
     if (bonRow.locked_at) return NextResponse.json({ error: 'Bon is vergrendeld in een maandpakket' }, { status: 409 });
     /* Van of naar privé verandert hoeveel btw terugkomt. */
     const wisseltPrive = body.action === 'set_category' && (body.rgs_code === PRIVE) !== (bonRow.rgs_code === PRIVE);
-    if (bonRow.voorbelasting_bevestigd) {
-      /* Een leverancier koppelen verandert niets aan wat de eigenaar bevestigde. */
-      if (memberships?.[0]?.role !== 'Admin' && body.action !== 'link_leverancier') return NextResponse.json({ error: 'Deze bon is al nagekeken voor de btw. Alleen de eigenaar kan hem nog veranderen.' }, { status: 403 });
+    /* Een leverancier koppelen verandert niets aan wat de eigenaar bevestigde. */
+    if (bonRow.voorbelasting_bevestigd && body.action !== 'link_leverancier') {
+      if (memberships?.[0]?.role !== 'Admin') return NextResponse.json({ error: ALLEEN_EIGENAAR }, { status: 403 });
       /* Een open kostensoort invullen raakt de btw niet, en zonder kan het boekhouderspakket nooit meer. Een dichte maand kan gewoon weer open. */
       const invullen = kostensoortOpen(bonRow) && (body.action === 'accept' || (body.action === 'set_category' && !wisseltPrive));
       const vast = await waaromVast(supabase, orgId, bonRow);
@@ -251,12 +255,15 @@ export async function PATCH(req: NextRequest) {
         levId = newLev.id;
       }
       // Alleen de koppeling; classificatie-velden blijven onaangeroerd.
-      const { error: linkErr } = await supabase
+      const { data: gekoppeld, error: linkErr } = await supabase
         .from('bonnen')
         .update({ leverancier_id: levId, winkel: naam })
         .eq('id', body.id)
-        .eq('organization_id', orgId);
+        .eq('organization_id', orgId)
+        .is('locked_at', null)
+        .select('id');
       if (linkErr) return NextResponse.json({ error: linkErr.message }, { status: 500 });
+      if (!gekoppeld?.length) return NextResponse.json({ error: 'Deze bon is intussen veranderd. Vernieuw de pagina.' }, { status: 409 });
       return NextResponse.json({ ok: true, leverancier_id: levId, created: !existing });
     } else {
       return NextResponse.json({ error: 'Onbekende action' }, { status: 400 });

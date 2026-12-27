@@ -58,6 +58,12 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
         const r = await vraag(mail, { to: 'boekhouder@voorbeeld.test', ...lichaam });
         return { ...r, mail: bus[0] as Mail | undefined, aantal: bus.length };
     };
+    /** Uit tools/testdb/mensen.sql. */
+    const alsMedewerker = async <T,>(doe: () => Promise<T>): Promise<T> => {
+        const { sb: eigen, wie } = deur;
+        deur.wie = '00000000-0000-4000-8000-0000000000e3'; deur.sb = alsGebruiker(deur.wie);
+        try { return await doe(); } finally { deur.sb = eigen; deur.wie = wie; }
+    };
     let org = '';
     const zet = async (tabel: string, rijen: object | object[]) => {
         const { data, error } = await sb.from(tabel).insert(rijen).select('id');
@@ -174,12 +180,43 @@ describe.skipIf(!lokaal)('boekhouderpakket (testdatabase)', () => {
         expect(await vast()).toEqual({ status: 'locked', bonnen_count: 1, sent_at: null });
         /* Wat op slot zit, kan niet meer bevestigd worden; alleen de nieuwe bon nog. */
         expect((await (await bekijk(new NextRequest(`http://proef.test/api?month=${jaar}-10`))).json()).voorbeeld.btw_open).toBe(1);
-        /* Haalde de eigenaar de maand van slot, dan hoort een mail niet bij de oude cijfers. Opnieuw maken legt de nieuwe vast. */
+        /* Haalde de eigenaar de maand van slot, dan hoort een mail niet bij de oude cijfers. */
         await sb.from('boekhouder_pakketten').update({ status: 'concept' }).eq('organization_id', org).eq('period_year', jaar).eq('period_month', 10);
         expect((await verstuur(maand)).j.vastgelegd).toBe(false);
         expect(await vast()).toEqual({ status: 'concept', bonnen_count: 1, sent_at: null });
-        expect((await vraag(download, maand)).j).toMatchObject({ regenerated: false, gewijzigd: false });
+        /* Zo'n pakket opnieuw vastleggen doet alleen de eigenaar, en alleen als hij het zelf zegt. Anders verandert er niets. */
+        const cijfers = { toen: { bonnen_count: 1, total_purchases_eur: 109 }, nu: { bonnen_count: 2, total_purchases_eur: 218 } };
+        for (const o of [{}, { format: 'zip' }, { opnieuw_vastleggen: 'true' }, { opnieuw_vastleggen: false }]) expect(await vraag(download, { ...maand, ...o })).toMatchObject({ status: 409, j: { error: expect.stringContaining('was al vastgelegd'), al_vastgelegd: { ...cijfers, mag: true } } });
+        const nee = await alsMedewerker(() => vraag(download, { ...maand, opnieuw_vastleggen: true }));
+        expect(nee).toMatchObject({ status: 409, j: { error: expect.stringContaining('Alleen de eigenaar'), al_vastgelegd: { ...cijfers, mag: false } } });
+        expect(nee.j.pdf_data_url).toBeUndefined();
+        const opSlot = async () => (await sb.from('bonnen').select('id').eq('organization_id', org).eq('datum', `${jaar}-10-02`).not('locked_at', 'is', null)).data!.length;
+        expect([await vast(), await opSlot()]).toEqual([{ status: 'concept', bonnen_count: 1, sent_at: null }, 0]);
+        const opnieuw = { ...maand, opnieuw_vastleggen: true };
+        expect((await vraag(download, opnieuw)).j).toMatchObject({ regenerated: false, opnieuw_vastgelegd: true, gewijzigd: true });
+        expect([await vast(), await opSlot()]).toEqual([{ status: 'locked', bonnen_count: 2, sent_at: null }, 1]);
+        /* Zit het op slot, dan helpt ook dat ja niet: eerst moet de maand van slot. */
+        await zet('bonnen', bon(3));
+        expect((await vraag(download, opnieuw)).j).toMatchObject({ regenerated: true, opnieuw_vastgelegd: false, gewijzigd: true });
         expect(await vast()).toEqual({ status: 'locked', bonnen_count: 2, sent_at: null });
+    });
+
+    it('een pakket dat nooit eerder vastgelegd was maakt een medewerker gewoon, zonder extra vraag', async () => {
+        /* Ook als er al een leeg concept klaarstaat: dat heeft geen cijfers van toen. */
+        await zet('boekhouder_pakketten', { organization_id: org, period_type: 'maand', period_year: jaar, period_month: 3, status: 'concept', bonnen_count: 0, facturen_count: 0, total_purchases_eur: 0, total_sales_eur: 0 });
+        await zet('bonnen', { organization_id: org, winkel: 'Voorbeeldgroothandel', datum: `${jaar}-03-01`, netto_bedrag: 100, btw_laag_bedrag: 9, btw_hoog_bedrag: 0, totaal_bedrag: 109, rgs_code: 'WKprIng', ai_classify_status: 'manual' });
+        expect(await alsMedewerker(() => vraag(download, { month: `${jaar}-03` }))).toMatchObject({ status: 200, j: { regenerated: false, opnieuw_vastgelegd: false, gewijzigd: false, bonnen_count: 1 } });
+    });
+
+    it('verlegde btw verandert de aangifte maar niet wat hij afdraagt: ook dan zijn de cijfers anders', async () => {
+        const maand = { month: `${jaar}-12` };
+        const [b] = await zet('bonnen', { organization_id: org, winkel: 'Voorbeeldsoftware', datum: `${jaar}-12-01`, netto_bedrag: 100, btw_laag_bedrag: 0, btw_hoog_bedrag: 0, totaal_bedrag: 100, rgs_code: 'WBedKostOv', ai_classify_status: 'manual' });
+        expect((await vraag(download, maand)).j).toMatchObject({ btw_af_te_dragen: 0, gewijzigd: false });
+        await sb.from('boekhouder_pakketten').update({ status: 'concept' }).eq('organization_id', org).eq('period_year', jaar).eq('period_month', 12);
+        await sb.from('bonnen').update({ locked_at: null, btw_verlegd: 'buiten_eu' }).eq('id', b.id);
+        const { error } = await (deur.sb as SupabaseClient).from('bonnen').update({ voorbelasting_bevestigd: true }).eq('id', b.id);
+        expect(error).toBeNull();
+        expect((await vraag(download, { ...maand, opnieuw_vastleggen: true })).j).toMatchObject({ btw_af_te_dragen: 0, btw_voorbelasting: 21, btw_verschuldigd: 21, gewijzigd: true });
     });
 
     it('een maand zonder iets geeft een duidelijke melding', async () => {

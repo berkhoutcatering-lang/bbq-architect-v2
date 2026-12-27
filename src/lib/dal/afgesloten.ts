@@ -22,3 +22,17 @@ export async function waaromVast(sb: SupabaseClient, orgId: string, bon: { datum
     const fout = blijftStaan(bon.datum, dicht);
     return fout ? { soort: dicht.kwartalen.includes(kwartaalVan(bon.datum)) ? 'kwartaal' : 'maand', status: 409, fout } : null;
 }
+
+export const ALLEEN_EIGENAAR = 'Deze bon is al nagekeken voor de btw. Alleen de eigenaar kan hem nog veranderen.';
+
+/** Mag wie nu ingelogd is deze bon wissen of vervangen? Naast een dichte periode telt ook wie het is: wat de eigenaar bevestigde, verandert alleen hij nog.
+ *  De ochtendronde is niet ingelogd en geldt dus niet als eigenaar. `null` = ja. */
+export async function waaromNietVoorHem(sb: SupabaseClient, orgId: string, bon: { datum: string | null; voorbelasting_bevestigd: boolean | null }): Promise<{ soort: 'kwartaal' | 'maand' | 'onbekend' | 'eigenaar'; status: 403 | 409 | 503; fout: string } | null> {
+    if (!bon.voorbelasting_bevestigd) return null;
+    const vast = await waaromVast(sb, orgId, bon);
+    if (vast) return vast;
+    const { data: { user } } = await sb.auth.getUser();
+    const { data: lid, error } = user ? await sb.from('organization_members').select('role').eq('user_id', user.id).eq('organization_id', orgId).eq('status', 'active').limit(1).maybeSingle() : { data: null, error: null };
+    if (error) return { soort: 'onbekend', status: 503, fout: 'Het is niet te zien of jij de eigenaar bent. Er is niets veranderd; probeer het zo nog eens.' };
+    return lid?.role === 'Admin' ? null : { soort: 'eigenaar', status: 403, fout: ALLEEN_EIGENAAR };
+}

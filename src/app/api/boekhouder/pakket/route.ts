@@ -18,7 +18,9 @@ export const maxDuration = 60;
  *
  * De inhoud komt uit `laadPakket`, dezelfde als in de mail (./email). Is de periode al vergrendeld, dan wordt
  * alleen het bestand opnieuw gemaakt; het vastgelegde pakket verandert niet. Haalde de eigenaar een maand van slot
- * (../afsluiten), dan staat het pakket weer op concept en legt dit het opnieuw vast.
+ * (../afsluiten), dan staat het pakket weer op concept. Opnieuw vastleggen vervangt de cijfers van toen en zet alles weer
+ * op slot. Dat gebeurt alleen als de eigenaar het vraagt met opnieuw_vastleggen: true; anders volgt een 409 met de cijfers
+ * van toen en nu, en verandert er niets.
  */
 
 /** Vertaal data-URL naar Buffer voor in de zip. */
@@ -28,6 +30,10 @@ function dataUrlToBuffer(dataUrl: string): { ext: string; buf: Buffer } | null {
   const ext = m[1].includes('jpeg') ? 'jpg' : ['png', 'pdf', 'webp'].find((e) => m[1].includes(e)) ?? 'bin';
   return { ext, buf: Buffer.from(m[2], 'base64') };
 }
+
+/** De cijfers die bij het vastleggen in de rij komen. Verandert er één, dan is het een ander pakket. */
+const CIJFERS = ['bonnen_count', 'facturen_count', 'total_purchases_eur', 'total_sales_eur', 'btw_voorbelasting_eur', 'btw_verschuldigd_eur', 'btw_af_te_dragen_eur'] as const;
+type Cijfers = Record<(typeof CIJFERS)[number], number>;
 
 const safeFilename = (s: string) => s.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 60);
 
@@ -60,7 +66,7 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 });
 
-    const body = await req.json() as PakketVraag & { format?: 'json' | 'zip' };
+    const body = await req.json() as PakketVraag & { format?: 'json' | 'zip'; opnieuw_vastleggen?: boolean };
     const period = pakketPeriode(body);
     if (!period) return NextResponse.json({ error: 'Kies een maand, kwartaal of jaar.' }, { status: 400 });
     const wantZip = body.format === 'zip';
@@ -81,17 +87,28 @@ export async function POST(req: NextRequest) {
     const { pdf, totalen, csv, csv_naam } = pakket, { rubrieken } = pdf;
     const { base64: pdfBase64, filename: pdfFilename } = generateBoekhouderPdf(pdf);
 
-    const { data: existing, error: bestaandFout } = await supabase.from('boekhouder_pakketten').select('id, status, bonnen_count, facturen_count, total_purchases_eur, total_sales_eur, btw_af_te_dragen_eur')
+    const { data: existing, error: bestaandFout } = await supabase.from('boekhouder_pakketten').select(`id, status, locked_at, ${CIJFERS.join(', ')}`)
       .eq('organization_id', orgId).match(zelfdePeriode(period)).limit(1);
     if (bestaandFout) return NextResponse.json({ error: bestaandFout.message }, { status: 500 });
-    let pakketId: number | undefined = existing?.[0]?.id;
-    const isRegenerate = ['locked', 'sent'].includes(existing?.[0]?.status);
-    const cijfers = {
+    const eerder = (existing as unknown as ({ id: number; status: string; locked_at: string | null } & Cijfers)[] | null)?.[0];
+    let pakketId = eerder?.id;
+    const isRegenerate = !!eerder && ['locked', 'sent'].includes(eerder.status);
+    const cijfers: Cijfers = {
       bonnen_count: bonnen.length, facturen_count: pdf.facturen.length,
-      total_purchases_eur: totalen.inkoop, total_sales_eur: totalen.verkoop, btw_af_te_dragen_eur: rubrieken.saldo,
+      total_purchases_eur: totalen.inkoop, total_sales_eur: totalen.verkoop,
+      btw_voorbelasting_eur: rubrieken.rubriek_5b, btw_verschuldigd_eur: rubrieken.rubriek_5a, btw_af_te_dragen_eur: rubrieken.saldo,
     };
-    /** Al vastgelegd, maar er kwam daarna nog iets bij of af. */
-    const gewijzigd = isRegenerate && (Object.keys(cijfers) as (keyof typeof cijfers)[]).some((k) => Math.abs(Number(existing![0][k]) - cijfers[k]) > 0.005);
+    /** Al eerder vastgelegd, maar er kwam daarna nog iets bij of af. */
+    const gewijzigd = !!eerder && (isRegenerate || !!eerder.locked_at) && CIJFERS.some((k) => Math.abs(Number(eerder[k]) - cijfers[k]) > 0.005);
+
+    /* Een concept dat nog nooit vastgelegd is, heeft geen cijfers van toen. */
+    if (eerder?.locked_at && !isRegenerate) {
+      const mag = memberships?.[0]?.role === 'Admin';
+      if (!mag || body.opnieuw_vastleggen !== true) return NextResponse.json({
+        error: `Het pakket voor ${period.label} was al vastgelegd en is daarna van slot gehaald. Er is nu niets vastgelegd. ${gewijzigd ? 'De cijfers zijn intussen anders dan toen.' : 'De cijfers zijn nog hetzelfde als toen.'} ${mag ? 'Leg je het opnieuw vast, dan gaat deze periode weer op slot en gelden de cijfers van nu.' : 'Alleen de eigenaar kan het opnieuw vastleggen.'}`,
+        al_vastgelegd: { toen: Object.fromEntries(CIJFERS.map((k) => [k, Number(eerder[k])])), nu: cijfers, mag },
+      }, { status: 409 });
+    }
 
     if (!isRegenerate) {
       /* Eerst vergrendelen, dan pas het pakket vastleggen: mislukt er iets, dan kan het gewoon opnieuw. */
@@ -108,7 +125,6 @@ export async function POST(req: NextRequest) {
         organization_id: orgId,
         period_type: period.type, period_year: period.jaar, period_month: period.maand ?? null, period_quarter: period.kwartaal ?? null,
         ...cijfers,
-        btw_voorbelasting_eur: rubrieken.rubriek_5b, btw_verschuldigd_eur: rubrieken.rubriek_5a,
         voorraadwaarde_eur: Math.round(pdf.voorraadwaarde_eur * 100) / 100,
         /* Wat eerder verstuurd is, was het pakket met de oude cijfers. */
         delivery_method: 'download', sent_at: null, sent_to_email: null, status: 'locked', ...slot,
@@ -154,6 +170,8 @@ export async function POST(req: NextRequest) {
       ok: true,
       pakket_id: pakketId,
       regenerated: isRegenerate,
+      /* Lag het al eerder vast en is dat nu vervangen? */
+      opnieuw_vastgelegd: !!eerder?.locked_at && !isRegenerate,
       gewijzigd,
       period_label: period.label,
       period_type: period.type,

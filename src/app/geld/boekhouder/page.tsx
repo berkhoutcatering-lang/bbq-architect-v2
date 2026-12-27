@@ -595,6 +595,41 @@ function currentQuarter(monthIso: string): string {
 /** Wat er in het pakket komt, zoals de server het straks ook maakt. */
 interface Voorbeeld { regels: [string, string][]; nakijken: string[]; blokkade: string | null; btw_open: number }
 
+interface PakketCijfers { bonnen_count: number; facturen_count: number; total_purchases_eur: number; total_sales_eur: number; btw_verschuldigd_eur: number; btw_voorbelasting_eur: number; btw_af_te_dragen_eur: number }
+/** Het pakket lag al vast en is van slot gehaald. `mag` is of deze gebruiker het opnieuw mag vastleggen. */
+interface AlVastgelegd { tekst: string; toen: PakketCijfers; nu: PakketCijfers; mag: boolean }
+const CIJFER_NAMEN: [keyof PakketCijfers, string, (n: number) => string][] = [
+  ['bonnen_count', 'Inkoopbonnen', String], ['facturen_count', 'Facturen', String],
+  ['total_purchases_eur', 'Totaal inkoop', fmtEur], ['total_sales_eur', 'Totaal verkoop', fmtEur],
+  ['btw_verschuldigd_eur', 'Verschuldigde btw', fmtEur], ['btw_voorbelasting_eur', 'Btw terug', fmtEur], ['btw_af_te_dragen_eur', 'Af te dragen btw', fmtEur],
+];
+
+/** Vraagt het eerst: opnieuw vastleggen vervangt de cijfers van toen. Zelfde vorm als "Toch vastzetten" bij Afsluiten & aangifte. */
+function OpnieuwVastleggen({ vast, bezig, ja, nee }: { vast: AlVastgelegd; bezig: boolean; ja: () => void; nee: () => void }) {
+  /* Op de telefoon is elke rij in de hele app een eigen tabel (globals.css). Met vaste breedtes staan de kolommen dan toch recht onder elkaar. */
+  const rij = { tableLayout: 'fixed' } as const, eerste = { width: '44%', textAlign: 'left' } as const;
+  return (
+    <div role="alert" style={{ padding: '12px 16px', borderTop: '1px solid rgba(217,119,6,.3)', background: 'rgba(217,119,6,.06)', fontSize: 12, lineHeight: 1.5 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>{vast.mag ? 'Opnieuw vastleggen?' : 'Dit pakket is van slot'}</div>
+      <p style={{ margin: '0 0 8px' }}>{vast.tekst}</p>
+      <table style={{ width: '100%', maxWidth: 420, marginBottom: 10, fontVariantNumeric: 'tabular-nums' }}>
+        <thead><tr style={{ ...rij, color: 'var(--muted)' }}><td style={eerste} /><th scope="col" style={{ textAlign: 'right', fontWeight: 400 }}>Eerst</th><th scope="col" style={{ textAlign: 'right', fontWeight: 400 }}>Nu</th></tr></thead>
+        <tbody>{CIJFER_NAMEN.map(([k, naam, toon]) => (
+          <tr key={k} style={{ ...rij, fontWeight: toon(vast.toen[k]) === toon(vast.nu[k]) ? 400 : 700 }}>
+            <th scope="row" style={{ ...eerste, fontWeight: 'inherit' }}>{naam}</th>
+            <td style={{ textAlign: 'right' }}>{toon(vast.toen[k])}</td>
+            <td style={{ textAlign: 'right' }}>{toon(vast.nu[k])}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <Button size="sm" onClick={nee} disabled={bezig}>{vast.mag ? 'Laat zo staan' : 'Oké'}</Button>
+        {vast.mag && <Button variant="ghost" size="sm" onClick={ja} loading={bezig}>Opnieuw vastleggen</Button>}
+      </div>
+    </div>
+  );
+}
+
 function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string) => void }) {
   const [generating, setGenerating] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -634,6 +669,12 @@ function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string)
   const generated = gemaakt?.periode === periode ? gemaakt : null;
   const message = melding?.periode === periode ? melding.tekst : null;
   const setMessage = (tekst: string | null) => setMelding(tekst ? { periode, tekst } : null);
+  const [gevraagd, setGevraagd] = useState<{ periode: string; vast: AlVastgelegd } | null>(null);
+  const vraag = gevraagd?.periode === periode ? gevraagd.vast : null;
+  const nietGelukt = (j: { error?: string; al_vastgelegd?: Omit<AlVastgelegd, 'tekst'> }) => {
+    if (j.al_vastgelegd) { setGenerated(null); setGevraagd({ periode, vast: { ...j.al_vastgelegd, tekst: j.error ?? '' } }); }
+    else setMessage('Fout: ' + (j.error || 'onbekend'));
+  };
 
   const naam = pakketPeriode(periodBody())?.label ?? 'een periode';
 
@@ -653,7 +694,7 @@ function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string)
   const tegen = nu?.fout ?? voorbeeld?.blokkade ?? null;
   const canLock = !!voorbeeld && !tegen;
 
-  async function generatePakket() {
+  async function generatePakket(opnieuw = false) {
     setGenerating(true);
     setMessage(null);
     try {
@@ -661,12 +702,13 @@ function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string)
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(periodBody()),
+        body: JSON.stringify({ ...periodBody(), ...(opnieuw && { opnieuw_vastleggen: true }) }),
       });
       const j = await r.json();
       if (!r.ok) {
-        setMessage('Fout: ' + (j.error || 'onbekend'));
+        nietGelukt(j);
       } else {
+        setGevraagd(null);
         setGenerated({
           periode,
           pdfUrl: j.pdf_data_url,
@@ -678,7 +720,9 @@ function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string)
           periodLabel: j.period_label || month,
         });
         const inhoud = `${j.bonnen_count} bonnen, ${j.facturen_count} facturen, ${j.kilometers_count} ritten`;
-        setMessage(!j.regenerated
+        setMessage(j.opnieuw_vastgelegd
+          ? `✓ Het pakket voor ${j.period_label} is opnieuw vastgelegd. De cijfers zijn ${j.gewijzigd ? 'anders dan eerst' : 'hetzelfde gebleven'} (${inhoud}).`
+          : !j.regenerated
           ? `✓ Pakket voor ${j.period_label} gemaakt en vergrendeld (${inhoud}).`
           : j.gewijzigd
             ? `Let op: het pakket voor ${j.period_label} was al vastgelegd, en daarna is er nog iets veranderd. In deze bestanden staan de cijfers van nu (${inhoud}).`
@@ -701,7 +745,7 @@ function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string)
       });
       const j = await r.json();
       if (!r.ok) {
-        setMessage('Fout: ' + (j.error || 'onbekend'));
+        nietGelukt(j);
       } else if (j.zip_data_url) {
         download(j.zip_data_url, j.zip_filename || 'boekhouding.zip');
         setMessage(`✓ ZIP van ${j.period_label} gedownload (${j.bonnen_count} bonnen, ${j.bonnen_with_image} met foto).`);
@@ -821,11 +865,13 @@ function PakketTab({ month, kiesMaand }: { month: string; kiesMaand: (m: string)
           </div>
         )}
 
-        {!generated ? (
+        {vraag ? (
+          <OpnieuwVastleggen vast={vraag} bezig={generating} ja={() => generatePakket(true)} nee={() => setGevraagd(null)} />
+        ) : !generated ? (
           <Button
             icon={canLock ? <ShieldCheck size={14} /> : undefined}
             loading={generating}
-            onClick={generatePakket}
+            onClick={() => generatePakket()}
             disabled={!canLock}
           >
             {generating
@@ -1012,27 +1058,33 @@ function ArchiefTab() {
   const [pakketten, setPakketten] = useState<ArchiefPakket[]>([]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [vraag, setVraag] = useState<{ id: number; kind: 'pdf' | 'csv'; vast: AlVastgelegd } | null>(null);
 
-  useEffect(function () {
-    fetch('/api/boekhouder/pakket', { credentials: 'include' })
-      .then(r => r.ok ? r.json() : { pakketten: [] })
-      .then(j => setPakketten(j.pakketten || []))
-      .catch(() => setPakketten([]))
+  const laad = useCallback(function () {
+    return fetch('/api/boekhouder/pakket', { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (j?.pakketten) setPakketten(j.pakketten); })
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+  useEffect(function () { void laad(); }, [laad]);
 
-  async function regenerate(year: number, month: number, kind: 'pdf' | 'csv') {
-    const m = `${year}-${String(month).padStart(2, '0')}`;
+  async function regenerate(p: ArchiefPakket, kind: 'pdf' | 'csv', opnieuw = false) {
+    const m = `${p.period_year}-${String(p.period_month).padStart(2, '0')}`;
     setDownloading(`${m}-${kind}`);
     try {
       const r = await fetch('/api/boekhouder/pakket', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ month: m }),
+        body: JSON.stringify({ month: m, ...(opnieuw && { opnieuw_vastleggen: true }) }),
       });
       const j = await r.json();
+      if (j.al_vastgelegd) { setVraag({ id: p.id, kind, vast: { ...j.al_vastgelegd, tekst: j.error } }); return; }
+      setVraag(null);
       if (!r.ok) { showToast('Fout: ' + (j.error || 'onbekend'), 'error'); return; }
+      if (j.opnieuw_vastgelegd) { showToast(`Het pakket voor ${j.period_label} is opnieuw vastgelegd.`, 'success'); void laad(); }
+      else if (j.gewijzigd) showToast('Er is na het vastleggen nog iets veranderd. In dit bestand staan de cijfers van nu.', 'info');
       const a = document.createElement('a');
       a.href = kind === 'pdf' ? j.pdf_data_url : j.csv_data_url;
       a.download = kind === 'pdf' ? j.pdf_filename : j.csv_filename;
@@ -1071,9 +1123,8 @@ function ArchiefTab() {
                   size="sm"
                   icon={<Download size={12} />}
                   loading={downloading === pdfKey}
-                  onClick={() => p.period_month && regenerate(p.period_year, p.period_month, 'pdf')}
+                  onClick={() => p.period_month && regenerate(p, 'pdf')}
                   disabled={!p.period_month}
-                  title="Regenereer PDF (audit-trail intact)"
                 >
                   PDF
                 </Button>
@@ -1082,7 +1133,7 @@ function ArchiefTab() {
                   size="sm"
                   icon={<Download size={12} />}
                   loading={downloading === csvKey}
-                  onClick={() => p.period_month && regenerate(p.period_year, p.period_month, 'csv')}
+                  onClick={() => p.period_month && regenerate(p, 'csv')}
                   disabled={!p.period_month}
                 >
                   CSV
@@ -1096,6 +1147,7 @@ function ArchiefTab() {
                   </span>
                 : <span className="bh-status bh-status--locked"><ShieldCheck size={10} /> vergrendeld</span>}
             </div>
+            {vraag?.id === p.id && <OpnieuwVastleggen vast={vraag.vast} bezig={downloading !== null} ja={() => regenerate(p, vraag.kind, true)} nee={() => setVraag(null)} />}
           </li>
         );
       })}

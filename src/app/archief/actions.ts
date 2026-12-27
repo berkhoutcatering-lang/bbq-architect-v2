@@ -14,7 +14,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { waaromVast } from '@/lib/dal/afgesloten';
+import { waaromNietVoorHem } from '@/lib/dal/afgesloten';
 import {
     lockBon as lockBonDAL,
     unlockBon as unlockBonDAL,
@@ -174,12 +174,14 @@ export async function setBonLeverancierAction(input: unknown) {
             if (!lev) throw new Error('Leverancier niet gevonden');
         }
 
-        const { error } = await sb
+        const { data: gedaan, error } = await sb
             .from('bonnen')
             .update({ leverancier_id: finalId })
             .eq('organization_id', orgId)
-            .eq('id', bonId);
+            .eq('id', bonId)
+            .select('id');
         if (error) throw new Error(error.message);
+        if (!gedaan?.length) throw new Error('Er is niets veranderd: deze bon staat op slot of bestaat niet meer.');
 
         revalidatePath('/archief');
         return { ok: true as const, leverancierId: finalId };
@@ -331,6 +333,14 @@ export async function revokeShareTokenAction(input: unknown) {
 // ── PDF verwijderen / Bon verwijderen ─────────────────────────────────
 
 const bonIdSchema = z.object({ bonId: z.number().int().positive() });
+const INTUSSEN = 'Deze bon is intussen veranderd. Vernieuw de pagina.';
+
+/** Lukt dit niet, dan blijft er een los bestand achter. Dat is niet erg: de bon zelf klopt dan al. */
+async function wisBestand(pad: string) {
+    const { createServiceSupabase } = await import('@/lib/supabase-server');
+    const { error } = await createServiceSupabase().storage.from('bonnen').remove([pad]);
+    if (error) console.warn('[archief] bestand weghalen lukte niet:', error.message);
+}
 
 /**
  * removeBonFileAction — gooit het bestand achter een bon weg (Storage + DB).
@@ -348,6 +358,7 @@ const bonIdSchema = z.object({ bonId: z.number().int().positive() });
  *     tot er nieuwe scan-resultaten komen)
  *
  * Bij een vergrendelde bon, of een bevestigde bon in een dichte periode, blijft het bestand staan.
+ * Bij een bevestigde bon in een open periode kan alleen de eigenaar het weghalen.
  *
  * Storage cleanup gebruikt service-role client (RLS strikt op bonnen-bucket).
  */
@@ -378,24 +389,12 @@ export async function removeBonFileAction(input: unknown) {
             return { ok: false as const, error: 'Aan deze bon hangt geen bestand.' };
         }
         /* Het bestand is het bewijs bij de aangifte. */
-        const vast = await waaromVast(sb, orgId, bon);
+        const vast = await waaromNietVoorHem(sb, orgId, bon);
         if (vast) return { ok: false as const, error: vast.fout };
 
-        // 2. Verwijder uit Storage (service-role, RLS-bypass nodig voor delete)
-        const { createServiceSupabase } = await import('@/lib/supabase-server');
-        const serviceSb = createServiceSupabase();
-        const { error: storageErr } = await serviceSb.storage
-            .from('bonnen')
-            .remove([bon.file_path as string]);
-
-        if (storageErr) {
-            // Niet-fataal: log en ga door met DB cleanup. Beter een orphaned
-            // storage-blob dan een halve state in DB.
-            console.warn('[removeBonFile] storage remove failed:', storageErr.message);
-        }
-
-        // 3. DB: file-velden op NULL, status terug naar pending
-        const { error: updErr } = await sb
+        // 2. DB: file-velden op NULL, status terug naar pending. Eerst de rij, dan pas het bestand:
+        //    is de bon sinds het lezen bevestigd of op slot gezet, dan blijft alles staan.
+        const { data: gedaan, error: updErr } = await sb
             .from('bonnen')
             .update({
                 file_path: null,
@@ -403,9 +402,17 @@ export async function removeBonFileAction(input: unknown) {
                 image_hash: null,
                 status: 'pending',
             })
-            .eq('id', bonId);
+            .eq('id', bonId)
+            .eq('organization_id', orgId)
+            .eq('voorbelasting_bevestigd', bon.voorbelasting_bevestigd)
+            .is('locked_at', null)
+            .select('id');
 
         if (updErr) throw new Error(updErr.message);
+        if (!gedaan?.length) return { ok: false as const, error: INTUSSEN };
+
+        // 3. Verwijder uit Storage (service-role, RLS-bypass nodig voor delete)
+        await wisBestand(bon.file_path as string);
 
         // 4. Audit-log entry
         await logBonAction(
@@ -435,6 +442,7 @@ export async function removeBonFileAction(input: unknown) {
  * Beveiliging:
  *   - vergrendelde bonnen kunnen niet weg (RLS-check + applicatie-check)
  *   - een bevestigde bon in een vastgezet kwartaal of afgesloten maand ook niet
+ *   - een bevestigde bon in een open periode kan alleen de eigenaar wissen
  *   - audit-trigger uit migratie 138000 is delete-safe (NULL user_id okay)
  */
 export async function deleteBonAction(input: unknown) {
@@ -459,20 +467,25 @@ export async function deleteBonAction(input: unknown) {
                 error: 'Vergrendelde bonnen kunnen niet verwijderd worden. Eerst ontgrendelen.',
             };
         }
-        const vast = await waaromVast(sb, orgId, bon);
+        const vast = await waaromNietVoorHem(sb, orgId, bon);
         if (vast) return { ok: false as const, error: vast.fout };
 
-        // 2. Verwijder file uit Storage (service-role)
-        if (bon.file_path) {
-            const { createServiceSupabase } = await import('@/lib/supabase-server');
-            const serviceSb = createServiceSupabase();
-            await serviceSb.storage.from('bonnen').remove([bon.file_path as string]);
-        }
-
-        // 3. DELETE bon-record. Audit-trigger logt 'delete' automatisch.
-        const { error: delErr } = await sb.from('bonnen').delete().eq('id', bonId);
+        // 2. DELETE bon-record. Audit-trigger logt 'delete' automatisch. Eerst de rij, dan pas het bestand:
+        //    is de bon sinds het lezen bevestigd of op slot gezet, dan blijft alles staan.
+        const { data: gedaan, error: delErr } = await sb
+            .from('bonnen')
+            .delete()
+            .eq('id', bonId)
+            .eq('organization_id', orgId)
+            .eq('voorbelasting_bevestigd', bon.voorbelasting_bevestigd)
+            .is('locked_at', null)
+            .select('id');
 
         if (delErr) throw new Error(delErr.message);
+        if (!gedaan?.length) return { ok: false as const, error: INTUSSEN };
+
+        // 3. Verwijder file uit Storage (service-role)
+        if (bon.file_path) await wisBestand(bon.file_path as string);
 
         revalidatePath('/archief');
         return { ok: true as const };

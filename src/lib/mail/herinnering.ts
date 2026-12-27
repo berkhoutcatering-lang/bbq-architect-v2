@@ -10,13 +10,21 @@ export interface Herinnering { /** De nieuwste mail; die gaat open bij een tik. 
 
 /** Een factuur, ook "energiefactuur" of "factuurnummer", maar niet het factuuradres of de factuurgegevens. */
 const FACTUUR = String.raw`\b\w*factu(?:ur(?!adres|gegevens|instelling|sjabloon|programma)|ren|rat)\w*`;
+/** Ook "energierekening", maar niet de bankrekening, de jaarrekening of een berekening. */
+const REKENING = String.raw`\b(?:energie|stroom|gas|water|telefoon|internet|huur)?rekening(?:en)?\b`;
 /** Hier valt altijd iets te betalen, wat er verder ook in de regel staat. */
 const DUIDELIJK = new RegExp([
     String.raw`\b(?:betalings|betaal|factuur)herinnering|\bherinnerings?(?:factu|nota)`,
     String.raw`\baanmaning|\bsommatie\b|\bingebrekestelling\b|\b(?:betalings|betaal|huur|premie)achterstand`,
     String.raw`\bachterstallige?\b(?!\s+(?:onderhoud|vakantie|verlof|administratie|uren|werk|taken|was|mails?))`,
-    String.raw`\bopenstaande?\s+(?:factu|rekening|nota|betaling|posten|post(?!\s+bij\s+post\s?nl\b)|bedrag|saldo)|\bonbetaalde?\s+(?:factu|rekening|nota)`,
-    String.raw`(?:${FACTUUR}|\b(?:rekening(?:en)?|nota|betaling(?:en)?|bedrag|saldo)\b).*\bnog\s+open\b`,
+    String.raw`\bopenstaande?\s+(?:\w*factu|\w*(?<!be)rekening|nota|betaling|vordering|posten|post(?!\s+bij\s+post\s?nl\b)|bedrag|saldo)|\bonbetaalde?\s+(?:\w*factu|\w*(?<!be)rekening|nota)`,
+    String.raw`(?:${FACTUUR}|${REKENING}|\b(?:nota|betaling(?:en)?|bedrag|saldo)\b).*(?<!\b(?:we|wij)\s+zijn\s+)\bnog\s+(?:(?:steeds|altijd)\s+)?open\b`,
+    /* "Er staat nog een factuur open", maar niet "er staat nog een factuur klaar, open hem hier". */
+    String.raw`\bsta(?:at|an)\s+(?:er\s+)?nog\b.{0,60}(?:${FACTUUR}|${REKENING}|\b(?:nota|betaling(?:en)?|bedrag|saldo)\b)(?:[^,:;!?.(–—-]|[,.]\d|\w-\w){0,80}\bopen\b`,
+    /* Alleen als het direct over de betaling gaat, niet "herinnering: korting bij betaling met iDEAL". */
+    String.raw`\bherinnering(?:en)?\b[\s:–—-]*(?:(?:voor|van|over|aan|inzake|de|uw|je|jouw|eerste|laatste)\s+)*betaling(?:en)?\b(?!\s+(?:is\s+)?(?:ontvangen|gelukt|verwerkt))`,
+    String.raw`\b(?:betalings|betaal)termijn(?:en)?\b.*\b(?:verstreken|verlopen|overschreden)\b|\b(?:verstreken|verlopen|overschreden)\s+(?:betalings|betaal)termijn|${FACTUUR}.*\bverstreken\b|\bverstreken\b.*${FACTUUR}`,
+    String.raw`\bdreig\w*\b.*\bincasso|\bincasso\b.*\bdreig`,
     String.raw`\bniet\s+(?:volledig\s+)?(?:betaald|voldaan)\b|\bbetaling(?:en)?\b.*\bniet\s+(?:mogen\s+)?ontvangen\b|\bniet\s+(?:mogen\s+)?ontvangen\b.*\bbetaling|\bgeen\s+betaling\b.*\bontvangen\b`,
     String.raw`(?:${FACTUUR}|\bnota\b)[^:]*\b(?:verlopen|(?<!\bte\s)vervallen)\b|\b(?:verlopen|vervallen):?\s+(?:${FACTUUR}|nota\b)`,
     String.raw`\b(?:incasso\w*|betaling(?:en)?|afschrijving)\b.*\b(?:mislukt|niet\s+gelukt|geweigerd|gestorneerd)\b|\bmislukte\s+(?:\w+\s+)?(?:incasso|betaling|afschrijving)`,
@@ -30,12 +38,15 @@ const HERINNERING_FACTUUR = new RegExp(String.raw`\bherinnering(?:en)?\b.*(?:${F
 /** De factuur is er, meer niet. Dat geldt niet als het de zoveelste herinnering is, als er een nummer bij staat of als er om geld gevraagd wordt: liever één keer te veel dan een aanmaning gemist. */
 const STAAT_KLAAR = /\b(?:staat|staan|is|zijn)\s+(?:nu\s+|weer\s+)?(?:klaar|beschikbaar)\b|\b(?:is|are)\s+(?:now\s+)?(?:ready|available)\b/i;
 const TOCH_MANEN = /\d|\b(?:eerste|tweede|derde|vierde|laatste|first|second|third|final|last)\b|beta+l|\bvold(?:oe|aan)|\bovermaken\b|\bpay/i;
-const HERINNERING_REKENING = /\bherinnering(?:en)?\b.*\brekening(?:en)?\b|\brekening(?:en)?\b.*\bherinnering\b/i;
+const HERINNERING_REKENING = new RegExp(String.raw`\bherinnering(?:en)?\b.*${REKENING}|${REKENING}.*\bherinnering\b`, 'i');
 /** Het woord rekening zonder dat er iets te betalen valt. Geldt alleen voor "herinnering ... rekening", en niet als er toch om geld gevraagd wordt. */
 const GEEN_REKENING = /\bhou(?:d|dt|den)?\b.*\brekening\b|\brekening\s+(?:houd|mee\b)|\b(?:bevestig|vul|activeer|controleer|koppel|verifieer|wijzig|open(?!\s+rekening))\b.*\brekening\b/i;
 const TOCH_GELD = /aanmaning|sommatie|betalingsherinnering|openstaand|onbetaald|achterstand|\bbeta(?:al|len)\b|\bvoldoen\b|\b(?:tweede|derde|vierde|laatste|\d+(?:e|de|ste))\s+herinnering\b/i;
+/** Wie met incassokosten of een incassobureau komt wil geld zien, tenzij hij het verkoopt. Een incassomachtiging en een automatische incasso zijn gewoon. */
+const INCASSO = /\bincasso(?:kosten|bureau|traject|procedure|maatregel(?:en)?)\b/i;
+const INCASSO_TE_KOOP = /\b(?:geen|zonder|lagere?)\s+(?:\w+\s+)?incasso|\b(?:bespa\w+|verlaag|gratis|korting|tips|software|webinar|whitepaper|uitbested\w+|vergelijk\w*)\b|\bnodig\s*\?|^\s*(?:wat|hoe|zo|waarom|wanneer)\b/i;
 /** Hiermee zoekt de database in de mappen met honderden mails. Elke vorm hierboven heeft er minstens één; de test bewaakt dat, en dat elk woord nodig is. */
-export const ZOEKWOORDEN = ['herinnering', 'aanmaning', 'sommatie', 'ingebreke', 'achterstand', 'achterstallig', 'openstaand', 'onbetaald', 'nog open', 'niet betaald', 'niet voldaan', 'niet volledig', 'niet ontvangen', 'niet mogen ontvangen', 'geen betaling',
+export const ZOEKWOORDEN = ['herinnering', 'aanmaning', 'sommatie', 'ingebreke', 'achterstand', 'achterstallig', 'openstaand', 'onbetaald', 'nog open', 'nog steeds', 'staat nog', 'staan nog', 'incasso', 'termijn', 'verstreken', 'niet betaald', 'niet voldaan', 'niet volledig', 'niet ontvangen', 'niet mogen ontvangen', 'geen betaling',
     'verlopen', 'vervallen', 'mislukt', 'niet gelukt', 'geweigerd', 'gestorneerd', 'reminder', 'overdue', ' due', 'payment failed', 'failed payment', 'payment declined', 'unpaid', 'outstanding', 'mahnung', 'zahlungserinnerung', 'offene'];
 /** Een antwoord op onze eigen herinnering (zie emailHelper: "Betalingsherinnering — Factuur 12 — ..."). Alleen met dat lange streepje, en niet doorgestuurd: een leverancier schrijft het bijna net zo. */
 const OP_DIE_VAN_ONS = /^(?:(?:re|antw?|aw|sv)\s*:\s*)+betalingsherinnering\s+—\s+factuur\b/i;
@@ -44,7 +55,7 @@ const AUTOMATISCH = /^\s*(?:automati(?:sch(?:e)?|c)\s+(?:antwoord|reply|response
 const POSTBODE = /^(?:mailer-daemon|postmaster)@/i;
 const MISSCHIEN = /\bherinnering(?:en)?\b|\breminder\b/i;
 /** "Herinnering, klantnummer 12": dan zegt het begin van de mail of het om geld gaat. */
-const OM_GELD = /\bopenstaand|\bniet\s+\(?(?:volledig\)?\s+)?(?:betaald|voldaan)\b|\bgeen\s+(?:\w+\s+)?betaling\b.*\bontvangen\b|\bbetalingstermijn|\bvervallen\s+factu|\b(?:outstanding|unpaid|overdue)\b|\bpayment\b.*\bdue\b/i;
+const OM_GELD = /\bopenstaand|\bniet\s+\(?(?:volledig\)?\s+)?(?:betaald|voldaan)\b|\bgeen\s+(?:\w+\s+)?betaling\b.*\bontvangen\b|\b(?:bedrag|betaling)\b(?:(?!\.\s).){0,80}\bniet\s+(?:mogen\s+|volledig\s+)?ontvangen\b|\bbetalingstermijn|\bvervallen\s+factu|\b(?:outstanding|unpaid|overdue)\b|\bpayment\b.*\bdue\b/i;
 /** Dit zegt een leverancier over zijn geld, maar ook iemand over een afspraak of een inschrijving. */
 const NOG_OPEN = /\bsta(?:at|an)\s+(?:er\s+)?nog\b.{0,40}\bopen\b|\bnog\s+niet\s+(?:mogen\s+|volledig\s+)?ontvangen\b/i;
 const GELD = /€|\beuro?\b|\bbetaling|\bbedrag|factu(?:ur|ren)|\brekening(?:en)?\b|\bnota\b/i;
@@ -53,7 +64,7 @@ const AFSPRAAK = /afspra(?:ak|ken)|reservering|inschrijv|aanmeld|uitnodiging|web
 export function isHerinnering(m: Pick<HerinneringMail, 'onderwerp' | 'stukje'> & { van_email?: string | null }): boolean {
     const o = m.onderwerp ?? '', t = m.stukje ?? '';
     if (OP_DIE_VAN_ONS.test(o) || AUTOMATISCH.test(o) || POSTBODE.test(m.van_email ?? '') || NIET_AAN_ONS.test(o)) return false;
-    if (DUIDELIJK.test(o) || (HERINNERING_FACTUUR.test(o) && (!STAAT_KLAAR.test(o) || TOCH_MANEN.test(o))) || (HERINNERING_REKENING.test(o) && (!GEEN_REKENING.test(o) || TOCH_GELD.test(o)))) return true;
+    if (DUIDELIJK.test(o) || (INCASSO.test(o) && (!INCASSO_TE_KOOP.test(o) || TOCH_GELD.test(o))) || (HERINNERING_FACTUUR.test(o) && (!STAAT_KLAAR.test(o) || TOCH_MANEN.test(o))) || (HERINNERING_REKENING.test(o) && (!GEEN_REKENING.test(o) || TOCH_GELD.test(o)))) return true;
     return MISSCHIEN.test(o) && (OM_GELD.test(t) || (NOG_OPEN.test(t) && (GELD.test(t) || !AFSPRAAK.test(`${o} ${t}`))));
 }
 

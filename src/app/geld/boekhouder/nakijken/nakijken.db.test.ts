@@ -16,10 +16,16 @@ import { NAKIJK_KOLOMMEN, nakijkBon, perKwartaal, watMist, type BonRijRuw } from
 import { pdfTekst } from '@/test/pdfTekst';
 
 /** `stuk` laat de zoveelste vraag aan een tabel mislukken, zoals bij een storing. `ai` telt hoe vaak de nagemaakte AI gevraagd werd, `opslag` wat er aan bestanden bij en weg ging.
- *  `tussen` gebeurt één keer halverwege het opslaan of verwerken van een bon: iemand anders is hem voor. */
-const { deur } = vi.hoisted(() => ({ deur: { sb: null as unknown, baas: null as unknown, wie: '', stuk: null as ((naam: string, keer: number) => boolean) | null, keer: {} as Record<string, number>, ai: 0, opslag: [] as string[], tussen: null as (() => PromiseLike<unknown>) | null } }));
+ *  `tussen` gebeurt één keer halverwege het opslaan, verwerken of classificeren van een bon: iemand anders is hem voor.
+ *  `net` gebeurt één keer vlak voor de zoveelste vraag aan een tabel. */
+const { deur } = vi.hoisted(() => ({ deur: { sb: null as unknown, baas: null as unknown, wie: '', stuk: null as ((naam: string, keer: number) => boolean) | null, keer: {} as Record<string, number>, ai: 0, opslag: [] as string[], tussen: null as (() => PromiseLike<unknown>) | null, net: null as { tabel: string; keer: number; doe: () => PromiseLike<unknown> } | null } }));
 const tussendoor = async () => { const doe = deur.tussen; deur.tussen = null; await doe?.(); };
 const naam = (t: string) => { deur.keer[t] = (deur.keer[t] ?? 0) + 1; return deur.stuk?.(t, deur.keer[t]) ? 'bestaat_niet' : t; };
+/** Dezelfde vraag aan de database, maar vlak voordat hij weggaat gebeurt er eerst iets anders. */
+const eerst = <T extends object>(vraag: T, doe: () => PromiseLike<unknown>): T => new Proxy(vraag, { get: (q, k) => {
+    if (k === 'then') return (ok: (r: unknown) => unknown, nee: (e: unknown) => unknown) => Promise.resolve(doe()).then(() => q as unknown).then(ok, nee);
+    const v = Reflect.get(q, k); return typeof v === 'function' ? (...a: unknown[]) => { const r = v.apply(q, a); return r && typeof r === 'object' ? eerst(r, doe) : r; } : v;
+} });
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/supabase-server', () => ({
     createServiceSupabase: () => ({
@@ -32,12 +38,17 @@ vi.mock('@/lib/supabase-server', () => ({
     createServerSupabase: async () => {
         const sb = deur.sb as SupabaseClient;
         return { auth: { getUser: async () => ({ data: { user: { id: deur.wie } } }) },
-            from: (t: string) => t === 'leveranciers' && deur.tussen ? { select: (k: string) => ({ then: (ok: (r: unknown) => unknown, nee: (e: unknown) => unknown) => tussendoor().then(() => sb.from(t).select(k)).then(ok, nee) }) } : sb.from(naam(t)), rpc: (f: string, p: object) => sb.rpc(naam(f), p) };
+            from: (t: string) => {
+                if (t === 'leveranciers' && deur.tussen) return eerst(sb.from(t), tussendoor);
+                const vraag = sb.from(naam(t)), net = deur.net;
+                if (net?.tabel !== t || deur.keer[t] !== net.keer) return vraag;
+                deur.net = null; return eerst(vraag, net.doe);
+            }, rpc: (f: string, p: object) => sb.rpc(naam(f), p) };
     },
 }));
 vi.mock('@/lib/aiCostCap', () => ({ enforceAiCap: async () => null }));
 vi.mock('@/lib/aiUsageServer', () => ({ logAiUsageServer: async () => {} }));
-vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: async () => { deur.ai++; return { content: [{ type: 'text', text: '{"rgs_code":"WKprVerp","confidence":0.99}' }], usage: {} }; } }; } }));
+vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: async () => { deur.ai++; await tussendoor(); return { content: [{ type: 'text', text: '{"rgs_code":"WKprVerp","confidence":0.99}' }], usage: {} }; } }; } }));
 
 const env = process.env.TESTDB_ENV
     ? Object.fromEntries(readFileSync(process.env.TESTDB_ENV, 'utf8').split('\n').filter((l) => /^\w+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^"|"$/g, '')]))
@@ -47,11 +58,12 @@ const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 const { bevestigBon, trekIn } = await import('./actions');
 const { POST: download, GET: bekijk } = await import('@/app/api/boekhouder/pakket/route');
 const { GET: cijfers, POST: sluitOfOpen } = await import('@/app/api/boekhouder/afsluiten/route');
-const { PATCH: stapel } = await import('@/app/api/boekhouder/bonnen/route');
+const { PATCH: stapel, GET: lijst } = await import('@/app/api/boekhouder/bonnen/route');
 const { POST: classificeer } = await import('@/app/api/boekhouder/classify/route');
 const { GET: aangiftes, POST: zetVast, DELETE: ontgrendel } = await import('@/app/api/financien/btw-aangifte/route');
-const { deleteBonAction, removeBonFileAction } = await import('@/app/archief/actions');
+const { deleteBonAction, removeBonFileAction, setBonLeverancierAction } = await import('@/app/archief/actions');
 const { POST: bewaar } = await import('@/app/api/bonnen/commit/route');
+const { bewaarBon } = await import('@/lib/server/bonCommit');
 const { POST: verwerk } = await import('@/app/api/bon-process/route');
 const { getWerkbank, searchBonnen } = await import('@/lib/dal/bonnen');
 /* Uit tools/testdb/mensen.sql. */
@@ -81,15 +93,16 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
     const lees = async () => ((await (deur.sb as SupabaseClient).from('bonnen').select(NAKIJK_KOLOMMEN).eq('organization_id', org).gte('datum', `${jaar}-10-01`).lte('datum', `${jaar}-12-31`)).data as unknown as BonRijRuw[]).map((r) => nakijkBon(r));
     const een = async (naam: string) => (await lees()).find((b) => b.id === id[naam])!;
     const kwartaal = async () => (await (await bekijk(new NextRequest(`http://proef.test/api?quarter=${jaar}-Q4`))).json()).voorbeeld as { regels: [string, string][]; nakijken: string[]; blokkade: string | null };
-    const pakket = async () => {
-        const r = await download(new NextRequest('http://proef.test/api', { method: 'POST', body: JSON.stringify({ quarter: `${jaar}-Q4` }) }));
+    const pakket = async (extra: object = {}) => {
+        const r = await download(new NextRequest('http://proef.test/api', { method: 'POST', body: JSON.stringify({ quarter: `${jaar}-Q4`, ...extra }) }));
         return { status: r.status, j: await r.json() as { error?: string; pdf_data_url: string; btw_af_te_dragen: number } };
     };
+    const OPNIEUW = { opnieuw_vastleggen: true };
     const ruimOp = async () => {
         for (const o of [org, ANDERE_ORG]) await sb.from('boekhouder_pakketten').delete().eq('organization_id', o).eq('period_year', jaar);
         await sb.from('bonnen').update({ locked_at: null }).eq('organization_id', org).gte('datum', `${jaar}-01-01`).lte('datum', `${jaar}-12-31`);
         for (const t of ['stock_movements', 'price_history', 'inventory']) await sb.from(t).delete().eq('organization_id', org).in(t === 'inventory' ? 'id' : 'inventory_id', ((await sb.from('inventory').select('id').eq('organization_id', org).eq('naam', ARTIKEL)).data ?? []).map((r) => r.id));
-        await sb.from('leveranciers').delete().eq('organization_id', org).in('naam', [NIEUW, ZAAK]);
+        await sb.from('leveranciers').delete().eq('organization_id', org).in('naam', [NIEUW, ZAAK, 'Proefgroothandel']);
         for (const t of ['bonnen', 'facturen']) await sb.from(t).delete().eq('organization_id', org).gte('datum', `${jaar}-01-01`).lte('datum', `${jaar}-12-31`);
         for (const t of ['btw_aangiftes', 'maand_afsluitingen']) await sb.from(t).delete().eq('organization_id', org).eq('jaar', jaar);
         await sb.from('pos_orders').delete().eq('org_id', org).gte('created_at', `${jaar}-01-01`).lte('created_at', `${jaar}-12-31`);
@@ -136,10 +149,11 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
     const teltMee = async (datum: string, o: object = {}) => { const bon = await nogNiet(datum, o); await zegJa(bon); return bon; };
     const antwoord = async (r: Response) => ({ status: r.status, j: await r.json() as { ok?: boolean; bon_id?: number; error?: string; message?: string } });
     /** Opnieuw gescand: andere bedragen en regels, met of zonder het bestand erbij. */
-    const scan = async (o: object) => antwoord(await bewaar(new NextRequest('http://proef.test/api', { method: 'POST', body: JSON.stringify({
+    const scanBody = (o: object) => ({
         bon_preview: { leverancier_naam: ZAAK, leverancier_id: null, datum: `${jaar}-01-09`, totaal_bedrag: 12.1, netto_bedrag: 10, btw_laag_bedrag: 0, btw_hoog_bedrag: 2.1 },
         items: [{ naam: ARTIKEL, aantal: 1, prijs: 10 }], image_hash: 'nieuw', mime_type: 'application/pdf', source_type: 'pdf', ...o,
-    }) })));
+    });
+    const scan = async (o: object) => antwoord(await bewaar(new NextRequest('http://proef.test/api', { method: 'POST', body: JSON.stringify(scanBody(o)) })));
     const PDF = 'data:application/pdf;base64,cHJvZWY=';
     const verwerkt = async (bon_id: number) => antwoord(await verwerk(new NextRequest('http://proef.test/api', { method: 'POST', body: JSON.stringify({ bon_id }) })));
     const voorraad = async () => (await sb.from('inventory').select('current_stock').eq('organization_id', org).eq('naam', ARTIKEL)).data!.map((r) => Number(r.current_stock));
@@ -261,7 +275,7 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         /* Hier zette alleen het pakket de maand op slot: dan mag er niet staan dat hij afgesloten is. */
         expect(laatste.j.error).not.toContain('de maand staat nog op afgesloten');
         /* Terug naar hoe het was voor de proef hierna. */
-        expect((await pakket()).j.error).toBeUndefined();
+        expect((await pakket(OPNIEUW)).j).toMatchObject({ opnieuw_vastgelegd: true, gewijzigd: false });
         expect(await allesOpSlot()).toEqual([1, 1, 'locked']);
     });
 
@@ -317,8 +331,12 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         await sb.from('boekhouder_pakketten').update({ sent_at: new Date().toISOString(), sent_to_email: 'boekhouder@voorbeeld.test' }).eq('organization_id', org).eq('period_year', jaar).eq('period_quarter', 4);
         expect(await pakketRij({ period_type: 'kwartaal', period_quarter: 4 })).toMatchObject({ status: 'concept', btw_voorbelasting_eur: 39 });
 
-        /* Privé van de helft van 18: 9 minder terug. */
-        expect((await pakket()).j).toMatchObject({ regenerated: false, gewijzigd: false, btw_af_te_dragen: 100.5 });
+        /* Privé van de helft van 18: 9 minder terug. Zonder uitdrukkelijk ja van de eigenaar legt hij niets vast en gaat er niets op slot. */
+        const cijfers = { toen: { btw_af_te_dragen_eur: 91.5, btw_voorbelasting_eur: 39 }, nu: { btw_af_te_dragen_eur: 100.5, btw_voorbelasting_eur: 30 } };
+        expect(await pakket()).toMatchObject({ status: 409, j: { error: expect.stringContaining('anders dan toen'), al_vastgelegd: { ...cijfers, mag: true } } });
+        expect(await als(MEDEWERKER, () => pakket(OPNIEUW))).toMatchObject({ status: 409, j: { error: expect.stringContaining('Alleen de eigenaar'), al_vastgelegd: { ...cijfers, mag: false } } });
+        expect([await pakketRij({ period_type: 'kwartaal', period_quarter: 4 }), await opSlot('bonnen', 10), await opSlot('facturen', 10)]).toEqual([expect.objectContaining({ status: 'concept', btw_voorbelasting_eur: 39 }), 0, 0]);
+        expect((await pakket(OPNIEUW)).j).toMatchObject({ regenerated: false, opnieuw_vastgelegd: true, gewijzigd: true, btw_af_te_dragen: 100.5 });
         expect(await pakketRij({ period_type: 'kwartaal', period_quarter: 4 })).toMatchObject({ status: 'locked', btw_voorbelasting_eur: 30, btw_af_te_dragen_eur: 100.5, sent_at: null, sent_to_email: null });
         expect([await opSlot('bonnen', 10), await opSlot('facturen', 10)]).toEqual([1, 1]);
 
@@ -338,6 +356,19 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         ].map(String));
     });
 
+    it('van slot, weer gesloten zonder nieuw pakket en er kwam een bon bij: opnieuw maken zegt dat de cijfers anders zijn', async () => {
+        expect(await maand(10, 'sluit')).toMatchObject({ status: 200 });
+        const erbij = await losseBon(`${jaar}-12-15`);
+        expect(await bevestigBon(invoer(erbij, (await rij(erbij))!.updated_at, `${jaar}-12-15`))).toEqual({ ok: true });
+        expect(await pakket()).toMatchObject({ status: 409, j: { al_vastgelegd: { toen: { bonnen_count: 3 }, nu: { bonnen_count: 4 } } } });
+        expect((await pakket(OPNIEUW)).j).toMatchObject({ opnieuw_vastgelegd: true, gewijzigd: true });
+        expect(await pakketRij({ period_type: 'kwartaal', period_quarter: 4 })).toMatchObject({ status: 'locked', bonnen_count: 4 });
+        /* Terug naar hoe het was voor de proeven hierna. */
+        await sb.from('bonnen').delete().eq('id', erbij);
+        expect(await maand(10, 'heropen')).toMatchObject({ status: 200 });
+        expect(await opSlot('bonnen', 10)).toBe(0);
+    });
+
     it('een bon die al bevestigd is wijzigt alleen de eigenaar', async () => {
         const voor = await rij(id.goed);
         expect(voor!.voorbelasting_bevestigd).toBe(true);
@@ -352,7 +383,7 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
             expect(await patch(id.goed, 'link_leverancier')).toEqual({ status: 200 });
         });
         expect((await rij(id.goed))!.voorbelasting_bevestigd).toBe(true);
-        expect(await patch(id.fout, 'mark_twijfel')).toEqual({ status: 409, fout: expect.stringContaining('vergrendeld') });
+        for (const actie of ['mark_twijfel', 'link_leverancier']) expect(await patch(id.fout, actie), actie).toEqual({ status: 409, fout: expect.stringContaining('vergrendeld') });
         expect(await als(ANDER_BEDRIJF, () => patch(id.goed, 'mark_twijfel'))).toMatchObject({ status: 404 });
     });
 
@@ -385,6 +416,46 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         expect(deur.ai).toBe(1);
         expect(await rij(id.goed)).toEqual(voor);
         expect(await rij(los)).toMatchObject({ rgs_code: 'WKprVerp', voorbelasting_bevestigd: false });
+    });
+
+    it('bevestigt hij de bon terwijl de AI nog kijkt, dan blijft zijn kostensoort staan', async () => {
+        const bon = await nogNiet(`${jaar}-05-06`, { ai_classify_status: 'pending' });
+        deur.tussen = () => zegJa(bon);
+        await classificeer(new NextRequest('http://proef.test/api', { method: 'POST', body: JSON.stringify({ bon_ids: [bon] }) }));
+        expect(deur.tussen).toBeNull();
+        expect(await rij(bon)).toMatchObject({ rgs_code: 'WBedKostOv', ai_classify_status: 'pending', voorbelasting_bevestigd: true });
+    });
+
+    it('is de bon intussen bevestigd of op slot, dan verandert een klik in het boekhouderscherm niets', async () => {
+        /** Vlak voor het wegschrijven gebeurt er iets anders met de bon: de tweede vraag aan de tabel. */
+        const terwijl = async (doe: () => PromiseLike<unknown>, klik: () => Promise<unknown>) => { deur.keer = {}; deur.net = { tabel: 'bonnen', keer: 2, doe }; const uit = await klik(); expect(deur.net).toBeNull(); return uit; };
+        const intussen = { status: 409, fout: expect.stringContaining('intussen veranderd') };
+        const bon = await nogNiet(`${jaar}-05-07`);
+        for (const [actie, extra] of [['accept', {}], ['mark_twijfel', {}], ['set_category', { rgs_code: 'WPriv' }]] as const) {
+            expect(await terwijl(() => zegJa(bon), () => patch(bon, actie, extra)), actie).toEqual(intussen);
+            expect(await rij(bon), actie).toMatchObject({ rgs_code: 'WBedKostOv', ai_classify_status: 'verified', zakelijk_pct: 100, voorbelasting_bevestigd: true });
+            await trekIn(bon);
+        }
+        /* De toegangsregels van de database houden een bon op slot ook tegen. Met de serversleutel gelden die niet, dus dan telt alleen de controle van de route zelf. */
+        const eigenaar = deur.sb; deur.sb = sb;
+        try {
+            for (const [actie, extra] of [['set_category', { rgs_code: 'WKprVerp' }], ['link_leverancier', { leverancier_naam: 'Proefgroothandel' }]] as const) {
+                expect(await terwijl(() => sb.from('bonnen').update({ locked_at: new Date().toISOString() }).eq('id', bon), () => patch(bon, actie, extra)), actie).toEqual(intussen);
+                expect(await rij(bon), actie).toMatchObject({ rgs_code: 'WBedKostOv', leverancier_id: null, locked_at: expect.any(String) });
+                await sb.from('bonnen').update({ locked_at: null }).eq('id', bon);
+            }
+        } finally { deur.sb = eigenaar; }
+    });
+
+    it('wachtend telt precies de bonnen die de knop Classificeer meeneemt', async () => {
+        const vraag = async (status: string) => await (await lijst(new NextRequest(`http://proef.test/api?month=${jaar}-03&status=${status}`))).json() as { counts: { total: number; pending: number }; rows: { id: number }[] };
+        const wacht = [await losseBon(`${jaar}-03-03`), await losseBon(`${jaar}-03-04`, { ai_classify_status: null })];
+        await teltMee(`${jaar}-03-05`, { ai_classify_status: 'pending' });
+        await teltMee(`${jaar}-03-06`, { rgs_code: null, ai_classify_status: null });
+        await losseBon(`${jaar}-03-07`, { ai_classify_status: 'twijfel' });
+        expect((await vraag('alle')).counts).toMatchObject({ total: 5, pending: 2 });
+        const wachtend = await vraag('pending');
+        expect([wachtend.counts.total, wachtend.counts.pending, wachtend.rows.map((r) => r.id).sort()]).toEqual([2, 2, wacht.sort()]);
     });
 
     it('zonder versie is niet te zien of de bon veranderde, dus dan bevestigt hij niet', async () => {
@@ -428,7 +499,7 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
 
     it('wat in een vastgezet kwartaal meetelt blijft staan: niet wijzigen, niet verplaatsen, niet wissen', async () => {
         const voor = await rij(id.goed);
-        for (const [actie, extra] of [['accept', {}], ['mark_twijfel', {}], ['set_category', { rgs_code: 'WPriv' }], ['link_leverancier', {}]] as const) expect(await patch(id.goed, actie, extra), actie).toEqual({ status: 409, fout: expect.stringContaining('al vastgezet') });
+        for (const [actie, extra] of [['accept', {}], ['mark_twijfel', {}], ['set_category', { rgs_code: 'WPriv' }]] as const) expect(await patch(id.goed, actie, extra), actie).toEqual({ status: 409, fout: expect.stringContaining('al vastgezet') });
         expect(await bevestigBon({ ...invoer(id.goed, voor!.updated_at, `${jaar}-04-02`) })).toMatchObject({ ok: false, fout: expect.stringContaining('Vierde kwartaal') });
         expect(await deleteBonAction({ bonId: id.goed })).toMatchObject({ ok: false, error: expect.stringContaining('al vastgezet') });
         expect(await rij(id.goed)).toEqual(voor);
@@ -437,6 +508,23 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         expect(await bevestigBon(invoer(verkeerd, (await rij(verkeerd))!.updated_at, `${jaar}-04-02`))).toEqual({ ok: true });
         expect(await deleteBonAction({ bonId: weg })).toEqual({ ok: true });
         expect(await rij(weg)).toBeNull();
+    });
+
+    it('een leverancier koppelen raakt de btw niet: dat mag in een vastgezet kwartaal, in het boekhouderscherm en in het Bonnenkistje', async () => {
+        const winkel = 'Proefgroothandel', mag = ['leverancier_id', 'updated_at'];
+        const stapelBon = await teltMee(`${jaar}-10-18`, { winkel }), kistjeBon = await teltMee(`${jaar}-10-19`, { winkel }), voor = await Promise.all([stapelBon, kistjeBon].map(rij));
+        expect(await patch(stapelBon, 'link_leverancier')).toEqual({ status: 200 });
+        expect(await setBonLeverancierAction({ bonId: kistjeBon, nieuweNaam: winkel })).toMatchObject({ ok: true });
+        const na = await Promise.all([stapelBon, kistjeBon].map(rij));
+        expect(na.map((r) => r!.leverancier_id)).toEqual([expect.any(Number), na[0]!.leverancier_id]);
+        expect(na.map((r) => zonder(r, ...mag))).toEqual(voor.map((r) => zonder(r, ...mag)));
+        /* Zit de bon zelf op slot, dan verandert er niets en zegt het kistje dat ook. */
+        await sb.from('bonnen').update({ leverancier_id: null }).eq('id', kistjeBon);
+        await sb.from('bonnen').update({ locked_at: new Date().toISOString() }).eq('id', kistjeBon);
+        expect(await setBonLeverancierAction({ bonId: kistjeBon, leverancierId: na[0]!.leverancier_id })).toEqual({ ok: false, error: expect.stringContaining('op slot') });
+        expect((await rij(kistjeBon))!.leverancier_id).toBeNull();
+        await sb.from('bonnen').update({ locked_at: null }).eq('id', kistjeBon);
+        await sb.from('bonnen').delete().in('id', [stapelBon, kistjeBon]);
     });
 
     it('in een afgesloten maand ook niet, als de bon zelf niet op slot zit', async () => {
@@ -459,7 +547,7 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         const btw = (r: Record<string, unknown> | null) => ['datum', 'totaal_bedrag', 'netto_bedrag', 'btw_laag_bedrag', 'btw_hoog_bedrag', 'zakelijk_pct', 'voorbelasting_bevestigd', 'voorbelasting_bevestigd_at'].map((k) => r![k]);
         const voor = await Promise.all([accept, kies, leeg].map(rij));
         /* Wat de btw wel raakt, en een medewerker: nee. */
-        for (const [bon, actie, extra] of [[accept, 'mark_twijfel', {}], [accept, 'link_leverancier', {}], [kies, 'set_category', { rgs_code: 'WPriv' }], [leeg, 'set_category', { rgs_code: 'WPriv' }]] as const) expect(await patch(bon, actie, extra), actie).toEqual({ status: 409, fout: expect.stringContaining('al vastgezet') });
+        for (const [bon, actie, extra] of [[accept, 'mark_twijfel', {}], [kies, 'set_category', { rgs_code: 'WPriv' }], [leeg, 'set_category', { rgs_code: 'WPriv' }]] as const) expect(await patch(bon, actie, extra), actie).toEqual({ status: 409, fout: expect.stringContaining('al vastgezet') });
         expect(await als(MEDEWERKER, () => patch(accept, 'accept'))).toMatchObject({ status: 403 });
         expect(await bijStoring('btw_aangiftes', () => patch(accept, 'accept'))).toMatchObject({ status: 503 });
         expect(await Promise.all([accept, kies, leeg].map(rij))).toEqual(voor);
@@ -545,6 +633,51 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         expect(await voorraad()).toEqual([2]);
         expect(await verwerkt(los)).toMatchObject({ status: 200 });
         expect(await rij(los)).toMatchObject({ btw_hoog_bedrag: 3.47, netto_bedrag: 16.53, voorbelasting_bevestigd: false });
+    });
+
+    it('een bevestigde bon in een open periode: alleen de eigenaar kan hem wissen, het bestand weghalen of de bedragen vervangen', async () => {
+        const datum = `${jaar}-05-19`, bon = await teltMee(datum), voor = await rij(bon), nee = expect.stringContaining('Alleen de eigenaar');
+        const opnieuw = { attach_to_bon_id: bon, image_hash: `h-${datum}`, new_leverancier_naam: NIEUW };
+        await als(MEDEWERKER, async () => {
+            expect(await deleteBonAction({ bonId: bon })).toEqual({ ok: false, error: nee });
+            expect(await removeBonFileAction({ bonId: bon })).toEqual({ ok: false, error: nee });
+            for (const o of [{ overwrite_totals: true }, {}]) expect(await scan({ ...opnieuw, ...o })).toEqual({ status: 403, j: { ok: false, error: 'vast', message: nee } });
+            /* Is niet te zien wie het is, dan zegt hij dat, en gebeurt er ook niets. Bij wissen is de eerste vraag het inloggen zelf. */
+            expect(await bijStoring('organization_members', () => deleteBonAction({ bonId: bon }), 2)).toEqual({ ok: false, error: expect.stringContaining('niet te zien') });
+            expect(await bijStoring('organization_members', () => scan({ ...opnieuw, overwrite_totals: true }), 2)).toMatchObject({ status: 503 });
+        });
+        /* De ochtendronde voor factuurmails is niemand, dus ook niet de eigenaar. */
+        expect((await bewaarBon({ ...scanBody(opnieuw), overwrite_totals: true }, { supabase: sb, orgId: org })).status).toBe(403);
+        expect([await rij(bon), deur.opslag, (await sb.from('leveranciers').select('id').eq('organization_id', org).eq('naam', NIEUW)).data]).toEqual([voor, [], []]);
+        /* Wat nog niet bevestigd is mag een medewerker gewoon. */
+        const los = await nogNiet(`${jaar}-05-20`);
+        await als(MEDEWERKER, async () => {
+            expect(await scan({ attach_to_bon_id: los, image_hash: `h-${jaar}-05-20`, overwrite_totals: true })).toMatchObject({ status: 200 });
+            expect(await removeBonFileAction({ bonId: los })).toEqual({ ok: true });
+            expect(await deleteBonAction({ bonId: los })).toEqual({ ok: true });
+        });
+        expect(await deleteBonAction({ bonId: bon })).toEqual({ ok: true });
+        expect([await rij(los), await rij(bon), deur.opslag]).toEqual([null, null, [`weg ${org}/proef.pdf`, `weg ${org}/proef.pdf`]]);
+        deur.opslag = [];
+    });
+
+    it('een ontbrekend bestand mag een medewerker wel bij een bevestigde bon zetten, en dan verandert er verder niets', async () => {
+        const bon = await teltMee(`${jaar}-05-21`, { file_path: null }), voor = await rij(bon), mag = ['file_path', 'file_mime', 'image_hash', 'updated_at'];
+        expect(await als(MEDEWERKER, () => scan({ attach_to_bon_id: bon, file_data_url: PDF, new_leverancier_naam: NIEUW }))).toMatchObject({ status: 200, j: { bon_id: bon } });
+        const na = await rij(bon);
+        expect([zonder(na, ...mag), `erbij ${na!.file_path}`]).toEqual([zonder(voor, ...mag), deur.opslag[0]]);
+        deur.opslag = [];
+    });
+
+    it('bevestigt de eigenaar de bon terwijl een medewerker hem wist of het bestand weghaalt, dan blijven bon en bestand staan', async () => {
+        const bon = await nogNiet(`${jaar}-05-22`);
+        for (const doe of [deleteBonAction, removeBonFileAction]) {
+            const eigenaar = deur.sb as SupabaseClient;
+            deur.keer = {}; deur.net = { tabel: 'bonnen', keer: 2, doe: () => eigenaar.from('bonnen').update({ voorbelasting_bevestigd: true }).eq('id', bon) };
+            expect(await als(MEDEWERKER, () => doe({ bonId: bon }))).toEqual({ ok: false, error: expect.stringContaining('intussen veranderd') });
+            expect([await rij(bon), deur.opslag, deur.net]).toMatchObject([{ voorbelasting_bevestigd: true, file_path: `${org}/proef.pdf` }, [], null]);
+            expect(await trekIn(bon)).toEqual({ ok: true });
+        }
     });
 
     it('bevestigt hij de bon terwijl die nog bewaard of verwerkt wordt, dan telt nooit iets mee dat hij niet zag', async () => {

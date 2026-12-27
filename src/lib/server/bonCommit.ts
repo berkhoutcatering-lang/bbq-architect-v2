@@ -14,7 +14,7 @@
  *   - organization_id komt van de aanroeper (sessie of ochtendronde), nooit uit de inhoud
  *   - elke query filtert op organisatie
  *   - image_hash dedup zodat dezelfde bon niet 2× ge-committed kan
- *   - een bevestigde bon in een dichte periode verandert niet; alleen een ontbrekend bestand mag er nog bij
+ *   - een bevestigde bon verandert niet meer in een dichte periode, en anders alleen door de eigenaar; een ontbrekend bestand mag er altijd nog bij
  *   - Zod-validated input
  *   - Tracks audit-trail via bestaande trg_audit_bonnen trigger
  */
@@ -23,7 +23,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { createServiceSupabase } from '@/lib/supabase-server';
-import { waaromVast } from '@/lib/dal/afgesloten';
+import { waaromNietVoorHem } from '@/lib/dal/afgesloten';
 import type { BonContext } from './bonExtract';
 
 const ItemSchema = z.object({
@@ -166,13 +166,18 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
     // scant 'n bon, knop faalt of upload werd geskipped, scant opnieuw —
     // verwacht dat 't gewoon werkt.
     if (!existingBonId && body.image_hash) {
-        const { data: dup } = await supabase
+        const { data: dup, error: dupFout } = await supabase
             .from('bonnen')
             .select('id, file_path, locked_at, datum, voorbelasting_bevestigd')
             .eq('organization_id', orgId)
             .eq('image_hash', body.image_hash)
             .limit(1)
             .maybeSingle();
+        /* Niet te zien of hij er al is: dan niet bewaren, anders staat dezelfde bon er straks twee keer in. */
+        if (dupFout) {
+            console.error('[bonCommit] zoeken naar dezelfde bon:', dupFout.message);
+            return NextResponse.json({ ok: false, error: 'db_error', message: 'Het bewaren lukt nu niet. Probeer het zo nog eens.' }, { status: 503 });
+        }
         if (dup) {
             if (dup.locked_at) {
                 // Vergrendeld → niet aanraken
@@ -205,9 +210,9 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
         }
     }
 
-    /* Telt hij al mee in een dichte periode, dan mag er alleen nog een ontbrekend bewijsstuk bij. Een oude bon heeft zijn foto in de rij zelf;
+    /* Telt hij al mee in een dichte periode, of is dit niet de eigenaar, dan mag er alleen nog een ontbrekend bewijsstuk bij. Een oude bon heeft zijn foto in de rij zelf;
        die is te groot om op te halen, dus alleen vragen of hij er is. */
-    const vast = bestaand ? await waaromVast(supabase, orgId, bestaand) : null;
+    const vast = bestaand ? await waaromNietVoorHem(supabase, orgId, bestaand) : null;
     const zonderFoto = vast ? await supabase.from('bonnen').select('id').eq('id', existingBonId!).or('image_url.is.null,image_url.eq.').maybeSingle() : null;
     const alleenBestand = !!vast && vast.soort !== 'onbekend' && !existingHasFile && !!zonderFoto?.data && !!body.file_data_url && !body.overwrite_totals;
     /* Zonder bon_id in het antwoord: het scherm leest een 409 mét nummer als "staat er al in". */
