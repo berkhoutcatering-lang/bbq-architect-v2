@@ -38,15 +38,15 @@ export default async function KantoorProefPagina({ searchParams }: { searchParam
                 },
                 {
                     id: 'b', ketenId: 'k2', positie: 2, soort: 'twijfel', gekozen: 'A',
-                    reden: 'Factuur van Bidfood met factuurref en klantnummer.',
-                    vraag: 'Telt deze afzender? Bidfood stuurde "Informatieve Factuur 11FVN7".',
+                    reden: 'Factuur van een groothandel met factuurnummer en klantnummer.',
+                    vraag: 'Telt deze afzender? Proefgroothandel stuurde "Informatieve factuur P-1001".',
                     opties: [{ letter: 'A', tekst: 'Ja, telt als inkoopbon' }, { letter: 'B', tekst: 'Nee, vraag er niet meer naar' }, { letter: 'C', tekst: 'Later' }],
                     regels: [],
                 },
                 {
                     id: 'c', ketenId: 'k3', positie: 3, soort: 'twijfel', gekozen: null,
                     reden: 'Eerste contact met leverancier, nog geen order of levering.',
-                    vraag: 'Telt deze afzender? Setz-Apart Specerijen stuurde "RE: Contactformulier".',
+                    vraag: 'Telt deze afzender? Kruidenier Proef stuurde "RE: Contactformulier".',
                     opties: [{ letter: 'A', tekst: 'Ja, ik lees zijn mail zelf' }, { letter: 'B', tekst: 'Nee, vraag er niet meer naar' }, { letter: 'C', tekst: 'Later' }],
                     regels: [],
                 },

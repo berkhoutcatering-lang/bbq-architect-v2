@@ -105,8 +105,9 @@ export function maakLijst(wachtend: WachtendeKetting[]): Lijst {
     return { keuzes, doorgeschoven: gesorteerd.slice(MAX_KEUZES).map((k) => k.id), schaduw };
 }
 
-/** De melding voor het lijstje. Een betalingsherinnering gaat voor, maar zonder naam of bedrag: die staan straks op een vergrendeld scherm. */
-export function lijstMelding(l: Lijst, herinneringen = 0): { title: string; body: string } | null {
+/** De melding voor het lijstje. Een betalingsherinnering gaat voor. Nooit een naam, onderwerp of bedrag: dit staat op een vergrendeld scherm. null = zijn mail was niet te lezen. */
+export function lijstMelding(l: Lijst, herinneringen: number | null = 0): { title: string; body: string } | null {
+    if (herinneringen === null) return { title: 'Je mail was niet te lezen', body: 'Er kan een betalingsherinnering liggen. Tik om te kijken.' };
     if (herinneringen > 0) {
         const n = l.keuzes.length;
         return {
@@ -119,7 +120,7 @@ export function lijstMelding(l: Lijst, herinneringen = 0): { title: string; body
     const door = l.doorgeschoven.length ? ` (${l.doorgeschoven.length} schuift door naar morgen)` : '';
     return {
         title: n === 1 ? 'Vandaag 1 keuze voor jou' : `Vandaag ${n} keuzes voor jou`,
-        body: `${l.keuzes[0].vraag}${n > 1 ? ` +${n - 1}` : ''}${door}`.slice(0, 180),
+        body: `Tik om te kijken.${door}`,
     };
 }
 
@@ -141,6 +142,8 @@ export interface LeegBron {
     gemaakt: boolean;
     /** Staat onbekende mail op echt? */
     aan: boolean;
+    /** Vandaag aangezet: de eerste vragen komen morgen. */
+    netAan?: boolean;
     /** Vragen die op proef klaarliggen. */
     proef: number;
     /** Vragen die op echt staan maar vandaag niet meer op de lijst kwamen. */
@@ -153,8 +156,9 @@ export function waaromLeeg(b: LeegBron): string {
     if (b.fout) return `De post is niet goed nagekeken: ${b.fout} Het lijstje kan dus onterecht leeg zijn.`;
     if (!b.gemaakt) return 'Het lijstje van vandaag is er nog niet. Het komt elke ochtend na 07:00.';
     if (!b.aan) return b.proef > 0
-        ? `Onbekende mail staat nog op proef. Er ${b.proef === 1 ? 'ligt 1 vraag' : `liggen ${b.proef} vragen`} van de proef klaar, maar die krijg je niet op je lijstje. Zet onbekende mail hieronder aan om mee te beslissen.`
+        ? `Onbekende mail staat nog op proef. Er ${b.proef === 1 ? 'ligt 1 vraag' : `liggen ${b.proef} vragen`} van de proef. Die krijg je niet op je lijstje, ook later niet. Zet je onbekende mail hieronder aan, dan vraag ik vanaf de volgende ochtend naar nieuwe mail.`
         : 'Onbekende mail staat nog op proef. Daarom krijg je er geen vragen over.';
     if (b.wacht > 0) return `${b.wacht === 1 ? 'Er kwam na het maken van dit lijstje 1 vraag bij. Die staat' : `Er kwamen na het maken van dit lijstje ${b.wacht} vragen bij. Die staan`} morgen op je lijstje.`;
+    if (b.netAan) return 'Onbekende mail staat sinds vandaag aan. De eerste vragen komen morgen na 07:00, als er dan nieuwe mail is.';
     return 'Er kwam geen mail van een onbekende afzender bij. Je hoeft niets te kiezen.';
 }

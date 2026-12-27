@@ -122,7 +122,7 @@ export default function Vandaag(props: {
     return (
         <main className={s.pagina}>
             <header className={s.kop}>
-                <p className={s.klein}>Kantoor · {props.datum}</p>
+                <p className={s.klein}>Kantoor · {new Date(`${props.datum}T12:00:00Z`).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' })}</p>
                 <h1 className={s.titel}>
                     {kaarten.length === 0 ? 'Niets te kiezen' : nogTeDoen === 0 ? 'Alles gekozen' : `${nogTeDoen} ${nogTeDoen === 1 ? 'keuze' : 'keuzes'} voor jou`}
                 </h1>

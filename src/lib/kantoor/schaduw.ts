@@ -41,6 +41,13 @@ export async function zetOnbekendeMailOp(sb: SupabaseClient, modus: Modus): Prom
     if (error || !data?.length) throw new Error(error?.message ?? 'soort twijfel bestaat niet');
 }
 
+/** Vandaag aangezet? Dan komen de eerste vragen pas morgen. */
+export async function onbekendeMailNetAan(sb: SupabaseClient, nu = new Date()): Promise<boolean> {
+    const { data, error } = await sb.from('kantoor_kettingsoorten').select('modus, echt_sinds').eq('soort', 'twijfel').maybeSingle();
+    if (error) throw new Error(`kettingsoorten lezen: ${error.message}`);
+    return data?.modus === 'echt' && data.echt_sinds === amsterdamDatum(nu);
+}
+
 /** De stand van de schakelaar: hiermee begint nieuw werk. */
 export const modusVan = (modi: Modi, soort: string): Modus => modi.get(soort) ?? 'schaduw';
 

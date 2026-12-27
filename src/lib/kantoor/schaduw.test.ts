@@ -19,8 +19,9 @@ const ketting = (id: string, p: Record<string, unknown> = {}) => ({
     id, organization_id: 'org', soort: 'drank', titel: id, status: 'wacht_op_jou', modus: 'echt', akkoord_niveau: 2,
     plan: { leverancier: 'Test' }, created_at: `2026-12-1${id.slice(-1)}T05:00:00Z`, gepusht_at: null, ...p,
 });
-const telefoon = [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }];
+const telefoon = [{ id: 'p1', organization_id: 'org', user_id: 'eigenaar', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }];
 const kantoor = (modus: string | null, ketens = [ketting('k1')]) => nepSupabase({
+    organization_members: [{ organization_id: 'org', user_id: 'eigenaar', role: 'Admin', status: 'active' }],
     kantoor_ketens: ketens, kantoor_push_abonnementen: telefoon,
     kantoor_kettingsoorten: modus ? [{ soort: 'drank', modus }] : [],
 }, UNIEK);

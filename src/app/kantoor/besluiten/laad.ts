@@ -2,7 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { bundel, stelLijstSamen, type Lijstvoorstel } from '@/lib/kantoor/dossier/besluit';
 import { maakKaarten, zonderCode, type DossierRij, type Factuurkaart, type KetenRij } from '@/lib/kantoor/dossier/kaart';
-import { eenKeerVragen, voorstelLeverancier } from '@/lib/kantoor/dossier/herken';
+import { andereNummers, eenKeerVragen, voorstelLeverancier } from '@/lib/kantoor/dossier/herken';
 import { leesBesluiten } from '@/lib/kantoor/dossier/opslag';
 import { keurNummers } from '@/lib/kantoor/leverancier';
 
@@ -69,7 +69,9 @@ export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijs
         const l = levOp.get(dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? -1);
         const keuzes = k.vraag === 'dubbel' ? eis<Kaart['keuzes']>(await sb.rpc('kantoor_dossier_vragen', { p_org: orgId, p_dossier: k.dossierId }), 'vragen lezen') : [];
         const plan = planOp.get(k.id);
-        return { ...k, voorstel: k.vraag === 'leverancier' && !k.vraagtekst ? voorstelLeverancier(plan?.op_papier, plan?.koppeling, alle) : null, telling: tellingen.get(k.dossierId ?? '') ?? null, keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
+        const anders = k.vraag === 'leverancier' && Boolean(plan?.op_papier) && andereNummers(k.nummers, rijen.filter((r) => r.id !== k.id && r.plan.op_papier === plan?.op_papier).map((r) => ({ kvk: r.plan.lezing?.kop?.kvk ?? null, btw: r.plan.lezing?.kop?.btwNummer ?? null, iban: r.plan.lezing?.kop?.iban ?? null })));
+        return { ...k, ...(anders ? { punten: [...k.punten, `Op een andere factuur van ${plan?.op_papier} staan andere nummers. Kijk eerst welke echt is; bel ze op een nummer dat je al had.`] } : {}),
+            voorstel: k.vraag === 'leverancier' && !k.vraagtekst && !anders ? voorstelLeverancier(plan?.op_papier, plan?.koppeling, alle) : null, telling: tellingen.get(k.dossierId ?? '') ?? null, keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
     }));
     return {
         kaarten: eenKeerVragen(kaarten, (k) => dossierOp.get(k.dossierId ?? '')?.leverancier_id ?? null),

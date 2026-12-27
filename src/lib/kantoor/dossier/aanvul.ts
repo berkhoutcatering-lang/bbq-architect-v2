@@ -5,9 +5,10 @@
  * Wat hier is aangevuld staat in `afgeleid`, zodat Mathijs het op de kaart ziet. Of de factuur sluit, zegt alleen `natel`.
  */
 import { aantalStaat, bedragStaat, btwManieren, btwOpPapier, inhoudUitRegel, natel, prijsBasis, pctStaat, pcten, PCT, regelOp, rond, som, type Lezing, type Natelling } from './lees';
+import { isBijkomend } from './regel';
 
 /** Ophogen als het aanvullen of narekenen verandert: dan rekent de ronde facturen die niet klopten één keer opnieuw na. */
-export const REKEN_VERSIE = 2;
+export const REKEN_VERSIE = 3;
 
 const zonderPct = (t: string) => t.replace(PCT, ' ');
 /** Elk bedrag met twee decimalen op de regel, in centen. */
@@ -43,6 +44,9 @@ const WEGGEVALLEN = /^p(\d+) r(\d+): geen artikelcode en geen omschrijving op de
 /** "0,5 x Testbier (Tripel 9%) 33cl blik doos € 57,00 € 28,50 21%": aantal, omschrijving, prijs, totaal en btw, en verder niets. */
 const HELE_REGEL = /^(\d+(?:,\d+)?)\s*[x×]\s+(.*\p{L}{3}.*?)\s+€?\s*(\d[\d.]*,\d{2})\s+€?\s*(\d[\d.]*,\d{2})\s+(\d+(?:,\d+)?)\s*%$/u;
 
+/** "van 24 stuks" of "stuks": alleen het vervolg van een doosinhoud. "Nalevering volgt: doos van 24" gaat over iets anders en telt niet. */
+const VERVOLG = /^(?:(?:doos|tray|krat|pak)\s+)?(?:(?:van|à|á|a)\s+)?(?:\d+\s*)?(?:stuks?|st\.?|flessen|fles|blikken|blik|flesjes|blikjes)?$/i;
+
 /**
  * Weggevallen regels zelf van het papier halen. Alleen als elke weggevallen regel helemaal te ontleden is, aantal keer prijs het
  * regeltotaal geeft, en alle regels samen daarna precies het gedrukte totaal zijn. Anders blijft alles zoals het was.
@@ -59,10 +63,11 @@ function raapOp(l: Lezing, doc: string): string[] | null {
         if (!t || !m || bedragenOp(t).length !== 2) return null;
         const [prijsCents, regeltotaalCents] = bedragenOp(t);
         const onder = regelOp(doc, { pagina, regel: regel + 1 });
-        const samen = onder && !bedragenOp(onder).length ? `${m[2]} ${onder}` : m[2];
+        const samen = onder && VERVOLG.test(onder.trim()) ? `${m[2]} ${onder}` : m[2];
+        const bijkomend = isBijkomend(m[2]);
         const r: Lezing['regels'][number] = {
-            nr: ++nr, soort: 'artikel', bijkomend: false, omschrijving: m[2], leverancierscode: null, aantal: Number(m[1].replace(',', '.')), eenheid: null,
-            inhoud: inhoudUitRegel(m[2]) ?? inhoudUitRegel(samen), prijsCents, regeltotaalCents, btwPct: Number(m[5].replace(',', '.')), vindplaats: { pagina, regel },
+            nr: ++nr, soort: 'artikel', bijkomend, omschrijving: m[2], leverancierscode: null, aantal: Number(m[1].replace(',', '.')), eenheid: null,
+            inhoud: bijkomend ? null : inhoudUitRegel(m[2]) ?? inhoudUitRegel(samen), prijsCents, regeltotaalCents, btwPct: Number(m[5].replace(',', '.')), vindplaats: { pagina, regel },
         };
         if (!aantalStaat(t, r.aantal!) || prijsBasis(r) !== 'eenheid') return null;
         erbij.push(r);
@@ -86,7 +91,9 @@ export function vulAan(l0: Lezing, doc: string): Lezing {
         const c = totaalBij(los, woord);
         if (c !== null) { l.kop[veld] = c; gevuld.add(`kop.${veld}`); }
     }
-    for (const melding of raapOp(l, doc) ?? []) { gevuld.add(melding); los = buitenDeRegels(); }
+    const opgeraapt = raapOp(l, doc) ?? [];
+    for (const melding of opgeraapt) { gevuld.add(melding); los = buitenDeRegels(); }
+    if (opgeraapt.length) afgeleid.push(`${opgeraapt.length === 1 ? '1 regel was' : `${opgeraapt.length} regels waren`} bij het lezen weggevallen en ${opgeraapt.length === 1 ? 'is' : 'zijn'} daarna letterlijk van het papier gehaald: ${l.regels.slice(-opgeraapt.length).map((r) => r.omschrijving).join('; ')}.`);
 
     /* Geen stukprijs gedrukt, wel aantal en regeltotaal: delen mag, als het op de cent uitkomt en er niets anders op de regel staat. */
     for (const r of l.regels) {
@@ -124,6 +131,15 @@ export function vulAan(l0: Lezing, doc: string): Lezing {
     return { ...l, nietGevonden: l.nietGevonden.filter((n) => !gevuld.has(n)), ...(afgeleid.length ? { afgeleid } : {}) };
 }
 
+/** De omschrijving staat op deze regel, of begint hier en eindigt op de regel eronder. */
+function staatOp(t: string, onder: string | undefined, oms: string): boolean {
+    if (t.includes(oms)) return true;
+    const rest = onder?.trim();
+    if (!rest || !oms.endsWith(rest)) return false;
+    const begin = oms.slice(0, -rest.length).trim();
+    return begin.length > 0 && t.includes(begin);
+}
+
 /**
  * Een factuur die al betaald gelezen is nog eens narekenen met de tekst van nu. De regelnummers kunnen verschoven zijn:
  * elke regel moet terug te vinden zijn, anders null en blijft alles zoals het was.
@@ -138,7 +154,7 @@ export function herreken(l: Lezing, doc: string): { lezing: Lezing; natelling: N
         const vast = (r.vindplaats?.regel ?? 0) - 1, tv = paginas[p]?.[vast];
         const j = r.regeltotaalCents === null ? -1
             : !r.omschrijving ? (tv !== undefined && !bezet.has(`${p}-${vast}`) && r.aantal !== null && aantalStaat(tv, r.aantal) && bedragStaat(tv, r.regeltotaalCents) ? vast : -1)
-            : (paginas[p] ?? []).findIndex((t, i) => !bezet.has(`${p}-${i}`) && t.includes(r.omschrijving) && bedragStaat(t, r.regeltotaalCents!));
+            : (paginas[p] ?? []).findIndex((t, i, alle) => !bezet.has(`${p}-${i}`) && staatOp(t, alle[i + 1], r.omschrijving) && bedragStaat(t, r.regeltotaalCents!));
         if (j < 0) return null;
         bezet.add(`${p}-${j}`);
         regels.push({ ...r, vindplaats: { pagina: p + 1, regel: j + 1 } });

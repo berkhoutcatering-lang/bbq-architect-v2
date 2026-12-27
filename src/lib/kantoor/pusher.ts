@@ -51,11 +51,19 @@ export async function webPushVerstuurder(): Promise<Verstuurder> {
 
 export interface PushUitslag { verstuurd: number; mislukt: number; opgeruimd: number }
 
-/** Stuur één melding naar alle telefoons van de organisatie, of met `userId` alleen naar die van hem. Verlopen abonnementen (404/410) gaan weg. */
+/** Wie nu eigenaar is. Een telefoon van iemand die weg is of alleen telt, krijgt niets. */
+export async function eigenaren(sb: SupabaseClient, orgId: string): Promise<string[]> {
+    const { data, error } = await sb.from('organization_members').select('user_id').eq('organization_id', orgId).eq('role', 'Admin').eq('status', 'active');
+    if (error) throw new Error(`eigenaren lezen: ${error.message}`);
+    return (data ?? []).map((r) => r.user_id as string).filter(Boolean);
+}
+
+/** Stuur één melding naar de telefoons van de eigenaren, of met `userId` alleen naar die van hem. Verlopen abonnementen (404/410) gaan weg. */
 export async function pushNaarOrg(sb: SupabaseClient, orgId: string, m: Melding, stuur: Verstuurder, userId?: string): Promise<PushUitslag> {
     const uit: PushUitslag = { verstuurd: 0, mislukt: 0, opgeruimd: 0 };
-    const vraag = sb.from('kantoor_push_abonnementen').select('id, endpoint, p256dh, auth').eq('organization_id', orgId);
-    const { data, error } = await (userId ? vraag.eq('user_id', userId) : vraag);
+    const wie = (await eigenaren(sb, orgId)).filter((id) => !userId || id === userId);
+    if (!wie.length) return uit;
+    const { data, error } = await sb.from('kantoor_push_abonnementen').select('id, endpoint, p256dh, auth').eq('organization_id', orgId).in('user_id', wie);
     if (error) throw new Error(`abonnementen lezen: ${error.message}`);
     const payload = JSON.stringify({ title: m.title, body: m.body, tag: m.tag, data: { url: m.url }, actions: [{ action: 'view', title: 'Openen' }] });
     for (const abo of (data ?? []) as Abonnement[]) {
@@ -76,7 +84,7 @@ export async function pushNaarOrg(sb: SupabaseClient, orgId: string, m: Melding,
     return uit;
 }
 
-interface Open { id: string; organization_id: string; soort: string; titel: string | null; akkoord_niveau: number; plan: Record<string, unknown> }
+interface Open { id: string; organization_id: string; soort: string; akkoord_niveau: number; plan: Record<string, unknown> }
 
 /** Meldingen voor kettingen die nu iets van jou nodig hebben (niveau 2 of rood). Eén keer per ketting. */
 export async function stuurOpenMeldingen(sb: SupabaseClient, stuur: Verstuurder, nu = new Date()): Promise<PushUitslag & { kettingen: number; rust: boolean }> {
@@ -85,7 +93,7 @@ export async function stuurOpenMeldingen(sb: SupabaseClient, stuur: Verstuurder,
     const modi = await laadModi(sb);
     const { data, error } = await alleenEcht(sb
         .from('kantoor_ketens')
-        .select('id, organization_id, soort, titel, akkoord_niveau, plan'), modi)
+        .select('id, organization_id, soort, akkoord_niveau, plan'), modi)
         .eq('status', 'wacht_op_jou')
         .is('gepusht_at', null)
         .limit(50);
@@ -94,7 +102,8 @@ export async function stuurOpenMeldingen(sb: SupabaseClient, stuur: Verstuurder,
     for (const k of nodig) {
         const r = await pushNaarOrg(sb, k.organization_id, {
             title: k.plan?.rood === true ? 'Er is iets rood' : 'Er wacht iets op jou',
-            body: (k.titel ?? k.soort).slice(0, 180),
+            /* Geen titel: daar staat een naam of bedrag in, en dit komt op een vergrendeld scherm. */
+            body: 'Tik om te kijken.',
             url: `/kantoor/vandaag#${k.id}`,
             tag: `kantoor-${k.id}`,
         }, stuur);

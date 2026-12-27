@@ -102,6 +102,7 @@ describe('Receptie en Twijfelrechter', () => {
     });
 });
 
+const LEDEN = [['eigenaar', 'Admin', 'active'], ['teller', 'Medewerker', 'active'], ['weg', 'Admin', 'inactive']].map(([user_id, role, status]) => ({ organization_id: 'org', user_id, role, status }));
 const AAN = [{ soort: 'drank', modus: 'echt' }];
 
 describe('Ochtendlijst en Pusher', () => {
@@ -114,7 +115,8 @@ describe('Ochtendlijst en Pusher', () => {
         const { client, db } = nepSupabase({
             kantoor_kettingsoorten: AAN,
             kantoor_ketens: [wachtend('k1'), wachtend('k2'), wachtend('k3'), wachtend('k4'), wachtend('k5', { modus: 'schaduw' })],
-            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
+            organization_members: LEDEN,
+            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', user_id: 'eigenaar', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
         }, UNIEK);
         const { stuur, verstuurd } = stuurder();
         const a = await maakOchtendlijsten(client, stuur, ZEVEN_UUR);
@@ -138,7 +140,8 @@ describe('Ochtendlijst en Pusher', () => {
         const { client } = nepSupabase({
             kantoor_kettingsoorten: AAN,
             kantoor_ketens: [wachtend('k1', { akkoord_niveau: 2 }), wachtend('k2', { akkoord_niveau: 2, modus: 'schaduw' }), wachtend('k3')],
-            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
+            organization_members: LEDEN,
+            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', user_id: 'eigenaar', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
         }, UNIEK);
         const { stuur, verstuurd } = stuurder();
         expect(await stuurOpenMeldingen(client, stuur, new Date('2026-12-20T23:00:00Z'))).toMatchObject({ rust: true, verstuurd: 0 });
@@ -150,7 +153,8 @@ describe('Ochtendlijst en Pusher', () => {
         const { client, db } = nepSupabase({
             kantoor_kettingsoorten: AAN,
             kantoor_ketens: [wachtend('k1')],
-            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
+            organization_members: LEDEN,
+            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', user_id: 'eigenaar', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }],
         }, UNIEK);
         const stuur = vi.fn(async () => { throw Object.assign(new Error('gone'), { statusCode: 410 }); });
         await maakOchtendlijsten(client, stuur, ZEVEN_UUR);
@@ -161,7 +165,8 @@ describe('Ochtendlijst en Pusher', () => {
         const mail = { organization_id: 'org', van_naam: 'Proefhandel', van_email: 'admin@proefhandel.nl', stukje: '', ontvangen_at: '2026-12-18T09:00:00Z', heeft_bijlage: true, factuur_bedrag_cents: null, van_mij: false, status: 'open', map: 'facturen' };
         const { client, db } = nepSupabase({
             kantoor_kettingsoorten: [{ soort: 'drank', modus: 'schaduw' }], kantoor_ketens: [],
-            kantoor_push_abonnementen: [telefoon('p1', 'eigenaar'), telefoon('p2', 'teller')],
+            organization_members: LEDEN,
+            kantoor_push_abonnementen: [telefoon('p1', 'eigenaar'), telefoon('p2', 'teller'), telefoon('p3', 'weg')],
             mail_berichten: [{ ...mail, id: 'm1', user_id: 'eigenaar', onderwerp: 'Betalingsherinnering 901' }, { ...mail, id: 'm2', user_id: 'eigenaar', onderwerp: 'Aanmaning 900', status: 'afgehandeld' }],
         }, UNIEK);
         const naar: string[] = [];
@@ -172,25 +177,65 @@ describe('Ochtendlijst en Pusher', () => {
         expect(db.kantoor_lijsten).toHaveLength(1);
     });
     it('van melding tot keuze: één nee sluit alle vragen over die afzender en boekt of verstuurt niets', async () => {
-        const vraag = (id: string, van: string) => ({ ...wachtend(id), soort: 'twijfel', plan: { van_email: van, voorstel: 'geen' } });
+        const vraag = (id: string, van: string, map = 'facturen') => ({ ...wachtend(id), soort: 'twijfel', plan: { van_email: van, van_naam: 'Geheim', onderwerp: 'Offerte € 12,00', map, voorstel: 'geen' } });
         const { client, db } = nepSupabase({
             kantoor_kettingsoorten: [{ soort: 'twijfel', modus: 'echt' }, { soort: 'drank', modus: 'schaduw' }],
-            kantoor_ketens: [vraag('k1', 'a@proefhandel.nl'), vraag('k2', 'b@proefhandel.nl'), vraag('k3', 'c@anders.nl')],
+            kantoor_ketens: [vraag('k1', 'a@proefhandel.nl'), vraag('k2', 'b@proefhandel.nl'), vraag('k3', 'c@anders.nl'), vraag('k4', 'd@proefhandel.nl', 'aanvragen')],
+            organization_members: LEDEN,
+            kantoor_push_abonnementen: ['eigenaar', 'teller', 'weg'].map((user_id) => ({ id: user_id, organization_id: 'org', user_id, endpoint: `https://push.example/${user_id}`, p256dh: 'x', auth: 'y' })),
         }, UNIEK);
-        await maakOchtendlijsten(client, null, ZEVEN_UUR);
+        const uit: { naar: string; tekst: string }[] = [];
+        expect(await maakOchtendlijsten(client, async (a, tekst) => { uit.push({ naar: a.id, tekst }); return { statusCode: 201 }; }, ZEVEN_UUR)).toMatchObject({ gepusht: 1, mislukt: 0 });
+        /* Eén melding, alleen naar de eigenaar, zonder naam, onderwerp of bedrag. */
+        expect(uit.map((x) => x.naar)).toEqual(['eigenaar']);
+        expect(JSON.parse(uit[0].tekst)).toMatchObject({ title: 'Vandaag 2 keuzes voor jou', data: { url: '/kantoor/vandaag' } });
+        expect(uit[0].tekst).not.toMatch(/Geheim|Offerte|€/);
+
         expect(db.kantoor_keuzes.map((x) => x.keten_id)).toEqual(['k1', 'k3']);
-        await kies(client, 'org', db.kantoor_keuzes[0].id as string, 'B');
-        expect(db.kantoor_ketens.map((x) => x.status)).toEqual(['afgewezen', 'afgewezen', 'wacht_op_jou']);
-        expect(db.kantoor_afzenders).toEqual([expect.objectContaining({ afzender: '@proefhandel.nl', ketting: 'negeren' })]);
-        expect(Object.keys(db).sort()).toEqual(['kantoor_afzenders', 'kantoor_ketens', 'kantoor_kettingsoorten', 'kantoor_keuzes', 'kantoor_lijsten', 'kantoor_push_abonnementen']);
+        const eerste = db.kantoor_keuzes[0].id as string;
+        const standen = () => db.kantoor_ketens.map((x) => x.status);
+        await kies(client, 'org', eerste, 'B');
+        /* k4 is een aanvraag van iemand anders bij dat bedrijf: die blijft liggen. */
+        expect(standen()).toEqual(['afgewezen', 'afgewezen', 'wacht_op_jou', 'wacht_op_jou']);
+        expect(db.kantoor_afzenders.map((x) => [x.afzender, x.ketting])).toEqual([['@proefhandel.nl', 'negeren'], ['a@proefhandel.nl', 'negeren']]);
+
+        /* Toch later: alles wacht weer en de afzender is niet meer genegeerd. */
+        await kies(client, 'org', eerste, 'C');
+        expect(standen()).toEqual(['wacht_op_jou', 'wacht_op_jou', 'wacht_op_jou', 'wacht_op_jou']);
+        expect(db.kantoor_afzenders).toEqual([]);
+        expect(db.kantoor_ketens[1].plan).toEqual(vraag('k2', 'b@proefhandel.nl').plan);
+
+        /* En van nee naar ja: ook de vragen die met het nee meegingen, en één regel blijft over. */
+        await kies(client, 'org', eerste, 'B');
+        await kies(client, 'org', eerste, 'A');
+        expect(standen()).toEqual(['klaar', 'klaar', 'wacht_op_jou', 'klaar']);
+        expect(db.kantoor_afzenders.map((x) => [x.afzender, x.ketting])).toEqual([['@proefhandel.nl', 'zelf']]);
+        expect(Object.keys(db).sort()).toEqual(['kantoor_afzenders', 'kantoor_ketens', 'kantoor_kettingsoorten', 'kantoor_keuzes', 'kantoor_lijsten', 'kantoor_push_abonnementen', 'mail_berichten', 'organization_members']);
     });
-    it('waarom leeg: proef, geen ronde, of een kapotte ronde', async () => {
-        const stand = (modus: string, runs: Record<string, unknown>[]) => nepSupabase({ kantoor_kettingsoorten: [{ soort: 'twijfel', modus }], cron_runs: runs }).client;
-        const run = (gelukt: boolean) => [{ taak: 'kantoor-receptie', gestart_at: '2026-12-20T04:50:00.000Z', gelukt }];
-        expect((await laadLeeg(stand('schaduw', run(true)), [], true, ZEVEN_UUR)).zin).toContain('op proef');
-        expect((await laadLeeg(stand('echt', []), [], true, ZEVEN_UUR)).zin).toContain('draaide niet');
-        expect((await laadLeeg(stand('echt', run(false)), [], true, ZEVEN_UUR)).zin).toContain('gaf een fout');
-        expect(await laadLeeg(stand('echt', run(true)), [], true, ZEVEN_UUR)).toMatchObject({ aan: true, zin: expect.stringContaining('geen mail') });
+    it('is de mail niet te lezen, dan is de ronde mislukt en zegt de melding dat', async () => {
+        const { client } = nepSupabase({ kantoor_kettingsoorten: AAN, kantoor_ketens: [wachtend('k1')], organization_members: LEDEN,
+            kantoor_push_abonnementen: [{ id: 'p1', organization_id: 'org', user_id: 'eigenaar', endpoint: 'https://push.example/1', p256dh: 'x', auth: 'y' }] }, UNIEK);
+        const from = (client as { from: (t: string) => unknown }).from;
+        const kapot = { from: (t: string) => { if (t === 'mail_berichten') throw new Error('mail stuk'); return from(t); } } as never;
+        const { stuur, verstuurd } = stuurder();
+        expect(await maakOchtendlijsten(kapot, stuur, ZEVEN_UUR)).toMatchObject({ mislukt: 1, fouten: ['mail stuk'], keuzes: 1 });
+        expect(JSON.parse(verstuurd[0]).title).toBe('Je mail was niet te lezen');
+    });
+    it('waarom leeg: proef, geen ronde, een kapotte ronde, of net aangezet', async () => {
+        const stand = (modus: string, runs: Record<string, unknown>[], echt_sinds: string | null = null) => nepSupabase({ kantoor_kettingsoorten: [{ soort: 'twijfel', modus, echt_sinds }], cron_runs: runs }).client;
+        const run = (taak: string, gelukt = true, uitslag: object | null = null) => ({ taak, gestart_at: '2026-12-20T04:50:00.000Z', gelukt, uitslag });
+        const goed = [run('mail-ophalen'), run('kantoor-receptie')];
+        const zin = async (sb: never, gemaakt = true) => (await laadLeeg(sb, [], gemaakt, ZEVEN_UUR)).zin;
+        expect(await zin(stand('schaduw', goed))).toContain('op proef');
+        expect(await zin(stand('echt', []))).toContain('niet gebeurd');
+        expect(await zin(stand('echt', [run('mail-ophalen', false), run('kantoor-receptie')]))).toContain('ophalen van je mail gaf vannacht een fout');
+        expect(await zin(stand('echt', [run('mail-ophalen'), run('kantoor-receptie', false)]))).toContain('nakijken van je mail gaf vannacht een fout');
+        expect(await zin(stand('echt', goed, '2026-12-20'))).toContain('sinds vandaag aan');
+        expect(await laadLeeg(stand('echt', goed), [], true, ZEVEN_UUR)).toMatchObject({ aan: true, zin: expect.stringContaining('geen mail') });
+        /* Geen vragen en geen telefoon: er is geen lijst, maar de ronde van 07:00 was er wel. De overgeslagen klok telt niet. */
+        expect(await zin(stand('echt', [...goed, run('kantoor-lijst', true, { overgeslagen: 'niet 07:00' })]), false)).toContain('na 07:00');
+        expect(await zin(stand('echt', [...goed, run('kantoor-lijst')]), false)).toContain('geen mail');
+        expect(await zin(stand('echt', [...goed, run('kantoor-lijst', false)]), false)).toContain('maken van het lijstje gaf een fout');
     });
     it('rusttijden', () => {
         expect(magPushen(new Date('2026-12-20T05:59:00Z'))).toBe(false); // 06:59

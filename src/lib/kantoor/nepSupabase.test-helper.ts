@@ -1,6 +1,6 @@
 /**
  * Kleine Supabase in het geheugen, alleen voor tests van het kantoor.
- * Kent: select, eq, in, is, gte, order, limit, range, maybeSingle, insert, update,
+ * Kent: select, eq, in, is, or (ilike), gte, order, limit, range, maybeSingle, insert, update,
  * delete en upsert met onConflict (+ ignoreDuplicates), zoals de database.
  */
 type Rij = Record<string, unknown>;
@@ -62,6 +62,8 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
             neq: (k: string, v: unknown) => { filters.push((r) => r[k] !== v); return q; },
             is: (k: string, v: unknown) => { filters.push((r) => (waarde(r, k) ?? null) === v); return q; },
             ilike: (k: string, v: string) => { filters.push((r) => String(r[k] ?? '').toLowerCase().includes(v.replace(/%/g, '').toLowerCase())); return q; },
+            /* Alleen kolom.ilike.%woord%, gescheiden door komma's. */
+            or: (v: string) => { const w = v.split(',').map((x) => /^(\w+)\.ilike\.%(.*)%$/.exec(x)!); filters.push((r) => w.some(([, k, t]) => String(r[k] ?? '').toLowerCase().includes(t.toLowerCase()))); return q; },
             gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return q; },
             not: () => q,
             order: (kol: string, o?: { ascending?: boolean }) => { volgorde = { kol, op: o?.ascending !== false }; return q; },

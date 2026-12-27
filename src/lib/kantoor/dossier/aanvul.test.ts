@@ -128,4 +128,21 @@ describe('Een omschrijving die doorloopt op de regel eronder', () => {
             expect([h?.natelling.sluit ?? false, h?.lezing.regels.length ?? 2]).toEqual([false, 2]);
         }
     });
+    it('de regel eronder telt alleen als vervolg: een doos van een ander bier wordt nooit de inhoud', () => {
+        const l = (oms: string) => ({ ...lees([statie].map((x) => ({ ...x, r: 3 })), d(oms)), nietGevonden: ['p1 r1: geen artikelcode en geen omschrijving op de regel'], btwOnbewezen: true });
+        const d = (oms: string, onder = 'Nalevering volgt: Proefstout doos van 24 blikken') => [`2 x ${oms} € 30,00 € 60,00 21%`, onder, '12 x Proef’s Haze statiegeld blik € 0,15 € 1,80 0%', 'Subtotaal € 61,80', '21% btw over € 60,00 € 12,60', '0% btw over € 1,80 € 0,00', 'Totaal € 74,40'].join('\n');
+        const h = herreken(l('Proefbier Tripel 75cl fles doos'), d('Proefbier Tripel 75cl fles doos'))!;
+        expect(h.lezing.regels.at(-1)).toMatchObject({ omschrijving: 'Proefbier Tripel 75cl fles doos', inhoud: null, bijkomend: false });
+        expect(h.lezing.afgeleid).toEqual([expect.stringContaining('letterlijk van het papier gehaald: Proefbier Tripel')]);
+        expect(herreken(l('Proefbier Tripel 75cl fles doos'), d('Proefbier Tripel 75cl fles doos', 'van 6 stuks'))!.lezing.regels.at(-1)).toMatchObject({ inhoud: 6 });
+        /* Vracht die zo terugkomt, is nog steeds geen product. */
+        const v = herreken(l('Verzendkosten'), d('Verzendkosten'))!;
+        expect([v.lezing.regels.at(-1)?.bijkomend, telregels(v.lezing).length]).toEqual([true, 0]);
+    });
+    it('een omschrijving over twee lijnen is later opnieuw na te rekenen', () => {
+        const l = lees([...heel, statie]);
+        const h = herreken(l, `Een extra regel\n${doc}`)!;
+        expect([h.natelling.sluit, h.lezing.regels.map((x) => x.vindplaats?.regel)]).toEqual([true, [2, 4, 6, 8]]);
+        expect(herreken(l, doc.replace('\nvan 24 stuks', '\nvan 12 stuks'))).toBeNull();
+    });
 });

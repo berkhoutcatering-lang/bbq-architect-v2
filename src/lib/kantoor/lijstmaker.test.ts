@@ -40,7 +40,7 @@ describe('Lijstmaker', () => {
         expect(lijstMelding(maakLijst([]))).toBeNull();
         expect(lijstMelding(maakLijst([k('k1', { plan: { leverancier: 'Elings', nieuw: 1, bekend: 0 } }), k('k2'), k('k3'), k('k4')]))).toEqual({
             title: 'Vandaag 3 keuzes voor jou',
-            body: 'Levering Elings: 1 nieuw, 0 bekend. +2 (1 schuift door naar morgen)',
+            body: 'Tik om te kijken. (1 schuift door naar morgen)',
         });
     });
     it('gevolgen van A, B en C', () => {
@@ -62,12 +62,16 @@ describe('Lijstmaker', () => {
     });
     it('een herinnering gaat voor in de melding, zonder naam of bedrag', () => {
         expect(lijstMelding(maakLijst([]), 2)).toEqual({ title: 'Er liggen 2 betalingsherinneringen', body: 'Tik om te kijken.' });
+        const klant = maakLijst([k('k1', { soort: 'twijfel', titel: 'Jan Geheim', plan: { van_naam: 'Jan Geheim', onderwerp: 'Offerte bruiloft € 4.250,00' } })]);
+        expect(JSON.stringify([lijstMelding(klant), lijstMelding(klant, 1), lijstMelding(klant, null)])).not.toMatch(/Geheim|bruiloft|€/);
+        expect(lijstMelding(maakLijst([]), null)?.title).toBe('Je mail was niet te lezen');
         expect(lijstMelding(maakLijst([k('k1', { plan: { leverancier: 'Geheim' } })]), 1)?.body).toBe('En 1 keuze voor jou. Tik om te kijken.');
     });
     it('een leeg lijstje zegt waarom', () => {
         const b = { gemaakt: true, aan: true, proef: 0, wacht: 0, fout: null };
         expect(waaromLeeg(b)).toContain('geen mail van een onbekende afzender');
         expect(waaromLeeg({ ...b, aan: false, proef: 41 })).toContain('41 vragen van de proef');
+        expect(waaromLeeg({ ...b, netAan: true, proef: 41 })).toContain('sinds vandaag aan');
         expect(waaromLeeg({ ...b, gemaakt: false })).toContain('07:00');
         expect(waaromLeeg({ ...b, wacht: 1 })).toContain('morgen');
         expect(waaromLeeg({ ...b, fout: 'de ronde van vannacht draaide niet.' })).toContain('onterecht leeg');

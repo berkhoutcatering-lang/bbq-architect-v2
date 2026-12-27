@@ -63,6 +63,12 @@ describe('laadLijst', () => {
         const plan = nep.db.kantoor_ketens[0].plan as Record<string, unknown>;
         Object.assign(plan, { op_papier: 'De Kwint', koppeling: { soort: 'geen' } });
         expect((await laad()).kaarten[0]).toMatchObject({ vraag: 'leverancier', leverancier: null, voorstel: 9 });
+        /* Stonden er op een eerdere factuur met die naam andere nummers, dan zet het kantoor niets klaar en zegt het waarom. */
+        const kop = (plan.lezing as { kop: Record<string, unknown> }).kop;
+        nep.db.kantoor_ketens.push({ ...nep.db.kantoor_ketens[0], id: 'eerder', plan: { stap: 'geplaatst', op_papier: 'De Kwint', lezing: { kop: { ...kop, kvk: '11112222' }, regels: [] } } });
+        const na = (await laad()).kaarten.find((k) => k.id !== 'eerder')!;
+        expect([na.voorstel, na.punten.at(-1)]).toEqual([null, expect.stringContaining('andere nummers')]);
+        nep.db.kantoor_ketens.pop();
         plan.op_papier = null;
         expect((await laad()).kaarten[0].voorstel).toBeNull();
     });
