@@ -11,6 +11,9 @@ import VoorstelKaart, { type KaartStaat } from './VoorstelKaart';
 import s from './souschef.module.css';
 import Button from '@/components/Button';
 import { wieZoekt } from '@/lib/kantoor/wieZoekt';
+import Link from 'next/link';
+import { chefLink } from '@/lib/chef/verwijs';
+import { useOnderdelen } from '@/lib/useOnderdelen';
 
 function Voorlees({ tekst }: { tekst: string }) {
     const kan = useSyncExternalStore(() => () => {}, () => 'speechSynthesis' in window, () => false);
@@ -53,6 +56,14 @@ function Wie({ zoekt, nu }: { zoekt?: string; nu: boolean }) {
     const w = wieZoekt(zoekt);
     if (!w) return null;
     return <div className={s.wie}>{nu ? `${w.zoekt}…` : `Gevraagd aan ${w.kamer.naam}`}</div>;
+}
+
+/** Een vraag over smaak, bereiding of een proef: door naar de chef, met de vraag al ingevuld. */
+function NaarChef({ vraag }: { vraag: string }) {
+    const { werkruimtes } = useOnderdelen();
+    const href = chefLink(vraag);
+    const aan = werkruimtes.some((w) => w.children.some((i) => i.href === '/keuken/chef'));
+    return href && aan ? <div className={s.knoppen}><Link className="btn btn-ghost" href={href}>Vraag dit aan de chef</Link></div> : null;
 }
 
 /** Het gesprek van vandaag. Scrolt mee naar beneden terwijl het antwoord binnenkomt. */
@@ -121,6 +132,7 @@ export default function Berichten({ berichten, bezig, leeg, ingebed = false, kan
                             ? <GmailKaart key={`${i}-${j}`} kaart={k} />
                             : <VoorstelKaart key={k.voorstelId} kaart={k} extern={extern[k.voorstelId]} onStaat={meld} />)}
                     {i === knopBij && <AllesKlopt ids={toon} bevestig={allesBevestigen} bezig={allesBezig} uitslag={allesUit} />}
+                    {!(bezig && i === berichten.length - 1) && berichten[i - 1]?.rol === 'jij' && <NaarChef vraag={berichten[i - 1].tekst} />}
                     {b.fout && <div className={s.fout}>{b.fout}</div>}
                     {bezig && i === berichten.length - 1 && !b.fout && (
                         <div className={s.stipjes} aria-label="De souschef denkt na"><span /><span /><span /></div>

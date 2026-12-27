@@ -10,9 +10,9 @@ import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { KAMERS } from './register';
 import type { Bronnen } from './stand';
 
-export interface KantoorTaak { id: string; kamer: string; soort: 'keuze' | 'factuur' | 'tellen' | 'levering'; titel: string; onder: string; href: string }
+export interface KantoorTaak { id: string; kamer: string; soort: 'keuze' | 'factuur' | 'tellen' | 'levering' | 'proef'; titel: string; onder: string; href: string }
 
-export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' | 'teUitpakken'>): KantoorTaak[] {
+export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' | 'teUitpakken' | 'chefProeven'>): KantoorTaak[] {
     const uit: KantoorTaak[] = [];
     const keuzes = b.keuzes.filter((k) => !k.gekozen);
     keuzes.forEach((k, n) => uit.push({ id: `keuze-${n}`, kamer: 'penthouse', soort: 'keuze', titel: k.vraag, onder: 'Kies A, B of C', href: '/kantoor/vandaag' }));
@@ -31,6 +31,10 @@ export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' |
     }
     const los = b.teUitpakken - geteld;
     if (los > 0) uit.push({ id: 'uitpakken', kamer: 'ontvangst', soort: 'tellen', titel: los === 1 ? '1 levering uitpakken' : `${los} leveringen uitpakken`, onder: 'Tellen en scannen', href: '/m/uitpakken' });
+
+    /* Hooguit één regel, hoeveel proeven er ook wachten. */
+    const proeven = b.chefProeven ?? [];
+    if (proeven.length) uit.push({ id: 'chef-proef', kamer: 'keuken', soort: 'proef', titel: proeven.length === 1 ? 'Besluit over je proef' : `Besluit over ${proeven.length} proeven`, onder: proeven[0].titel, href: proeven.length === 1 ? `/keuken/chef/proef/${proeven[0].id}` : '/keuken/chef' });
 
     /* Meer vragen dan er op het ochtendlijstje passen (hooguit drie). */
     const rest = b.ketens.filter((k) => k.status === 'wacht_op_jou' && !k.proef).length - keuzes.length;
@@ -56,6 +60,7 @@ const KANTOOR: Record<KantoorTaak['soort'], { plaatje: Plaatje; actie: string }>
     factuur: { plaatje: 'reken', actie: 'Factuur bekijken' },
     levering: { plaatje: 'steekwagen', actie: 'Levering bekijken' },
     tellen: { plaatje: 'krat', actie: 'Levering bekijken' },
+    proef: { plaatje: 'boek', actie: 'Proef bekijken' },
 };
 
 export function vanVandaag(t: Taak): LijstTaak {

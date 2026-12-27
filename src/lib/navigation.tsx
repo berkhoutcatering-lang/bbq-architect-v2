@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import {
-    Camera, ChefHat, Calendar, PartyPopper, BarChart3,
+    Camera, ChefHat, Calendar, PartyPopper, BarChart3, FlaskConical,
     ShoppingCart, Package, Clock,
     Settings, Building2, Users, Inbox, Globe,
     HelpCircle, ScanLine, Car, Store, Layers,
@@ -281,6 +281,7 @@ export const navSections: NavSection[] = [
             { label: "Menukaarten", icon: <BookOpen size={16} />, href: "/gerechten/menukaarten", description: "Per gang kiezen wat erop staat; als sjabloon in één klik in een offerte" },
             { label: "Kookbord", icon: <Flame size={16} />, href: "/keuken/kookbord", description: "Prep-taken per station, dagen vooraf. Swipe-to-done op tablet." },
             { label: "Keukenscherm", icon: <MonitorPlay size={16} />, href: "/keuken/scherm", description: "Het wandscherm: wat je nu doet, wat er straks komt. Alleen kijken — bedienen doe je op de tablet." },
+            { label: "Chef", icon: <FlaskConical size={16} />, href: "/keuken/chef", description: "Per product: recept, partijen, blind proeven en besluiten, met een chef die antwoordt met bronnen" },
             { label: "Analyse", icon: <TrendingUp size={16} />, href: "/gerechten/analyse", description: "Welke gerechten verdienen hun plek — populariteit × marge" },
         ],
     },
