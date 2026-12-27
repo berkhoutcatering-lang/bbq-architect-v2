@@ -136,7 +136,9 @@ function staatOp(t: string, onder: string | undefined, oms: string): boolean {
     if (t.includes(oms)) return true;
     const eronder = `${onder?.trim() ?? ''} `, woorden = oms.split(' ');
     /* Achter het vervolg mag nog iets anders staan: "van 24 stuks tht 02-2030". */
-    return woorden.some((_, i) => i > 0 && eronder.startsWith(`${woorden.slice(i).join(' ')} `) && t.includes(woorden.slice(0, i).join(' ')));
+    /* Hele woorden, en geen begin van alleen een aantal: "1 doos" begint niet op "12 x iets anders". */
+    const regel = ` ${t} `;
+    return woorden.some((_, i) => i > 0 && /\p{L}{3}/u.test(woorden.slice(0, i).join(' ')) && eronder.startsWith(`${woorden.slice(i).join(' ')} `) && regel.includes(` ${woorden.slice(0, i).join(' ')} `));
 }
 
 /**

@@ -1,6 +1,6 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { PRIVE } from '@/lib/bonnenNakijken';
 import { RGS_BY_CODE } from '@/lib/rgsCategories';
 
 export const runtime = 'nodejs';
@@ -206,6 +206,11 @@ export async function PATCH(req: NextRequest) {
       updates.rgs_category_label = RGS_BY_CODE[code].label;
       updates.ai_classify_status = 'manual';
       updates.status = 'bevestigd';
+      /* Van of naar privé verandert hoeveel btw terugkomt. Dan moet hij de bon opnieuw nakijken. */
+      if ((code === PRIVE) !== (bonRow.rgs_code === PRIVE)) {
+        updates.zakelijk_pct = code === PRIVE ? 0 : 100;
+        updates.voorbelasting_bevestigd = false;
+      }
       if (body.event_id !== undefined) updates.event_id = body.event_id; // null = ontkoppel
     } else if (body.action === 'link_leverancier') {
       // Zelfde zoek-of-maak-patroon als /api/bonnen/commit (new_leverancier_naam):

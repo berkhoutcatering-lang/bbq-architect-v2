@@ -3,9 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
-import { keurInvoer, type NakijkInvoer } from '@/lib/bonnenNakijken';
+import { keurInvoer, periodeDicht, type NakijkInvoer } from '@/lib/bonnenNakijken';
 import { leesDicht } from '@/lib/dal/afgesloten';
-import { logBonAction } from '@/lib/dal/bonnen';
 import { RGS_BY_CODE } from '@/lib/rgsCategories';
 import { vandaagAmsterdam } from '@/lib/toonbank/overzicht';
 
@@ -46,7 +45,6 @@ export async function bevestigBon(ruw: unknown): Promise<Uitslag> {
     const { data, error } = await schrijf.select('id');
     if (error) return { ok: false, fout: `Bewaren lukte niet: ${error.message}` };
     if (!data?.length) return { ok: false, fout: 'Deze bon is intussen veranderd of zit in een afgesloten maand. Vernieuw de pagina.' };
-    await logBonAction(supabase, i.bonId, 'voorbelasting_bevestigd', 'nagekeken bij de bon');
     ververs();
     return { ok: true };
 }
@@ -55,9 +53,13 @@ export async function bevestigBon(ruw: unknown): Promise<Uitslag> {
 export async function trekIn(bonId: number): Promise<Uitslag> {
     const { supabase, user, orgId, isAdmin } = await toonbankLid();
     if (!user || !orgId || !isAdmin || !Number.isInteger(bonId)) return { ok: false, fout: 'Alleen de eigenaar kan dit terugdraaien.' };
+    const [{ data: bon }, dicht] = await Promise.all([supabase.from('bonnen').select('datum').eq('id', bonId).eq('organization_id', orgId).maybeSingle(), leesDicht(supabase, orgId)]);
+    if (!bon || !dicht) return { ok: false, fout: 'Deze bon is nu niet te lezen. Er is niets veranderd; probeer het zo nog eens.' };
+    /* Anders wijken de cijfers af van de aangifte die al vaststaat, en kan hij de bon niet opnieuw bevestigen. */
+    const nee = bon.datum ? periodeDicht(bon.datum as string, dicht) : null;
+    if (nee) return { ok: false, fout: nee };
     const { data, error } = await supabase.from('bonnen').update({ voorbelasting_bevestigd: false }).eq('id', bonId).eq('organization_id', orgId).is('locked_at', null).select('id');
     if (error || !data?.length) return { ok: false, fout: error ? `Terugdraaien lukte niet: ${error.message}` : 'Deze bon zit in een afgesloten maand.' };
-    await logBonAction(supabase, bonId, 'voorbelasting_ingetrokken');
     ververs();
     return { ok: true };
 }

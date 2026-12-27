@@ -36,6 +36,8 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
     searchParams: Promise<{
+        /** Open meteen deze bon. */
+        bon?: string;
         q?: string;
         view?: string;
         tab?: string;
@@ -153,13 +155,15 @@ export default async function ArchiefPage({ searchParams }: PageProps) {
         limit: 200,
     };
 
-    const [searchResult, tags, rgs, inboxItems, totalCount, werkbank] = await Promise.all([
+    const bonId = Number(sp.bon);
+    const [searchResult, tags, rgs, inboxItems, totalCount, werkbank, gevraagd] = await Promise.all([
         searchBonnen(sb, orgId, filters),
         listDistinctTags(sb, orgId),
         listDistinctRgs(sb, orgId),
         listInboxFacturen(sb, orgId, { onlyNew: false }),
         sb.from('bonnen').select('id', { count: 'exact', head: true }).eq('organization_id', orgId),
         getWerkbank(sb, orgId),
+        Number.isInteger(bonId) && bonId > 0 ? searchBonnen(sb, orgId, { id: bonId, limit: 1 }) : null,
     ]);
 
     const isEmpty = (totalCount.count ?? 0) === 0;
@@ -188,6 +192,7 @@ export default async function ArchiefPage({ searchParams }: PageProps) {
             orgSlug={orgSlug}
             orgEmail={orgEmail}
             isEmpty={isEmpty}
+            beginBon={gevraagd?.bonnen[0] ?? null}
             loadAudit={loadAudit}
             loadStock={loadStock}
         />

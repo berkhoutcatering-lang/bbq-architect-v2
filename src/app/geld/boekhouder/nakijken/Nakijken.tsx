@@ -30,28 +30,31 @@ const tekst = (n: number | null) => n === null ? '' : n.toFixed(2).replace('.', 
 /** Leeg is niet nul. Alleen als één van de twee btw-vakken gevuld is, telt het andere als nul. */
 const euro = (t: string) => { const c = leesBedrag(t); return c === null ? null : c / 100; };
 
-interface Velden { datum: string; totaal: string; netto: string; btw9: string; btw21: string; verlegd: string; rgs: string; pct: string }
+interface Velden { datum: string; totaal: string; netto: string; btw9: string; btw21: string; verlegd: string; rgs: string; pct: string; /** Het zakelijke deel van voordat hij op privé zette. */ pctVoor?: string }
 const begin = (b: NakijkBon): Velden => ({ datum: b.datum ?? '', totaal: tekst(b.totaal), netto: tekst(b.netto), btw9: tekst(b.btw9), btw21: tekst(b.btw21), verlegd: b.verlegd ?? '', rgs: b.rgs ?? '', pct: b.rgs === PRIVE ? '0' : String(b.zakelijkPct) });
 const SOORTEN = [...PURCHASE_CODES, PRIVE];
 
-function Kaart({ bon, vandaag, eigenNaam, andere, dicht, daden, concept, bewaar, klaar, later }: {
+function Kaart({ bon, vandaag, eigenNaam, andere, dicht, daden, concept, verlopen, bewaar, klaar, later }: {
     bon: NakijkBon; vandaag: string; eigenNaam: string | null; andere: readonly NakijkBon[]; dicht: Dicht; daden: NakijkDaden; klaar: () => void; later: (() => void) | null;
     /** Wat hij hier al verbeterde voordat hij verder bladerde. */
-    concept: Velden | undefined; bewaar: (v: Velden) => void;
+    concept: Velden | undefined; /** De bon is daarna ergens anders veranderd: wat hij hier intikte geldt niet meer. */ verlopen: boolean; bewaar: (v: Velden) => void;
 }) {
     const [papier, setPapier] = useState<Papier | null | 'laden'>(bon.heeftBestand ? 'laden' : null);
     const v = concept ?? begin(bon);
     const [papierVink, setPapierVink] = useState(false);
     const [gezien, setGezien] = useState(false);
-    const nietTeZien = useCallback(() => setPapier(null), []);
+    /* Het bestand is er, maar kan hier niet in beeld. De link om hem los te openen blijft dan staan. */
+    const [nietInBeeld, setNietInBeeld] = useState(false);
+    const nietTeZien = useCallback(() => setNietInBeeld(true), []);
+    const zelfPakken = papier === null || nietInBeeld;
     const [fout, setFout] = useState<string | null>(null);
     const [bezig, start] = useTransition();
     const zet = (veld: keyof Velden) => (e: { target: { value: string } }) => {
         setFout(null);
         const nieuw = { ...v, [veld]: e.target.value };
-        /* Privé is altijd 0 procent zakelijk; daarna weer terug naar heel. */
-        if (veld === 'rgs' && nieuw.rgs === PRIVE) nieuw.pct = '0';
-        else if (veld === 'rgs' && v.rgs === PRIVE) nieuw.pct = '100';
+        /* Privé is altijd 0 procent zakelijk; daarna weer terug naar wat er stond. */
+        if (veld === 'rgs' && nieuw.rgs === PRIVE && v.rgs !== PRIVE) { nieuw.pctVoor = v.pct; nieuw.pct = '0'; }
+        else if (veld === 'rgs' && v.rgs === PRIVE && nieuw.rgs !== PRIVE) nieuw.pct = v.pctVoor ?? '100';
         bewaar(nieuw);
     };
 
@@ -77,7 +80,7 @@ function Kaart({ bon, vandaag, eigenNaam, andere, dicht, daden, concept, bewaar,
         const btw9 = v.btw9.trim() ? euro(v.btw9) : 0, btw21 = v.btw21.trim() ? euro(v.btw21) : 0;
         if (nu.totaal === null || nu.netto === null || btw9 === null || btw21 === null) { setFout('Vul de bedragen in zoals ze op de bon staan, bijvoorbeeld 12,50.'); return; }
         const i: NakijkInvoer = { datum: v.datum, totaal: nu.totaal, netto: nu.netto, btw9, btw21, verlegd: nu.verlegd, rgs: v.rgs, zakelijkPct: v.pct.trim() ? Number(v.pct) : NaN };
-        const nee = keurInvoer(i, vandaag, dicht) ?? (!papier && !papierVink ? 'Zet eerst het vinkje dat je de bon zelf hebt.' : vragen.length && !gezien ? 'Kijk eerst of deze bon hier echt hoort, en zet dan het vinkje.' : null);
+        const nee = keurInvoer(i, vandaag, dicht) ?? (zelfPakken && !papierVink ? 'Zet eerst het vinkje dat je de bon zelf hebt.' : vragen.length && !gezien ? 'Kijk eerst of deze bon hier echt hoort, en zet dan het vinkje.' : null);
         if (nee) { setFout(nee); return; }
         start(async () => {
             const r = await daden.bevestig({ ...i, bonId: bon.id, versie: bon.versie }).catch((): Uitslag => ({ ok: false, fout: 'Geen verbinding. Vernieuw de pagina om te zien of deze bon al bewaard is.' }));
@@ -92,6 +95,7 @@ function Kaart({ bon, vandaag, eigenNaam, andere, dicht, daden, concept, bewaar,
                 : papier ? <BonPapier papier={papier} naam={naam} bijFout={nietTeZien} />
                 : <p className={s.geen}>{bon.heeftBestand ? 'De foto of pdf is hier niet te zien. Pak de bon er zelf bij.' : 'Er zit geen foto of pdf bij deze bon.'}</p>}
             <div className={s.kaart}>
+                {verlopen && <p className={s.fout} role="alert">Deze bon is intussen ergens anders veranderd. Hieronder staat wat er nu bewaard is; wat je hier intikte is weg. Kijk hem opnieuw na.</p>}
                 {mist.length > 0 && <ul className={s.mist} aria-label="Wat er ontbreekt">{mist.map((m) => <li key={m.id} data-nodig={m.nodig || undefined}>{m.tekst}</li>)}</ul>}
                 <div className={s.velden}>
                     <label className={s.breed}>Datum op de bon<input type="date" value={v.datum} max={vandaag} onChange={zet('datum')} /></label>
@@ -111,7 +115,7 @@ function Kaart({ bon, vandaag, eigenNaam, andere, dicht, daden, concept, bewaar,
                     </select></label>
                     <label className={s.breed}>Zakelijk deel in procenten<input inputMode="numeric" value={v.pct} onChange={zet('pct')} /></label>
                 </div>
-                {(papier === null) && <label className={s.vink}><input type="checkbox" checked={papierVink} onChange={(e) => { setFout(null); setPapierVink(e.target.checked); }} />Ik heb deze bon zelf, op papier of in de mail.</label>}
+                {zelfPakken && <label className={s.vink}><input type="checkbox" checked={papierVink} onChange={(e) => { setFout(null); setPapierVink(e.target.checked); }} />Ik heb deze bon zelf, op papier of in de mail.</label>}
                 {vragen.length > 0 && <label className={s.vink}><input type="checkbox" checked={gezien} onChange={(e) => { setFout(null); setGezien(e.target.checked); }} />Ik heb gekeken: deze bon hoort hier en telt niet dubbel.</label>}
                 {vragen.length > 0 && <Link className={s.link} href={`/archief?bon=${bon.id}`}>Hoort hij hier niet? Haal hem weg in het Bonnenkistje</Link>}
                 {fout && <p className={s.fout} role="alert">{fout}</p>}
@@ -143,7 +147,8 @@ export default function Nakijken({ bonnen, vandaag, eigenNaam, dicht = NIETS_DIC
     const [bonId, setBonId] = useState<number | null>(beginBon);
     const [laatste, setLaatste] = useState<{ id: number; naam: string } | null>(null);
     const [fout, setFout] = useState<string | null>(null);
-    const [concepten, setConcepten] = useState<Record<number, Velden>>({});
+    /** Met de versie waar hij aan begon: een bon die intussen veranderde krijgt nooit stil zijn oude bedragen terug. */
+    const [concepten, setConcepten] = useState<Record<number, { v: Velden; versie: string | null }>>({});
     const [melding, setMelding] = useState(() => beginBon !== null && bonnen ? waarom(bonnen, beginBon) : null);
 
     const groep = groepen.find((g) => g.sleutel === gekozen) ?? groepen.find((g) => g.open.length) ?? groepen[0];
@@ -169,7 +174,7 @@ export default function Nakijken({ bonnen, vandaag, eigenNaam, dicht = NIETS_DIC
                 : !groep ? <Lijst><Leeg titel="Alle bonnen zijn nagekeken" tekst="Er wacht niets meer op je." /></Lijst>
                 : <>
                     <div className={s.kwartalen} role="group" aria-label="Kwartaal">
-                        {groepen.map((g) => <button key={g.sleutel} type="button" aria-pressed={g === groep} onClick={() => { setGekozen(g.sleutel); setBonId(null); setFout(null); }}>{g.naam}<em>{g.open.length}</em></button>)}
+                        {groepen.map((g) => <button key={g.sleutel} type="button" aria-pressed={g === groep} onClick={() => { setGekozen(g.sleutel); setBonId(null); setFout(null); setMelding(null); }}>{g.naam}<em>{g.open.length}</em></button>)}
                     </div>
                     {bon && <>
                         <div className={s.blad}>
@@ -180,7 +185,8 @@ export default function Nakijken({ bonnen, vandaag, eigenNaam, dicht = NIETS_DIC
                             </div>
                         </div>
                         <Kaart key={bon.id} bon={bon} vandaag={vandaag} eigenNaam={eigenNaam} andere={bonnen} dicht={dicht} daden={daden}
-                            concept={concepten[bon.id]} bewaar={(v) => setConcepten((o) => ({ ...o, [bon.id]: v }))}
+                            concept={concepten[bon.id]?.versie === bon.versie ? concepten[bon.id].v : undefined} verlopen={concepten[bon.id] !== undefined && concepten[bon.id].versie !== bon.versie}
+                            bewaar={(v) => setConcepten((o) => ({ ...o, [bon.id]: { v, versie: bon.versie } }))}
                             klaar={() => { setMelding(null); const volgende = groep.open[plek + 1] ?? groep.open[plek - 1]; setGekozen(groep.sleutel); setLaatste({ id: bon.id, naam: bon.naam ?? `Bon ${bon.id}` }); setGedaan((o) => [...o, bon.id]); setBonId(volgende?.id ?? null); setFout(null); window.scrollTo({ top: 0 }); }}
                             later={groep.open.length > 1 ? () => naar((plek + 1) % groep.open.length) : null} />
                     </>}

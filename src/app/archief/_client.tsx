@@ -45,6 +45,8 @@ interface Props {
     orgSlug: string;
     orgEmail: string;
     isEmpty: boolean;
+    /** Uit een link (?bon=): die staat meteen open. */
+    beginBon?: BonRow | null;
     loadAudit: (bonId: number) => Promise<AuditLogEntry[]>;
     loadStock: (bonId: number) => Promise<StockMovementForBon[]>;
 }
@@ -60,6 +62,7 @@ export function ArchiefClient({
     orgSlug,
     orgEmail,
     isEmpty,
+    beginBon = null,
     loadAudit,
     loadStock,
 }: Props) {
@@ -76,7 +79,7 @@ export function ArchiefClient({
     const [q] = useQueryState('q');
 
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
-    const [detailBon, setDetailBon] = useState<BonRow | null>(null);
+    const [detailBon, setDetailBon] = useState<BonRow | null>(beginBon);
     const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
     const [exportOpen, setExportOpen] = useState(false);
     const [deellinkOpen, setDeellinkOpen] = useState(false);

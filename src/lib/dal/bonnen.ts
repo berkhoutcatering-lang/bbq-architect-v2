@@ -68,6 +68,8 @@ export interface BonRow {
 }
 
 export interface SearchInput {
+    /** Eén bon, bijvoorbeeld uit een link. Alleen zonder zoekwoord. */
+    id?: number;
     q?: string;
     status?: BonStatus[];
     leverancier_ids?: number[];
@@ -138,6 +140,7 @@ export async function searchBonnen(
         .limit(filters.limit)
         .range(filters.offset, filters.offset + filters.limit - 1);
 
+    if (filters.id) q = q.eq('id', filters.id);
     if (filters.status?.length) q = q.in('status', filters.status);
     if (filters.leverancier_ids?.length) q = q.in('leverancier_id', filters.leverancier_ids);
     if (filters.tags?.length) q = q.contains('tags', filters.tags);

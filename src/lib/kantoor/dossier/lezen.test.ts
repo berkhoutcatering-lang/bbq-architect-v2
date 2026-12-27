@@ -199,6 +199,8 @@ describe('Bevinding 14: een fust bier is geen emballage', () => {
             expect(soort(o), o).toEqual({ soort: s, herkomst: 'regel' });
             expect(isBijkomend(o), o).toBe(true);
         }
+        /* Lege blikken en flessen kunnen ook te koop zijn: alleen met statiegeld of emballage erbij is het een bijregel. */
+        for (const [o, bij] of [['Lege blikken 500 ml', false], ['Lege blikken statiegeld', true]] as const) expect(isBijkomend(o), o).toBe(bij);
         for (const o of ['Verwerkingskosten € 3,00', 'Brandstoftoeslag', 'Milieubijdrage 1,00']) expect([isBijkomend(o), soort(o).soort], o).toEqual([true, null]);
         for (const o of ['', '10,00 21%', 'Krat', 'Fust 20L', 'Korting 24x33cl 50,00']) expect(isBijkomend(o), o).toBe(false);
     });

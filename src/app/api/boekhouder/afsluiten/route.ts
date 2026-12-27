@@ -11,6 +11,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { quarterPeriod, computeBtwAangifte, bonWachtOpVoorbelasting } from '@/lib/financeAnalytics';
 import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
@@ -22,10 +23,10 @@ async function resolveOrg(supabase: Awaited<ReturnType<typeof createServerSupaba
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { error: 'Niet ingelogd', status: 401 as const };
     const { data: m } = await supabase
-        .from('organization_members').select('organization_id')
+        .from('organization_members').select('organization_id, role')
         .eq('user_id', user.id).eq('status', 'active').limit(1).maybeSingle();
     if (!m) return { error: 'Geen organisatie', status: 403 as const };
-    return { user, orgId: m.organization_id as string };
+    return { user, orgId: m.organization_id as string, isAdmin: m.role === 'Admin' };
 }
 
 const monthRange = (jaar: number, maand: number) => {
@@ -35,6 +36,20 @@ const monthRange = (jaar: number, maand: number) => {
     const eind = `${nextY}-${String(nextM).padStart(2, '0')}-01`;
     return { start, eind };
 };
+
+/**
+ * Een bon op slot is voor een gewone wijziging onzichtbaar: die verandert dan niets en geeft ook geen fout.
+ * Alleen unlock_bon haalt hem van slot. Geeft hoeveel er op slot bleven, of null als dat niet te zien is.
+ */
+async function bonnenVanSlot(sb: SupabaseClient, orgId: string, start: string, eind: string): Promise<number | null> {
+    const opSlot = () => sb.from('bonnen').select('id').eq('organization_id', orgId).gte('datum', start).lt('datum', eind).not('locked_at', 'is', null).order('id').limit(1000);
+    const { data, error } = await opSlot();
+    if (error) return null;
+    const ids = (data ?? []).map((b) => b.id as number);
+    for (let i = 0; i < ids.length; i += 10) await Promise.all(ids.slice(i, i + 10).map((id) => sb.rpc('unlock_bon', { p_bon_id: id })));
+    const na = await opSlot();
+    return na.error ? null : (na.data ?? []).length;
+}
 
 export async function GET(req: NextRequest) {
     const supabase = await createServerSupabase();
@@ -103,6 +118,7 @@ export async function POST(req: NextRequest) {
     const supabase = await createServerSupabase();
     const org = await resolveOrg(supabase);
     if ('error' in org) return NextResponse.json({ error: org.error }, { status: org.status });
+    if (!org.isAdmin) return NextResponse.json({ error: 'Alleen de eigenaar sluit een maand af of haalt hem van slot.' }, { status: 403 });
 
     const body = await req.json().catch(() => null) as { jaar?: number; maand?: number; action?: string } | null;
     const jaar = body?.jaar, maand = body?.maand, action = body?.action;
@@ -118,27 +134,29 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: insErr.message }, { status: 500 });
         }
         /* Vergrendel de bonnen + facturen van de maand (alleen nog-open records). */
-        await supabase.from('bonnen').update({ locked_at: new Date().toISOString() })
-            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind).is('locked_at', null);
-        await supabase.from('facturen').update({ locked_at: new Date().toISOString() })
-            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind).is('locked_at', null);
+        const [b, f] = await Promise.all(['bonnen', 'facturen'].map((tabel) => supabase.from(tabel).update({ locked_at: new Date().toISOString() })
+            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind).is('locked_at', null)));
+        if (b.error || f.error) return NextResponse.json({ error: 'De maand is afgesloten, maar niet alles staat op slot. Probeer het nog eens.' }, { status: 500 });
         return NextResponse.json({ ok: true });
     }
 
     if (action === 'heropen') {
         /* Niet heropenen als het kwartaal al is vastgezet. */
         const kwartaal = Math.ceil(maand / 3);
-        const { data: vast } = await supabase.from('btw_aangiftes').select('id')
+        const { data: vast, error: vastFout } = await supabase.from('btw_aangiftes').select('id')
             .eq('organization_id', org.orgId).eq('jaar', jaar).eq('kwartaal', kwartaal).maybeSingle();
+        if (vastFout) return NextResponse.json({ error: 'Het is niet te zien of dit kwartaal al vastgezet is. Er is niets veranderd; probeer het zo nog eens.' }, { status: 500 });
         if (vast) {
             return NextResponse.json({ error: `Kwartaal Q${kwartaal} is al vastgezet — ontgrendel eerst de aangifte.` }, { status: 409 });
         }
-        await supabase.from('maand_afsluitingen').delete()
+        /* Eerst de bonnen: lukt dat niet, dan blijft de maand dicht en is er niets half open. */
+        const over = await bonnenVanSlot(supabase, org.orgId, start, eind);
+        if (over !== 0) return NextResponse.json({ error: over === null ? 'Het is niet te zien of alle bonnen van slot zijn. Probeer het nog eens.' : `${over} ${over === 1 ? 'bon bleef' : 'bonnen bleven'} op slot. Probeer het nog eens.` }, { status: 500 });
+        const { error: fFout } = await supabase.from('facturen').update({ locked_at: null })
+            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind);
+        const { error: mFout } = fFout ? { error: fFout } : await supabase.from('maand_afsluitingen').delete()
             .eq('organization_id', org.orgId).eq('jaar', jaar).eq('maand', maand);
-        await supabase.from('bonnen').update({ locked_at: null })
-            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind);
-        await supabase.from('facturen').update({ locked_at: null })
-            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind);
+        if (mFout) return NextResponse.json({ error: 'De bonnen zijn van slot, maar de maand staat nog op afgesloten. Probeer het nog eens.' }, { status: 500 });
         return NextResponse.json({ ok: true });
     }
 

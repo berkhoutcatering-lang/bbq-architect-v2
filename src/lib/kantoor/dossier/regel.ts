@@ -26,7 +26,9 @@ function bijregel(tekst: string): { bijkomend: boolean; soorten: Regelsoort[] } 
     const bekend = (w: string) => WOORDEN.some((s) => s.woord.test(w)) || KOSTEN.test(w) || VULWOORD.test(w)
         // "Fust 20L incl. statiegeld" is een vol fust; "vracht excl. btw" blijft vracht.
         || (soorten.includes('emballage') ? VERPAKKING : /^(incl|excl)$/).test(w);
-    const bijkomend = woorden.every(bekend) && (soorten.length > 0 || woorden.some((w) => KOSTEN.test(w)));
+    /* "Lege blikken 500 ml" koop je om zelf te vullen; er zit geen statiegeld op. */
+    const zelfVullen = woorden.some((w) => /^(leeg|lege)$/.test(w)) && woorden.some((w) => /^blik(ken)?$/.test(w)) && !woorden.some((w) => /^(statiegeld|emballage)$/.test(w));
+    const bijkomend = !zelfVullen && woorden.every(bekend) && (soorten.length > 0 || woorden.some((w) => KOSTEN.test(w)));
     return { bijkomend, soorten: bijkomend ? soorten : [] };
 }
 /** Geen product, dus een aantal of prijs per stuk hoeft er niet te staan. */

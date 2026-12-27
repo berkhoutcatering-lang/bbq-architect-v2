@@ -8,9 +8,19 @@ import { formatEur } from '@/lib/format';
 export interface HerinneringMail { id: string; van_naam: string | null; van_email: string | null; onderwerp: string | null; stukje: string | null; ontvangen_at: string; heeft_bijlage: boolean | null; factuur_bedrag_cents: number | null }
 export interface Herinnering { /** De nieuwste mail; die gaat open bij een tik. */ mailId: string; van: string; aantal: number; titel: string; /** Bedrag en datum, of waar het bedrag staat. */ onder: string }
 
-const DUIDELIJK = /\b(?:betalings|betaal|factuur)herinnering|\bherinnerings?(?:factu|nota)|\baanmaning|\bsommatie\b|\bingebrekestelling\b|\b(?:betalings|betaal)achterstand|\bachterstallige?\s+(?:betaling|factu|bedrag|nota\b|rekening|saldo|post)|\bopenstaande?\s+(?:facturen|factuur|rekening|nota|posten|post|bedrag|saldo)|\bherinnering\b.*\b(?:factu|(?<!\b(?:houdt?|houden|je|jouw|uw)\s)rekening(?!\s+(?:houd|mee\b))|nota\b)|\b(?:factu\w*|(?<!\b(?:houdt?|houden|je|jouw|uw)\s)rekening(?!\s+(?:houd|mee\b))|nota)\b.*\bherinnering\b|\bpayment\s+reminder\b|\boverdue\b|\breminder\b.*\binvoice|\binvoice\w*\b.*\breminder\b/i;
+const DUIDELIJK = new RegExp([
+    String.raw`\b(?:betalings|betaal|factuur)herinnering|\bherinnerings?(?:factu|nota)`,
+    String.raw`\baanmaning|\bsommatie\b|\bingebrekestelling\b|\b(?:betalings|betaal|huur|premie)achterstand`,
+    String.raw`\bachterstallige?\b(?!\s+(?:onderhoud|vakantie|verlof|administratie|uren|werk|taken|was|mails?))`,
+    String.raw`\bopenstaande?\s+(?:facturen|factuur|rekening|nota|posten|post(?!\s+bij\b)|bedrag|saldo)|\bonbetaalde?\s+(?:factu|rekening|nota)`,
+    String.raw`\bherinnering\b.*\b(?:factu|rekening(?:en)?\b|nota\b)|\b(?:factu\w*|rekening(?:en)?|nota)\b.*\bherinnering\b`,
+    String.raw`\bfactu\w*\b[^:]*\bverlopen\b|\bincasso\b.*\b(?:mislukt|niet\s+gelukt|geweigerd|gestorneerd)\b`,
+    String.raw`\bpayment\s+reminder\b|\boverdue\b|\bpast\s+due\b|\breminder\b.*\binvoice|\binvoice\w*\b.*\breminder\b|\bmahnung\b|\bzahlungserinnerung\b`,
+].join('|'), 'i');
+/** Het woord rekening zonder dat er iets te betalen valt, of een bericht dat onze eigen herinnering verstuurd is. */
+const GEEN_REKENING = /\bhou(?:d|dt|den)?\b.*\brekening\b|\brekening\s+(?:houd|mee\b)|\b(?:bevestig|vul|activeer|controleer|koppel|verifieer|wijzig|open(?!\s+rekening))\b.*\brekening\b|herinnering\s+is\s+ver(?:zonden|stuurd)\b/i;
 /** Hiermee zoekt de database in de mappen met honderden mails. Elke vorm hierboven heeft er minstens één. */
-const ZOEKWOORDEN = ['herinnering', 'aanmaning', 'sommatie', 'ingebreke', 'achterstand', 'achterstallig', 'openstaand', 'reminder', 'overdue'];
+const ZOEKWOORDEN = ['herinnering', 'aanmaning', 'sommatie', 'ingebreke', 'achterstand', 'achterstallig', 'openstaand', 'onbetaald', 'verlopen', 'incasso', 'reminder', 'overdue', 'past due', 'mahnung', 'zahlungserinnerung'];
 /** Een antwoord op onze eigen herinnering (zie emailHelper: "Betalingsherinnering — Factuur 12 — ..."). Alleen met dat lange streepje, en niet doorgestuurd: een leverancier schrijft het bijna net zo. */
 const OP_DIE_VAN_ONS = /^(?:(?:re|antw?|aw|sv)\s*:\s*)+betalingsherinnering\s+—\s+factuur\b/i;
 /** Een automatisch antwoord of een mail die niet aankwam. */
@@ -21,7 +31,7 @@ const MISSCHIEN = /\bherinnering\b|\breminder\b/i;
 const OM_GELD = /\bopenstaand|\bnog\s+niet\s+\(?(?:volledig\)?\s+)?(?:betaald|voldaan|ontvangen)|\bbetalingstermijn|\bvervallen\s+factu|\boutstanding\b/i;
 
 export const isHerinnering = (m: Pick<HerinneringMail, 'onderwerp' | 'stukje'> & { van_email?: string | null }): boolean =>
-    !OP_DIE_VAN_ONS.test(m.onderwerp ?? '') && !AUTOMATISCH.test(m.onderwerp ?? '') && !POSTBODE.test(m.van_email ?? '') && (DUIDELIJK.test(m.onderwerp ?? '') || (MISSCHIEN.test(m.onderwerp ?? '') && OM_GELD.test(m.stukje ?? '')));
+    !OP_DIE_VAN_ONS.test(m.onderwerp ?? '') && !AUTOMATISCH.test(m.onderwerp ?? '') && !POSTBODE.test(m.van_email ?? '') && ((DUIDELIJK.test(m.onderwerp ?? '') && !GEEN_REKENING.test(m.onderwerp ?? '')) || (MISSCHIEN.test(m.onderwerp ?? '') && OM_GELD.test(m.stukje ?? '')));
 
 const dag = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
 /** Nooit een bedrag raden: is het niet gelezen, dan staat er waar hij moet kijken. Hier is alleen het begin van de mail bekend, dus nooit zeggen dat er niets in staat. */

@@ -32,7 +32,8 @@ const url: string = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const lokaal = /^http:\/\/(127\.0\.0\.1|localhost):\d+/.test(url);
 const { bevestigBon, trekIn } = await import('./actions');
 const { POST: download, GET: bekijk } = await import('@/app/api/boekhouder/pakket/route');
-const { GET: cijfers } = await import('@/app/api/boekhouder/afsluiten/route');
+const { GET: cijfers, POST: sluitOfOpen } = await import('@/app/api/boekhouder/afsluiten/route');
+const { PATCH: stapel } = await import('@/app/api/boekhouder/bonnen/route');
 /* Uit tools/testdb/mensen.sql. */
 const MEDEWERKER = '00000000-0000-4000-8000-0000000000e3', ANDER_BEDRIJF = '00000000-0000-4000-8000-0000000000e4';
 
@@ -179,5 +180,48 @@ describe.skipIf(!lokaal)('vierde kwartaal nakijken (testdatabase)', () => {
         expect(await trekIn(b.id)).toMatchObject({ ok: false });
         expect(await bevestigBon({ bonId: b.id, versie: b.versie, datum: b.datum, totaal: 218, netto: 200, btw9: 18, btw21: 0, verlegd: null, rgs: 'WKprIng', zakelijkPct: 0 })).toMatchObject({ ok: false });
         expect((await een('goed')).zakelijkPct).toBe(100);
+    });
+
+    const maand = async (m: number, action: 'sluit' | 'heropen') => { const r = await sluitOfOpen(new NextRequest('http://proef.test/api', { method: 'POST', body: JSON.stringify({ jaar, maand: m, action }) })); return { status: r.status, j: await r.json() as { ok?: boolean; error?: string } }; };
+    const opSlot = async (tabel: string, m: number) => (await sb.from(tabel).select('id').eq('organization_id', org).gte('datum', `${jaar}-${m}-01`).lte('datum', `${jaar}-${m}-${m === 11 ? 30 : 31}`).not('locked_at', 'is', null)).data!.length;
+
+    it('van slot halen haalt de bonnen er echt af, alleen voor de eigenaar en alleen die maand', async () => {
+        expect([await opSlot('bonnen', 10), await opSlot('facturen', 10), await opSlot('bonnen', 11)]).toEqual([1, 1, 1]);
+        const eigenaar = deur.sb, wie = deur.wie;
+        for (const ander of [MEDEWERKER, ANDER_BEDRIJF]) {
+            deur.wie = ander; deur.sb = alsGebruiker(ander);
+            await maand(10, 'heropen'); await maand(10, 'sluit');
+        }
+        deur.sb = eigenaar; deur.wie = wie;
+        expect([await opSlot('bonnen', 10), await opSlot('facturen', 10)]).toEqual([1, 1]);
+        expect((await sb.from('maand_afsluitingen').select('id').eq('organization_id', org).eq('jaar', jaar).eq('maand', 10)).data).toEqual([]);
+        expect(await maand(10, 'heropen')).toEqual({ status: 200, j: { ok: true } });
+        expect([await opSlot('bonnen', 10), await opSlot('facturen', 10), await opSlot('bonnen', 11)]).toEqual([0, 0, 1]);
+        /* En daarna kan hij weer: terugdraaien, sluiten, openen en opnieuw bevestigen. */
+        expect(await trekIn(id.goed)).toEqual({ ok: true });
+        expect(await maand(10, 'sluit')).toMatchObject({ status: 200 });
+        expect([await opSlot('bonnen', 10), await opSlot('facturen', 10)]).toEqual([1, 1]);
+        expect(await maand(10, 'heropen')).toMatchObject({ status: 200 });
+        const b = await een('goed');
+        expect(await bevestigBon({ bonId: b.id, versie: b.versie, datum: b.datum, totaal: 218, netto: 200, btw9: 18, btw21: 0, verlegd: null, rgs: 'WKprIng', zakelijkPct: 50 })).toEqual({ ok: true });
+        /* Het logboek van de database onthoudt wie hem terugdraaide en opnieuw bevestigde. */
+        const log = (await sb.from('audit_log').select('user_id, changes').eq('record_table', 'bonnen').eq('record_id', b.id).eq('action', 'update').order('id')).data!;
+        expect(log.filter((r) => r.changes.voorbelasting_bevestigd).map((r) => [r.user_id === deur.wie, r.changes.voorbelasting_bevestigd.after]).slice(-2)).toEqual([[true, false], [true, true]]);
+    });
+
+    it('van of naar prive: de bevestiging gaat eraf en het zakelijke deel past zich aan', async () => {
+        const naar = async (rgs_code: string) => { const r = await stapel(new NextRequest('http://proef.test/api', { method: 'PATCH', body: JSON.stringify({ id: id.goed, action: 'set_category', rgs_code }) })); expect(r.status).toBe(200); const b = await een('goed'); return [b.bevestigd, b.zakelijkPct]; };
+        expect(await naar('WKprVerp')).toEqual([true, 50]);
+        expect(await naar('WPriv')).toEqual([false, 0]);
+        expect(await naar('WKprIng')).toEqual([false, 100]);
+    });
+
+    it('in een vastgezet kwartaal gaat er niets open en niets terug', async () => {
+        const b = await een('goed');
+        await bevestigBon({ bonId: b.id, versie: b.versie, datum: b.datum, totaal: 218, netto: 200, btw9: 18, btw21: 0, verlegd: null, rgs: 'WKprIng', zakelijkPct: 100 });
+        await sb.from('btw_aangiftes').insert({ organization_id: org, jaar, kwartaal: 4, periode_start: `${jaar}-10-01`, periode_eind: `${jaar}-12-31`, rubrieken: {}, saldo: 0, meta: {}, vastgezet_by: deur.wie });
+        expect(await trekIn(b.id)).toMatchObject({ ok: false, fout: expect.stringContaining('al vastgezet') });
+        expect(await maand(11, 'heropen')).toMatchObject({ status: 409 });
+        expect([(await een('goed')).bevestigd, await opSlot('bonnen', 11)]).toEqual([true, 1]);
     });
 });
