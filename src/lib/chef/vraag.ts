@@ -10,7 +10,7 @@ import type { Product } from './types';
 export type VraagSoort = 'veiligheid' | 'grens' | 'vak';
 
 const ONVEILIG = [
-    /\b(ruikt?|rook|geur|smaakt?|stinkt?)\b[^.?!]{0,40}\b(raar|vreemd|afwijkend|zuur|bedorven|rot|muf|niet goed|niet fris)\b/, /\b(raar|vreemd|afwijkend|bedorven|rotte?|muffe?)\b[^.?!]{0,12}\b(geur|geurtje|lucht|luchtje|smaak|smaakje)\b/,
+    /\b(ruikt?|rook|geur|smaakt?|stinkt?)\b[^.?!]{0,40}\b(raar|vreemd|anders dan (normaal|anders)|afwijkend|zuur|bedorven|rot|muf|niet (meer )?(goed|fris|lekker))\b/, /\b(raar|rare|vreemde?|gekke|afwijkende?|vieze?|bedorven|rotte?|muffe?|zure)\b[^.?!]{0,12}\b(geur|geurtje|lucht|luchtje|smaak|smaakje)\b/,
     /\bstinkt\b|\bbedorven\b|\bschimmel|\bslijmerig|\bbolle?\b[^.?!]{0,15}\b(zak|verpakking|bak|folie)|\b(zak|verpakking|bak|folie)\b[^.?!]{0,20}\b(staat|is|staan|zijn)\s+bol\b/,
     /\b(ziek|misselijk|overgegeven|braken|diarree|voedselvergiftiging)\b/, /\b(glas|metaal|plastic|splinter)\b[^.?!]{0,25}\b(in|gevonden|zit)\b/,
     /\b(uit|buiten)\s+de\s+(koeling|koelkast|vriezer)\b[^.?!]{0,40}\b(gestaan|gelegen|vergeten|stond|lag|nacht|uren?)\b/, /\b(koeling|koelcel|vriezer)\b[^.?!]{0,30}\b(uitgevallen|kapot|uit gestaan|stuk)\b/,

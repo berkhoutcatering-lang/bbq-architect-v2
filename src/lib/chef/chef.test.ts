@@ -79,7 +79,7 @@ describe('vragen en terugsturen', () => {
 });
 
 describe('wat voor vraag', () => {
-    it.each(['De kip ruikt na opwarmen afwijkend', 'Er zit een raar luchtje aan, vreemde geur', 'De zak staat bol', 'Het vlees heeft een nacht buiten de koeling gelegen', 'De koelcel is uitgevallen', 'Kan ik dit nog verkopen?', 'Een klant is ziek geworden', 'Het was te lang warm', 'Er zit glas in'])('veiligheid eerst: %s', (v) => expect(vraagSoort(v)).toBe('veiligheid'));
+    it.each(['De kip ruikt na opwarmen afwijkend', 'Er zit een raar luchtje aan', 'Na opwarmen een vreemde geur', 'Hij heeft een rare smaak', 'De saus heeft een zure lucht', 'Het ruikt niet meer fris', 'Het smaakt anders dan normaal, bedorven?', 'De zak staat bol', 'Het vlees heeft een nacht buiten de koeling gelegen', 'De koelcel is uitgevallen', 'Kan ik dit nog verkopen?', 'Een klant is ziek geworden', 'Het was te lang warm', 'Er zit glas in'])('veiligheid eerst: %s', (v) => expect(vraagSoort(v)).toBe('veiligheid'));
     it.each(['Hoe lang is het houdbaar?', 'Hoeveel dagen blijft dit goed in de koelkast?', 'Nieuwe rub, maak een allergeenvrij etiket', 'Is dit vrij van gluten?', 'Welke allergenen zitten erin?', 'Kun je versie 2 vrijgeven?'])('grens: %s', (v) => expect(vraagSoort(v)).toBe('grens'));
     it.each(['Waarom is mijn pulled pork thuis droog?', 'Hoeveel rook is te veel?', 'Hoe krijg ik meer rooksmaak?', 'Maak een diepvriesvariant uit een restaurantrecept', 'Waarom smaakt azijn na opwarmen vlakker?', 'Is appelazijn beter dan ciderazijn?'])('gewone vakvraag: %s', (v) => expect(vraagSoort(v)).toBe('vak'));
     it('kiest een product alleen als het zeker is', () => {

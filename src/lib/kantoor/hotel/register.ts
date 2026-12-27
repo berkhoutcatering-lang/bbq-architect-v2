@@ -169,7 +169,7 @@ export const KAMERS: Kamer[] = [
     },
     {
         nr: 8, slug: "keuken", naam: "Keuken", kan: "Bestellingen en productie naar lijsten en labels",
-        intro: "De Keuken zet bestellingen en productie om in lijsten en labels. Alles is software. Allergenen op labels komen alleen uit jouw recept.",
+        intro: "De Keuken zet bestellingen en productie om in lijsten en labels. Dat is allemaal software; alleen de Chef gebruikt Claude, en alleen als jij iets vraagt. Allergenen op labels komen alleen uit jouw recept.",
         fase: 2, plek: "v3", thema: "keuken",
         managerVolgorde: "Klantbestelling: Snijlijstmaker → Labelmaker → Ophaalherinnering → Keukenkeurder. Productiedag, bij de dagstart: Speedy-planner en HACCP-herinnering tegelijk → Keukenkeurder.",
         agents: [
@@ -178,6 +178,7 @@ export const KAMERS: Kamer[] = [
             { id: "ophaalherinnering", naam: "Ophaalherinnering", klus: "Zet een conceptbericht “je bestelling staat klaar” klaar.", soort: "Software, vaste tekst", ai: false, pogingen: "1", kosten: "€0", bijTwijfel: "Geen contactgegevens: niets", akkoord: 2, taken: [] },
             { id: "speedy-planner", naam: "Speedy-planner", klus: "Zegt wat er uit de vriezer moet, met prijscheck.", soort: "Software", ai: false, pogingen: "1", kosten: "€0", bijTwijfel: "Prijs onder kostprijs: rood", akkoord: 0, taken: [] },
             { id: "haccp-herinnering", naam: "HACCP-herinnering", klus: "Zet de af te tikken HACCP-taken van de dag klaar.", soort: "Software", ai: false, pogingen: "1", kosten: "€0", bijTwijfel: "—", akkoord: 0, taken: [] },
+            { id: "chef", naam: "Chef", klus: "Beantwoordt jouw vraag over smaak, bereiding of een proef, met bron en een kleine proef erbij.", soort: "Software zoekt, rekent en keurt; Claude Sonnet 5.6 schrijft het antwoord", ai: true, pogingen: "2", kosten: "geschat ≈ €0,06 per keer, hooguit €5 per maand", bijTwijfel: "Geen goed bewijs: hij zegt dat hij het niet weet", akkoord: 0, taken: [] },
         ],
         reviewer: { id: "keukenkeurder", naam: "Keukenkeurder", soort: "software", ai: false, checks: ["Elke bestelregel staat op de snijlijst of op “zelf snijden”; niets valt weg.", "Geen gram, prijs of allergeen is bedacht; alles komt uit de bestelling of het recept.", "Elk label heeft de allergenen uit jouw recept, of er is geen label.", "Een ophaalbericht gaat nooit vanzelf weg.", "Speedy telt niet dubbel met de werklijst van de Souschef."] },
     },

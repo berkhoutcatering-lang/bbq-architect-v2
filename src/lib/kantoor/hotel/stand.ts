@@ -59,6 +59,8 @@ export interface Bronnen {
     paspoorten: { naam: string; vakjes: Record<string, { status: string; melding?: string | null }> ; updated_at: string }[];
     studioFotos: { sleutel: string; goed: boolean; created_at: string }[];
     concepten: { soort: string; titel: string; status: string; opmerkingen: number; created_at: string }[];
+    /** Proeven van de chef die onthuld zijn en op jouw besluit wachten. */
+    chefProeven?: { id: string; titel: string }[];
     /** Bronnen met werk voor jou die niet gelezen konden worden. */
     mist?: string[];
     bron: 'live' | 'voorbeeld';

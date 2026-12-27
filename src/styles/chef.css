@@ -61,3 +61,12 @@
 .ch-bewijs p { margin: 0 0 4px; line-height: 1.5; }
 .ch-bewijs:target { background: var(--surface-2, var(--card)); }
 @media (max-width: 640px) { .ch-bewijs { grid-template-columns: auto minmax(0, 1fr); } .ch-bewijs > :last-child { grid-column: 2; justify-self: start; } }
+.ch-kaart h1 { font-size: 24px; margin: 0 0 8px; }
+.ch-kaart h2 { font-size: 16px; margin: 20px 0 6px; }
+.ch-kaart :is(p, li) { line-height: 1.5; }
+.ch-kaart :is(ul, ol) { margin: 8px 0; padding-left: 22px; display: grid; gap: 4px; }
+.ch-kaart a { color: inherit; overflow-wrap: anywhere; }
+.ch-kaart table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.ch-kaart :is(td, th) { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.ch-invul { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin: 14px 0; font-size: 13px; }
+.ch-bronnen { font-size: 12px; }

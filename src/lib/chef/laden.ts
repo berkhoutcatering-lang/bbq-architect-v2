@@ -66,7 +66,8 @@ export async function laadPassages(sb: SupabaseClient, orgId: string, ids: strin
 }
 
 export async function laadBeweringen(sb: SupabaseClient, orgId: string, productId: string): Promise<Bewering[]> {
-    const { data } = await sb.from('chef_beweringen').select('*').eq('organization_id', orgId).eq('product_id', productId).order('created_at');
+    const { data, error } = await sb.from('chef_beweringen').select('*').eq('organization_id', orgId).eq('product_id', productId).order('created_at');
+    if (error) throw new Error('De kennis bij dit product kon niet geladen worden.');
     return (data ?? []) as Bewering[];
 }
 
