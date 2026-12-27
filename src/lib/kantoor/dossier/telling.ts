@@ -25,16 +25,28 @@ export const nietGeleverd = (r: { aantal: number | null; bijkomend?: boolean; re
  */
 const bewezenRegel = (r: Lezing['regels'][number]) => prijsBasis(r) !== null;
 
+/**
+ * De prijs van één eenheid zoals hij op de factuur staat: één doos als er dozen staan. Het boeken deelt hem door de doos.
+ * Staat er een prijs per stuk op het papier, dan wordt dat hier de prijs van de hele doos.
+ * Klopt de regel niet, dan is ook niet te zien waar de prijs bij hoort: leeg.
+ */
+function eenheidsprijs(r: Lezing['regels'][number]): number | null {
+    const basis = prijsBasis(r);
+    if (basis === null || !Number.isInteger(r.prijsCents)) return null;
+    return basis === 'stuk' ? Math.round(r.prijsCents! * r.inhoud!) : r.prijsCents;
+}
+
 /** Alleen wat je kunt tellen. Een regel valt weg als de software zelf ziet dat het geen product is, nooit alleen omdat de AI dat zegt. */
 export function telregels(l: Lezing, sluit = true): Telregel[] {
     return l.regels.filter((r) => !r.bijkomend && !nietGeleverd(r)).map((r) => {
-        const om = rekenOm(1, r.eenheid, { koppeling: null, factuurInhoud: r.inhoud });
+        /* Rekent de regel per stuk in de doos, dan zitten er zoveel in, ook als er "fles" bij het aantal staat. */
+        const om = rekenOm(1, prijsBasis(r) === 'stuk' ? null : r.eenheid, { koppeling: null, factuurInhoud: r.inhoud });
         return {
             nr: r.nr,
             /* Het factuurnummer erbij: anders zou een koppeling op "Regel 3" ook op een andere factuur slaan. */
             naam: r.omschrijving.trim() || `Regel ${r.nr} van factuur ${l.kop.factuurnummer ?? 'zonder nummer'} (naam niet gelezen)`,
             code: r.leverancierscode, aantal: sluit || bewezenRegel(r) ? r.aantal : null, eenheid: r.eenheid,
-            inhoud: 'factor' in om ? om.factor : null, prijs_cents: Number.isInteger(r.prijsCents) ? r.prijsCents : null, btw_pct: r.btwPct,
+            inhoud: 'factor' in om ? om.factor : null, prijs_cents: eenheidsprijs(r), btw_pct: r.btwPct,
         };
     });
 }

@@ -41,12 +41,12 @@ export async function boekLevering(sb: SupabaseClient, orgId: string, invoerId: 
         throw new Error(`boeken: ${error.code ?? ''} ${error.message}`);
     }
     const al = (data as { al_geboekt?: boolean } | null)?.al_geboekt === true;
-    const klopt = await naBoeken(sb, orgId, invoerId, al);
+    const klopt = await naBoeken(sb, orgId, invoerId);
     return { stand: 'geboekt', al, klopt };
 }
 
 /** De voorraad staat er al. Wat hierna misgaat verandert dat niet; het staat dan in het logboek. */
-async function naBoeken(sb: SupabaseClient, orgId: string, invoerId: string, al: boolean): Promise<boolean | null> {
+async function naBoeken(sb: SupabaseClient, orgId: string, invoerId: string): Promise<boolean | null> {
     const veilig = async <T>(wat: string, doe: () => Promise<T>): Promise<T | null> => {
         try { return await doe(); } catch (e) { console.error(`[boeken] ${wat}`, e instanceof Error ? e.message : e); return null; }
     };
@@ -57,11 +57,27 @@ async function naBoeken(sb: SupabaseClient, orgId: string, invoerId: string, al:
         if (c?.ok !== true) console.error('[boeken] nacontrole wijkt af', invoerId, JSON.stringify(c));
         return c?.ok === true;
     });
-    await veilig('ketting afsluiten', async () => eis(await sb.from('kantoor_ketens').update({ status: 'klaar', updated_at: new Date().toISOString() }).eq('id', i.ketting_id).eq('organization_id', orgId).neq('status', 'klaar')));
-    if (!al) await veilig('bord', () => zetOpBord(sb, orgId, invoerId));
+    /* Wie de ketting afsluit zet ook het bord klaar. Zo gebeurt dat één keer, ook als er twee tegelijk tikken of als het de eerste keer wegviel. */
+    const dicht = await veilig('ketting afsluiten', async () => eis<unknown[] | null>(await sb.from('kantoor_ketens').update({ status: 'klaar', updated_at: new Date().toISOString() }).eq('id', i.ketting_id).eq('organization_id', orgId).neq('status', 'klaar').select('id')));
+    if (dicht?.length) await veilig('bord', () => zetOpBord(sb, orgId, invoerId));
     return klopt;
 }
 const eis = <T>(r: { data: unknown; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data as T; };
+
+/**
+ * Viel de verbinding weg vlak na het boeken, dan staat de voorraad goed maar is de ketting nog open.
+ * De dagelijkse ronde maakt dat af. De voorraad verandert er niet door: al geboekt blijft al geboekt.
+ */
+export async function maakLeveringenAf(sb: SupabaseClient, nu = new Date()): Promise<number> {
+    const geboekt = eis<{ id: string; organization_id: string; ketting_id: string | null }[]>(await sb.from('voorraad_invoer').select('id, organization_id, ketting_id').eq('status', 'geboekt').not('dossier_id', 'is', null)
+        .gte('created_at', new Date(nu.getTime() - 60 * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(200));
+    const ids = geboekt.map((g) => g.ketting_id).filter((x): x is string => Boolean(x));
+    if (!ids.length) return 0;
+    const open = new Set(eis<{ id: string }[]>(await sb.from('kantoor_ketens').select('id').in('id', ids).neq('status', 'klaar')).map((k) => k.id));
+    let n = 0;
+    for (const g of geboekt.filter((x) => x.ketting_id && open.has(x.ketting_id))) if ((await boekLevering(sb, g.organization_id, g.id)).stand === 'geboekt') n++;
+    return n;
+}
 
 /** Wat Mathijs erover leest, overal hetzelfde. Leeg: het kantoor keek alleen mee. */
 export function boekzin(b: Boekuitslag): string {

@@ -1,7 +1,7 @@
 /** Van geteld naar geboekt. De database is hier nagemaakt; de echte regels staan in supabase/tests/lokaal. Alles verzonnen. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nepSupabase } from '../nepSupabase.test-helper';
-import { boekLevering, boekzin, rondTellingAf } from './boeken';
+import { boekLevering, boekzin, maakLeveringenAf, rondTellingAf } from './boeken';
 
 let nep: ReturnType<typeof nepSupabase>;
 let roepen: string[];
@@ -42,6 +42,24 @@ describe('boekLevering', () => {
         antwoord.kantoor_ontvangst_boek_v2 = { data: { al_geboekt: true } };
         expect(await boek()).toEqual({ stand: 'geboekt', al: true, klopt: true });
         expect(nep.db.kantoor_opdrachten).toHaveLength(n);
+    });
+    it('viel het afsluiten weg na het boeken, dan maakt de ronde het af: één keer, en alleen wat geboekt is', async () => {
+        antwoord.kantoor_ontvangst_boek_v2 = { data: { al_geboekt: true } };
+        Object.assign(nep.db.voorraad_invoer[0], { status: 'geboekt', created_at: '2026-12-20T10:00:00Z' });
+        nep.db.kantoor_ketens.push({ id: 'k2', organization_id: 'org', soort: 'levering', modus: 'echt', status: 'schaduw' });
+        nep.db.voorraad_invoer.push({ ...nep.db.voorraad_invoer[0], id: 'open', ketting_id: 'k2', status: 'concept' });
+        const nu = new Date('2026-12-27T05:00:00Z');
+        expect(await maakLeveringenAf(sb(), nu)).toBe(1);
+        expect(nep.db.kantoor_ketens.map((k) => k.status)).toEqual(['klaar', 'schaduw']);
+        expect(nep.db.kantoor_opdrachten).toHaveLength(5);
+        roepen = [];
+        expect(await maakLeveringenAf(sb(), nu)).toBe(0);
+        expect([roepen, nep.db.kantoor_opdrachten.length]).toEqual([[], 5]);
+    });
+    it('kijkt het kantoor intussen weer alleen mee, dan maakt de ronde niets af', async () => {
+        zet('schaduw');
+        Object.assign(nep.db.voorraad_invoer[0], { status: 'geboekt', created_at: '2026-12-20T10:00:00Z' });
+        expect([await maakLeveringenAf(sb(), new Date('2026-12-27T05:00:00Z')), roepen, nep.db.kantoor_ketens[0].status]).toEqual([0, [], 'schaduw']);
     });
     it.each(['WV009', 'WV010', 'WV011', 'WV020', 'WV021', 'WV022', 'WV025', 'WV026', 'WV027', 'WV029', 'WV030', 'WV033'])('%s: niet geboekt, met de reden in gewone taal', async (code) => {
         antwoord.kantoor_ontvangst_boek_v2 = { error: { code, message: 'geheime sql' } };

@@ -11,6 +11,18 @@ const lezing = (regels: Factuurregel[], o: Partial<Lezing> = {}): Lezing => ({
 });
 
 describe('telregels', () => {
+    it('de prijs is die van één doos, ook als er op het papier een prijs per stuk staat', () => {
+        const prijs = (o: Partial<Factuurregel>) => { const [t] = telregels(lezing([r(1, o)])); return [t.prijs_cents, t.inhoud]; };
+        expect(prijs({ aantal: 2, prijsCents: 4320, regeltotaalCents: 8640 })).toEqual([4320, 24]);
+        expect(prijs({ aantal: 2, prijsCents: 180, regeltotaalCents: 8640 })).toEqual([4320, 24]);
+        /* Er staat "fles" bij het aantal, maar de rekensom gaat over dozen van 24. */
+        expect(prijs({ aantal: 2, eenheid: 'fles', prijsCents: 180, regeltotaalCents: 8640 })).toEqual([4320, 24]);
+        expect(prijs({ aantal: 48, eenheid: 'fles', prijsCents: 180, regeltotaalCents: 8640 })).toEqual([180, 1]);
+    });
+    it('klopt de regel niet, of mist het regeltotaal, dan blijft de prijs leeg', () => {
+        const prijs = (o: Partial<Factuurregel>) => telregels(lezing([r(1, o)]), false)[0].prijs_cents;
+        expect([prijs({ aantal: 2, prijsCents: 181, regeltotaalCents: 8640 }), prijs({ aantal: 2, prijsCents: 180, regeltotaalCents: null }), prijs({ prijsCents: null })]).toEqual([null, null, null]);
+    });
     it('statiegeld en kosten die de software ziet vallen weg, wat alleen de AI geen product noemt blijft staan', () => {
         const l = lezing([r(1, {}), r(2, { bijkomend: true, soort: 'emballage' }), r(3, { bijkomend: false, soort: 'emballage', omschrijving: 'Vol fust 20L' })]);
         expect(telregels(l).map((x) => x.nr)).toEqual([1, 3]);

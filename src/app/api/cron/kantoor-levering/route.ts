@@ -2,8 +2,9 @@
  * GET/POST /api/cron/kantoor-levering
  *
  * Agentenkantoor, van factuur tot telling (22 dec 2026): leest de facturen van
- * drankleveranciers mee, rekent na en zet ze in een dossier. Boekt niets, stuurt
+ * drankleveranciers mee, rekent na en zet ze in een dossier. Boekt geen voorraad, stuurt
  * niets en vraagt niets; de uitkomst staat alleen in kantoor_ketens en kantoor_post.
+ * Aan het eind sluit hij leveringen af die al geboekt zijn maar waarbij het afsluiten wegviel.
  *
  * Staat uit. Aan: KANTOOR_LEVERING_LEZEN=aan in de productie-instellingen van
  * Vercel. Uit zetten: die regel weghalen. Zie src/lib/kantoor/dossier/levering.ts.
@@ -12,6 +13,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { metLogboek } from '@/lib/cron/logboek';
+import { maakLeveringenAf } from '@/lib/kantoor/dossier/boeken';
 import { draaiLevering, magDraaien } from '@/lib/kantoor/dossier/levering';
 import { maakHulp } from '@/lib/kantoor/dossier/leveringServer';
 import { createServiceSupabase } from '@/lib/supabase-server';
@@ -31,7 +33,9 @@ async function run(req: NextRequest) {
     const start = Date.now();
     const svc = createServiceSupabase();
     const uitslag = await draaiLevering(svc, maakHulp(svc), { tijdOp: () => Date.now() - start > TIJD_MS });
-    return NextResponse.json({ ok: uitslag.mislukt === 0, staat: 'aan', ...uitslag });
+    /* null: het lukte nu niet. De ronde van morgen probeert het weer. */
+    const afgemaakt = await maakLeveringenAf(svc).catch((e) => { console.error('[kantoor-levering] afmaken', e instanceof Error ? e.message : e); return null; });
+    return NextResponse.json({ ok: uitslag.mislukt === 0 && afgemaakt !== null, staat: 'aan', ...uitslag, afgemaakt });
 }
 
 const gelogd = metLogboek('kantoor-levering', run);
