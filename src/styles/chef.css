@@ -57,3 +57,7 @@
     .ch-papier { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; }
     .ch-nietprinten, .ch-nietprinten * { display: none !important; }
 }
+.ch-bewijs { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; scroll-margin-top: 90px; }
+.ch-bewijs p { margin: 0 0 4px; line-height: 1.5; }
+.ch-bewijs:target { background: var(--surface-2, var(--card)); }
+@media (max-width: 640px) { .ch-bewijs { grid-template-columns: auto minmax(0, 1fr); } .ch-bewijs > :last-child { grid-column: 2; justify-self: start; } }

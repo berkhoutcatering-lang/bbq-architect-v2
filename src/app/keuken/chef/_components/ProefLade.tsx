@@ -17,10 +17,11 @@ const NULMETING = {
 };
 const NAMEN_NUL = [{ naam: 'Vers', is_referentie: true }, { naam: 'Bewaard en opgewarmd', is_referentie: false }];
 
-export default function ProefLade({ productId, nulmeting, proef, varianten, onSluit }: { productId: string; nulmeting?: boolean; proef?: Proef; varianten?: Variant[]; onSluit: () => void }) {
+export interface ProefBegin { titel: string; vraag: string; gelijk_houden: string; beslissing: string }
+export default function ProefLade({ productId, nulmeting, begin, proef, varianten, onSluit }: { productId: string; nulmeting?: boolean; begin?: ProefBegin; proef?: Proef; varianten?: Variant[]; onSluit: () => void }) {
     const router = useRouter();
     const { bewaar, bezig } = useBewaar();
-    const b = proef ?? (nulmeting ? NULMETING : null);
+    const b = proef ?? (nulmeting ? NULMETING : begin ? { ...begin, hoofdmaat: '', stopregel: NULMETING.stopregel } : null);
     const [v, zet] = useState({ titel: b?.titel ?? '', vraag: b?.vraag ?? '', hoofdmaat: b?.hoofdmaat ?? '', beslissing: b?.beslissing ?? '', gelijk_houden: b?.gelijk_houden ?? '', stopregel: b?.stopregel ?? '', schaal: proef?.schaal ?? 'nul-zes@1', is_fictief: proef?.is_fictief ?? false });
     const [namen, setNamen] = useState(varianten?.length ? varianten.map(({ naam, is_referentie }) => ({ naam, is_referentie })) : nulmeting ? NAMEN_NUL : [{ naam: '', is_referentie: true }, { naam: '', is_referentie: false }]);
     const op = (k: keyof typeof v) => (e: { target: { value: string } }) => zet({ ...v, [k]: e.target.value });

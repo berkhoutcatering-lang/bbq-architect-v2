@@ -316,7 +316,7 @@ CREATE TABLE public.chef_vragen (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
     product_id UUID, vraag TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('goed', 'afgekeurd', 'veiligheid')),
+    status TEXT NOT NULL CHECK (status IN ('goed', 'afgekeurd', 'veiligheid', 'grens')),
     bewijs JSONB NOT NULL DEFAULT '[]', antwoord JSONB, keuring JSONB NOT NULL DEFAULT '[]',
     model TEXT, kosten_cent NUMERIC(10,4) NOT NULL DEFAULT 0, seconden NUMERIC(8,1),
     oordeel TEXT CHECK (oordeel IN ('goed', 'fout')), oordeel_tekst TEXT,
@@ -826,16 +826,25 @@ END $$;
 /* Zoeken: eerst de exacte code, dan woorden, dan wat er op lijkt. Loopt met de rechten van de gebruiker zelf. */
 CREATE FUNCTION public.chef_zoek(p_org UUID, p_code TEXT, p_termen TEXT[], p_max INTEGER DEFAULT 8)
 RETURNS TABLE (passage_id UUID, score REAL) LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, extensions, pg_catalog AS $$
-    WITH k AS (SELECT string_agg(plainto_tsquery('dutch', t)::text, ' | ') AS tq FROM unnest(p_termen) t WHERE plainto_tsquery('dutch', t)::text <> ''),
-    laatste AS (SELECT DISTINCT ON (code) id, code, titel FROM public.chef_bronnen WHERE organization_id = p_org ORDER BY code, versie DESC)
-    SELECT p.id, (CASE WHEN upper(b.code) = upper(coalesce(p_code, '')) THEN 100 ELSE 0 END
-                + CASE WHEN k.tq IS NOT NULL THEN 4 * ts_rank(p.zoek, k.tq::tsquery, 1) ELSE 0 END
-                + CASE WHEN k.tq IS NOT NULL AND to_tsvector('dutch', b.titel) @@ k.tq::tsquery THEN 0.5 ELSE 0 END
-                + 0.3 * coalesce((SELECT max(word_similarity(t, p.tekst || ' ' || p.trefwoorden)) FROM unnest(p_termen) t WHERE length(t) > 3), 0))::real AS s
-      FROM public.chef_passages p JOIN laatste b ON b.id = p.bron_id CROSS JOIN k
-     WHERE p.organization_id = p_org
-       AND (upper(b.code) = upper(coalesce(p_code, '')) OR (k.tq IS NOT NULL AND (p.zoek @@ k.tq::tsquery OR to_tsvector('dutch', b.titel) @@ k.tq::tsquery))
-            OR EXISTS (SELECT 1 FROM unnest(p_termen) t WHERE length(t) > 4 AND word_similarity(t, p.tekst || ' ' || p.trefwoorden) > 0.6))
+    -- Elke term is één begrip: het woord zelf, met achter een | wat hetzelfde betekent.
+    -- Een zeldzaam woord telt zwaarder dan een gewoon woord, en een begrip telt maar één keer.
+    WITH laatste AS (SELECT DISTINCT ON (code) id, code, titel FROM public.chef_bronnen WHERE organization_id = p_org ORDER BY code, versie DESC),
+    p AS (SELECT q.id, l.code, q.tekst || ' ' || q.trefwoorden AS alles, q.zoek || to_tsvector('dutch', l.titel) AS zoek, length(q.zoek) AS lengte
+            FROM public.chef_passages q JOIN laatste l ON l.id = q.bron_id WHERE q.organization_id = p_org),
+    w AS (SELECT t.nr, d.woord, d.plek = 1 AS zelf, phraseto_tsquery('dutch', d.woord) AS tq
+            FROM unnest(p_termen) WITH ORDINALITY t(rij, nr) CROSS JOIN LATERAL unnest(string_to_array(t.rij, '|')) WITH ORDINALITY d(woord, plek)
+           WHERE btrim(d.woord) <> ''),
+    raak AS (SELECT p.id, w.nr, w.woord, w.zelf, count(*) OVER (PARTITION BY w.nr, w.woord) AS vaak FROM w JOIN p ON p.zoek @@ w.tq WHERE w.tq::text <> ''),
+    -- Alleen een woord dat nergens staat mag op gelijkenis zoeken: een tikfout of een samenstelling.
+    lijkt AS (SELECT p.id, w.nr, word_similarity(w.woord, p.alles) AS s FROM w CROSS JOIN p
+               WHERE w.zelf AND length(w.woord) > 4 AND NOT EXISTS (SELECT 1 FROM raak r WHERE r.nr = w.nr AND r.zelf)),
+    punten AS (SELECT id, nr, max(s) AS s FROM (
+                 SELECT id, nr, ln(1 + (SELECT count(*) FROM p)::numeric / vaak) * CASE WHEN zelf THEN 1 ELSE 0.6 END AS s FROM raak
+                 UNION ALL SELECT id, nr, 3 * s FROM lijkt WHERE s > 0.5) x GROUP BY id, nr),
+    som AS (SELECT id, sum(s) AS s FROM punten GROUP BY id)
+    SELECT p.id, (CASE WHEN upper(p.code) = upper(p_code) THEN 100 ELSE 0 END + coalesce(som.s, 0) / (1 + 0.01 * p.lengte))::real AS s
+      FROM p LEFT JOIN som ON som.id = p.id
+     WHERE som.id IS NOT NULL OR upper(p.code) = upper(p_code)
      ORDER BY s DESC, p.id LIMIT least(greatest(p_max, 1), 50)
 $$;
 

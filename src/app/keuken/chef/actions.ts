@@ -294,3 +294,11 @@ const ControleSchema = z.object({
 export async function zetControle(invoer: z.input<typeof ControleSchema>) {
     return doe(ControleSchema, invoer, async (d, { sb, orgId }) => klaar((await sb.from('chef_controles').insert({ ...d, organization_id: orgId })).error));
 }
+
+/* ── Vragen ──────────────────────────────────────────────────────────────── */
+
+const OordeelVraagSchema = z.object({ id: uuid, oordeel: z.enum(['goed', 'fout']), oordeel_tekst: tekst(600) });
+/** Klopte het antwoord? Eén keer te zeggen. */
+export async function oordeelVraag(invoer: z.input<typeof OordeelVraagSchema>) {
+    return doe(OordeelVraagSchema, invoer, async ({ id, ...d }, { sb, orgId }) => klaar((await sb.from('chef_vragen').update(d).eq('id', id).eq('organization_id', orgId)).error));
+}

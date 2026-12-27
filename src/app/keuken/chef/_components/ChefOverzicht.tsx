@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChefHat, Plus, Printer } from 'lucide-react';
+import { ChefHat, MessageCircle, Plus, Printer } from 'lucide-react';
 import Button from '@/components/Button';
 import { Label, Leeg, Lijst, Rij, Tafel, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { blokkades, volgendeStap } from '@/lib/chef/dossier';
@@ -10,6 +10,7 @@ import { PROEFSTATUS } from '@/lib/chef/types';
 import { bewaarProduct } from '../actions';
 import { NogNiet, useBewaar, WachtMelding } from './deel';
 import ProductLade from './ProductLade';
+import VraagBlok from './VraagBlok';
 
 /** Alles van één product uit het dossier. */
 export function vanProduct(data: ChefData, productId: string) {
@@ -35,7 +36,7 @@ export default function ChefOverzicht({ data }: { data: ChefData }) {
         <Werkblad>
             <WerkbladKop titel="Chef" zin="Wat je maakte, wat je proefde en wat je besloot."
                 acties={<Button variant="ghost" size="sm" icon={<Plus size={15} />} onClick={() => setNieuw(true)}>Product</Button>}
-                meer={[{ label: 'Noodkaart printen', icon: <Printer size={15} />, href: '/keuken/chef/noodkaart' }]}
+                meer={[{ label: 'Eerdere vragen', icon: <MessageCircle size={15} />, href: '/keuken/chef/vraag' }, { label: 'Noodkaart printen', icon: <Printer size={15} />, href: '/keuken/chef/noodkaart' }]}
                 uitleg={{ intro: 'Per product één dossier. Je legt een recept vast, weegt een partij, proeft blind en neemt een besluit.', punten: [
                     { lead: 'Rekenen', text: 'doet de software. Onbekend blijft een streepje.' },
                     { lead: 'Vastgelegd', text: 'is vast. Verbeteren is altijd een nieuwe regel.' },
@@ -48,6 +49,7 @@ export default function ChefOverzicht({ data }: { data: ChefData }) {
             ) : (
                 <>
                     <Tafel taken={taken} />
+                    <VraagBlok />
                     {lopend.length > 0 && <Lijst kop="Proeven die lopen">{lopend.map((p) => (
                         <Rij key={p.id} titel={p.titel} sub={p.vraag} href={`/keuken/chef/proef/${p.id}`} rechts={<Label toon={p.status === 'bezig' ? 'merk' : p.status === 'onthuld' ? 'let' : 'stil'}>{PROEFSTATUS[p.status]}</Label>} />
                     ))}</Lijst>}

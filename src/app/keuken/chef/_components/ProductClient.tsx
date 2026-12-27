@@ -16,6 +16,7 @@ import { GroteVeld, KiesVeld, Keuzes, TERUG, useBewaar, Veld, Vink, WachtMelding
 import ProductLade, { type Keuze } from './ProductLade';
 import ProefLade from './ProefLade';
 import StartLade from './StartLade';
+import VraagBlok from './VraagBlok';
 
 type Tab = 'stand' | 'recept' | 'partijen' | 'proeven';
 type Lade = null | 'product' | 'start' | 'proef' | 'nulmeting' | 'versie' | { stand: Onderdeel } | { controle: ControleSoort } | { regel: Versieregel | null } | { tekst: Versie };
@@ -51,6 +52,7 @@ export default function ProductClient({ product, data, componenten, gerechten, m
             <Tabs<Tab> actief={tab} onKies={setTab} opties={[{ id: 'stand', label: 'Stand' }, { id: 'recept', label: 'Recept' }, { id: 'partijen', label: 'Partijen', aantal: d.runs.length }, { id: 'proeven', label: 'Proeven', aantal: d.proeven.length }]} />
 
             {tab === 'stand' && (<>
+                <VraagBlok productId={product.id} productNaam={product.naam} />
                 <Lijst kop={vast ? `Nog dicht voor verkoop, versie ${vast.nummer}` : 'Verkoop'} voet="Dit gaat alleen over dit dossier. De kassa en de webshop veranderen hier niet door.">
                     {!vast ? <Leeg titel="Nog geen vast recept" tekst="Leg eerst een versie vast. Dan zie je hier wat er nog nodig is." />
                         : open.length === 0 ? <Leeg titel="Alle punten zijn nagekeken" tekst="Of je het verkoopt, beslis jij." />

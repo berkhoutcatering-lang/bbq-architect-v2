@@ -43,6 +43,7 @@ describe('vindWerkruimte', () => {
         expect(m?.tab).toBeNull();
         expect(vindWerkruimte('/marges')?.section.slug).toBe('gerechten');
         expect(vindWerkruimte('/keuken/tablet')?.section.slug).toBe('gerechten');
+        expect(vindWerkruimte('/keuken/chef/product/x')?.tab?.label).toBe('Chef');
     });
 
     it('matcht geen half woord: /verkoopcijfers is geen /verkoop', () => {
