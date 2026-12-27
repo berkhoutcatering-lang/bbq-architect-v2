@@ -107,6 +107,12 @@ export function blokkades(versie: Versie, regels: Versieregel[], controles: Cont
     });
     const product = new Set(keten.versies.filter((v) => v.product_id === versie.product_id).map((v) => v.id));
     for (const a of afwijkingen) if (a.blokkeert && !a.afgesloten_at && geraakt(a.run_id, runs, keten.porties, keten.afstamming).runs.some((r) => !r.is_fictief && (r.versie_id === versie.id || (a.veiligheid && product.has(r.versie_id))))) open.push({ soort: 'afwijking', runId: a.run_id, naam: a.veiligheid ? 'Mogelijk onveilig' : 'Open afwijking', waarom: a.wat, nodig: 'Een maatregel en een afsluiting door jou.' });
+    // Een ingetrokken partij die hierin verwerkt is telt ook zonder losse melding.
+    const eigen = runs.filter((r) => !r.is_fictief && r.status !== 'ingetrokken' && product.has(r.versie_id));
+    for (const weg of runs.filter((r) => r.status === 'ingetrokken' && !open.some((o) => o.runId === r.id))) {
+        const via = geraakt(weg.id, runs, keten.porties, keten.afstamming).runs;
+        if (eigen.some((r) => via.some((x) => x.id === r.id))) open.push({ soort: 'afwijking', runId: weg.id, naam: 'Ingetrokken partij verwerkt', waarom: `Partij ${weg.nummer} is ingetrokken: ${weg.ingetrokken_reden ?? 'geen reden bekend'}`, nodig: 'Trek de partij waar dit in zit ook in.' });
+    }
     return open;
 }
 

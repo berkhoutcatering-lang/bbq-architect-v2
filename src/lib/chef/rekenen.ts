@@ -105,10 +105,10 @@ export const OPBRENGSTEN = {
 } as const;
 export type Fase = keyof typeof OPBRENGSTEN;
 
-/** Er kan nooit meer uitkomen dan erin ging. Dan klopt een weging niet en is de opbrengst onbekend. */
+/** Er kan nooit meer uitkomen dan erin ging. En minder dan een twintigste is geen garing maar een vergeten "kg". Dan is de opbrengst onbekend. */
 export const faseOpbrengst = (fase: Fase, inGram: number | null, uitGram: number | null): Uitkomst =>
     maak('%', `opbrengst-${fase}@1`, { inGram, uitGram }, [[OPBRENGSTEN[fase].van, inGram], ['gewicht erna', uitGram]],
-        () => (inGram! > 0 && uitGram! <= inGram! ? uitGram! / inGram! * 100 : null), 'een kloppende weging: er komt meer uit dan erin ging');
+        () => (inGram! > 0 && uitGram! <= inGram! && uitGram! >= inGram! / 20 ? uitGram! / inGram! * 100 : null), inGram && uitGram !== null && uitGram < inGram / 20 ? 'een kloppende weging: er komt bijna niets uit, staat er gram waar kilo hoort?' : 'een kloppende weging: er komt meer uit dan erin ging');
 
 export interface Stroom { naam: string; gram: number | null; /** Terug in hetzelfde product: telt niet nog een keer. */ retour?: boolean }
 /** Wat er verdwenen is zonder dat iemand weet waarheen (verdamping, plakresten, meetfout). */

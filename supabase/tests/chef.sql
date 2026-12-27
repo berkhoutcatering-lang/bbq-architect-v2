@@ -162,6 +162,18 @@ begin
     select id into v_p from chef_porties_maken(v_run3, null, '[{"aantal": 1}]', gen_random_uuid());
     insert into chef_metingen (organization_id, run_id, portie_id, moment, grootheid, ruw, getal, eenheid, bruto_netto, sleutel) values (v_org, v_run3, v_p, 'vullen', 'gewicht', '600', 600, 'g', 'netto', gen_random_uuid());
     perform pg_temp.weigert(format('insert into chef_afstamming (organization_id, van_run_id, naar_run_id, gram, sleutel) values (%L, %L, %L, 500, gen_random_uuid())', v_org, v_run3, v_run2), 'nog 400 gram');
+    -- Andersom ook: eerst naar een andere partij, dan pas in bakjes.
+    insert into chef_runs (organization_id, versie_id, sleutel) values (v_org, v_v1, gen_random_uuid()) returning id into v_m;
+    insert into chef_metingen (organization_id, run_id, moment, grootheid, ruw, getal, eenheid, bruto_netto, sleutel) values (v_org, v_m, 'gaar', 'gewicht', '1000', 1000, 'g', 'netto', gen_random_uuid());
+    insert into chef_afstamming (organization_id, van_run_id, naar_run_id, gram, sleutel) values (v_org, v_m, v_run3, 700, gen_random_uuid());
+    select id into v_p2 from chef_porties_maken(v_m, null, '[{"aantal": 1}]', gen_random_uuid());
+    perform pg_temp.weigert(format('insert into chef_metingen (organization_id, run_id, portie_id, moment, grootheid, ruw, getal, eenheid, bruto_netto, sleutel) values (%L, %L, %L, ''vullen'', ''gewicht'', ''600'', 600, ''g'', ''netto'', gen_random_uuid())', v_org, v_m, v_p2), 'nog 300 gram');
+    perform pg_temp.weigert(format('insert into chef_metingen (organization_id, run_id, portie_id, moment, grootheid, ruw, getal, eenheid, bruto_netto, sleutel) values (%L, %L, %L, ''vullen'', ''gewicht'', ''200'', 200, ''g'', ''bruto'', gen_random_uuid())', v_org, v_m, v_p2), 'lege bak');
+    insert into chef_metingen (organization_id, run_id, portie_id, moment, grootheid, ruw, getal, eenheid, bruto_netto, sleutel) values (v_org, v_m, v_p2, 'vullen', 'gewicht', '300', 300, 'g', 'netto', gen_random_uuid());
+    -- Een bakje zonder leeg bakgewicht telt niet als nul gram.
+    select id into v_p2 from chef_porties_maken(v_run3, null, '[{"aantal": 1}]', gen_random_uuid());
+    insert into chef_metingen (organization_id, run_id, portie_id, moment, grootheid, ruw, getal, eenheid, bruto_netto, sleutel) values (v_org, v_run3, v_p2, 'vullen', 'gewicht', '200', 200, 'g', 'bruto', gen_random_uuid());
+    perform pg_temp.weigert(format('insert into chef_afstamming (organization_id, van_run_id, naar_run_id, gram, sleutel) values (%L, %L, %L, 10, gen_random_uuid())', v_org, v_run3, v_run2), 'lege bak');
 
     -- ── De volgorde verraadt de variant niet: over veel proeven begint de eerste proever niet steeds met A ──
     n := 0;

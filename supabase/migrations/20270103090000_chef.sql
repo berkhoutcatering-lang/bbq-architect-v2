@@ -536,7 +536,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION public.chef_meting_bewaken() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE v_run RECORD; v_oud public.chef_metingen;
+DECLARE v_run RECORD; v_oud public.chef_metingen; v_er_is NUMERIC; v_door NUMERIC; v_bakjes NUMERIC;
 BEGIN
     SELECT status, is_fictief INTO v_run FROM public.chef_runs WHERE id = NEW.run_id AND organization_id = NEW.organization_id FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Deze partij is niet gevonden.' USING ERRCODE = 'P0001'; END IF;
@@ -575,6 +575,19 @@ BEGIN
             RAISE EXCEPTION 'Dit is al ingevuld. Verbeter de eerste invoer, met een reden.' USING ERRCODE = 'P0001';
         END IF;
     END IF;
+    -- Wat al naar een andere partij ging kan niet ook nog in een bakje. Zelfde slot als de afstamming, dus ook tegelijk niet.
+    IF NEW.moment = 'vullen' AND NOT EXISTS (SELECT 1 FROM public.chef_metingen WHERE organization_id = NEW.organization_id AND sleutel = NEW.sleutel) THEN
+        PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('chef-afstamming-' || NEW.organization_id::text, 0));
+        SELECT coalesce(sum(gram), 0) INTO v_door FROM public.chef_afstamming WHERE van_run_id = NEW.run_id;
+        IF v_door > 0 THEN
+            IF NEW.netto_gram IS NULL THEN RAISE EXCEPTION 'Vul ook het gewicht van de lege bak in. Een deel van deze partij ging al ergens anders in.' USING ERRCODE = 'P0001'; END IF;
+            SELECT sum(netto_gram) FILTER (WHERE moment IN ('gaar', 'jus', 'saus_erbij')), coalesce(sum(netto_gram) FILTER (WHERE moment = 'vullen'), 0) INTO v_er_is, v_bakjes
+              FROM public.chef_metingen m WHERE m.run_id = NEW.run_id AND m.id IS DISTINCT FROM NEW.herstelt_id AND NOT EXISTS (SELECT 1 FROM public.chef_metingen h WHERE h.herstelt_id = m.id);
+            IF v_door + v_bakjes + NEW.netto_gram > v_er_is THEN
+                RAISE EXCEPTION 'Er gaat meer in bakjes dan er is: nog % gram over. Kwam er saus of iets anders bij? Weeg dat eerst als saus erbij.', greatest(round(v_er_is - v_door - v_bakjes), 0) USING ERRCODE = 'P0001';
+            END IF;
+        END IF;
+    END IF;
     RETURN NEW;
 END $$;
 
@@ -605,12 +618,15 @@ BEGIN
         SELECT coalesce(sum(gram), 0) INTO v_weg FROM public.chef_afstamming WHERE van_portie_id = NEW.van_portie_id;
     ELSE
         SELECT sum(netto_gram) INTO v_er_is FROM public.chef_metingen m WHERE m.run_id = NEW.van_run_id AND m.moment IN ('gaar', 'jus', 'saus_erbij') AND NOT EXISTS (SELECT 1 FROM public.chef_metingen h WHERE h.herstelt_id = m.id);
+        IF EXISTS (SELECT 1 FROM public.chef_metingen m WHERE m.run_id = NEW.van_run_id AND m.moment = 'vullen' AND m.netto_gram IS NULL AND NOT EXISTS (SELECT 1 FROM public.chef_metingen h WHERE h.herstelt_id = m.id)) THEN
+            RAISE EXCEPTION 'Van een bakje is het gewicht van de lege bak nog niet bekend. Vul dat eerst in.' USING ERRCODE = 'P0001';
+        END IF;
         -- Wat al in bakjes zit is ook weg uit de partij; anders telt hetzelfde vlees twee keer.
         SELECT (SELECT coalesce(sum(gram), 0) FROM public.chef_afstamming WHERE van_run_id = NEW.van_run_id)
              + (SELECT coalesce(sum(netto_gram), 0) FROM public.chef_metingen m WHERE m.run_id = NEW.van_run_id AND m.moment = 'vullen' AND NOT EXISTS (SELECT 1 FROM public.chef_metingen h WHERE h.herstelt_id = m.id)) INTO v_weg;
     END IF;
     IF v_er_is IS NULL THEN RAISE EXCEPTION 'Weeg eerst de partij waar dit uit komt.' USING ERRCODE = 'P0001'; END IF;
-    IF v_weg + NEW.gram > v_er_is THEN RAISE EXCEPTION 'Er gaat meer uit dan er is: nog % gram over.', greatest(round(v_er_is - v_weg), 0) USING ERRCODE = 'P0001'; END IF;
+    IF v_weg + NEW.gram > v_er_is THEN RAISE EXCEPTION 'Er gaat meer uit dan er is: nog % gram over. Kwam er saus of iets anders bij? Weeg dat eerst als saus erbij.', greatest(round(v_er_is - v_weg), 0) USING ERRCODE = 'P0001'; END IF;
     RETURN NEW;
 END $$;
 

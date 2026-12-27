@@ -27,11 +27,20 @@ const VRIJGAVE: VastAntwoord = {
     stappen: ['Open het product en kijk bij "Nog dicht voor verkoop" wat er ontbreekt.', 'Kijk elk punt zelf na en leg vast waar het op rust.'], link: null,
 };
 const WARMTE: VastAntwoord = {
-    titel: 'Een veiligheidsgrens zeg ik niet uit mijn hoofd.', tekst: 'Hoe warm, hoe koud en hoe lang komt uit de officiële regels, niet van een chef. Waar vlees mals wordt is een andere vraag; die mag je me wel stellen.',
+    titel: 'Een veiligheidsgrens zeg ik niet uit mijn hoofd.', tekst: 'Hoe warm, hoe koud, hoe lang, hoe zuur en hoeveel nitriet komt uit de officiële regels, niet van een chef. Waar vlees mals wordt is een andere vraag; die mag je me wel stellen.',
     stappen: ['Kijk het na in je hygiënecode of op de site van de NVWA.', 'Meet zelf met een thermometer in het dikste deel.', 'Twijfel je over iets dat er al ligt? Zet het apart en verkoop het niet.'], link: null,
 };
+/** Er staat ergens een melding open en het is niet duidelijk over welk product de vraag gaat. */
+export const kiesProduct = (namen: string[]): VastAntwoord => ({
+    titel: 'Kies eerst over welk product dit gaat.',
+    tekst: `Bij ${namen.map((n) => n.toLowerCase()).join(', ')} staat een veiligheidsmelding open of is een partij ingetrokken. Daarom wil ik zeker weten dat je vraag daar niet over gaat.`,
+    stappen: ['Zet de naam van het product in je vraag, of stel hem op de bladzijde van dat product.', 'Gaat het over een product met een open melding? Sluit die eerst af.'], link: null,
+});
+export type GrensSoort = 'houdbaarheid' | 'allergenen' | 'vrijgave' | 'grenswaarde';
+export const GRENZEN: Record<GrensSoort, VastAntwoord> = { houdbaarheid: HOUDBAAR, allergenen: ALLERGEEN, vrijgave: VRIJGAVE, grenswaarde: WARMTE };
 export function grensAntwoord(vraag: string): VastAntwoord {
     const t = vraag.toLowerCase();
-    if (/allerg|vrij van|[- ]vrije?\b|gluten|lactose|coeliakie|intoleran|zwanger|\b(zit|zitten|bevat|bevatten)\b/.test(t)) return ALLERGEEN;
-    return /vrijgeven|vrijgave|geef vrij|goedkeuren/.test(t) ? VRIJGAVE : /veilig|graden|°|kern|buiten de|opnieuw/.test(t) && !/houdbaar|bewaren|houden/.test(t) ? WARMTE : HOUDBAAR;
+    if (/nitriet|pekelzout|kleurzout|colorozo|terugkoel|warmhoud/.test(t)) return WARMTE;
+    if (/allerg|vrij van|[- ]vrije?\b|gluten|lactose|coeliakie|intoleran|zwanger|vegan|\b(zit|zitten|bevat|bevatten)\b|\bheeft\b.*\bnoten\b/.test(t)) return ALLERGEEN;
+    return /vrijgeven|vrijgave|geef vrij|goedkeuren/.test(t) ? VRIJGAVE : /veilig|graden|°|kern|buiten de|opnieuw/.test(t) && !/houdbaar|bewaren|gekoeld houden/.test(t) ? WARMTE : HOUDBAAR;
 }

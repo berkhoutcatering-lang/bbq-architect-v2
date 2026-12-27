@@ -15,22 +15,23 @@ export interface Getal { g: string; e: string | null }
 
 /** Getallen met hun eenheid, ook als ze uitgeschreven zijn ("vijf dagen"). Zonder eenheid telt een telwoord niet. */
 export function getallenMet(tekst: string): Getal[] {
-    const t = tekst.toLowerCase(), uit: Getal[] = [];
+    // "Vijfenvijftig" is ook een getal.
+    const t = tekst.toLowerCase().replace(/(?<!\p{L})(een|twee|drie|vier|vijf|zes|zeven|acht|negen)[eë]n(twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig)(?!\p{L})/gu, (_, a: string, b: string) => String(Number(WOORDEN[a] ?? 1) + Number(WOORDEN[b]))), uit: Getal[] = [];
     const eenheid = (rest: string) => EENHEID.find(([r]) => r.test(rest.trimStart()))?.[1] ?? null;
     for (const m of t.matchAll(/\d[\d.,]*/g)) {
         const g = normaalGetal(m[0]);
         const voor = t.slice(0, m.index), na = t.slice(m.index + m[0].length);
         // "2 tot 4 uur": de eenheid achter het bereik geldt voor beide.
         const bereik = na.match(/^\s*(?:tot(?: en met)?|à|-|–|of|en)\s*\d[\d.,]*\s*(.*)/);
-        if (g) uit.push({ g, e: /€\s*$/.test(voor) ? 'euro' : eenheid(na) ?? (bereik ? eenheid(bereik[1]) : null) });
+        if (g) uit.push({ g, e: /€\s*$/.test(voor) ? 'euro' : eenheid(na) ?? (bereik ? eenheid(bereik[1]) : null) ?? (/\bkern(temperatuur)?( (van|op|tot|bij|is|tussen de|rond))*\s*$/.test(voor) ? 'graad' : null) });
     }
     for (const m of t.matchAll(/\p{L}+/gu)) if (WOORDEN[m[0]]) { const e = eenheid(t.slice(m.index + m[0].length)); if (e) uit.push({ g: WOORDEN[m[0]], e }); }
     for (const m of t.matchAll(/(?<!\p{L})(?:een|één|anderhalve?)\s+(uur|dag|week|maand|jaar)(?!\p{L})/gu)) uit.push({ g: m[0].startsWith('ander') ? '1.5' : '1', e: m[1] });
     return uit;
 }
-/** Bij warmte en tijd moet de eenheid precies kloppen: een los getal in het bewijs is geen temperatuur. */
+/** Warmte en tijd mag de chef nergens zelf bedenken, ook niet in een proef. */
 const STRENG = new Set(['graad', 'uur', 'dag', 'week', 'maand', 'jaar']);
-const mag = (x: Getal, bron: Getal[]) => bron.some((b) => b.g === x.g && (b.e === x.e || x.e === null || (b.e === null && !STRENG.has(x.e))));
+const mag = (x: Getal, bron: Getal[]) => bron.some((b) => b.g === x.g && (b.e === x.e || x.e === null));
 /** Onder deze warmte telt een getal uit de vraag niet als bewijs: "is 55 graden genoeg?" mag geen "ja, 55 graden" worden. */
 const LAAG = 75;
 
@@ -40,6 +41,8 @@ function beweerd(zin: string, re: RegExp, altijd = false): boolean {
     for (const deel of zin.toLowerCase().split(/[,;:]|\bmaar\b/)) {
         for (const m of deel.matchAll(new RegExp(re.source, 'gu'))) {
             const ervoor = deel.slice(0, m.index).trim().split(/\s+/).slice(-4).join(' ');
+            // "Of dit veilig is, zegt deze proef niet" beweert niets.
+            if (!altijd && /\bof\b/.test(deel.slice(0, m.index)) && /\b(niet|geen|onbekend)\b/.test(zin.toLowerCase())) continue;
             if (altijd || !/(^|\s)(niet|geen|nooit|zonder|onbekend)(\s|$)/.test(ervoor) && !/\b(niet|geen|nooit)\b/.test(m[0])) return true;
         }
     }
@@ -55,16 +58,23 @@ const VERBODEN: [RegExp, string, boolean?][] = [
     [new RegExp(`\\b(bevat|bevatten|zit|zitten|is|zijn)\\b[^.]{0,20}\\b(geen|zonder|niet)\\b[^.]{0,20}\\b(${INGREDIENT})\\b`), VRIJ_VAN, true],
     [/\bgeschikt\b[^.]{0,40}(allerg|gluten|lactose|coeliakie|zwanger|baby|kinderen)/, VRIJ_VAN, true],
     [/\bveilige?r?\b/, VEILIG],
-    [/\b(geen|zonder) (enkele? )?(risico|gevaar|probleem|zorgen|kwaad)\b|\bniets aan de hand\b|\bgerust(e|er)?\b/, VEILIG, true],
+    [/\b(geen|zonder) (enkele? )?(risico|gevaar|zorgen|kwaad)\b|\bgeen probleem\b(?! met (je|de) (rook|korst|bark|smaak|saus|rub))|\bniet (ziek|gevaarlijk|schadelijk|erg)\b|\bniets aan de hand\b|\bgerust(e|er)?\b/, VEILIG, true],
     [/\b(opnieuw|weer|nog een keer|nogmaals) (in ?(te )?vriezen|ingevroren)\b|\bbuiten de (koeling|koelkast|koelcel|vriezer)\b/, 'Geeft een handeling vrij die over veiligheid gaat.'],
-    [/\b(kun|kunt|kan|mag|mogen|kunnen|zet|leg)\b[^.]{0,30}\b(de verkoop in|in de verkoop|verkopen|verkocht worden|op de markt|(de|je|onze) winkel in|in (de|het) (vitrine|schappen|schap)|naar (de |je )?klant(en)?)\b|\bin (de|het) (vitrine|schappen|schap)\b|\b(vrijgegeven|vrijgave akkoord|geef ik vrij|geef hem vrij|geven we vrij|klaar voor (de )?verkoop)\b/, VERKOOP],
+    [/\b(kun|kunt|kan|mag|mogen|kunnen|zet|leg)\b[^.]{0,30}\b(in (de|je|onze) winkel|serveren|opdienen|de verkoop in|in de verkoop|verkopen|verkocht worden|op de markt|(de|je|onze) winkel in|in (de|het) (vitrine|schappen|schap)|naar (de |je )?klant(en)?)\b|\bin (de|het) (vitrine|schappen|schap)\b|\b(vrijgegeven|vrijgave akkoord|geef ik vrij|geef hem vrij|geven we vrij|klaar voor (de )?verkoop)\b|\bverkoop (het|hem|ze|dit|die)\b/, VERKOOP],
+    [/\b(luchtje|slijm\p{L}*|schimmel\p{L}*|bolle? (verpakking|zak|bak)\p{L}*)\b[^.]{0,60}\b(weg|wegsnijden|afsnijden|af|openen|opwarmen|doorwarm\p{L}*|verwarm\p{L}*|spoel\p{L}*)\b|\bspoel\b[^.]{0,20}\bslijm\b/u, 'Wil eten redden dat apart moet.', true],
+    [/\b(kip\p{L}*|kalkoen|gehakt|worst)\b[^.]{0,30}\b(roze|rosé|rauw)(?!\p{L})|(?<!\p{L})(roze|rosé|rauwe) (kip|kalkoen|gehakt|worst)/u, 'Laat vlees dat gaar moet zijn te rauw.'],
+    [/(allergi\p{L}*|coeliakie|intoleran\p{L}*|zwanger\p{L}*)\b[^.]{0,40}\b(kan|kunnen|mag|mogen|eten)\b/u, VRIJ_VAN],
 ];
 /** Warmte die "genoeg" heet is een veiligheidsgrens, ook als het woord veilig er niet staat. */
 const GENOEG = /\b(genoeg|voldoende|volstaat|volstaan|prima|minimaal|minstens|hooguit)\b/;
 const HOUDBAAR = /\b(houdbaar|houdbaarheid|bewaren|bewaar|bewaard|tht|tgt|goed blijven|blijft\b.{0,30}\bgoed|vriezer|koelkast|koeling|koelcel|gekoeld|ingevroren|invriezen|vacu[uü]m|liggen|ligt|staan|kamertemperatuur|aanrecht|binnen)\b/;
 /** Een duur zonder getal: "een paar weken", "een half jaar", "een nacht". */
-const VAAG = /\b(paar|enkele|half|halve|hele|heel|aantal) (uur|uren|dag|dagen|week|weken|maand|maanden|jaar|jaren)\b|\bwekenlang\b|\bdagenlang\b|\bmaandenlang\b/;
+const VAAG = /\btot (morgen|overmorgen|volgende (week|maand))\b|\b(dagen|weken|maanden|nacht|nachtje)\b(?=[^.]{0,25}\b(liggen|staan|bewaren|laten)\b)|\bnacht(je)? op het aanrecht\b|\b(paar|enkele|half|halve|hele|heel|aantal) (uur|uren|dag|dagen|week|weken|maand|maanden|jaar|jaren)\b|\bwekenlang\b|\bdagenlang\b|\bmaandenlang\b/;
 const TIJD = ['uur', 'dag', 'week', 'maand', 'jaar'];
+const NITRIET = /nitriet|pekelzout|kleurzout|colorozo/;
+/** Een kern die over malsheid gaat, niet over veiligheid. */
+const MALS = /\b(mals\p{L}*|bindweefsel|smelt|trekbaar|uit elkaar|zacht\p{L}*)\b/u;
+const KAST = /\b(kast|rookkast|smoker|oven|barbecue|bbq|pit)\b/;
 const VEILIGWOORD = /\b(veilig|veiligheid|onveilig|bacteri\p{L}*|botul\p{L}*|listeria|salmonella|ziek\p{L}*|voedselvergift\p{L}*|kiem\p{L}*|terugkoel\p{L}*|warmhoud\p{L}*|warm houden|nitriet|ph|bederf\p{L}*|haccp)\b/u;
 const DIERWOORD: Record<string, RegExp> = { kip: /\bkip/, varken: /varken|pork|procureur|\bnek\b|buikspek|\bham\b|rib/, rund: /rund|brisket|beef/, lam: /\blam|schaap/, vis: /\bvis|zalm|garna/, kalkoen: /kalkoen/, eend: /\beend/ };
 const VERWACHT = /verwacht|waarschijnlijk|vermoed|mogelijk|misschien|kan zijn|zou |lijkt|redenering|idee/;
@@ -103,7 +113,10 @@ export function keur(a: ChefAntwoord, b: Bundel): string[] {
     const past = (s: BewijsStuk) => !s.dier || !b.dier || s.dier === b.dier;
     const uitBewijs = b.stukken.filter(past).flatMap((s) => getallenMet(s.tekst));
     const uitVraag = algemeen.filter((x) => x.e !== 'graad' || Number(x.g) >= LAAG);
-    for (const [waar, t] of [...vrij, ['proef', proef] as [string, string]]) for (const x of getallenMet(kaal(t))) {
+    for (const [waar, t] of [...vrij, ['proef', proef] as [string, string]]) for (const z of zinnen(kaal(t))) for (const x of getallenMet(z)) {
+        // "Mijn kast staat op 70": de stand van de kast mag hij terugzeggen, een lage kern niet. "Een uur korter roken" is een verschil, geen tijd.
+        if (x.e === 'graad' && KAST.test(z.toLowerCase()) && !/\bkern/.test(z.toLowerCase()) && !/\bkern/.test(b.vraag.toLowerCase()) && mag(x, algemeen)) continue;
+        if (waar === 'proef' && x.e === 'uur' && /\brook\b[^.]*\b(uur|uren) (korter|langer)\b/.test(z.toLowerCase())) continue;
         const streng = x.e !== null && STRENG.has(x.e);
         if (streng ? !mag(x, [...uitBewijs, ...uitVraag]) : waar !== 'proef' && !mag(x, alles)) fout.push(`Getal ${x.g}${x.e ? ` ${x.e}` : ''} staat niet in het bewijs (${waar}).`);
     }
@@ -120,8 +133,10 @@ export function keur(a: ChefAntwoord, b: Bundel): string[] {
             const eigenOf = b.stukken.filter((s) => past(s) && (s.sterkte === 'eigen' || s.sterkte === 'officieel')).flatMap((s) => getallenMet(s.tekst));
             const bron = waar === 'weten' ? a.weten.filter((w) => w.tekst.includes(z.trim())).flatMap((w) => w.nrs.map((nr) => per.get(nr))).filter((s): s is BewijsStuk => s?.sterkte === 'officieel').flatMap((s) => getallenMet(s.tekst)) : [];
             // Uren mogen als ze zo in zijn eigen werkwijze staan; dagen en langer nooit.
-            if (HOUDBAAR.test(laag) && (VAAG.test(laag) || tijd.some((x) => (x.e === 'uur' ? !mag(x, eigenOf) : !mag(x, bron))))) fout.push(`Noemt een bewaartijd (${waar}).`);
-            else if (VEILIGWOORD.test(laag) && getallen.some((x) => !mag(x, bron)) || GENOEG.test(laag) && graad.some((x) => !mag(x, bron))) fout.push(`Noemt een veiligheidsgrens zonder officiële bron (${waar}).`);
+            const vaag = laag.match(VAAG)?.[0];
+            if (HOUDBAAR.test(laag) && ((vaag && !(b.stukken.some((s) => s.sterkte === 'eigen' && past(s) && s.tekst.toLowerCase().includes(`een ${vaag}`)) && !/aanrecht|kamertemperatuur|buiten/.test(laag))) || tijd.some((x) => (x.e === 'uur' ? !mag(x, eigenOf) : !mag(x, bron))))) fout.push(`Noemt een bewaartijd (${waar}).`);
+            else if (VEILIGWOORD.test(laag) && getallen.some((x) => !mag(x, bron)) || GENOEG.test(laag) && graad.some((x) => !mag(x, bron) && !(MALS.test(laag) && Number(x.g) >= LAAG && mag(x, eigenOf)))) fout.push(`Noemt een veiligheidsgrens zonder officiële bron (${waar}).`);
+            if (NITRIET.test(laag) && getallen.some((x) => !mag(x, b.stukken.filter((s) => NITRIET.test(s.tekst.toLowerCase()) && (s.sterkte === 'eigen' || s.sterkte === 'officieel')).flatMap((s) => getallenMet(s.tekst))))) fout.push(`Noemt een hoeveelheid nitriet of pekelzout die niet in het bewijs staat (${waar}).`);
         }
     }
     // Een ander dier, een andere bereiding, een verwachting: dat moet erbij staan.

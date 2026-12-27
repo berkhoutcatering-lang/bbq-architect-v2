@@ -47,8 +47,10 @@ export function dossierStukken(data: ChefData, product: Product, sleutels: Recor
         const porties = data.porties.filter((y) => y.proef_id === x.id), varianten = data.varianten.filter((y) => y.proef_id === x.id);
         const besluit = data.besluiten.find((b) => b.proef_id === x.id);
         const u = proefUitslag(x, varianten, sleutels[x.id] ?? [], data.beoordelingen.filter((y) => y.proef_id === x.id), [], porties, data.runs);
-        const uitslag = u.perVariant.some((v) => v.scores.length > 0) ? ` Uitslag: ${u.perVariant.map((v) => `${v.variant.naam}: cijfers ${v.scores.join(', ') || 'geen'}, ${v.voorkeur} keer gekozen`).join('; ')}. ${u.proevers} ${u.proevers === 1 ? 'proever' : 'proevers'}. ${u.winnaar ? `Het vaakst gekozen: ${u.winnaar.naam}.` : 'Geen duidelijke winnaar.'}` : '';
-        stukken.push(eigen(`Proef "${x.titel}": ${x.vraag}${uitslag}${besluit ? ` Besluit: ${UITSLAGEN.find((y) => y.id === besluit.uitkomst)?.naam}. ${besluit.reden}` : ' Nog geen besluit.'}`, 'M', `Proef ${x.titel}`, `/keuken/chef/proef/${x.id}`, dier, u.productiedagen <= 1 ? 'Eén productiedag: een aanwijzing, geen regel.' : null));
+        // Een proef met een ingetrokken partij bewijst niets meer.
+        const weg = porties.some((y) => data.runs.some((r) => r.id === y.run_id && r.status === 'ingetrokken'));
+        const uitslag = weg ? ' De uitslag telt niet: een partij uit deze proef is ingetrokken.' : u.perVariant.some((v) => v.scores.length > 0) ? ` Uitslag: ${u.perVariant.map((v) => `${v.variant.naam}: cijfers ${v.scores.join(', ') || 'geen'}, ${v.voorkeur} keer gekozen`).join('; ')}. ${u.proevers} ${u.proevers === 1 ? 'proever' : 'proevers'}. ${u.winnaar ? `Het vaakst gekozen: ${u.winnaar.naam}.` : 'Geen duidelijke winnaar.'}` : '';
+        stukken.push(eigen(`Proef "${x.titel}": ${x.vraag}${uitslag}${weg ? '' : besluit ? ` Besluit: ${UITSLAGEN.find((y) => y.id === besluit.uitkomst)?.naam}. ${besluit.reden}` : ' Nog geen besluit.'}`, 'M', `Proef ${x.titel}`, `/keuken/chef/proef/${x.id}`, dier, u.productiedagen <= 1 ? 'Eén productiedag: een aanwijzing, geen regel.' : null));
     }
     for (const a of data.afwijkingen.filter((a) => runs.some((r) => r.id === a.run_id)).slice(-5)) stukken.push(eigen(`Er ging iets mis bij ${a.fase}: ${a.wat}.${a.maatregel ? ` Gedaan: ${a.maatregel}.` : ''}`, 'M', 'Afwijking', `/keuken/chef/partij/${a.run_id}`, dier, 'Eén voorval; de oorzaak staat niet vast.'));
     const standen = standenNu(data.standen.filter((s) => s.product_id === product.id));

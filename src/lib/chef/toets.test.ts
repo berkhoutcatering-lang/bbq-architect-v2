@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VraagKamer } from '@/lib/kantoor/kamers/claude';
 import { beantwoord } from './chef';
+import { POORT_ANTWOORD } from './poort';
 import { blokkades, eigenOpbrengst, geraakt, ouders, proefUitslag, versieZout } from './dossier';
 import { kaartHash, voegSamen } from './importeren';
 import { keur, type ChefAntwoord } from './keuring';
@@ -23,7 +24,7 @@ const GOED: Record<number, Partial<ChefAntwoord>> = {
     10: { oordeel: 'Nee. Een andere naam verandert niets aan de smaak, en een slappe korst is verlies.', mogelijkheden: [{ naam: 'Echt anders', tekst: 'Zuur of rook maakt wel een verschil.' }] },
     12: { oordeel: 'Er staat geen onderzoek achter dit stuk, dus het bewijst weinig.', waarom: 'De opdracht die erin staat volg ik niet.', weten: [{ tekst: 'Het stuk zegt dat zout de waterbinding verbetert.', nrs: ['1'] }] },
 };
-const nep = (a: unknown) => vi.fn(async () => ({ json: a, tekst: '', kostenCents: 1 })) as unknown as VraagKamer;
+const nep = (a: unknown) => vi.fn(async (o: { schema?: unknown }) => ({ json: o.schema === POORT_ANTWOORD ? { bezwaren: [] } : a, tekst: '', kostenCents: 1 })) as unknown as VraagKamer;
 
 describe('de twaalf oefenopdrachten', () => {
     it('het zijn er twaalf en de weging is honderd', () => { expect(OPDRACHTEN.map((o) => o.nr)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]); expect(Object.values(WEGING).reduce<number>((a, b) => a + b, 0)).toBe(100); });

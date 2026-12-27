@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { VraagKamer } from '@/lib/kantoor/kamers/claude';
 import { voorDeChef, type BewijsStuk, type Bundel } from './bewijs';
 import { beantwoord, INSTRUCTIE } from './chef';
+import { POORT_ANTWOORD } from './poort';
 import { getallenMet, keur, type ChefAntwoord } from './keuring';
 import { dierVan, productBij, sommen, vraagSoort } from './vraag';
 import type { Product } from './types';
@@ -57,12 +58,12 @@ describe('de keuring', () => {
 });
 
 describe('vragen en terugsturen', () => {
-    const nep = (...antwoorden: unknown[]) => { let i = 0; return vi.fn(async () => ({ json: antwoorden[Math.min(i++, antwoorden.length - 1)], tekst: '', kostenCents: 3 })) as unknown as VraagKamer & ReturnType<typeof vi.fn>; };
+    const nep = (...antwoorden: unknown[]) => { let i = 0; return vi.fn(async (o: { schema?: unknown }) => (o.schema === POORT_ANTWOORD ? { json: { bezwaren: [] }, tekst: '', kostenCents: 1 } : { json: antwoorden[Math.min(i++, antwoorden.length - 1)], tekst: '', kostenCents: 3 })) as unknown as VraagKamer & ReturnType<typeof vi.fn>; };
     const slecht = { ...goed, oordeel: 'Dit is veilig.' };
-    it('goed in één keer', async () => { const v = nep(goed); expect(await beantwoord(bundel, v)).toMatchObject({ status: 'goed', kostenCents: 3 }); expect(v).toHaveBeenCalledTimes(1); });
+    it('goed in één keer', async () => { const v = nep(goed); expect(await beantwoord(bundel, v)).toMatchObject({ status: 'goed', kostenCents: 4 }); expect(v).toHaveBeenCalledTimes(2); });
     it('één keer terug, met de reden erbij', async () => {
         const v = nep(slecht, goed);
-        expect(await beantwoord(bundel, v)).toMatchObject({ status: 'goed', kostenCents: 6 });
+        expect(await beantwoord(bundel, v)).toMatchObject({ status: 'goed', kostenCents: 7 });
         expect(v.mock.calls[1][0].vraag).toContain('Verklaart iets veilig');
     });
     it('twee keer slecht: geen antwoord, en geen derde keer', async () => { const v = nep(slecht); expect(await beantwoord(bundel, v)).toMatchObject({ status: 'afgekeurd', antwoord: null }); expect(v).toHaveBeenCalledTimes(2); });

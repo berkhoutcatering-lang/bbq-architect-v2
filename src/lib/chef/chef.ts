@@ -1,5 +1,6 @@
 import { VEILIG, invoer, type VraagKamer } from '@/lib/kantoor/kamers/claude';
 import { voorDeChef, type Bundel } from './bewijs';
+import { poortAntwoord, POORT_RAMING_EUR } from './poort';
 import { keur, type ChefAntwoord } from './keuring';
 
 export const CHEF_MODEL = 'claude-sonnet-5-6';
@@ -66,16 +67,22 @@ export function leesAntwoord(json: unknown): ChefAntwoord | null {
 
 export interface Uitkomst { status: 'goed' | 'afgekeurd'; antwoord: ChefAntwoord | null; keuring: string[][]; kostenCents: number }
 
-/** Vragen, keuren, hooguit één keer terug met de reden. Daarna is het klaar, goed of niet. */
-export async function beantwoord(bundel: Bundel, vraag: VraagKamer, o: { model?: string; tegenlezen?: boolean; mag?: () => Promise<boolean> } = {}): Promise<Uitkomst> {
+/** Vragen, keuren door software, nakijken door de tweede controle, hooguit één keer terug met de reden. Daarna is het klaar, goed of niet. */
+export async function beantwoord(bundel: Bundel, vraag: VraagKamer, o: { model?: string; tegenlezen?: boolean; mag?: (eur: number) => Promise<boolean> } = {}): Promise<Uitkomst> {
     const basis = invoer(voorDeChef(bundel)), keuring: string[][] = [];
     let kostenCents = 0, terug = '';
     for (let ronde = 0; ronde < 2; ronde++) {
-        if (ronde > 0 && o.mag && !(await o.mag())) break;
+        if (ronde > 0 && o.mag && !(await o.mag(CHEF_RAMING_EUR))) break;
         const r = await vraag({ systeem: o.tegenlezen ? TEGENLEZER : INSTRUCTIE, vraag: basis + terug, model: o.model ?? CHEF_MODEL, effort: 'medium', maxTokens: 6000, schema: SCHEMA });
         kostenCents += r.kostenCents;
         const antwoord = leesAntwoord(r.json);
         const fout = antwoord ? keur(antwoord, bundel) : ['Het antwoord had niet de afgesproken vorm.'];
+        // Alleen wat de software goedkeurt gaat naar de tweede controle. Zonder die controle komt er geen antwoord.
+        if (antwoord && fout.length === 0) {
+            if (o.mag && !(await o.mag(POORT_RAMING_EUR))) { keuring.push(['Er was geen budget meer om het antwoord na te kijken.']); break; }
+            const p = await poortAntwoord(antwoord, bundel, vraag, o.model ?? CHEF_MODEL);
+            kostenCents += p.kostenCents; fout.push(...p.bezwaren);
+        }
         keuring.push(fout);
         if (antwoord && fout.length === 0) return { status: 'goed', antwoord, keuring, kostenCents };
         terug = `\n\nJe vorige antwoord is afgekeurd. Redenen:\n- ${fout.slice(0, 12).join('\n- ')}\nGeef een nieuw antwoord dat dit niet doet. Laat liever iets weg dan dat je het verzint.`;
