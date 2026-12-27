@@ -66,7 +66,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
     const [melding, setMelding] = useState<Melding>(null);
     const [kiezen, setKiezen] = useState<Extract<ScanUitslag, { soort: 'koppel' }> | null>(null);
     const [bezig, setBezig] = useState<string | null>(null);
-    const [klaarUit, setKlaarUit] = useState<{ nieuweProducten: number; barcodes: number } | null>(null);
+    const [klaarUit, setKlaarUit] = useState<{ nieuweProducten: number; barcodes: number; zin?: string } | null>(null);
     const invoerRef = useRef<HTMLInputElement>(null);
 
     const stand = useMemo(() => klaarOmTeBoeken(regels.map((r) => ({ overslaan: false, afgetikt: r.afgetikt }))), [regels]);
@@ -105,8 +105,10 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
         const r = await geteld({ invoerId }).catch(() => ({ error: 'Geen verbinding. Je telling is bewaard, probeer het zo nog eens.' }));
         setBezig(null);
         if ('error' in r) { setMelding({ soort: 'fout', tekst: r.error }); return; }
-        const n = r.data.verschillen;
-        setMelding({ soort: 'goed', tekst: n === 0 ? 'Geteld. Alles klopt met de factuur.' : `Geteld. ${n} ${n === 1 ? 'verschil staat' : 'verschillen staan'} op de besluitenlijst.` });
+        const { verschillen: n, zin } = r.data;
+        if (r.data.geboekt) { setKlaarUit({ nieuweProducten: 0, barcodes: 0, zin }); router.refresh(); return; }
+        setMelding(n > 0 ? { soort: 'goed', tekst: `Geteld. ${n} ${n === 1 ? 'verschil staat' : 'verschillen staan'} op de besluitenlijst.` }
+            : zin ? { soort: 'let_op', tekst: `Geteld. ${zin}` } : { soort: 'goed', tekst: 'Geteld. Alles klopt met de factuur.' });
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -126,7 +128,8 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
                     <CheckCircle2 size={40} style={{ color: 'var(--success)' }} />
                     <h1 className="chassis-titel" style={{ margin: '10px 0 6px' }}>In de voorraad</h1>
                     <p style={{ color: 'var(--muted)', margin: 0 }}>
-                        {leverancier}: {afgetikt} regels geboekt.
+                        {leverancier}: {afgetikt} {afgetikt === 1 ? 'regel' : 'regels'} geboekt.
+                        {klaarUit?.zin && klaarUit.zin !== 'De levering staat in de voorraad.' && <> {klaarUit.zin}</>}
                         {klaarUit && klaarUit.nieuweProducten > 0 && <> {klaarUit.nieuweProducten} nieuw als concept (nog niet in de kassa).</>}
                         {klaarUit && klaarUit.barcodes > 0 && <> {klaarUit.barcodes} barcodes gekoppeld.</>}
                     </p>

@@ -210,7 +210,7 @@ describe('Tellen', () => {
     });
     it('klaar met tellen kan een teller ook', async () => {
         Object.assign(server.db.voorraad_invoer_regels[0], { afgetikt_at: 'nu', ontvangen_aantal: 48 });
-        expect(await geteld({ invoerId: id(1) })).toEqual({ data: { verschillen: 0 } });
+        expect(await geteld({ invoerId: id(1) })).toEqual({ data: { verschillen: 0, geboekt: false, zin: '' } });
     });
     it('geen recht meer: alles dicht', async () => {
         wie = 'niemand';

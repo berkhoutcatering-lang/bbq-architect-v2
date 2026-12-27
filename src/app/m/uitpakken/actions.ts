@@ -12,15 +12,15 @@
 
 'use server';
 
-import { dbBoek } from '@/lib/kantoor/hotel/opdrachten';
-import { laadModi, standVan, uitpakStand } from '@/lib/kantoor/schaduw';
-import { ontvangstkeurder, type OntvangstRegel } from '@/lib/kantoor/hotel/reviewers';
+import { uitpakStand } from '@/lib/kantoor/schaduw';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServiceSupabase } from '@/lib/supabase-server';
-import { besteProducten, legVerschillenVoor, werkVragenBij } from '@/lib/kantoor/dossier/telling';
+import { boekLevering, boekzin, rondTellingAf, type Boekuitslag } from '@/lib/kantoor/dossier/boeken';
+import { besteProducten, werkVragenBij } from '@/lib/kantoor/dossier/telling';
 import { verpakkingBotst } from '@/lib/voorraad/invoer';
 import { aftikken } from '@/lib/kantoor/ontvangst/aftik';
+import { zetOpBord } from '@/lib/kantoor/ontvangst/bord';
 import { magKoppelen, verwerkScan, type BekendProduct, type ScanRegel, type ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
 import { kopFout, NIET_TELLEN, telSessie, TERUGGEDRAAID, type Kop, type TelSessie } from './toegang';
 
@@ -180,31 +180,46 @@ export async function koppelProduct(input: unknown): Promise<Uit<{ regels: numbe
     return { data: { regels: Number(data) } };
 }
 
-/** Alles geteld: elk verschil wordt één vraag op de besluitenlijst. Er wordt niets geboekt. */
-export async function geteld(input: unknown): Promise<Uit<{ verschillen: number }>> {
+/** verschillen: zoveel vragen op de besluitenlijst. zin: wat er over het boeken te zeggen valt; leeg als het kantoor alleen meekijkt of eerst op een antwoord wacht. */
+export interface Geteld { verschillen: number; geboekt: boolean; zin: string }
+const AFMAKEN = 'Je telling is bewaard. De eigenaar maakt het af.';
+
+/**
+ * Alles geteld: elk verschil wordt één vraag op de besluitenlijst. Is er geen vraag, dan boekt een echte levering
+ * meteen (rondTellingAf). Nog eens tikken mag altijd: al geboekt blijft al geboekt, en maakt af wat bleef liggen.
+ */
+export async function geteld(input: unknown): Promise<Uit<Geteld>> {
     const p = z.object({ invoerId: Id }).safeParse(input);
     if (!p.success) return { error: 'validation' };
     const s = await telSessie();
     if (!s) return { error: 'Log opnieuw in.' };
-    const { data: mag } = await s.supabase.rpc('kantoor_mag_tellen', { p_org: s.orgId });
-    if (mag !== true) return { error: NIET_TELLEN };
-    const svc = createServiceSupabase();
-    const { data: kop, error } = await svc.from('voorraad_invoer').select('status, dossier_id').eq('id', p.data.invoerId).eq('organization_id', s.orgId).maybeSingle();
+    if (!s.magTellen) return { error: NIET_TELLEN };
+    const { invoerId } = p.data, svc = createServiceSupabase();
+    const { data: kop, error } = await svc.from('voorraad_invoer').select('status, dossier_id').eq('id', invoerId).eq('organization_id', s.orgId).maybeSingle();
     if (error || !kop?.dossier_id) return { error: 'Deze levering is niet gevonden.' };
-    if (kop.status !== 'concept') return { error: 'Deze levering is al geboekt.' };
-    const { data: rijen, error: e2 } = await svc.from('voorraad_invoer_regels').select('volgorde, bron_naam, gefactureerd_aantal, ontvangen_aantal, geteld_kapot, afgetikt_at, overslaan').eq('invoer_id', p.data.invoerId);
-    if (e2 || !rijen) return { error: 'De telling is nu niet te lezen.' };
-    const regels = rijen.filter((r) => !r.overslaan);
-    if (!regels.length || regels.some((r) => !r.afgetikt_at || r.ontvangen_aantal === null)) return { error: 'Nog niet alles is geteld.' };
+    if (kop.status === 'verworpen') return { error: TERUGGEDRAAID };
+    /* Een teller kan niets koppelen of beslissen: die hoort alleen dat de eigenaar verder gaat. */
+    const zin = (b: Boekuitslag | null) => (!b || b.stand === 'geboekt' || s.eigenaar ? (b ? boekzin(b) : '') : b.stand === 'schaduw' ? '' : AFMAKEN);
     try {
-        const n = await legVerschillenVoor(svc, s.orgId, kop.dossier_id as string, p.data.invoerId, regels.map((r) => ({
+        if (kop.status !== 'concept') {
+            const b = await boekLevering(svc, s.orgId, invoerId);
+            return { data: { verschillen: 0, geboekt: true, zin: zin(b) } };
+        }
+        const { data: rijen, error: e2 } = await svc.from('voorraad_invoer_regels').select('volgorde, bron_naam, gefactureerd_aantal, ontvangen_aantal, geteld_kapot, afgetikt_at, overslaan').eq('invoer_id', invoerId).eq('organization_id', s.orgId);
+        if (e2 || !rijen) return { error: 'De telling is nu niet te lezen.' };
+        const regels = rijen.filter((r) => !r.overslaan);
+        if (!regels.length || regels.some((r) => !r.afgetikt_at || r.ontvangen_aantal === null)) return { error: 'Nog niet alles is geteld.' };
+        const { verschillen, boeking } = await rondTellingAf(svc, s.orgId, kop.dossier_id as string, invoerId, regels.map((r) => ({
             regel: Number(r.volgorde), naam: String(r.bron_naam), gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal), ontvangen: Number(r.ontvangen_aantal), kapot: Number(r.geteld_kapot ?? 0),
         })));
-        revalidatePath('/kantoor/besluiten');
-        return { data: { verschillen: n } };
+        return { data: { verschillen, geboekt: boeking?.stand === 'geboekt', zin: zin(boeking) } };
     } catch (e) {
-        console.error('[uitpakken] verschillen', e instanceof Error ? e.message : (e as { message?: string }).message);
-        return { error: 'Je telling is bewaard, maar de verschillen staan nog niet allemaal op de lijst. Probeer het zo nog eens.' };
+        console.error('[uitpakken] afronden', e instanceof Error ? e.message : (e as { message?: string }).message);
+        return { error: 'Je telling is bewaard, maar het afronden lukte nu niet. Tik zo nog eens op Klaar met tellen.' };
+    } finally {
+        revalidatePath('/kantoor/besluiten');
+        revalidatePath('/m/uitpakken');
+        revalidatePath(`/m/uitpakken/${invoerId}`);
     }
 }
 
@@ -247,42 +262,8 @@ export async function klaar(input: unknown): Promise<Uit<{ nieuweProducten: numb
     const { data, error } = await s.supabase.rpc('kantoor_ontvangst_klaar', { p_org: s.orgId, p_invoer_id: p.data.invoerId });
     if (error) return { error: error.code === 'WV011' || error.code === 'WV009' ? error.message : FOUT[error.code ?? ''] ?? error.message };
     const d = (data ?? {}) as { nieuwe_producten?: number; barcodes?: number };
-    await boekOntvangst(s, p.data.invoerId).catch(() => { /* het bord mag nooit iets breken */ });
+    await zetOpBord(createServiceSupabase(), s.orgId, p.data.invoerId).catch(() => { /* het bord mag nooit iets breken */ });
     revalidatePath('/m/uitpakken');
     revalidatePath(`/m/uitpakken/${p.data.invoerId}`);
     return { data: { nieuweProducten: d.nieuwe_producten ?? 0, barcodes: d.barcodes ?? 0 } };
-}
-
-/**
- * Na "Klaar": de Ontvangst op het opdrachtenbord, met het oordeel van de
- * Ontvangstkeurder (software). Leest alleen; schrijft alleen op het bord.
- */
-async function boekOntvangst(s: TelSessie, invoerId: string): Promise<void> {
-    const svc = createServiceSupabase();
-    const { data: kop } = await svc.from('voorraad_invoer').select('ketting_id, leverancier_naam').eq('id', invoerId).eq('organization_id', s.orgId).maybeSingle();
-    if (!kop?.ketting_id) return;
-    const { data: rijen } = await svc.from('voorraad_invoer_regels')
-        .select('bron_naam, winkel_product_id, ean, afgetikt_at, ontvangen_aantal, geteld_kapot, gefactureerd_aantal, afwijking, afwijking_notitie, overslaan')
-        .eq('invoer_id', invoerId);
-    const regels: OntvangstRegel[] = (rijen ?? []).filter((r) => !r.overslaan).map((r) => {
-        const ontvangen = Number(r.ontvangen_aantal ?? 0);
-        return {
-            naam: String(r.bron_naam ?? 'regel'), productId: (r.winkel_product_id as string | null) ?? null, barcode: (r.ean as string | null) ?? null,
-            afgetikt: Boolean(r.afgetikt_at), ontvangen, kapot: Number(r.geteld_kapot ?? 0), gefactureerd: r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal),
-            afwijkingNotitie: (r.afwijking_notitie as string | null) ?? (r.afwijking ? String(r.afwijking) : null),
-            voorraadMutatie: ontvangen, mutatieBron: 'aftik', verkoopbaar: false,
-        };
-    });
-    const oordeel = ontvangstkeurder(regels);
-    const boek = dbBoek(svc);
-    const [modi, { data: ketting }] = await Promise.all([laadModi(svc), svc.from('kantoor_ketens').select('soort, modus').eq('id', kop.ketting_id).eq('organization_id', s.orgId).maybeSingle()]);
-    const modus = ketting ? standVan(modi, ketting as { soort: string; modus: string }) : 'schaduw';
-    const basis = { orgId: s.orgId, ketenId: kop.ketting_id as string, kamer: 'ontvangst', onderwerp: String(kop.leverancier_naam ?? 'Levering'), modus };
-    for (const wie of ['barcodekoppelaar', 'ontvangstboeker', 'statuswachter', 'manager']) {
-        const o = await boek.open({ ...basis, wie });
-        await o.klaar();
-    }
-    const keur = await boek.open({ ...basis, wie: 'ontvangstkeurder' });
-    if (oordeel.goed) await keur.klaar({ uitkomst: { barcodeNogScannen: oordeel.barcodeNogScannen, creditnota: oordeel.creditnota } });
-    else await keur.vast(oordeel.punten[0] ?? 'afgekeurd', { uitkomst: { punten: oordeel.punten } });
 }
