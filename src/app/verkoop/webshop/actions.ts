@@ -15,6 +15,7 @@
 
 'use server';
 
+import { eisAllergieControle, nakijkTekst } from '@/lib/bestellingen/allergieslot';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
@@ -494,11 +495,19 @@ export async function zetWensenHandmatig(input: unknown): Promise<ActionResult<{
  * verkoop_online in één transactie; uitpakken boekt retour. Netto en
  * idempotent, alleen op een betaalde order (WV006). Plan: docs/voorraad-bouwplan.md W3.
  */
-export async function zetKlaargezet(input: unknown): Promise<ActionResult<{ ok: true; boekingen: number }>> {
-    const parsed = z.object({ regelId: z.coerce.number().int().positive(), klaargezet: z.boolean() }).safeParse(input);
+export async function zetKlaargezet(input: unknown): Promise<ActionResult<{ ok: true; boekingen: number }> | { error: string; nakijken: string[] }> {
+    const parsed = z.object({ regelId: z.coerce.number().int().positive(), klaargezet: z.boolean(), nagekeken: z.boolean().default(false) }).safeParse(input);
     if (!parsed.success) return { error: 'validation' };
     const s = await ingelogdMetOrg();
     if (!s) return { error: 'unauthorized' };
+    /* Het allergieslot, net als op de bestellijst. */
+    if (parsed.data.klaargezet) {
+        const { data: regel } = await s.supabase.from('winkel_order_regels').select('order_id').eq('organization_id', s.orgId).eq('id', parsed.data.regelId).maybeSingle();
+        const { data: { user } } = await s.supabase.auth.getUser();
+        if (!regel || !user) return { error: 'Deze regel kon niet gelezen worden. Probeer het nog eens.' };
+        const slot = await eisAllergieControle(s.supabase, { orgId: s.orgId, orderId: Number(regel.order_id), userId: user.id, naam: user.email ?? user.id, nagekeken: parsed.data.nagekeken });
+        if (slot.ok === false) return slot.reden === 'nakijken' ? { error: nakijkTekst(slot.punten), nakijken: slot.punten } : { error: slot.melding };
+    }
     const { data, error } = await s.supabase.rpc('winkel_zet_klaargezet', {
         p_org: s.orgId, p_regel_id: parsed.data.regelId, p_klaargezet: parsed.data.klaargezet,
     });

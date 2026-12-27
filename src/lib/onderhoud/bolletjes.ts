@@ -2,7 +2,8 @@
  * Logboeklezer: per geplande taak één bolletje — groen, oranje of rood.
  *
  *   groen   de laatste run lukte en hij liep op tijd
- *   oranje  één geplande run gemist, of nog geen logregel sinds het logboek begon
+ *   oranje  één geplande run gemist, nog geen logregel sinds het logboek begon,
+ *           of wel gelopen maar zonder resultaat (geen adres, 0 verwerkt)
  *   rood    de laatste run mislukte, twee of meer runs gemist,
  *           of nog nooit gelopen terwijl het logboek al een dag draait
  *
@@ -55,6 +56,7 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
     }
     if (gemist >= 2) return { ...basis, kleur: 'rood', reden: `${gemist === 3 ? '3 of meer' : gemist} geplande runs gemist.`, fout: null };
     if (gemist === 1) return { ...basis, kleur: 'oranje', reden: 'Eén geplande run gemist.', fout: null };
+    if (laatste.melding) return { ...basis, kleur: 'oranje', reden: laatste.melding, fout: null };
     return { ...basis, kleur: 'groen', reden: 'Laatste run gelukt, op tijd.', fout: null };
 }
 

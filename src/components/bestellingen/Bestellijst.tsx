@@ -19,7 +19,8 @@ import { welkeStapNodig, type OphaalKeuze } from '@/lib/winkel/ophalen';
 import s from './bestellijst.module.css';
 
 export interface BestelActies {
-    zetKlaar: (b: Bestelling, klaar: boolean) => Promise<void>;
+    /** Geeft terug wat er eerst nagekeken moet worden (allergieslot), of null als het gelukt is. */
+    zetKlaar: (b: Bestelling, klaar: boolean, nagekeken?: boolean) => Promise<string[] | null>;
     /** Meegeven; geeft terug wat er alsnog gevraagd moet worden, of null als het klaar is. */
     geefMee: (b: Bestelling, keuze: OphaalKeuze) => Promise<OphaalKeuze | null>;
     zetTijd: (b: Bestelling, tijd: string | null) => Promise<boolean>;
@@ -92,10 +93,22 @@ function Meegeven({ b, acties, dicht }: { b: Bestelling; acties: BestelActies; d
     );
 }
 
+/** Het allergieslot: pas klaar als iemand gekeken heeft. De server vraagt het ook zelf. */
+function Nakijken({ b, punten, bezig, ja, dicht }: { b: Bestelling; punten: string[]; bezig: boolean; ja: () => void; dicht: () => void }) {
+    return (
+        <div className={s.stap} role="group" aria-label={`Allergie nakijken voor ${b.naam}`}>
+            <span><b>Eerst nakijken:</b> {punten.join('; ')}. Kijk op het etiket van alles wat erin zit. Je naam en de tijd worden bewaard.</span>
+            <Button className={s.doe} loading={bezig} onClick={ja}>Nagekeken, zet klaar</Button>
+            <Button variant="ghost" className={s.stil} disabled={bezig} onClick={dicht}>Annuleer</Button>
+        </div>
+    );
+}
+
 function Rij({ b, acties, eerder, vandaag }: { b: Bestelling; acties: BestelActies; eerder?: boolean; vandaag: string }) {
     const [bezig, setBezig] = useState(false);
     const [mee, setMee] = useState(false);
-    const zet = async (klaar: boolean) => { setBezig(true); try { await acties.zetKlaar(b, klaar); } finally { setBezig(false); } };
+    const [nakijken, setNakijken] = useState<string[] | null>(null);
+    const zet = async (klaar: boolean, nagekeken = false) => { setBezig(true); try { setNakijken(await acties.zetKlaar(b, klaar, nagekeken)); } finally { setBezig(false); } };
     /* Een order met regels op twee dagen, een zending of een kassabestelling geef je niet hier mee. */
     const meegeven = !b.opgehaald && !b.viaKassa && !b.versturen && !b.meerDagen && b.dag <= vandaag && (b.staatKlaar || eerder);
     return (
@@ -127,6 +140,7 @@ function Rij({ b, acties, eerder, vandaag }: { b: Bestelling; acties: BestelActi
                         </>
                     )}
             </span>
+            {nakijken && !b.staatKlaar && <Nakijken b={b} punten={nakijken} bezig={bezig} ja={() => void zet(true, true)} dicht={() => setNakijken(null)} />}
             {mee && <Meegeven b={b} acties={acties} dicht={() => setMee(false)} />}
         </li>
     );

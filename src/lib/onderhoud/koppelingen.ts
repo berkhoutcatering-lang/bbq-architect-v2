@@ -5,6 +5,8 @@
  *             niet omdat Google hem introk: rood, opnieuw koppelen.
  *   Gemini    de lijst met modellen opvragen (gratis, maakt geen beeld).
  *   Elings    één verzoek naar hun winkel (products.json, één product).
+ *   myPOS     de laatste pinbetalingen via de koppeling: drie mislukt op rij is rood.
+ *             Er gaat geen betaling of verzoek naar myPOS.
  *   Metricool nog niet gekoppeld: grijs. Staat er een sleutel, dan oranje
  *             "nog niet getest" tot chat 6 de koppeling bouwt.
  *
@@ -17,7 +19,7 @@ import { ELINGS_WINKEL } from '@/lib/kantoor/elings';
 
 export type KoppelKleur = 'groen' | 'oranje' | 'rood' | 'grijs';
 
-export interface Koppeling { naam: 'Gmail' | 'Gemini' | 'Elings' | 'Metricool'; kleur: KoppelKleur; zin: string; wie?: string }
+export interface Koppeling { naam: 'Gmail' | 'Gemini' | 'Elings' | 'Metricool' | 'myPOS'; kleur: KoppelKleur; zin: string; wie?: string }
 
 /** Zuiver: antwoord van Google op de modellenlijst. */
 export function oordeelGemini(status: number | null): Pick<Koppeling, 'kleur' | 'zin'> {
@@ -44,6 +46,19 @@ export function oordeelGmail(t: { ok: true; email: string | null } | { ok: false
     if (t.reden === 'verlopen') return { kleur: 'rood', zin: 'Google heeft de toegang ingetrokken. Koppel Gmail opnieuw (Instellingen → Koppelingen).' };
     if (t.reden === 'niet_ingesteld') return { kleur: 'rood', zin: 'Google-instellingen ontbreken op de server.' };
     return { kleur: 'rood', zin: 'Gmail is niet (meer) gekoppeld.' };
+}
+
+/** Zuiver: de laatste pinbetalingen via de koppeling, nieuwste eerst. Afgebroken telt niet: dat deed iemand zelf. */
+export function oordeelMypos(rijen: { stand: string; created_at: string }[]): Pick<Koppeling, 'kleur' | 'zin'> {
+    const af = rijen.filter((r) => r.stand === 'gelukt' || r.stand === 'mislukt');
+    if (af.length === 0) return { kleur: 'grijs', zin: 'Nog geen pinbetaling via de koppeling.' };
+    const opRij = af.findIndex((r) => r.stand === 'gelukt');
+    const mis = opRij === -1 ? af.length : opRij;
+    if (mis >= 3) {
+        const goed = opRij === -1 ? null : new Date(af[opRij].created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
+        return { kleur: 'rood', zin: `De laatste ${mis}${opRij === -1 ? ' of meer' : ''} pinbetalingen via de kassa mislukten${goed ? `; de laatste gelukte was op ${goed}` : ''}. Je tikt het bedrag nu zelf in op de myPOS.` };
+    }
+    return mis > 0 ? { kleur: 'oranje', zin: `De laatste ${mis === 1 ? 'pinbetaling' : `${mis} pinbetalingen`} via de kassa mislukte${mis === 1 ? '' : 'n'}.` } : { kleur: 'groen', zin: 'De laatste pinbetaling via de kassa lukte.' };
 }
 
 type Haal = (url: string, init?: RequestInit) => Promise<Response>;
@@ -80,6 +95,10 @@ export async function controleerKoppelingen(svc: SupabaseClient, haal: Haal = fe
     const e = await status(haal, `${ELINGS_WINKEL}/products.json?limit=1`);
     const heeft = !!e.json && Array.isArray((e.json as { products?: unknown }).products);
     uit.push({ naam: 'Elings', ...oordeelElings(e.status, heeft) });
+
+    /* myPOS: alleen kijken naar wat er al gebeurde. */
+    const { data: pin, error: pinFout } = await svc.from('toonbank_pinbetalingen').select('stand, created_at').order('created_at', { ascending: false }).limit(200);
+    if (!pinFout) uit.push({ naam: 'myPOS', ...oordeelMypos((pin ?? []) as { stand: string; created_at: string }[]) });
 
     /* Metricool: nog te koppelen (chat 6). */
     uit.push(process.env.METRICOOL_API_TOKEN

@@ -452,7 +452,10 @@ function VandaagDrawer({ v, vandaag, onClose, herlaad, melding }: { v: Vakje; va
     async function vink(regelId: number, klaargezet: boolean) {
         setBezig(regelId);
         try {
-            const r = await zetKlaargezet({ regelId, klaargezet });
+            let r = await zetKlaargezet({ regelId, klaargezet });
+            /* Allergieslot: eerst bevestigen dat iemand gekeken heeft. */
+            if ('nakijken' in r && window.confirm(`${r.error}\n\nHeb je dit nagekeken? Je naam en de tijd worden bewaard.`)) r = await zetKlaargezet({ regelId, klaargezet, nagekeken: true });
+            else if ('nakijken' in r) return;
             if ('error' in r) { melding(r.error, 'error'); return; }
             await herlaad();
         } finally { setBezig(null); }

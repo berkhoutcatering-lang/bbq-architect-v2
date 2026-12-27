@@ -13,12 +13,14 @@ const STORING = 'Dat lukte niet. Kijk of je internet hebt en probeer het nog een
 function useBestelActies(verversen: () => Promise<void>): BestelActies {
     const toast = useToast();
     return useMemo(() => ({
-        async zetKlaar(b, klaar) {
+        async zetKlaar(b, klaar, nagekeken) {
             try {
-                const r = await zetBestellingKlaar({ orderId: b.orderId, dag: b.dag, klaar });
+                const r = await zetBestellingKlaar({ orderId: b.orderId, dag: b.dag, klaar, nagekeken: nagekeken === true });
+                if ('error' in r && r.nakijken) return r.nakijken;
                 if ('error' in r) toast(r.error, 'error');
             } catch { toast(STORING, 'error'); }
             await verversen();
+            return null;
         },
         async geefMee(b, keuze) {
             try {

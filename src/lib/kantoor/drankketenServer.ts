@@ -29,6 +29,9 @@ import { haalOpBijElings, herMatch, maakOntvangstConcept } from './ontvangst/ser
 import { geenBoek, verdeel, type Boek } from './hotel/opdrachten';
 import { factuurkeurder } from './hotel/reviewers';
 
+/** Leveranciers die alleen wijn sturen. */
+const WIJNLEVERANCIERS = new Set(['Well of Wine']);
+
 export interface KetenUitslag {
     bekeken: number;
     nieuw: number;
@@ -146,7 +149,7 @@ export async function draaiDrankketen(sb: SupabaseClient, opties: { dagen?: numb
                 continue;
             }
 
-            const eerste = maakPlan(items, producten);
+            const eerste = maakPlan(items, producten, { wijnleverancier: WIJNLEVERANCIERS.has(leverancier) });
             const opgehaald = leverancier === 'Elings' ? await haalOpBijElings(eerste, opties.haal ?? elingsFetch()) : new Map();
             const plan = herMatch(eerste, producten, leverancierId, opgehaald);
             const tel = telPlan(plan);

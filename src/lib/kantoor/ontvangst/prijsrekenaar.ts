@@ -112,7 +112,8 @@ export function rekenPrijzen(invoer: PrijsInvoer[], opties: PrijsOpties = {}): {
         const m = margeVan(r.stukprijsExclCents, p, r.btwPct);
         const let_op: string[] = [];
         if (p > o.max) let_op.push(`groot blik boven € 5: ${euro(p)} (hooguit 2 in het assortiment)`);
-        if (m < o.marge - 0.005) let_op.push(`marge ${pct(m)}, onder de 40%`);
+        if (m < 0) let_op.push(`onder de inkoop: ${euro(p)} is ${euro(Math.round(r.stukprijsExclCents - p / (1 + r.btwPct / 100)))} verlies per stuk`);
+        else if (m < o.marge - 0.005) let_op.push(`marge ${pct(m)}, onder de 40%`);
         if (vast(r) && p < r.marktprijsInclCents! - 50) let_op.push(`online ${euro(r.marktprijsInclCents!)}, afgekapt op de grens`);
         return { sleutel: r.sleutel, prijsInclCents: p, marge: m, grond: vast(r) ? 'markt' as const : 'reken' as const, let_op };
     });

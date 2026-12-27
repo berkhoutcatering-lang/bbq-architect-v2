@@ -56,7 +56,7 @@ export function maakUitpaklijst(
     items: FactuurRegel[] = [],
 ): { regels: ConceptRegel[]; prijzen: PrijsUit[]; mix: number; let_op: string[] } {
     const statiegeld = statiegeldPerBier(plan, items);
-    const drank = plan.filter((r) => r.actie !== 'overslaan' && r.regel.stukprijsExclCents !== null && r.regel.btwPct !== null);
+    const drank = plan.filter((r) => r.actie !== 'overslaan' && !r.wijn && r.regel.stukprijsExclCents !== null && r.regel.btwPct !== null);
     const rekening = rekenPrijzen(drank.map((r) => ({
         sleutel: r.regel.origineel,
         stukprijsExclCents: r.regel.stukprijsExclCents!,
@@ -94,7 +94,7 @@ export function maakUitpaklijst(
             concept: {
                 nieuw,
                 naam: o?.titel ?? g.naam,
-                type: 'bier',
+                type: r.wijn ? 'wijn' : 'bier',
                 foto_url: o?.fotoUrl ?? null,
                 stijl: g.stijl,
                 inhoud_cl: g.inhoudCl,
