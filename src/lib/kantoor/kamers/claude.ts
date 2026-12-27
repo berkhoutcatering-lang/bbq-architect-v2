@@ -22,16 +22,34 @@ export interface KamerClaude {
     kostenCents: number;
 }
 
-export type VraagKamer = (o: { systeem: string; vraag: string; beeld?: { mediaType: 'image/png' | 'image/jpeg'; base64: string } | null; licht?: boolean; maxTokens?: number }) => Promise<KamerClaude>;
+export interface Beeld { mediaType: 'image/png' | 'image/jpeg'; base64: string }
+export type VraagKamer = (o: {
+    systeem: string;
+    vraag: string;
+    /** Eén beeld, of meer in volgorde (bijvoorbeeld voor en na). */
+    beeld?: Beeld | Beeld[] | null;
+    licht?: boolean;
+    maxTokens?: number;
+    /** Een ander model dan de vaste twee; gaat voor `licht`. */
+    model?: string;
+    effort?: 'low' | 'medium' | 'high';
+    /**
+     * JSON-schema voor het antwoord. Hiermee geldt ook: een afgebroken of
+     * geweigerd antwoord is een fout, en er wordt niet stil opnieuw geprobeerd.
+     */
+    schema?: Record<string, unknown>;
+}) => Promise<KamerClaude>;
 
 /** De echte aanroep. `wie` bepaalt hoe de kosten in de meter komen. */
 export function kamerClaude(wie: { orgId: string; userId: string | null; kamer: string; agent: string }): VraagKamer {
-    return async ({ systeem, vraag, beeld, licht, maxTokens }) => {
-        const model = licht ? KAMER_MODEL_LICHT : KAMER_MODEL;
-        const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-        const content: Anthropic.ContentBlockParam[] = beeld
-            ? [{ type: 'image', source: { type: 'base64', media_type: beeld.mediaType, data: beeld.base64 } }, { type: 'text', text: vraag }]
-            : [{ type: 'text', text: vraag }];
+    return async ({ systeem, vraag, beeld, licht, maxTokens, model: eigenModel, effort, schema }) => {
+        const model = eigenModel ?? (licht ? KAMER_MODEL_LICHT : KAMER_MODEL);
+        const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, ...(schema ? { maxRetries: 0, timeout: 60_000 } : {}) });
+        const beelden = Array.isArray(beeld) ? beeld : beeld ? [beeld] : [];
+        const content: Anthropic.ContentBlockParam[] = [
+            ...beelden.map((x): Anthropic.ContentBlockParam => ({ type: 'image', source: { type: 'base64', media_type: x.mediaType, data: x.base64 } })),
+            { type: 'text', text: vraag },
+        ];
         let antwoord: Anthropic.Message | null = null;
         try {
             antwoord = await anthropic.messages.create({
@@ -39,6 +57,7 @@ export function kamerClaude(wie: { orgId: string; userId: string | null; kamer: 
                 max_tokens: maxTokens ?? 1500,
                 system: [{ type: 'text', text: systeem, cache_control: { type: 'ephemeral' } }],
                 messages: [{ role: 'user', content }],
+                ...(effort || schema ? { output_config: { ...(effort ? { effort } : {}), ...(schema ? { format: { type: 'json_schema' as const, schema } } : {}) } } : {}),
             });
         } finally {
             const u = antwoord?.usage;
@@ -54,6 +73,7 @@ export function kamerClaude(wie: { orgId: string; userId: string | null; kamer: 
                 metadata: { feature: 'kantoor_kamer', ketting: wie.kamer, klus: wie.agent },
             }).catch(() => { /* nooit de kamer blokkeren */ });
         }
+        if (schema && antwoord!.stop_reason !== 'end_turn') throw new Error(`Claude gaf geen volledig antwoord (${antwoord!.stop_reason}).`);
         const tekst = (antwoord?.content ?? []).filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
         const u = antwoord!.usage;
         return {
