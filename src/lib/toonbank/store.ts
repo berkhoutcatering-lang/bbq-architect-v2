@@ -12,7 +12,7 @@
  */
 
 import type { EanOpslag } from '@/lib/winkel/eanKoppelen';
-import type { BonKop } from './contract';
+import type { BonKop, Meetregel } from './contract';
 
 export type ToonbankRol = 'medewerker' | 'eigenaar';
 export type SessieDoel = 'dienst' | 'vrij_overschrijden' | 'pakket_maken';
@@ -431,6 +431,12 @@ export interface ToonbankStore {
     /* ── Contract 1.4: stickers (migratie 20261103120000) ── */
     /** winkel_instellingen.toonbank_gewicht_toegestaan; onwaar zonder de migratie. */
     gewichtToegestaan(orgId: string): Promise<boolean>;
+    /** Stap K1: schrijft de kassa mee? Onwaar zolang de eigenaar het niet aanzet of de migratie er niet is. */
+    metenAan(orgId: string): Promise<boolean>;
+    /** Bewaart meetregels; een regel die er al is (zelfde meet_id) telt niet dubbel. Geeft het aantal nieuwe. */
+    bewaarMeetregels(orgId: string, apparaatId: string, regels: Meetregel[]): Promise<number>;
+    /** De reden van myPOS bij een mislukte pinbetaling. Mag mislukken: pinnen gaat voor. */
+    zetPinReden(orgId: string, pogingId: string, reden: string): Promise<void>;
     /** toonbank_partijen: de open leveringen; leeg zonder de migratie. */
     partijen(orgId: string): Promise<PartijRuw[]>;
 

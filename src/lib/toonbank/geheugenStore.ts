@@ -7,7 +7,7 @@
  * hetzelfde zeggen.
  */
 import { randomUUID } from 'node:crypto';
-import type { BonKop } from './contract';
+import type { BonKop, Meetregel } from './contract';
 import { KOPPEL_BRON_MINUTEN, KOPPEL_MAX_POGINGEN, KOPPEL_POGINGEN_PER_BRON } from './koppelcode';
 import {
     OngeldigeMelding,
@@ -152,6 +152,10 @@ export interface ToonbankGeheugen {
     cadeaubonMutaties: GeheugenCadeaubonMutatie[];
     /* Contract 1.4: stickers (de instelling per organisatie en de open partijen). */
     gewichtToegestaan: Record<string, boolean>;
+    /* Stap K1: het meten per organisatie, de regels, en de reden van myPOS per poging. */
+    metenAan: Record<string, boolean>;
+    meetregels: { organization_id: string; apparaat_id: string; regel: Meetregel }[];
+    pinRedenen: Record<string, string>;
     partijen: Record<string, PartijRuw[]>;
     bonKop: Record<string, BonKop>;
     /* Contract 1.4: pakjes van de slager binnenmelden. */
@@ -221,6 +225,9 @@ export function maakToonbankGeheugenStore(start: Partial<ToonbankGeheugen> = {})
         cadeaubonReserveringen: start.cadeaubonReserveringen ?? [],
         cadeaubonMutaties: start.cadeaubonMutaties ?? [],
         gewichtToegestaan: start.gewichtToegestaan ?? {},
+        metenAan: start.metenAan ?? {},
+        meetregels: start.meetregels ?? [],
+        pinRedenen: start.pinRedenen ?? {},
         partijen: start.partijen ?? {},
         bonKop: start.bonKop ?? {},
         winkelProducten: start.winkelProducten ?? [],
@@ -592,6 +599,20 @@ export function maakToonbankGeheugenStore(start: Partial<ToonbankGeheugen> = {})
         /* ── Contract 1.4 ── */
         async gewichtToegestaan(orgId) {
             return g.gewichtToegestaan[orgId] === true;
+        },
+
+        async metenAan(orgId) {
+            return g.metenAan[orgId] === true;
+        },
+
+        async bewaarMeetregels(orgId, apparaatId, regels) {
+            const nieuw = regels.filter((r) => !g.meetregels.some((x) => x.organization_id === orgId && x.regel.meet_id === r.meet_id));
+            g.meetregels.push(...nieuw.map((regel) => ({ organization_id: orgId, apparaat_id: apparaatId, regel })));
+            return nieuw.length;
+        },
+
+        async zetPinReden(_orgId, pogingId, reden) {
+            g.pinRedenen[pogingId] = reden;
         },
 
         async bonKop(orgId) {

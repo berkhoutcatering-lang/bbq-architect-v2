@@ -14,6 +14,9 @@
  * gelegd; de routes zelf valideren de verzoeken van de tablet ermee.
  */
 import { z } from 'zod';
+import { MeetregelsAntwoord, MeetregelsVerzoek } from './contractMeten';
+
+export * from './contractMeten';
 
 /* ═══ Versie en headers (contract §3.1, §6) ═══════════════════════════════ */
 
@@ -292,6 +295,8 @@ export const StatusAntwoord = z.object({
          * alleen een PROEF-sticker. Ontbreekt het, dan niet.
          */
         gewicht_toegestaan: z.boolean().optional(),
+        /** Stap K1: schrijft de kassa mee waar het misgaat (POST meetregels)? */
+        meten_aan: z.boolean().optional(),
     }),
     te_controleren: z.int().nonnegative(),
     /** De kop en voet van de kassabon (contract 1.2, optioneel). Ontbreekt zonder bedrijfsnaam. */
@@ -1103,6 +1108,7 @@ export const BestellingWijzigAntwoord = z.object({
 export type BestellingWijzigAntwoord = z.infer<typeof BestellingWijzigAntwoord>;
 
 export const SCHEMAS = {
+    MeetregelsVerzoek, MeetregelsAntwoord,
     PakketVerzoek, PakketAntwoord, BestellingVerzoek, BestellingAntwoord, BestellingVerlengVerzoek, BestellingAnnuleerVerzoek, BestellingWijzigAntwoord,
     PakjeBinnenVerzoek, PakjeBinnenAntwoord, PakjeWegAntwoord,
     CodeKoppelVerzoek, CodeKoppelAntwoord, CodeWeghalenAntwoord,
@@ -1133,6 +1139,7 @@ export const VOORBEELDEN = {
     'fout-niet-zelfde-dag.json': 'FoutNietZelfdeDag',
     'pil-gevallen.json': 'PilGevallen',
     'pinbetaling.json': 'PinbetalingAntwoord',
+    'meetregels.json': 'MeetregelsVerzoek',
     // Contract 1.2: cadeaubonnen.
     'cadeaubon.json': 'CadeaubonAntwoord',
     'cadeaubon-reserveren.json': 'CadeaubonReserveerVerzoek',

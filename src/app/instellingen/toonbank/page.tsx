@@ -57,6 +57,12 @@ export default async function ToonbankInstellingenPage() {
         const { data, error } = await supabase.from('winkel_instellingen').select('toonbank_gewicht_toegestaan').eq('organization_id', orgId).maybeSingle();
         if (!error && data) gewichtToegestaan = (data as { toonbank_gewicht_toegestaan?: boolean }).toonbank_gewicht_toegestaan === true;
     }
+    // Stap K1: de kassa schrijft mee. Ook apart, om dezelfde reden.
+    let metenAan: boolean | null = null;
+    if (orgId) {
+        const { data, error } = await supabase.from('winkel_instellingen').select('toonbank_meten_aan').eq('organization_id', orgId).maybeSingle();
+        if (!error && data) metenAan = (data as { toonbank_meten_aan?: boolean }).toonbank_meten_aan === true;
+    }
     // Alle MYPOS_EPOS-sleutels staan in Vercel en horen bij deze organisatie.
     const koppelingKlaar = myposConfig()?.organisatieId === orgId && orgId !== null;
 
@@ -82,6 +88,7 @@ export default async function ToonbankInstellingenPage() {
                 contant_aan: inst.toonbank_contant_aan !== false,
                 contant_limiet_cents: Number(inst.toonbank_contant_limiet_cents ?? 300000),
                 gewicht_toegestaan: gewichtToegestaan,
+                meten_aan: metenAan,
             } : null}
         />
     );

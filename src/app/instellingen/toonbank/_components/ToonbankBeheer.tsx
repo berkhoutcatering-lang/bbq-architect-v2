@@ -30,6 +30,8 @@ export interface ToonbankInstellingen {
     contant_limiet_cents: number;
     /** Null: de database kent het nog niet (migratie 20261103120000). */
     gewicht_toegestaan: boolean | null;
+    /** Null: de database kent het nog niet (migratie 20270106090000). */
+    meten_aan: boolean | null;
 }
 
 export interface MedewerkerRij {
@@ -314,6 +316,7 @@ function InstellingenKaart({ start, isAdmin, na }: { start: ToonbankInstellingen
     const [contant, setContant] = useState(start.contant_aan);
     const [limiet, setLimiet] = useState(String(Math.round(start.contant_limiet_cents / 100)));
     const [gewicht, setGewicht] = useState(start.gewicht_toegestaan === true);
+    const [meten, setMeten] = useState(start.meten_aan === true);
     const [bezig, setBezig] = useState(false);
 
     async function bewaar() {
@@ -324,6 +327,7 @@ function InstellingenKaart({ start, isAdmin, na }: { start: ToonbankInstellingen
             const r = await zetToonbankInstellingen({
                 alcohol_toegestaan: alcohol, contant_aan: contant, contant_limiet_cents: Math.round(euro * 100),
                 ...(start.gewicht_toegestaan === null ? {} : { gewicht_toegestaan: gewicht }),
+                ...(start.meten_aan === null ? {} : { meten_aan: meten }),
             });
             if ('error' in r) { showToast(r.error, 'error'); return; }
             showToast('Toonbank-instellingen bewaard; de tablets krijgen ze binnen 30 seconden', 'success');
@@ -350,6 +354,12 @@ function InstellingenKaart({ start, isAdmin, na }: { start: ToonbankInstellingen
                             Verkopen op gewicht (echte stickers met prijs; uit = alleen een proefsticker)
                         </label>
                     )}
+                    {start.meten_aan !== null && (
+                        <label className="flex items-center gap-2 text-[13px] text-[var(--text)]">
+                            <input type="checkbox" checked={meten} disabled={!isAdmin} onChange={(e) => setMeten(e.target.checked)} />
+                            Meeschrijven waar de kassa hapert
+                        </label>
+                    )}
                     <div className="field" style={{ width: 160 }}>
                         <label htmlFor="tb-limiet">Contant tot (€)</label>
                         <input id="tb-limiet" inputMode="decimal" value={limiet} disabled={!isAdmin || !contant} onChange={(e) => setLimiet(e.target.value)} />
@@ -359,6 +369,9 @@ function InstellingenKaart({ start, isAdmin, na }: { start: ToonbankInstellingen
                 <p className="text-[11px] text-[var(--muted)] mt-2">Contant kan nooit vanaf € 3.000 per bon (wet sinds 1 januari 2026); lager mag.</p>
                 {start.gewicht_toegestaan !== null && (
                     <p className="text-[11px] text-[var(--muted)] mt-1">Verkopen op gewicht: de kassa rekent de prijs uit het gewicht van de geijkte weegschaal. Weegschaal, kassa en printer samen vallen dan onder de weegregels (NMi); dat risico is voor jou.</p>
+                )}
+                {start.meten_aan !== null && (
+                    <p className="text-[11px] text-[var(--muted)] mt-1">Meeschrijven: scans, zoekwoorden, open ingaves, storingen en tijden. Een zoekwoord wordt bewaard zoals je het tikt, dus tik in het zoekveld geen klantnaam. Na 90 dagen blijft alleen het aantal over. Uit = de kassa stopt en wist wat hij nog niet verstuurd had.</p>
                 )}
             </MetallicCard>
         </>
