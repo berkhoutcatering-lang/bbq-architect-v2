@@ -18,7 +18,8 @@ const Versie = z.int().nonnegative();
  * Nooit in een meetregel: wie er achter de kassa staat, een adres, een telefoonnummer, een zoekwoord van
  * alleen cijfers (een inlogcode), of een code die geen streepjescode is (een doos-QR en een cadeaubon
  * verwijzen naar een klant). Een zoekwoord is wat iemand in het zoekveld tikte: dat kan per ongeluk een
- * naam zijn. De kassa kan een naam niet van een product onderscheiden en houdt hem niet tegen.
+ * naam zijn. De kassa kan een naam niet van een product onderscheiden en houdt hem niet tegen. Ook een
+ * code met spaties erin of een ongewoon telefoonnummer herkent hij niet altijd.
  */
 
 export const MAX_MEETREGELS_PER_VERZOEK = 100;
