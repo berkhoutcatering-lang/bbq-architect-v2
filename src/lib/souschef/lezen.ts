@@ -328,7 +328,7 @@ export async function laadNotities(sb: Sb, orgId: string) {
 
 /** Lege tekst = alle artikelen (ook die uit staan, voor de waarschuwing); anders hooguit 40 actieve treffers. */
 export async function zoekArtikelen(sb: Sb, orgId: string, tekst: string): Promise<ArtikelInfo[]> {
-    let q = sb.from('winkel_artikelen').select('slug, naam, actief, prijs_cents, verkoop_per, kiloprijs_cents, btw_pct, minimum')
+    let q = sb.from('winkel_artikelen').select('slug, naam, actief, prijs_cents, verkoop_per, kiloprijs_cents, btw_pct, minimum, eenheid')
         .eq('organization_id', orgId).neq('slug', 'op-maat');
     q = tekst.trim() ? q.eq('actief', true).ilike('naam', zoekPatroon(tekst)).limit(40) : q.limit(1000);
     const { data, error } = await q;
@@ -336,7 +336,7 @@ export async function zoekArtikelen(sb: Sb, orgId: string, tekst: string): Promi
     return (data ?? []).map((a) => ({
         slug: a.slug as string, naam: a.naam as string, actief: !!a.actief, prijs_cents: (a.prijs_cents as number | null) ?? null,
         verkoop_per: a.verkoop_per === 'kg' ? 'kg' : 'stuk', kiloprijs_cents: (a.kiloprijs_cents as number | null) ?? null,
-        btw_pct: Number(a.btw_pct ?? 9), minimum: Number(a.minimum ?? 1),
+        btw_pct: Number(a.btw_pct ?? 9), minimum: Number(a.minimum ?? 1), eenheid: (a.eenheid as string | null) ?? undefined,
     }));
 }
 

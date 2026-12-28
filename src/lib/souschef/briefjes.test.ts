@@ -1,6 +1,6 @@
 // De briefjes en WhatsApp-gesprekken van 10 december 2026 (HB-2026-0015 t/m 0032),
-// zoals de souschef ze hoort te lezen. Elk kaartje moet op Ja kunnen zonder dat er
-// een product gekozen hoeft te worden, en door Bestelling invoeren heen komen.
+// zoals de souschef ze hoort te lezen. Lijkt een regel op een product, dan vraagt het kaartje
+// "Is het deze?" met de prijs erbij. Kiest Mathijs niets, dan gaat de regel op maat, prijs volgt.
 // De leesregels zelf staan in prompt.ts; hier staat wat er daarna van komt.
 import { describe, expect, it } from 'vitest';
 import { bouwHandmatig, InvoerSchema, letOpPunten, OP_MAAT_SLUG, type HandmatigeBronnen } from '@/lib/winkel/handmatig';
@@ -10,8 +10,7 @@ import { BestelVoorstelSchema, kaartVanBestelling, naarInvoer, type ArtikelInfo 
 const VANDAAG = '2026-12-10'; // donderdag
 const ID = '11111111-2222-4333-8444-555555555555';
 
-/* Wat de souschef in de catalogus vindt: er bestaat wél een Borrelplank Charcuterie en een Kerst-Box,
-   maar het briefje noemt ze op zijn eigen manier, dus gaan ze op maat. */
+/* Wat er in het systeem staat. */
 const CATALOGUS: ArtikelInfo[] = [
     { slug: 'charcuterie', naam: 'Borrelplank Charcuterie', actief: true, prijs_cents: 1250, verkoop_per: 'stuk', kiloprijs_cents: null, btw_pct: 9, minimum: 2 },
     { slug: 'kerst-box', naam: 'Kerst-Box', actief: true, prijs_cents: 2350, verkoop_per: 'stuk', kiloprijs_cents: null, btw_pct: 9, minimum: 2 },
@@ -182,14 +181,14 @@ describe('briefjes en WhatsApp van 10 december', () => {
             const v = BestelVoorstelSchema.parse(g.voorstel);
             const k = kaartVanBestelling(v, CATALOGUS, VANDAAG, ID);
 
-            /* Ja kan, zonder product te kiezen. */
+            /* Ja kan zodra er gekozen is; niets blokkeert. */
             expect(k.kanBevestigen).toBe(true);
             expect(k.waarschuwingen.join(' ')).not.toMatch(/Kies het product/);
-            expect(k.regels.filter((r) => r.label === 'Product').map((r) => r.waarde)).toEqual(g.producten);
+            expect(k.regels.filter((r) => r.label === 'Product').map((r) => r.waarde)).toEqual(g.producten.map((p, i) => (k.keuzes!.some((x) => x.regel === i) ? p.replace(/ · prijs volgt$/, '') : p)));
             expect(k.regels.find((r) => r.label === 'Ophalen')?.waarde).toBe(g.ophalen);
             expect(k.regels.filter((r) => r.label === 'Let op').map((r) => r.waarde)).toEqual(g.letOp ?? []);
 
-            /* En het komt door Bestelling invoeren heen: alles op maat, nooit een mail (geen e-mailadres). */
+            /* Niets gekozen: het komt door Bestelling invoeren heen, alles op maat, nooit een mail (geen e-mailadres). */
             const invoer = InvoerSchema.parse(naarInvoer(v, CATALOGUS, ID).invoer);
             expect(invoer.klant.email).toBe('');
             expect(invoer.regels.every((r) => r.soort === 'op-maat')).toBe(true);
@@ -201,6 +200,12 @@ describe('briefjes en WhatsApp van 10 december', () => {
             expect(letOpPunten(invoer.wensen)).toEqual(g.letOp ?? []);
         });
     }
+
+    it('"15 pers borrelplank charcuterie" krijgt de keuze met de prijs erbij; een kerstkalkoen niet', () => {
+        const kaart = (naam: string) => kaartVanBestelling(BestelVoorstelSchema.parse(GEVALLEN.find((g) => g.bron.includes(naam))!.voorstel), CATALOGUS, VANDAAG, ID);
+        expect(kaart('15 pers borrelplank charcuterie').keuzes).toEqual([{ regel: 0, tekst: 'Borrelplank charcuterie', opties: [{ slug: 'charcuterie', naam: 'Borrelplank Charcuterie', prijs: '€ 12,50 per stuk', centen: 1250, perKg: false, minimum: 2 }] }]);
+        expect(kaart('kalkoen').keuzes).toEqual([]);
+    });
 
     it('aantal onzeker gaat mee naar de order', () => {
         const medex = GEVALLEN.find((g) => g.voorstel.naam === 'Bedrijf X')!;

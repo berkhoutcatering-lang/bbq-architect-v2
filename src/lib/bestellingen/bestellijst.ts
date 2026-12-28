@@ -13,7 +13,7 @@ import { eindeVanWeek, type Dagsoort } from '@/lib/kantoor/dagsoort';
 import { TEKST_LETOP } from '@/lib/today/bestelling-taken';
 import { plusDagen } from '@/lib/today/vandaagBlokken';
 import { bestellingHref } from '@/lib/winkel/bestellingLink';
-import { letOpPunten, OP_MAAT_GROEP } from '@/lib/winkel/handmatig';
+import { BRON_LABEL, letOpPunten, OP_MAAT_GROEP, type Bron } from '@/lib/winkel/handmatig';
 import { restOpen, type OphaalOrder } from '@/lib/winkel/ophalen';
 import type { Wensen } from '@/lib/winkel/store';
 import type { Betaalwijze } from '@/lib/winkel/types';
@@ -62,6 +62,8 @@ export interface Bestelling {
     viaKassa: boolean;
     /** Er staat nog "prijs volgt" op, terwijl er bij het ophalen betaald wordt: eerst de prijs, dan pas meegeven. */
     prijsNodig: boolean;
+    /** Hoe hij binnenkwam: "WhatsApp", "Briefje toonbank", "Website", "Kassa". */
+    via: string;
     /** Er horen ook regels van een andere dag bij deze bestelling. */
     meerDagen: boolean;
     /** Voor de stappen bij het meegeven (18+, contant of pin). */
@@ -105,6 +107,9 @@ function wensenVan(w: Wensen | null): string[] {
     return [w.vegetarisch > 0 ? `${w.vegetarisch} vegetarisch` : '', w.veganistisch > 0 ? `${w.veganistisch} veganistisch` : ''].filter(Boolean);
 }
 
+/** Leeg is de website: zo stonden oude orders erin. Een herkomst die we niet kennen verzinnen we niet. */
+const viaTekst = (bron: string | null) => (bron === 'toonbank' ? 'Kassa' : BRON_LABEL[(bron ?? 'website') as Bron | 'website'] ?? '');
+
 function naarBestelling(o: BestelOrderRij, dag: string, regels: BestelRegelRij[], meerDagen: boolean): Bestelling {
     const viaKassa = o.status === 'bestelling';
     /* Bij een zelf ingevoerde bestelling staan de toelichtingen al in de opmerking. */
@@ -119,7 +124,7 @@ function naarBestelling(o: BestelOrderRij, dag: string, regels: BestelRegelRij[]
         geld: geldTekst(o), geldOpen: viaKassa || heeftPrijsVolgt(o) || restOpen(naarOphaal(o)),
         letOp: letOpPunten(o.wensen).map((p) => p.replace(/^! /, '')), wensen: wensenVan(o.wensen), opmerking,
         leesOpmerking: !o.wensen?.allergenen.length && TEKST_LETOP.test(opmerking ?? ''),
-        klaar, staatKlaar: klaar === regels.length, opgehaald, versturen: o.leverwijze === 'verzenden', viaKassa, meerDagen,
+        klaar, staatKlaar: klaar === regels.length, opgehaald, versturen: o.leverwijze === 'verzenden', viaKassa, via: viaTekst(o.bron), meerDagen,
         prijsNodig: heeftPrijsVolgt(o) && o.betaalmethode !== 'buiten_kassa',
         ophaal: naarOphaal(o), href: bestellingHref(o.nummer),
     };

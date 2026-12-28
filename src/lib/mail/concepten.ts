@@ -4,12 +4,20 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { schrijfConcept, zoekKlantContext } from '@/lib/klantMail/concept';
 import { GmailToegangFout } from '@/lib/souschef/gmail';
+import { amsterdamDatum, dagNaam } from '@/lib/souschef/tijd';
+import { bewaarMailBestelling, naarBestelVoorstel, vanEigenFormulier } from './bestelling';
 import { leesFeiten, leesTekst, vanMij } from './bericht';
 import { vindDatums } from './datums';
 import type { Gmail } from './gmailApi';
 import { antwoordOnderwerp, zonderCitaat } from './tekst';
 
 const MODEL = 'claude-opus-5-5';
+
+/** "maandag 28 december 2026": waar de AI "zaterdag" vanaf telt. */
+function dagMetJaar(d: Date): string {
+    const dag = amsterdamDatum(d);
+    return `${dagNaam(dag, dag)} ${dag.slice(0, 4)}`;
+}
 
 export type ConceptUitslag = { ok: true; geenAntwoordNodig?: boolean } | { ok: false; fout: string };
 
@@ -69,12 +77,29 @@ export async function schrijfMailConcept(svc: SupabaseClient, gmail: Gmail, o: {
         if (!error) agenda = datums.map((d) => { const op = (events ?? []).filter((e) => e.date === d).map((e) => String(e.name ?? 'event')); return { datum: d, vrij: op.length === 0, events: op }; });
     }
 
+    /* Bestelt de klant iets? Niet als Mathijs zelf een aanwijzing geeft (dan is de mail al gelezen) en niet bij het eigen formulier. */
+    const ontvangen = Number(deMail.internalDate);
+    const leesBestelling = o.opdracht || vanEigenFormulier(mail.onderwerp) ? undefined : { ontvangen: dagMetJaar(new Date(ontvangen)) };
+
     const r = await schrijfConcept({
         orgId, bedrijfsnaam, schrijfstijl: instellingen.mail_schrijfstijl ?? null,
         vanNaam: mail.van_naam, vanEmail: mail.van_email, onderwerp: mail.onderwerp, tekst, gegevens: context.gegevens,
-        gesprek: eerder, voorbeelden, agenda, opdracht: o.opdracht,
+        gesprek: eerder, voorbeelden, agenda, opdracht: o.opdracht, leesBestelling,
     });
     if ('fout' in r) return { ok: false, fout: r.fout };
+
+    let alErin = '';
+    if (leesBestelling && r.concept.soort === 'klant') {
+        const voorstel = naarBestelVoorstel(r.concept.bestelling, { vanNaam: mail.van_naam, vanEmail: mail.van_email });
+        try {
+            const uit = voorstel && await bewaarMailBestelling(svc, { orgId, userId: o.userId, threadId: mail.thread_id, voorstel, mail: { id: mail.id, van: mail.van_naam ?? mail.van_email, onderwerp: mail.onderwerp, ontvangen } });
+            if (uit === 'al_verwerkt') alErin = 'De bestelling uit dit gesprek is al verwerkt. Kijk of die nog klopt met deze mail.';
+        } catch (e) {
+            /* Het concept is er al: dat gaat gewoon door. In het concept staat dan dat de bestelling zelf ingevoerd moet worden. */
+            console.error('[mail/bestelling]', e instanceof Error ? e.message : e);
+            alErin = 'Hier staat een bestelling in, maar die kon niet in de planning gezet worden. Voer hem zelf in.';
+        }
+    }
     if (!r.concept.antwoord_nodig && !o.opdracht) return { ok: true, geenAntwoordNodig: true };
 
     const handtekening = instellingen.mail_handtekening?.trim();
@@ -84,7 +109,7 @@ export async function schrijfMailConcept(svc: SupabaseClient, gmail: Gmail, o: {
         mail_id: mail.id, user_id: o.userId, model: MODEL,
         onderwerp: antwoordOnderwerp(mail.onderwerp),
         tekst: handtekening ? `${r.concept.tekst.trim()}\n\n${handtekening}` : r.concept.tekst.trim(),
-        vragen: r.concept.vragen ?? '', steunt_op: r.concept.steunt_op ?? '',
+        vragen: [alErin, r.concept.vragen].filter(Boolean).join('\n'), steunt_op: r.concept.steunt_op ?? '',
     });
     if (error) return { ok: false, fout: error.message };
     return { ok: true };

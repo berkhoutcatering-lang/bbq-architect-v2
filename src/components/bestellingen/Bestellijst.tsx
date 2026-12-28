@@ -117,7 +117,7 @@ function Rij({ b, acties, eerder, vandaag }: { b: Bestelling; acties: BestelActi
             <Link href={b.href} className={s.tekst}>
                 <b className={s.wat}>{b.regels.map((r) => r.tekst).join(', ')}</b>
                 <span className={s.wie}>
-                    <span>{b.naam}{eerder && <> · {dagNaam(b.dag, vandaag)}</>}{b.meerDagen && ' · ook op een andere dag'}</span>
+                    <span>{b.naam}{eerder && <> · {dagNaam(b.dag, vandaag)}</>}{b.via && <> · {b.via}</>}{b.meerDagen && ' · ook op een andere dag'}</span>
                     <span className={s.geld} data-open={b.geldOpen || undefined}>{b.geld}</span>
                 </span>
                 {b.letOp.length > 0 && <span className={s.letop}><TriangleAlert aria-hidden />{b.letOp.join(', ')}</span>}

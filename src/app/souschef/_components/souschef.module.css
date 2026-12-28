@@ -84,6 +84,20 @@ a.knop { display: inline-flex; align-items: center; text-decoration: none; }
 .vinkVeld { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 15px; }
 .vinkVeld input { width: 20px; height: 20px; }
 .allesKlopt { margin-top: 12px; }
+/* Een regel die op een product uit het systeem lijkt: kiezen met de prijs erbij. */
+.kies { border: 1px solid var(--rand); border-radius: 12px; padding: 10px; margin: 10px 0; min-width: 0; }
+.kies[data-open] { border-color: var(--olijf); }
+.kies .kiesVraag { margin: 0 2px 2px; font-size: 15px; font-weight: 600; }
+:is(.app, .ingebed) .optie > span { flex: 1; min-width: 0; }
+.optieRij { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; }
+:is(.app, .ingebed) .optie { display: flex; align-items: center; width: 100%; min-height: 48px; margin-top: 6px; padding: 8px 12px; border: 1px solid var(--rand); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; font-weight: 550; text-align: left; white-space: normal; cursor: pointer; transition: none; }
+:is(.app, .ingebed) .optie:hover { color: var(--tekst); border-color: var(--olijf); }
+:is(.app, .ingebed) .optie[aria-pressed='true'] { border-color: var(--olijf); background: color-mix(in srgb, var(--olijf) 20%, var(--bg)); box-shadow: inset 0 0 0 1px var(--olijf); }
+.optiePrijs { flex: none; max-width: 50%; font-weight: 400; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+/* De dag staat niet op het briefje: rood tot hij is ingevuld. */
+.dagMist { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--rand); border-radius: 12px; font-size: 15px; }
+.dagMist[data-mist] { border: 2px solid var(--rood); color: var(--rood); }
+.dagMist input { font: inherit; font-size: 16px; min-height: 44px; color: var(--tekst); background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 6px 10px; }
 
 .invoer { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rand); background: var(--bg); }
 .voorbeeldFoto { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; color: var(--grijs); font-size: 14px; }

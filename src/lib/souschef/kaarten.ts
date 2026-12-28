@@ -1,4 +1,5 @@
 // Wat de souschef naar de telefoon stuurt: tekst en kaartjes. Gedeeld door server en browser.
+import type { Keuze } from './keuzes';
 
 export type VoorstelSoort = 'bestelling' | 'klus' | 'notitie' | 'scherm' | 'mailbon' | 'productfoto';
 
@@ -23,6 +24,10 @@ export interface VoorstelKaart {
     regels: { label: string; waarde: string }[];
     waarschuwingen: string[];
     kanBevestigen: boolean;
+    /** Bij een bestelling: er staat geen ophaaldag. Ja kan pas als hij is ingevuld. */
+    dagOntbreekt?: boolean;
+    /** Bij een bestelling: regels die op een product uit het systeem lijken. Ja kan pas als er bij elk gekozen is. */
+    keuzes?: Keuze[];
     velden: unknown;
 }
 

@@ -12,6 +12,7 @@ import { alles, type Antwoord } from '@/lib/alles';
 import { KANTOORTAKEN, KLUS_KOLOMMEN, type KlusRij } from '@/lib/kantoor/week/week';
 import { amsterdamDag, plusDagen, type AfhaalRij } from '@/lib/today/vandaagBlokken';
 import { BESTELLINGEN_MIST, GAAT_DOOR, TE_VEEL_MIST, type Bereik, type PlanningRijen } from './planning';
+import { naarUitMail } from './uitMail';
 import { VERSTUURD_KOLOMMEN, laadVoorbereiding } from './voorbereiding';
 
 export interface PlanningStand { rijen: PlanningRijen; mist: string[]; bereik: Bereik }
@@ -26,7 +27,7 @@ export function usePlanning({ van, tot }: Bereik, beurt = 0): PlanningStand | nu
         let levend = true;
         const sb = supabase;
         const laad = async () => {
-            const [afhaal, klussen, afspraken, notities, vlees, keuken, leveranciers, verstuurd, voorbereiding] = await Promise.all([
+            const [afhaal, klussen, afspraken, notities, vlees, keuken, leveranciers, verstuurd, voorbereiding, uitMail] = await Promise.all([
                 sb.from('winkel_order_regels').select('naam, aantal, klaar_op, opgehaald_at, winkel_orders!inner(id, nummer, contact_naam, status)')
                     .eq('organization_id', orgId).gte('klaar_op', van).lte('klaar_op', tot)
                     .not('winkel_orders.status', 'in', '(geannuleerd,verlopen)').order('klaar_op').limit(5_000),
@@ -44,11 +45,12 @@ export function usePlanning({ van, tot }: Bereik, beurt = 0): PlanningStand | nu
                 sb.from('leveranciers').select('id, naam, order_cutoff, lead_time_days').eq('organization_id', orgId).is('archived_at', null).or('order_cutoff.not.is.null,lead_time_days.not.is.null').limit(200),
                 sb.from('concept_inkoop_orders').select(VERSTUURD_KOLOMMEN).eq('organization_id', orgId).eq('status', 'sent').gte('sent_at', `${plusDagen(van, -60)}T00:00:00Z`).limit(500),
                 laadVoorbereiding(sb, orgId, { van }),
+                sb.from('souschef_voorstellen').select('id, velden').eq('organization_id', orgId).eq('soort', 'bestelling').in('status', ['open', 'mislukt']).not('velden->mail', 'is', null).limit(100),
             ]);
             if (!levend) return;
             /* De database geeft per vraag hooguit duizend regels. */
             const vol = (afhaal.data?.length ?? 0) >= 1_000 ? [TE_VEEL_MIST] : [];
-            const bronnen = { [BESTELLINGEN_MIST]: afhaal, klussen, afspraken, notities, 'vlees maken': vlees, keukenklussen: keuken, leveranciers, leveringen: verstuurd, 'de voorbereiding': voorbereiding };
+            const bronnen = { [BESTELLINGEN_MIST]: afhaal, klussen, afspraken, notities, 'vlees maken': vlees, keukenklussen: keuken, leveranciers, leveringen: verstuurd, 'de voorbereiding': voorbereiding, 'bestellingen uit de mail': uitMail };
             setStand({
                 bereik: { van, tot },
                 mist: Object.entries(bronnen).filter(([, r]) => r.error).map(([naam]) => naam).concat(vol),
@@ -61,6 +63,7 @@ export function usePlanning({ van, tot }: Bereik, beurt = 0): PlanningStand | nu
                     vlees: (vlees.data ?? []) as PlanningRijen['vlees'],
                     keuken: (keuken.data ?? []) as PlanningRijen['keuken'],
                     voorbereiding: voorbereiding.data,
+                    uitMail: (uitMail.data ?? []).map((r) => naarUitMail(r as { id: string; velden: unknown })),
                     bestellen: { vanaf: amsterdamDag(new Date()), leveranciers: leveranciers.data ?? [], verstuurd: (verstuurd.data ?? []) as unknown as NonNullable<PlanningRijen['bestellen']>['verstuurd'] },
                 },
             });

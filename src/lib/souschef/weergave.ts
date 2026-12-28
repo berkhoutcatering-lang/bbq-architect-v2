@@ -88,6 +88,8 @@ export function openBestelKaartjes(
         for (const k of b.kaarten) {
             if (k.soort !== 'voorstel' || k.type !== 'bestelling') continue;
             if (k.status !== 'open' && k.status !== 'mislukt') continue;
+            /* Eerst een dag of een product kiezen: dat kan alleen op het kaartje zelf. */
+            if (k.dagOntbreekt || k.keuzes?.length) continue;
             if (!k.kanBevestigen || (staat[k.voorstelId] ?? 'open') !== 'open') continue;
             if (!uit.includes(k.voorstelId)) uit.push(k.voorstelId);
         }

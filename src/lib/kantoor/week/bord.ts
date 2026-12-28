@@ -9,7 +9,7 @@ export interface BordTaak { id: string; tekst: string; duur: string | null; klaa
 export interface BordRegel { id: string; tijd: string; titel: string; detail: string; klaar: boolean; voorstel?: boolean; /** Waar je het afvinkt, als dat niet hier is. */ href?: string; taken?: BordTaak[] }
 export interface BordDag { dag: string; eruit: BordRegel[]; maken: BordRegel[]; binnen: BordRegel[]; verder: BordRegel[] }
 
-const VAK: Record<PlanningSoort, 'eruit' | 'maken' | 'binnen' | 'verder'> = { afhalen: 'eruit', klus: 'eruit', keuken: 'maken', voorbereiding: 'maken', maken: 'maken', levering: 'binnen', bestellen: 'verder', afspraak: 'verder', notitie: 'verder' };
+const VAK: Record<PlanningSoort, 'eruit' | 'maken' | 'binnen' | 'verder'> = { afhalen: 'eruit', uitmail: 'eruit', klus: 'eruit', keuken: 'maken', voorbereiding: 'maken', maken: 'maken', levering: 'binnen', bestellen: 'verder', afspraak: 'verder', notitie: 'verder' };
 export const duur = (minuten: number | null) => (minuten ? minutenZin(minuten) : null);
 
 /** Op welke dag een klus of een kleine taak staat: wat hij koos, anders de dag van de klus, anders het voorstel. */

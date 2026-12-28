@@ -4,7 +4,7 @@
 //     Pas na Ja gebeurt er iets (zie uitvoeren.ts).
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { ALLERGEEN_KEUZES } from '@/lib/winkel/handmatig';
+import { ALLERGEEN_KEUZES, BRONNEN } from '@/lib/winkel/handmatig';
 import { BestelVoorstelSchema, kaartVanBestelling, type ArtikelInfo } from './bestelling';
 import type { GmailKaart, Kaart, ReceptBron, ReceptKaart, VoorstelKaart, VoorstelSoort } from './kaarten';
 import type { Mail } from './gmail';
@@ -204,6 +204,7 @@ const GMAIL_UITLEG: Record<GmailKaart['reden'], string> = {
 const datum = { type: 'string', description: 'Datum als JJJJ-MM-DD (Amsterdamse kalender).' } as const;
 const tijd = { type: ['string', 'null'], description: 'Tijd als uu:mm, of null.' } as const;
 const tekst = (description: string) => ({ type: 'string', description }) as const;
+const lijktOp = { type: 'array', items: { type: 'string' }, description: 'Slugs uit artikelen die het kunnen zijn, het beste eerst, hooguit 3. Leeg als er niets op lijkt.' } as const;
 const leeg = { type: 'object', properties: {}, additionalProperties: false } as const;
 const periode = { type: 'object', properties: { van: datum, tot: datum }, required: ['van', 'tot'], additionalProperties: false } as const;
 
@@ -217,21 +218,21 @@ const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.I
     { name: 'voorraad', description: 'Voorraad in de winkel en inkoopprijs van ingrediënten in de keuken.', input_schema: { type: 'object', properties: { tekst: tekst('Product of ingrediënt.') }, required: ['tekst'], additionalProperties: false } },
     { name: 'agenda', description: 'Events en klussen in de agenda tussen twee datums.', input_schema: periode },
     { name: 'notities', description: 'Open notities en wat de afgelopen week is afgevinkt.', input_schema: leeg },
-    { name: 'artikelen', description: 'Zoekt winkelartikelen (slug, prijs, per stuk of per kilo). Alleen nodig als het briefje duidelijk een artikel noemt.', input_schema: { type: 'object', properties: { tekst: tekst('Deel van de artikelnaam.') }, required: ['tekst'], additionalProperties: false } },
+    { name: 'artikelen', description: 'Zoekt winkelartikelen (slug, prijs, per stuk of per kilo). Gebruik bij elke regel van een bestelling, met het belangrijkste woord goed gespeld, om te zien wat er in het systeem staat.', input_schema: { type: 'object', properties: { tekst: tekst('Deel van de artikelnaam.') }, required: ['tekst'], additionalProperties: false } },
     { name: 'klanten', description: 'Zoekt klantnamen die erop lijken, in de klanten en eerdere bestellingen, met telefoon. Gebruik bij elke naam van een briefje of foto.', input_schema: { type: 'object', properties: { tekst: tekst('De naam zoals je hem las.') }, required: ['tekst'], additionalProperties: false } },
     { name: 'scherm_stand', description: 'Welke keukenschermen gekoppeld zijn en wat erop staat.', input_schema: leeg },
     {
         name: 'stel_bestelling_voor',
-        description: 'Zet één bon klaar als kaartje "Klopt dit?". Schrijft niets: Mathijs tikt Ja. Eén aanroep per bon: twee briefjes of twee afspraken = twee aanroepen. Gebruik soort op-maat, tenzij het briefje duidelijk een artikel uit artikelen noemt.',
+        description: 'Zet één bon klaar als kaartje "Klopt dit?". Schrijft niets: Mathijs tikt Ja. Eén aanroep per bon: twee briefjes of twee afspraken = twee aanroepen. Zet in lijktOp welke artikelen het kunnen zijn: het kaartje laat Mathijs dan kiezen, met de prijs erbij.',
         input_schema: {
             type: 'object',
             properties: {
                 naam: tekst('Naam van de klant. Geen naam: "Onbekend (product)". Alleen een 06-nummer: "06-12345678 (korte omschrijving)".'),
                 telefoon: tekst('Telefoonnummer als 0612345678, of "".'),
-                ophaaldag: datum,
+                ophaaldag: { type: ['string', 'null'], description: 'Datum als JJJJ-MM-DD (Amsterdamse kalender). Staat er geen dag: null. Nooit zelf een dag kiezen.' },
                 tijd,
-                wens: tekst('Opmerking voor de bestelling: logistiek (leveren, servies, chafing), wie ophaalt, wat vervalt, "Besteld via WhatsApp", wat nog nagevraagd moet worden. Of "".'),
-                bron: { type: 'string', enum: ['mail', 'telefoon', 'balie', 'anders'], description: 'Hoe de bestelling binnenkwam; briefje of WhatsApp = anders.' },
+                wens: tekst('Opmerking voor de bestelling: logistiek (leveren, servies, chafing), wie ophaalt, wat vervalt, wat nog nagevraagd moet worden. Of "".'),
+                bron: { type: 'string', enum: [...BRONNEN], description: 'Hoe de bestelling binnenkwam: balie = briefje van de toonbank (geschreven papier), whatsapp, telefoon (iemand belde), mail. Onduidelijk: anders.' },
                 regels: {
                     type: 'array',
                     items: {
@@ -246,12 +247,13 @@ const LIJST: { name: string; description: string; input_schema: Anthropic.Tool.I
                                     toelichting: tekst('Gerechten, verdeling ("3 plankjes", "5 zakjes van 35 plakken"), snijstand, wensen bij deze regel, een budget van de klant. Of "".'),
                                     stukCenten: { type: ['integer', 'null'], description: 'Prijs per stuk/persoon in centen, alleen als Mathijs die zelf in het gesprek noemde en de klant akkoord ging. Anders null: prijs volgt.' },
                                     btwPct: { type: 'integer', enum: [9, 21], description: '9; 21 voor drank met alcohol, servies of verhuur.' },
+                                    lijktOp,
                                 },
                                 required: ['soort', 'naam', 'aantal', 'toelichting', 'stukCenten'],
                                 additionalProperties: false,
                             },
-                            { type: 'object', description: 'Een artikel uit artikelen, per stuk. Prijs komt uit BBQ Architect.', properties: { soort: { type: 'string', enum: ['stuk'] }, slug: { type: ['string', 'null'] }, omschrijving: tekst('Zoals op het briefje.'), aantal: { type: 'integer' } }, required: ['soort', 'slug', 'omschrijving', 'aantal'], additionalProperties: false },
-                            { type: 'object', description: 'Een artikel uit artikelen op gewicht (verkoop_per kg).', properties: { soort: { type: 'string', enum: ['gewicht'] }, slug: { type: ['string', 'null'] }, omschrijving: tekst('Zoals op het briefje.'), gram: { type: 'integer' } }, required: ['soort', 'slug', 'omschrijving', 'gram'], additionalProperties: false },
+                            { type: 'object', description: 'Een artikel uit artikelen, per stuk. Alleen als Mathijs zelf zei welk artikel het is. Prijs komt uit BBQ Architect.', properties: { soort: { type: 'string', enum: ['stuk'] }, slug: { type: ['string', 'null'] }, omschrijving: tekst('Zoals op het briefje.'), aantal: { type: 'integer' } }, required: ['soort', 'slug', 'omschrijving', 'aantal'], additionalProperties: false },
+                            { type: 'object', description: 'Vlees of iets anders op gewicht. slug null, tenzij Mathijs zelf zei welk artikel het is; zet de artikelen per kg in lijktOp.', properties: { soort: { type: 'string', enum: ['gewicht'] }, slug: { type: ['string', 'null'] }, omschrijving: tekst('Zoals op het briefje.'), gram: { type: 'integer' }, toelichting: tekst('Snijstand, verdeling, wensen bij deze regel. Of "".'), lijktOp }, required: ['soort', 'slug', 'omschrijving', 'gram'], additionalProperties: false },
                         ],
                     },
                 },

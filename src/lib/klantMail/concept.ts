@@ -10,6 +10,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { checkAiCap } from '@/lib/aiCostCap';
 import { estimateAiCostCents } from '@/lib/aiCost';
 import { logAiUsageServer } from '@/lib/aiUsageServer';
+import { BESTELLING_INSTRUCTIE, BESTELLING_SCHEMA } from '@/lib/mail/bestelling';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -44,6 +45,12 @@ const SCHEMA = {
         vragen: { type: 'string', description: 'Wat de eigenaar nog moet nakijken of invullen. Leeg als er niets is.' },
         steunt_op: { type: 'string', description: 'Eén korte zin: waar dit concept op steunt.' },
     },
+} as const;
+
+const SCHEMA_MET_BESTELLING = {
+    ...SCHEMA,
+    required: [...SCHEMA.required, 'bestelling'],
+    properties: { ...SCHEMA.properties, bestelling: BESTELLING_SCHEMA },
 } as const;
 
 export interface KlantContext {
@@ -112,6 +119,8 @@ export interface MailInvoer {
     agenda?: { datum: string; vrij: boolean; events: string[] }[];
     /** Aanwijzing van de eigenaar zelf ("korter", "vraag naar allergieën"). */
     opdracht?: string;
+    /** Ook kijken of de klant iets bestelt (alleen de mailbox). `ontvangen`: de dag van de mail, bv. "maandag 28 december 2026". */
+    leesBestelling?: { ontvangen: string };
 }
 
 export interface Concept {
@@ -121,10 +130,12 @@ export interface Concept {
     tekst: string;
     vragen: string;
     steunt_op: string;
+    /** Alleen met leesBestelling; nog niet gecontroleerd (zie naarBestelVoorstel). */
+    bestelling?: unknown;
 }
 
 /** Tekst van buiten mag zijn vak niet uit: sluit- en opentags van onze vakken worden onschadelijk. */
-const VAKKEN = /<(\/?)(gegevens|mail|gesprek|voorbeelden|agenda|opdracht)\b/gi;
+const VAKKEN = /<(\/?)(gegevens|mail|gesprek|voorbeelden|agenda|opdracht|ontvangen)\b/gi;
 const binnen = (t: string) => t.replace(VAKKEN, '‹$1$2');
 
 /** Het bericht aan de AI: elk soort informatie in een eigen vak, de mail als laatste. */
@@ -133,6 +144,7 @@ export function bouwInhoud(invoer: MailInvoer): string {
     if (invoer.agenda?.length) delen.push(`<agenda>${JSON.stringify(invoer.agenda)}</agenda>`);
     if (invoer.gesprek?.length) delen.push(`<gesprek>\n${invoer.gesprek.map((g) => `[${binnen(g.van)}]\n${binnen(g.tekst)}`).join('\n\n')}\n</gesprek>`);
     if (invoer.voorbeelden?.length) delen.push(`<voorbeelden>\n${invoer.voorbeelden.map((v) => `--- ${binnen(v.onderwerp)} ---\n${binnen(v.tekst)}`).join('\n\n')}\n</voorbeelden>`);
+    if (invoer.leesBestelling) delen.push(`<ontvangen>${invoer.leesBestelling.ontvangen}</ontvangen>`);
     if (invoer.opdracht?.trim()) delen.push(`<opdracht>${binnen(invoer.opdracht.trim())}</opdracht>`);
     delen.push(`<mail>\nVan: ${binnen(invoer.vanNaam ?? '')} <${binnen(invoer.vanEmail)}>\nOnderwerp: ${binnen(invoer.onderwerp)}\n\n${binnen(invoer.tekst)}\n</mail>`);
     return delen.join('\n\n');
@@ -156,8 +168,9 @@ export async function schrijfConcept(invoer: MailInvoer): Promise<{ concept: Con
         system: [
             { type: 'text', text: SYSTEEM, cache_control: { type: 'ephemeral' } },
             { type: 'text', text: stijl },
+            ...(invoer.leesBestelling ? [{ type: 'text' as const, text: BESTELLING_INSTRUCTIE }] : []),
         ],
-        output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: invoer.leesBestelling ? SCHEMA_MET_BESTELLING : SCHEMA } },
         messages: [{ role: 'user', content: bouwInhoud(invoer) }],
     });
 

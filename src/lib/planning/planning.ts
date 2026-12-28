@@ -10,6 +10,7 @@ import { minutenZin } from '@/lib/keukenplanner/duur';
 import { werkdag } from '@/lib/prep/werkdag';
 import { amsterdamDag, planDagen, plusDagen, type AfhaalRij, type KlusRij } from '@/lib/today/vandaagBlokken';
 import { bestellingHref } from '@/lib/winkel/bestellingLink';
+import type { UitMailRij } from './uitMail';
 
 export type PlanningKeuze = 'dag' | 'twee' | 'week' | 'periode';
 export const PLANNING_KEUZES: { id: PlanningKeuze; naam: string }[] = [
@@ -58,6 +59,8 @@ export interface PlanningRijen {
     bestellen?: { vanaf: string; leveranciers: { id: number; naam: string; order_cutoff: string | null; lead_time_days: number | null }[]; verstuurd: { id: string; leverancier_id: number | null; sent_at: string | null; /** De naam, ook als de levertijd van deze leverancier niet bekend is. */ leveranciers?: { naam: string | null } | null }[] };
     /** De taken die bij opdrachten staan. */
     voorbereiding?: PrepRij[];
+    /** Bestellingen uit de mail die nog op een Ja wachten. */
+    uitMail?: UitMailRij[];
 }
 /** Een taak bij een opdracht. */
 export interface PrepRij {
@@ -68,16 +71,16 @@ export interface PrepRij {
 export const BESTELLINGEN_MIST = 'bestellingen', TE_VEEL_MIST = 'alle bestellingen (het zijn er te veel)';
 /** Filter voor PostgREST op events: opdrachten die doorgaan. */
 export const GAAT_DOOR = 'status.is.null,status.not.in.(geannuleerd,cancelled)';
-export type PlanningSoort = 'bestellen' | 'klus' | 'afspraak' | 'notitie' | 'keuken' | 'voorbereiding' | 'maken' | 'levering' | 'afhalen';
+export type PlanningSoort = 'bestellen' | 'klus' | 'afspraak' | 'notitie' | 'keuken' | 'voorbereiding' | 'maken' | 'levering' | 'uitmail' | 'afhalen';
 export interface PlanningRegel { id: string; soort: PlanningSoort; tijd: string; titel: string; detail: string; klaar: boolean; /** null = er is geen scherm met alleen dit. */ href: string | null; /** Een keukenklus of een bestelronde kun je hier afvinken. */ klusId?: number; ronde?: { leverancierId: number; dag: string }; /** Bij voorbereiding: wat er die dag voor deze opdracht moet. */ taken?: PrepTaak[] }
 /** `minuten` null = die tijd staat nergens. */
 export interface PrepTaak { id: number; tekst: string; minuten: number | null; klaar: boolean }
 /** afhalen = bestellingen die nog opgehaald moeten worden. */
 export interface PlanningDag { dag: string; regels: PlanningRegel[]; afhalen: number }
 
-export const SOORT_NAAM: Record<PlanningSoort, string> = { bestellen: 'Bestellen', klus: 'Klus', afspraak: 'Afspraak', notitie: 'Notitie', keuken: 'Keuken', voorbereiding: 'Voorbereiding', maken: 'Maken', levering: 'Levering', afhalen: 'Afhalen' };
+export const SOORT_NAAM: Record<PlanningSoort, string> = { bestellen: 'Bestellen', klus: 'Klus', afspraak: 'Afspraak', notitie: 'Notitie', keuken: 'Keuken', voorbereiding: 'Voorbereiding', maken: 'Maken', levering: 'Levering', uitmail: 'Uit de mail', afhalen: 'Afhalen' };
 
-const VOLGORDE: PlanningSoort[] = ['bestellen', 'klus', 'afspraak', 'notitie', 'keuken', 'voorbereiding', 'maken', 'levering', 'afhalen'];
+const VOLGORDE: PlanningSoort[] = ['bestellen', 'klus', 'afspraak', 'notitie', 'keuken', 'voorbereiding', 'maken', 'levering', 'uitmail', 'afhalen'];
 /** Zo ver vooruit staan vaste besteldagen in de planning; verder is het alleen herhaling. */
 const BESTELDAGEN_VOORUIT = 7;
 /** Zelf afgevinkt, zonder dat er via BBQ Architect besteld is; dat is terug te draaien. */
@@ -169,6 +172,8 @@ export function bouwPlanning(rijen: PlanningRijen, { van, tot }: Bereik, legeDag
         }
         for (const a of d.afhalen) zet(d.dag, { id: `afhalen-${a.orderId}`, soort: 'afhalen', tijd: '', titel: a.naam, detail: a.wat, klaar: a.opgehaald, href: bestellingHref(a.nummer) });
     }
+    /* Nog geen order: hij telt niet mee bij afhalen, maar je ziet wel dat hij eraan komt. */
+    for (const m of rijen.uitMail ?? []) if (m.dag) zet(m.dag, { id: `uitmail-${m.id}`, soort: 'uitmail', tijd: m.tijd ?? '', titel: m.naam, detail: `${m.wat}, nog niet bevestigd`, klaar: false, href: '/kantoor/planning#uit-mail' });
     for (const a of rijen.afspraken) zet(a.date.slice(0, 10), { id: `afspraak-${a.id}`, soort: 'afspraak', tijd: a.start_time?.slice(0, 5) ?? '', titel: a.title, detail: '', klaar: false, href: '/agenda' });
     for (const n of rijen.notities) {
         if (!n.herinner_at) continue;
