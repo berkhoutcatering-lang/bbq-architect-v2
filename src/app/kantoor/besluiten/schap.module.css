@@ -1,0 +1,64 @@
+.schap { display: grid; gap: 12px; min-width: 0; scroll-margin-top: 80px; }
+.stap { margin: 0; font-size: 0.8rem; font-weight: 700; color: var(--brand); }
+.net { border-color: var(--green); }
+
+.mist { border: 1px solid color-mix(in srgb, var(--amber) 55%, transparent); background: color-mix(in srgb, var(--amber) 10%, transparent); border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; }
+.mistkop { margin: 0 0 4px; font-weight: 700; color: var(--amber); }
+.mist ul + .mistkop { margin-top: 12px; }
+.mist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mist li { overflow-wrap: anywhere; }
+.kijk { display: flex; gap: 8px; margin: 0; border: 1px solid var(--amber); background: color-mix(in srgb, var(--amber) 16%, transparent); border-radius: 10px; padding: 12px; font-weight: 600; }
+.letop { display: flex; gap: 8px; margin: 0; font-size: 0.9rem; color: var(--amber); }
+.kijk svg, .letop svg { flex: none; margin-top: 2px; color: var(--amber); }
+.kijk span, .letop span { min-width: 0; overflow-wrap: anywhere; }
+
+.lijst { list-style: none; margin: 0; padding: 0; display: grid; }
+.product { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--border); min-width: 0; }
+.product:last-child { padding-bottom: 0; }
+.naam { margin: 0; font-size: 1rem; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.prijs { margin: 0; flex: none; font-size: 1.15rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.prijs small, .cijfers small { display: block; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.leeg { color: var(--amber); }
+.prijs.leeg { font-size: 0.95rem; }
+.merken { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 0; }
+.merken span { border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; font-size: 0.8rem; color: var(--muted); }
+.merken .nieuw { border-color: var(--brand); color: var(--brand); }
+.merken .wacht { border-color: var(--amber); color: var(--amber); }
+.cijfers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin: 0; }
+.cijfers dt { font-size: 0.8rem; color: var(--muted); }
+.cijfers dd.leeg { color: var(--amber); }
+.cijfers dd { margin: 0; font-size: 0.95rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cijfers .groen { color: var(--green); font-weight: 700; }
+.cijfers .oranje { color: var(--amber); font-weight: 700; }
+.cijfers .rood { color: var(--red); font-weight: 700; }
+.hint { display: block; margin: 0; font-size: 0.85rem; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+
+.nodig { display: grid; gap: 12px; }
+.keuzes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.keuzes legend { font-size: 0.9rem; padding: 0 0 4px; }
+.keuzes label { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.keuzes .gekozen { border-color: var(--brand); font-weight: 700; }
+.keuzes input { accent-color: var(--brand); }
+.meer > summary { min-height: 44px; display: flex; align-items: center; padding: 0; font-weight: 600; color: var(--brand); }
+.meer > summary::before, .klaar summary::before { content: '›'; width: 1em; flex: none; transition: transform 0.15s; }
+.meer[open] > summary::before, .klaar details[open] > summary::before { transform: rotate(90deg); transform-origin: 30% 55%; }
+.meer > summary > small { margin-left: auto; padding-left: 12px; flex: none; }
+.meer > div { margin-top: 10px; }
+
+.knoppen { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
+.knoppen button { min-height: 48px; justify-content: center; }
+.knoppen .ja { min-height: 56px; font-size: 1rem; }
+.gevolg { margin: 0 0 4px; font-size: 0.85rem; color: var(--muted); text-align: center; }
+
+.klaar { display: grid; gap: 4px; }
+.klaar details { border-top: 1px solid var(--border); }
+.klaar summary { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: 1rem; }
+.klaar summary > :nth-child(2) { margin-left: auto; flex: none; font-size: 0.9rem; }
+.stukken { list-style: none; margin: 0; padding: 4px 0 12px; display: grid; gap: 12px; }
+.stuk { display: flex; gap: 10px; font-size: 0.9rem; }
+.stuk > svg { flex: none; margin-top: 1px; color: var(--muted); }
+.stuk[data-stand='klaar'] > svg { color: var(--green); }
+.stuk[data-stand='mist'] > svg { color: var(--amber); }
+.stuk > div { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.stuk p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .meer > summary::before, .klaar summary::before { transition: none; } }

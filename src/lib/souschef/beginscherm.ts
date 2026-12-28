@@ -25,6 +25,12 @@ export interface BeginschermStand {
 
 const isSouschefPad = (pad: string) => /^\/souschef(?:[/?#]|$)/.test(pad);
 
+/**
+ * Mag de balk "Installeer BBQ Architect" hier? Niet bij de souschef: die heeft zijn eigen knop. En niet bij het
+ * uitpakken: daar bedekt hij de knop Klaar met tellen, en wie alleen telt heeft de app niet nodig.
+ */
+export const magInstallatiebalk = (pad: string | null | undefined): boolean => !pad?.startsWith('/souschef') && !/^\/m\/uitpakken(?:\/|$)/.test(pad ?? '');
+
 export function beginschermWijze(o: BeginschermStand): BeginschermWijze {
     if (o.standalone) {
         /* Begon dit bezoek op de souschef, dan is het zijn eigen icoon. Anders is het de BBQ Architect-app. */

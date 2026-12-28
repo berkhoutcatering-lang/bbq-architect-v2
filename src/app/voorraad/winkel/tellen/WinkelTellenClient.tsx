@@ -109,7 +109,9 @@ function TelKaart({ p, onKlaar, onTerug }: { p: TelProduct; onKlaar: (id: string
         if (totaal == null || Number.isNaN(totaal) || totaal < 0) { toast('Vul in hoeveel er staat.', 'error'); return; }
         setBezig(true);
         try {
-            const r = await telWinkelProduct({ productId: p.id, geteld: totaal, notitie: null, sleutel });
+            const tel = (anders: boolean) => telWinkelProduct({ productId: p.id, geteld: totaal, notitie: null, sleutel, anders });
+            let r = await tel(false);
+            if ('dubbel' in r && r.dubbel) r = confirm(r.error) ? await tel(true) : { error: 'Er is niets bewaard.' };
             if ('error' in r) { toast(r.error, 'error'); return; }
             const d = r.data;
             setUitkomst(d.reden === 'manko' ? `Manko: ${hoeveelheidKort(-d.hoeveelheid, p.eenheid)} minder dan het logboek`

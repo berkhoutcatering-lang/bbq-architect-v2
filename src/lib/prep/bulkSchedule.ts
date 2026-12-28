@@ -22,7 +22,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { calculateProductionPlan } from './productionQty';
 import { componentHoeveelheidVoorGasten } from '@/lib/gerecht-kosten';
 import { gastenVoorGerecht } from '@/lib/menuGasten';
-import { takenUitReceptuur, type ReceptStap } from './uitReceptuur';
+import { alles } from '@/lib/alles';
+import { amsterdamIso, isDatum, isTijd } from '@/lib/souschef/tijd';
+import { dagenVooraf, takenUitReceptuur, type ReceptStap } from './uitReceptuur';
+import { teVeel } from './vroegste';
 
 /** Alles wat de planner van een receptstap moet weten om er een taak van te maken. */
 const STAP_KOLOMMEN = 'id, step_order, tekst, gerecht_id, component_id, bewerking_code, duur_actief_min, duur_passief_min, temp_doel_c, kern_temp_c, materieel_id, station_id, kunde, toezicht_nodig, herhaal_interval_min, herhaal_duur_min, hangt_af_van_stap_id, prep_group, plaats';
@@ -68,6 +71,11 @@ export interface BulkScheduleOptions {
     dryRun?: boolean;
     /** Wie initieert (voor audit-log + last_edited fields). */
     userId?: string | null;
+    /**
+     * Niets verzinnen; de week gebruikt dit. Een duur die niet bij het gerecht staat blijft leeg in plaats van de vaste 10 of 30 minuten, een
+     * gerecht zonder stappen krijgt één taak en geen ingebouwd sjabloon, en zonder begintijd wordt er niets gepland.
+     */
+    alleenBekendeTijden?: boolean;
 }
 
 export interface BulkScheduleResult {
@@ -76,6 +84,7 @@ export interface BulkScheduleResult {
         | 'event_not_found'
         | 'no_org_match'
         | 'no_date'
+        | 'no_start_time'
         | 'no_guests'
         | 'no_dishes'
         | 'no_gerechten_match'
@@ -166,6 +175,11 @@ export async function bulkScheduleEventPrep(
         return emptyResult({ ok: false, reason: 'no_guests' });
     }
 
+    /* Elke dag en tijd wordt teruggerekend vanaf het begin. Staat dat er niet, dan is er niets om vanaf te rekenen. */
+    if (options.alleenBekendeTijden && !event.start_time) {
+        return emptyResult({ ok: false, reason: 'no_start_time' });
+    }
+
     // Compose event-start ISO. Als start_time ontbreekt, gebruik de default
     // (16:00 voor offerte-flow, undefined voor handmatige bulk-schedule).
     const startTimeRaw = event.start_time || options.defaultStartTime || '16:00:00';
@@ -178,11 +192,13 @@ export async function bulkScheduleEventPrep(
     let deletedCount = 0;
     if (!force) {
         // Idempotent: als er al server_recipe-tasks bestaan voor dit event, niets doen.
-        const { count: existingCount } = await supabase
+        const { count: existingCount, error: telErr } = await supabase
             .from('prep_tasks')
             .select('id', { count: 'exact', head: true })
             .eq('event_id', eventId)
             .eq('qty_source', 'server_recipe');
+        /* Weten we niet of ze er al staan, dan niets doen: anders staat alles dubbel. */
+        if (telErr) return emptyResult({ ok: false, reason: 'db_error', error: telErr.message });
         if ((existingCount ?? 0) > 0) {
             return {
                 ok: true,
@@ -193,27 +209,32 @@ export async function bulkScheduleEventPrep(
                 tasks: [],
             };
         }
-    } else if (!options.dryRun) {
+    }
+    /* Opnieuw plannen gooit de oude taken pas weg als de nieuwe klaarliggen. Lukt het lezen onderweg niet, dan blijft alles staan. */
+    const ruimOp = async (): Promise<BulkScheduleResult | null> => {
+        if (!force || options.dryRun) return null;
         const { count: delCount, error: delErr } = await supabase
             .from('prep_tasks')
             .delete({ count: 'exact' })
             .eq('event_id', eventId)
             .eq('qty_source', 'server_recipe');
-        if (delErr) {
-            return emptyResult({ ok: false, reason: 'db_error', error: delErr.message });
-        }
+        if (delErr) return emptyResult({ ok: false, reason: 'db_error', error: delErr.message });
         deletedCount = delCount ?? 0;
-    }
+        return null;
+    };
 
     // 3. Resolve dish-ids voor dit event (uit offerte.menu_selectie of event.menu).
-    const dishIds = await resolveDishIdsForEvent(
+    const menu = await resolveDishIdsForEvent(
         supabase,
         orgId,
         event as { id: number; offerte_id?: number | null; menu?: unknown },
         options.onlyGerechtIds ?? null,
     );
+    /* Een offerte die niet te lezen is, is geen opdracht zonder menu: dan blijft alles staan. */
+    if (menu.error !== null) return emptyResult({ ok: false, reason: 'db_error', error: menu.error });
+    const dishIds = menu.ids;
     if (dishIds.length === 0) {
-        return emptyResult({ ok: true, reason: 'no_dishes' });
+        return (await ruimOp()) ?? emptyResult({ ok: true, reason: 'no_dishes' });
     }
 
     // 4. Load gerechten (org-scoped)
@@ -226,7 +247,7 @@ export async function bulkScheduleEventPrep(
         return emptyResult({ ok: false, reason: 'db_error', error: dishErr.message });
     }
     if (!dishes || dishes.length === 0) {
-        return emptyResult({ ok: true, reason: 'no_gerechten_match' });
+        return (await ruimOp()) ?? emptyResult({ ok: true, reason: 'no_gerechten_match' });
     }
 
     // 5. Production-plan (qty per ingredient per gerecht)
@@ -267,7 +288,7 @@ export async function bulkScheduleEventPrep(
     //     gekoppelde food-componenten krijgen component-taken; de rest valt
     //     terug op template/fallback. quantity_used geldt per gerecht-batch
     //     van `porties` porties → schaal met guests/porties.
-    const { data: gcData } = await supabase
+    const { data: gcData, error: gcErr } = await supabase
         .from('gerecht_components')
         .select('gerecht_id, quantity_used, unit, components(id, name, type, category, prep_minutes)')
         .in('gerecht_id', dishIds)
@@ -305,18 +326,21 @@ export async function bulkScheduleEventPrep(
            Stappen van een bouwsteen hangen aan die bouwsteen en niet aan het
            gerecht, dus die halen we er via `uit_gerecht_id` bij — anders mist
            precies het deel dat vooruit gemaakt mag worden. */
-    const { data: eigenStappen } = await supabase
+    const { data: eigenStappen, error: eigenErr } = await supabase
         .from('recipe_steps')
         .select(STAP_KOLOMMEN)
         .in('gerecht_id', dishIds)
         .eq('organization_id', orgId)
         .order('step_order');
 
-    const { data: bouwstenen } = await supabase
+    const { data: bouwstenen, error: bouwErr } = await supabase
         .from('components')
         .select('id, name, uit_gerecht_id')
         .in('uit_gerecht_id', dishIds)
         .eq('organization_id', orgId);
+    /* "Kon niet gelezen worden" is iets anders dan "heeft geen stappen": dan nooit stil terugvallen op een sjabloon. */
+    const leesErr = eigenErr ?? bouwErr ?? gcErr;
+    if (leesErr) return emptyResult({ ok: false, reason: 'db_error', error: leesErr.message });
 
     const componentVanGerecht = new Map<number, string>();
     const componentNaam = new Map<number, string>();
@@ -327,12 +351,13 @@ export async function bulkScheduleEventPrep(
 
     let deelStappen: Record<string, unknown>[] = [];
     if (componentVanGerecht.size > 0) {
-        const { data } = await supabase
+        const { data, error } = await supabase
             .from('recipe_steps')
             .select(STAP_KOLOMMEN)
             .in('component_id', [...componentVanGerecht.keys()])
             .eq('organization_id', orgId)
             .order('step_order');
+        if (error) return emptyResult({ ok: false, reason: 'db_error', error: error.message });
         deelStappen = (data ?? []) as Record<string, unknown>[];
     }
 
@@ -350,7 +375,8 @@ export async function bulkScheduleEventPrep(
             step_order: rij.step_order as number,
             tekst: rij.tekst as string,
             component_id: compId,
-            componentNaam: compId != null ? componentNaam.get(compId) ?? null : null,
+            /* Een stap uit de tekst hangt aan het gerecht; van welk deel hij is, staat in prep_group. */
+            componentNaam: compId != null ? componentNaam.get(compId) ?? null : (rij.prep_group as string | null) ?? null,
             bewerking_code: (rij.bewerking_code as string | null) ?? null,
             duur_actief_min: (rij.duur_actief_min as number | null) ?? null,
             duur_passief_min: (rij.duur_passief_min as number | null) ?? null,
@@ -382,21 +408,40 @@ export async function bulkScheduleEventPrep(
        dezelfde dag heen in de UI. Hoeveelheid = quantity_used × guests/porties,
        server-berekend — nooit AI. */
     const dishesWithComponents = new Set<string>();
-    const compGroups = new Map<number, {
+    const inDeStappen = new Set<GcRow>();
+    const compGroups = new Map<string, {
         component: NonNullable<GcRow['components']>;
         totalQty: number;
         unit: string | null;
         dishNames: string[];
         dishIds: string[];
     }>();
+    /* quantity_used is de dosering PER GAST (zie de canon in lib/gerecht-kosten.ts),
+       dus je vermenigvuldigt met het aantal gasten — niet met gasten ÷ porties.
+       Dat laatste stond hier en leverde bij een gerecht op de standaard 10 porties
+       precies 10x te weinig op: 750 g inkopen en prepen voor 50 man waar 7,5 kg
+       nodig was. `porties` beschrijft de vrije recepttekst, niet de componenten. */
+    /* Webshop-vakje: een gerecht kan zijn eigen aantal hebben (menu_gasten). */
+    const hoeveel = (row: GcRow) => componentHoeveelheidVoorGasten(
+        row.quantity_used ?? 0,
+        gastenVoorGerecht(event as { guests: number; menu_gasten?: unknown }, row.gerecht_id),
+    );
     /* Eerst de receptuur. Een gerecht met eigen stappen krijgt die stappen als
-       taken, en verder niets — geen component-taken en geen sjabloon, want dan
-       zou hetzelfde werk er twee keer staan. */
+       taken, zonder sjabloon. Een bouwsteen die al in de stappen zit krijgt geen
+       eigen taak — dan zou hetzelfde werk er twee keer staan — maar zijn
+       hoeveelheid gaat wel mee, op zijn eerste stap. */
     for (const dish of dishes as DishRow[]) {
         const stappen = stappenPerGerecht.get(dish.id);
         if (!stappen || stappen.length === 0) continue;
 
-        dishesWithComponents.add(dish.id);
+        const hoeveelheid = new Map<string, Hoeveelheid[]>();
+        for (const row of componentsByDish.get(dish.id) ?? []) {
+            const stap = stapVanBouwsteen(stappen, row.components!);
+            if (!stap) continue;
+            inDeStappen.add(row);
+            const target_qty = hoeveel(row);
+            if (target_qty > 0) hoeveelheid.set(stap.id, [...(hoeveelheid.get(stap.id) ?? []), { target_qty, target_unit: row.unit }]);
+        }
         const courseId = courseByGerecht.get(dish.id) ?? null;
         const uitReceptuur = takenUitReceptuur({
             gerechtId: dish.id,
@@ -407,6 +452,7 @@ export async function bulkScheduleEventPrep(
 
         for (const t of uitReceptuur) {
             receptuurCount++;
+            const nodig = opgeteld(hoeveelheid.get(t.recipe_step_id) ?? []);
             taskRows.push({
                 event_id: eventId,
                 organization_id: orgId,
@@ -418,8 +464,8 @@ export async function bulkScheduleEventPrep(
                 station_id: t.station_id,
                 gerecht_id: dish.id,
                 course_id: courseId,
-                target_qty: null,
-                target_unit: null,
+                target_qty: nodig ? roundQty(nodig.qty) : null,
+                target_unit: nodig?.unit ?? null,
                 qty_source: 'server_recipe',
                 priority: t.priority,
                 status: 'planned',
@@ -440,27 +486,22 @@ export async function bulkScheduleEventPrep(
     }
 
     for (const dish of dishes as DishRow[]) {
-        if (dishesWithComponents.has(dish.id)) continue;
-        const comps = componentsByDish.get(dish.id);
-        if (!comps || comps.length === 0) continue;
+        /* Ook bij een gerecht met stappen: een bouwsteen die daar niet in staat, moet toch gemaakt worden. */
+        const comps = (componentsByDish.get(dish.id) ?? []).filter((row) => !inDeStappen.has(row));
+        if (comps.length === 0) continue;
         dishesWithComponents.add(dish.id);
-        /* quantity_used is de dosering PER GAST (zie de canon in lib/gerecht-kosten.ts),
-           dus je vermenigvuldigt met het aantal gasten — niet met gasten ÷ porties.
-           Dat laatste stond hier en leverde bij een gerecht op de standaard 10 porties
-           precies 10x te weinig op: 750 g inkopen en prepen voor 50 man waar 7,5 kg
-           nodig was. `porties` beschrijft de vrije recepttekst, niet de componenten. */
-        /* Webshop-vakje: dit gerecht kan zijn eigen aantal hebben (menu_gasten). */
-        const gastenVoorDitGerecht = gastenVoorGerecht(event as { guests: number; menu_gasten?: unknown }, dish.id);
         for (const row of comps) {
             const comp = row.components!;
-            const qty = componentHoeveelheidVoorGasten(row.quantity_used ?? 0, gastenVoorDitGerecht);
-            const existing = compGroups.get(comp.id);
+            const qty = hoeveel(row);
+            /* Kilo's en stuks tel je niet bij elkaar op: per eenheid een eigen taak. */
+            const sleutel = `${comp.id}|${row.unit ?? ''}`;
+            const existing = compGroups.get(sleutel);
             if (existing) {
                 existing.totalQty += qty;
                 existing.dishNames.push(dish.naam);
                 existing.dishIds.push(dish.id);
             } else {
-                compGroups.set(comp.id, {
+                compGroups.set(sleutel, {
                     component: comp,
                     totalQty: qty,
                     unit: row.unit,
@@ -497,9 +538,9 @@ export async function bulkScheduleEventPrep(
             qty_source: 'server_recipe',
             priority: 50,
             status: 'planned',
-            dagen: dagenBeforeEvent(scheduledAt, eventStartISO),
+            dagen: dagenVooraf(scheduledAt, eventStartISO),
             component_id: comp.id,
-            duration_min: comp.prep_minutes ?? (boughtIn ? 10 : 30),
+            duration_min: comp.prep_minutes ?? (options.alleenBekendeTijden ? null : boughtIn ? 10 : 30),
             batch_key: `comp:${comp.id}:${event.date}`,
         });
     }
@@ -511,9 +552,9 @@ export async function bulkScheduleEventPrep(
         /* Uit de receptuur geplande gerechten zijn klaar. Het sjabloon is de
            oude weg voor gerechten die nog geen stappen hebben. */
         if (stappenPerGerecht.has(dish.id)) continue;
-        const template = findTemplateForDish(dish.naam);
+        const template = options.alleenBekendeTijden ? null : findTemplateForDish(dish.naam);
         const courseId = courseByGerecht.get(dish.id) ?? null;
-        const ingredientForDish = productionPlan.filter((p) => p.gerecht_id === dish.id);
+        const nodig = opgeteld(productionPlan.filter((p) => p.gerecht_id === dish.id));
 
         if (!template) {
             if (dishesWithComponents.has(dish.id)) continue; // componenten dekken dit gerecht
@@ -528,14 +569,14 @@ export async function bulkScheduleEventPrep(
                 station_id: stationByType.get('prep') ?? null,
                 gerecht_id: dish.id,
                 course_id: courseId,
-                target_qty: ingredientForDish.reduce((sum, l) => sum + l.target_qty, 0) || null,
-                target_unit: ingredientForDish[0]?.target_unit ?? null,
+                target_qty: nodig?.qty ?? null,
+                target_unit: nodig?.unit ?? null,
                 qty_source: 'server_recipe',
                 priority: 50,
                 status: 'planned',
-                dagen: dagenBeforeEvent(scheduledAtForPhase('other', { eventStart: eventStartISO }), eventStartISO),
+                dagen: dagenVooraf(scheduledAtForPhase('other', { eventStart: eventStartISO }), eventStartISO),
                 component_id: null,
-                duration_min: 30,
+                duration_min: options.alleenBekendeTijden ? null : 30,
                 batch_key: null,
             });
             continue;
@@ -562,14 +603,12 @@ export async function bulkScheduleEventPrep(
                 station_id: stationId,
                 gerecht_id: dish.id,
                 course_id: courseId,
-                target_qty: stepCarriesQty(step) && ingredientForDish.length > 0
-                    ? ingredientForDish.reduce((sum, l) => sum + l.target_qty, 0)
-                    : null,
-                target_unit: stepCarriesQty(step) ? ingredientForDish[0]?.target_unit ?? null : null,
+                target_qty: stepCarriesQty(step) ? nodig?.qty ?? null : null,
+                target_unit: stepCarriesQty(step) ? nodig?.unit ?? null : null,
                 qty_source: 'server_recipe',
                 priority: stepPriority(step),
                 status: 'planned',
-                dagen: dagenBeforeEvent(scheduledAt, eventStartISO),
+                dagen: dagenVooraf(scheduledAt, eventStartISO),
                 component_id: null,
                 duration_min: templateStepDuration(step),
                 batch_key: null,
@@ -590,6 +629,8 @@ export async function bulkScheduleEventPrep(
     }
 
     // 8. Insert in DB
+    const opruimFout = await ruimOp();
+    if (opruimFout) return opruimFout;
     if (taskRows.length === 0) {
         return {
             ok: true,
@@ -606,6 +647,7 @@ export async function bulkScheduleEventPrep(
     if (insErr) {
         return emptyResult({ ok: false, reason: 'db_error', error: insErr.message });
     }
+    await ruimDubbelOp(supabase, orgId, eventId);
 
     return {
         ok: true,
@@ -641,6 +683,13 @@ function componentStationType(name: string): string {
     return 'koud';
 }
 
+interface Hoeveelheid { target_qty: number; target_unit: string | null }
+/** Alles samen, alleen als het in dezelfde eenheid staat; anders geen aantal. */
+function opgeteld(regels: readonly Hoeveelheid[]): { qty: number; unit: string | null } | null {
+    if (!regels.length || regels.some((r) => r.target_unit !== regels[0].target_unit)) return null;
+    return { qty: regels.reduce((som, r) => som + r.target_qty, 0), unit: regels[0].target_unit };
+}
+
 function roundQty(qty: number): number {
     return Math.round(qty * 100) / 100;
 }
@@ -666,15 +715,42 @@ function emptyResult(over: Partial<BulkScheduleResult>): BulkScheduleResult {
     };
 }
 
+/** De begintijd staat er zoals hij op de klok in Nederland is, waar de server ook staat. */
 function composeEventStart(date: string, time: string): string | null {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-    const t = /^\d{2}:\d{2}(:\d{2})?$/.test(time)
-        ? (time.length === 5 ? `${time}:00` : time)
-        : null;
-    if (!t) return null;
-    const isoLike = `${date}T${t}`;
-    const d = new Date(isoLike);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+    const tijd = /^\d{2}:\d{2}(:\d{2})?$/.test(time) ? time.slice(0, 5) : '';
+    if (!isDatum(date) || !isTijd(tijd)) return null;
+    return new Date(amsterdamIso(date, tijd)).toISOString();
+}
+
+/** De eerste stap die bij deze bouwsteen hoort: hij hangt eraan, of de stap noemt hem als zijn deel. */
+function stapVanBouwsteen(stappen: readonly ReceptStap[], comp: { id: number; name: string }): ReceptStap | null {
+    const naam = normalizeNaam(comp.name);
+    return stappen.filter((s) => s.component_id === comp.id || (naam !== '' && normalizeNaam(s.prep_group ?? '') === naam))
+        .sort((a, b) => a.step_order - b.step_order)[0] ?? null;
+}
+
+/** Is dezelfde opdracht op twee plekken tegelijk gepland, dan blijft één stel taken over. Lukt het nakijken niet, dan staan ze er in elk geval. */
+async function ruimDubbelOp(supabase: SupabaseClient, orgId: string, eventId: number): Promise<void> {
+    const { data, error } = await alles<{ id: number; created_at: string }>((a, b) => supabase
+        .from('prep_tasks')
+        .select('id, created_at')
+        .eq('organization_id', orgId)
+        .eq('event_id', eventId)
+        .eq('qty_source', 'server_recipe')
+        .order('id')
+        .range(a, b));
+    const weg = error ? [] : teVeel<number, { id: number; created_at: string }>(data);
+    const wegErr = error ?? (await verwijderTaken(supabase, orgId, weg));
+    if (wegErr) console.error('[prep] nakijken op dubbele taken:', wegErr.message);
+}
+
+/** Taken weghalen, in stukken zodat het adres niet te lang wordt. */
+export async function verwijderTaken(supabase: SupabaseClient, orgId: string, ids: readonly number[]): Promise<{ message: string } | null> {
+    for (let i = 0; i < ids.length; i += 200) {
+        const { error } = await supabase.from('prep_tasks').delete().eq('organization_id', orgId).in('id', ids.slice(i, i + 200));
+        if (error) return error;
+    }
+    return null;
 }
 
 /* Productie-data kent 3 menu-shapes (gevonden 2026-06-12):
@@ -688,50 +764,60 @@ async function resolveDishIdsForEvent(
     orgId: string,
     event: { id: number; offerte_id?: number | null; menu?: unknown },
     onlyGerechtIds: string[] | null,
-): Promise<string[]> {
-    if (onlyGerechtIds && onlyGerechtIds.length > 0) return onlyGerechtIds;
+): Promise<{ ids: string[]; error: string | null }> {
+    if (onlyGerechtIds && onlyGerechtIds.length > 0) return { ids: onlyGerechtIds, error: null };
 
     const ids = new Set<string>();
     const names = new Set<string>();
 
     // 1. Offerte zoeken: eerst offertes.event_id, anders events.offerte_id.
     let menuSelectie: unknown = null;
-    const { data: viaEventId } = await supabase
+    const { data: viaEventId, error: viaEventErr } = await supabase
         .from('offertes')
         .select('id, menu_selectie')
+        .eq('organization_id', orgId)
         .eq('event_id', event.id)
         .maybeSingle();
+    /* Meer dan één offerte bij deze opdracht: dan telt events.offerte_id, zoals altijd. */
+    if (viaEventErr && viaEventErr.code !== MEER_DAN_EEN) return { ids: [], error: viaEventErr.message };
     if (viaEventId?.menu_selectie) {
         menuSelectie = viaEventId.menu_selectie;
     } else if (event.offerte_id != null) {
-        const { data: viaOfferteId } = await supabase
+        const { data: viaOfferteId, error } = await supabase
             .from('offertes')
             .select('id, menu_selectie')
+            .eq('organization_id', orgId)
             .eq('id', event.offerte_id)
             .maybeSingle();
+        if (error) return { ids: [], error: error.message };
         menuSelectie = viaOfferteId?.menu_selectie ?? null;
     }
     collectFromMenuSelectie(menuSelectie, ids, names);
 
     // 2. Fallback: event.menu (recepten-nummers of uuid/naam-strings)
     if (ids.size === 0 && names.size === 0) {
-        await collectFromEventMenu(supabase, orgId, event.menu, ids, names);
+        const fout = await collectFromEventMenu(supabase, orgId, event.menu, ids, names);
+        if (fout) return { ids: [], error: fout };
     }
 
     // 3. Namen → gerecht-uuid's via genormaliseerde naam-match (org-scoped)
     if (names.size > 0) {
-        const { data: gerechten } = await supabase
+        const { data: gerechten, error } = await supabase
             .from('gerechten')
             .select('id, naam')
             .eq('organization_id', orgId);
+        if (error) return { ids: [], error: error.message };
         for (const naam of names) {
             const id = matchGerechtIdByName(naam, (gerechten ?? []) as Array<{ id: string; naam: string }>);
             if (id) ids.add(id);
         }
     }
 
-    return Array.from(ids);
+    return { ids: Array.from(ids), error: null };
 }
+
+/** PostgREST: er is niet precies één rij. */
+const MEER_DAN_EEN = 'PGRST116';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -772,28 +858,30 @@ async function collectFromEventMenu(
     rawMenu: unknown,
     ids: Set<string>,
     names: Set<string>,
-): Promise<void> {
+): Promise<string | null> {
     let menu = rawMenu;
     if (typeof menu === 'string') {
-        try { menu = JSON.parse(menu); } catch { return; }
+        try { menu = JSON.parse(menu); } catch { return null; }
     }
-    if (!Array.isArray(menu) || menu.length === 0) return;
+    if (!Array.isArray(menu) || menu.length === 0) return null;
 
     const receptIds: number[] = [];
     for (const v of menu) {
         if (typeof v === 'number' && Number.isFinite(v)) receptIds.push(v);
         else if (typeof v === 'string' && v.length > 0) addIdOrName(v, ids, names);
     }
-    if (receptIds.length === 0) return;
+    if (receptIds.length === 0) return null;
 
-    const { data: recepten } = await supabase
+    const { data: recepten, error } = await supabase
         .from('recepten')
         .select('id, naam')
         .in('id', receptIds)
         .eq('organization_id', orgId);
+    if (error) return error.message;
     for (const r of (recepten ?? []) as Array<{ id: number; naam: string | null }>) {
         if (r.naam) names.add(r.naam);
     }
+    return null;
 }
 
 function normalizeNaam(s: string): string {
@@ -850,12 +938,4 @@ function stepPriority(step: RecipePhaseStep): number {
         other: 50,
     };
     return map[step.phase] ?? 50;
-}
-
-function dagenBeforeEvent(scheduledAt: string, eventStartISO: string): number {
-    const d1 = new Date(scheduledAt).getTime();
-    const d2 = new Date(eventStartISO).getTime();
-    if (!Number.isFinite(d1) || !Number.isFinite(d2)) return 0;
-    const diffDays = Math.floor((d2 - d1) / (24 * 60 * 60 * 1000));
-    return Math.max(-1, diffDays);
 }

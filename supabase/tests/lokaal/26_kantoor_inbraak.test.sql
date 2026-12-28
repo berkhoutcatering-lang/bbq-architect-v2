@@ -238,6 +238,12 @@ BEGIN
     PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV030' AND pg_temp.stand(p) = 48, 'Tweede keuring 5: al geboekt langs de oude weg met hetzelfde nummer = vraag');
     PERFORM pg_temp.los(d); t := pg_temp.boek(o);
     PERFORM pg_temp.eis(t IS NULL AND pg_temp.stand(p) = 96, 'Tweede keuring 5: "andere factuur" werkt daar ook');
+    -- Hetzelfde bier zelf ingevoerd bij een andere leverancier: het product telt, welk nummer en welke kaart er ook bij staat.
+    d := pg_temp.plaats('j6x', 'pdf', 1007, '2026-100'); o := pg_temp.lever(d, p, 5, 5);
+    PERFORM pg_temp.eis(pg_temp.boek(o) = 'WV030' AND pg_temp.stand(p) = 96, 'Tweede keuring 6: hetzelfde product net zelf ingevoerd bij een ander = vraag');
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_los(ORG, %L, ARRAY[%L]::uuid[])', d, l));
+    PERFORM pg_temp.eis(pg_temp.boek(o) IS NULL AND pg_temp.stand(p) = 101, 'Tweede keuring 6: een keer nee en hij boekt');
+    p := pg_temp.prod('J6');
     -- Gewone weken: facturen achter elkaar, en een nalevering op een gekoppelde pakbon.
     PERFORM pg_temp.eis(pg_temp.boek(pg_temp.lever(pg_temp.plaats('j6a', 'pdf', 1007, '2026-101'), p, 5, 5)) IS NULL
         AND pg_temp.boek(pg_temp.lever(pg_temp.plaats('j6b', 'pdf', 1007, '2026-102'), p, 5, 5)) IS NULL, 'Tweede keuring 6: wekelijkse facturen boeken zonder extra vraag');

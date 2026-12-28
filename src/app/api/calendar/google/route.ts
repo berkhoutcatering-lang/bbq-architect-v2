@@ -1,6 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { isKantoorLid } from '@/lib/kantoorLid';
+import { createServerSupabase } from '@/lib/supabase-server';
 
 /**
  * Google Calendar Bidirectional Sync — Pillar #2 (Plannen).
@@ -165,6 +166,15 @@ async function deleteGoogleEvent(accessToken: string, eventId: string) {
   }
 }
 
+// Er is één agenda gekoppeld, die van het kantoor. Alleen voor een lid daarvan.
+async function slot() {
+  const sb = await createServerSupabase();
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 });
+  if (!(await isKantoorLid(sb, user))) return NextResponse.json({ error: 'Geen toegang' }, { status: 403 });
+  return null;
+}
+
 // ── GET: Haal events op uit Google Calendar ──
 export async function GET(req: NextRequest) {
   try {
@@ -174,6 +184,9 @@ export async function GET(req: NextRequest) {
         { status: 501 }
       );
     }
+
+    const nee = await slot();
+    if (nee) return nee;
 
     const { searchParams } = new URL(req.url);
     const timeMin = searchParams.get('from') || undefined;
@@ -205,6 +218,11 @@ export async function POST(req: NextRequest) {
         { status: 501 }
       );
     }
+
+    // De vaste taak (/api/cron/calendar-google-sync) heeft geen inlog, maar wel het geheim.
+    const geheim = process.env.CRON_SECRET;
+    const nee = geheim && req.headers.get('x-cron-secret') === geheim ? null : await slot();
+    if (nee) return nee;
 
     const sb = getSupabase();
     if (!sb) return NextResponse.json({ error: 'Geen database verbinding' }, { status: 500 });

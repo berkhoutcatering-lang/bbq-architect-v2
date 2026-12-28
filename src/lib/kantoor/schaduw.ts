@@ -19,6 +19,7 @@
  * los; ga altijd langs standVan of alleenEcht.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { amsterdamDatum } from '@/lib/souschef/tijd';
 
 export type Modus = 'schaduw' | 'echt';
 export type Modi = Map<string, Modus>;
@@ -30,6 +31,21 @@ export async function laadModi(sb: SupabaseClient): Promise<Modi> {
     const { data, error } = await sb.from('kantoor_kettingsoorten').select('soort, modus');
     if (error) throw new Error(`kettingsoorten lezen: ${error.message}`);
     return alsModi(data);
+}
+
+/** De enige schakelaar met een knop. Vaste soort: drank en levering kunnen hier nooit mee aan. */
+export async function zetOnbekendeMailOp(sb: SupabaseClient, modus: Modus): Promise<void> {
+    const nu = new Date();
+    const { data, error } = await sb.from('kantoor_kettingsoorten')
+        .update({ modus, ...(modus === 'echt' ? { echt_sinds: amsterdamDatum(nu) } : {}), updated_at: nu.toISOString() }).eq('soort', 'twijfel').select('soort');
+    if (error || !data?.length) throw new Error(error?.message ?? 'soort twijfel bestaat niet');
+}
+
+/** Vandaag aangezet? Dan komen de eerste vragen pas morgen. */
+export async function onbekendeMailNetAan(sb: SupabaseClient, nu = new Date()): Promise<boolean> {
+    const { data, error } = await sb.from('kantoor_kettingsoorten').select('modus, echt_sinds').eq('soort', 'twijfel').maybeSingle();
+    if (error) throw new Error(`kettingsoorten lezen: ${error.message}`);
+    return data?.modus === 'echt' && data.echt_sinds === amsterdamDatum(nu);
 }
 
 /** De stand van de schakelaar: hiermee begint nieuw werk. */
@@ -57,6 +73,17 @@ export async function uitpakStand(sb: SupabaseClient, orgId: string, invoerId: s
     const { data: ketting, error } = await sb.from('kantoor_ketens').select('soort, modus').eq('id', invoer.data.ketting_id).eq('organization_id', orgId).maybeSingle();
     if (error) throw new Error(`stand lezen: ${error.message}`);
     return ketting ? standVan(alsModi(soorten.data), ketting as { soort: string; modus: string }) : 'schaduw';
+}
+
+/**
+ * Voor een hele lijst leveringen in één keer: staan ze op echt, en boekt het kantoor deze ene zelf?
+ * Zelfde regel als uitpakStand, met het dossier erbij, zoals kantoor_levering_echt in de database.
+ */
+export async function laadLeveringstand(sb: SupabaseClient): Promise<{ echt: boolean; boektZelf: (l: { periode?: string | null; ketting?: string | null; dossier?: string | null }) => boolean }> {
+    const { data, error } = await sb.from('kantoor_kettingsoorten').select('soort, modus, echt_periode').eq('soort', 'levering');
+    if (error) throw new Error(`stand lezen: ${error.message}`);
+    const echt = modusVan(alsModi(data), 'levering') === 'echt', nu = data?.[0]?.echt_periode as string | null | undefined;
+    return { echt, boektZelf: (l) => echt && Boolean(nu) && l.periode === nu && l.ketting === 'echt' && l.dossier === 'echt' };
 }
 
 /** Dezelfde regel als filter op kantoor_ketens. */

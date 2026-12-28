@@ -14,6 +14,7 @@
  *   - organization_id komt van de aanroeper (sessie of ochtendronde), nooit uit de inhoud
  *   - elke query filtert op organisatie
  *   - image_hash dedup zodat dezelfde bon niet 2× ge-committed kan
+ *   - een bevestigde bon verandert niet meer in een dichte periode, en anders alleen door de eigenaar; een ontbrekend bestand mag er altijd nog bij
  *   - Zod-validated input
  *   - Tracks audit-trail via bestaande trg_audit_bonnen trigger
  */
@@ -22,6 +23,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { createServiceSupabase } from '@/lib/supabase-server';
+import { waaromNietVoorHem } from '@/lib/dal/afgesloten';
 import type { BonContext } from './bonExtract';
 
 const ItemSchema = z.object({
@@ -106,11 +108,12 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
     //   2. Bon is niet vergrendeld
     //   3. Bon heeft geen file_path (anders zou Sam ongewild een file overschrijven)
     let existingBonId: number | null = null;
+    let bestaand: { datum: string | null; voorbelasting_bevestigd: boolean } | null = null;
     let existingHasFile = false;
     if (body.attach_to_bon_id) {
         const { data: target } = await supabase
             .from('bonnen')
-            .select('id, file_path, locked_at, image_hash')
+            .select('id, file_path, locked_at, image_hash, datum, voorbelasting_bevestigd')
             .eq('organization_id', orgId)
             .eq('id', body.attach_to_bon_id)
             .maybeSingle();
@@ -153,6 +156,7 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
             );
         }
         existingBonId = target.id;
+        bestaand = target;
         existingHasFile = !!target.file_path;
     }
 
@@ -162,13 +166,18 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
     // scant 'n bon, knop faalt of upload werd geskipped, scant opnieuw —
     // verwacht dat 't gewoon werkt.
     if (!existingBonId && body.image_hash) {
-        const { data: dup } = await supabase
+        const { data: dup, error: dupFout } = await supabase
             .from('bonnen')
-            .select('id, file_path, locked_at')
+            .select('id, file_path, locked_at, datum, voorbelasting_bevestigd')
             .eq('organization_id', orgId)
             .eq('image_hash', body.image_hash)
             .limit(1)
             .maybeSingle();
+        /* Niet te zien of hij er al is: dan niet bewaren, anders staat dezelfde bon er straks twee keer in. */
+        if (dupFout) {
+            console.error('[bonCommit] zoeken naar dezelfde bon:', dupFout.message);
+            return NextResponse.json({ ok: false, error: 'db_error', message: 'Het bewaren lukt nu niet. Probeer het zo nog eens.' }, { status: 503 });
+        }
         if (dup) {
             if (dup.locked_at) {
                 // Vergrendeld → niet aanraken
@@ -196,9 +205,18 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
             }
             // Bestaat wel maar mist file → "fix-up" pad
             existingBonId = dup.id;
+            bestaand = dup;
             existingHasFile = false;
         }
     }
+
+    /* Telt hij al mee in een dichte periode, of is dit niet de eigenaar, dan mag er alleen nog een ontbrekend bewijsstuk bij. Een oude bon heeft zijn foto in de rij zelf;
+       die is te groot om op te halen, dus alleen vragen of hij er is. */
+    const vast = bestaand ? await waaromNietVoorHem(supabase, orgId, bestaand) : null;
+    const zonderFoto = vast ? await supabase.from('bonnen').select('id').eq('id', existingBonId!).or('image_url.is.null,image_url.eq.').maybeSingle() : null;
+    const alleenBestand = !!vast && vast.soort !== 'onbekend' && !existingHasFile && !!zonderFoto?.data && !!body.file_data_url && !body.overwrite_totals;
+    /* Zonder bon_id in het antwoord: het scherm leest een 409 mét nummer als "staat er al in". */
+    if (vast && !alleenBestand) return NextResponse.json({ ok: false, error: 'vast', message: vast.fout }, { status: vast.status });
 
     // Build extracted_text uit items + leverancier + datum.
     // Voedt search_vec (Dutch tsvector) + pg_trgm voor "baktotaal"-search.
@@ -253,13 +271,15 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
         }
     }
 
+    if (alleenBestand && !filePath) return NextResponse.json({ ok: false, error: 'upload_failed', message: 'Het bestand kon niet bewaard worden. Probeer het nog eens.' }, { status: 500 });
+
     /* ── Leverancier-resolve ──────────────────────────────────────────
        Sam wil mens-blijft-de-baas: AI mag een nieuwe leverancier alleen
        AANMAKEN als de UI expliciet `new_leverancier_naam` doorgeeft (dwz.
        Sam heeft op "Nieuwe leverancier aanmaken" geklikt). Anders gebruiken
        we de bon_preview.leverancier_id die uit auto-match komt. */
     let resolvedLeverancierId = body.bon_preview.leverancier_id;
-    if (body.new_leverancier_naam) {
+    if (body.new_leverancier_naam && !alleenBestand) {
         const naam = body.new_leverancier_naam.trim();
         // Check eerst of er al een leverancier met deze naam bestaat
         // (dedup binnen org — voorkomt dat Sam per ongeluk dubbele aanmaakt)
@@ -347,11 +367,13 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
                   btw_hoog_bedrag: body.bon_preview.btw_hoog_bedrag,
                   reconciliation_status: body.reconciliation_status ?? null,
                   ai_passes: body.ai_passes ?? null,
+                  // Andere bedragen dan die hij goedkeurde: opnieuw nakijken.
+                  voorbelasting_bevestigd: false,
               }
             : {};
-        const { error: updErr } = await supabase
+        const { data: gedaan, error: updErr } = await supabase
             .from('bonnen')
-            .update({
+            .update(alleenBestand ? { ...fileUpdate, image_hash: body.image_hash } : {
                 ...fileUpdate,
                 image_hash: body.image_hash,
                 // Verrijken alleen velden die mogelijk leeg waren bij eerdere insert
@@ -364,8 +386,13 @@ export async function bewaarBon(raw: unknown, { supabase, orgId }: Pick<BonConte
                 ...levUpdate,
             })
             .eq('organization_id', orgId)
-            .eq('id', existingBonId);
+            .eq('id', existingBonId)
+            /* Is hij sinds het lezen bevestigd of op slot gezet, dan klopt de controle hierboven niet meer. */
+            .eq('voorbelasting_bevestigd', bestaand!.voorbelasting_bevestigd)
+            .is('locked_at', null)
+            .select('id');
 
+        if (!updErr && !gedaan?.length) return NextResponse.json({ ok: false, error: 'intussen_veranderd', message: 'Deze bon is intussen veranderd. Vernieuw de pagina.' }, { status: 409 });
         if (updErr) {
             console.error('[bonnen/commit] update failed:', updErr);
             return NextResponse.json(

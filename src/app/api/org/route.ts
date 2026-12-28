@@ -1,9 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { createServiceSupabase } from '@/lib/supabase-server';
+import { isBeheerder } from '@/lib/actiefLid';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 
 // POST /api/org — Create organization + link user as Admin
+// Alleen de platformbeheerder. Wie hier zelf een bedrijf kon beginnen, was meteen ergens lid en kwam
+// overal binnen waar een lid mag komen, ook als hij alleen mag tellen.
 export async function POST(request: NextRequest) {
   try {
+    const { data: { user } } = await (await createServerSupabase()).auth.getUser();
+    if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 });
+    if (!isBeheerder(user)) return NextResponse.json({ error: 'Geen toegang' }, { status: 403 });
+
     const { name, userId } = await request.json();
 
     if (!name || !userId) {

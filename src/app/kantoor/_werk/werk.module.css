@@ -26,12 +26,15 @@
 .dagen .dagknop.dagknop[aria-pressed=true] { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast, var(--card-solid)); }
 .voet { padding: 14px 20px 16px; border-top: 1px solid var(--border); }
 .klein { margin: 0; padding: 12px 20px 16px; color: var(--muted); font-size: 15px; line-height: 1.45; }
+/* Aan te tikken met een duim: 44 pixels hoog. */
+.klein a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 10px; }
 .gedaan { display: flex; align-items: center; gap: 9px; margin: 0; padding: 14px 20px 16px; color: var(--text); font-size: 15.5px; }
 .gedaan svg { flex: none; width: 19px; height: 19px; color: var(--status-success-text); }
 .fout { margin: 0; color: var(--status-danger-text); font-size: 15px; }
 .stap { scroll-margin-top: 70px; }
 
-.week { display: grid; gap: 16px; }
+.week { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.week > .zijde { grid-template-columns: minmax(0, 1fr); }
 .bord { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .bord > li { min-width: 0; padding: 14px 16px; border: 1px solid var(--vd-rand); border-radius: 16px; background: var(--card-solid); }
 .bord h3 { margin: 0; color: var(--text); font: inherit; font-size: 17px; font-weight: 700; }
@@ -44,6 +47,23 @@
 .bord time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .bord [data-klaar] { opacity: 0.6; }
 .voorstel { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--text); font-size: 13px; font-style: normal; font-weight: 600; }
+.bord ul a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.bord summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.bord summary:hover { color: var(--text); }
+.bord details ul { gap: 5px; padding: 2px 0 6px 10px; border-left: 2px solid var(--border); }
+.bord details li { font-size: 14px; }
+.los { margin-bottom: 12px; }
+.heel { overflow-wrap: anywhere; white-space: normal; }
+/* Kleine taken: de zin over de hele breedte, daaronder de tijd en de dag. */
+.taken { display: grid; gap: 0; min-width: 0; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 12px; }
+.taken li { display: grid; gap: 4px; padding: 9px 12px; border-top: 1px solid var(--border); }
+.taken li:first-child { border-top: 0; }
+.taken p { margin: 0; color: var(--text); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.taken div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; color: var(--muted); font-size: 14.5px; }
+.taken select { width: auto; min-width: 0; height: 44px; margin: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-solid); color: var(--text); font: inherit; font-size: 16px; }
+.taken select:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.taken small { color: var(--status-warning-text); font-size: 14px; line-height: 1.35; }
+.nog { color: var(--status-warning-text); }
 .niets { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
 
 /* Op de telefoon eerst de stappen, daarna het bord. */

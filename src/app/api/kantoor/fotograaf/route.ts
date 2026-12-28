@@ -3,7 +3,7 @@
  *
  * Proef 20 dec 2026: zoekt het bier bij Elings, laat Gemini Pro de hele foto maken
  * in de vaste set, laat Claude het etiket keuren (hooguit drie pogingen) en geeft
- * de beste terug. Slaat niets op. Alleen ingelogd.
+ * de beste terug. Slaat niets op. Alleen voor een lid.
  * &leeg=1 maakt de lege set uit de voorbeeldfoto.
  * &regels=A|B|C: de vastgestelde etikettekst (bv. van het echte Europese blik).
  * Koppen: X-Keuring (goed/fout), X-Gelezen, X-Fouten, X-Pogingen.
@@ -11,6 +11,7 @@
 import { NextRequest } from 'next/server';
 import sharp from 'sharp';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { isKantoorLid } from '@/lib/kantoorLid';
 import { elingsFetch, zoekBijElings } from '@/lib/kantoor/elings';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    if (!(await isKantoorLid(sb, user))) return Response.json({ error: 'forbidden' }, { status: 403 });
 
     const q = req.nextUrl.searchParams;
     const naam = q.get('naam')?.trim() || 'In The Steep - DDH Strata';
@@ -77,6 +79,7 @@ export async function POST(req: NextRequest) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    if (!(await isKantoorLid(sb, user))) return Response.json({ error: 'forbidden' }, { status: 403 });
     const soort = req.nextUrl.searchParams.get('goud') ?? '';
     if (!/^[a-z0-9-]{3,30}$/.test(soort)) return Response.json({ error: 'soort ontbreekt' }, { status: 400 });
     const jpg = await sharp(Buffer.from(await req.arrayBuffer())).jpeg({ quality: 92, mozjpeg: true }).toBuffer();

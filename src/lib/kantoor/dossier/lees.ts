@@ -355,7 +355,7 @@ export function prijsBasis(r: Factuurregel): 'eenheid' | 'stuk' | null {
     return r.inhoud !== null && verwacht(r, r.aantal * r.inhoud) === r.regeltotaalCents ? 'stuk' : null;
 }
 
-/** Zoals Mathijs het leest: € 1.027,02. */
+/** Zoals Mathijs het leest: € 1.234,56. */
 const euro = (c: number) => `${c < 0 ? '-' : ''}€ ${(Math.abs(c) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.')}`;
 const getalNl = (n: number) => String(n).replace('.', ',');
 

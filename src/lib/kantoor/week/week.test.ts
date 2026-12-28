@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { allergieMail, allergieSleutel, allergieVragen, bijnaOp, keukenklussen, isKantoorTaak, klusSleutel, klusVoorstellen, lopendeKlussen, weekstappen, type KlusRij, type WeekOrder } from './week';
+import { allergieMail, allergieSleutel, allergieVragen, bijnaOp, keukenklussen, isKantoorTaak, klusFilter, klusSleutel, klusVoorstellen, lopendeKlussen, nogVoorbereiden, stapSleutel, uiterlijkBeginnen, weekOpdrachten, weekstappen, type KlusRij, type WeekOrder } from './week';
+import type { ArtikelStappen, GerechtStap } from '@/lib/keukenplanner/gerechtStappen';
 
 const MA = '2027-01-04'; // maandag
 const GEEN = { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, allergenen: [] as string[], overig: [] as string[] };
@@ -43,6 +44,62 @@ describe('verdeelde klussen', () => {
     });
     it('laat weg wat niet nodig was of niet van een bestelling is', () => {
         expect(keukenklussen([rij({ status: 'skipped' }), rij({ batch_key: null }), rij({ batch_key: 'comp-12' })])).toEqual([]);
+    });
+});
+
+describe('grote klussen in kleine taken', () => {
+    const stap = (tekst: string, minuten: number | null = null, deel: string | null = null): GerechtStap => ({ tekst, minuten, deel });
+    const bron = (...g: [string, string, GerechtStap[]][]): ArtikelStappen => new Map(g.map(([artikel, gerechtId, stappen]) => [artikel, { gerechtId, stappen }]));
+    const metArtikel = (artikel_id: string, over = {}) => regel({ artikel_id, ...over });
+
+    it('één taak per stap van het gerecht; wat geen tijd heeft blijft leeg', () => {
+        const [v] = klusVoorstellen([order(1, {}, [metArtikel('a')])], [], MA, bron(['a', 'g', [stap('Snijden', 45), stap('Opmaken')]]));
+        expect(v.stappen).toEqual([{ nr: 1, tekst: '8× Gourmetschaal basis · Snijden', minuten: 45, eerder: 0, onzeker: true }, { nr: 2, tekst: '8× Gourmetschaal basis · Opmaken', minuten: null, eerder: 0, onzeker: true }]);
+        expect(v).toMatchObject({ dag: '2027-01-06', wat: '8× Gourmetschaal basis' });
+    });
+    it('zonder stappen blijft het één klus, zoals het was', () => {
+        expect(klusVoorstellen([order(1, {}, [metArtikel('a')])], [], MA, bron(['ander', 'g', [stap('x')]]))[0]).not.toHaveProperty('stappen');
+    });
+    it('twee artikelen van hetzelfde gerecht krijgen de stappen één keer, en een regel zonder stappen is zelf een taak', () => {
+        const s = [stap('Snijden', 10)];
+        const [v] = klusVoorstellen([order(1, {}, [metArtikel('a', { naam: 'Klein', aantal: 1 }), metArtikel('b', { id: 2, naam: 'Groot', aantal: 2 }), regel({ id: 3, naam: 'Los brood', aantal: 1 })])], [], MA, bron(['a', 'g', s], ['b', 'g', s]));
+        expect(v.stappen!.map((x) => [x.nr, x.tekst, x.minuten])).toEqual([[1, 'Klein, 2× Groot · Snijden', 10], [2, 'Los brood', null]]);
+    });
+    it('de nummers van de taken hangen niet af van de volgorde waarin de database de regels geeft', () => {
+        const regels = [metArtikel('a'), regel({ id: 2, naam: 'Los brood', aantal: 1 })], b = bron(['a', 'g', [stap('Snijden', 10)]]);
+        const [een, twee] = [regels, [...regels].reverse()].map((r) => klusVoorstellen([order(1, {}, r)], [], MA, b)[0]);
+        expect(twee).toEqual(een);
+    });
+    it('zegt uit de tijden in het recept wanneer iets uiterlijk moet beginnen; een bouwsteen gaat voor het gerecht', () => {
+        const [v] = klusVoorstellen([order(1, {}, [metArtikel('a')])], [], MA, bron(['a', 'g', [stap('Pekel: Pekelen', 2880, 'Pekel'), stap('Saus: Koken', 60, 'Saus'), stap('Roken', 480), stap('Snijden')]]));
+        expect(v.stappen!.map((x) => x.eerder)).toEqual([2, 0, 0, 0]);
+        expect(v.stappen!.map((x) => uiterlijkBeginnen(x, '2027-01-07'))).toEqual(['2027-01-05', null, null, null]);
+        /* Snijden heeft geen tijd: alles wat ervoor komt moet misschien nog eerder beginnen. */
+        expect(v.stappen!.map((x) => x.onzeker)).toEqual([true, true, true, true]);
+        expect(klusVoorstellen([order(1, {}, [metArtikel('a')])], [], MA, bron(['a', 'g', [stap('Snijden'), stap('Pekelen', 2880)]]))[0].stappen!.map((x) => [x.eerder, x.onzeker])).toEqual([[2, true], [2, undefined]]);
+    });
+    it('is hij verdeeld in kleine taken, dan staat hij er niet nog eens als voorstel', () => {
+        const rij: KlusRij = { id: 1, text: 'x', dagen: 1, status: 'done', batch_key: stapSleutel(klusSleutel(1, '2027-01-07'), 2) };
+        expect(klusVoorstellen([order(1), order(11)], [rij], MA).map((v) => v.orderId)).toEqual([11]);
+    });
+    it('leest de kleine taken terug op volgorde, elk op zijn dag, met de tijd of leeg', () => {
+        const rij = (id: number, nr: number, dagen: number, duration_min: number | null): KlusRij => ({ id, text: `Proef 1: stap ${nr}`, dagen, status: 'planned', duration_min, batch_key: stapSleutel(klusSleutel(1, '2027-01-07'), nr) });
+        const uit = lopendeKlussen([order(1)], [rij(5, 10, 1, null), rij(6, 2, 1, 45), rij(7, 1, 2, 0)]);
+        expect(uit.map((k) => [k.nr, k.dag, k.minuten])).toEqual([[1, '2027-01-05', null], [2, '2027-01-06', 45], [10, '2027-01-06', null]]);
+        expect(uit[0]).toMatchObject({ orderId: 1, ophaaldag: '2027-01-07' });
+        expect(isKantoorTaak(stapSleutel(klusSleutel(1, '2027-01-07'), 1))).toBe(true);
+    });
+    it('het filter pakt de klus en zijn kleine taken, niet die van bestelling 11', () => {
+        expect(klusFilter(1, '2027-01-07')).toBe('batch_key.eq."bestelling:1:2027-01-07",batch_key.like."bestelling:1:2027-01-07:*"');
+    });
+});
+
+describe('opdrachten voorbereiden', () => {
+    const e = (id: number, date: string, guests: number | null = 40) => ({ id, name: `Proeffeest ${id}`, date, guests });
+    const t = (event_id: number, qty_source: string, over = {}) => ({ event_id, qty_source, status: 'planned', batch_key: null, ...over });
+    it('ziet wat er al uit de gerechten gemaakt is en wat hij er zelf bij zette', () => {
+        const uit = weekOpdrachten([e(2, '2027-01-09'), e(1, '2027-01-08', 0), e(3, '2027-01-10')], [t(1, 'server_recipe'), t(1, 'server_recipe', { status: 'done' }), t(1, 'manual'), t(2, 'server_recipe', { status: 'skipped' }), t(2, 'manual', { batch_key: 'bestelling:9:2027-01-09' }), t(3, 'manual')]);
+        expect(uit.map((o) => [o.id, o.taken, o.eigen, o.gasten, nogVoorbereiden(o)])).toEqual([[1, 2, 1, null, false], [2, 0, 0, 40, true], [3, 0, 1, 40, false]]);
     });
 });
 
@@ -97,10 +154,15 @@ describe('bijna op', () => {
 describe('de stappen', () => {
     it('telt per stap wat er nog open is', () => {
         const s = weekstappen({ voorstellen: 3, verdeeld: 2, teBestellen: 0, bijnaOp: 1, allergie: 0 });
-        expect(s.map((x) => [x.id, x.open])).toEqual([['klussen', 3], ['bestellen', 0], ['aanvullen', 1], ['allergie', 0]]);
+        expect(s.map((x) => [x.id, x.open])).toEqual([['klussen', 3], ['opdrachten', 0], ['bestellen', 0], ['aanvullen', 1], ['allergie', 0]]);
         expect(s[0].zin).toBe('3 bestellingen nog verdelen');
-        expect(s[1].zin).toBe('Niets te bestellen');
-        expect(s[3].zin).toBe('Alles bekend of gevraagd');
+        expect(s[2].zin).toBe('Niets te bestellen');
+        expect(s[4].zin).toBe('Alles bekend of gevraagd');
+    });
+    it('opdrachten: zonder voorbereiding, voorbereid, en niet te lezen', () => {
+        const t = { voorstellen: 0, verdeeld: 0, teBestellen: 0, bijnaOp: 0, allergie: 0 }, s = (over: object, niet?: ReadonlySet<'opdrachten'>) => weekstappen({ ...t, ...over }, niet)[1];
+        expect([s({ opdrachten: 1, voorbereid: 1 }).zin, s({ voorbereid: 2 }).zin, s({}).zin]).toEqual(['1 opdracht zonder voorbereiding', '2 opdrachten voorbereid', 'Geen opdrachten de komende twee weken']);
+        expect(s({ opdrachten: 0 }, new Set(['opdrachten'] as const))).toMatchObject({ open: 0, onbekend: true, zin: 'Kon niet gelezen worden' });
     });
     it('alles verdeeld is iets anders dan niets te maken', () => {
         expect(weekstappen({ voorstellen: 0, verdeeld: 2, teBestellen: 0, bijnaOp: 0, allergie: 0 })[0].zin).toBe('2 klussen verdeeld');
@@ -129,12 +191,12 @@ describe('een stap is pas klaar als we het weten', () => {
     it('was de bron niet te lezen, dan staat er geen vinkje', () => {
         const s = weekstappen(niets, new Set(['bestellen', 'aanvullen']));
         expect(s.map((x) => [x.id, x.onbekend ?? false, x.zin])).toEqual([
-            ['klussen', false, 'Niets te maken deze week'], ['bestellen', true, 'Kon niet gelezen worden'],
+            ['klussen', false, 'Niets te maken deze week'], ['opdrachten', false, 'Geen opdrachten de komende twee weken'], ['bestellen', true, 'Kon niet gelezen worden'],
             ['aanvullen', true, 'Kon niet gelezen worden'], ['allergie', false, 'Alles bekend of gevraagd'],
         ]);
     });
     it('ingrediënten zonder koppeling: het voorstel is niet compleet, dus bestellen is niet klaar', () => {
-        expect(weekstappen({ ...niets, ongekoppeld: 3 })[1]).toMatchObject({ open: 1, zin: '3 ingrediënten niet gekoppeld: het voorstel is niet compleet' });
-        expect(weekstappen({ ...niets, teBestellen: 2, ongekoppeld: 1 })[1]).toMatchObject({ open: 2, zin: '2 voorstellen nakijken, 1 ingrediënt niet gekoppeld' });
+        expect(weekstappen({ ...niets, ongekoppeld: 3 })[2]).toMatchObject({ open: 1, zin: '3 ingrediënten niet gekoppeld: het voorstel is niet compleet' });
+        expect(weekstappen({ ...niets, teBestellen: 2, ongekoppeld: 1 })[2]).toMatchObject({ open: 2, zin: '2 voorstellen nakijken, 1 ingrediënt niet gekoppeld' });
     });
 });

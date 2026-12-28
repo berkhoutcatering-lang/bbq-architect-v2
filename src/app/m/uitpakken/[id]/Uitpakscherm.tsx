@@ -15,10 +15,10 @@ import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Eye, ScanBarcode, Undo2 
 import '@/styles/menu-hub.css';
 import Button from '@/components/Button';
 import BarcodeScanner from '@/components/BarcodeScanner';
-import { AFWIJKING_TEKST, klaarOmTeBoeken, type Afwijking } from '@/lib/kantoor/ontvangst/aftik';
+import { AFWIJKING_TEKST, klaarOmTeBoeken, verschilDelen, type Afwijking } from '@/lib/kantoor/ontvangst/aftik';
 import type { ScanUitslag } from '@/lib/kantoor/ontvangst/scan';
 import { verkleinFoto } from '@/app/souschef/_lib/useSouschef';
-import { geteld, klaar, koppel, koppelProduct, scan, tikAf, tikTerug, zoekProduct, type Productkeuze } from '../actions';
+import { geteld, klaar, koppel, koppelProduct, nieuwProduct, scan, tikAf, tikTerug, zetFactuuraantal, zoekProduct, type Productkeuze } from '../actions';
 
 export interface UitpakRegel {
     id: string;
@@ -30,6 +30,8 @@ export interface UitpakRegel {
     /** In stuks. Null: dat staat niet op de factuur. */
     gefactureerd: number | null;
     opFactuur: number | null;
+    /** Dit aantal vulde de eigenaar zelf in, dus hij mag een tikfout ook verbeteren. */
+    zelfIngevuld?: boolean;
     eenheid: string | null;
     /** Stuks per eenheid: van de factuur of uit de koppeling. */
     inhoud: number | null;
@@ -39,30 +41,45 @@ export interface UitpakRegel {
     kapot: number;
     kapotFoto: string | null;
     gekoppeld: boolean;
+    /** De factuur noemt een ander aantal per doos dan de vorige keer. Dan weten we het niet, tot er gekeken is. */
+    andersPer?: { factuur: number; vorige: number } | null;
     ontvangen: number | null;
     afwijking: Afwijking | null;
     notitie: string | null;
     barcode: string | null;
     afgetikt: boolean;
+    /** De eigenaar stuurde deze regel terug: waarom hij opnieuw geteld moet worden. */
+    opnieuw?: string | null;
 }
+
+/** Alleen voor de eigenaar: wat hij zelf zei over een nieuw product, en waar het gekoppelde product niet bij de factuur past. */
+export interface Kiezen { soorten: { type: string; naam: string }[]; regels: Record<string, { naam: string; type: string | null; alcoholPct: number | null; botst: string | null }> }
 
 interface Props { invoerId: string; leverancier: string; datum: string | null; geboekt: boolean; schaduw: boolean; regels: UitpakRegel[];
     /** Van een gelezen factuur: verschillen gaan naar de besluitenlijst, en boeken doet dit scherm niet. */
-    kantoor: boolean; magTellen: boolean; eigenaar: boolean }
+    kantoor: boolean; magTellen: boolean; eigenaar: boolean;
+    /** De factuur telt nog niet op: er kan een product op de lijst ontbreken. */
+    onzeker?: boolean;
+    /** Alleen voor de eigenaar: het adres van de factuur. */
+    papier?: string | null;
+    /** Null: hier valt niets te kiezen (een teller, of al geboekt). */
+    kiezen?: Kiezen | null }
 
 const kaart: React.CSSProperties = { background: 'var(--color-bg-elevated)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)' };
 
 type Melding = { soort: 'fout' | 'let_op' | 'goed'; tekst: string } | null;
 
-export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels, kantoor, magTellen, eigenaar }: Props) {
+export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, schaduw, regels, kantoor, magTellen, eigenaar, onzeker, papier = null, kiezen: keus = null }: Props) {
     const router = useRouter();
     const [code, setCode] = useState('');
     const [camera, setCamera] = useState(false);
-    const [open, setOpen] = useState<string | null>(() => regels.find((r) => !r.afgetikt)?.id ?? null);
+    const [open, setOpen] = useState<string | null>(() => regels.find((r) => !r.afgetikt || r.opnieuw != null)?.id ?? null);
     const [melding, setMelding] = useState<Melding>(null);
     const [kiezen, setKiezen] = useState<Extract<ScanUitslag, { soort: 'koppel' }> | null>(null);
     const [bezig, setBezig] = useState<string | null>(null);
-    const [klaarUit, setKlaarUit] = useState<{ nieuweProducten: number; barcodes: number } | null>(null);
+    /* Er ligt iets op de besluitenlijst: dan gaat de eigenaar daar in één tik heen. */
+    const [naarBesluiten, setNaarBesluiten] = useState(false);
+    const [klaarUit, setKlaarUit] = useState<{ nieuweProducten: number; barcodes: number; zin?: string } | null>(null);
     const invoerRef = useRef<HTMLInputElement>(null);
 
     const stand = useMemo(() => klaarOmTeBoeken(regels.map((r) => ({ overslaan: false, afgetikt: r.afgetikt }))), [regels]);
@@ -101,8 +118,11 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
         const r = await geteld({ invoerId }).catch(() => ({ error: 'Geen verbinding. Je telling is bewaard, probeer het zo nog eens.' }));
         setBezig(null);
         if ('error' in r) { setMelding({ soort: 'fout', tekst: r.error }); return; }
-        const n = r.data.verschillen;
-        setMelding({ soort: 'goed', tekst: n === 0 ? 'Geteld. Alles klopt met de factuur.' : `Geteld. ${n} ${n === 1 ? 'verschil staat' : 'verschillen staan'} op de besluitenlijst.` });
+        const { verschillen: n, zin } = r.data;
+        setNaarBesluiten(n > 0 || zin.includes('Besluiten'));
+        if (r.data.geboekt) { setKlaarUit({ nieuweProducten: 0, barcodes: 0, zin }); router.refresh(); return; }
+        setMelding(n > 0 ? { soort: 'goed', tekst: `Geteld. ${n} ${n === 1 ? 'verschil staat' : 'verschillen staan'} op de besluitenlijst.${zin ? ` ${zin}` : ''}` }
+            : zin ? { soort: 'let_op', tekst: `Geteld. ${zin}` } : { soort: 'goed', tekst: 'Geteld. Alles klopt met de factuur.' });
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -122,11 +142,16 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
                     <CheckCircle2 size={40} style={{ color: 'var(--success)' }} />
                     <h1 className="chassis-titel" style={{ margin: '10px 0 6px' }}>In de voorraad</h1>
                     <p style={{ color: 'var(--muted)', margin: 0 }}>
-                        {leverancier}: {afgetikt} regels geboekt.
+                        {leverancier}: {afgetikt} {afgetikt === 1 ? 'regel' : 'regels'} geboekt.
+                        {klaarUit?.zin && klaarUit.zin !== 'De levering staat in de voorraad.' && <> {klaarUit.zin}</>}
                         {klaarUit && klaarUit.nieuweProducten > 0 && <> {klaarUit.nieuweProducten} nieuw als concept (nog niet in de kassa).</>}
                         {klaarUit && klaarUit.barcodes > 0 && <> {klaarUit.barcodes} barcodes gekoppeld.</>}
                     </p>
-                    <Link href="/m/uitpakken" className="btn btn-ghost" style={{ marginTop: 16, display: 'inline-flex' }}>Terug naar de lijst</Link>
+                    <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
+                        {/* Goud alleen als er daar iets op hem wacht. */}
+                        {eigenaar && kantoor && <Link href="/kantoor/besluiten" className={klaarUit?.zin?.includes('Besluiten') ? 'btn btn-brand' : 'btn btn-ghost'} style={breed}>Naar Besluiten</Link>}
+                        <Link href="/m/uitpakken" className="btn btn-ghost" style={breed}>Terug naar de lijst</Link>
+                    </div>
                 </div>
             </div>
         );
@@ -144,6 +169,13 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
                 <div className="kf-banner" style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                     <Eye size={16} style={{ marginTop: 2, flex: '0 0 16px' }} />
                     <span style={{ fontSize: 14 }}><strong>Alleen meekijken.</strong> Scannen en tellen kan gewoon en blijft bewaard. De voorraad verandert niet.</span>
+                </div>
+            )}
+
+            {onzeker && (
+                <div className="kf-banner" style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'flex-start', borderColor: 'rgba(245,158,11,.5)' }}>
+                    <AlertTriangle size={16} style={{ marginTop: 2, flex: '0 0 16px' }} />
+                    <span style={{ fontSize: 14 }}><strong>De factuur klopt nog niet helemaal.</strong> Tel gewoon wat er binnen is. Zit er iets in de doos dat hier niet staat? Zet dat apart en meld het.</span>
                 </div>
             )}
 
@@ -165,6 +197,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
                     <span style={{ fontSize: 14 }}>{melding.tekst}</span>
                 </div>
             )}
+            {melding && naarBesluiten && eigenaar && <Link href="/kantoor/besluiten" className="btn btn-brand" style={{ ...breed, marginTop: 10 }}>Naar Besluiten</Link>}
 
             {kiezen && (
                 <div style={{ ...kaart, marginTop: 10, padding: 14, borderColor: 'rgba(245,158,11,.5)' }}>
@@ -183,7 +216,7 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
             {/* De regels */}
             <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
                 {regels.map((r) => (
-                    <RegelKaart key={r.id} invoerId={invoerId} r={r} magTellen={magTellen} koppelen={kantoor && eigenaar} kantoor={kantoor} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)}
+                    <RegelKaart key={r.id} invoerId={invoerId} r={r} magTellen={magTellen} koppelen={kantoor && eigenaar} keus={eigenaar ? keus : null} papier={papier} kantoor={kantoor} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)}
                         onKlaar={(volgende) => { setOpen(volgende ? regels.find((x) => !x.afgetikt && x.id !== r.id)?.id ?? null : null); router.refresh(); invoerRef.current?.focus(); }}
                         onFout={(t) => setMelding({ soort: 'fout', tekst: t })} />
                 ))}
@@ -205,59 +238,174 @@ export default function Uitpakscherm({ invoerId, leverancier, datum, geboekt, sc
 
 const veld: React.CSSProperties = { width: '100%', minWidth: 0, height: 52, textAlign: 'center', fontSize: 20, fontWeight: 600, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--color-bg-primary, var(--bg))', color: 'var(--text)' };
 
-function Getal({ label, waarde, zet }: { label: string; waarde: string; zet: (v: string) => void }) {
+/** Alleen cijfers; met `komma` ook een half aantal, zoals 2,5 kilo. */
+export const cijfers = (t: string, komma = false) => (komma ? t.replace(/\./g, ',').replace(/[^\d,]/g, '').replace(/,(?=.*,)/g, '') : t.replace(/\D/g, ''));
+
+function Getal({ label, waarde, zet, komma = false, leeg = '0' }: { label: string; waarde: string; zet: (v: string) => void; komma?: boolean; /** Wat er staat zolang het leeg is. */ leeg?: string }) {
     return <label style={{ display: 'grid', gap: 4, fontSize: 13, color: 'var(--muted)', minWidth: 0 }}>{label}
-        <input value={waarde} placeholder="0" inputMode="numeric" onChange={(e) => zet(e.target.value.replace(/\D/g, ''))} style={veld} />
+        <input value={waarde} placeholder={leeg} inputMode={komma ? 'decimal' : 'numeric'} onChange={(e) => zet(cijfers(e.target.value, komma))} style={veld} />
     </label>;
 }
 
-/** De eigenaar zegt één keer welk product dit is. Daarna weet het kantoor het. */
-function Productkoppeling({ invoerId, r, onKlaar, onFout }: { invoerId: string; r: UitpakRegel; onKlaar: () => void; onFout: (t: string) => void }) {
-    const [open, setOpen] = useState(false);
+const vak: React.CSSProperties = { display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' };
+const breed: React.CSSProperties = { width: '100%', justifyContent: 'center', minHeight: 48 };
+const invoer: React.CSSProperties = { width: '100%', minWidth: 0, minHeight: 48, fontSize: 16 };
+
+/** Bij de knop zelf: bovenaan het scherm ziet hij hem hier niet. */
+const Foutregel = ({ tekst }: { tekst: string | null }) => tekst && <span role="alert" style={{ fontSize: 14, padding: '10px 12px', borderRadius: 10, border: '1px solid rgba(239,68,68,.55)' }}>{tekst}</span>;
+
+/** Staat nog niet in de winkel. Het product zelf komt er pas bij het boeken; de prijs vraagt het kantoor daarna bij Besluiten. */
+function NieuwProduct({ invoerId, r, keus, onKlaar, onTerug, onBestaat }: { invoerId: string; r: UitpakRegel; keus: Kiezen; onKlaar: () => void; onTerug: () => void; onBestaat: (naam: string) => void }) {
+    const nu = keus.regels[r.id];
+    const [naam, setNaam] = useState(nu?.naam ?? r.bron);
+    const [type, setType] = useState(nu?.type ?? '');
+    const [per, setPer] = useState(r.inhoud === null ? '' : String(r.inhoud));
+    const [alcohol, setAlcohol] = useState(nu?.alcoholPct == null ? '' : String(nu.alcoholPct).replace('.', ','));
+    const [bezig, setBezig] = useState(false);
+    const [fout, setFout] = useState<string | null>(null);
+    /* Er staat al een product met deze naam. Na het boeken zijn het er twee, dus eerst vragen. */
+    const [bestaat, setBestaat] = useState<string | null>(null);
+    /* Hetzelfde, maar dan staat hij als nieuw op een regel die nog niet geboekt is. Koppelen kan dan nog niet. */
+    const [elders, setElders] = useState<string | null>(null);
+    const drank = ['bier', 'wijn', 'doos', 'overig'].includes(type);
+    async function bewaar(tochNieuw = false) {
+        setBezig(true); setFout(null);
+        const u = await nieuwProduct({ invoerId, regelId: r.id, naam: naam.trim(), type, perEenheid: Number(per), ...(drank && alcohol ? { alcoholPct: Number(alcohol.replace(',', '.')) } : {}), ...(tochNieuw ? { tochNieuw } : {}) }).catch(() => ({ error: 'Geen verbinding. Dit is niet bewaard.' }));
+        setBezig(false);
+        if ('error' in u) { if ('bestaat' in u && u.bestaat) setBestaat(u.bestaat); else if ('elders' in u && u.elders) setElders(u.elders); else setFout(u.error); return; }
+        onKlaar();
+    }
+    return (
+        <form onSubmit={(e) => { e.preventDefault(); void bewaar(); }} style={vak}>
+            <strong style={{ fontSize: 15 }}>Nieuw product</strong>
+            <span style={{ fontSize: 13, color: 'var(--muted)', overflowWrap: 'anywhere' }}>Op de factuur: {r.bron}</span>
+            <label style={{ display: 'grid', gap: 4, fontSize: 13, color: 'var(--muted)' }}>Naam in de winkel
+                <textarea value={naam} onChange={(e) => { setNaam(e.target.value.replace(/\n/g, ' ')); setBestaat(null); setElders(null); }} maxLength={120} rows={3} className="kf-input" style={{ ...invoer, fontFamily: 'inherit', resize: 'none' }} />
+            </label>
+            <label style={{ display: 'grid', gap: 4, fontSize: 13, color: 'var(--muted)' }}>Wat is het?
+                <select value={type} onChange={(e) => setType(e.target.value)} className="kf-input" style={invoer}>
+                    <option value="">Kies…</option>
+                    {keus.soorten.map((x) => <option key={x.type} value={x.type}>{x.naam}</option>)}
+                </select>
+            </label>
+            <Getal label={`Hoeveel stuks zitten er in één ${(r.eenheid ?? 'eenheid').toLowerCase()}?`} waarde={per} zet={setPer} />
+            {drank && <Getal label="Alcohol in procenten. Weet je het niet? Laat het leeg." waarde={alcohol} zet={setAlcohol} komma leeg="onbekend" />}
+            <Foutregel tekst={fout} />
+            {!bestaat && !elders && <Button type="submit" style={breed} disabled={!naam.trim() || !type || Number(per) <= 0} loading={bezig}>Bewaar als nieuw product</Button>}
+            {bestaat && (
+                <div role="alert" style={{ display: 'grid', gap: 10, padding: 12, borderRadius: 12, border: '1px solid var(--warning)' }}>
+                    <strong style={{ fontSize: 15 }}>Nog niet bewaard</strong>
+                    <span style={{ fontSize: 14, overflowWrap: 'anywhere' }}>In de winkel staat al {bestaat}. Is dit hetzelfde product, koppel het dan. Anders staat het straks twee keer in de winkel.</span>
+                    <Button type="button" style={breed} onClick={() => onBestaat(bestaat)}>Koppel aan wat er al is</Button>
+                    <Button type="button" variant="ghost" style={breed} loading={bezig} onClick={() => void bewaar(true)}>Het is echt een ander product</Button>
+                </div>
+            )}
+            {elders && (
+                <div role="alert" style={{ display: 'grid', gap: 10, padding: 12, borderRadius: 12, border: '1px solid var(--warning)' }}>
+                    <strong style={{ fontSize: 15 }}>Nog niet bewaard</strong>
+                    <span style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{elders} staat al als nieuw op een regel die nog niet geboekt is. Is dit hetzelfde product? Rond een andere levering dan eerst af en koppel het daarna hier. Staat het twee keer op deze levering, maak het dan eerst aan bij Winkel en koppel beide regels.</span>
+                    <Button type="button" variant="ghost" style={breed} loading={bezig} onClick={() => void bewaar(true)}>Het is echt een ander product</Button>
+                </div>
+            )}
+            <span style={{ fontSize: 13, color: 'var(--muted)' }}>Er komt nog niets op de kassa. De prijs vraag ik je na het tellen, bij Besluiten.</span>
+            <Button type="button" variant="ghost" size="sm" style={{ justifyContent: 'center', minHeight: 44 }} onClick={onTerug}>Terug</Button>
+        </form>
+    );
+}
+
+/** De eigenaar zegt één keer welk product dit is, of dat het nieuw is. Daarna weet het kantoor het. */
+function Productkoppeling({ invoerId, r, keus, onKlaar }: { invoerId: string; r: UitpakRegel; keus: Kiezen | null; onKlaar: () => void }) {
+    const [open, setOpen] = useState<'zoek' | 'nieuw' | null>(null);
     const [tekst, setTekst] = useState(r.bron);
     const [keuzes, setKeuzes] = useState<Productkeuze[] | null>(null);
     const [gekozen, setGekozen] = useState<Productkeuze | null>(null);
     const [per, setPer] = useState(r.inhoud === null ? '' : String(r.inhoud));
     const [bezig, setBezig] = useState(false);
-    const los = r.eenheid ?? 'eenheid';
+    /* De server hield het tegen: de factuur noemt een andere verpakking of inhoud. */
+    const [stop, setStop] = useState<string | null>(null);
+    const [fout, setFout] = useState<string | null>(null);
+    const los = (r.eenheid ?? 'eenheid').toLowerCase(), eigen = keus?.regels[r.id];
 
     async function zoek(t: string) {
-        setBezig(true);
-        const u = await zoekProduct({ tekst: t }).catch(() => ({ error: 'Geen verbinding.' }));
+        setBezig(true); setFout(null);
+        const u = await zoekProduct({ tekst: t, factuur: r.bron }).catch(() => ({ error: 'Geen verbinding.' }));
         setBezig(false);
-        if ('error' in u) { onFout(u.error); return; }
-        setGekozen(null); setKeuzes(u.data);
+        if ('error' in u) { setFout(u.error); return; }
+        setGekozen(null); setStop(null); setKeuzes(u.data);
     }
-    async function bewaar() {
+    async function bewaar(zelfdeVerpakking = false) {
         if (!gekozen) return;
-        setBezig(true);
-        const u = await koppelProduct({ invoerId, regelId: r.id, productId: gekozen.id, perEenheid: Number(per) }).catch(() => ({ error: 'Geen verbinding.' }));
+        setBezig(true); setFout(null);
+        const u = await koppelProduct({ invoerId, regelId: r.id, productId: gekozen.id, perEenheid: Number(per), ...(zelfdeVerpakking ? { zelfdeVerpakking } : {}) }).catch(() => ({ error: 'Geen verbinding.' }));
         setBezig(false);
-        if ('error' in u) { onFout(u.error); return; }
-        setOpen(false); onKlaar();
+        if ('error' in u) { if ('botst' in u && u.botst) setStop(u.botst); else setFout(u.error); return; }
+        setOpen(null); onKlaar();
     }
+    const nieuwKnop = keus && <Button type="button" variant="ghost" style={breed} onClick={() => setOpen('nieuw')}>{r.nieuw ? 'Wijzig het nieuwe product' : 'Dit is een nieuw product'}</Button>;
 
-    if (!open) return <Button type="button" variant="ghost" style={{ width: '100%', justifyContent: 'center', minHeight: 44, marginTop: 10 }} onClick={() => { setOpen(true); void zoek(tekst); }}>{r.gekoppeld ? 'Ander product of aantal' : 'Welk product is dit?'}</Button>;
+    if (open === 'nieuw' && keus) return <NieuwProduct invoerId={invoerId} r={r} keus={keus} onTerug={() => setOpen(null)} onKlaar={() => { setOpen(null); onKlaar(); }} onBestaat={(n) => { setTekst(n); setOpen('zoek'); void zoek(n); }} />;
+    if (!open) return (
+        <div style={{ ...vak, borderTop: 'none', paddingTop: 0 }}>
+            {r.nieuw && eigen && <span style={{ fontSize: 14, color: 'var(--muted)', overflowWrap: 'anywhere' }}>Nieuw in de winkel: {[eigen.naam, keus?.soorten.find((x) => x.type === eigen.type)?.naam, eigen.alcoholPct === null ? null : `${String(eigen.alcoholPct).replace('.', ',')}%`].filter(Boolean).join(', ')}.</span>}
+            {r.gekoppeld && eigen?.botst && <span role="status" style={{ fontSize: 14, color: 'var(--warning)' }}>Let op: op de factuur staat {eigen.botst}. Is dit wel het goede product?</span>}
+            {r.nieuw && nieuwKnop}
+            <Button type="button" variant="ghost" style={breed} onClick={() => { setOpen('zoek'); void zoek(tekst); }}>{r.gekoppeld ? 'Ander product of aantal' : r.nieuw ? 'Toch een product dat er al is' : 'Welk product is dit?'}</Button>
+            {!r.nieuw && !r.gekoppeld && nieuwKnop}
+        </div>
+    );
     return (
-        <div style={{ display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)' }}>Op de factuur: {r.bron}</span>
+        <div style={vak}>
+            <span style={{ fontSize: 13, color: 'var(--muted)', overflowWrap: 'anywhere' }}>Op de factuur: {r.bron}</span>
             <form onSubmit={(e) => { e.preventDefault(); void zoek(tekst); }} style={{ display: 'flex', gap: 8 }}>
-                <input value={tekst} onChange={(e) => setTekst(e.target.value)} aria-label="Zoek een product" className="kf-input" style={{ flex: 1, minWidth: 0, fontSize: 16 }} />
+                <input value={tekst} onChange={(e) => setTekst(e.target.value)} aria-label="Zoek een product" className="kf-input" style={{ ...invoer, flex: 1 }} />
                 <Button type="submit" variant="ghost" loading={bezig && !gekozen}>Zoek</Button>
             </form>
-            {keuzes?.length === 0 && <span style={{ fontSize: 14, color: 'var(--muted)' }}>Niets gevonden. Staat het bier nog niet in de winkel, dan kun je wel gewoon tellen.</span>}
-            {keuzes?.map((k) => <Button key={k.id} type="button" variant={gekozen?.id === k.id ? 'brand' : 'ghost'} aria-pressed={gekozen?.id === k.id} onClick={() => setGekozen(k)} style={{ justifyContent: 'flex-start', minHeight: 44, textAlign: 'left' }}>{k.naam}</Button>)}
-            {gekozen && <>
-                <Getal label={`Hoeveel stuks zitten er in één ${los}?`} waarde={per} zet={setPer} />
-                <Button type="button" style={{ justifyContent: 'center', minHeight: 48 }} disabled={Number(per) <= 0} loading={bezig} onClick={() => void bewaar()}>Bewaar</Button>
-            </>}
-            <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Annuleer</Button>
+            {keuzes?.length === 0 && <span style={{ fontSize: 14, color: 'var(--muted)' }}>Niets gevonden. {keus ? 'Staat het nog niet in de winkel? Dan is het een nieuw product.' : 'Staat het bier nog niet in de winkel, dan kun je wel gewoon tellen.'}</span>}
+            {keuzes?.map((k) => <Button key={k.id} type="button" variant={gekozen?.id === k.id ? 'brand' : 'ghost'} aria-pressed={gekozen?.id === k.id} onClick={() => { setGekozen(k); setStop(null); }} style={{ justifyContent: 'flex-start', minHeight: 48, textAlign: 'left', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{k.naam}{k.letOp ? ` · let op: ${k.letOp}` : ''}</Button>)}
+            {gekozen?.letOp && !stop && <span role="status" style={{ fontSize: 14, color: 'var(--warning)' }}>Op de factuur staat {gekozen.letOp}. Dit is waarschijnlijk een ander product.</span>}
+            {gekozen && <Getal label={`Hoeveel stuks zitten er in één ${los}?`} waarde={per} zet={setPer} />}
+            {gekozen && !stop && <Button type="button" style={breed} disabled={Number(per) <= 0} loading={bezig} onClick={() => void bewaar()}>Bewaar</Button>}
+            {gekozen && stop && (
+                <div role="alert" style={{ display: 'grid', gap: 10, padding: 12, borderRadius: 12, border: '1px solid var(--warning)' }}>
+                    <strong style={{ fontSize: 15 }}>Nog niet bewaard</strong>
+                    <span style={{ fontSize: 14 }}>Op de factuur staat {stop}. Een andere verpakking of inhoud is een ander product, met een eigen prijs.</span>
+                    {nieuwKnop}
+                    <Button type="button" variant="ghost" style={breed} disabled={Number(per) <= 0} loading={bezig} onClick={() => void bewaar(true)}>Het is wel dezelfde verpakking</Button>
+                    <span style={{ fontSize: 13, color: 'var(--muted)' }}>Of kies hierboven een ander product.</span>
+                </div>
+            )}
+            <Foutregel tekst={fout} />
+            {!stop && !gekozen && nieuwKnop}
+            <Button type="button" variant="ghost" size="sm" style={{ justifyContent: 'center', minHeight: 44 }} onClick={() => setOpen(null)}>Terug</Button>
         </div>
     );
 }
 
-function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, onKlaar, onFout }: {
-    invoerId: string; r: UitpakRegel; open: boolean; magTellen: boolean; koppelen: boolean; kantoor: boolean; onOpen: () => void; onKlaar: (volgende: boolean) => void; onFout: (t: string) => void;
+/** Het aantal op de factuur was niet te lezen. Zonder dat aantal boekt het kantoor niet. Tot het boeken blijft het te verbeteren. */
+function Factuuraantal({ invoerId, r, papier, onKlaar, onFout }: { invoerId: string; r: UitpakRegel; papier: string | null; onKlaar: () => void; onFout: (t: string) => void }) {
+    const nu = r.opFactuur === null ? '' : String(r.opFactuur).replace('.', ',');
+    const [aantal, setAantal] = useState(nu);
+    const [bezig, setBezig] = useState(false);
+    const n = Number(aantal.replace(',', '.'));
+    async function bewaar() {
+        setBezig(true);
+        const u = await zetFactuuraantal({ invoerId, regelId: r.id, aantal: n }).catch(() => ({ error: 'Geen verbinding.' }));
+        setBezig(false);
+        if ('error' in u) { onFout(u.error); return; }
+        onKlaar();
+    }
+    return (
+        <form onSubmit={(e) => { e.preventDefault(); void bewaar(); }} style={{ display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+            <span style={{ fontSize: 14 }}>{nu ? 'Dit aantal vulde je zelf in. Klopt het niet? Verbeter het hier.' : 'Het aantal op de factuur kon ik niet lezen.'}</span>
+            {papier && <a href={papier} target="_blank" rel="noreferrer">Bekijk de factuur</a>}
+            <Getal label={`Hoeveel ${r.eenheid ? `(${r.eenheid.toLowerCase()}) ` : ''}staan er op de factuur?`} waarde={aantal} zet={setAantal} komma />
+            <Button type="submit" style={{ justifyContent: 'center', minHeight: 48 }} disabled={!(n > 0) || aantal === nu} loading={bezig}>{nu ? 'Verbeter' : 'Bewaar'}</Button>
+        </form>
+    );
+}
+
+function RegelKaart({ invoerId, r, open, magTellen, koppelen, keus, papier, kantoor, onOpen, onKlaar, onFout }: {
+    invoerId: string; r: UitpakRegel; open: boolean; magTellen: boolean; koppelen: boolean; keus: Kiezen | null; papier: string | null; kantoor: boolean; onOpen: () => void; onKlaar: (volgende: boolean) => void; onFout: (t: string) => void;
 }) {
     const g = r.gefactureerd;
     /* Zonder dozen op de factuur tel je los. */
@@ -294,15 +442,15 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
     }
 
     const status = r.afgetikt
-        ? (r.afwijking ? `${r.ontvangen} binnen · ${AFWIJKING_TEKST[r.afwijking]}` : `${r.ontvangen} binnen`)
+        ? (r.afwijking ? `${r.ontvangen} binnen · ${verschilDelen(g, r.ontvangen ?? 0, r.kapot).join(' · ') || AFWIJKING_TEKST[r.afwijking]}` : `${r.ontvangen} binnen`)
         : g === null ? `${r.opFactuur ?? '?'} ${r.eenheid ?? ''} op de factuur, aantal stuks onbekend` : `${g} op de factuur`;
 
     return (
-        <div style={{ ...kaart, padding: 0, overflow: 'hidden', borderColor: open ? 'var(--brand)' : r.afgetikt ? 'rgba(34,197,94,.35)' : 'var(--border)' }}>
+        <div style={{ ...kaart, padding: 0, overflow: 'hidden', borderColor: open ? 'var(--brand)' : r.opnieuw != null ? 'var(--warning)' : r.afgetikt ? 'rgba(34,197,94,.35)' : 'var(--border)' }}>
             <Button type="button" variant="ghost" onClick={onOpen} aria-expanded={open}
                 style={{ display: 'block', width: '100%', padding: 12, border: 'none', borderRadius: 0, background: 'none', color: 'var(--text)', textAlign: 'left', font: 'inherit' }}>
                 <span style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 12 }}>
-                <span style={{ width: 44, height: 44, borderRadius: 8, background: '#fff', flex: '0 0 44px', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
+                <span style={{ width: 44, height: 44, borderRadius: 8, background: r.foto ? '#fff' : 'var(--color-bg-primary, var(--bg))', flex: '0 0 44px', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
                     {r.foto
                         // eslint-disable-next-line @next/next/no-img-element
                         ? <img src={r.foto} alt="" width={44} height={44} style={{ objectFit: 'contain', width: 44, height: 44 }} />
@@ -314,12 +462,14 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                         <span>{status}</span>
                         {r.maat && <span>· {r.maat}</span>}
                         {r.nieuw && <span style={{ color: 'var(--brand)' }}>· nieuw</span>}
-                        <span style={{ color: r.barcode ? 'var(--muted)' : 'var(--warning)' }}>· {r.barcode ? 'barcode ✓' : 'nog scannen'}</span>
+                        {/* Alleen wie een barcode mag koppelen krijgt te zien dat die er nog niet is. */}
+                        {(r.barcode || koppelen || !kantoor) && <span style={{ color: r.barcode ? 'var(--muted)' : 'var(--warning)' }}>· {r.barcode ? 'barcode ✓' : 'nog scannen'}</span>}
                     </span>
                 </span>
-                {r.afgetikt && <CheckCircle2 size={22} style={{ color: 'var(--success)', flex: '0 0 22px' }} />}
+                {r.afgetikt && r.opnieuw == null && <CheckCircle2 size={22} style={{ color: 'var(--success)', flex: '0 0 22px' }} />}
                 </span>
             </Button>
+            {r.opnieuw != null && <p role="status" style={{ fontSize: 14, color: 'var(--warning)', margin: 0, padding: '0 12px 12px' }}>Opnieuw tellen{r.opnieuw ? `: ${r.opnieuw}` : '.'}</p>}
 
             {open && (
                 <div style={{ padding: '0 12px 14px', borderTop: '1px solid var(--border)' }}>
@@ -328,10 +478,11 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                             <span style={{ fontSize: 14, color: 'var(--muted)' }}>
                                 {r.notitie ?? 'Geteld.'}{r.kapotFoto && <> <a href={r.kapotFoto} target="_blank" rel="noreferrer">Foto</a></>}
                             </span>
-                            {magTellen && <Button type="button" variant="ghost" size="sm" disabled={bezig} icon={<Undo2 size={14} />} onClick={() => void terug()}>Wijzig</Button>}
+                            {magTellen && <Button type="button" variant="ghost" size="sm" disabled={bezig} icon={<Undo2 size={14} />} onClick={() => void terug()}>{r.opnieuw != null ? 'Tel opnieuw' : 'Wijzig'}</Button>}
                         </div>
                     ) : magTellen && (
                         <>
+                            {r.andersPer && <p role="status" style={{ fontSize: 14, color: 'var(--warning)', margin: '12px 0 0' }}>Op de factuur staan er {r.andersPer.factuur} in een {(r.eenheid ?? 'doos').toLowerCase()}, de vorige keer waren het er {r.andersPer.vorige}. Kijk in de doos en vul in wat je telt.</p>}
                             {g !== null && g > 0 && Number.isInteger(g) && (
                                 <Button style={{ width: '100%', justifyContent: 'center', minHeight: 52, marginTop: 12 }} loading={bezig} disabled={ingevuld || kapot !== ''} onClick={() => void tik(perDoos && r.opFactuur !== null && Number.isInteger(r.opFactuur) && r.opFactuur * r.inhoud! === g ? { dozen: r.opFactuur, inhoud: r.inhoud!, los: 0, kapot: 0 } : { dozen: 0, inhoud: 0, los: g, kapot: 0 })}>
                                     Geteld: alle {g} heel binnen
@@ -359,7 +510,7 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                             )}
                             {ingevuld && (
                                 <div style={{ fontSize: 14, marginTop: 10, color: heel === g && !Number(kapot) ? 'var(--muted)' : 'var(--warning)' }}>
-                                    {heel} heel binnen{g === null ? '' : heel < g ? `, ${g - heel} minder dan op de factuur` : heel > g ? `, ${heel - g} meer dan op de factuur` : ', klopt met de factuur'}
+                                    {[`${heel} heel binnen`, ...verschilDelen(g, heel, Number(kapot))].join(', ')}{g !== null && heel === g && !Number(kapot) ? ', klopt met de factuur' : ''}
                                 </div>
                             )}
                             <Button variant="ghost" style={{ width: '100%', justifyContent: 'center', minHeight: 48, marginTop: 10 }} disabled={!ingevuld || heel < 0} loading={bezig} onClick={() => void tik({ dozen: Number(dozen), inhoud: Number(inh), los: Number(los), kapot: Number(kapot) })}>
@@ -367,7 +518,8 @@ function RegelKaart({ invoerId, r, open, magTellen, koppelen, kantoor, onOpen, o
                             </Button>
                         </>
                     )}
-                    {koppelen && <Productkoppeling key={String(r.gekoppeld)} invoerId={invoerId} r={r} onFout={onFout} onKlaar={() => onKlaar(false)} />}
+                    {koppelen && (r.opFactuur === null || r.zelfIngevuld) && <Factuuraantal key={`aantal-${r.opFactuur}`} invoerId={invoerId} r={r} papier={papier} onFout={onFout} onKlaar={() => onKlaar(false)} />}
+                    {koppelen && <Productkoppeling key={`${r.gekoppeld}-${r.nieuw}`} keus={keus} invoerId={invoerId} r={r} onKlaar={() => onKlaar(false)} />}
                     {kantoor && !koppelen && !r.gekoppeld && <p style={{ fontSize: 13, color: 'var(--muted)', margin: '10px 0 0' }}>De eigenaar koppelt dit nog aan een product.</p>}
                 </div>
             )}

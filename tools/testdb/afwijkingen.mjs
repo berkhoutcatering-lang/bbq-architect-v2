@@ -50,6 +50,12 @@ export const AFWIJKINGEN = [
         vooraf: "ALTER TABLE public.offertes ADD COLUMN IF NOT EXISTS client_email TEXT;",
         reden: 'offertes.client_email staat op live maar geen migratie maakt hem aan',
     },
+    {
+        migratie: '20261223120000_winkel_website_koppeling.sql',
+        zoek: /^DO \$\$\nDECLARE\n    v_org UUID;[\s\S]*?^END \$\$;/gm,
+        aantal: 1,
+        reden: 'koppelt 80 artikelen van live en stopt als die er niet zijn; een lege testdatabase heeft er geen',
+    },
 ];
 
 export function pasAfwijkingenToe(bestand, sql) {

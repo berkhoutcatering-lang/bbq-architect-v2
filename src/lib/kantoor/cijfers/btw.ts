@@ -10,6 +10,8 @@ import type { HalTaak } from '@/lib/kantoor/voordeur';
 import { dagenTussen } from '@/lib/kantoor/week/week';
 
 export const BTW_SCHERM = '/geld/boekhouder?tab=afsluiten';
+/** Bonnen één voor één nakijken, met de foto of pdf ernaast. */
+export const NAKIJK_SCHERM = '/geld/boekhouder/nakijken';
 /** In de laatste week mag hij ook op een drukke winkeldag op de voordeur staan. */
 const HAAST_DAGEN = 7;
 const RANG = ['', 'eerste', 'tweede', 'derde', 'vierde'];
@@ -39,8 +41,8 @@ export function btwStand(k: BtwAangiftePeriod, r: BtwAangifteRubrieken, bron: Bt
     const punten: BtwPunt[] = [];
     const n = r.voorbelasting_onbevestigd_count;
     if (bron.kassaFout) punten.push({ id: 'kassa', titel: 'De kassa was niet te lezen', zin: 'De omzet is dus te laag. Kijk later nog eens.', href: BTW_SCHERM });
-    if (bron.zonderDatum) punten.push({ id: 'datum', titel: `${bonnen(bron.zonderDatum)} zonder datum`, zin: 'Zonder datum telt een bon in geen enkel kwartaal mee.', href: '/archief' });
-    if (n) punten.push({ id: 'bonnen', titel: `${bonnen(n)} nog bevestigen`, zin: `${formatEur(r.voorbelasting_onbevestigd)} btw krijg je pas terug als je zegt dat het klopt.`, href: BTW_SCHERM });
+    if (bron.zonderDatum) punten.push({ id: 'datum', titel: `${bonnen(bron.zonderDatum)} zonder datum`, zin: 'Zonder datum telt een bon in geen enkel kwartaal mee.', href: `${NAKIJK_SCHERM}?k=geen` });
+    if (n) punten.push({ id: 'bonnen', titel: `${bonnen(n)} nog bevestigen`, zin: `${formatEur(r.voorbelasting_onbevestigd)} btw krijg je pas terug als je zegt dat het klopt.`, href: `${NAKIJK_SCHERM}?k=${k.year}-${k.quarter}` });
     if (r.gaten.length) punten.push({ id: 'tarief', titel: `${r.gaten.length} ${r.gaten.length === 1 ? 'regel' : 'regels'} zonder btw-tarief`, zin: `${formatEur(r.gaten_bedrag)} omzet telt nog niet mee.`, href: BTW_SCHERM });
     const los = bron.kassabonVragen.length;
     if (los) punten.push({ id: 'kassabon', titel: `${los} ${los === 1 ? 'factuur' : 'facturen'} met een kassabon nakijken`, zin: `${bron.kassabonVragen.join('; ')}.`, href: '/facturen' });

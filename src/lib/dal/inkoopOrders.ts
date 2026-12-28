@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Inkoop-orders DAL
  * ─────────────────
@@ -11,6 +10,7 @@
  * (zie sendOrderToSupplier in /inkoop/actions.ts).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { voorraadFout } from '@/lib/winkel/voorraad';
 
 export type OrderStatus = 'concept' | 'sent' | 'received' | 'cancelled';
 
@@ -130,7 +130,8 @@ export async function markOrderSent(
         subtotal_eur: number;
         btw_laag_eur: number;
         btw_hoog_eur: number;
-        total_eur: number;
+        /** null = er mist een prijs, dus het totaal is niet bekend. */
+        total_eur: number | null;
         sent_to_email: string;
         pdf_url: string;
         send_note?: string;
@@ -170,95 +171,31 @@ export async function markOrderReceived(
     orgId: string,
     orderId: string,
     received: ReceivedLineInput[],
+    /** Leveringen van het kantoor die al nagekeken zijn (eisLeveringBeantwoord). */
+    gezien: string[],
 ): Promise<void> {
-    // Bron van waarheid = de persisted regels van DEZE order. We vertrouwen NOOIT
-    // de client-inventory_id, en we hogen op met het VERSCHIL t.o.v. wat al geboekt
-    // was — idempotent bij her-boeken/deel-levering, dus geen dubbeltelling.
-    const { data: existingLines, error: readErr } = await sb
-        .from('inkoop_order_lines')
-        .select('id, inventory_id, winkel_product_id, qty_ordered, qty_received, unit_price_eur')
-        .eq('concept_order_id', orderId)
-        .eq('organization_id', orgId);
-    if (readErr) throw new Error('Orderregels ophalen mislukt: ' + readErr.message);
-    const lineById = new Map<string, any>((existingLines || []).map(function (l: any) { return [l.id as string, l]; }));
-
-    for (const r of received) {
-        const line = lineById.get(r.line_id);
-        if (!line) continue; // regel hoort niet bij deze order → overslaan (line-ownership)
-
-        const prev = Number(line.qty_received ?? 0);
-        const next = Math.max(0, Number(r.qty_received) || 0);
-        const delta = Math.round((next - prev) * 1000) / 1000;
-
-        const { error: upErr } = await sb
-            .from('inkoop_order_lines')
-            .update({ qty_received: next })
-            .eq('id', r.line_id)
-            .eq('concept_order_id', orderId)
-            .eq('organization_id', orgId);
-        if (upErr) throw new Error('Orderregel bijwerken mislukt: ' + upErr.message);
-
-        /* Winkelregel: naar de winkelvoorraad via het winkel-logboek (ontvangst).
-           Nog nooit geteld → de ontvangst start de telling vanaf 0. Minder dan
-           eerder geboekt kan hier niet (geen negatieve ontvangst): dat is een
-           afwijking of een telling in /voorraad/winkel. */
-        if (line.winkel_product_id != null && delta !== 0) {
-            if (delta < 0) throw new Error('Minder ontvangen dan eerder geboekt: corrigeer dit met een telling of afwijking in de winkel.');
-            const { data: prod } = await sb.from('winkel_producten').select('voorraad').eq('id', line.winkel_product_id).maybeSingle();
-            if (prod && prod.voorraad == null) {
-                const { error: tErr } = await sb.rpc('winkel_muteer_voorraad', {
-                    p_org: orgId, p_product_id: line.winkel_product_id, p_type: 'telling', p_hoeveelheid: 0,
-                    p_notitie: 'Start bij eerste ontvangst — tel om te bevestigen',
-                });
-                if (tErr) throw new Error('Winkelvoorraad starten mislukt: ' + tErr.message);
-            }
-            const { error: wErr } = await sb.rpc('winkel_muteer_voorraad', {
-                p_org: orgId, p_product_id: line.winkel_product_id, p_type: 'ontvangst', p_hoeveelheid: delta,
-                p_inkoop_order_id: orderId, p_idempotency_key: `iol:${r.line_id}:${next}`,
-                p_notitie: r.reason ? `Ontvangst: ${String(r.reason).slice(0, 200)}` : 'Ontvangst inkoop-order',
-            });
-            if (wErr) throw new Error('Winkelvoorraad ophogen mislukt: ' + wErr.message);
-        }
-
-        if (line.inventory_id != null && delta !== 0) {
-            const { error: rpcErr } = await sb.rpc('increment_inventory_stock', {
-                p_org: orgId,
-                p_inventory_id: line.inventory_id, // uit de persisted regel, niet uit client-input
-                p_delta: delta,
-                p_type: 'receive',
-                p_unit_price: r.unit_price_eur ?? line.unit_price_eur ?? null,
-                p_order_line_id: r.line_id,
-                p_note: r.reason ? `Ontvangst: ${String(r.reason).slice(0, 200)}` : 'Ontvangst inkoop-order',
-            });
-            if (rpcErr) throw new Error('Voorraad ophogen mislukt: ' + rpcErr.message);
-        }
-    }
-
-    // Order pas 'received' als alle regels vol ontvangen zijn (anders deel-ontvangst → 'sent' houden).
-    const { data: lines } = await sb
-        .from('inkoop_order_lines')
-        .select('qty_ordered, qty_received')
-        .eq('concept_order_id', orderId)
-        .eq('organization_id', orgId);
-    const allReceived = (lines || []).length > 0
-        && (lines || []).every(function (l: any) { return Number(l.qty_received ?? 0) >= Number(l.qty_ordered ?? 0); });
-
-    const { error: stErr } = await sb
-        .from('concept_inkoop_orders')
-        .update({ status: allReceived ? 'received' : 'sent' })
-        .eq('id', orderId)
-        .eq('organization_id', orgId);
-    if (stErr) throw new Error('Order-status bijwerken mislukt: ' + stErr.message);
+    // Alles in één keer in de database: de aantallen, de voorraad en de stand van de
+    // bestelling. Zo kan het kantoor er niet tussendoor dezelfde doos boeken. De database
+    // hoogt op met het verschil met wat al geboekt was, en kijkt zelf welke regel bij welk
+    // product hoort.
+    const { error } = await sb.rpc('kantoor_bestelling_ontvang', { p_org: orgId, p_bestelling: orderId, p_regels: received, p_gezien: gezien });
+    if (error) throw new Error(voorraadFout(error.code, error.message));
 }
 
-/** Eindigt het bestaan van een concept (UI: "X" op een bucket). */
+/** Zet een bestelling op geannuleerd, alleen als hij nog in de verwachte stand staat. False = hij is intussen veranderd. */
 export async function cancelConceptOrder(
     sb: SupabaseClient,
+    orgId: string,
     orderId: string,
-): Promise<void> {
-    const { error } = await sb
+    van: OrderStatus = 'concept',
+): Promise<boolean> {
+    const { data, error } = await sb
         .from('concept_inkoop_orders')
         .update({ status: 'cancelled' })
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .eq('organization_id', orgId)
+        .eq('status', van)
+        .select('id');
     if (error) throw new Error('Order annuleren mislukt: ' + error.message);
+    return Boolean(data?.length);
 }

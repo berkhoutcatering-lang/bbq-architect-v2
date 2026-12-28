@@ -22,6 +22,7 @@ import { WerkbladKop, Tabs } from '@/components/werkblad/Werkblad';
 import { getSignedUrlAction, setBonLeverancierAction } from './actions';
 import { Werkbank } from './_components/Werkbank';
 import { fmtEur } from './_components/format';
+import { verseBon } from './_lib/bonLade';
 import { BonSearchBar } from './_components/BonSearchBar';
 import { ActiveFilterPills } from './_components/ActiveFilterPills';
 import { BonFilters } from './_components/BonFilters';
@@ -45,6 +46,8 @@ interface Props {
     orgSlug: string;
     orgEmail: string;
     isEmpty: boolean;
+    /** Uit een link (?bon=): die staat meteen open. */
+    beginBon?: BonRow | null;
     loadAudit: (bonId: number) => Promise<AuditLogEntry[]>;
     loadStock: (bonId: number) => Promise<StockMovementForBon[]>;
 }
@@ -60,6 +63,7 @@ export function ArchiefClient({
     orgSlug,
     orgEmail,
     isEmpty,
+    beginBon = null,
     loadAudit,
     loadStock,
 }: Props) {
@@ -76,7 +80,7 @@ export function ArchiefClient({
     const [q] = useQueryState('q');
 
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
-    const [detailBon, setDetailBon] = useState<BonRow | null>(null);
+    const [detailBon, setDetailBon] = useState<BonRow | null>(beginBon);
     const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
     const [exportOpen, setExportOpen] = useState(false);
     const [deellinkOpen, setDeellinkOpen] = useState(false);
@@ -268,7 +272,7 @@ export function ArchiefClient({
 
             {/* Detail drawer */}
             <BonPreview
-                bon={detailBon}
+                bon={verseBon(detailBon, bonnen, beginBon)}
                 onClose={() => setDetailBon(null)}
                 onAuditLoad={loadAudit}
                 onStockLoad={loadStock}

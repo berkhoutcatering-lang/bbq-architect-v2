@@ -1,6 +1,6 @@
 'use client';
 
-/** De kaart op de voordeur: de vier stappen van de week, met wat er nog open staat. */
+/** De kaart op de voordeur: de vijf stappen van de week, met wat er nog open staat. */
 import Link from 'next/link';
 import { Check, ChevronRight } from 'lucide-react';
 import { formatEur } from '@/lib/format';

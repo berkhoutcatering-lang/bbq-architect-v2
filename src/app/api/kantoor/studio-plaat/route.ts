@@ -7,11 +7,12 @@
  * plaat hergebruikt; met &alleen=plaat komt alleen de lege plaat terug.
  * &voet=0.78 zet de voet op 78% van de hoogte, &maxcm=30 maakt alles kleiner.
  * &set=olijf-eik|… tekent een studioset (zie SETS); &model= kiest het Gemini-model.
- * Kop X-Studio-Plaat: het pad van de plaat. Alleen ingelogd.
+ * Kop X-Studio-Plaat: het pad van de plaat. Alleen voor een lid.
  */
 import { NextRequest } from 'next/server';
 import sharp from 'sharp';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { isKantoorLid } from '@/lib/kantoorLid';
 import { elingsFetch, zoekBijElings } from '@/lib/kantoor/elings';
 import { studiofotoVoorBier } from '@/lib/kantoor/studio/elings';
 import { harmoniseer } from '@/lib/kantoor/studio/gemini';
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    if (!(await isKantoorLid(sb, user))) return Response.json({ error: 'forbidden' }, { status: 403 });
 
     const q = req.nextUrl.searchParams;
     const set = q.get('set') as SetId | null;

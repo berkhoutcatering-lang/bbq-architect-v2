@@ -16,6 +16,7 @@ export default function LoginPage() {
 
   // Mount-gated: voorkomt hydration-mismatch op de dev-only quick-login knop
   // (server rendert hem niet, client wel — pas tonen na hydration).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(function () { setMounted(true); }, []);
 
   async function handleLogin(e: React.FormEvent) {
@@ -120,9 +121,12 @@ export default function LoginPage() {
 
         <p className="text-center text-sm text-[var(--muted)] mt-6">
           Nog geen account?{' '}
-          <a href="/pricing" className="text-[var(--brand)] hover:underline font-medium">
-            Bekijk wat we bieden →
-          </a>
+          {/* Wie via een uitnodiging komt, koopt niets: zijn account maakt de eigenaar. */}
+          {redirect.startsWith('/invite?') ? 'Vraag het aan degene die je uitnodigde.' : (
+            <a href="/pricing" className="text-[var(--brand)] hover:underline font-medium">
+              Bekijk wat we bieden →
+            </a>
+          )}
         </p>
 
         {/* Dev quick login button — alleen zichtbaar als BOTH env-vars zijn gezet

@@ -139,13 +139,24 @@ export default async function GerechtDetailPage({ params }: PageProps) {
                         </div>
                     </div>
                     <Link
-                        href={`/gerechten/ontleden?gerecht=${gerecht.id}`}
+                        href={`/gerechten/stappen?gerecht=${gerecht.id}`}
                         style={{
-                            padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, textDecoration: 'none',
+                            padding: '12px 14px', borderRadius: 8, fontSize: 14, fontWeight: 600, textDecoration: 'none',
                             background: 'var(--brand, #eab750)', color: '#1c1916',
                         }}
                     >
-                        Zet op onze werkwijze
+                        Stappen uit de tekst
+                    </Link>
+                    {/* Dit adres begint meteen te lezen met AI: nooit vooraf ophalen. */}
+                    <Link
+                        href={`/gerechten/ontleden?gerecht=${gerecht.id}`}
+                        prefetch={false}
+                        style={{
+                            padding: '12px 14px', borderRadius: 8, fontSize: 14, fontWeight: 600, textDecoration: 'none',
+                            border: '1px solid rgba(234,183,80,.4)', color: 'inherit',
+                        }}
+                    >
+                        Met AI op onze werkwijze (kost geld)
                     </Link>
                 </section>
             )}

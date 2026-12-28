@@ -6,7 +6,8 @@
  *
  * Achtergrond = de kleur van de rand, met een kleine marge, verbonden met de
  * rand. Het product = de bolle omtrek van alles wat overblijft (kleine
- * stipjes niet meegeteld). Een blik of fles is van voren altijd bol.
+ * stipjes niet meegeteld). Een blik is van voren altijd bol. Een fles niet: die
+ * loopt bij de hals naar binnen, dus daar volgt de knip per rij de echte rand.
  */
 import sharp from 'sharp';
 import { bolleOmtrek, type Uitsnede } from '../../studiofoto';
@@ -21,7 +22,27 @@ export function randKleur(rgb: Uint8Array, b: number, h: number): [number, numbe
     return k.map((v) => v.sort((a, z) => a - z)[v.length >> 1]) as [number, number, number];
 }
 
-export function maskerVanBron(rgb: Uint8Array, b: number, h: number, marge?: number): Uint8Array {
+/**
+ * Omtrek van een fles, per rij. Een fles is links en rechts gelijk: mist aan één
+ * kant een stuk (wit etiket op wit vel), dan telt de andere kant. Kleine gaten
+ * in de hoogte worden gedicht met de rijen eromheen.
+ */
+export function flesOmtrek(rijen: Map<number, [number, number]>, h: number): Map<number, [number, number]> {
+    const middens = [...rijen.values()].map(([l, r]) => (l + r) / 2).sort((a, z) => a - z);
+    const as = middens[middens.length >> 1] ?? 0;
+    const half = new Float32Array(h).fill(-1);
+    for (const [y, [l, r]] of rijen) half[y] = Math.max(as - l, r - as);
+    const k = Math.max(1, Math.round(rijen.size * 0.006));
+    const over = (v: Float32Array, beste: (a: number, z: number) => number) => {
+        const u = new Float32Array(h).fill(-1);
+        for (const y of rijen.keys()) { let w = v[y]; for (let j = Math.max(0, y - k); j <= Math.min(h - 1, y + k); j++) if (v[j] >= 0) w = beste(w, v[j]); u[y] = w; }
+        return u;
+    };
+    const dicht = over(over(half, Math.max), Math.min);
+    return new Map([...rijen.keys()].map((y) => [y, [as - dicht[y], as + dicht[y]]]));
+}
+
+export function maskerVanBron(rgb: Uint8Array, b: number, h: number, marge?: number, verpakking: 'blik' | 'fles' = 'blik'): Uint8Array {
     const n = b * h;
     const bg = randKleur(rgb, b, h);
     // pure wit (renders) mag strak; een lichtgrijs vel krijgt meer marge
@@ -69,13 +90,18 @@ export function maskerVanBron(rgb: Uint8Array, b: number, h: number, marge?: num
     const telt = new Uint8Array(volgende + 1);
     for (const g of groot) telt[g] = 1;
     const punten: [number, number][] = [];
+    const rijen = new Map<number, [number, number]>();
     for (let y = 0; y < h; y++) {
         let l = -1, r = -1;
         for (let x = 0; x < b; x++) if (telt[label[y * b + x]]) { if (l < 0) l = x; r = x; }
-        if (l >= 0) punten.push([l, y], [r, y]);
+        if (l >= 0) { punten.push([l, y], [r, y]); rijen.set(y, [l, r]); }
     }
     const masker = new Uint8Array(n);
     if (!punten.length) return masker;
+    if (verpakking === 'fles') {
+        for (const [y, [l, r]] of flesOmtrek(rijen, h)) for (let x = Math.max(0, Math.ceil(l)); x <= Math.min(b - 1, Math.floor(r)); x++) masker[y * b + x] = 255;
+        return masker;
+    }
     const omtrek = bolleOmtrek(punten);
     for (let y = 0; y < h; y++) {
         let lo = Infinity, hi = -Infinity;
@@ -90,11 +116,11 @@ export function maskerVanBron(rgb: Uint8Array, b: number, h: number, marge?: num
     return masker;
 }
 
-export async function knipBron(foto: Buffer): Promise<KnipUitslag | null> {
+export async function knipBron(foto: Buffer, verpakking: 'blik' | 'fles' = 'blik'): Promise<KnipUitslag | null> {
     const { data, info } = await sharp(foto).rotate().flatten({ background: '#ffffff' }).raw().toBuffer({ resolveWithObject: true });
     const { width: b, height: h } = info;
     const rgb = new Uint8Array(data.buffer, data.byteOffset, data.length);
-    const masker = maskerVanBron(rgb, b, h);
+    const masker = maskerVanBron(rgb, b, h, undefined, verpakking);
     const geslonken = new Uint8Array(b * h);
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < b - 1; x++) {
         const i = y * b + x;

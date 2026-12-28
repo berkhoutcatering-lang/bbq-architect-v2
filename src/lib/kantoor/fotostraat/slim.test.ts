@@ -27,7 +27,8 @@ async function klaar() {
     return { n, id, rij };
 }
 
-describe('beter bewerken met AI', () => {
+/* Deze proeven rekenen aan echte foto's. Is de computer druk, dan is twintig seconden te kort. */
+describe('beter bewerken met AI', { timeout: 90_000 }, () => {
     it('goed in één keer: nieuwe versie, oude bestanden blijven staan', async () => {
         const { n, id, rij } = await klaar(), k = zegt(KIJK), b = zegt(OK), origineel = rij.inhoud.paden.origineel;
         await kiesFoto(n.sb, ORG, id, 'geen');

@@ -1,8 +1,16 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { ONBOARDING_COOKIE, onboardingAlKlaar } from './lib/opstartCache';
+import { ONBOARDING_COOKIE, onboardingAlKlaar, TELLER_COOKIE } from './lib/opstartCache';
 
-const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/q/', '/aanvraag/', '/arrangement/', '/bestellen/', '/invite', '/contact', '/api/contact', '/api/accept-offerte', '/api/public-offerte', '/api/public-lead-form', '/api/public-arrangement', '/api/public-bestelling', '/api/public-winkel', '/api/kassa/', '/api/public-bijsturing', '/api/public-wachtlijst', '/api/email/klant-inbound', '/api/billing/webhook', '/api/email/inbound', '/api/extension/', '/api/toonbank/', '/api/cron/', '/api/telegram/', '/api/scherm/', '/scherm', '/toonbank', '/welkom', '/pricing', '/legal'];
+const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/q/', '/aanvraag/', '/arrangement/', '/bestellen/', '/invite', '/contact', '/api/contact', '/api/invite/lookup', '/api/accept-offerte', '/api/public-offerte', '/api/public-lead-form', '/api/public-arrangement', '/api/public-bestelling', '/api/public-winkel', '/api/kassa/', '/api/public-bijsturing', '/api/public-wachtlijst', '/api/email/klant-inbound', '/api/billing/webhook', '/api/email/inbound', '/api/extension/', '/api/toonbank/', '/api/cron/', '/api/telegram/', '/api/scherm/', '/scherm', '/toonbank', '/welkom', '/pricing', '/legal'];
+
+/* Iemand die alleen telt (kantoor) is geen lid. Hij heeft één plek, en aan de API heeft hij alleen
+   het aannemen van een uitnodiging nodig. Dit is de wegwijzer, niet het slot: dat zit in de
+   database en in de routes zelf. */
+const TELPLEK = '/m/uitpakken';
+const TELLER_API = ['/api/org/accept-invite'];
+
+const vinkje = { path: '/', maxAge: 60 * 60 * 24 * 30, sameSite: 'lax' as const, httpOnly: true, secure: process.env.NODE_ENV === 'production' };
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -124,6 +132,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  const alKlaar = onboardingAlKlaar(request.cookies.get(ONBOARDING_COOKIE)?.value, user.id);
+  const wasTeller = !alKlaar && onboardingAlKlaar(request.cookies.get(TELLER_COOKIE)?.value, user.id);
+  /* Een ververste inlog zit in de cookies van `response`; zonder die mee te geven ben je daarna uitgelogd. */
+  const metCookies = (r: NextResponse) => { response.cookies.getAll().forEach(function (c) { r.cookies.set(c); }); return r; };
+  const naarTelplek = () => metCookies(NextResponse.redirect(new URL(TELPLEK, request.url)));
+  if (wasTeller && pathname.startsWith('/api/') && !TELLER_API.includes(pathname)) {
+    return metCookies(NextResponse.json({ error: 'Je kunt hier alleen tellen.' }, { status: 403 }));
+  }
+  if (wasTeller && pathname.startsWith('/onboarding')) return naarTelplek();
+
   /* Hub 1 — onboarding-redirect. Een net-bevestigde user via magic-link landt
      op /auth/callback?next=/onboarding, maar als iemand later via een diep-
      gelinkte url binnenkomt (bv. /agenda) voordat onboarding klaar is, willen
@@ -137,9 +155,9 @@ export async function proxy(request: NextRequest) {
   if (!pathname.startsWith('/onboarding')
       && !pathname.startsWith('/api/')
       && !pathname.startsWith('/auth/')
-      && !onboardingAlKlaar(request.cookies.get(ONBOARDING_COOKIE)?.value, user.id)) {
+      && !alKlaar) {
     try {
-      const { data: member } = await supabase
+      const { data: member, error } = await supabase
         .from('organization_members')
         .select('organizations(onboarding_completed)')
         .eq('user_id', user.id)
@@ -149,14 +167,22 @@ export async function proxy(request: NextRequest) {
       const completed = (member?.organizations as { onboarding_completed?: boolean } | null)
         ?.onboarding_completed;
       if (member && completed === false) {
-        return NextResponse.redirect(new URL('/onboarding', request.url));
+        const r = NextResponse.redirect(new URL('/onboarding', request.url));
+        if (wasTeller) r.cookies.delete(TELLER_COOKIE);
+        return r;
       }
       if (member && completed === true) {
-        response.cookies.set(ONBOARDING_COOKIE, user.id, {
-          path: '/', maxAge: 60 * 60 * 24 * 30, sameSite: 'lax', httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-        });
+        response.cookies.set(ONBOARDING_COOKIE, user.id, vinkje);
       }
+      /* Geen lid: is het iemand die alleen telt? Alleen dan nog één vraag. Zonder de migratie
+         van de teller bestaat de functie niet; dan gaat alles zoals altijd. */
+      if (!member && !error) {
+        const { data: telOrg, error: telFout } = await supabase.rpc('kantoor_tel_org');
+        if (telOrg) {
+          response.cookies.set(TELLER_COOKIE, user.id, vinkje);
+          if (pathname !== TELPLEK && !pathname.startsWith(TELPLEK + '/')) return naarTelplek();
+        } else if (wasTeller && !telFout) response.cookies.delete(TELLER_COOKIE);
+      } else if (member && wasTeller) response.cookies.delete(TELLER_COOKIE);
     } catch {
       /* DB-fout mag de pagina niet blokkeren */
     }

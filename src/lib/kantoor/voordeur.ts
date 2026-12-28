@@ -10,7 +10,7 @@
 import type { Bestellijst } from '@/lib/bestellingen/bestellijst';
 import { bestelzin } from '@/lib/bestellingen/bestellijst';
 import { formatEur } from '@/lib/format';
-import { dagNaam, type PlanningDag, type PlanningRegel } from '@/lib/planning/planning';
+import { BESTELLINGEN_MIST, TE_VEEL_MIST, dagNaam, type PlanningDag, type PlanningRegel } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { plusDagen, type OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { MailTelling } from '@/lib/today/vandaagCijfers';
@@ -32,6 +32,9 @@ export interface HalTaak extends LijstTaak {
     tijd: string;
 }
 
+/** Een betalingsherinnering gaat voor alles en heeft op de voordeur zijn eigen plek bovenaan. */
+export const isHerinnering = (t: Pick<HalTaak, 'id'>): boolean => t.id.startsWith('herinnering-');
+
 const kamerVan = (slug: string): RuimteId => RUIMTES.find((r) => r.agents.includes(slug))?.id ?? 'penthouse';
 
 export function halTaken(kantoor: readonly KantoorTaak[], vandaag: readonly Taak[]): { nu: HalTaak[]; rand: HalTaak[] } {
@@ -46,11 +49,11 @@ export function halTaken(kantoor: readonly KantoorTaak[], vandaag: readonly Taak
         ...kantoor.map((t): HalTaak => ({
             ...vanKantoor(t),
             ruimte: kamerVan(t.kamer),
-            rand: t.soort === 'tellen' || t.soort === 'levering' ? null : t.soort === 'factuur' ? 'Facturen' : 'Vragen van het kantoor',
+            rand: t.soort === 'tellen' || t.soort === 'levering' || t.soort === 'herinnering' ? null : t.soort === 'factuur' ? 'Facturen' : 'Vragen van het kantoor',
             tijd: '',
         })),
     ];
-    return { nu: alle.filter((t) => !t.rand), rand: alle.filter((t) => t.rand) };
+    return { nu: alle.filter((t) => !t.rand).sort((a, b) => Number(isHerinnering(b)) - Number(isHerinnering(a))), rand: alle.filter((t) => t.rand) };
 }
 
 const orderVan = (t: HalTaak) => /(?:bestelling|wegzet)-(\d+)$/.exec(t.id)?.[1] ?? null;
@@ -142,12 +145,43 @@ export interface ZinBron {
     nu: number; rand: number;
     /** Er ontbreekt iets: dan zegt de zin nooit dat er niets is. */
     onzeker: boolean;
+    /** Maandag: wat er deze week staat. Leeg = nog aan het laden. */
+    week?: WeekTelling | null;
+}
+/** Wat er van vandaag tot en met zaterdag staat. null = kon niet gelezen worden, en dat is nooit hetzelfde als nul. */
+export interface WeekTelling { opdrachten: number | null; leveringen: number | null; /** Kleine taken die nog open staan: keukenklussen en voorbereiding. */ taken: number | null; /** De bestellijst zelf kon niet gelezen worden. */ bestellijstStuk: boolean; /** Leveringen waarvan de dag niet bekend is. */ dagOnbekend: number }
+
+/** `mist`: de namen van de bronnen die niet te lezen waren (zie usePlanning), plus 'bestellijst'. */
+export function weekTelling(planning: readonly PlanningDag[], los: readonly PlanningRegel[], mist: readonly string[], vandaag: string): WeekTelling {
+    const regels = planning.filter((d) => d.dag >= vandaag && d.dag <= eindeVanWeek(vandaag)).flatMap((d) => d.regels).filter((x) => !x.klaar);
+    const stuk = (...bron: string[]) => ['de planning', ...bron].some((b) => mist.includes(b));
+    const soort = (x: PlanningRegel['soort']) => regels.filter((y) => y.soort === x);
+    return {
+        opdrachten: stuk('klussen') ? null : soort('klus').length,
+        leveringen: stuk('leveringen', 'leveranciers') ? null : soort('levering').length,
+        /* Zonder de bestellingen weten we niet welke keukenklussen vervallen zijn. */
+        taken: stuk('keukenklussen', 'de voorbereiding', BESTELLINGEN_MIST, TE_VEEL_MIST) ? null : soort('keuken').length + soort('voorbereiding').reduce((n, x) => n + (x.taken?.filter((t) => !t.klaar).length ?? 0), 0),
+        bestellijstStuk: mist.includes('bestellijst'), dagOnbekend: los.filter((x) => x.soort === 'levering').length,
+    };
 }
 
 const bestellingen = (n: number) => `${n} ${n === 1 ? 'bestelling' : 'bestellingen'}`;
+const opsomming = (l: readonly string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} en ${l.at(-1)}` : l[0] ?? '');
+
+/** "5 bestellingen, 2 opdrachten, 1 levering en 6 taken deze week." Nul noemen we niet; niet te lezen wel. */
+function weekzinnen(n: number | null, w: WeekTelling): string[] {
+    const delen: [number | null, string, string][] = [[w.bestellijstStuk ? null : n ?? 0, 'bestelling', 'bestellingen'], [w.opdrachten, 'opdracht', 'opdrachten'], [w.leveringen, 'levering', 'leveringen'], [w.taken, 'taak', 'taken']];
+    const staat = delen.flatMap(([aantal, een, meer]) => (aantal ? [`${aantal} ${aantal === 1 ? een : meer}`] : []));
+    const stuk = delen.flatMap(([aantal, , meer]) => (aantal === null ? [meer] : []));
+    return [
+        ...(staat.length ? [`${opsomming(staat)} deze week.`] : stuk.length || n === null ? [] : ['Er staat nog niets voor deze week.']),
+        ...(stuk.length ? [`De ${opsomming(stuk)} konden niet gelezen worden.`] : []),
+        ...(w.dagOnbekend ? [`Van ${w.dagOnbekend} ${w.dagOnbekend === 1 ? 'levering' : 'leveringen'} is de dag niet bekend.`] : []),
+    ];
+}
 const randzaken = (n: number) => `${n} ${n === 1 ? 'randzaak' : 'randzaken'}`;
 
-export function halzin({ soort, vandaag, lijst, nu, rand, onzeker }: ZinBron): string {
+export function halzin({ soort, vandaag, lijst, nu, rand, onzeker, week }: ZinBron): string {
     const zinnen: string[] = [];
     if (soort === 'werk') {
         if (lijst) zinnen.push(bestelzin(lijst));
@@ -158,9 +192,10 @@ export function halzin({ soort, vandaag, lijst, nu, rand, onzeker }: ZinBron): s
         const eerste = lijst.dagen.find((d) => d.bestellingen.length > 0);
         zinnen.push(eerste ? `${hoofdletter(dagNaam(eerste.dag, vandaag))} ${bestellingen(eerste.bestellingen.length)}.` : 'Er staan geen bestellingen.');
     }
-    if (lijst && soort === 'maandag') {
-        const n = lijst.dagen.filter((d) => d.dag <= eindeVanWeek(vandaag)).reduce((s, d) => s + d.bestellingen.length, 0);
-        zinnen.push(n ? `${bestellingen(n)} deze week.` : 'Nog geen bestellingen deze week.');
+    if (soort === 'maandag') {
+        const n = lijst && lijst.dagen.filter((d) => d.dag <= eindeVanWeek(vandaag)).reduce((s, d) => s + d.bestellingen.length, 0);
+        if (week) zinnen.push(...weekzinnen(n, week));
+        else if (n !== null) zinnen.push(n ? `${bestellingen(n)} deze week.` : 'Nog geen bestellingen deze week.');
     }
     if (nu) zinnen.push(nu === 1 ? '1 ding kan niet wachten.' : `${nu} dingen kunnen niet wachten.`);
     if (rand) zinnen.push(`${randzaken(rand)} ${rand === 1 ? 'ligt' : 'liggen'} klaar${soort === 'zondag' ? '; wat je laat liggen, staat er morgen nog' : ''}.`);
@@ -194,6 +229,8 @@ export function kamerlamp(r: Ruimte, b: { soort: Dagsoort; vandaag: string; nu: 
     if (heeft('wacht_op_jou')) return b.soort === 'werk' ? { lamp: 'vrij', zin: 'Kan wachten tot zondag' } : { lamp: 'wacht', zin: 'Wacht op jou' };
     if (heeft('bezig')) return { lamp: 'bezig', zin: 'Aan het werk' };
     if (heeft('proef')) return { lamp: 'vrij', zin: 'Draait op proef' };
+    /* Een fout van langer dan een dag geleden: het lampje brandt er niet om, maar alles klaar is het ook niet. */
+    if (open.some((k) => k.oudeFout)) return { lamp: 'vrij', zin: 'Er ligt nog een oude fout' };
     return heeft('klaar') ? { lamp: 'klaar', zin: 'Alles klaar' } : { lamp: 'vrij', zin: 'Rustig' };
 }
 

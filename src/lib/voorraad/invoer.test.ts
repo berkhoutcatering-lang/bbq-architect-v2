@@ -4,7 +4,7 @@
  * winkel voorgesteld (en pas na bevestigen geboekt — dat bewaakt de database).
  */
 import { describe, expect, it } from 'vitest';
-import { eanOpslaan, klaarOmTeBoeken, koppelSleutel, naamGelijkenis, omrekeningVoor, stelVoor, stuksPerVerpakking, type KeukenKandidaat, type WinkelKandidaat } from './invoer';
+import { eanOpslaan, klaarOmTeBoeken, koppelSleutel, naamGelijkenis, omrekeningVoor, stelVoor, stuksPerVerpakking, type KeukenKandidaat, type WinkelKandidaat, inhoudInNaam, verpakkingInNaam } from './invoer';
 
 const winkel: WinkelKandidaat[] = [
     { id: 'w-bier', naam: 'Hertog Jan pils 30 cl', eenheid: 'stuk', ean: '8712000000017' },
@@ -95,5 +95,19 @@ describe('barcode alleen uit een scan (huisregel)', () => {
     });
     it('bij een inkooporder valt de barcode weg', () => {
         expect(eanOpslaan('inkooporder', '8712000000017')).toBeNull();
+    });
+});
+
+describe('blik en fles in de naam', () => {
+    it('leest alleen wat er staat', () => {
+        expect(['Blond BLIK 24x33CL', 'Blond flesjes', 'Blond 33 cl', 'blik of fles', 'Kanaal', 'Fust 20L'].map(verpakkingInNaam)).toEqual(['blik', 'fles', null, null, null, 'vat']);
+        expect(['24x33CL', '330 ml', '0,75 L', '12 x 44 cl', 'Blond', '33cl en 50cl'].map(inhoudInNaam)).toEqual([33, 33, 75, 44, null, null]);
+    });
+    it('stelt geen fles voor als er blik op het papier staat', () => {
+        const winkel = [{ id: 'f', naam: 'Testblond fles 33cl', eenheid: 'stuk' as const, ean: null }];
+        const stel = (naam: string, w = winkel) => stelVoor({ naam, aantal: 1, eenheid: 'doos', prijs_cents: null, btw_pct: null }, { leverancierId: 1, koppelingen: [], winkel: w, keuken: [] });
+        expect(stel('Testblond blik 33cl').winkel_product_id).toBeNull();
+        expect(stel('Testblond fles 33cl').winkel_product_id).toBe('f');
+        expect(stel('Testblond blik 33cl', [...winkel, { ...winkel[0], id: 'b', naam: 'Testblond blik 33cl' }]).winkel_product_id).toBe('b');
     });
 });

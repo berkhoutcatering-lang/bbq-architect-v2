@@ -36,6 +36,21 @@ describe('ART-03 Naamvergelijker', () => {
     it('ART-03 faalt: dezelfde naam maar blik in plaats van fles = nieuwe variant ter bevestiging', () => {
         expect(vergelijkNaam('Schoonoorder Blond blik 33cl', [blondFles])).toMatchObject({ soort: 'nieuwe_variant', artikelId: 'a1' });
     });
+    const blondBlik: Variant = { ...blondFles, id: 'v3', naam: 'Schoonoorder Blond blik 33cl', verpakking: 'blik', barcode: null };
+    it('"33 cl" zegt niets over blik of fles: dan is het twijfel, ook als er maar één bekend is', () => {
+        expect(vergelijkNaam('Schoonoorder Blond 33cl', [blondFles])).toEqual({ soort: 'twijfel', kandidaten: [blondFles] });
+        expect(vergelijkNaam('Schoonoorder Blond 24x33CL', [blondFles, blondBlik])).toMatchObject({ soort: 'twijfel', kandidaten: [{ id: 'v1' }, { id: 'v3' }] });
+    });
+    it('staat er wel blik of fles, dan is het precies die ene, in welke volgorde ze ook staan', () => {
+        for (const lijst of [[blondFles, blondBlik], [blondBlik, blondFles]]) {
+            expect(vergelijkNaam('Schoonoorder Blond BLIK 24x33CL', lijst)).toMatchObject({ soort: 'treffer', variant: { id: 'v3' } });
+            expect(vergelijkNaam('Schoonoorder Blond flesjes 33 cl', lijst)).toMatchObject({ soort: 'treffer', variant: { id: 'v1' } });
+        }
+    });
+    it('een andere maat is een ander product, en twee gelijke kandidaten is twijfel', () => {
+        expect(vergelijkNaam('Schoonoorder Blond fles 75cl', [blondFles])).toMatchObject({ soort: 'nieuwe_variant', reden: '75 cl in plaats van 33 cl' });
+        expect(vergelijkNaam('Schoonoorder Blond fles 33cl', [blondFles, { ...blondFles, id: 'v9' }]).soort).toBe('twijfel');
+    });
 });
 
 describe('ART-04 Verpakkingslezer', () => {

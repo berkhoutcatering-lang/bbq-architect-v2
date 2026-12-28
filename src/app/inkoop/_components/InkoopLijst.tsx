@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 /**
  * InkoopLijst — hoofd-component van /inkoop (bucket D · P0-2)
@@ -81,7 +80,7 @@ interface InkoopLijstProps {
 export default function InkoopLijst(props: InkoopLijstProps) {
     const router = useRouter();
     const showToast = useToast();
-    const [summary, setSummary] = useState<BestelvoorstelSummary>(props.initialSummary);
+    const summary = props.initialSummary;
     const [pdfPreviewFor, setPdfPreviewFor] = useState<BestelvoorstelLeverancier | null>(null);
 
     // Optimistic state — voor inline qty-edit/remove flow.
@@ -117,6 +116,7 @@ export default function InkoopLijst(props: InkoopLijstProps) {
             } else if (patch.kind === 'remove') {
                 next.per_leverancier.forEach(function (lev) {
                     lev.items = lev.items.filter(function (it) { return it.inventory_id !== patch.inventory_id; });
+                    lev.subtotal_incomplete = lev.items.some(function (it) { return it.price_unknown; });
                     lev.subtotal_eur = Math.round(
                         lev.items.reduce((s, it) => s + it.est_total_eur, 0) * 100,
                     ) / 100;
@@ -142,9 +142,6 @@ export default function InkoopLijst(props: InkoopLijstProps) {
         },
     );
 
-    // Sync wanneer parent een nieuwe summary doorgeeft (revalidatePath).
-    useEffect(function () { setSummary(props.initialSummary); }, [props.initialSummary]);
-
     // Banner data berekenen.
     const unboundItems = useMemo(function () {
         const unknown = optimisticSummary.per_leverancier.find(function (l) { return l.leverancier_id == null; });
@@ -156,6 +153,8 @@ export default function InkoopLijst(props: InkoopLijstProps) {
     const knownBuckets = optimisticSummary.per_leverancier.filter(function (l) { return l.leverancier_id != null; });
 
     const vakje = optimisticSummary.vakje;
+    /* Staat er iets zonder aantal, dan is "je voorraad dekt alles" niet waar. */
+    const zonderAantal = (optimisticSummary.keuken_zonder_aantal?.length ?? 0) > 0;
     const letOpIds = useMemo(function () { return new Set(props.letOp?.eventIds ?? []); }, [props.letOp]);
     const letOpTreffers = useMemo(function () {
         if (letOpIds.size === 0) return 0;
@@ -169,12 +168,13 @@ export default function InkoopLijst(props: InkoopLijstProps) {
         optimisticSummary.per_leverancier.length === 0
         && optimisticSummary.unmatched_ingredients.length === 0
     ) {
+        if (zonderAantal) return vakje ? <VakjeStrook vakje={vakje} /> : null;
         if (vakje) {
             return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     <VakjeStrook vakje={vakje} />
                     <div style={{ padding: 24, borderRadius: 14, background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--muted)', fontSize: 14 }}>
-                        Niets te bestellen — alles voor dit vakje is op voorraad, of de artikelen zijn nog niet aan een gerecht of voorraad-item gekoppeld (zie <Link href="/verkoop/webshop#artikelen" style={{ color: 'var(--brand-gold)' }}>Webshop · Artikelen</Link>).
+                        Niets te bestellen. Alles voor dit vakje is op voorraad{optimisticSummary.door_onderweg.length > 0 ? ' of al onderweg' : ''}, of de artikelen zijn nog niet aan een gerecht of voorraad-item gekoppeld (zie <Link href="/verkoop/webshop#artikelen" style={{ color: 'var(--brand-gold)' }}>Webshop · Artikelen</Link>).
                     </div>
                 </div>
             );
@@ -195,6 +195,7 @@ export default function InkoopLijst(props: InkoopLijstProps) {
             <InkoopEmpty
                 eventsInWindow={props.events_count}
                 hasMenuItems={props.has_menu_items}
+                onderweg={optimisticSummary.door_onderweg.length > 0}
             />
         );
     }
@@ -224,11 +225,12 @@ export default function InkoopLijst(props: InkoopLijstProps) {
                 onAssigned={() => router.refresh()}
             />
 
-            {knownBuckets.length === 0 && unboundItems.length === 0
+            {knownBuckets.length === 0 && unboundItems.length === 0 && !zonderAantal
                 ? (
                     <InkoopEmpty
                         eventsInWindow={props.events_count}
                         hasMenuItems={props.has_menu_items}
+                        onderweg={optimisticSummary.door_onderweg.length > 0}
                     />
                 )
                 : null}
@@ -243,7 +245,7 @@ export default function InkoopLijst(props: InkoopLijstProps) {
                         onPDF={() => setPdfPreviewFor(bucket)}
                         onAfterSend={() => router.refresh()}
                         letOpIds={letOpIds}
-                        plek={props.plek}
+                        winkelId={optimisticSummary.winkel?.id ?? null}
                     />
                 );
             })}
@@ -319,7 +321,7 @@ function VakjeKeuze({ vakje, buckets, onVerstuurd, showToast }: {
     async function bestelAlleenDit() {
         const ok = await confirm({
             title: `${verstuurbaar.length} ${verstuurbaar.length === 1 ? 'bestelling' : 'bestellingen'} versturen voor ${vakje.label}?`,
-            description: `${verstuurbaar.map(function (b) { return `${b.leverancier_naam} (${formatEur(b.subtotal_eur)})`; }).join(', ')}. Elke leverancier krijgt een e-mail met PDF. De vaste ronde blijft zoals hij is.${handmatig.length ? ` ${handmatig.map(function (b) { return b.leverancier_naam; }).join(', ')} heeft geen e-mailadres: die haal je zelf via de PDF.` : ''}`,
+            description: `${verstuurbaar.map(function (b) { return `${b.leverancier_naam} (${bedragTekst(b.subtotal_eur, b.items)})`; }).join(', ')}. Elke leverancier krijgt een e-mail met PDF. De vaste ronde blijft zoals hij is.${handmatig.length ? ` ${handmatig.map(function (b) { return b.leverancier_naam; }).join(', ')} heeft geen e-mailadres: die haal je zelf via de PDF.` : ''}`,
             confirmText: 'Bestel alleen dit',
         });
         if (!ok) return;
@@ -327,8 +329,12 @@ function VakjeKeuze({ vakje, buckets, onVerstuurd, showToast }: {
             const gelukt: string[] = [];
             const mislukt: string[] = [];
             for (const b of verstuurbaar) {
-                const res = await sendOrderToSupplierAction({ concept_order_id: b.concept_order_id!, winkel_id: null });
-                if (res.ok) gelukt.push(`${b.leverancier_naam} (${res.ordernummer}${res.email_delivered ? '' : ', mail niet verstuurd'})`);
+                let res = await sendOrderToSupplierAction({ concept_order_id: b.concept_order_id!, winkel_id: null });
+                if (!res.ok && res.misschien_weg && await confirm({ title: `Toch versturen naar ${b.leverancier_naam}?`, description: res.error, confirmText: 'Toch versturen' })) {
+                    res = await sendOrderToSupplierAction({ concept_order_id: b.concept_order_id!, winkel_id: null, toch: true });
+                }
+                if (res.ok && res.email_delivered) gelukt.push(`${b.leverancier_naam} (${res.ordernummer})`);
+                else if (res.ok) mislukt.push(`${b.leverancier_naam}: de mail ging niet weg`);
                 else mislukt.push(`${b.leverancier_naam}: ${res.error || 'onbekend'}`);
             }
             if (gelukt.length) showToast(`Verstuurd: ${gelukt.join(' · ')}`, mislukt.length ? 'warning' : 'success');
@@ -463,7 +469,16 @@ function NietBijWinkel({ summary }: { summary: BestelvoorstelSummary }) {
     );
 }
 
+/* Mist er een prijs, dan is het bedrag niet het totaal: dat staat er dan bij. */
+const aantalZonderPrijs = (items: BestelvoorstelItem[]) => items.filter(function (it) { return it.price_unknown; }).length;
+function bedragTekst(eur: number, items: BestelvoorstelItem[]): string {
+    const zonder = aantalZonderPrijs(items);
+    if (!zonder) return formatEur(eur);
+    return zonder === items.length ? 'prijs niet bekend' : `minstens ${formatEur(eur)}, ${zonder} zonder prijs`;
+}
+
 function Header({ summary }: { summary: BestelvoorstelSummary }) {
+    const zonder = aantalZonderPrijs(summary.per_leverancier.flatMap(function (l) { return l.items; }));
     return (
         <div
             style={{
@@ -476,8 +491,8 @@ function Header({ summary }: { summary: BestelvoorstelSummary }) {
             <KpiTile icon={<Truck size={17} />} value={summary.totals.leveranciers_count} sub="leveranciers" />
             <KpiTile
                 icon={<span style={{ fontSize: 16, fontWeight: 700 }}>€</span>}
-                value={summary.totals.estimated_total_eur.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}
-                sub={summary.vakje ? 'geschat · dit vakje' : `geschat · volgende ${summary.totals.window_days}d`}
+                value={zonder === summary.totals.items_total && zonder > 0 ? 'Onbekend' : `${zonder ? 'minstens ' : ''}${formatEur(summary.totals.estimated_total_eur)}`}
+                sub={`${summary.vakje ? 'geschat · dit vakje' : `geschat · volgende ${summary.totals.window_days}d`}${zonder ? ` · ${zonder} zonder prijs` : ''}`}
             />
         </div>
     );
@@ -530,16 +545,17 @@ interface SupplierCardProps {
     onAfterSend: () => void;
     /** Event-id's (of pseudo-id's van een webshop-dag) waarvan de regels gemarkeerd worden. */
     letOpIds?: Set<number>;
-    plek: 'keuken' | 'winkel';
+    /** De winkel waar deze ronde alles heen gaat; bepaalt mee welke regels er op de lijst staan. */
+    winkelId: number | null;
 }
 
-function SupplierCard({ bucket, leveranciers, applyPatch, onPDF, onAfterSend, letOpIds, plek }: SupplierCardProps) {
+function SupplierCard({ bucket, leveranciers, applyPatch, onPDF, onAfterSend, letOpIds, winkelId }: SupplierCardProps) {
     const isManual = !bucket.leverancier_email;
     const showToast = useToast();
     const [besteldBezig, startBesteld] = useTransition();
     const markeerBesteld = () => startBesteld(async function () {
-        const res = await markeerBesteldAction({ concept_order_id: bucket.concept_order_id });
-        if (!res.ok) { showToast(res.error, 'error'); return; }
+        const res = await markeerBesteldAction({ concept_order_id: bucket.concept_order_id, winkel_id: winkelId, gezien: bucket.items.map(function (it) { return { id: String(it.winkel_product_id ?? it.inventory_id), aantal: it.qty }; }) });
+        if (res.ok === false) { showToast(res.error, 'error'); onAfterSend(); return; }
         showToast(`Besteld bij ${bucket.leverancier_naam}. Het staat nu onder Onderweg.`, 'success');
         onAfterSend();
     });
@@ -549,16 +565,15 @@ function SupplierCard({ bucket, leveranciers, applyPatch, onPDF, onAfterSend, le
         return dates.sort()[0];
     }, [bucket.items]);
 
-    /* Bestel-vóór-deadline = eerste event − levertijd van DEZE leverancier
-       (fix #3: per-leverancier i.p.v. een globale 8). Val terug op 8 dagen als
-       de leverancier geen lead_time_days heeft. */
-    const DEFAULT_LEAD_DAYS = 8;
+    /* Bestel-vóór-deadline = eerste event − levertijd van DEZE leverancier. Is de
+       levertijd niet ingevuld, dan staat dat er en geen verzonnen dag. */
     const deadlinePill = useMemo(function () {
         if (!earliestEventDate) return null;
-        const lead = bucket.lead_time_days ?? DEFAULT_LEAD_DAYS;
+        const lead = bucket.lead_time_days;
+        if (lead == null) return { text: 'levertijd niet ingevuld', urgent: false, imperative: true };
         const orderBy = new Date(earliestEventDate + 'T00:00:00');
         orderBy.setDate(orderBy.getDate() - lead);
-        const diff = Math.ceil((orderBy.getTime() - Date.now()) / 86400000);
+        const diff = Math.ceil((orderBy.getTime() - new Date().getTime()) / 86400000);
         if (diff <= 0) return { text: 'nu bestellen', urgent: true, imperative: true };
         if (diff <= 2) return { text: `over ${diff}d`, urgent: true };
         if (diff <= 7) return { text: `over ${diff}d`, urgent: false };
@@ -616,7 +631,7 @@ function SupplierCard({ bucket, leveranciers, applyPatch, onPDF, onAfterSend, le
                         <span>{bucket.items.length} item{bucket.items.length === 1 ? '' : 's'}</span>
                         <span>·</span>
                         <span style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>
-                            {bucket.subtotal_eur.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}
+                            {bedragTekst(bucket.subtotal_eur, bucket.items)}
                         </span>
                         {deadlinePill && (
                             <>
@@ -710,12 +725,10 @@ function SupplierCard({ bucket, leveranciers, applyPatch, onPDF, onAfterSend, le
                 >
                     <FileText size={14} /> PDF preview
                 </button>
-                {plek === 'winkel' && (
-                    <button type="button" className={isManual ? 'btn btn-brand btn-sm' : 'btn btn-ghost btn-sm'} style={isManual ? { order: 2 } : undefined}
-                        disabled={besteldBezig || !bucket.concept_order_id} onClick={markeerBesteld}>
-                        <Check size={14} /> Ik heb dit besteld
-                    </button>
-                )}
+                <button type="button" className={isManual ? 'btn btn-brand btn-sm' : 'btn btn-ghost btn-sm'} style={isManual ? { order: 2 } : undefined}
+                    disabled={besteldBezig || !bucket.concept_order_id} onClick={markeerBesteld}>
+                    <Check size={14} /> Ik heb dit besteld
+                </button>
                 {isManual ? (
                     <>
                         <button type="button" className="btn btn-ghost btn-sm" onClick={onPDF}>
@@ -724,7 +737,7 @@ function SupplierCard({ bucket, leveranciers, applyPatch, onPDF, onAfterSend, le
                         {bucket.leverancier_phone && (
                             <a
                                 href={`tel:${bucket.leverancier_phone.replace(/[^+\d]/g, '')}`}
-                                className={plek === 'winkel' ? 'btn btn-ghost btn-sm' : 'btn btn-brand btn-sm'}
+                                className="btn btn-ghost btn-sm"
                                 style={{ marginLeft: 'auto', textDecoration: 'none' }}
                             >
                                 <Phone size={14} /> Bel met lijst
@@ -1253,6 +1266,8 @@ function PdfPreviewModal({
 }) {
     const [note, setNote] = useState('');
     const [isPending, startTransition] = useTransition();
+    /* Misschien is hij al gemaild. Dan eerst dit lezen, en pas daarna kan het toch. */
+    const [waarschuwing, setWaarschuwing] = useState<string | null>(null);
 
     const subtotaal = bucket.subtotal_eur;
     // Voor preview-tegel: BTW raming via 9% default — definitieve waarden komen uit server (zie actions.ts).
@@ -1269,15 +1284,18 @@ function PdfPreviewModal({
                 concept_order_id: bucket.concept_order_id!,
                 note: note || undefined,
                 winkel_id: winkelId ?? null,
+                toch: waarschuwing !== null,
             });
+            setWaarschuwing(!res.ok && res.misschien_weg ? res.error : null);
             if (!res.ok) {
+                if (res.misschien_weg) return;
                 showToast(res.error || 'Versturen mislukt', 'error');
                 return;
             }
             if (res.email_delivered) {
                 showToast(`Verstuurd naar ${bucket.leverancier_naam} (${res.ordernummer})`, 'success');
             } else {
-                showToast(`PDF gegenereerd (${res.ordernummer}) — e-mail: ${res.email_error || 'niet verstuurd'}`, 'warning');
+                showToast(`De mail is niet verstuurd: ${res.email_error || 'onbekende fout'}. De bestelling staat nog op de lijst. Bestel je zelf, druk dan op Ik heb dit besteld.`, 'warning');
             }
             onAfterSend();
         });
@@ -1406,7 +1424,7 @@ function PdfPreviewModal({
                                                 {it.unit_price_eur != null ? fmtEur(it.unit_price_eur) : '—'}
                                             </td>
                                             <td style={{ padding: '8px 0', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
-                                                {fmtEur(it.est_total_eur)}
+                                                {it.price_unknown ? '—' : fmtEur(it.est_total_eur)}
                                             </td>
                                         </tr>
                                     );
@@ -1428,10 +1446,12 @@ function PdfPreviewModal({
                             </div>
                         </div>
                         <div style={{ fontSize: 9, color: '#aaa', marginTop: 18 }}>
-                            BTW-split per item (9% / 21%) wordt definitief berekend bij verzenden.
+                            {bucket.subtotal_incomplete ? `Van ${aantalZonderPrijs(bucket.items)} van de ${bucket.items.length} producten is de prijs niet bekend; die zitten niet in dit totaal. ` : ''}BTW-split per item (9% / 21%) wordt definitief berekend bij verzenden.
                         </div>
                     </div>
                 </div>
+
+                {waarschuwing && <p role="alert" style={{ margin: 0, padding: '12px 22px', borderTop: '1px solid var(--border)', fontSize: 14, lineHeight: 1.5 }}>{waarschuwing}</p>}
 
                 <footer
                     style={{
@@ -1477,7 +1497,7 @@ function PdfPreviewModal({
                             disabled={isPending || !bucket.concept_order_id}
                         >
                             {isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                            {isPending ? 'Versturen…' : 'Verstuur'}
+                            {isPending ? 'Versturen…' : waarschuwing ? 'Toch versturen' : 'Verstuur'}
                         </button>
                     </div>
                 </footer>

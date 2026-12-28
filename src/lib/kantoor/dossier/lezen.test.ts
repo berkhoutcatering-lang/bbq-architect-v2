@@ -195,10 +195,12 @@ describe('Bevinding 14: een fust bier is geen emballage', () => {
     });
     it('gewone bijregels herkent de software zelf', () => {
         for (const [o, s] of [['Vrachtkosten', 'transport'], ['Leverkosten', 'transport'], ['Levering', 'transport'], ['Vracht excl. btw', 'transport'], ['Lege fusten retour', 'emballage'], ['Statiegeld fust 20L', 'emballage'], ['Statiegeld fles 330ml', 'emballage'], ['Vracht | 1 | st | 10,00 | 21%', 'transport'], ['Verzending', 'transport'], ['Art. 99 Bezorgkosten', 'transport'], ['Actiekorting 10%', 'korting'], ['Korting 2,5% € 3,00', 'korting'],
-            ['Statiegeld krat 24x33cl', 'emballage'], ['Totaal emballage € 5,60', 'emballage'], ['000999 Statiegeld 24 3,60 21%', 'emballage']] as const) {
+            ['Statiegeld krat 24x33cl', 'emballage'], ['Totaal emballage € 5,60', 'emballage'], ['000999 Statiegeld 24 3,60 21%', 'emballage'], ['Statiegeld blik', 'emballage'], ['Verzendkosten NL', 'transport']] as const) {
             expect(soort(o), o).toEqual({ soort: s, herkomst: 'regel' });
             expect(isBijkomend(o), o).toBe(true);
         }
+        /* Lege blikken koop je om zelf te vullen: alleen met statiegeld of emballage erbij is het een bijregel. Lege flessen en fusten gaan retour en zijn dat altijd. */
+        for (const [o, bij] of [['Lege blikken 500 ml', false], ['Lege blikken statiegeld', true]] as const) expect(isBijkomend(o), o).toBe(bij);
         for (const o of ['Verwerkingskosten € 3,00', 'Brandstoftoeslag', 'Milieubijdrage 1,00']) expect([isBijkomend(o), soort(o).soort], o).toEqual([true, null]);
         for (const o of ['', '10,00 21%', 'Krat', 'Fust 20L', 'Korting 24x33cl 50,00']) expect(isBijkomend(o), o).toBe(false);
     });

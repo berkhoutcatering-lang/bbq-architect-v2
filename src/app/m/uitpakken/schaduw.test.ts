@@ -26,7 +26,7 @@ const invoerId = '00000000-0000-4000-8000-000000000001';
 const UITLEG = 'Het kantoor kijkt nu alleen mee. Je telling is bewaard, de voorraad is niet veranderd.';
 const zet = (levering: string | null, drank = 'echt', ketting: Uit = { data: { soort: 'drank', modus: 'echt' } }, begonnen: string | null = 'T1') => {
     tabellen = {
-        organization_members: { data: { organization_id: 'org' } },
+        organization_members: { data: { organization_id: 'org', role: 'Admin' } },
         voorraad_invoer: { data: { ketting_id: 'k', kantoor_echt_periode: begonnen } },
         kantoor_ketens: ketting,
         kantoor_kettingsoorten: { data: [{ soort: 'drank', modus: drank }, ...(levering ? [{ soort: 'levering', modus: levering, echt_periode: 'T1' }] : [])], error: null },

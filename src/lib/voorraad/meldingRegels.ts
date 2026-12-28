@@ -75,7 +75,7 @@ export function winkelProductMeldingen(producten: WinkelProduct[], slots: Slot[]
                 bron: 'winkel', item_id: p.id, soort: 'voorraad_laag',
                 titel: `Tijd om bij te bestellen: ${p.naam} — nog ${hoeveelheidKort(b, p.eenheid)}`,
                 tekst: `${stand} Minimum: ${hoeveelheidKort(drempel, p.eenheid)}.${best ? ` Op de bestellijst: ${best.eenheid_label ?? hoeveelheidKort(best.besteld, p.eenheid)}.` : ''}`,
-                link: best ? '/inkoop' : WINKEL_LINK(p.id), metadata: { ...meta, bestellen: best?.eenheid_label ?? null },
+                link: best ? '/winkel/bestellijst' : WINKEL_LINK(p.id), metadata: { ...meta, bestellen: best?.eenheid_label ?? null },
             });
         }
     }

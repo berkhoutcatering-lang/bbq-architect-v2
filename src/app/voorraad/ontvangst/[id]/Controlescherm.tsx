@@ -52,7 +52,7 @@ export interface ControleData {
     winkel: { id: string; naam: string; type: string; eenheid: 'stuk' | 'gram'; prijs_per: number; voorraad: number | null }[];
     keuken: { id: number; naam: string; unit: string | null; current_stock: number | null }[];
     leveranciers: { id: number; naam: string }[];
-    dubbel: { id: string; status: string; wanneer: string } | null;
+    dubbel: { id: string; status: string; wanneer: string; /** Van een gelezen factuur, op het uitpakscherm. */ kantoor?: boolean } | null;
     plekHint: Plek | null;
 }
 
@@ -116,7 +116,9 @@ export default function Controlescherm({ data, scanOpen }: { data: ControleData;
             {data.dubbel && (
                 <div className="kf-banner" style={{ marginBottom: 14, borderColor: 'rgba(245,158,11,.45)' }}>
                     <AlertTriangle size={15} />
-                    <span><strong>Deze factuur lijkt al eens ingelezen</strong> ({new Date(data.dubbel.wanneer).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}, {data.dubbel.status}). <Link href={`/voorraad/ontvangst/${data.dubbel.id}`} style={{ color: 'var(--brand)' }}>Bekijk die</Link> voordat je dit boekt.</span>
+                    {data.dubbel.kantoor
+                        ? <span><strong>Van deze leverancier staat al een levering bij Uitpakken.</strong> Is het dezelfde? <Link href={`/m/uitpakken/${data.dubbel.id}`} style={{ color: 'var(--brand)' }}>Tel hem dan daar</Link>, anders komt hij dubbel in de voorraad.</span>
+                        : <span><strong>Deze factuur lijkt al eens ingelezen</strong> ({new Date(data.dubbel.wanneer).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}, {data.dubbel.status}). <Link href={`/voorraad/ontvangst/${data.dubbel.id}`} style={{ color: 'var(--brand)' }}>Bekijk die</Link> voordat je dit boekt.</span>}
                 </div>
             )}
 
@@ -187,7 +189,11 @@ export default function Controlescherm({ data, scanOpen }: { data: ControleData;
                             : <span style={{ color: 'var(--muted)' }}>Niets te boeken</span>}
                     </div>
                     <Button variant="ghost" size="sm" loading={bezig === 'weg'} onClick={() => { if (confirm('Dit concept weggooien? Er wordt niets geboekt.')) void doe('weg', () => verwerpOntvangst({ id: k.id }), 'Weggegooid').then((d) => { if (d) router.push('/voorraad/ontvangst'); }); }}>Weggooien</Button>
-                    <Button icon={<Check size={15} />} disabled={!status.ok} loading={bezig === 'boek'} onClick={() => void doe('boek', () => boekOntvangst({ id: k.id }), (d) => `Geboekt: ${d.winkel ? `${d.winkel} in de winkel` : ''}${d.winkel && d.makerij ? ', ' : ''}${d.makerij ? `${d.makerij} in de makerij` : ''}`)}>Klopt, boeken</Button>
+                    <Button icon={<Check size={15} />} disabled={!status.ok} loading={bezig === 'boek'} onClick={() => void doe('boek', async () => {
+                        const r = await boekOntvangst({ id: k.id });
+                        if (!('dubbel' in r && r.dubbel)) return r;
+                        return confirm(r.error) ? boekOntvangst({ id: k.id, anders: true }) : { error: 'Er is niets geboekt. Zat een deel er al bij? Tik daar op Overslaan en boek de rest.' };
+                    }, (d) => `Geboekt: ${d.winkel ? `${d.winkel} in de winkel` : ''}${d.winkel && d.makerij ? ', ' : ''}${d.makerij ? `${d.makerij} in de makerij` : ''}`)}>Klopt, boeken</Button>
                 </div>
             )}
 

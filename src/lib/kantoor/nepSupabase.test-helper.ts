@@ -1,6 +1,6 @@
 /**
  * Kleine Supabase in het geheugen, alleen voor tests van het kantoor.
- * Kent: select, eq, in, is, gte, order, limit, range, maybeSingle, insert, update,
+ * Kent: select, eq, in, is, or (ilike), gte, order, limit, range, maybeSingle, insert, update,
  * delete en upsert met onConflict (+ ignoreDuplicates), zoals de database.
  */
 type Rij = Record<string, unknown>;
@@ -11,8 +11,8 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
     const rijen = (t: string) => (db[t] ??= []);
     const botst = (t: string, r: Rij, sleutels: string[]) => rijen(t).find((x) => sleutels.every((s) => x[s] === r[s]));
 
-    /** Ook 'plan->>stap', zoals de database. */
-    const waarde = (r: Rij, k: string) => { const [kol, veld] = k.split('->>'); return veld ? (r[kol] as Rij | undefined)?.[veld] : r[kol]; };
+    /** Ook 'plan->>stap' en 'inhoud->product->>id', zoals de database. */
+    const waarde = (r: Rij, k: string) => k.split(/->>?/).reduce<unknown>((w, veld) => (w as Rij | undefined)?.[veld], r);
 
     function from(tabel: string) {
         const filters: ((r: Rij) => boolean)[] = [];
@@ -44,7 +44,7 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
                     rijen(tabel).push(r);
                     gedaan.push(r);
                 }
-                return { data: terug ? gedaan.map((x) => ({ ...x })) : null, error: null };
+                return { data: !terug ? null : enkel ? { ...gedaan[0] } : gedaan.map((x) => ({ ...x })), error: null };
             }
             let set = rijen(tabel).filter((r) => filters.every((f) => f(r)));
             if (soort === 'update') { set.forEach((r) => Object.assign(r, wijziging)); return { data: terug ? set.map((x) => ({ ...x })) : null, error: null }; }
@@ -61,12 +61,16 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
             in: (k: string, v: unknown[]) => { filters.push((r) => v.includes(waarde(r, k))); return q; },
             neq: (k: string, v: unknown) => { filters.push((r) => r[k] !== v); return q; },
             is: (k: string, v: unknown) => { filters.push((r) => (waarde(r, k) ?? null) === v); return q; },
+            ilike: (k: string, v: string) => { filters.push((r) => String(r[k] ?? '').toLowerCase().includes(v.replace(/%/g, '').toLowerCase())); return q; },
+            /* Alleen kolom.ilike.%woord%, gescheiden door komma's. */
+            or: (v: string) => { const w = v.split(',').map((x) => /^(\w+)\.ilike\.%(.*)%$/.exec(x)!); filters.push((r) => w.some(([, k, t]) => String(r[k] ?? '').toLowerCase().includes(t.toLowerCase()))); return q; },
             gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return q; },
             not: () => q,
             order: (kol: string, o?: { ascending?: boolean }) => { volgorde = { kol, op: o?.ascending !== false }; return q; },
             limit: (n: number) => { max = n; return q; },
             range: (van: number, tot: number) => { vanaf = van; max = tot - van + 1; return q; },
             maybeSingle: () => { enkel = true; return q; },
+            single: () => { enkel = true; return q; },
             insert: (r: Rij | Rij[]) => { soort = 'insert'; invoer = Array.isArray(r) ? r : [r]; return q; },
             upsert: (r: Rij | Rij[], o: typeof opties = {}) => { soort = 'upsert'; invoer = Array.isArray(r) ? r : [r]; opties = o; return q; },
             update: (w: Rij) => { soort = 'update'; wijziging = w; return q; },

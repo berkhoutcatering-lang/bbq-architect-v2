@@ -36,8 +36,13 @@ describe('duurVanStap', () => {
         expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x', duur_actief_min: 5, duur_passief_min: 60 }))).toBe(65);
     });
 
-    it('onbekend telt als nul, niet als een schatting', () => {
-        expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x' }))).toBe(0);
+    it('onbekend blijft onbekend, en wordt geen nul', () => {
+        expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x' }))).toBeNull();
+    });
+
+    it('telt het deel dat wel bekend is', () => {
+        expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x', duur_actief_min: 5 }))).toBe(5);
+        expect(duurVanStap(stap({ id: 'a', step_order: 1, tekst: 'x', duur_passief_min: 60 }))).toBe(60);
     });
 });
 
@@ -125,6 +130,11 @@ describe('takenUitReceptuur — achteruit vanaf de uitlevering', () => {
         const pekelMaken = taken.find((t) => t.recipe_step_id === 'a')!;
         expect(pekelMaken.scheduled_at).toBe('2026-09-11T11:40:00.000Z');
         expect(pekelMaken.dagen).toBe(7);
+    });
+
+    it('de avond ervoor is een dag ervoor, ook als het minder dan 24 uur scheelt', () => {
+        const [taak] = takenUitReceptuur({ gerechtId: 'g1', gerechtNaam: 'Proef', uitlevering: '2027-01-08T11:00:00Z', stappen: [stap({ id: 'a', step_order: 1, tekst: 'Garen', duur_passief_min: 780 })] });
+        expect([taak.scheduled_at, taak.dagen]).toEqual(['2027-01-07T22:00:00.000Z', 1]);
     });
 
     it('onbekende duren houden de volgorde overeind', () => {
