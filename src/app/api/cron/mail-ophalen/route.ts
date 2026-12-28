@@ -28,8 +28,8 @@ async function verwerk(req: Request) {
             const maxMs = Math.max(20_000, 200_000 - (Date.now() - start));
             /* Het slot hooguit tot Vercel deze aanroep stopt. Loopt er al een ronde (hij heeft Mail open), dan doet deze niets: goed zo. */
             const slotMs = Math.max(60_000, 290_000 - (Date.now() - start));
-            const uitslag = await mailRonde(svc, maakGmail(t.token), { userId: k.user_id as string, orgId: k.organization_id as string, maxConcepten: 15, maxMs, slotMs, oudeFacturen: true });
-            resultaten.push({ ok: true, ...('oud' in uitslag && uitslag.oud ? { oud: uitslag.oud } : {}) });
+            const uitslag = await mailRonde(svc, maakGmail(t.token), { userId: k.user_id as string, orgId: k.organization_id as string, maxConcepten: 15, maxMs, slotMs, leerlog: true, oudeFacturen: true });
+            resultaten.push({ ok: true, ...('leerlog' in uitslag && uitslag.leerlog ? { leerlog: uitslag.leerlog } : {}), ...('oud' in uitslag && uitslag.oud ? { oud: uitslag.oud } : {}) });
         } catch (e) {
             const fout = e instanceof Error ? e.message : 'onbekend';
             console.error('[cron/mail-ophalen]', fout);

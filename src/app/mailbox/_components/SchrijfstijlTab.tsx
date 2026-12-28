@@ -1,10 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Button from '@/components/Button';
 import Panel from '@/components/chassis/Panel';
 import { useToast } from '@/components/Toast';
+import type { Stand } from '@/lib/mail/leerlog';
 import { bewaarSchrijfstijl } from '../actions';
+import { conceptStand } from '../acties';
+import ConceptStand from './ConceptStand';
 
 interface Props {
     settingsId: string | number | undefined;
@@ -18,6 +21,9 @@ export default function SchrijfstijlTab({ settingsId, schrijfstijl, handtekening
     const [stijl, setStijl] = useState(schrijfstijl);
     const [onder, setOnder] = useState(handtekening);
     const [bezig, setBezig] = useState(false);
+    /** De tussenstand is extra: niet te lezen, dan staat hij er niet. */
+    const [stand, setStand] = useState<Stand | null>(null);
+    useEffect(() => { let weg = false; void conceptStand().then((s) => { if (!weg) setStand(s); }).catch(() => undefined); return () => { weg = true; }; }, []);
 
     async function bewaar() {
         if (settingsId == null) { toast('Vul eerst je bedrijfsgegevens in', 'error'); return; }
@@ -29,6 +35,7 @@ export default function SchrijfstijlTab({ settingsId, schrijfstijl, handtekening
     }
 
     return (
+        <div style={{ display: 'grid', gap: 16 }}>
         <Panel title="Hoe je mails klinken">
             <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 0 }}>
                 Concepten volgen wat hier staat. Beschrijf hoe je klanten aanspreekt en plak een paar mails die je zelf schreef.
@@ -43,5 +50,7 @@ export default function SchrijfstijlTab({ settingsId, schrijfstijl, handtekening
             </div>
             <Button variant="brand" loading={bezig} onClick={bewaar}>Bewaar schrijfstijl</Button>
         </Panel>
+        {stand && <ConceptStand stand={stand} />}
+        </div>
     );
 }

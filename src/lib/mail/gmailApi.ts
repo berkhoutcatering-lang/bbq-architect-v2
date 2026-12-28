@@ -20,7 +20,7 @@ export class GmailTeDrukFout extends Error {
 }
 
 /** Gmail gaf een foutcode. Onder de 500 is het verzoek geweigerd; vanaf 500 weten we niet wat er al gebeurd is. */
-class GmailStatusFout extends Error {
+export class GmailStatusFout extends Error {
     constructor(readonly status: number) { super(`Gmail gaf ${status}`); this.name = 'GmailStatusFout'; }
 }
 

@@ -8,11 +8,13 @@ import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { formatEur } from '@/lib/format';
 import { begroeting, factuurBlok, haalAllesOp, lijstVoor, voortgang, wanneerKort, wanneerLang, type Weergave } from '@/lib/mail/scherm';
+import { keurConcept, oordeelVan } from '@/lib/mail/controle';
 import type { Map } from '@/lib/mail/sorteer';
 import { heeftOpenPlek } from '@/lib/mail/tekst';
 import type { MailRij, OpenMail } from '../acties';
 import { ECHTE_ACTIES, type MailActies } from './mailActies';
 import BijlageKijker from './BijlageKijker';
+import ControleRegel from './ControleRegel';
 import { naVersturen } from './naVersturen';
 import KoppelKaart, { type KoppelWaarom } from './KoppelKaart';
 import NieuweMailLade, { type Klaargezet } from './NieuweMailLade';
@@ -52,6 +54,8 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
     const [tekst, setTekst] = useState('');
     const [schrijven, setSchrijven] = useState(false);
     const [wens, setWens] = useState('');
+    /** Hij drukte op "Klopt wel" bij dit concept. */
+    const [kloptWel, setKloptWel] = useState(false);
     const [bezig, setBezig] = useState<string | null>(null);
     const [koppelen, setKoppelen] = useState<KoppelWaarom | null>(beginKoppelen);
     const [ophalen, setOphalen] = useState(false);
@@ -137,7 +141,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
 
     const kies = useCallback(async (m: MailRij) => {
         gevraagd.current = m.id;
-        setGekozenId(m.id); setOpen(null); setOpenFout(null); setLaden(true); setSchrijven(false); setWens('');
+        setGekozenId(m.id); setOpen(null); setOpenFout(null); setLaden(true); setSchrijven(false); setWens(''); setKloptWel(false);
         const r = await a.leesMail(m.id);
         if (gevraagd.current !== m.id) return; // hij koos intussen een andere mail
         setLaden(false);
@@ -179,10 +183,19 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
         } finally { setBezig(null); }
     };
 
+    /* De bedragen in het concept tegen de bestelling en het gesprek. Meet altijd mee, maar is pas te zien als de schakelaar aanstaat. */
+    const controleBron = useMemo(() => (open?.controle ? { bestellingen: open.controle.bestellingen, gesprek: [{ tekst: open.tekst, vanMij: false }, ...open.gesprek] } : null), [open]);
+    const keuring = useMemo(() => (open?.concept && controleBron ? keurConcept(tekst, open.concept.tekst, controleBron) : null), [open, controleBron, tekst]);
+
     const stuur = () => {
         if (!gekozen || !vanAdres) return;
         const m = gekozen;
-        void doe('verstuur', () => a.verstuur({ mailId: m.id, onderwerp, tekst, vanAdres }), () => weg(m, `Verstuurd aan ${m.van_naam ?? m.van_email}`, false));
+        const c = open?.concept;
+        const concept = c ? {
+            id: c.id, controle: controleBron ? keurConcept(c.tekst, c.tekst, controleBron).stand : 'niet_gedraaid' as const,
+            oordeel: controleBron ? oordeelVan({ tekst, concept: c.tekst, bron: controleBron, kloptWel }) : null,
+        } : null;
+        void doe('verstuur', () => a.verstuur({ mailId: m.id, onderwerp, tekst, vanAdres, concept }), () => weg(m, `Verstuurd aan ${m.van_naam ?? m.van_email}`, false));
     };
     const handel = (hoe: 'klaar' | 'gelezen' | 'betaald', melding: string) => {
         if (!gekozen) return;
@@ -204,7 +217,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
             setBezig(null);
             if (r.ok === false) { toast(r.fout, 'error'); if (r.koppelen) setKoppelen('verlopen'); return; }
             if (gevraagd.current !== m.id) return; // het concept is bewaard bij zijn eigen mail; hier staat nu een andere open
-            if (r.concept) { setOpen((o) => (o ? { ...o, concept: r.concept } : o)); setOnderwerp(r.concept.onderwerp); setTekst(r.concept.tekst); }
+            if (r.concept) { setOpen((o) => (o ? { ...o, concept: r.concept } : o)); setOnderwerp(r.concept.onderwerp); setTekst(r.concept.tekst); setKloptWel(false); }
             setSchrijven(true); setWens('');
         });
     };
@@ -434,6 +447,7 @@ export default function MailScherm({ begin, afgehandeldVandaag: beginAf, naam, k
                                                 <textarea className="m-veld" value={tekst} onChange={(e) => setTekst(e.target.value)} aria-label="Antwoord" placeholder="Typ je antwoord, of laat er een schrijven." />
                                                 {open.concept?.steunt_op && <p className="m-zacht" style={{ fontSize: 13 }}><Sparkles size={12} style={{ verticalAlign: -1 }} /> {open.concept.steunt_op}</p>}
                                                 {nogInvullen && <div className="m-let">Vul eerst in wat nog tussen [haken] staat. Daarna kun je versturen.</div>}
+                                                {open.controle?.tonen && keuring && <ControleRegel keuring={keuring} kloptWel={kloptWel} zegKlopt={() => setKloptWel(true)} />}
                                                 <div className="m-regel">
                                                     <input className="m-veld" style={{ flex: '1 1 200px', width: 'auto' }} value={wens} onChange={(e) => setWens(e.target.value)} placeholder="Anders schrijven: korter, vraag naar allergieën…" aria-label="Aanwijzing voor een nieuw concept"
                                                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); herschrijf(); } }} />
