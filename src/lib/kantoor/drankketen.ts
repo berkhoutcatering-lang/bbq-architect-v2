@@ -53,8 +53,8 @@ const VERPAKKING = /\b(doos|dozen|krat|kratten|tray|trays|colli|karton|kartons|o
 /** Hier staat zelf al dat het per fles of blik gaat, net als rekenOm in dossier/artikel.ts. */
 const PER_STUK = /^(fles|flessen|flesjes?|blik|blikken|blikjes?)$/i;
 export const STUKS = /^(st|stuks?)$/i;
-/** Onder deze prijs per stuk is de prijs op papier waarschijnlijk al per stuk. */
-const TE_GOEDKOOP_CENTS = 30;
+/** Onder deze prijs per stuk is de prijs op papier waarschijnlijk al per stuk. Een fles van 70 cl of meer kost nooit zo weinig als een blikje. */
+const teGoedkoop = (naam: string) => (inhoudUit(naam)?.cl ?? 0) >= 70 ? 200 : 30;
 export const isVerpakking = (tekst: string) => VERPAKKING.test(tekst);
 const MAAL = /(?<![\d.,])\d{1,3}\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:cl|ml|l|liter)\b/i;
 
@@ -77,7 +77,7 @@ function stuksUit(naam: string, eenheid: string, prijs: number | null): number |
     const n = los.size === 1 ? [...los][0] : null;
     if (n === null || n <= 0) return null;
     /* "24x33cl" per stuk gerekend: 24 stuks in een doos, of één flesje uit een doos van 24? Een onmogelijk lage prijs zegt het laatste, dus vragen. */
-    if (STUKS.test(eenheid) && !VERPAKKING.test(naam) && MAAL.test(naam) && prijs !== null && (prijs / n) * 100 < TE_GOEDKOOP_CENTS) return null;
+    if (STUKS.test(eenheid) && !VERPAKKING.test(naam) && MAAL.test(naam) && prijs !== null && (prijs / n) * 100 < teGoedkoop(naam)) return null;
     return n;
 }
 
@@ -220,8 +220,10 @@ export const DOOS_ONBEKEND = 'hoeveel stuks er in de doos zitten staat er niet: 
 export const WIJN_ZONDER_REGEL = 'wijn: nog geen prijsregel, kies de prijs zelf';
 const WIJNWOORD = /\b(wijn|cava|champagne|prosecco|spumante|cr[ée]mant|rioja|chardonnay|merlot|primitivo|sauvignon|pinot|shiraz|syrah|verdejo|garnacha|grenache|riesling|ripasso|chianti|bordeaux|(?<!duchesse de )bourgogne(?! des flandres))\b/i;
 const BIERSTIJL = /\([^)]*(?:\b(?:ale|stout|porter|saison|sour|gose|geuze|gueuze|kriek|lambic|lambiek|pils|pilsner|lager|weizen|witbier|bo[ck]k?|blonde?|dubbel|tripel|triple|quadrupel|barley ?wine|bier|beer)|ipa)\b/i;
+/** Kleine flessen wijn: deze maten zeggen niets over bier. */
+const KLEINE_WIJN_CL = [18.7, 18.8, 20, 25, 37.5];
 /** Een bier heet soms naar een druif of een wijnstreek. Wijst er iets op bier, dan telt het wijnwoord niet. */
-const lijktWijn = (r: Drankregel) => WIJNWOORD.test(r.origineel) && !BIERSTIJL.test(r.origineel) && !/\bblik(ken|jes?)?\b/i.test(r.origineel) && !(r.inhoudCl !== null && r.inhoudCl <= 50);
+const lijktWijn = (r: Drankregel) => WIJNWOORD.test(r.origineel) && !BIERSTIJL.test(r.origineel) && !/\bblik(ken|jes?)?\b/i.test(r.origineel) && !(r.inhoudCl !== null && r.inhoudCl <= 50 && !KLEINE_WIJN_CL.includes(r.inhoudCl));
 
 const MAX_WINKELPRIJS_CENTS = 500;
 

@@ -80,11 +80,12 @@ export function maakUitpaklijst(
         /* Een onbekende doos: bewaar wat er op papier staat ("2 doos"), zodat een ontbrekende doos opvalt. De omrekening en de
            prijs blijven leeg: met de doosprijs erbij zou het boeken die als stukprijs opslaan. */
         const onbekend = g.stuksPerDoos === null, eenheid = String(items[i]?.unit ?? '').trim();
+        const verpakt = !eenheid || isVerpakking(eenheid) || isVerpakking(g.origineel);
         regels.push({
             volgorde: i,
             bron_naam: g.origineel,
             bron_aantal: onbekend ? getal(items[i]?.aantal) : g.aantalStuks,
-            bron_eenheid: !onbekend ? 'stuk' : STUKS.test(eenheid) && !isVerpakking(g.origineel) ? null : 'doos',
+            bron_eenheid: !onbekend ? 'stuk' : verpakt ? 'doos' : STUKS.test(eenheid) ? null : eenheid,
             bron_prijs_cents: g.stukprijsExclCents,
             btw_pct: g.btwPct === 0 || g.btwPct === 9 || g.btwPct === 21 ? g.btwPct : null,
             omrekening: onbekend ? null : 1,

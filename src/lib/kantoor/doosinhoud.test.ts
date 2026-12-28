@@ -30,6 +30,10 @@ describe('twee dozen van € 42', () => {
         expect(leesRegel(r('24x33cl', 2, 44.4, { unit: 'stuks' }))).toMatchObject({ aantalStuks: 48, stukprijsExclCents: 185 });
         expect(leesRegel(r('doos 24x33cl', 2, 6, { unit: 'stuks' }))).toMatchObject({ aantalStuks: 48, stukprijsExclCents: 25 });
     });
+    it('stuks met 6 x 75cl: € 7 is een fles, € 42 een doos', () => {
+        expect(leesRegel(r('6 x 75cl', 12, 7, { unit: 'stuks' }))).toMatchObject({ stuksPerDoos: null, aantalStuks: null });
+        expect(leesRegel(r('6 x 75cl', 2, 42, { unit: 'stuks' }))).toMatchObject({ aantalStuks: 12, stukprijsExclCents: 700 });
+    });
     it('een losse fles blijft een losse fles', () => expect(kort(r('75cl fles', 12, 7))).toEqual(['drank', 12, 700, 75]));
 });
 
@@ -78,6 +82,13 @@ describe('het plan en de keurder', () => {
         expect(maakPlan([{ ...r('', 24, 1.85), naam }], [], { wijnleverancier: true })[0].wijn).toBe(true);
     });
     it('Bourgogne zonder iets van bier blijft wijn', () => expect(maakPlan([{ ...r('', 6, 7), naam: 'Bourgogne Proef 2022 (rood 13%) 75cl fles' }], [])[0].wijn).toBe(true));
+    it.each([['Primitivo Proef 37,5cl fles'], ['Prosecco Proef 20cl'], ['Merlot Proef 187 ml']])('een kleine fles wijn blijft wijn: %s', (naam) => {
+        expect(maakPlan([{ ...r('', 12, 5), naam }], [])[0]).toMatchObject({ wijn: true, prijsVoorstelCents: null });
+    });
+    it('anderhalve kilo is geen anderhalve doos', () => {
+        const items = [{ naam: 'Proefkaas', aantal: 1.5, prijs: 12, btw_pct: 9, unit: 'kg' }];
+        expect(maakUitpaklijst(maakPlan(items, []), new Map(), items).regels[0]).toMatchObject({ bron_aantal: 1.5, bron_eenheid: 'kg' });
+    });
     it('wijn krijgt geen voorstel met de biergrens', () => {
         for (const plan of [maakPlan([r('75cl fles', 6, 7)], [], { wijnleverancier: true }), maakPlan([{ ...r(''), naam: 'Primitivo Proef 75cl fles' }], [])]) {
             expect(plan[0]).toMatchObject({ prijsVoorstelCents: null, wijn: true, let_op: [WIJN_ZONDER_REGEL] });

@@ -111,6 +111,10 @@ describe('allergieën navragen', () => {
     it('niet als er al iets bekend is, in het vak of in de opmerking', () => {
         expect(allergieVragen([order(1, { wensen: { ...GEEN, allergenen: ['noten'] } }), order(2, { wensen: { ...GEEN, glutenvrij: 2 } }), order(3, { opmerking: 'Eén persoon met notenallergie' })], [], MA)).toEqual([]);
     });
+    it('een allergeen in een productnaam is geen antwoord van de klant, in de toelichting wel', () => {
+        expect(allergieVragen([order(1, { opmerking: '12× Zalmschaal met sesam: prijs volgt' })], [], MA)).toHaveLength(1);
+        expect(allergieVragen([order(1, { opmerking: '12× Zalmschaal: zonder noten' }), order(2, { opmerking: '12× Zalmschaal: prijs volgt\nLet op: sesamallergie' })], [], MA)).toEqual([]);
+    });
     it('niet bij een los product, drank of iets dat al weg is', () => {
         expect(allergieVragen([order(1, {}, [regel({ aantal: 1 })]), order(2, {}, [regel({ alcohol: true })]), order(3, {}, [regel({ opgehaald_at: '2027-01-04T10:00:00Z' })])], [], MA)).toEqual([]);
     });
