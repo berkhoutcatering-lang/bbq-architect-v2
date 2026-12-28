@@ -7,7 +7,7 @@ import type { Bronnen, OpdrachtRij } from './stand';
 
 const kaart: Bordkaart = {
     id: '', dossierId: null, afzender: 'facturen@voorbeeld.test', factuurnummer: null, datum: null, totaalCents: null, credit: false, stand: 'klopt', punten: [], leverancier: 'Voorbeeldbrouwer',
-    vraag: null, vraagtekst: null, magKlaar: false, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '', telling: null, verschillen: 0,
+    vraag: null, vraagtekst: null, vraagjes: [], zelfInvoeren: false, magKlaar: false, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '', telling: null, verschillen: 0,
 };
 
 export function voorbeeldBronnen(nu = new Date()): Bronnen {
@@ -20,6 +20,7 @@ export function voorbeeldBronnen(nu = new Date()): Bronnen {
     return {
         nu,
         bron: 'voorbeeld',
+        herinneringen: [{ mailId: 'voorbeeld', van: 'Proefgroothandel Noord', aantal: 2, titel: '2 betalingsherinneringen van Proefgroothandel Noord', onder: '€ 127,40 en het bedrag staat alleen in de bijlage · laatste mail 18 december' }],
         opdrachten: [
             op('factuur-prijs', 'manager', levering, 'klaar', 50),
             op('factuur-prijs', 'factuurlezer', 'Elings 90412', 'klaar', 52, null, 1),

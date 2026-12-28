@@ -1,5 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { isActiefLid } from '@/lib/actiefLid';
+
+/* Alleen een lid van de organisatie van deze template. Een gedeelde template (zonder organisatie): elk lid.
+   Geeft het antwoord als het niet mag, anders de client om mee verder te gaan. */
+async function slot(id: string) {
+  const authSb = await createServerSupabase();
+  const { data: { user } } = await authSb.auth.getUser();
+  if (!user) return { nee: NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 }) };
+  const sb = createServiceSupabase();
+  const { data: van } = await sb.from('pdf_templates').select('organization_id').eq('id', id).maybeSingle();
+  if (!van) return { nee: NextResponse.json({ error: 'Template niet gevonden' }, { status: 404 }) };
+  if (!(await isActiefLid(authSb, user, van.organization_id as string | null))) return { nee: NextResponse.json({ error: 'Geen toegang tot deze template' }, { status: 403 }) };
+  return { sb };
+}
 
 // GET — Single template
 export async function GET(
@@ -7,11 +21,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const authSb = await createServerSupabase();
-  const { data: { user } } = await authSb.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 });
+  const { nee, sb } = await slot(id);
+  if (nee) return nee;
 
-  const sb = createServiceSupabase();
   const { data: template, error } = await sb
     .from('pdf_templates')
     .select('*')
@@ -29,14 +41,11 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const authSb = await createServerSupabase();
-  const { data: { user } } = await authSb.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 });
+  const { nee, sb } = await slot(id);
+  if (nee) return nee;
 
   const body = await request.json();
   const { name, blocks, pageSettings, isDefault } = body;
-
-  const sb = createServiceSupabase();
 
   // If setting as default, unset existing defaults
   if (isDefault) {
@@ -81,11 +90,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const authSb = await createServerSupabase();
-  const { data: { user } } = await authSb.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 });
+  const { nee, sb } = await slot(id);
+  if (nee) return nee;
 
-  const sb = createServiceSupabase();
   const { error } = await sb.from('pdf_templates').delete().eq('id', id);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

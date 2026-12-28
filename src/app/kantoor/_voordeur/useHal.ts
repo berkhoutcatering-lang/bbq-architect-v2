@@ -7,7 +7,7 @@ import { inBeeld } from '@/lib/bestellingen/bestellijst';
 import type { KamerStand } from '@/lib/kantoor/hotel/stand';
 import { useBtwTaak } from '@/lib/kantoor/cijfers/useBtwTaak';
 import { useAanvraagTaak } from '@/lib/kantoor/klant/useAanvraagTaak';
-import { halTaken, type HalTaak } from '@/lib/kantoor/voordeur';
+import { halTaken, isHerinnering, type HalTaak } from '@/lib/kantoor/voordeur';
 import { useMijnTaken } from '@/lib/today/useMijnTaken';
 import type { Vandaag } from '@/lib/today/useVandaag';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
@@ -24,7 +24,7 @@ export function useHal(v: Pick<Vandaag, 'facturen' | 'mail' | 'geladen'>, bestel
         if (!klaar) return null;
         const { nu: haast, rand } = halTaken(data?.stand.taken ?? [], taken);
         const eigen = [aanvraag.taak, btw.taak].filter((t): t is HalTaak => t !== null);
-        return { nu: [...eigen.filter((t) => !t.rand), ...haast], rand: [...eigen.filter((t) => t.rand), ...rand] };
+        return { nu: [...haast.filter(isHerinnering), ...eigen.filter((t) => !t.rand), ...haast.filter((t) => !isHerinnering(t))], rand: [...eigen.filter((t) => t.rand), ...rand] };
     }, [klaar, data, taken, btw.taak, aanvraag.taak]);
     return {
         nu: verdeeld?.nu ?? null, rand: verdeeld?.rand ?? null, klokNu: nu, kamers: data?.stand.kamers ?? null, voornaam: data?.voornaam ?? null,

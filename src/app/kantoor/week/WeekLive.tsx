@@ -5,12 +5,12 @@ import { zetHandmatigeBestelling } from '@/app/winkel/actions';
 import { useToast } from '@/components/Toast';
 import { eindeVanWeek } from '@/lib/kantoor/dagsoort';
 import type { WeekStand } from '@/lib/kantoor/week/laden';
-import { bouwPlanning } from '@/lib/planning/planning';
+import { bouwPlanning, zonderDag } from '@/lib/planning/planning';
 import { usePlanning } from '@/lib/planning/usePlanning';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { useOphalen } from '../_werk/useBlad';
 import WeekBeeld from '../_werk/WeekBeeld';
-import { markeerGevraagd, stelOpnieuwVoor, verdeelKlussen, zetKlusKlaar } from './actions';
+import { bekijkVoorbereiding, maakVoorbereiding, markeerGevraagd, stelOpnieuwVoor, verdeelKlussen, zetKlusKlaar } from './actions';
 
 export default function WeekLive() {
     const toast = useToast();
@@ -33,8 +33,10 @@ export default function WeekLive() {
         return null;
     };
     return (
-        <WeekBeeld week={week} fout={fout} planning={plan ? bouwPlanning(plan.rijen, b, true) : null} mist={plan?.mist ?? []} vandaag={vandaag} acties={{
+        <WeekBeeld week={week} fout={fout} planning={plan ? bouwPlanning(plan.rijen, b, true) : null} los={plan ? zonderDag(plan.rijen, vandaag) : []} mist={plan?.mist ?? []} vandaag={vandaag} acties={{
             verdeel: async (klussen) => na(await verdeelKlussen({ klussen }), klussen.some((k) => k.dag) ? 'De klussen staan in Planning.' : 'Deze stelt het kantoor niet meer voor.'),
+            bekijk: (eventId) => bekijkVoorbereiding({ eventId }),
+            bereidVoor: async (eventId, gezien) => na(await maakVoorbereiding({ eventId, gezien }), 'De taken staan bij de opdracht.'),
             opnieuw: async () => na(await stelOpnieuwVoor(), 'Ze staan er weer bij.'),
             klusKlaar: async (id, klaar) => na(await zetKlusKlaar({ id, klaar }), klaar ? 'Klaar.' : 'Staat weer open.'),
             opLijst: async (productId, aantal) => na(await zetHandmatigeBestelling({ productId, aantal }), 'Staat op de bestellijst van de winkel.'),

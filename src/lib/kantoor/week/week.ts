@@ -2,23 +2,25 @@
  * De week klaarzetten: wat er op maandag geregeld wordt zodat dinsdag gewoon
  * kan beginnen. Puur; de rijen en de dag komen van buiten.
  *
- * Vier stappen: de keukenklussen verdelen, bestellen, aanvullen wat bijna op
- * is en navragen wat over allergieën niet bekend is. Het kantoor stelt voor,
- * Mathijs beslist. Allergieën vult het kantoor nooit in; het vraagt alleen.
+ * Vijf stappen: de keukenklussen verdelen, opdrachten voorbereiden, bestellen,
+ * aanvullen wat bijna op is en navragen wat over allergieën niet bekend is. Het
+ * kantoor stelt voor, Mathijs beslist. Allergieën vult het kantoor nooit in; het
+ * vraagt alleen. Een tijd die nergens staat, blijft leeg.
  */
 import { eindeVanWeek, soortDag } from '@/lib/kantoor/dagsoort';
+import type { ArtikelStappen, GerechtStap } from '@/lib/keukenplanner/gerechtStappen';
 import { TEKST_LETOP } from '@/lib/today/bestelling-taken';
 import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 import type { Wensen } from '@/lib/winkel/store';
 
-export interface WeekRegel { id: number; naam: string; aantal: number; klaar_op: string; klaargezet_at: string | null; opgehaald_at: string | null; alcohol: boolean | null; event_id: number | null }
+export interface WeekRegel { id: number; naam: string; aantal: number; klaar_op: string; klaargezet_at: string | null; opgehaald_at: string | null; alcohol: boolean | null; event_id: number | null; artikel_id?: string | null }
 export interface WeekOrder {
     id: number; nummer: string; contact_naam: string | null; contact_email: string | null; contact_telefoon: string | null;
     opmerking: string | null; wensen: Wensen | null;
     winkel_order_regels: WeekRegel[];
 }
 export const WEEKORDER_KOLOMMEN = 'id, nummer, contact_naam, contact_email, contact_telefoon, opmerking, wensen, '
-    + 'winkel_order_regels!inner(id, naam, aantal, klaar_op, klaargezet_at, opgehaald_at, alcohol, event_id)';
+    + 'winkel_order_regels!inner(id, naam, aantal, klaar_op, klaargezet_at, opgehaald_at, alcohol, event_id, artikel_id)';
 /** Zo ver vooruit kijkt de week: allergieën vraag je op tijd na. */
 export const WEKEN_VOORUIT_DAGEN = 14;
 
@@ -30,7 +32,8 @@ const watVan = (regels: readonly WeekRegel[]) => regels.map((r) => (r.aantal ===
 /** Wat er per ophaaldag nog gemaakt moet worden. Drank en wat al klaarstaat hoeft niet. */
 function teMaken(o: WeekOrder): Map<string, WeekRegel[]> {
     const dagen = new Map<string, WeekRegel[]>();
-    for (const r of o.winkel_order_regels) {
+    /* De database geeft de regels in wisselende volgorde. Vast op nummer, anders hoort de dag die hij bij taak 1 koos straks bij een andere taak. */
+    for (const r of [...o.winkel_order_regels].sort((a, b) => a.id - b.id)) {
         if (r.alcohol || r.klaargezet_at || r.opgehaald_at) continue;
         const dag = r.klaar_op.slice(0, 10);
         dagen.set(dag, [...(dagen.get(dag) ?? []), r]);
@@ -45,16 +48,30 @@ function teMaken(o: WeekOrder): Map<string, WeekRegel[]> {
  * bestelling en ophaaldag hij hoort. Ook "allergieën gevraagd" en "deze
  * bestelronde is gedaan" staan daar, als taak die meteen af is.
  */
-export interface KlusRij { id: number; text: string | null; dagen: number | null; status: string | null; batch_key: string | null; completed_at?: string | null }
-export const KLUS_KOLOMMEN = 'id, text, dagen, status, batch_key, completed_at';
+export interface KlusRij { id: number; text: string | null; dagen: number | null; status: string | null; batch_key: string | null; completed_at?: string | null; duration_min?: number | null }
+export const KLUS_KOLOMMEN = 'id, text, dagen, status, batch_key, completed_at, duration_min';
 /** Filter voor PostgREST: alleen de taken van het kantoor. */
 export const KANTOORTAKEN = 'batch_key.like."bestelling:*",batch_key.like."allergie:*",batch_key.like."bestelronde:*"';
 export const allergieSleutel = (orderId: number) => `allergie:${orderId}`;
 export const rondeSleutel = (leverancierId: number, dag: string) => `bestelronde:${leverancierId}:${dag}`;
-export interface KlusVoorstel { sleutel: string; orderId: number; titel: string; wat: string; ophaaldag: string; /** Voorgestelde dag om het te maken. */ dag: string; dagen: string[] }
-export interface Keukenklus { id: number; orderId: number; ophaaldag: string; dag: string; tekst: string; klaar: boolean }
+/** Een kleine taak binnen een klus, uit een stap bij het gerecht. In `tekst` staat voor hoeveel van wat. */
+export interface KlusStap { nr: number; tekst: string; /** null = die tijd staat nergens. */ minuten: number | null; /** Zoveel dagen vóór de maakdag moet hij beginnen, volgens de tijden die wél in het recept staan. */ eerder: number; /** Hier of verderop staat een stap zonder tijd: `eerder` is dan het minste. */ onzeker?: true }
+export interface KlusVoorstel {
+    sleutel: string; orderId: number; titel: string; wat: string; ophaaldag: string; /** Voorgestelde dag om het te maken. */ dag: string; /** Van vandaag tot en met de ophaaldag. */ dagen: string[];
+    /** De kleine taken. Leeg = bij geen enkel gerecht staan stappen; dan is het één klus. */
+    stappen?: KlusStap[];
+}
+export interface Keukenklus { id: number; orderId: number; ophaaldag: string; dag: string; tekst: string; klaar: boolean; /** Alleen bij een kleine taak uit een verdeelde klus. */ nr?: number; /** null = tijd nog invullen. */ minuten?: number | null }
 
 export const klusSleutel = (orderId: number, ophaaldag: string) => `bestelling:${orderId}:${ophaaldag}`;
+/** Zo heet het in de melding als de stappen bij de gerechten niet te lezen waren; verdelen kan dan niet. */
+export const STAPPEN_MIST = 'de stappen bij de gerechten';
+/** Een kleine taak heeft de sleutel van zijn klus met een nummer erachter. */
+export const stapSleutel = (sleutel: string, nr: number) => `${sleutel}:${nr}`;
+/** De sleutel van de hele klus, ook als dit er een kleine taak uit is. */
+export const heleSleutel = (sleutel: string) => sleutel.replace(/^(bestelling:\d+:\d{4}-\d{2}-\d{2}):\d+$/, '$1');
+/** Filter voor PostgREST: de klus van een bestelling, in één stuk of verdeeld in kleine taken. */
+export const klusFilter = (orderId: number, ophaaldag: string) => { const k = klusSleutel(orderId, ophaaldag); return `batch_key.eq."${k}",batch_key.like."${k}:*"`; };
 /** Een taak die het kantoor zelf bijhoudt (klus, allergievraag, bestelronde). Geen voorbereiding van een feest. */
 export const isKantoorTaak = (sleutel: string | null | undefined) => /^(bestelling|allergie|bestelronde):/.test(sleutel ?? '');
 /** Alleen de aantekeningen ("allergieën gevraagd", "bestelronde klaar"): die zijn geen keukenwerk. */
@@ -67,8 +84,37 @@ function maakdag(ophaaldag: string, vandaag: string): string {
     return ophaaldag;
 }
 
-export function klusVoorstellen(orders: readonly WeekOrder[], bestaand: readonly KlusRij[], vandaag: string): KlusVoorstel[] {
-    const al = new Set(bestaand.map((k) => k.batch_key));
+/**
+ * De regels van één dag in kleine taken, één per stap die bij het gerecht staat. Een regel zonder stappen is zelf één taak. `eerder` volgt uit de
+ * bekende tijden: na deze stap komt nog zoveel werk en wachten. Meer dan een halve dag = de dag ervoor beginnen.
+ */
+function kleineTaken(regels: readonly WeekRegel[], bron: ArtikelStappen): KlusStap[] {
+    const groepen = new Map<string, { regels: WeekRegel[]; stappen: GerechtStap[] }>();
+    for (const r of regels) {
+        const g = r.artikel_id ? bron.get(r.artikel_id) : undefined, sleutel = g?.gerechtId ?? `regel-${r.id}`;
+        const al = groepen.get(sleutel);
+        if (al) al.regels.push(r); else groepen.set(sleutel, { regels: [r], stappen: g?.stappen ?? [] });
+    }
+    if (![...groepen.values()].some((g) => g.stappen.length)) return [];
+    const uit: KlusStap[] = [];
+    for (const g of groepen.values()) {
+        const wat = watVan(g.regels);
+        if (!g.stappen.length) { uit.push({ nr: uit.length + 1, tekst: wat, minuten: null, eerder: 0 }); continue; }
+        const som = (l: readonly GerechtStap[]) => l.reduce((n, x) => n + (x.minuten ?? 0), 0);
+        g.stappen.forEach((x, i) => {
+            /* Bouwstenen kunnen naast elkaar; het gerecht zelf komt erna. */
+            const straks = g.stappen.slice(i).filter((y) => y.deel === x.deel || (x.deel !== null && y.deel === null));
+            uit.push({ nr: uit.length + 1, tekst: `${wat} · ${x.tekst}`, minuten: x.minuten, eerder: Math.round(som(straks) / 1440), ...(straks.some((y) => y.minuten === null) ? { onzeker: true as const } : {}) });
+        });
+    }
+    return uit;
+}
+
+/** Alle kleine taken staan voorgesteld op dezelfde dag; hij schuift zelf. Zegt het recept dat iets eerder moet beginnen (pekelen, garen), dan is dit de uiterste dag. */
+export const uiterlijkBeginnen = (s: Pick<KlusStap, 'eerder'>, maken: string): string | null => (s.eerder ? plusDagen(maken, -s.eerder) : null);
+
+export function klusVoorstellen(orders: readonly WeekOrder[], bestaand: readonly KlusRij[], vandaag: string, bron: ArtikelStappen = new Map()): KlusVoorstel[] {
+    const al = new Set(bestaand.map((k) => heleSleutel(k.batch_key ?? '')));
     const tot = eindeVanWeek(vandaag);
     return orders.flatMap((o) => [...teMaken(o)].flatMap(([ophaaldag, regels]) => {
         const sleutel = klusSleutel(o.id, ophaaldag);
@@ -77,17 +123,24 @@ export function klusVoorstellen(orders: readonly WeekOrder[], bestaand: readonly
         if (dag > tot) return [];
         const dagen: string[] = [];
         for (let d = vandaag; d <= ophaaldag; d = plusDagen(d, 1)) dagen.push(d);
-        return [{ sleutel, orderId: o.id, titel: naamVan(o), wat: watVan(regels), ophaaldag, dag, dagen }];
+        const stappen = kleineTaken(regels, bron);
+        return [{ sleutel, orderId: o.id, titel: naamVan(o), wat: watVan(regels), ophaaldag, dag, dagen, ...(stappen.length ? { stappen } : {}) }];
     })).sort((a, b) => a.dag.localeCompare(b.dag) || a.ophaaldag.localeCompare(b.ophaaldag) || a.titel.localeCompare(b.titel, 'nl'));
 }
+
+/** De kleine taken van één klant blijven bij elkaar, op volgorde. */
+const klant = (k: Pick<Keukenklus, 'tekst'>) => k.tekst.split(': ')[0];
 
 /** De klussen die verdeeld zijn. "Niet nodig" (skipped) staat er niet meer bij. */
 export function keukenklussen(rijen: readonly KlusRij[]): Keukenklus[] {
     return rijen.flatMap((r) => {
-        const m = /^bestelling:(\d+):(\d{4}-\d{2}-\d{2})$/.exec(r.batch_key ?? '');
+        const m = /^bestelling:(\d+):(\d{4}-\d{2}-\d{2})(?::(\d{1,3}))?$/.exec(r.batch_key ?? '');
         if (!m || r.status === 'skipped') return [];
-        return [{ id: r.id, orderId: Number(m[1]), ophaaldag: m[2], dag: plusDagen(m[2], -Math.max(0, r.dagen ?? 0)), tekst: r.text ?? 'Klus', klaar: r.status === 'done' }];
-    }).sort((a, b) => a.dag.localeCompare(b.dag) || a.tekst.localeCompare(b.tekst, 'nl'));
+        return [{
+            id: r.id, orderId: Number(m[1]), ophaaldag: m[2], dag: plusDagen(m[2], -Math.max(0, r.dagen ?? 0)), tekst: r.text ?? 'Klus', klaar: r.status === 'done',
+            ...(m[3] ? { nr: Number(m[3]), minuten: r.duration_min || null } : {}),
+        }];
+    }).sort((a, b) => a.dag.localeCompare(b.dag) || klant(a).localeCompare(klant(b), 'nl') || a.orderId - b.orderId || a.ophaaldag.localeCompare(b.ophaaldag) || (a.nr ?? 0) - (b.nr ?? 0) || a.tekst.localeCompare(b.tekst, 'nl'));
 }
 
 /** Wat er nog opgehaald wordt, als klussleutel. Opgehaald, verzet of geannuleerd staat er niet meer bij. */
@@ -99,6 +152,23 @@ export function lopendeKlussen(orders: readonly WeekOrder[], taken: readonly Klu
     const komt = komendeSleutels(orders);
     return keukenklussen(taken).filter((k) => komt.has(klusSleutel(k.orderId, k.ophaaldag)));
 }
+
+/* ── Opdrachten ────────────────────────────────────────────────────────── */
+
+export interface OpdrachtRij { id: number; name: string | null; date: string; guests: number | null }
+export interface PrepTelRij { event_id: number; qty_source: string | null; status: string | null; batch_key: string | null }
+/** Een opdracht die eraan komt. `taken` komen uit de stappen bij de gerechten, `eigen` heeft hij er zelf bij gezet. */
+export interface WeekOpdracht { id: number; naam: string; dag: string; gasten: number | null; taken: number; eigen: number }
+
+export function weekOpdrachten(rijen: readonly OpdrachtRij[], taken: readonly PrepTelRij[]): WeekOpdracht[] {
+    const van = (id: number) => taken.filter((t) => t.event_id === id && t.status !== 'skipped' && !isKantoorTaak(t.batch_key));
+    return rijen.map((e) => {
+        const alle = van(e.id), uitRecept = alle.filter((t) => t.qty_source === 'server_recipe').length;
+        return { id: e.id, naam: e.name?.trim() || 'Opdracht zonder naam', dag: e.date.slice(0, 10), gasten: e.guests && e.guests > 0 ? e.guests : null, taken: uitRecept, eigen: alle.length - uitRecept };
+    }).sort((a, b) => a.dag.localeCompare(b.dag) || a.naam.localeCompare(b.naam, 'nl') || a.id - b.id);
+}
+/** Er staat nog geen enkele taak bij: noch uit de gerechten, noch zelf bedacht. */
+export const nogVoorbereiden = (o: Pick<WeekOpdracht, 'taken' | 'eigen'>) => o.taken + o.eigen === 0;
 
 /* ── Allergieën ────────────────────────────────────────────────────────── */
 
@@ -160,21 +230,24 @@ export function bijnaOp(producten: readonly VoorraadRij[], afboekingen: readonly
 
 /* ── De stappen ────────────────────────────────────────────────────────── */
 
-export type StapId = 'klussen' | 'bestellen' | 'aanvullen' | 'allergie';
+export type StapId = 'klussen' | 'opdrachten' | 'bestellen' | 'aanvullen' | 'allergie';
 export interface Stap { id: StapId; titel: string; zin: string; open: number; /** De bron was niet te lezen: we weten niet of hier iets te doen is. */ onbekend?: true }
 export interface StapTelling {
     voorstellen: number; verdeeld: number; teBestellen: number; bijnaOp: number; allergie: number;
     /** Ingrediënten zonder koppeling: wat daarvoor nodig is, staat niet in het bestelvoorstel. */
     ongekoppeld?: number;
+    /** Opdrachten zonder voorbereiding, en die waar hij al staat. */
+    opdrachten?: number; voorbereid?: number;
 }
 
 const tel = (n: number, een: string, meer: string) => `${n} ${n === 1 ? een : meer}`;
 
 /** `nietGelezen`: de stappen waarvan de bron niet te lezen was. Die krijgen geen vinkje. */
 export function weekstappen(t: StapTelling, nietGelezen: ReadonlySet<StapId> = new Set()): Stap[] {
-    const los = t.ongekoppeld ?? 0, koppel = tel(los, 'ingrediënt', 'ingrediënten');
+    const los = t.ongekoppeld ?? 0, opdrachten = t.opdrachten ?? 0, koppel = tel(los, 'ingrediënt', 'ingrediënten');
     const stappen: Stap[] = [
         { id: 'klussen', titel: 'Keukenklussen verdelen', open: t.voorstellen, zin: t.voorstellen ? `${tel(t.voorstellen, 'bestelling', 'bestellingen')} nog verdelen` : t.verdeeld ? `${tel(t.verdeeld, 'klus', 'klussen')} verdeeld` : 'Niets te maken deze week' },
+        { id: 'opdrachten', titel: 'Opdrachten voorbereiden', open: opdrachten, zin: opdrachten ? `${tel(opdrachten, 'opdracht', 'opdrachten')} zonder voorbereiding` : t.voorbereid ? `${tel(t.voorbereid, 'opdracht', 'opdrachten')} voorbereid` : 'Geen opdrachten de komende twee weken' },
         {
             id: 'bestellen', titel: 'Bestellen', open: t.teBestellen || (los ? 1 : 0),
             zin: t.teBestellen ? `${tel(t.teBestellen, 'voorstel', 'voorstellen')} nakijken${los ? `, ${koppel} niet gekoppeld` : ''}` : los ? `${koppel} niet gekoppeld: het voorstel is niet compleet` : 'Niets te bestellen',

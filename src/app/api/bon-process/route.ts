@@ -1,6 +1,6 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { waaromVast } from '@/lib/dal/afgesloten';
 import { matchInventory } from '@/lib/inventoryDeduction';
 import { matchLeverancier, summarizeBon } from '@/lib/bonProcessing';
 import type { BonItemRow } from '@/types';
@@ -28,6 +28,9 @@ export const maxDuration = 30;
  *
  * Resultaat: het hele systeem (voorraad, prijzen, leveranciers, boekhouding)
  * is up-to-date met 1 bon-foto.
+ *
+ * Een bon op slot, of een bevestigde bon in een dichte periode, wordt geweigerd voordat er iets
+ * verandert. Heeft de eigenaar de bon bevestigd, dan blijven zijn bedragen staan.
  *
  * Best-effort: per-item fouten worden gelogd maar stoppen niet de hele
  * batch. Eindresultaat geeft details per item.
@@ -84,6 +87,7 @@ export async function POST(req: NextRequest) {
                 .from('bonnen')
                 .select('*')
                 .eq('id', body.bon_id)
+                .eq('organization_id', orgId)
                 .single();
             if (error || !data) return NextResponse.json({ error: 'Bon niet gevonden' }, { status: 404 });
             if (data.processed_at) {
@@ -92,6 +96,9 @@ export async function POST(req: NextRequest) {
                     success: false,
                 }, { status: 409 });
             }
+            if (data.locked_at) return NextResponse.json({ error: 'Deze bon zit op slot.', success: false }, { status: 409 });
+            const vast = await waaromVast(supabase, orgId, data);
+            if (vast) return NextResponse.json({ error: vast.fout, success: false }, { status: vast.status });
             bonRow = data;
             summary = summarizeBon(data.raw_analysis);
             /* Override met DB-velden indien aanwezig (winkel/datum/totaal kunnen
@@ -294,9 +301,13 @@ export async function POST(req: NextRequest) {
             await supabase.from('bonnen').update({
                 leverancier_id: leverancier?.id || null,
                 bon_items: summary.items,
-                btw_laag_bedrag: summary.btw.btw_laag_bedrag,
-                btw_hoog_bedrag: summary.btw.btw_hoog_bedrag,
-                netto_bedrag: summary.btw.netto_bedrag,
+                ...(bonRow.voorbelasting_bevestigd ? {} : {
+                    btw_laag_bedrag: summary.btw.btw_laag_bedrag,
+                    btw_hoog_bedrag: summary.btw.btw_hoog_bedrag,
+                    netto_bedrag: summary.btw.netto_bedrag,
+                    /* Bevestigde hij hem tijdens het verwerken, dan zag hij andere bedragen dan deze. */
+                    voorbelasting_bevestigd: false,
+                }),
                 processed_at: new Date().toISOString(),
                 extracted_text: extractedText,           // P0.1
             }).eq('id', bonRow.id);

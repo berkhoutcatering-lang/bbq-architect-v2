@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { bulkScheduleEventPrep, matchGerechtIdByName } from './bulkSchedule';
+import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 
 /**
  * Tests gebruiken een minimal mock-supabase die alleen de specifieke queries
@@ -27,6 +28,14 @@ interface MockState {
         unit: string | null;
         components: { id: number; name: string; type: string | null; category: string | null; prep_minutes: number | null } | null;
     }>;
+    /** De stappen die bij de gerechten staan. */
+    recipeSteps?: Record<string, unknown>[];
+    /** Bouwstenen die uit een gerecht ontstaan zijn. */
+    bouwstenen?: { id: number; name: string; uit_gerecht_id: string }[];
+    /** Tabellen die niet te lezen zijn. */
+    stuk?: string[];
+    /** Er hangen meer offertes aan deze opdracht; alleen op nummer is er één te vinden. */
+    meerOffertes?: boolean;
     inserted: unknown[];
     deletedCount: number;
 }
@@ -40,6 +49,10 @@ function makeMockSupabase(state: MockState) {
         let isCount = false;
 
         function resolve(mode: 'single' | 'maybeSingle' | 'all') {
+            if (state.stuk?.includes(table)) return { data: null, count: null, error: { message: `${table} stuk` } };
+            if (table === 'recipe_steps') return { data: (state.recipeSteps ?? []).filter((r) => (filters['gerecht_id__in'] ? r.component_id == null : (filters['component_id__in'] as number[]).includes(r.component_id as number))), error: null };
+            if (table === 'components') return { data: state.bouwstenen ?? [], error: null };
+            if (table === 'offertes' && state.meerOffertes && !('id' in filters)) return { data: null, error: { message: 'meer dan één', code: 'PGRST116' } };
             if (isCount) {
                 if (table === 'prep_tasks') {
                     return { count: state.existingPrepCount, error: null };
@@ -91,6 +104,7 @@ function makeMockSupabase(state: MockState) {
             not: (c: string, op: string, v: unknown) => Builder;
             order: () => Builder;
             limit: () => Builder;
+            range: () => Builder;
             select: (cols?: string, opts?: { count?: string; head?: boolean }) => Builder;
             single: () => Promise<unknown>;
             maybeSingle: () => Promise<unknown>;
@@ -105,6 +119,7 @@ function makeMockSupabase(state: MockState) {
             not(col, op, val) { filters[`${col}__not_${op}`] = val; return builder; },
             order() { return builder; },
             limit() { return builder; },
+            range() { return builder; },
             select(_cols, opts) {
                 if (opts?.count === 'exact' && opts?.head === true) isCount = true;
                 return builder;
@@ -541,5 +556,132 @@ describe('bulkScheduleEventPrep — dryRun', () => {
         expect(result.taskCount).toBeGreaterThan(0);
         expect(result.tasks.length).toBeGreaterThan(0);
         expect(state.inserted.length).toBe(0);
+    });
+});
+
+const stap = (over: Record<string, unknown>) => ({ id: 's1', step_order: 1, tekst: 'Snijden', gerecht_id: 'dish-1', component_id: null, duur_actief_min: null, duur_passief_min: null, prep_group: null, ...over });
+const basis = (over: Partial<MockState> = {}): MockState => ({
+    event: { id: 1, organization_id: 'org-1', name: 'Proef', date: '2027-01-08', start_time: '16:00:00', guests: 20 }, existingPrepCount: 0,
+    dishes: [{ id: 'dish-1', naam: 'Proefgerecht', ingredient_costs: null }], stations: [], courses: [], offerteMenuSelection: { hoofd: [{ gerecht_id: 'dish-1' }] }, inserted: [], deletedCount: 0, ...over,
+});
+const plan = (state: MockState, opties = {}) => bulkScheduleEventPrep(makeMockSupabase(state) as never, 1, 'org-1', opties);
+/** Een bouwsteen die aan het gerecht gekoppeld is. */
+const comp = (id: number, name: string, over: { quantity_used?: number; unit?: string; prep_minutes?: number | null } = {}) => ({ gerecht_id: 'dish-1', quantity_used: over.quantity_used ?? 1, unit: over.unit ?? 'kg', components: { id, name, type: 'house_made', category: 'food', prep_minutes: over.prep_minutes ?? null } });
+
+describe('bulkScheduleEventPrep — niets verzinnen', () => {
+    it('een stap zonder tijd wordt een taak zonder duur, met het deel in de tekst', async () => {
+        const state = basis({ recipeSteps: [stap({ prep_group: 'Proefsaus' }), stap({ id: 's2', step_order: 2, tekst: 'Garen', duur_passief_min: 120 })] });
+        expect((await plan(state)).taskCount).toBe(2);
+        const rijen = state.inserted as { text: string; duration_min: number | null }[];
+        expect(rijen.map((r) => r.duration_min)).toEqual([null, 120]);
+        expect(rijen[0].text).toContain('Proefsaus');
+    });
+    it('zonder stappen: de vaste minuten blijven zoals ze waren, behalve als de week erom vraagt', async () => {
+        const gewoon = basis(), week = basis();
+        await plan(gewoon);
+        await plan(week, { alleenBekendeTijden: true });
+        expect([gewoon, week].map((x) => (x.inserted as { duration_min: number | null }[]).map((r) => r.duration_min))).toEqual([[30], [null]]);
+    });
+    it('een gerecht zonder stappen krijgt in de week geen ingebouwd sjabloon, maar één taak om zelf in te vullen', async () => {
+        const dishes = [{ id: 'dish-1', naam: 'Brisket', ingredient_costs: null }], gewoon = basis({ dishes }), week = basis({ dishes });
+        await plan(gewoon);
+        await plan(week, { alleenBekendeTijden: true });
+        expect(gewoon.inserted.length).toBeGreaterThan(5);
+        expect((week.inserted as { text: string; duration_min: number | null }[]).map((r) => [r.text, r.duration_min])).toEqual([['Voorbereiden: Brisket', null]]);
+    });
+    it('een bouwsteen zonder tijd krijgt er dan ook geen', async () => {
+        const state = basis({ dishes: [{ id: 'dish-1', naam: 'Pulled Pork', ingredient_costs: null }], gerechtComponents: [25, null].map((prep_minutes, i) => comp(i + 1, `Deel ${i}`, { prep_minutes })) });
+        await plan(state, { alleenBekendeTijden: true });
+        expect((state.inserted as { component_id: number | null; duration_min: number | null }[]).map((r) => [r.component_id, r.duration_min])).toEqual([[1, 25], [2, null]]);
+    });
+    it('zonder begintijd wordt er in de week niets gepland; de andere wegen houden hun vaste tijd', async () => {
+        const event = { ...basis().event!, start_time: null };
+        const week = basis({ event }), gewoon = basis({ event });
+        expect(await plan(week, { alleenBekendeTijden: true, dryRun: true })).toMatchObject({ ok: false, reason: 'no_start_time', taskCount: 0 });
+        expect(await plan(gewoon)).toMatchObject({ ok: true, taskCount: 1 });
+    });
+    it.each(['recipe_steps', 'components', 'gerecht_components', 'prep_tasks', 'offertes', 'gerechten'])('is %s niet te lezen, dan komt er niets op de lijst', async (tabel) => {
+        const state = basis({ stuk: [tabel] });
+        expect(await plan(state)).toMatchObject({ ok: false, reason: 'db_error', taskCount: 0 });
+        expect(state.inserted).toEqual([]);
+    });
+    it('opnieuw plannen gooit niets weg als de receptuur niet te lezen is', async () => {
+        const state = basis({ stuk: ['recipe_steps'], existingPrepCount: 4 });
+        expect(await plan(state, { force: true })).toMatchObject({ ok: false, deletedCount: 0 });
+        expect(state.deletedCount).toBe(0);
+    });
+    it.each([['de offerte', { stuk: ['offertes'] }], ['de namen van de gerechten', { stuk: ['gerechten'], offerteMenuSelection: { hoofd: ['Proefgerecht'] } }], ['de recepten achter het menu', { stuk: ['recepten'], offerteMenuSelection: null, event: { ...{ id: 1, organization_id: 'org-1', name: 'Proef', date: '2027-01-08', start_time: '16:00:00', guests: 20 }, menu: [6] } }]] as [string, Partial<MockState>][])('is %s niet te lezen, dan is dat geen leeg menu: er gaat niets weg', async (_wat, over) => {
+        for (const force of [false, true]) {
+            const state = basis({ ...over, existingPrepCount: force ? 4 : 0 });
+            expect(await plan(state, { force })).toMatchObject({ ok: false, reason: 'db_error', deletedCount: 0 });
+            expect([state.deletedCount, state.inserted.length]).toEqual([0, 0]);
+        }
+    });
+    it('hangen er meer offertes aan een opdracht, dan telt die van de opdracht zelf', async () => {
+        const state = basis({ meerOffertes: true, event: { ...basis().event!, offerte_id: 1 } });
+        expect(await plan(state)).toMatchObject({ ok: true, taskCount: 1 });
+    });
+});
+
+describe('bulkScheduleEventPrep — bouwstenen naast eigen stappen', () => {
+    type Rij = { text: string; component_id: number | null; target_qty: number | null; target_unit: string | null };
+    const rijen = (state: MockState) => (state.inserted as Rij[]).map((r) => [r.text, r.component_id, r.target_qty, r.target_unit]);
+
+    it('een bouwsteen die niet in de stappen staat, houdt zijn taak en zijn hoeveelheid', async () => {
+        const state = basis({ recipeSteps: [stap({})], gerechtComponents: [comp(7, 'Proefsaus', { quantity_used: 0.05, unit: 'l' })] });
+        expect(await plan(state, { alleenBekendeTijden: true })).toMatchObject({ taskCount: 2, componentCount: 1, fallbackCount: 0 });
+        expect(rijen(state)).toEqual([['Proefgerecht — Snijden', null, null, null], ['Proefsaus — Proefgerecht', 7, 1, 'l']]);
+    });
+    it('staat hij er wel in, dan komt hij er niet nog eens bij en gaat zijn hoeveelheid mee op de eerste stap', async () => {
+        const state = basis({
+            recipeSteps: [stap({ id: 'a', tekst: 'Mengen', prep_group: 'Proefsaus' }), stap({ id: 'b', step_order: 2, tekst: 'Koelen', prep_group: 'Proefsaus' }), stap({ id: 'c', tekst: 'Draaien', component_id: 8, gerecht_id: null })],
+            bouwstenen: [{ id: 8, name: 'Proefworst', uit_gerecht_id: 'dish-1' }],
+            gerechtComponents: [comp(7, 'proefsaus ', { quantity_used: 0.05, unit: 'l' }), comp(8, 'Proefworst', { quantity_used: 0.1, unit: 'kg' })],
+        });
+        expect(await plan(state)).toMatchObject({ taskCount: 3, componentCount: 0 });
+        expect(rijen(state)).toEqual([['Proefgerecht — Proefsaus — Mengen', null, 1, 'l'], ['Proefgerecht — Proefsaus — Koelen', null, null, null], ['Proefgerecht — Proefworst — Draaien', 8, 2, 'kg']]);
+    });
+});
+
+describe('bulkScheduleEventPrep — kilo\'s en stuks', () => {
+    type Rij = { text: string; target_qty: number | null; target_unit: string | null; dagen: number; scheduled_at: string };
+    const aantallen = (state: MockState) => (state.inserted as Rij[]).map((r) => [r.text, r.target_qty, r.target_unit]);
+    const twee = { dishes: [{ id: 'dish-1', naam: 'Proefkom', ingredient_costs: null }, { id: 'dish-2', naam: 'Proefplank', ingredient_costs: null }], offerteMenuSelection: { hoofd: [{ gerecht_id: 'dish-1' }, { gerecht_id: 'dish-2' }] } };
+    const op2 = (rij: ReturnType<typeof comp>) => ({ ...rij, gerecht_id: 'dish-2' });
+
+    it.each([[false], [true]])('dezelfde bouwsteen in kilo\'s en in stuks wordt nooit één getal (week: %s)', async (alleenBekendeTijden) => {
+        const state = basis({ ...twee, recipeSteps: [stap({ gerecht_id: 'dish-2' })], gerechtComponents: [comp(7, 'Proefbrood', { quantity_used: 0.05 }), op2(comp(7, 'Proefbrood', { quantity_used: 1, unit: 'stuk' }))] });
+        await plan(state, { alleenBekendeTijden });
+        expect(aantallen(state)).toEqual([['Proefplank — Snijden', null, null], ['Proefbrood — Proefkom', 1, 'kg'], ['Proefbrood — Proefplank', 20, 'stuk']]);
+    });
+    it('in dezelfde eenheid blijft het één taak met het totaal', async () => {
+        const state = basis({ ...twee, gerechtComponents: [comp(7, 'Proefbrood', { quantity_used: 0.05 }), op2(comp(7, 'Proefbrood', { quantity_used: 0.1 }))] });
+        await plan(state);
+        expect(aantallen(state)).toEqual([['Proefbrood — Proefkom + Proefplank', 3, 'kg']]);
+    });
+    it('verschillende eenheden op één stap, of in één gerecht: dan geen aantal', async () => {
+        const opStap = basis({ recipeSteps: [stap({ prep_group: 'Proefbrood' })], gerechtComponents: [comp(7, 'Proefbrood'), comp(7, 'Proefbrood', { unit: 'stuk' })] });
+        const los = basis({ dishes: [{ id: 'dish-1', naam: 'Proefgerecht', ingredient_costs: [{ naam: 'Meel', qty_pp: 0.1, unit: 'kg' }, { naam: 'Ei', qty_pp: 1, unit: 'st' }] as never }] });
+        for (const state of [opStap, los]) { await plan(state); expect((state.inserted as Rij[]).map((r) => [r.target_qty, r.target_unit])).toEqual([[null, null]]); }
+    });
+    it('ook bij een geaccepteerde offerte noemt `dagen` dezelfde dag als het tijdstip', async () => {
+        const state = basis({ event: { ...basis().event!, start_time: '12:00:00' }, dishes: [{ id: 'dish-1', naam: 'Brisket', ingredient_costs: null }], gerechtComponents: [comp(7, 'Texas-rub')] });
+        await plan(state);
+        const rijen = state.inserted as Rij[];
+        expect(rijen.some((r) => r.dagen === 1)).toBe(true);
+        for (const r of rijen) expect([r.text, plusDagen('2027-01-08', -r.dagen)]).toEqual([r.text, amsterdamDag(new Date(r.scheduled_at))]);
+    });
+});
+
+describe('bulkScheduleEventPrep — Nederlandse klok', () => {
+    const wieg = process.env.TZ;
+    afterEach(() => { process.env.TZ = wieg; });
+    it.each(['UTC', 'Europe/Amsterdam', 'America/New_York'])('dertien uur garen voor 12:00 begint de avond ervoor, ook op een server in %s', async (tz) => {
+        process.env.TZ = tz;
+        for (const [date, begin] of [['2027-07-03', '2027-07-02T21:00:00.000Z'], ['2027-01-09', '2027-01-08T22:00:00.000Z'], ['2027-01-01', '2026-12-31T22:00:00.000Z'], ['2027-03-28', '2027-03-27T21:00:00.000Z']]) {
+            const state = basis({ event: { ...basis().event!, date, start_time: '12:00:00' }, recipeSteps: [stap({ tekst: 'Garen', duur_passief_min: 780 })] });
+            await plan(state);
+            expect((state.inserted as { scheduled_at: string }[])[0].scheduled_at).toBe(begin);
+        }
     });
 });

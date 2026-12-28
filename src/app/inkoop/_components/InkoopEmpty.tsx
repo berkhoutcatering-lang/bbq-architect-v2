@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 /**
  * InkoopEmpty — drie lege-state varianten voor /inkoop (P0-8)
@@ -6,20 +5,25 @@
  * A) Geen bevestigde events binnen 14 dagen
  * B) Events maar geen menu-items gekoppeld
  * C) Voorraad dekt alle events (niets te bestellen)
+ * D) Zelfde, maar alleen dankzij wat nog onderweg is
  *
  * De DAL signaleert via summary-shape welke variant we tonen — geen aparte
  * fetch nodig. Kop + body + CTA volgen Sam's tone-of-voice (werkwoord-eerst,
  * sentence-case, max 4 woorden CTA).
  */
 import Link from 'next/link';
-import { CalendarX2, UtensilsCrossed, CheckCircle2 } from 'lucide-react';
+import { CalendarX2, UtensilsCrossed, CheckCircle2, Truck } from 'lucide-react';
 
 interface BaseProps {
     eventsInWindow: number;
     hasMenuItems: boolean;
+    /** Zonder wat er onderweg is, kwam er wel iets tekort. */
+    onderweg: boolean;
 }
 
-export default function InkoopEmpty({ eventsInWindow, hasMenuItems }: BaseProps) {
+export default function InkoopEmpty({ eventsInWindow, hasMenuItems, onderweg }: BaseProps) {
+    // D: "voorraad dekt alles" is dan niet waar; komt het niet, dan is er tekort.
+    if (onderweg) return <EmptyOnderweg />;
     // C: voorraad dekt alles → events + menu zijn er, alleen geen tekorten.
     if (eventsInWindow > 0 && hasMenuItems) return <EmptyAllCovered />;
     // B: events maar geen menu-koppeling.
@@ -108,6 +112,33 @@ function EmptyAllCovered() {
             </p>
             <Link href="/voorraad" className="btn btn-ghost" style={{ marginTop: 8 }}>
                 Open voorraad
+            </Link>
+        </div>
+    );
+}
+
+function EmptyOnderweg() {
+    return (
+        <div
+            style={{
+                maxWidth: 440,
+                margin: '48px auto',
+                padding: '40px 24px',
+                textAlign: 'center',
+                background: 'var(--card)',
+                border: '1px solid var(--border)',
+                borderRadius: 'var(--radius-lg, 14px)',
+            }}
+        >
+            <div style={iconCircleStyle('rgba(234,183,80,.08)', 'rgba(234,183,80,.2)')}>
+                <Truck size={32} color="var(--brand-gold, #eab750)" />
+            </div>
+            <h3 style={titleStyle}>Alles staat al onderweg</h3>
+            <p style={bodyStyle}>
+                Wat je nog nodig hebt, is al besteld. Kijk bij Onderweg of het echt nog komt.
+            </p>
+            <Link href="/inkoop#onderweg" className="btn btn-brand" style={{ marginTop: 8 }}>
+                Bekijk wat onderweg is
             </Link>
         </div>
     );

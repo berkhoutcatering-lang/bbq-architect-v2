@@ -31,6 +31,29 @@ export function heelWoord(tekst: string, w: string, hoofdletters = true): boolea
     if (!w.trim()) return false;
     return new RegExp(`(?<![A-Za-z0-9])${esc(w.trim())}(?![A-Za-z0-9])`, hoofdletters ? '' : 'i').test(tekst);
 }
+
+/** De AI typt een rechte apostrof waar het papier een gekrulde heeft. Eén teken tegen één teken, dus de plek blijft gelijk. */
+const recht = (s: string) => s.replace(/[\u2018\u2019\u02BC\u00B4`]/g, "'").replace(/[\u201C\u201D]/g, '"');
+/** De omschrijving zoals die op deze regel gedrukt staat, of null. */
+export function omsOpRegel(t: string, oms: string): string | null {
+    const i = oms.trim() ? recht(t).indexOf(recht(oms)) : -1;
+    return i < 0 ? null : t.slice(i, i + oms.length);
+}
+/**
+ * Een lange omschrijving loopt door op de regel eronder ("... blik doos van 24" / "stuks"). Dat mag alleen als het eerste stuk op de
+ * regel zelf staat, de rest precies het begin van de regel eronder is, en die regel geen bedrag heeft (dan is het een eigen factuurregel).
+ */
+export function omsOverTweeRegels(t: string, onder: string | null, oms: string): string | null {
+    if (onder === null || bedragenOp(onder).length) return null;
+    const woorden = oms.trim().split(/\s+/);
+    for (let n = woorden.length - 1; n >= 1; n--) {
+        const kop = omsOpRegel(t, woorden.slice(0, n).join(' '));
+        if (kop === null || !/\p{L}{3}/u.test(kop)) continue;
+        const staart = woorden.slice(n).join(' ');
+        return recht(onder) === recht(staart) || recht(onder).startsWith(`${recht(staart)} `) ? `${kop} ${onder.slice(0, staart.length)}` : null;
+    }
+    return null;
+}
 export function bedragVormen(c: number): string[] {
     const neg = c < 0; const a = Math.abs(c);
     const heel = Math.floor(a / 100).toString(); const ct = String(a % 100).padStart(2, '0');
@@ -194,7 +217,8 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
             totaalTekst = onder; volgende = true;
         }
         if (g.totaal == null || !bedragStaat(totaalTekst, g.totaal)) { weg('regeltotaal staat niet op de regel'); continue; }
-        if (g.soort === 'artikel' && !(g.code && heelWoord(t, g.code)) && !(g.oms && t.includes(g.oms))) { weg('geen artikelcode en geen omschrijving op de regel'); continue; }
+        const oms = g.oms ? omsOpRegel(t, g.oms) ?? omsOverTweeRegels(t, regel(doc, g.p, g.r + 1), g.oms) : null;
+        if (g.soort === 'artikel' && !(g.code && heelWoord(t, g.code)) && oms === null) { weg('geen artikelcode en geen omschrijving op de regel'); continue; }
 
         /* Sommige leveranciers ronden de prijs ná korting af en rekenen daarmee verder. Staat die nettoprijs er, dan is dat de prijs. */
         const netto = nettoprijs(t, g.aantal, g.totaal);
@@ -210,10 +234,10 @@ export function keurPlek(doc: string, antwoord: string): Keuring {
         regels.push({
             p: g.p, r: g.r, soort: g.soort,
             code: veld('code', g.code, (w) => heelWoord(t, w)),
-            oms: veld('oms', g.oms, (w) => t.includes(w)),
+            oms: veld('oms', oms ?? g.oms, () => oms !== null),
             aantal: veld('aantal', g.aantal, (w) => aantalStaat(t, w)),
             eenheid: veld('eenheid', g.eenheid, (w) => heelWoord(t, w, false)),
-            inhoud: g.soort === 'artikel' ? inhoudUitRegel(t) : null,
+            inhoud: g.soort === 'artikel' ? inhoudUitRegel(t) ?? (oms !== null && !t.includes(oms) ? inhoudUitRegel(oms) : null) : null,
             prijs: veld('prijs', g.prijs, (w) => bedragStaat(t, w)),
             korting: veld('korting', g.korting, (w) => kortingStaat(t, w, g.prijs ?? null, g.totaal!)), kortingPct: veld('kortingPct', g.kortingPct, (w) => kortingPctStaat(t, w, g.btw ?? null)),
             totaal: g.totaal, btw: veld('btw', g.btw, (w) => heelWoord(t, `${w}%`) || losGetal(t, `${w}%`) || pctStaat(t, w)),

@@ -4,8 +4,9 @@
  * Kijkt naar één gebeurtenis (nu: een mail) en zegt met vaste regels welke
  * ketting hij start. Volgorde:
  *   1. Eigen of verstuurde mail: negeren.
- *   2. Een afzender waarover jij al koos (kantoor_afzenders): die keuze.
- *   3. Vaste regels: factuur van een drankleverancier = drankketen.
+ *   2. Factuur van een bekende drankleverancier = drankketen. Daar gaat nooit een
+ *      vraag over, dus een ja of nee over zijn reclame mag dit niet uitzetten.
+ *   3. Een afzender waarover jij al koos (kantoor_afzenders): die keuze.
  *   4. Factuur, aanvraag, offerte of mail met bijlage van een onbekende: twijfel.
  *      Dan kijkt de Twijfelrechter (AI) en stelt een ketting voor; jij kiest.
  *   5. De rest (nieuwsbrieven, gewone mail): negeren.
@@ -33,10 +34,13 @@ export const KETTINGEN: Kettinginfo[] = [
     { soort: 'assortiment', naam: 'Nieuws van een leverancier', wanneer: 'een leverancier meldt nieuwe producten, releases of aanbiedingen', gebouwd: false },
 ];
 
+export const ZELF = 'zelf';
 export const KETTINGNAAM: Record<string, string> = Object.fromEntries([
     ...KETTINGEN.map((k) => [k.soort, k.naam]),
     ['twijfel', 'Onbekende mail'],
     ['negeren', 'Negeren'],
+    /* De afzender telt, maar er hoort geen ketting bij: Mathijs leest hem zelf. Er start niets. */
+    [ZELF, 'Zelf bekijken'],
 ]);
 
 export interface Mailgebeurtenis {
@@ -66,9 +70,12 @@ export function afzenderSleutels(email: string | null): string[] {
 }
 
 /** Gratis maildomeinen: nooit als domeinregel onthouden, alleen het volle adres. */
-const GRATIS_DOMEINEN = new Set(['gmail.com', 'hotmail.com', 'outlook.com', 'live.nl', 'live.com', 'icloud.com', 'yahoo.com', 'ziggo.nl', 'kpnmail.nl', 'hotmail.nl', 'home.nl', 'planet.nl', 'me.com']);
+const GRATIS_DOMEINEN = new Set(['gmail.com', 'hotmail.com', 'outlook.com', 'live.nl', 'live.com', 'icloud.com', 'yahoo.com', 'ziggo.nl', 'kpnmail.nl', 'hotmail.nl', 'home.nl', 'planet.nl', 'me.com',
+    'upcmail.nl', 'chello.nl', 'casema.nl', 'quicknet.nl', 'hetnet.nl', 'kpnplanet.nl', 'xs4all.nl', 'tele2.nl', 'telfort.nl', 'telfortglasvezel.nl', 'online.nl', 'zeelandnet.nl', 'solcon.nl', 'caiway.nl', 'caiway.net', 'delta.nl',
+    'freedom.nl', 'zonnet.nl', 'wanadoo.nl', 'tiscali.nl', 'versatel.nl', 'orange.nl', 'multiweb.nl', 'kabelfoon.nl', 'kabelfoon.net', 'ziggomail.com', 'live.be', 'telenet.be', 'skynet.be', 'proximus.be', 'hotmail.be', 'outlook.be',
+    'googlemail.com', 'mac.com', 'msn.com', 'yahoo.nl', 'ymail.com', 'aol.com', 'gmx.com', 'gmx.net', 'gmx.de', 'web.de', 't-online.de', 'proton.me', 'protonmail.com', 'pm.me', 'mail.com', 'zoho.com']);
 
-/** Welke afzender-sleutel we onthouden na jouw keuze: het domein, behalve bij gratis mail. */
+/** Welke afzender-sleutel we onthouden na jouw keuze: het domein, behalve bij een maildomein van iedereen. */
 export function afzenderOmTeOnthouden(email: string | null): string | null {
     const [adres, domein] = afzenderSleutels(email);
     if (!adres) return null;
@@ -80,18 +87,20 @@ const TWIJFEL_MAPPEN = new Set(['facturen', 'aanvragen', 'offertes']);
 export function herken(m: Mailgebeurtenis, afzenders: Afzenderregel[] = []): Herkenning {
     if (m.van_mij || m.map === 'verstuurd') return { uitkomst: 'negeren', reden: 'eigen mail' };
 
+    const drank = drankLeverancier(m.van_naam, m.van_email);
+    if (m.map === 'facturen' && drank) return { uitkomst: 'ketting', ketting: 'drank', regel: `factuur van ${drank}` };
+
     const sleutels = afzenderSleutels(m.van_email);
     for (const s of sleutels) {
         const regel = afzenders.find((a) => a.afzender === s);
+        /* Nee tegen de reclame van een bedrijf gaat niet over iemand anders daar die iets bij je wil bestellen. */
+        if (regel?.ketting === 'negeren' && s.startsWith('@') && m.map === 'aanvragen') continue;
         if (regel) {
             return regel.ketting === 'negeren'
                 ? { uitkomst: 'negeren', reden: `jij koos: ${s} negeren` }
                 : { uitkomst: 'ketting', ketting: regel.ketting, regel: `jij koos: ${s} = ${KETTINGNAAM[regel.ketting] ?? regel.ketting}` };
         }
     }
-
-    const drank = drankLeverancier(m.van_naam, m.van_email);
-    if (m.map === 'facturen' && drank) return { uitkomst: 'ketting', ketting: 'drank', regel: `factuur van ${drank}` };
 
     if (TWIJFEL_MAPPEN.has(m.map ?? '') || (m.heeft_bijlage && m.map !== 'overig')) {
         return { uitkomst: 'twijfel', reden: `${m.map ?? 'mail'} van een onbekende afzender` };

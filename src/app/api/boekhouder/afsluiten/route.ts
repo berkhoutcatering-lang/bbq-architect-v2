@@ -11,7 +11,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabase } from '@/lib/supabase-server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { quarterPeriod, computeBtwAangifte, bonWachtOpVoorbelasting } from '@/lib/financeAnalytics';
 import { laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
 import { kassabonVragen } from '@/lib/factuurBijKassabon';
@@ -22,10 +23,10 @@ async function resolveOrg(supabase: Awaited<ReturnType<typeof createServerSupaba
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { error: 'Niet ingelogd', status: 401 as const };
     const { data: m } = await supabase
-        .from('organization_members').select('organization_id')
+        .from('organization_members').select('organization_id, role')
         .eq('user_id', user.id).eq('status', 'active').limit(1).maybeSingle();
     if (!m) return { error: 'Geen organisatie', status: 403 as const };
-    return { user, orgId: m.organization_id as string };
+    return { user, orgId: m.organization_id as string, isAdmin: m.role === 'Admin' };
 }
 
 const monthRange = (jaar: number, maand: number) => {
@@ -35,6 +36,33 @@ const monthRange = (jaar: number, maand: number) => {
     const eind = `${nextY}-${String(nextM).padStart(2, '0')}-01`;
     return { start, eind };
 };
+
+/**
+ * Een bon op slot is voor een gewone wijziging onzichtbaar: die verandert dan niets en geeft ook geen fout.
+ * Alleen unlock_bon haalt hem van slot. Geeft hoeveel er op slot bleven, of null als dat niet te zien is.
+ */
+async function bonnenVanSlot(sb: SupabaseClient, orgId: string, start: string, eind: string): Promise<number | null> {
+    const opSlot = () => sb.from('bonnen').select('id').eq('organization_id', orgId).gte('datum', start).lt('datum', eind).not('locked_at', 'is', null).order('id').limit(1000);
+    const { data, error } = await opSlot();
+    if (error) return null;
+    const ids = (data ?? []).map((b) => b.id as number);
+    for (let i = 0; i < ids.length; i += 10) await Promise.all(ids.slice(i, i + 10).map((id) => sb.rpc('unlock_bon', { p_bon_id: id })));
+    const na = await opSlot();
+    return na.error ? null : (na.data ?? []).length;
+}
+
+/**
+ * Alleen hierna legt "pakket maken" opnieuw vast, met de cijfers van dan. Een pakket van een maand die dicht bleef houdt de zijne.
+ * Een vastgelegd pakket kan niemand via de app wijzigen, dus dit gaat met de serversleutel; dat het de eigenaar is, is hieronder gekeurd.
+ */
+async function pakkettenOpen(orgId: string, jaar: number, maand: number): Promise<boolean> {
+    try {
+        const { error } = await createServiceSupabase().from('boekhouder_pakketten').update({ status: 'concept' })
+            .eq('organization_id', orgId).eq('period_year', jaar).in('status', ['locked', 'sent'])
+            .or(`period_type.eq.jaar,and(period_type.eq.kwartaal,period_quarter.eq.${Math.ceil(maand / 3)}),and(period_type.eq.maand,period_month.eq.${maand})`);
+        return !error;
+    } catch { return false; }
+}
 
 export async function GET(req: NextRequest) {
     const supabase = await createServerSupabase();
@@ -64,6 +92,8 @@ export async function GET(req: NextRequest) {
         maand: i + 1,
         heeft_data: heeftData(i + 1),
         afgesloten: afgesloten.has(i + 1),
+        /* Een pakket zet bonnen op slot zonder de maand af te sluiten. Zonder dit is er dan geen weg terug. */
+        op_slot: bonnen.some(r => !!r.locked_at && Number((r.datum || '').slice(5, 7)) === i + 1),
     }));
 
     const kwartalen = [1, 2, 3, 4].map(q => {
@@ -78,6 +108,8 @@ export async function GET(req: NextRequest) {
             /* Elke kassadag van het kwartaal — ook uitgesloten dagen — zodat
                testbestellingen zichtbaar zijn en Mathijs zelf kiest. */
             kassa_dagen: bronnen.kassa_dagen.filter(d => d.datum >= period.start_date && d.datum <= period.end_date),
+            /* Ook bonnen zonder btw en creditbonnen: die verdwenen anders uit beeld. */
+            na_te_kijken: bonnen.filter(b => !!b.datum && b.datum >= period.start_date && b.datum <= period.end_date && b.voorbelasting_bevestigd !== true).length,
             /* Wachtende bonnen die op slot zitten kunnen pas na heropenen van de maand bevestigd worden. */
             wachtend_vergrendeld: wachtend.filter(b => !!b.locked_at).length,
             /* Facturen met een kassabon die nagekeken moeten worden. */
@@ -99,6 +131,7 @@ export async function POST(req: NextRequest) {
     const supabase = await createServerSupabase();
     const org = await resolveOrg(supabase);
     if ('error' in org) return NextResponse.json({ error: org.error }, { status: org.status });
+    if (!org.isAdmin) return NextResponse.json({ error: 'Alleen de eigenaar sluit een maand af of haalt hem van slot.' }, { status: 403 });
 
     const body = await req.json().catch(() => null) as { jaar?: number; maand?: number; action?: string } | null;
     const jaar = body?.jaar, maand = body?.maand, action = body?.action;
@@ -114,27 +147,32 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: insErr.message }, { status: 500 });
         }
         /* Vergrendel de bonnen + facturen van de maand (alleen nog-open records). */
-        await supabase.from('bonnen').update({ locked_at: new Date().toISOString() })
-            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind).is('locked_at', null);
-        await supabase.from('facturen').update({ locked_at: new Date().toISOString() })
-            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind).is('locked_at', null);
+        const [b, f] = await Promise.all(['bonnen', 'facturen'].map((tabel) => supabase.from(tabel).update({ locked_at: new Date().toISOString() })
+            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind).is('locked_at', null)));
+        if (b.error || f.error) return NextResponse.json({ error: 'De maand is afgesloten, maar niet alles staat op slot. Probeer het nog eens.' }, { status: 500 });
         return NextResponse.json({ ok: true });
     }
 
     if (action === 'heropen') {
         /* Niet heropenen als het kwartaal al is vastgezet. */
         const kwartaal = Math.ceil(maand / 3);
-        const { data: vast } = await supabase.from('btw_aangiftes').select('id')
+        const { data: vast, error: vastFout } = await supabase.from('btw_aangiftes').select('id')
             .eq('organization_id', org.orgId).eq('jaar', jaar).eq('kwartaal', kwartaal).maybeSingle();
+        if (vastFout) return NextResponse.json({ error: 'Het is niet te zien of dit kwartaal al vastgezet is. Er is niets veranderd; probeer het zo nog eens.' }, { status: 500 });
         if (vast) {
             return NextResponse.json({ error: `Kwartaal Q${kwartaal} is al vastgezet — ontgrendel eerst de aangifte.` }, { status: 409 });
         }
-        await supabase.from('maand_afsluitingen').delete()
+        /* De bonnen als laatste: zolang die op slot zitten staat de knop er nog, en kan het na een fout opnieuw. */
+        if (!await pakkettenOpen(org.orgId, jaar, maand)) return NextResponse.json({ error: 'Het pakket voor de boekhouder kon niet open. Er is niets van slot; probeer het nog eens.' }, { status: 500 });
+        const { error: fFout } = await supabase.from('facturen').update({ locked_at: null })
+            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind);
+        if (fFout) return NextResponse.json({ error: 'De facturen kwamen niet van slot, en de bonnen dus ook nog niet. Probeer het nog eens.' }, { status: 500 });
+        const over = await bonnenVanSlot(supabase, org.orgId, start, eind);
+        if (over !== 0) return NextResponse.json({ error: over === null ? 'Het is niet te zien of alle bonnen van slot zijn. Probeer het nog eens.' : `${over} ${over === 1 ? 'bon bleef' : 'bonnen bleven'} op slot. Probeer het nog eens.` }, { status: 500 });
+        /* Een pakket zet bonnen op slot zonder de maand af te sluiten; dan is er hier niets te halen. */
+        const { error: mFout } = await supabase.from('maand_afsluitingen').delete()
             .eq('organization_id', org.orgId).eq('jaar', jaar).eq('maand', maand);
-        await supabase.from('bonnen').update({ locked_at: null })
-            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind);
-        await supabase.from('facturen').update({ locked_at: null })
-            .eq('organization_id', org.orgId).gte('datum', start).lt('datum', eind);
+        if (mFout) return NextResponse.json({ error: 'De bonnen en facturen zijn van slot. Of de maand zelf ook weer open is, is niet te zien. Staat hij nog op afgesloten? Probeer het dan nog eens.' }, { status: 500 });
         return NextResponse.json({ ok: true });
     }
 

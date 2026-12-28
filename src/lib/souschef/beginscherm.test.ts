@@ -2,7 +2,7 @@
 // één tik, een iPhone alleen via de deelknop van Safari, en vanuit de BBQ Architect-app zelf kan het
 // niet (daar is geen deelknop). De knop moet dus weten in welke situatie hij staat.
 import { describe, expect, it } from 'vitest';
-import { beginschermWijze, safariLink, startPad, BEGINSCHERM_PAD } from './beginscherm';
+import { beginschermWijze, magInstallatiebalk, safariLink, startPad, BEGINSCHERM_PAD } from './beginscherm';
 
 const los = { standalone: false, startPad: '/souschef', ios: false, prompt: false };
 
@@ -53,5 +53,12 @@ describe('safariLink', () => {
     it('opent dezelfde pagina in Safari, met de uitleg meteen open', () => {
         expect(BEGINSCHERM_PAD).toBe('/souschef?beginscherm=1');
         expect(safariLink('https://voorbeeld.nl')).toBe('x-safari-https://voorbeeld.nl/souschef?beginscherm=1');
+    });
+});
+
+describe('de balk om BBQ Architect te installeren', () => {
+    it('niet over de knop Klaar met tellen, en niet bij de souschef', () => {
+        expect(['/m/uitpakken', '/m/uitpakken/abc', '/souschef', '/souschef/x'].map(magInstallatiebalk)).toEqual([false, false, false, false]);
+        expect(['/', '/m', '/m/uitpakkenlijst', null, undefined].map(magInstallatiebalk)).toEqual([true, true, true, true, true]);
     });
 });

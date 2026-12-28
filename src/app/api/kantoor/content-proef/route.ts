@@ -2,7 +2,7 @@
  * GET /api/kantoor/content-proef
  *
  * Proef van Content (20 dec 2026): de test-levering (2 bieren van De Meteoor)
- * door alle zes makers en de reviewer. Alleen ingelogd. Geeft een overzicht
+ * door alle zes makers en de reviewer. Alleen voor een lid. Geeft een overzicht
  * terug; zet niets live.
  *
  *   ?echt=1     quiz en post met één echte Claude-aanroep elk (anders opgenomen, gratis)
@@ -11,6 +11,7 @@
  */
 import { NextRequest } from 'next/server';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { isKantoorLid } from '@/lib/kantoorLid';
 import { bewaarLevering } from '@/lib/kantoor/content/conceptenServer';
 import { maakLevering } from '@/lib/kantoor/content/ketting';
 import { opgenomenClaude } from '@/lib/kantoor/content/opgenomen';
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
     const sb = await createServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    if (!(await isKantoorLid(sb, user))) return Response.json({ error: 'forbidden' }, { status: 403 });
     const q = req.nextUrl.searchParams;
 
     const uitslag = await maakLevering(TESTLEVERING, {
@@ -46,7 +48,7 @@ export async function GET(req: NextRequest) {
 
     let opgeslagen = null;
     if (q.get('opslaan') === '1') {
-        const { data: lid } = await sb.from('organization_members').select('organization_id').eq('user_id', user.id).limit(1).maybeSingle();
+        const { data: lid } = await sb.from('organization_members').select('organization_id').eq('user_id', user.id).eq('status', 'active').limit(1).maybeSingle();
         if (!lid?.organization_id) return Response.json({ error: 'geen organisatie' }, { status: 400 });
         opgeslagen = await bewaarLevering(createServiceSupabase(), { organizationId: lid.organization_id, leveringSleutel: 'proef-content' }, uitslag);
     }

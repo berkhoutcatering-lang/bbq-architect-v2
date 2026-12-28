@@ -76,6 +76,7 @@ export async function GET(request: NextRequest) {
     .select('role')
     .eq('user_id', user.id)
     .eq('organization_id', orgId)
+    .eq('status', 'active')
     .maybeSingle();
 
   if (!membership) {

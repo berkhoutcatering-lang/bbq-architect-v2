@@ -72,6 +72,9 @@ const nextConfig = {
    */
   outputFileTracingIncludes: {
     '/api/**': ['./node_modules/pdfjs-dist/legacy/build/**', './public/studio/**', './public/fonts/kaartjes/**', './public/logo.png'],
+    /* Na een ja op Naar het schap tekent het kantoor prijskaartjes; zonder deze lettertypes lukt dat niet. */
+    '/kantoor/besluiten': ['./public/fonts/kaartjes/**'],
+    '/m/uitpakken': ['./public/fonts/kaartjes/**'],
     /* De fotostraat laadt OpenCV met een kale require; die ziet de file-tracer niet. */
     '/api/kantoor/fotostraat/bewerk': ['./node_modules/@techstark/opencv-js/package.json', './node_modules/@techstark/opencv-js/dist/opencv.js'],
     '/api/kantoor/fotostraat/slim': ['./node_modules/@techstark/opencv-js/package.json', './node_modules/@techstark/opencv-js/dist/opencv.js'],

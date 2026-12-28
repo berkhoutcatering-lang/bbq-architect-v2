@@ -52,6 +52,25 @@ export function magToevoegen(naam: string | null | undefined, kop: Kop, b: Beken
     return Object.keys(keurNummers({ kvk: kop.kvk, btw: kop.btwNummer, iban: kop.iban }, b.alle.map(alsIdentiteit), b.eigen)).length === 0;
 }
 
+/**
+ * Lijkt één leverancier in de lijst op de naam op het papier, maar kent het kantoor zijn nummers nog niet? Dan staat hij vast klaar
+ * op de vraagkaart. Koppelen doet dit nooit: Mathijs bevestigt, en daarna herkent het kantoor hem op zijn nummers.
+ */
+export function voorstelLeverancier(naam: string | null | undefined, koppeling: Koppeling | undefined, alle: readonly LevRij[]): number | null {
+    const bekend = DRANKLEVERANCIERS.find((l) => l.naam === naam);
+    if (!bekend || koppeling?.soort !== 'geen') return null;
+    /* Ook een gearchiveerde telt mee als "lijkt erop": bij twee kandidaten kiest het kantoor niet. */
+    const lijkt = alle.filter((l) => bekend.herken.test(l.naam));
+    return lijkt.length === 1 && !lijkt[0].archived_at && !lijkt[0].kvk && !lijkt[0].btw_nummer && !lijkt[0].iban ? lijkt[0].id : null;
+}
+
+/** Stonden er op een eerdere factuur met dezelfde naam andere nummers? Dan is één van de twee misschien niet echt, en zet het kantoor niets klaar. */
+export function andereNummers(nu: Nummers, eerder: readonly Nummers[]): boolean {
+    const vlak = (n: Nummers) => ({ kvk: normId(n.kvk), btw: normBtw(n.btw), iban: normId(n.iban) });
+    const a = vlak(nu);
+    return eerder.map(vlak).some((b) => (['kvk', 'btw', 'iban'] as const).some((v) => a[v] && b[v] && a[v] !== b[v]));
+}
+
 /** Alleen de naam. null: een andere ronde of Mathijs was net voor. */
 export async function voegToe(sb: SupabaseClient, orgId: string, naam: string): Promise<LevRij | null> {
     const { data, error } = await sb.from('leveranciers').insert({ organization_id: orgId, naam, type: 'inkoop' }).select('id, naam, kvk, btw_nummer, iban, archived_at');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GmailToegangFout } from '@/lib/souschef/gmail';
+import { MailOnzekerFout } from './gmailApi';
 import { handelAf, maakOngedaan, verplaats, verstuurAntwoord, verstuurNieuw, zetTerugOpen, type MailDeur, type VerstuurBron } from './versturen';
 
 interface Rij { status: string; hoe: string | null; map: string; gmailId: string; threadId: string; messageId: string | null; references: string | null; vanEmail: string; vanNaam: string | null; klantId: number | null }
@@ -128,6 +129,11 @@ describe('verstuurNieuw', () => {
         const r = await verstuurNieuw(m.deur, m.bron, { aan: 'piet@y.nl', aanNaam: 'Piet', onderwerp: 'Hoi', tekst: 'Tekst', van: 'info@hop-bites.nl', klantId: 3 });
         expect(r).toEqual({ ok: true });
         expect(m.log).toEqual(['verstuur:-:', 'emails:piet@y.nl:3']);
+    });
+    it('geen duidelijk antwoord van Gmail: niet "probeer opnieuw", maar eerst kijken', async () => {
+        const nieuw = (verstuurFout: Error) => { const m = maak({ verstuurFout }); return verstuurNieuw(m.deur, m.bron, { aan: 'piet@y.nl', aanNaam: null, onderwerp: 'Hoi', tekst: 'Tekst', van: 'info@hop-bites.nl' }); };
+        expect(await nieuw(new MailOnzekerFout('fetch failed'))).toEqual({ ok: false, misschienWeg: true, fout: expect.stringContaining('Kijk eerst in Gmail bij Verzonden') });
+        expect(await nieuw(new Error('Gmail gaf 400'))).toEqual({ ok: false, fout: 'Versturen is niet gelukt. Probeer het zo opnieuw.' });
     });
     it('weigert een ongeldig adres', async () => {
         const m = maak();

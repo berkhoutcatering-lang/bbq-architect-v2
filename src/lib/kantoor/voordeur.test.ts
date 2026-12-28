@@ -6,7 +6,7 @@ import type { OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { KantoorTaak } from './hotel/lijst';
 import type { KamerStand } from './hotel/stand';
 import { ruimte } from './ruimtes';
-import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, kamerlamp, type DeurBron, type HalTaak } from './voordeur';
+import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, isHerinnering, kamerlamp, weekTelling, type DeurBron, type HalTaak } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03', MA = '2027-01-04';
 const taak = (t: Partial<Taak>): Taak => ({ id: 't', urgentie: 'vandaag', tijd: '', titel: 'Taak', detail: '', actie: 'Open', href: '/x', bron: 'aandacht', ...t });
@@ -28,6 +28,11 @@ describe('halTaken: wat kan wachten en wat niet', () => {
     });
     it('facturen en vragen zijn randzaken, elk onder zijn eigen kop', () => {
         expect(rand.map((t) => [t.id, t.rand, t.ruimte])).toEqual([['f', 'Facturen', 'cijfers'], ['k', 'Facturen', 'factuur'], ['vraag', 'Vragen van het kantoor', 'penthouse']]);
+    });
+    it('een betalingsherinnering is nooit een randzaak en staat vooraan', () => {
+        const uit = halTaken([kant({ id: 'tel', soort: 'tellen' }), kant({ id: 'herinnering-m', soort: 'herinnering' })], [WINKEL]);
+        expect(uit.nu[0]).toMatchObject({ id: expect.stringContaining('herinnering-m') });
+        expect([isHerinnering(uit.nu[0]), isHerinnering(uit.nu[1]), uit.rand.length]).toEqual([true, false, 0]);
     });
     it('mail staat nergens op de lijst: die telt op zijn deur', () => {
         expect([...nu, ...rand].some((t) => t.id === 'm')).toBe(false);
@@ -128,6 +133,31 @@ describe('halzin', () => {
     it('maandag: telt alleen deze week', () => {
         const lijst = bouwBestellijst([order(1, DI), order(2, '2027-01-12')], MA, 'maandag');
         expect(halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, rand: 1, onzeker: false })).toBe('1 bestelling deze week. 1 randzaak ligt klaar.');
+    });
+    describe('de korte dagstart van maandag', () => {
+        const taken = (n: number, klaar = 0) => Array.from({ length: n }, (_, i) => ({ id: i, tekst: 'x', minuten: null, klaar: i < klaar }));
+        const planning = [
+            dag(DI, regel({ id: 'k1' }), regel({ id: 'l', soort: 'levering' }), regel({ id: 'q1', soort: 'keuken' }), regel({ id: 'q2', soort: 'keuken', klaar: true }), regel({ id: 'v', soort: 'voorbereiding', taken: taken(6, 1) })),
+            dag('2027-01-08', regel({ id: 'k2' })), dag('2027-01-10', regel({ id: 'k3' }), regel({ id: 'l2', soort: 'levering' })),
+        ];
+        const los = [regel({ id: 'l3', soort: 'levering' }), regel({ id: 'v3', soort: 'voorbereiding' })];
+        const lijst = bouwBestellijst([order(1, DI), order(2, DI), order(3, '2027-01-12')], MA, 'maandag');
+        const zin = (mist: string[], over = {}) => halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, rand: 1, onzeker: mist.length > 0, week: weekTelling(planning, los, mist, MA), ...over });
+
+        it('telt bestellingen, opdrachten, leveringen en open taken tot en met zaterdag', () => {
+            expect(weekTelling(planning, los, [], MA)).toEqual({ opdrachten: 2, leveringen: 1, taken: 6, bestellijstStuk: false, dagOnbekend: 1 });
+            expect(zin([])).toBe('2 bestellingen, 2 opdrachten, 1 levering en 6 taken deze week. Van 1 levering is de dag niet bekend. 1 randzaak ligt klaar.');
+        });
+        it('wat niet te lezen was staat er zo, nooit als nul', () => {
+            expect(zin(['leveringen', 'de voorbereiding'])).toBe('2 bestellingen en 2 opdrachten deze week. De leveringen en taken konden niet gelezen worden. Van 1 levering is de dag niet bekend. 1 randzaak ligt klaar.');
+            for (const mist of [['bestellingen'], ['alle bestellingen (het zijn er te veel)']]) expect(weekTelling(planning, los, mist, MA).taken).toBeNull();
+            expect(zin(['de planning', 'bestellijst'], { lijst: null, week: weekTelling([], [], ['de planning', 'bestellijst'], MA), rand: 0 })).toBe('De bestellingen, opdrachten, leveringen en taken konden niet gelezen worden.');
+        });
+        it('een lege week is echt leeg, en zolang de bestellingen laden zegt hij niets', () => {
+            const niets = weekTelling([], [], [], MA), geen = bouwBestellijst([], MA, 'maandag');
+            expect(zin([], { lijst: geen, week: niets, rand: 0 })).toBe('Er staat nog niets voor deze week. Verder ligt er niets.');
+            expect(zin([], { lijst: null, week: niets })).toBe('1 randzaak ligt klaar.');
+        });
     });
     it('zegt nooit dat er niets ligt als er iets niet geladen kon worden', () => {
         expect(halzin({ soort: 'zondag', vandaag: ZO, lijst: null, nu: 0, rand: 0, onzeker: true })).toBe('');

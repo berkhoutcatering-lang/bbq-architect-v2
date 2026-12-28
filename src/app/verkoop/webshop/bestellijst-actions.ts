@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
 import { createServiceSupabase } from '@/lib/supabase-server';
-import { klusSleutel } from '@/lib/kantoor/week/week';
+import { klusFilter } from '@/lib/kantoor/week/week';
 import { zetOphaaltijdVan } from '@/lib/bestellingen/ophaaltijd';
 import { evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { verversNaAfloop } from '@/lib/website/verversSignaal';
@@ -61,11 +61,16 @@ export async function zetBestellingKlaar(input: unknown): Promise<ActionResult<{
     if (gedaan) revalidatePath(PAD);
     const alKlaar = regels.filter((r) => r.klaargezet_at || r.opgehaald_at).length;
     const nuKlaar = klaar ? alKlaar + gedaan : alKlaar - gedaan;
-    /* Staat alles klaar, dan is de keukenklus van deze bestelling ook klaar. Bijzaak: mislukt dit, dan blijft alleen het vinkje staan. */
+    /* Staat alles klaar, dan is de keukenklus van deze bestelling ook klaar, met al zijn kleine taken. Bijzaak: mislukt dit, dan blijft alleen het vinkje staan. */
     if (gedaan && !fout) {
-        const { error: klusFout } = await supabase.from('prep_tasks').update(klaar ? { status: 'done', completed_at: new Date().toISOString() } : { status: 'planned', completed_at: null })
-            .eq('organization_id', orgId).eq('batch_key', klusSleutel(orderId, dag)).eq('status', klaar ? 'planned' : 'done');
-        if (klusFout) console.warn('[bestellijst] keukenklus bijwerken mislukt:', klusFout.message);
+        /* De taak krijgt precies het moment van klaarzetten. Bij terugzetten gaan alleen die weer open; wat hij zelf al had afgevinkt blijft klaar. */
+        const momenten = (rijen: { klaargezet_at: string | null }[] | null) => (rijen ?? []).flatMap((r) => (r.klaargezet_at ? [r.klaargezet_at as string] : [])).sort();
+        const klussen = () => supabase.from('prep_tasks').update(klaar ? { status: 'done', completed_at: moment } : { status: 'planned', completed_at: null })
+            .eq('organization_id', orgId).or(klusFilter(orderId, dag)).eq('status', klaar ? 'planned' : 'done');
+        const na = klaar ? await supabase.from('winkel_order_regels').select('klaargezet_at').eq('organization_id', orgId).eq('order_id', orderId).eq('klaar_op', dag) : null;
+        const moment = momenten(na?.data ?? null).at(-1) ?? new Date().toISOString();
+        const { error: klusFout } = klaar ? await klussen() : await klussen().in('completed_at', momenten(regels));
+        if (klusFout ?? na?.error) console.warn('[bestellijst] keukenklus bijwerken mislukt:', (klusFout ?? na?.error)!.message);
     }
     if (fout) return { error: regels.length > 1 ? `${fout} Er staan nu ${nuKlaar} van de ${regels.length} klaar.` : fout };
     return { data: { klaar: nuKlaar, totaal: regels.length } };

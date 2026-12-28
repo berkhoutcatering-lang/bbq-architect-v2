@@ -2,14 +2,14 @@
 // Eerst claimen (open → bezig), dan pas Gmail: twee keer klikken geeft nooit twee mails.
 // De database (MailDeur) en Gmail (VerstuurBron) komen van buiten, zodat dit zonder netwerk te testen is.
 import { GmailToegangFout } from '@/lib/souschef/gmail';
-import type { Gmail } from './gmailApi';
+import { MailOnzekerFout, type Gmail } from './gmailApi';
 import { adresKop, maakMime } from './mime';
 import { LABELNAAM } from './ophalen';
 import type { Map } from './sorteer';
-import { heeftOpenPlek } from './tekst';
+import { heeftOpenPlek, WEET_NIET } from './tekst';
 
 export type Hoe = 'verstuurd' | 'klaar' | 'kistje' | 'betaald' | 'gelezen';
-export type Uitslag = { ok: true } | { ok: false; fout: string; koppelen?: boolean };
+export type Uitslag = { ok: true } | { ok: false; fout: string; koppelen?: boolean; /** Niet zeker of de mail weg is: niet zomaar nog eens versturen. */ misschienWeg?: true };
 
 export interface MailKop {
     status: string; hoe: string | null; map: string; gmailId: string; threadId: string;
@@ -88,6 +88,7 @@ export async function verstuurNieuw(deur: Pick<MailDeur, 'logVerzonden'>, bron: 
     } catch (e) {
         if (e instanceof GmailToegangFout) return VERLOPEN;
         console.error('[mail/versturen-nieuw]', e instanceof Error ? e.message : e);
+        if (e instanceof MailOnzekerFout) return { ok: false, fout: WEET_NIET, misschienWeg: true };
         return { ok: false, fout: 'Versturen is niet gelukt. Probeer het zo opnieuw.' };
     }
     await stil(() => deur.logVerzonden({ aan, aanNaam: o.aanNaam, onderwerp: o.onderwerp, tekst: o.tekst, klantId: o.klantId ?? null }));

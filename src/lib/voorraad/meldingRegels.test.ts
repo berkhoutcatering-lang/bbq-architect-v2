@@ -36,7 +36,7 @@ describe('bijna op en op', () => {
         const m = winkelProductMeldingen([p], slots, actief);
         expect(m[0].titel).toBe('Tijd om bij te bestellen: Bier — nog 9 st.');
         expect(m[0].tekst).toContain('Op de bestellijst: 1 krat (24).');
-        expect(m[0].link).toBe('/inkoop');
+        expect(m[0].link).toBe('/winkel/bestellijst');
     });
     it('een eigen drempel wint', () => {
         expect(winkelProductMeldingen([prod('p-bier', 'Bier', 40, 20, 10)], slots, actief)).toHaveLength(0);

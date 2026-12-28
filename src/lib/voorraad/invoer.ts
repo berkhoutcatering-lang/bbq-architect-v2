@@ -101,6 +101,26 @@ export function omrekeningVoor(r: Pick<BronRegel, 'naam' | 'eenheid'>, doel: { p
     return null;
 }
 
+/** Blik, fles of vat, alleen als het er staat. Een maat ("33 cl") zegt niets: die is er in blik én in fles. Staan er twee, dan weten we het niet. */
+export function verpakkingInNaam(naam: string): 'blik' | 'fles' | 'vat' | null {
+    const er = ([['blik', /\b(?:blik(?:je|jes|ken)?|cans?)\b/i], ['fles', /\b(?:fles(?:je|jes|sen)?|bottles?)\b/i], ['vat', /\b(?:vat|vaten|fust|fusten|kegs?)\b/i]] as const).filter(([, re]) => re.test(naam));
+    return er.length === 1 ? er[0][0] : null;
+}
+
+/** De inhoud in cl: "24x33CL" en "330 ml" zijn allebei 33. Null als het er niet staat, of als er twee verschillende staan. */
+export function inhoudInNaam(naam: string): number | null {
+    const maten = new Set([...naam.matchAll(/(\d+(?:[.,]\d+)?)\s*(cl|ml|l|liter)\b/gi)].map((m) => Math.round(Number(m[1].replace(',', '.')) * ({ cl: 10, ml: 1 }[m[2].toLowerCase()] ?? 1000)) / 10));
+    return maten.size === 1 ? [...maten][0] : null;
+}
+
+/** Kan dit niet hetzelfde product zijn? Alleen als beide namen iets zeggen en het verschilt. */
+export function verpakkingBotst(a: string, b: string): string | null {
+    const [va, vb, ia, ib] = [verpakkingInNaam(a), verpakkingInNaam(b), inhoudInNaam(a), inhoudInNaam(b)];
+    if (va && vb && va !== vb) return `${va} in plaats van ${vb}`;
+    if (ia !== null && ib !== null && ia !== ib) return `${ia} cl in plaats van ${ib} cl`.replaceAll('.', ',');
+    return null;
+}
+
 /** Hoe goed lijken twee namen: 1 = gelijk, 0 = niets gemeen. Woorden-overlap, geen AI. */
 export function naamGelijkenis(a: string, b: string): number {
     const na = normaliseer(a);
@@ -141,6 +161,8 @@ export function stelVoor(
 
     let beste: { plek: Plek; score: number; w?: WinkelKandidaat; k?: KeukenKandidaat } | null = null;
     for (const w of ctx.winkel) {
+        /* Hetzelfde bier in blik is een ander product dan in fles. */
+        if (verpakkingBotst(r.naam, w.naam)) continue;
         const s = naamGelijkenis(r.naam, w.naam) + (ctx.voorkeurPlek === 'winkel' ? 0.01 : 0);
         if (!beste || s > beste.score) beste = { plek: 'winkel', score: s, w };
     }

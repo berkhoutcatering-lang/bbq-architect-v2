@@ -13,7 +13,11 @@
 import { useState, useTransition } from 'react';
 import { Truck, PackageCheck, X, Loader2, Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
+import { bestellingIsBinnen, leveringHoortErbij, tochNietBesteld } from '@/app/kantoor/bestellen/actions';
+import { leveringTekst, watErop, type LeveringVraag } from '@/lib/kantoor/bestellen/blad';
+import { isTeLaat } from '@/lib/kantoor/bestellen/teLaat';
 import { receiveOrderAction } from '../actions';
 
 import { formatEur } from '@/lib/format';
@@ -36,6 +40,8 @@ export interface SentOrder {
     total_eur: number | null;
     /** Alleen bij "Bestel alleen dit" vanuit een webshop-vakje. */
     vakje_label?: string | null;
+    /** Het kantoor boekte sindsdien een levering van deze leverancier: eerst "Is dat deze bestelling?" */
+    levering?: LeveringVraag | null;
     lines: SentOrderLine[];
 }
 
@@ -46,8 +52,17 @@ function fmtDate(iso: string | null): string {
     return d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 }
 
-export default function OntvangstSectie({ orders }: { orders: SentOrder[] }) {
+export default function OntvangstSectie({ orders, vandaag }: { orders: SentOrder[]; vandaag: string }) {
     const [openOrder, setOpenOrder] = useState<SentOrder | null>(null);
+    const showToast = useToast();
+    const router = useRouter();
+    const [bezig, start] = useTransition();
+    /* Van de lijst af zonder iets bij de voorraad te tellen. Zelfde acties als in de kamer Bestellen. */
+    const haalWeg = (werk: (o: { id: string }) => ReturnType<typeof tochNietBesteld>, id: string, gelukt: string) => start(async () => {
+        const uit = await werk({ id }).catch(() => ({ error: 'Dat lukte niet. Kijk of je internet hebt.' }));
+        if ('error' in uit) showToast(uit.error, 'error'); else showToast(gelukt, 'success');
+        router.refresh();
+    });
     if (!orders || orders.length === 0) return null;
 
     return (
@@ -65,9 +80,11 @@ export default function OntvangstSectie({ orders }: { orders: SentOrder[] }) {
                        0-2 dagen = 'nog niet binnen' (amber). Zo roept de badge niet
                        vals 'te laat' terwijl de order nog op tijd is (alarm-moeheid). */
                     const daysToWindow = o.window_end
-                        ? Math.ceil((new Date(o.window_end + 'T00:00:00').getTime() - Date.now()) / 86400000)
+                        ? (Date.parse(o.window_end) - Date.parse(vandaag)) / 86_400_000
                         : null;
-                    const late = daysToWindow != null && daysToWindow < 0;
+                    const late = isTeLaat(o.window_end, vandaag);
+                    const lev = o.levering;
+                    const deels = o.lines.some((l) => (l.qty_received ?? 0) > 0);
                     const dueSoon = daysToWindow != null && daysToWindow >= 0 && daysToWindow <= 2;
                     const accent = late ? 'rgba(239,68,68,.35)' : dueSoon ? 'rgba(245,158,11,.35)' : 'var(--border)';
                     return (
@@ -77,6 +94,7 @@ export default function OntvangstSectie({ orders }: { orders: SentOrder[] }) {
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
+                                flexWrap: 'wrap',
                                 gap: 12,
                                 background: 'var(--card)',
                                 border: `1px solid ${accent}`,
@@ -84,7 +102,7 @@ export default function OntvangstSectie({ orders }: { orders: SentOrder[] }) {
                                 padding: '12px 16px',
                             }}
                         >
-                            <div style={{ minWidth: 0 }}>
+                            <div style={{ minWidth: 0, flex: '1 1 240px' }}>
                                 <div style={{ fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                     {o.leverancier_naam}
                                     {o.vakje_label && <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--brand-gold)' }}>· alleen voor {o.vakje_label}</span>}
@@ -105,15 +123,36 @@ export default function OntvangstSectie({ orders }: { orders: SentOrder[] }) {
                                     {open < o.lines.length ? ` · ${o.lines.length - open} al geboekt` : ''}
                                     {o.total_eur != null ? ` · ${formatEur(o.total_eur)}` : ''}
                                 </div>
+                                <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 2, overflowWrap: 'anywhere' }}>{watErop(o.lines)}</div>
+                                {lev && (
+                                    <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 6 }}>
+                                        <strong>{leveringTekst(lev, o.leverancier_naam)}</strong>{' '}
+                                        Bij ja gaat de bestelling van deze lijst. De voorraad is bij het tellen al bijgewerkt en verandert niet nog eens.
+                                    </div>
+                                )}
+                                {late && (
+                                    <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 6 }}>
+                                        Is deze al binnen en verwerkt, of nooit gekomen? Haal hem dan van deze lijst. Je voorraad verandert daar niet van.{!lev && ' Met Ontvangst boeken komt alles bij je voorraad.'}
+                                    </div>
+                                )}
                             </div>
-                            <button
-                                type="button"
-                                className="btn btn-brand btn-sm"
-                                onClick={() => setOpenOrder(o)}
-                                style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                            >
-                                <PackageCheck size={15} /> Ontvangst boeken
-                            </button>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                {lev && <>
+                                    <Button style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(({ id }) => leveringHoortErbij({ id, leveringId: lev.id, ja: true }), o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>{lev.samen ? 'Ja, zat erbij' : 'Ja, dat is deze'}</Button>
+                                    <Button variant="ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(({ id }) => leveringHoortErbij({ id, leveringId: lev.id, ja: false }), o.id, 'Onthouden. Je kunt de ontvangst nu boeken.')}>{lev.samen ? 'Nee, andere levering' : 'Nee, een andere'}</Button>
+                                </>}
+                                {late && <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(bestellingIsBinnen, o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>Al binnen en verwerkt</button>}
+                                {!deels && <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(tochNietBesteld, o.id, 'De bestelling telt niet meer mee.')}>Toch niet besteld</button>}
+                                {!lev && <button
+                                    type="button"
+                                    className="btn btn-brand"
+                                    onClick={() => setOpenOrder(o)}
+                                    disabled={bezig}
+                                    style={{ minHeight: 44, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                >
+                                    <PackageCheck size={15} /> Ontvangst boeken
+                                </button>}
+                            </div>
                         </div>
                     );
                 })}
@@ -146,8 +185,9 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
 
     function boeken() {
         startTransition(async () => {
-            const res = await receiveOrderAction({
+            const boek = (anders: boolean) => receiveOrderAction({
                 concept_order_id: order.id,
+                anders,
                 lines: rows.map((r) => ({
                     line_id: r.id,
                     qty_received: Number(r.geleverd) || 0,
@@ -155,12 +195,27 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
                     reason: Number(r.geleverd) !== r.qty_ordered ? (r.reason.trim() || 'wijkt af — geen reden opgegeven') : null,
                 })),
             });
+            let res = await boek(false);
+            if ('dubbel' in res && res.dubbel) {
+                if (confirm(res.error)) res = await boek(true);
+                else {
+                    /* Dezelfde doos: dan is de bestelling binnen en hoeft er niets bij de voorraad. */
+                    if (confirm('Er is niets geboekt. Zat de hele bestelling bij wat al geteld is? Met OK gaat hij van de lijst en verandert je voorraad niet.\n\nZat maar een deel erbij? Kies Annuleren en vul alleen in wat er nu nog bij moet, plus wat er al stond.')) {
+                        const uit = await bestellingIsBinnen({ id: order.id });
+                        if ('error' in uit) showToast(uit.error, 'error'); else showToast('De bestelling is van de lijst. Je voorraad is niet veranderd.', 'success');
+                        router.refresh();
+                        onClose();
+                    }
+                    return;
+                }
+            }
             if (res.ok) {
                 showToast('Ontvangst geboekt — voorraad bijgewerkt', 'success');
                 router.refresh();
                 onClose();
             } else {
                 showToast(res.error || 'Ontvangst boeken mislukt', 'error');
+                router.refresh();
             }
         });
     }

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Email helper — stuurt via Resend API (gratis 100/dag)
 // Fallback naar mailto: als Resend niet geconfigureerd is
 
@@ -17,7 +16,7 @@ function isValidEmail(email: string): boolean {
 export async function sendEmail(opts: {
   to: string; subject: string; html?: string; text?: string;
   replyTo?: string; attachments?: any[];
-}): Promise<{ success: boolean; fallback?: boolean; error?: string }> {
+}): Promise<{ success: boolean; fallback?: boolean; error?: string; /** De verbinding viel weg: de mail kan al verstuurd zijn. */ misschienWeg?: boolean }> {
   try {
     const res = await fetch('/api/send-email', {
       method: 'POST',
@@ -35,7 +34,7 @@ export async function sendEmail(opts: {
   } catch (err: any) {
     // Network error → fallback naar mailto
     openMailtoFallback(opts.to, opts.subject, opts.text || '');
-    return { success: true, fallback: true };
+    return { success: true, fallback: true, misschienWeg: true };
   }
 }
 
