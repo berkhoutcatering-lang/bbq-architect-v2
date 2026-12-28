@@ -30,10 +30,13 @@ describe('twee dozen van € 42', () => {
         expect(leesRegel(r('24x33cl', 2, 44.4, { unit: 'stuks' }))).toMatchObject({ aantalStuks: 48, stukprijsExclCents: 185 });
         expect(leesRegel(r('doos 24x33cl', 2, 6, { unit: 'stuks' }))).toMatchObject({ aantalStuks: 48, stukprijsExclCents: 25 });
     });
-    it('stuks met 6 x 75cl: € 7 is een fles, € 42 een doos', () => {
-        expect(leesRegel(r('6 x 75cl', 12, 7, { unit: 'stuks' }))).toMatchObject({ stuksPerDoos: null, aantalStuks: null });
-        expect(leesRegel(r('6 x 75cl', 2, 42, { unit: 'stuks' }))).toMatchObject({ aantalStuks: 12, stukprijsExclCents: 700 });
+    it.each([[7], [12.5], [24], [42]])('stuks met 6 x 75cl à € %s: een fles of een doos, dus vragen', (prijs) => {
+        expect(leesRegel(r('6 x 75cl', 12, prijs, { unit: 'stuks' }))).toMatchObject({ stuksPerDoos: null, aantalStuks: null, stukprijsExclCents: null });
+        expect(leesRegel(r('doos 6 x 75cl', 2, 42, { unit: 'stuks' }))).toMatchObject({ aantalStuks: 12, stukprijsExclCents: 700 });
     });
+    it('fris in grote flessen telt gewoon', () => expect(leesRegel(r('6 x 1,5L', 2, 9.9, { unit: 'stuks', btw_pct: 9 }))).toMatchObject({ aantalStuks: 12, stukprijsExclCents: 165 }));
+    it.each([['ds'], ['krt'], ['pak'], ['collo'], ['VE'], ['6-pack']])('de eenheid %s is een verpakking: vragen', (unit) => expect(leesRegel(r('33cl', 2, 42, { unit })).aantalStuks).toBeNull());
+    it.each([['24/33cl'], ['33cl x 24'], ['33cl (24 stuks)'], ['33cl 6-pack']])('%s: nooit stil één stuk', (tekst) => expect(leesRegel(r(tekst, 2, 42, { unit: 'stuks' })).stuksPerDoos).not.toBe(1));
     it('een losse fles blijft een losse fles', () => expect(kort(r('75cl fles', 12, 7))).toEqual(['drank', 12, 700, 75]));
 });
 
@@ -85,9 +88,15 @@ describe('het plan en de keurder', () => {
     it.each([['Primitivo Proef 37,5cl fles'], ['Prosecco Proef 20cl'], ['Merlot Proef 187 ml']])('een kleine fles wijn blijft wijn: %s', (naam) => {
         expect(maakPlan([{ ...r('', 12, 5), naam }], [])[0]).toMatchObject({ wijn: true, prijsVoorstelCents: null });
     });
-    it('anderhalve kilo is geen anderhalve doos', () => {
-        const items = [{ naam: 'Proefkaas', aantal: 1.5, prijs: 12, btw_pct: 9, unit: 'kg' }];
-        expect(maakUitpaklijst(maakPlan(items, []), new Map(), items).regels[0]).toMatchObject({ bron_aantal: 1.5, bron_eenheid: 'kg' });
+    it.each([['Oud Bruin Merlot 37,5cl fles (Vlaams rood 6%)'], ['Pinot Noir Barrel 37,5cl fles (Fruitbier 7%)'], ['Riesling Gose 25cl fles']])('een klein flesje bier blijft bier: %s', (naam) => {
+        expect(maakPlan([{ ...r('', 12, 3), naam }], [])[0].wijn).toBeUndefined();
+    });
+    it.each([['Malbec Proef 75cl fles'], ['Rosé Proef 75cl fles'], ['Rode huiswijn 75cl fles'], ['Port Proef 75cl fles']])('ook dit is wijn: %s', (naam) => {
+        expect(maakPlan([{ ...r('', 6, 7), naam }], [])[0]).toMatchObject({ wijn: true, prijsVoorstelCents: null });
+    });
+    it.each([[1.5], [2]])('%s kilo is geen aantal dozen of stuks', (aantal) => {
+        const items = [{ naam: 'Proefkaas', aantal, prijs: 12, btw_pct: 9, unit: 'kg' }];
+        expect(maakUitpaklijst(maakPlan(items, []), new Map(), items).regels[0]).toMatchObject({ bron_aantal: aantal, bron_eenheid: 'kg', bron_prijs_cents: null });
     });
     it('wijn krijgt geen voorstel met de biergrens', () => {
         for (const plan of [maakPlan([r('75cl fles', 6, 7)], [], { wijnleverancier: true }), maakPlan([{ ...r(''), naam: 'Primitivo Proef 75cl fles' }], [])]) {

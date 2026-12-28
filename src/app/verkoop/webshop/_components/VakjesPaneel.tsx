@@ -454,7 +454,7 @@ function VandaagDrawer({ v, vandaag, onClose, herlaad, melding }: { v: Vakje; va
         try {
             let r = await zetKlaargezet({ regelId, klaargezet });
             /* Allergieslot: eerst bevestigen dat iemand gekeken heeft. */
-            if ('nakijken' in r && window.confirm(`${r.error}\n\nHeb je dit nagekeken? Je naam en de tijd worden bewaard.`)) r = await zetKlaargezet({ regelId, klaargezet, nagekeken: true });
+            if ('nakijken' in r && window.confirm(`${r.error}\n\nHeb je dit nagekeken? We bewaren wie dit nakeek en wanneer.`)) r = await zetKlaargezet({ regelId, klaargezet, nagekeken: true });
             else if ('nakijken' in r) return;
             if ('error' in r) { melding(r.error, 'error'); return; }
             await herlaad();

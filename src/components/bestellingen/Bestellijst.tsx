@@ -97,7 +97,7 @@ function Meegeven({ b, acties, dicht }: { b: Bestelling; acties: BestelActies; d
 function Nakijken({ b, punten, bezig, ja, dicht }: { b: Bestelling; punten: string[]; bezig: boolean; ja: () => void; dicht: () => void }) {
     return (
         <div className={s.stap} role="group" aria-label={`Allergie nakijken voor ${b.naam}`}>
-            <span><b>Eerst nakijken:</b> {punten.join('; ')}. Kijk op het etiket van alles wat erin zit. Je naam en de tijd worden bewaard.</span>
+            <span><b>Eerst nakijken:</b> {punten.join('; ')}. Kijk op het etiket van alles wat erin zit. We bewaren wie dit nakeek en wanneer.</span>
             <Button className={s.doe} loading={bezig} onClick={ja}>Nagekeken, zet klaar</Button>
             <Button variant="ghost" className={s.stil} disabled={bezig} onClick={dicht}>Annuleer</Button>
         </div>

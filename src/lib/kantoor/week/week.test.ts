@@ -112,7 +112,10 @@ describe('allergieën navragen', () => {
         expect(allergieVragen([order(1, { wensen: { ...GEEN, allergenen: ['noten'] } }), order(2, { wensen: { ...GEEN, glutenvrij: 2 } }), order(3, { opmerking: 'Eén persoon met notenallergie' })], [], MA)).toEqual([]);
     });
     it('een allergeen in een productnaam is geen antwoord van de klant, in de toelichting wel', () => {
-        expect(allergieVragen([order(1, { opmerking: '12× Zalmschaal met sesam: prijs volgt' })], [], MA)).toHaveLength(1);
+        for (const naam of ['Zalmschaal met sesam', 'Kerstbox: zalm met sesam']) {
+            expect(allergieVragen([order(1, { opmerking: `12× ${naam}: prijs volgt` }, [regel({ naam: `${naam} (prijs volgt)`, aantal: 12 })])], [], MA)).toHaveLength(1);
+        }
+        expect(allergieVragen([order(1, { opmerking: '1× notenallergie: tafel 2' })], [], MA)).toEqual([]);
         expect(allergieVragen([order(1, { opmerking: '12× Zalmschaal: zonder noten' }), order(2, { opmerking: '12× Zalmschaal: prijs volgt\nLet op: sesamallergie' })], [], MA)).toEqual([]);
     });
     it('niet bij een los product, drank of iets dat al weg is', () => {
