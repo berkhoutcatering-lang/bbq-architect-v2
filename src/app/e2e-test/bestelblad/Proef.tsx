@@ -40,9 +40,9 @@ const BEGIN: BladBron = {
         { naam: 'Mosterd', leverancier_id: null, mist: ['minimum'], uitleg: 'Geen minimum, en in de laatste 28 dagen niets verkocht.' },
     ],
     verstuurd: [
-        { id: 'o1', leverancier_id: 4, sent_at: '2027-01-04T09:00:00Z', regels: 3 },
-        { id: 'o2', leverancier_id: 3, sent_at: '2026-11-20T09:00:00Z', regels: 5, plek: 'winkel' },
-        { id: 'o3', leverancier_id: 1, sent_at: '2027-01-02T09:00:00Z', regels: 2 },
+        { id: 'o1', leverancier_id: 4, sent_at: '2027-01-04T09:00:00Z', regels: 3, wat: '24 x Dubbel, 24 x Tripel, 24 x Quadrupel, en nog 1' },
+        { id: 'o2', leverancier_id: 3, sent_at: '2026-11-20T09:00:00Z', regels: 5, plek: 'winkel', wat: '4 kg Proefkip' },
+        { id: 'o3', leverancier_id: 1, sent_at: '2027-01-02T09:00:00Z', regels: 2, wat: '4 kg Proefkip' },
     ],
     leveringen: [{ id: LEVERING, leverancier_id: 1, geboekt_at: '2027-01-04T14:00:00Z' }], klaar: [],
 };

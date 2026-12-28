@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bouwBestelblad, gekoppeldeLeveringen, leveringTeken, leveringTekst, type BladBron } from './blad';
+import { bouwBestelblad, gekoppeldeLeveringen, leveringTeken, leveringTekst, type BladBron, watErop } from './blad';
 import { isCompleet, mailStand } from './klaarzetten';
 
 const DI = '2027-01-05';
@@ -172,4 +172,11 @@ describe('onderweg', () => {
         expect(laag(null)).toEqual(expect.arrayContaining([['A', true], ['B', false]]));
         expect(laag(leveringTeken(A, false))).toEqual(expect.arrayContaining([['A', false], ['B', false]]));
     });
+});
+
+it('watErop: hooguit drie producten met hun aantal, en hoeveel er nog zijn', () => {
+    const r = (naam: string, qty_ordered: number | string, unit: string | null = 'stuk') => ({ naam, qty_ordered, unit });
+    expect(watErop([r('Dubbel', 24), r('Kaas', '1.5', 'kg')])).toBe('24 x Dubbel, 1,5 kg Kaas');
+    expect(watErop(['A', 'B', 'C', 'D', 'E'].map((n) => r(n, 1, null)))).toBe('1 x A, 1 x B, 1 x C, en nog 2');
+    expect(watErop([])).toBe('');
 });
