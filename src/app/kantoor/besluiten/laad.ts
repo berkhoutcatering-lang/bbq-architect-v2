@@ -169,7 +169,8 @@ export async function laadLijst(sb: SupabaseClient, orgId: string): Promise<Lijs
             alleenGekeken: loopt && !zelf, zelfNa: zelfNa.map((i) => ({ id: i.id, tekst: `Al ingevoerd op ${amsterdamDag(new Date(i.geboekt_at)).split('-').reverse().join('-')}${i.factuurnummer ? ` als ${i.factuurnummer}` : ''}` })), waarom: !loopt ? [] : !zelf ? [ALLEEN_GEKEKEN] : geteld ? watNog(teTellen, metVerschil.has(k.dossierId ?? ''), keuzes.length > 0) : [],
             afmaken: loopt && geteld && !metVerschil.has(k.dossierId ?? ''),
             /* Staat de telling er al, dan hangt "ja" de factuur aan die andere levering en gaat de telling eraf. */
-            keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag), zelfdeFactuur: !boekvragen.length && /dezelfde factuur\?$/.test(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
+            keuzes: keuzes.map((v) => ({ ...v, vraag: zonderCode(v.vraag), /* Staat de factuur al open, dan is hij geteld of klaar om te tellen: dan kan alleen koppelen nog. */
+                zelfdeFactuur: !boekvragen.length && dossierOp.get(k.dossierId ?? '')?.status !== 'open' && /dezelfde factuur\?$/.test(v.vraag) })), nieuweNummers: l && k.stand !== 'dubbel' ? nieuweNummers(k.nummers, l, alle, eigen) : null };
     }));
     const titel = (dossierId: string) => {
         const d = dossierOp.get(dossierId), naam = levOp.get(d?.leverancier_id ?? -1)?.naam ?? 'Onbekende leverancier';

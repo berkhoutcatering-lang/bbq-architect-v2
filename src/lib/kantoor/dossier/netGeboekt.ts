@@ -12,37 +12,35 @@ interface Mutatie { hoeveelheid: number | string; created_at: string; idempotenc
 
 const stuks = (n: number, p: Mutatie['winkel_producten']) => (p ? `${hoeveelheidKort(n, p.eenheid as 'stuk' | 'gram')} van ${p.naam}` : 'dit product');
 
-/**
- * De vraag, of null als het kantoor deze producten de laatste veertien dagen niet boekte. Niet te lezen: een fout, nooit stil doorgaan.
- * beantwoord: leveringen waar hij bij deze bestelling al over zei dat het een andere is.
- */
-export async function netDoorKantoor(sb: SupabaseClient, orgId: string, producten: string[], beantwoord: string[] = [], nu = new Date()): Promise<string | null> {
+/** De vraag, of null als het kantoor deze producten de laatste veertien dagen niet boekte. Niet te lezen: een fout, nooit stil doorgaan. */
+export async function netDoorKantoor(sb: SupabaseClient, orgId: string, producten: string[], nu = new Date()): Promise<string | null> {
     if (!producten.length) return null;
     const { data, error } = await sb.from('winkel_voorraad_mutaties').select('hoeveelheid, created_at, idempotency_key, winkel_producten(naam, eenheid)')
         .eq('organization_id', orgId).eq('type', 'ontvangst').in('winkel_product_id', producten).like('idempotency_key', 'kantoor:%')
-        .gte('created_at', new Date(nu.getTime() - DAGEN * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(1_000);
+        .gte('created_at', new Date(nu.getTime() - DAGEN * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(1);
     if (error) throw error;
-    /* De sleutel eindigt op de levering: kantoor:<dossier>:r1:p<product>:o<levering>. */
-    const m = (data as unknown as Mutatie[] | null)?.find((x) => !beantwoord.some((id) => x.idempotency_key?.endsWith(`:o${id}`)));
+    const m = (data as unknown as Mutatie[] | null)?.[0];
     if (!m) return null;
     const dag = new Date(m.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
     return `Op ${dag} is ${stuks(Number(m.hoeveelheid), m.winkel_producten)} al geteld en geboekt bij Uitpakken. Is dit een andere doos? Dan komt hij er nu bij.`;
 }
 
-type Wacht = { ontvangen_aantal: number | string | null; winkel_producten: Mutatie['winkel_producten']; voorraad_invoer: { kantoor_echt_periode: string | null; kantoor_dossiers: { modus: string } | null; kantoor_ketens: { modus: string } | null } | null };
+type Wacht = { afgetikt_at: string | null; ontvangen_aantal: number | string | null; gefactureerd_aantal: number | string | null; winkel_producten: Mutatie['winkel_producten']; voorraad_invoer: { kantoor_echt_periode: string | null; kantoor_dossiers: { modus: string } | null; kantoor_ketens: { modus: string } | null } | null };
 /**
- * Telt hij het schap terwijl een getelde levering nog op zijn antwoord wacht, dan komt die doos er daarna nog bij.
+ * Telt hij het schap terwijl er nog een levering klaarstaat bij Uitpakken, geteld of niet, dan komt die doos er daarna nog bij.
  * Staat hij al op het schap, dan telt hij dubbel. Alleen voor leveringen die het kantoor echt gaat boeken.
  */
 export async function wachtBijKantoor(sb: SupabaseClient, orgId: string, productId: string): Promise<string | null> {
-    const { data, error } = await sb.from('voorraad_invoer_regels').select('ontvangen_aantal, winkel_producten(naam, eenheid), voorraad_invoer!inner(kantoor_echt_periode, kantoor_dossiers(modus), kantoor_ketens(modus))')
-        .eq('organization_id', orgId).eq('winkel_product_id', productId).eq('overslaan', false).gt('ontvangen_aantal', 0).not('afgetikt_at', 'is', null)
+    const { data, error } = await sb.from('voorraad_invoer_regels').select('afgetikt_at, ontvangen_aantal, gefactureerd_aantal, winkel_producten(naam, eenheid), voorraad_invoer!inner(kantoor_echt_periode, kantoor_dossiers(modus), kantoor_ketens(modus))')
+        .eq('organization_id', orgId).eq('winkel_product_id', productId).eq('overslaan', false)
         .eq('voorraad_invoer.status', 'concept').not('voorraad_invoer.dossier_id', 'is', null).limit(50);
     if (error) throw error;
-    const rijen = (data ?? []) as unknown as Wacht[];
+    /* Nog niet geteld: dan telt wat er op de factuur staat, als dat bekend is. */
+    const rijen = ((data ?? []) as unknown as Wacht[]).map((r) => ({ ...r, n: r.afgetikt_at ? Number(r.ontvangen_aantal ?? 0) : r.gefactureerd_aantal === null ? null : Number(r.gefactureerd_aantal) })).filter((r) => r.n !== 0);
     if (!rijen.length) return null;
     const { boektZelf } = await laadLeveringstand(sb);
     const echt = rijen.filter((r) => boektZelf({ periode: r.voorraad_invoer?.kantoor_echt_periode, ketting: r.voorraad_invoer?.kantoor_ketens?.modus, dossier: r.voorraad_invoer?.kantoor_dossiers?.modus }));
     if (!echt.length) return null;
-    return `Er ligt nog een getelde levering met ${stuks(echt.reduce((n, r) => n + Number(r.ontvangen_aantal), 0), echt[0].winkel_producten)} die nog niet geboekt is. Die komt er straks vanzelf bij. Heb je die nu niet meegeteld? Dan kun je dit aantal bewaren.`;
+    const p = echt[0].winkel_producten, wat = echt.some((r) => r.n === null) ? p?.naam ?? 'dit product' : stuks(echt.reduce((n, r) => n + (r.n ?? 0), 0), p);
+    return `Bij Uitpakken staat nog een levering met ${wat} die nog niet geboekt is. Die komt er straks vanzelf bij. Heb je die nu meegeteld? Annuleer dan, maak eerst die levering af en tel daarna opnieuw. Niet meegeteld? Dan kun je dit aantal bewaren.`;
 }

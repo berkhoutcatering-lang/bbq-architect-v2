@@ -141,8 +141,6 @@ const watOntbreekt = (l: LeverancierRij) => [
 
 /* Er is geen eigen kolom voor; het antwoord staat in de notitie van de bestelling. */
 export const leveringTeken = (id: string, ja: boolean) => `${ja ? 'kantoorlevering' : 'niet-levering'}:${id}`;
-/** De leveringen waar hij bij deze bestelling over zei dat het een andere is. */
-export const andereLeveringen = (notitie: string | null | undefined) => [...(notitie ?? '').matchAll(/niet-levering:([0-9a-f-]{36})/g)].map((m) => m[1]);
 /** Per levering bij welke bestelling hij hoort: "de winkelbestelling van dinsdag 22 december". Hoort hij bij meer, dan staan ze er allemaal. */
 export function gekoppeldeLeveringen(bestellingen: readonly { notitie: string | null; sent_at: string | null; plek: Plek }[]): Map<string, string> {
     const bij = new Map<string, string[]>();

@@ -165,6 +165,7 @@ DECLARE
     v_dag   DATE;    -- de factuurdatum, en anders de dag van binnenkomst
     v_vanaf DATE := public.kantoor_telt_vanaf(p_zelf);
     v_hier  UUID[];  -- de producten die op deze levering staan
+    v_ook   UUID[];  -- dossiers op een andere leverancierskaart waar zo'n product al van geboekt is
     v_mist  BOOLEAN; -- er staat een regel op zonder product: dan zegt vergelijken niets
 BEGIN
     -- Twee dossiers van dezelfde leverancier worden nooit tegelijk beoordeeld.
@@ -176,6 +177,9 @@ BEGIN
                        WHERE i.organization_id = p_org AND i.dossier_id = p_zelf AND i.status = 'concept' AND NOT r.overslaan AND r.winkel_product_id IS NULL);
     v_hier := ARRAY(SELECT r.winkel_product_id FROM public.voorraad_invoer i JOIN public.voorraad_invoer_regels r ON r.invoer_id = i.id
                      WHERE i.organization_id = p_org AND i.dossier_id = p_zelf AND i.status <> 'verworpen' AND NOT r.overslaan AND r.winkel_product_id IS NOT NULL);
+    -- Staat dezelfde factuur op twee leverancierskaarten, dan verraden het nummer en het product het samen.
+    v_ook := ARRAY(SELECT DISTINCT p.dossier_id FROM public.kantoor_plafonds p JOIN public.kantoor_dossiers x ON x.id = p.dossier_id
+                    WHERE x.organization_id = p_org AND x.leverancier_id <> p_leverancier_id AND p.geboekt > 0 AND p.winkel_product_id = ANY (v_hier));
     -- Een levering zonder nummer krijgt het nummer van de facturen die eraan gekoppeld zijn,
     -- zodra die de hele levering dekken.
     SELECT COALESCE(array_agg(x.nr), '{}') INTO v_nrs FROM (
@@ -196,11 +200,8 @@ BEGIN
                               SELECT d.factuurnummer AS nr WHERE d.factuurnummer_norm IS NOT NULL
                               UNION ALL SELECT f.factuurnummer FROM public.kantoor_dossiers f WHERE f.hoort_bij = d.id AND f.id IS DISTINCT FROM p_zelf
                                            AND public.kantoor_levering_gedekt(p_org, d.id, false)) x WHERE x.nr IS NOT NULL) n
-      -- Staat dezelfde factuur op twee leverancierskaarten, dan verraden het nummer en het product het samen.
-      CROSS JOIN LATERAL (SELECT d.leverancier_id = p_leverancier_id OR (g.al AND d.leverancier_id IS NOT NULL AND EXISTS (
-                              SELECT 1 FROM public.kantoor_plafonds p WHERE p.dossier_id = d.id AND p.geboekt > 0 AND p.winkel_product_id = ANY (v_hier))
-                              AND v_nrs <> '{}' AND n.nrs <> '{}') AS past) k
-     WHERE d.organization_id = p_org AND k.past AND d.id IS DISTINCT FROM p_zelf
+     WHERE d.organization_id = p_org AND (d.leverancier_id = p_leverancier_id OR d.id = ANY (v_ook)) AND d.id IS DISTINCT FROM p_zelf
+       AND (d.leverancier_id = p_leverancier_id OR (v_nrs <> '{}' AND n.nrs <> '{}'))
        AND d.id <> ALL (COALESCE(v_los, '{}')) AND (p_zelf IS NULL OR p_zelf <> ALL (d.los_van))
        -- Een factuur die aan deze levering hangt, is geen andere levering.
        AND (p_zelf IS NULL OR d.hoort_bij IS DISTINCT FROM p_zelf)
@@ -213,24 +214,33 @@ BEGIN
     --   het factuurnummer lijkt erop;
     --   er staat een product op dat ook op deze levering staat, welk nummer en welke leverancierskaart hij er ook bij zette
     --   (een pakbon heeft een ander nummer dan de factuur);
-    --   het is dezelfde leverancier en vergelijken kan niet: een nummer ontbreekt, of hier staat een regel zonder product.
-    -- Voor de laatste twee gelden de dagen van kantoor_zelf_binnen.
+    --   het is dezelfde leverancier en vergelijken kan niet: een nummer ontbreekt, of aan een van beide kanten staat een regel
+    --   zonder winkelproduct (iets voor de keuken, of nog niet gekoppeld).
+    -- Voor de laatste twee gelden de dagen van kantoor_zelf_binnen. Zei hij al dat de ontvangst bij een andere factuur hoort, en
+    -- staat precies dat nummer erop, dan is het deze niet.
     RETURN QUERY
+    -- Waar hij al bij een andere factuur ja op zei, een keer gelezen in plaats van per ontvangst.
+    WITH ja AS MATERIALIZED (
+        SELECT q.plan -> 'al_ingevoerd' ->> 'invoer_id' AS ontvangst, a.factuurnummer_norm AS nr
+          FROM public.kantoor_ketens q LEFT JOIN public.kantoor_dossiers a ON a.organization_id = p_org AND a.id::TEXT = q.plan ->> 'dossier_id'
+         WHERE q.organization_id = p_org AND q.soort = 'levering' AND q.plan -> 'al_ingevoerd' ->> 'invoer_id' IS NOT NULL AND q.plan ->> 'dossier_id' IS DISTINCT FROM p_zelf::TEXT
+    )
     SELECT i.id, format('%s is al geboekt zonder dossier op %s: is dit dezelfde levering?', COALESCE('factuur ' || NULLIF(btrim(i.factuurnummer), ''), 'een levering') || COALESCE(' met ' || w.wat, ''), to_char(i.geboekt_at, 'DD-MM-YYYY'))
       FROM public.voorraad_invoer i LEFT JOIN public.concept_inkoop_orders o ON o.id = i.inkoop_order_id AND o.organization_id = p_org
       CROSS JOIN LATERAL (SELECT (i.geboekt_at AT TIME ZONE 'Europe/Amsterdam')::DATE AS dag, (LEAST(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Amsterdam')::DATE AS besteld,
-                                 o.id IS NULL OR EXISTS (SELECT 1 FROM public.kantoor_ketens q WHERE q.organization_id = p_org AND q.soort = 'levering'
-                                                            AND q.plan -> 'al_ingevoerd' ->> 'invoer_id' = i.id::TEXT AND q.plan ->> 'dossier_id' IS DISTINCT FROM p_zelf::TEXT) AS kort) t
+                                 o.id IS NULL OR EXISTS (SELECT 1 FROM ja WHERE ja.ontvangst = i.id::TEXT) AS kort,
+                                 EXISTS (SELECT 1 FROM ja WHERE ja.ontvangst = i.id::TEXT AND ja.nr = upper(regexp_replace(i.factuurnummer, '\s', '', 'g'))) AS van_ander) t
       CROSS JOIN LATERAL (SELECT COALESCE((v_dag >= LEAST(t.dag - 14, CASE WHEN NOT t.kort THEN t.besteld END) AND v_dag <= t.dag + CASE WHEN t.kort THEN 14 ELSE 60 END) OR t.dag >= v_vanaf, false) AS binnen) b
       -- De producten van deze levering eerst; staan die er niet op, dan wat er wel op staat.
-      CROSS JOIN LATERAL (SELECT string_agg(public.kantoor_hoeveel(x.n, x.eenheid, x.naam), ', ' ORDER BY x.ook_hier DESC, x.naam) AS wat, COALESCE(bool_or(x.ook_hier), false) AS zelfde
+      CROSS JOIN LATERAL (SELECT string_agg(public.kantoor_hoeveel(x.n, x.eenheid, x.naam), ', ' ORDER BY x.ook_hier DESC, x.naam) AS wat, COALESCE(bool_or(x.ook_hier), false) AS zelfde,
+                                 EXISTS (SELECT 1 FROM public.voorraad_invoer_regels r WHERE r.invoer_id = i.id AND NOT r.overslaan AND r.winkel_product_id IS NULL) AS mist
                             FROM (SELECT COALESCE(p.naam, r.bron_naam) AS naam, p.eenheid, sum(r.aantal) AS n, COALESCE(r.winkel_product_id = ANY (v_hier), false) AS ook_hier
                                     FROM public.voorraad_invoer_regels r LEFT JOIN public.winkel_producten p ON p.id = r.winkel_product_id
                                    WHERE r.invoer_id = i.id AND NOT r.overslaan AND r.aantal > 0 GROUP BY 1, 2, 4 ORDER BY 4 DESC, 1 LIMIT 2) x) w
      WHERE i.organization_id = p_org AND i.dossier_id IS NULL AND i.status = 'geboekt' AND i.id <> ALL (COALESCE(v_los, '{}'))
        AND (((i.leverancier_id IS NULL OR i.leverancier_id = p_leverancier_id OR w.zelfde)
              AND EXISTS (SELECT 1 FROM unnest(v_nrs) a WHERE public.kantoor_nummer_lijkt(public.kantoor_nummer_kaal(a), i.factuurnummer)))
-            OR (b.binnen AND (w.zelfde OR (i.leverancier_id = p_leverancier_id AND (v_nrs = '{}' OR v_mist OR NULLIF(btrim(i.factuurnummer), '') IS NULL)))))
+            OR (b.binnen AND NOT t.van_ander AND (w.zelfde OR (i.leverancier_id = p_leverancier_id AND (v_nrs = '{}' OR v_mist OR w.mist OR NULLIF(btrim(i.factuurnummer), '') IS NULL)))))
      ORDER BY i.created_at;
     -- Wat hij zelf al binnen boekte, zonder ontvangst. Met de producten en de bestelling erbij: anders zijn twee vragen niet uit elkaar te houden.
     RETURN QUERY
