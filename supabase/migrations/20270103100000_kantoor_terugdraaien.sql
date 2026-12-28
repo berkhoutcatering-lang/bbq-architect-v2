@@ -216,20 +216,18 @@ BEGIN
     --   (een pakbon heeft een ander nummer dan de factuur);
     --   het is dezelfde leverancier en vergelijken kan niet: een nummer ontbreekt, of aan een van beide kanten staat een regel
     --   zonder winkelproduct (iets voor de keuken, of nog niet gekoppeld).
-    -- Voor de laatste twee gelden de dagen van kantoor_zelf_binnen. Zei hij al dat de ontvangst bij een andere factuur hoort, en
-    -- staat precies dat nummer erop, dan is het deze niet.
+    -- Voor de laatste twee gelden de dagen van kantoor_zelf_binnen. Ook een ontvangst die al bij een andere factuur hoort, blijft
+    -- meedoen: een levering kan twee facturen hebben, en de ontvangst heeft maar een vak voor het nummer.
     RETURN QUERY
     -- Waar hij al bij een andere factuur ja op zei, een keer gelezen in plaats van per ontvangst.
     WITH ja AS MATERIALIZED (
-        SELECT q.plan -> 'al_ingevoerd' ->> 'invoer_id' AS ontvangst, a.factuurnummer_norm AS nr
-          FROM public.kantoor_ketens q LEFT JOIN public.kantoor_dossiers a ON a.organization_id = p_org AND a.id::TEXT = q.plan ->> 'dossier_id'
+        SELECT q.plan -> 'al_ingevoerd' ->> 'invoer_id' AS ontvangst FROM public.kantoor_ketens q
          WHERE q.organization_id = p_org AND q.soort = 'levering' AND q.plan -> 'al_ingevoerd' ->> 'invoer_id' IS NOT NULL AND q.plan ->> 'dossier_id' IS DISTINCT FROM p_zelf::TEXT
     )
     SELECT i.id, format('%s is al geboekt zonder dossier op %s: is dit dezelfde levering?', COALESCE('factuur ' || NULLIF(btrim(i.factuurnummer), ''), 'een levering') || COALESCE(' met ' || w.wat, ''), to_char(i.geboekt_at, 'DD-MM-YYYY'))
       FROM public.voorraad_invoer i LEFT JOIN public.concept_inkoop_orders o ON o.id = i.inkoop_order_id AND o.organization_id = p_org
       CROSS JOIN LATERAL (SELECT (i.geboekt_at AT TIME ZONE 'Europe/Amsterdam')::DATE AS dag, (LEAST(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Amsterdam')::DATE AS besteld,
-                                 o.id IS NULL OR EXISTS (SELECT 1 FROM ja WHERE ja.ontvangst = i.id::TEXT) AS kort,
-                                 EXISTS (SELECT 1 FROM ja WHERE ja.ontvangst = i.id::TEXT AND ja.nr = upper(regexp_replace(i.factuurnummer, '\s', '', 'g'))) AS van_ander) t
+                                 o.id IS NULL OR EXISTS (SELECT 1 FROM ja WHERE ja.ontvangst = i.id::TEXT) AS kort) t
       CROSS JOIN LATERAL (SELECT COALESCE((v_dag >= LEAST(t.dag - 14, CASE WHEN NOT t.kort THEN t.besteld END) AND v_dag <= t.dag + CASE WHEN t.kort THEN 14 ELSE 60 END) OR t.dag >= v_vanaf, false) AS binnen) b
       -- De producten van deze levering eerst; staan die er niet op, dan wat er wel op staat.
       CROSS JOIN LATERAL (SELECT string_agg(public.kantoor_hoeveel(x.n, x.eenheid, x.naam), ', ' ORDER BY x.ook_hier DESC, x.naam) AS wat, COALESCE(bool_or(x.ook_hier), false) AS zelfde,
@@ -240,7 +238,7 @@ BEGIN
      WHERE i.organization_id = p_org AND i.dossier_id IS NULL AND i.status = 'geboekt' AND i.id <> ALL (COALESCE(v_los, '{}'))
        AND (((i.leverancier_id IS NULL OR i.leverancier_id = p_leverancier_id OR w.zelfde)
              AND EXISTS (SELECT 1 FROM unnest(v_nrs) a WHERE public.kantoor_nummer_lijkt(public.kantoor_nummer_kaal(a), i.factuurnummer)))
-            OR (b.binnen AND NOT t.van_ander AND (w.zelfde OR (i.leverancier_id = p_leverancier_id AND (v_nrs = '{}' OR v_mist OR w.mist OR NULLIF(btrim(i.factuurnummer), '') IS NULL)))))
+            OR (b.binnen AND (w.zelfde OR (i.leverancier_id = p_leverancier_id AND (v_nrs = '{}' OR v_mist OR w.mist OR NULLIF(btrim(i.factuurnummer), '') IS NULL)))))
      ORDER BY i.created_at;
     -- Wat hij zelf al binnen boekte, zonder ontvangst. Met de producten en de bestelling erbij: anders zijn twee vragen niet uit elkaar te houden.
     RETURN QUERY

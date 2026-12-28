@@ -443,15 +443,28 @@ describe.skipIf(!lokaal)('dezelfde doos langs twee wegen (testdatabase)', () => 
         expect(await t.stand()).toBe(27);
     });
 
-    it('een ontvangst die precies bij een andere factuur hoort, komt niet elke week terug', async () => {
-        const t = await toneel();
-        for (let i = 0; i < 2; i++) {
-            const k = await t.factuur(), id = await eigenOntvangst({ leverancier_id: t.lev, factuurnummer: await nummerVan(k.dossier) }, [t]);
-            expect(await boekOntvangst({ id })).toHaveProperty('data');
-            await ja(k, await gevraagd(k, /zelf al een ontvangst/));
-        }
-        expect(await (await t.geteld(await t.factuur())).boek()).toMatchObject(GEBOEKT);
-        expect(await t.stand()).toBe(72);
+    it('een levering met twee facturen, zelf ingevoerd onder een nummer: ook de tweede factuur vraagt', async () => {
+        const [een, twee] = [await toneel(), await toneel()], a = await een.factuur();
+        const id = await eigenOntvangst({ leverancier_id: een.lev, factuurnummer: await nummerVan(a.dossier) }, [een, twee]);
+        expect(await boekOntvangst({ id })).toHaveProperty('data');
+        await ja(a, await gevraagd(a, /zelf al een ontvangst/));
+        const b = await twee.factuur(), telling = await twee.geteld(b);
+        expect(await telling.boek()).toMatchObject(TEGEN);
+        expect((await kaart(b)).keuzes.map((x) => x.dossier)).toEqual([id]);
+        expect(await besluiten.hoortBij({ ketenId: b.id, dossierId: b.dossier, levering: id })).toEqual({ ok: JA });
+        expect([await een.stand(), await twee.stand()]).toEqual([24, 24]);
+    });
+
+    it('een verbeterde factuur met een nieuw nummer voor dezelfde doos vraagt ook; een keer nee en hij boekt', async () => {
+        const t = await toneel(), a = await t.factuur(), id = await eigenOntvangst({ leverancier_id: t.lev, factuurnummer: await nummerVan(a.dossier) }, [t]);
+        expect(await boekOntvangst({ id })).toHaveProperty('data');
+        await ja(a, await gevraagd(a, /zelf al een ontvangst/));
+        const b = await t.factuur(), telling = await t.geteld(b);
+        expect(await telling.boek()).toMatchObject(TEGEN);
+        expect(await t.stand()).toBe(24);
+        expect(await besluiten.isAndere({ dossierId: b.dossier, van: [id] })).toHaveProperty('ok');
+        expect(await telling.boek()).toMatchObject(GEBOEKT);
+        expect(await t.stand()).toBe(48);
     });
 
     it('zelf bij de keuken geboekt met het nummer van de pakbon: niet te vergelijken, dus een vraag', async () => {
@@ -465,16 +478,39 @@ describe.skipIf(!lokaal)('dezelfde doos langs twee wegen (testdatabase)', () => 
         expect(await t.stand()).toBe(0);
     });
 
-    it('de volgende bestelling van hetzelfde bier geeft geen vraag die al beantwoord is', async () => {
+    it('de volgende bestelling van hetzelfde bier: een keer zeggen dat het een andere doos is', async () => {
         const t = await toneel(), eerste = await t.bestelling(24, { sent: -3 });
         expect(await (await t.geteld(await t.factuur())).boek()).toMatchObject(GEBOEKT);
         expect(await leveringHoortErbij({ id: eerste.id, leveringId: (await t.vraag(eerste.id))!.id, ja: true })).toEqual({ data: { ok: true } });
-        const tweede = await t.bestelling();
-        expect(await t.vraag(tweede.id)).toBeNull();
-        const klaar = await ontvangstVanInkooporder({ orderId: tweede.id });
+        const klaar = await ontvangstVanInkooporder({ orderId: (await t.bestelling()).id });
         if ('error' in klaar) throw new Error(klaar.error);
-        expect(await boekOntvangst({ id: klaar.data.id })).toHaveProperty('data');
+        expect(await boekOntvangst({ id: klaar.data.id })).toMatchObject({ dubbel: true });
+        expect(await t.stand()).toBe(24);
+        expect(await boekOntvangst({ id: klaar.data.id, anders: true })).toHaveProperty('data');
         expect(await t.stand()).toBe(48);
+    });
+
+    it('keuken en winkel op twee kaarten van dezelfde handel, in een levering: allebei de knoppen vragen het', async () => {
+        const t = await toneel(), winkel = await t.bestelling(24, { sent: -2 }), keuken = await t.bestelling(24, { sent: -2, lev: await t.tweedeKaart(), winkel: false });
+        expect(await (await t.geteld(await t.factuur(48), 48)).boek()).toMatchObject(GEBOEKT);
+        expect(await leveringHoortErbij({ id: winkel.id, leveringId: (await t.vraag(winkel.id))!.id, ja: true })).toEqual({ data: { ok: true } });
+        const v = await t.vraag(keuken.id);
+        expect(v).toMatchObject({ anders: true, samen: expect.stringContaining('winkelbestelling') });
+        expect(await keuken.ontvang()).toMatchObject({ ok: false });
+        const klaar = await ontvangstVanInkooporder({ orderId: keuken.id });
+        if ('data' in klaar) expect(await boekOntvangst({ id: klaar.data.id })).toHaveProperty('error');
+        expect(await t.stand()).toBe(48);
+        expect(await leveringHoortErbij({ id: keuken.id, leveringId: v!.id, ja: true })).toEqual({ data: { ok: true } });
+        expect(await t.stand()).toBe(48);
+    });
+
+    it('een bestelling die pas dagen na de levering op besteld is gezet, vraagt het ook', async () => {
+        const t = await toneel();
+        expect(await (await t.geteld(await t.factuur())).boek()).toMatchObject(GEBOEKT);
+        const klaar = await ontvangstVanInkooporder({ orderId: (await t.bestelling(24, { sent: 10 })).id });
+        if ('error' in klaar) throw new Error(klaar.error);
+        expect(await boekOntvangst({ id: klaar.data.id })).toMatchObject({ dubbel: true });
+        expect(await t.stand()).toBe(24);
     });
 
     it('het schap tellen terwijl een getelde levering nog wacht: eerst een waarschuwing', async () => {

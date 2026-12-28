@@ -141,6 +141,8 @@ const watOntbreekt = (l: LeverancierRij) => [
 
 /* Er is geen eigen kolom voor; het antwoord staat in de notitie van de bestelling. */
 export const leveringTeken = (id: string, ja: boolean) => `${ja ? 'kantoorlevering' : 'niet-levering'}:${id}`;
+/** De leveringen waar hij bij deze bestelling over zei dat het een andere is. */
+export const andereLeveringen = (notitie: string | null | undefined) => [...(notitie ?? '').matchAll(/niet-levering:([0-9a-f-]{36})/g)].map((m) => m[1]);
 /** Per levering bij welke bestelling hij hoort: "de winkelbestelling van dinsdag 22 december". Hoort hij bij meer, dan staan ze er allemaal. */
 export function gekoppeldeLeveringen(bestellingen: readonly { notitie: string | null; sent_at: string | null; plek: Plek }[]): Map<string, string> {
     const bij = new Map<string, string[]>();
@@ -160,7 +162,7 @@ const LATER_GETIKT = 7;
  * De eerste levering die deze bestelling kan zijn en waar hij bij deze bestelling nog niets over zei.
  * Eerst een levering van deze leverancier die nog nergens bij hoort. Is die er niet, dan een die al bij een andere
  * bestelling hoort: keuken en winkel komen soms in één levering, en die mag niet nog eens bij de voorraad. Als laatste
- * een levering van een andere leverancierskaart met een product dat ook hierop staat.
+ * een levering van een andere leverancierskaart met een product dat ook hierop staat, ook als die al ergens bij hoort.
  */
 export function leveringBij(o: Pick<VerstuurdRij, 'leverancier_id' | 'sent_at' | 'notitie' | 'gemaakt' | 'producten'>, leveringen: readonly LeveringRij[], gekoppeld: ReadonlyMap<string, string> = new Map()): (LeveringRij & { samen?: string; anders: boolean }) | null {
     if (!o.sent_at) return null;
@@ -170,8 +172,8 @@ export function leveringBij(o: Pick<VerstuurdRij, 'leverancier_id' | 'sent_at' |
         const op = l.geboekt_at ? Date.parse(l.geboekt_at) : NaN, samen = gekoppeld.get(l.id);
         const anders = l.leverancier_id === null || l.leverancier_id !== o.leverancier_id;
         const kort = l.net || op < besteld + LOS_DAGEN * DAG_MS;
-        const past = anders ? samen === undefined && op > vanaf && kort && Boolean(l.producten?.some((p) => o.producten?.includes(p)))
-            : samen === undefined ? op > vanaf : op > besteld && kort;
+        const past = (samen === undefined ? op > vanaf && (kort || !anders) : op > besteld && kort)
+            && (!anders || Boolean(l.producten?.some((p) => o.producten?.includes(p))));
         return past && !(o.notitie ?? '').includes(leveringTeken(l.id, false)) ? [{ ...l, samen, anders }] : [];
     }).sort((a, b) => Number(a.anders) - Number(b.anders) || Number(a.samen !== undefined) - Number(b.samen !== undefined) || Date.parse(a.geboekt_at!) - Date.parse(b.geboekt_at!))[0] ?? null;
 }

@@ -158,7 +158,12 @@ describe('onderweg', () => {
             expect(zoek()).toEqual({ id: A, dag: '2027-01-04', anders: true });
             expect(zoek({ producten: ['kaas'] })).toBeNull();
             expect(zoek({ sent_at: '2026-11-20T10:00:00Z' })).toBeNull();
-            expect(zoek({}, { gekoppeld: new Map([[A, 'de winkelbestelling']]) })).toBeNull();
+            /* Hoort hij al bij een andere bestelling, dan zat deze er misschien ook in. Alleen wat voor de levering besteld was. */
+            const gekoppeld = new Map([[A, 'de winkelbestelling']]);
+            expect(zoek({}, { gekoppeld })).toEqual({ id: A, dag: '2027-01-04', anders: true, samen: 'de winkelbestelling' });
+            expect(zoek({ producten: ['kaas'] }, { gekoppeld })).toBeNull();
+            expect(zoek({ sent_at: '2027-01-04T11:00:00Z' }, { gekoppeld })).toBeNull();
+            expect(zoek({ notitie: leveringTeken(A, false) }, { gekoppeld })).toBeNull();
         }
         /* Een levering van de leverancier zelf gaat voor. */
         expect(onderweg({ leveringen: [l, { id: B, leverancier_id: 1, geboekt_at: '2027-01-05T07:00:00Z' }], verstuurd: [o({ producten: ['fris'] })] })[0].levering).toEqual({ id: B, dag: '2027-01-05' });
