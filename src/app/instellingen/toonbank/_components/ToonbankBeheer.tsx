@@ -371,7 +371,7 @@ function InstellingenKaart({ start, isAdmin, na }: { start: ToonbankInstellingen
                     <p className="text-[11px] text-[var(--muted)] mt-1">Verkopen op gewicht: de kassa rekent de prijs uit het gewicht van de geijkte weegschaal. Weegschaal, kassa en printer samen vallen dan onder de weegregels (NMi); dat risico is voor jou.</p>
                 )}
                 {start.meten_aan !== null && (
-                    <p className="text-[11px] text-[var(--muted)] mt-1">Meeschrijven: scans, zoekwoorden, open ingaves, storingen en tijden. Geen namen en geen klanten. Na 90 dagen blijft alleen het aantal over. Uit = de kassa stopt en wist wat hij nog niet verstuurd had.</p>
+                    <p className="text-[11px] text-[var(--muted)] mt-1">Meeschrijven: scans, zoekwoorden, open ingaves, storingen en tijden. Een zoekwoord wordt bewaard zoals je het tikt, dus tik in het zoekveld geen klantnaam. Na 90 dagen blijft alleen het aantal over. Uit = de kassa stopt en wist wat hij nog niet verstuurd had.</p>
                 )}
             </MetallicCard>
         </>

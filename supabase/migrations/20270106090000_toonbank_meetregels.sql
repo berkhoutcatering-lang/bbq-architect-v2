@@ -13,21 +13,17 @@
 --  Dit is bewust geen deel van toonbank_journaal: daar mag nooit iets uit weg,
 --  en meetregels moeten juist weg kunnen.
 --
---  Er staat geen naam, klant of medewerker in.
+--  Er staat geen veld in voor een naam, klant of medewerker. Een zoekwoord wordt wel bewaard zoals
+--  het getikt is, en kan dus een naam zijn. Wat op een cadeauboncode, dooscode, telefoonnummer of adres
+--  lijkt, maakt de code leeg voor het bewaren.
+--
+--  Draai dit bestand in één transactie: alles of niets. Ook de wachttijd (lock_timeout) werkt alleen dan.
 --
 --  Volgorde: eerst deze migratie, dan de code. De code werkt ook zonder deze
 --  migratie: dan staat het meten uit.
 -- ════════════════════════════════════════════════════════════════════════════
 
-ALTER TABLE public.winkel_instellingen
-    ADD COLUMN IF NOT EXISTS toonbank_meten_aan BOOLEAN NOT NULL DEFAULT false;
-COMMENT ON COLUMN public.winkel_instellingen.toonbank_meten_aan IS
-    'Stap K1: schrijft de Toonbank mee waar het misgaat? Uit = de tablet verzamelt en stuurt niets.';
-
-ALTER TABLE public.toonbank_pinbetalingen
-    ADD COLUMN IF NOT EXISTS mypos_reden TEXT NULL;
-COMMENT ON COLUMN public.toonbank_pinbetalingen.mypos_reden IS
-    'Wat myPOS zei toen hij de betaling niet aannam (HTTP-status en tekst, hooguit 300 tekens).';
+SET LOCAL lock_timeout = '3s';
 
 CREATE TABLE IF NOT EXISTS public.toonbank_meetregels (
     organization_id  UUID        NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
@@ -49,7 +45,7 @@ CREATE INDEX IF NOT EXISTS toonbank_meetregels_soort_idx ON public.toonbank_meet
 CREATE INDEX IF NOT EXISTS toonbank_meetregels_ontvangen_idx ON public.toonbank_meetregels (ontvangen_at);
 CREATE INDEX IF NOT EXISTS toonbank_meetregels_apparaat_idx ON public.toonbank_meetregels (apparaat_id);
 COMMENT ON TABLE public.toonbank_meetregels IS
-    'Stap K1: scans, zoekacties, open ingaves, meldingen, uitval en tijden van de Toonbank. 90 dagen bewaard. Geen journaal, geen geld, geen namen.';
+    'Stap K1: scans, zoekacties, open ingaves, meldingen, uitval en tijden van de Toonbank. 90 dagen bewaard. Geen journaal, geen geld. Een zoekwoord staat er zoals het getikt is en kan een naam zijn.';
 
 CREATE TABLE IF NOT EXISTS public.toonbank_meet_tellingen (
     organization_id  UUID    NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
@@ -107,3 +103,16 @@ COMMENT ON FUNCTION public.toonbank_meetregels_opruimen(INTEGER) IS
     'Stap K1: telt meetregels ouder dan p_dagen op per dag en wist ze. Draait in de taak onderhoud. Alleen service_role.';
 REVOKE ALL ON FUNCTION public.toonbank_meetregels_opruimen(INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.toonbank_meetregels_opruimen(INTEGER) TO service_role;
+
+-- ── Als laatste de kolommen bij bestaande tabellen ──
+-- toonbank_status werkt eerst toonbank_apparaten bij en leest daarna winkel_instellingen. Daarom hier
+-- dezelfde volgorde (de verwijzing naar toonbank_apparaten staat hierboven): zo wachten ze niet op elkaar.
+ALTER TABLE public.winkel_instellingen
+    ADD COLUMN IF NOT EXISTS toonbank_meten_aan BOOLEAN NOT NULL DEFAULT false;
+COMMENT ON COLUMN public.winkel_instellingen.toonbank_meten_aan IS
+    'Stap K1: schrijft de Toonbank mee waar het misgaat? Uit = de tablet verzamelt en stuurt niets.';
+
+ALTER TABLE public.toonbank_pinbetalingen
+    ADD COLUMN IF NOT EXISTS mypos_reden TEXT NULL;
+COMMENT ON COLUMN public.toonbank_pinbetalingen.mypos_reden IS
+    'Wat myPOS zei toen hij de betaling niet aannam (HTTP-status en tekst, hooguit 300 tekens).';

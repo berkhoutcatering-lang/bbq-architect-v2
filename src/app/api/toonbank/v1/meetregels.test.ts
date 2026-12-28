@@ -80,6 +80,22 @@ describe('POST meetregels', () => {
         expect(store.g.meetregels).toHaveLength(0);
     });
 
+    it('een cadeauboncode, dooscode, adres of telefoonnummer wordt leeggemaakt; de regels komen wel binnen', async () => {
+        const [scan, zoek, open] = ['scan', 'zoek', 'open_ingave'].map((s) => VOORBEELD.regels.find((r) => r.soort === s)!);
+        const fout = ['HB-7K3M-Q9XP', 'HB-CB-1001', '7K3M-Q9XP', 'D-1038-1', '1234', '0612345678', '0031612345678', 'iemand@voorbeeld.test'];
+        const id = (n: number) => `5c0000${10 + n}-1a2b-4c3d-8e4f-5a6b7c8d9e0f`;
+        const regels = [
+            ...fout.map((woord, n) => ({ ...zoek, meet_id: id(n), gegevens: { ...zoek!.gegevens, woord } })),
+            { ...scan, meet_id: id(20), gegevens: { ...scan!.gegevens, code: '0031612345678' } },
+            { ...open, meet_id: id(21), gegevens: { ...open!.gegevens, ervoor: fout.map((wat) => ({ soort: 'zoek', seconden_ervoor: 5, uitslag: 'geen_treffer', wat })) } },
+            { ...zoek, meet_id: id(22) },
+        ];
+        expect(await stuur({ regels })).toEqual({ aan: true, bewaard: regels.length });
+        const opslag = JSON.stringify(store.g.meetregels).toLowerCase();
+        for (const w of fout) expect(opslag).not.toContain(`"${w.toLowerCase()}"`);
+        expect(opslag).toContain('"jonker"');
+    });
+
     it('een onbekend veld (een naam) komt nooit in de opslag', async () => {
         const scan = VOORBEELD.regels[0]!;
         await stuur({ regels: [{ ...scan, medewerker: 'Iemand', gegevens: { ...scan.gegevens, klant: 'Iemand' } }] });

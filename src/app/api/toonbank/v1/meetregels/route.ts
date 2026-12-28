@@ -5,8 +5,10 @@
  *   200 {aan, bewaard} · aan = false: de eigenaar zette het meten uit, er is niets bewaard en de
  *       tablet wist wat hij nog had liggen
  *   400 ongeldig_verzoek
+ * Een code, adres of telefoonnummer dat er niet in hoort wordt leeggemaakt, niet geweigerd.
  */
 import { MeetregelsVerzoek, type MeetregelsAntwoord } from '@/lib/toonbank/contract';
+import { schoneMeetregel } from '@/lib/toonbank/meetSchoon';
 import { gelukt } from '@/lib/toonbank/uitkomst';
 import { optionsRoute, toonbankRoute, valideer, vanUitkomst } from '../_lib/guard';
 
@@ -20,6 +22,6 @@ export const POST = toonbankRoute({ naam: 'meetregels', maxBody: 512 * 1024 }, a
     if ('antwoord' in v) return v.antwoord;
     const orgId = apparaat!.organization_id;
     const aan = await store.metenAan(orgId);
-    const bewaard = aan ? await store.bewaarMeetregels(orgId, apparaat!.id, v.data.regels) : 0;
+    const bewaard = aan ? await store.bewaarMeetregels(orgId, apparaat!.id, v.data.regels.map(schoneMeetregel)) : 0;
     return vanUitkomst(gelukt<MeetregelsAntwoord>({ aan, bewaard }));
 });

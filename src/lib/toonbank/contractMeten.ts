@@ -15,8 +15,10 @@ const Versie = z.int().nonnegative();
  * De tablet stuurt ze pas als de verzendbak leeg is, en gooit ze weg als dat niet lukt; een verkoop
  * wacht er nooit op. Alleen als `instellingen.meten_aan` in GET status waar is.
  *
- * Nooit in een meetregel: een naam, een klant, een inlogcode, wie er achter de kassa staat, of een code
- * die geen streepjescode is (een doos-QR en een cadeaubon verwijzen naar een klant).
+ * Nooit in een meetregel: wie er achter de kassa staat, een adres, een telefoonnummer, een zoekwoord van
+ * alleen cijfers (een inlogcode), of een code die geen streepjescode is (een doos-QR en een cadeaubon
+ * verwijzen naar een klant). Een zoekwoord is wat iemand in het zoekveld tikte: dat kan per ongeluk een
+ * naam zijn. De kassa kan een naam niet van een product onderscheiden en houdt hem niet tegen.
  */
 
 export const MAX_MEETREGELS_PER_VERZOEK = 100;
@@ -64,7 +66,7 @@ const ScanGegevens = z.object({
 });
 
 const ZoekGegevens = z.object({
-    /** Leeg als het geen gewoon zoekwoord is (een nummer of een adres). */
+    /** Leeg als het geen gewoon zoekwoord is (een nummer, een code of een adres). Kan per ongeluk een naam zijn. */
     woord: Kort.nullable(),
     treffers: z.int().nonnegative(),
     uitslag: z.enum(['gekozen', 'open_ingave', 'gestopt']),
@@ -77,7 +79,7 @@ export const Ervoor = z.object({
     soort: z.enum(['scan', 'zoek', 'melding', 'verbinding', 'pin']),
     seconden_ervoor: z.int().min(0).max(60),
     uitslag: Kort,
-    /** De code of het zoekwoord, met dezelfde regels als hierboven. */
+    /** De code of het zoekwoord, met de regels van `meetCode` en `meetWoord` hieronder. */
     wat: Kort.nullable(),
 });
 export type Ervoor = z.infer<typeof Ervoor>;
@@ -144,3 +146,32 @@ export type MeetregelsVerzoek = z.infer<typeof MeetregelsVerzoek>;
 /** `aan`: onwaar als de eigenaar het meten intussen uitzette; dan wist de tablet wat er nog ligt. */
 export const MeetregelsAntwoord = z.object({ aan: z.boolean(), bewaard: z.int().nonnegative() });
 export type MeetregelsAntwoord = z.infer<typeof MeetregelsAntwoord>;
+
+/** Een mobiel nummer met landnummer: even lang als een streepjescode, maar het is er geen. */
+const TELEFOON = /^(0031|31)6\d{8}$/;
+
+/** De cijfers van een streepjescode, of niets: een adres, een cadeaubon, een telefoonnummer of tekst blijft op de tablet. */
+export function meetCode(raw: string): string | null {
+    const c = raw.trim();
+    return MeetCode.safeParse(c).success && !TELEFOON.test(c) ? c : null;
+}
+
+/** Een maat of verpakking zoals 24x330ml: een gewoon woord, geen code. */
+const MAAT = /^(\d+x)*\d+([.,]\d+)?(ml|cl|dl|l|liter|g|gr|gram|kg|st|stuks)$/;
+
+/** Een cadeaubon of dooscode met het voorstuk eraf (7K3M-Q9XP): lang, met letters en cijfers door elkaar. */
+function lijktOpCode(deel: string): boolean {
+    const d = deel.replace(/-/g, '');
+    return d.length >= 8 && /\p{L}/u.test(d) && d.replace(/\D/g, '').length >= 2 && !MAAT.test(d);
+}
+
+/**
+ * Een zoekwoord dat mee mag: geen adres, geen lang nummer (telefoon), niet alleen cijfers (inlogcode), en
+ * geen cadeaubon (HB-, CB-) of dooscode (D-1038-1). BBQ Architect heeft dezelfde regels: wijzig ze samen.
+ */
+export function meetWoord(raw: string): string | null {
+    const w = raw.trim().toLowerCase();
+    if (!w || /@|\/\/|www\./.test(w) || w.replace(/\D/g, '').length >= 6) return null;
+    if (/^[\d\s-]+$/.test(w) || /^([hc]b-|d-?\d)/.test(w) || w.split(/\s+/).some(lijktOpCode)) return null;
+    return w.slice(0, 80);
+}
