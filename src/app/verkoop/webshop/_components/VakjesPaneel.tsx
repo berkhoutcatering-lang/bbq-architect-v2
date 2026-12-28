@@ -421,7 +421,7 @@ function OrderBlok({ order: o, regels, datum, printerId, artikelOpId, herlaad, m
             <Opgehaald order={o} herlaad={herlaad} melding={melding} />
             <div className="ws-order-wat"><a href={`mailto:${o.contact_email}`} style={{ color: 'var(--brand-gold)' }}>{o.contact_email}</a>{o.contact_telefoon && <> · <a href={`tel:${o.contact_telefoon}`} style={{ color: 'var(--brand-gold)' }}>{o.contact_telefoon}</a></>}</div>
             {o.plaatsing_status === 'mislukt' && <span className="ws-merk ws-merk-vuur" style={{ alignSelf: 'flex-start' }}><CircleAlert size={13} />niet geplaatst — {o.plaatsing_fout}</span>}
-            {isZelfIngevoerd(o.bron) ? <ZelfIngevoerd order={o} herlaad={herlaad} melding={melding} /> : <><WensenBlok order={o} herlaad={herlaad} melding={melding} />{o.winkel_order_regels.some((r) => r.slug === OP_MAAT_SLUG) && <div className="ws-wensen"><RegelsOpMaat order={o} herlaad={herlaad} melding={melding} /></div>}</>}
+            {isZelfIngevoerd(o.bron) ? <><ZelfIngevoerd order={o} herlaad={herlaad} melding={melding} /><WensenBlok kaal order={o} herlaad={herlaad} melding={melding} /></> : <><WensenBlok order={o} herlaad={herlaad} melding={melding} />{o.winkel_order_regels.some((r) => r.slug === OP_MAAT_SLUG) && <div className="ws-wensen"><RegelsOpMaat order={o} herlaad={herlaad} melding={melding} /></div>}</>}
         </div>
     );
 }
@@ -452,7 +452,10 @@ function VandaagDrawer({ v, vandaag, onClose, herlaad, melding }: { v: Vakje; va
     async function vink(regelId: number, klaargezet: boolean) {
         setBezig(regelId);
         try {
-            const r = await zetKlaargezet({ regelId, klaargezet });
+            let r = await zetKlaargezet({ regelId, klaargezet });
+            /* Allergieslot: eerst bevestigen dat iemand gekeken heeft. */
+            if ('nakijken' in r && window.confirm(`${r.error}\n\nHeb je dit nagekeken? We bewaren wie dit nakeek en wanneer.`)) r = await zetKlaargezet({ regelId, klaargezet, nagekeken: true });
+            else if ('nakijken' in r) return;
             if ('error' in r) { melding(r.error, 'error'); return; }
             await herlaad();
         } finally { setBezig(null); }
@@ -728,7 +731,7 @@ const LEGE_WENSEN: Wensen = { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, al
  */
 function ZelfIngevoerd({ order: o, herlaad, melding }: { order: OrderRij; herlaad: () => Promise<void>; melding: Melding }) {
     const punten = letOpPunten(o.wensen);
-    const dieet = [o.wensen?.vegetarisch ? `${o.wensen.vegetarisch} vegetarisch` : null].filter(Boolean);
+    const dieet = [o.wensen?.vegetarisch ? `${o.wensen.vegetarisch} vegetarisch` : null, o.wensen?.veganistisch ? `${o.wensen.veganistisch} veganistisch` : null].filter(Boolean);
     const metUitleg = o.winkel_order_regels.filter((r) => r.toelichting || r.prijs_volgt || r.slug === OP_MAAT_SLUG);
     if (!punten.length && !dieet.length && !metUitleg.length && !o.opmerking) return null;
     return (
@@ -814,10 +817,11 @@ function RegelsOpMaat({ order: o, herlaad, melding }: { order: OrderRij; herlaad
     );
 }
 
-function WensenBlok({ order: o, herlaad, melding }: { order: OrderRij; herlaad: () => Promise<void>; melding: Melding }) {
+/** kaal: de opmerking en de wensen staan er al boven (zelf ingevoerd); dan alleen de knop en het formulier. */
+function WensenBlok({ order: o, kaal = false, herlaad, melding }: { order: OrderRij; kaal?: boolean; herlaad: () => Promise<void>; melding: Melding }) {
     const [form, setForm] = useState<null | { vegetarisch: string; veganistisch: string; glutenvrij: string; allergenen: string; overig: string }>(null);
     const [bezig, setBezig] = useState(false);
-    if (!o.opmerking?.trim()) return null;
+    const opmerking = o.opmerking?.trim();
     const nietGelezen = opmerkingNietGelezen(o);
     const samenvatting = wensenSamenvatting(o.wensen);
 
@@ -847,6 +851,29 @@ function WensenBlok({ order: o, herlaad, melding }: { order: OrderRij; herlaad: 
         };
     }
 
+    const formulier = form && (
+        <div className="ws-wensen-form">
+            <div className="field"><label>Vegetarisch</label><input inputMode="numeric" value={form.vegetarisch} onChange={(e) => setForm({ ...form, vegetarisch: e.target.value })} /></div>
+            <div className="field"><label>Veganistisch</label><input inputMode="numeric" value={form.veganistisch} onChange={(e) => setForm({ ...form, veganistisch: e.target.value })} /></div>
+            <div className="field"><label>Glutenvrij</label><input inputMode="numeric" value={form.glutenvrij} onChange={(e) => setForm({ ...form, glutenvrij: e.target.value })} /></div>
+            <div className="field full"><label>Allergenen</label><input placeholder="noten, pinda, lactose" value={form.allergenen} onChange={(e) => setForm({ ...form, allergenen: e.target.value })} /><div className="field-hint">Gescheiden door komma’s</div></div>
+            <div className="field full"><label>Overig</label><input placeholder="graag bellen; komt om half elf" value={form.overig} onChange={(e) => setForm({ ...form, overig: e.target.value })} /><div className="field-hint">Gescheiden door puntkomma’s</div></div>
+            <div className="full" style={{ display: 'flex', gap: 8 }}>
+                <Button icon={<Check size={14} />} loading={bezig} onClick={() => { const w = uitForm(); if (w) void bewaar(w); }}>Opslaan</Button>
+                <Button variant="ghost" onClick={() => setForm(null)}>Annuleren</Button>
+            </div>
+        </div>
+    );
+    /* Zonder opmerking is er niets te lezen, maar het antwoord op de allergievraag moet er wel in kunnen. */
+    if (kaal || !opmerking) {
+        if (form) return <div className="ws-wensen">{formulier}</div>;
+        return (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                {!kaal && samenvatting && <span className="ws-merk ws-merk-warn">{samenvatting}</span>}
+                <Button variant="ghost" size="sm" onClick={openForm}>{samenvatting ? 'Wensen wijzigen' : 'Wensen of allergie invullen'}</Button>
+            </div>
+        );
+    }
     return (
         <div className={`ws-wensen${nietGelezen ? ' ws-wensen-warn' : ''}`}>
             <div className="ws-wensen-kop">
@@ -868,20 +895,8 @@ function WensenBlok({ order: o, herlaad, melding }: { order: OrderRij; herlaad: 
                     </>
                 )}
             </div>
-            <div className="ws-wensen-origineel">“{o.opmerking.trim()}”</div>
-            {form && (
-                <div className="ws-wensen-form">
-                    <div className="field"><label>Vegetarisch</label><input inputMode="numeric" value={form.vegetarisch} onChange={(e) => setForm({ ...form, vegetarisch: e.target.value })} /></div>
-                    <div className="field"><label>Veganistisch</label><input inputMode="numeric" value={form.veganistisch} onChange={(e) => setForm({ ...form, veganistisch: e.target.value })} /></div>
-                    <div className="field"><label>Glutenvrij</label><input inputMode="numeric" value={form.glutenvrij} onChange={(e) => setForm({ ...form, glutenvrij: e.target.value })} /></div>
-                    <div className="field full"><label>Allergenen</label><input placeholder="noten, pinda, lactose" value={form.allergenen} onChange={(e) => setForm({ ...form, allergenen: e.target.value })} /><div className="field-hint">Gescheiden door komma’s</div></div>
-                    <div className="field full"><label>Overig</label><input placeholder="graag bellen; komt om half elf" value={form.overig} onChange={(e) => setForm({ ...form, overig: e.target.value })} /><div className="field-hint">Gescheiden door puntkomma’s</div></div>
-                    <div className="full" style={{ display: 'flex', gap: 8 }}>
-                        <Button icon={<Check size={14} />} loading={bezig} onClick={() => { const w = uitForm(); if (w) void bewaar(w); }}>Opslaan</Button>
-                        <Button variant="ghost" onClick={() => setForm(null)}>Annuleren</Button>
-                    </div>
-                </div>
-            )}
+            <div className="ws-wensen-origineel">“{opmerking}”</div>
+            {formulier}
         </div>
     );
 }

@@ -10,6 +10,7 @@
 import { eindeVanWeek, soortDag } from '@/lib/kantoor/dagsoort';
 import type { ArtikelStappen, GerechtStap } from '@/lib/keukenplanner/gerechtStappen';
 import { TEKST_LETOP } from '@/lib/today/bestelling-taken';
+import { PRIJS_VOLGT_NAAM } from '@/lib/winkel/handmatig';
 import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 import type { Wensen } from '@/lib/winkel/store';
 
@@ -177,7 +178,15 @@ export interface AllergieVraag { orderId: number; nummer: string; naam: string; 
 /** Vanaf zoveel stuks van één ding is het eten voor een groep; bij een los product vragen we niets. */
 const GROEP = 4;
 
-const ietsBekend = (o: WeekOrder) => Boolean(o.wensen && (o.wensen.allergenen.length || o.wensen.glutenvrij > 0 || o.wensen.overig.length)) || TEKST_LETOP.test(o.opmerking ?? '');
+/** Een productnaam ("12× Schaal met sesam: prijs volgt") zegt niets over de klant: alleen wat erachter staat telt. */
+function zonderNamen(o: WeekOrder): string {
+    const namen = o.winkel_order_regels.map((r) => `${r.naam.replace(PRIJS_VOLGT_NAAM, '')}:`).sort((a, b) => b.length - a.length);
+    return (o.opmerking ?? '').split('\n').map((regel) => {
+        const na = regel.replace(/^\d+× /, ''), naam = na === regel ? undefined : namen.find((n) => na.startsWith(n));
+        return naam ? na.slice(naam.length) : regel;
+    }).join('\n');
+}
+const ietsBekend = (o: WeekOrder) => Boolean(o.wensen && (o.wensen.allergenen.length || o.wensen.glutenvrij > 0 || o.wensen.overig.length)) || TEKST_LETOP.test(zonderNamen(o));
 
 export function allergieVragen(orders: readonly WeekOrder[], taken: readonly KlusRij[], vandaag: string): AllergieVraag[] {
     const gevraagd = new Map(taken.map((t) => [t.batch_key, t.completed_at ? amsterdamDag(new Date(t.completed_at)) : vandaag]));

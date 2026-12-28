@@ -12,13 +12,14 @@ import { revalidatePath } from 'next/cache';
 import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { klusFilter } from '@/lib/kantoor/week/week';
+import { eisAllergieControle, nakijkTekst } from '@/lib/bestellingen/allergieslot';
 import { zetOphaaltijdVan } from '@/lib/bestellingen/ophaaltijd';
 import { evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { verversNaAfloop } from '@/lib/website/verversSignaal';
 import { maakSupabaseStore } from '@/lib/winkel/supabaseStore';
 import { voorraadFout } from '@/lib/winkel/voorraad';
 
-type ActionResult<T> = { data: T } | { error: string };
+type ActionResult<T> = { data: T } | { error: string; nakijken?: string[] };
 
 const PAD = '/verkoop/webshop';
 const OrderId = z.coerce.number().int().positive();
@@ -31,11 +32,17 @@ const Dag = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
  * regel niet, dan blijft wat al klaarstond staan en zegt de melding hoeveel.
  */
 export async function zetBestellingKlaar(input: unknown): Promise<ActionResult<{ klaar: number; totaal: number }>> {
-    const parsed = z.object({ orderId: OrderId, dag: Dag, klaar: z.boolean() }).safeParse(input);
+    const parsed = z.object({ orderId: OrderId, dag: Dag, klaar: z.boolean(), nagekeken: z.boolean().default(false) }).safeParse(input);
     if (!parsed.success) return { error: 'Deze bestelling kon niet gelezen worden.' };
     const { supabase, user, orgId } = await toonbankLid();
     if (!user || !orgId) return { error: 'Je bent niet ingelogd.' };
     const { orderId, dag, klaar } = parsed.data;
+    /* Het allergieslot staat op de server, dus een oude pagina komt er hier niet langs. Het geldt nog niet overal: apart zetten,
+       ophalen, een doos scannen en de kassa zetten ook klaar en vragen niets. */
+    if (klaar) {
+        const slot = await eisAllergieControle(supabase, { orgId, orderId, dag, userId: user.id, naam: user.email ?? user.id, nagekeken: parsed.data.nagekeken });
+        if (slot.ok === false) return slot.reden === 'nakijken' ? { error: nakijkTekst(slot.punten), nakijken: slot.punten } : { error: slot.melding };
+    }
 
     const { data, error } = await supabase.from('winkel_order_regels').select('id, klaargezet_at, opgehaald_at')
         .eq('organization_id', orgId).eq('order_id', orderId).eq('klaar_op', dag).order('id');

@@ -66,9 +66,13 @@ export function factuurkeurder(w: FactuurWerk): Oordeel {
     const drank = w.plan.filter((r) => r.actie !== 'overslaan');
     let groot = 0;
     for (const r of drank) {
+        const naam = r.regel.naam;
+        /* Een kloppend factuurtotaal bewijst niets over het aantal stuks: dat kijken we apart na. */
+        if (r.regel.aantalStuks === null) p.push(`${naam}: het aantal stuks is niet bekend. Tel het bij het uitpakken.`);
         const c = r.prijsVoorstelCents;
         if (c === null) continue;
-        const naam = r.regel.naam;
+        const inkoop = r.regel.stukprijsExclCents;
+        if (inkoop !== null && c / (1 + (r.regel.btwPct ?? 21) / 100) < inkoop) p.push(`${naam}: ${euro(c)} ligt onder de inkoop (${euro(inkoop)} zonder btw).`);
         if (!isMooiePrijs(c)) p.push(`${naam}: ${euro(c)} is geen mooie prijs (,00 ,25 ,50 ,75 of ,95).`);
         if (c > MAX_PRIJS) {
             if (w.groteBlikken?.has(naam) && c <= MAX_GROOT) groot++;

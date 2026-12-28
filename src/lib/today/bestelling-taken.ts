@@ -16,8 +16,16 @@ import { bestellingHref, PRIJS_HREF } from '@/lib/winkel/bestellingLink';
 import type { Wensen } from '@/lib/winkel/store';
 import type { Taak, TaakUrgentie } from './taken-samenvoegen';
 
-/** Een allergie die alleen in vrije tekst staat; liever een keer te veel dan te weinig. */
-export const TEKST_LETOP = /allerg|intoler|gluten|lactose|noten|noot|pinda|co[eë]liak/i;
+/**
+ * Een allergie die alleen in vrije tekst staat; liever een keer te veel dan te weinig. Ei, melk, vis en mosterd staan
+ * ook in namen van gerechten (eiersalade, mosterdsoep): die tellen alleen met geen, zonder, niet tegen of vrij erbij.
+ */
+export const TEKST_LETOP = new RegExp([
+    'allerg|intoler|anafyla|gluten|lactose|noten|noot|pinda|co[eë]liak',
+    '\\b(?:sesam|soja|lupine|sulfiet|schaaldier|schelpdier|weekdier)|selderij\\b',
+    '\\b(?:geen|zonder|niet tegen)\\s+(?:ei|eieren|(?:koe)?melk|vis|mosterd)\\b',
+    '\\b(?:ei|(?:koe)?melk|vis|mosterd)-?vrij\\b',
+].join('|'), 'i');
 
 /** Hoeveel dagen vooruit het seintje komt. */
 export const SEINTJE_DAGEN = 7;

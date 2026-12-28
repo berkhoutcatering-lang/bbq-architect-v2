@@ -42,7 +42,11 @@ export function useProefBestellingen(vandaag: string, leeg = false, soort: Dagso
         const wijzig = (id: number, f: (o: BestelOrderRij) => BestelOrderRij) => setRijen((r) => r.map((o) => (o.id === id ? f(o) : o)));
         const regels = (o: BestelOrderRij, f: Partial<BestelRegelRij>) => ({ ...o, winkel_order_regels: o.winkel_order_regels.map((r) => ({ ...r, ...f })) });
         return {
-            zetKlaar: async (b, klaar) => wijzig(b.orderId, (o) => regels(o, { klaargezet_at: klaar ? 'x' : null })),
+            zetKlaar: async (b, klaar, nagekeken) => {
+                if (klaar && !nagekeken && b.letOp.length > 0) return b.letOp;
+                wijzig(b.orderId, (o) => regels(o, { klaargezet_at: klaar ? 'x' : null }));
+                return null;
+            },
             geefMee: async (b, k) => { if (k.leeftijd !== 'geweigerd') wijzig(b.orderId, (o) => ({ ...regels(o, { klaargezet_at: 'x', opgehaald_at: 'x' }), rest_betaald_at: 'x' })); return null; },
             zetTijd: async (b, tijd) => { wijzig(b.orderId, (o) => regels(o, { winkel_momenten: { van: tijd, tot: null, groep: 'op-maat' } })); return true; },
         };

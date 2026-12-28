@@ -11,7 +11,27 @@
  */
 import { createServiceSupabase } from '@/lib/supabase-server';
 
+/** `melding` bij een gelukte run: hij liep, maar bereikte niets (zonderResultaat). */
 export interface Oordeel { gelukt: boolean; melding: string | null }
+
+/**
+ * Zuiver: de taak liep, maar bereikte er iets iemand? "Geen adres", "0 verwerkt" en "geen sleutel" zijn
+ * geen groen. Null als er niets vreemds is. Bij een gelukte run komt dit in cron_runs.melding, en de
+ * Logboeklezer maakt er oranje van.
+ */
+export function zonderResultaat(a: Record<string, unknown>): string | null {
+    const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : null);
+    if (a.processedOrgs === 0) return 'Er is niets verwerkt: 0 bedrijven.';
+    for (const r of Array.isArray(a.resultaten) ? a.resultaten : []) {
+        const o = obj(obj(r)?.overzicht);
+        if (o && o.verstuurd === false && typeof o.aantal === 'number' && o.aantal > 0) {
+            return `${o.aantal} meldingen niet verstuurd: ${typeof o.fout === 'string' ? o.fout : 'onbekende reden'}.`;
+        }
+    }
+    const push = typeof a.push_fout === 'string' ? a.push_fout : obj(a.push)?.overgeslagen;
+    if (typeof push === 'string') return `De melding op je telefoon gaat niet weg: ${push}.`;
+    return null;
+}
 
 /** Zuiver: leest uit status en antwoord of de taak gelukt is. */
 export function beoordeel(status: number, antwoord: unknown): Oordeel {
@@ -25,7 +45,7 @@ export function beoordeel(status: number, antwoord: unknown): Oordeel {
     const waarom = mislukt > 0 ? `${mislukt}${totaal} mislukt${fouten.length ? `: ${fouten.join('; ')}` : ''}` : null;
     if (a.ok === false) return { gelukt: false, melding: fout ?? waarom ?? 'ok: false' };
     if (waarom) return { gelukt: false, melding: waarom };
-    return { gelukt: true, melding: null };
+    return { gelukt: true, melding: zonderResultaat(a) };
 }
 
 /** Geen echte run: een aanroep zonder geldig geheim (bots, verkeerde header). */
