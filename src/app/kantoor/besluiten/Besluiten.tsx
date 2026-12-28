@@ -146,7 +146,8 @@ function Factuur({ k, leveranciers, bezig, doe, acties }: { k: Kaart; leverancie
                     {k.alleenGekeken && <Link className={s.link} href="/voorraad/ontvangst">Zelf invoeren</Link>}
                     <Link className={s.link} href={`/m/uitpakken/${k.telling}`}>{k.tellingStand === 'geboekt' ? 'Geboekt. Bekijk de levering' : 'Naar het uitpakken'}</Link>
                 </> : k.alIngevoerd ? <>
-                    <Link className={s.link} href={`/voorraad/ontvangst/${k.alIngevoerd}`}>Zelf al ingevoerd. Bekijk de ontvangst</Link>
+                    {k.alBesteld ? <p className={s.klein}>Deze levering zette je zelf al bij je voorraad. De factuur telt niet nog eens mee.</p>
+                        : <Link className={s.link} href={`/voorraad/ontvangst/${k.alIngevoerd}`}>Zelf al ingevoerd. Bekijk de ontvangst</Link>}
                     <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.tochNiet, { ketenId: k.id })}>Toch een andere levering</Button>
                 </>
                 : k.magKlaar ? <>
@@ -273,7 +274,7 @@ export default function Besluiten({ lijst, acties }: { lijst: Lijst; acties: Act
             <div aria-live="polite" className={s.melding}>{uit && ('fout' in uit ? <p className={s.fout}>{uit.fout}</p> : 'ok' in uit ? <p className={s.gelukt}>{uit.ok}</p> : <div className={s.kaart}>
                 <p className={s.vraagtekst}>{uit.vraag}</p>
                 <p className={s.klein}>Zo ja, dan zet ik de factuur niet nog eens klaar. Anders telt dezelfde doos dubbel.</p>
-                <Link className={s.link} href={`/voorraad/ontvangst/${uit.invoerId}`}>Bekijk die ontvangst</Link>
+                {!uit.bestelling && <Link className={s.link} href={`/voorraad/ontvangst/${uit.invoerId}`}>Bekijk die ontvangst</Link>}
                 <Button type="button" disabled={bezig} onClick={() => doe(acties.wasAlIngevoerd, { ketenId: uit.ketenId, invoerId: uit.invoerId })}>Ja, dezelfde levering</Button>
                 <Button type="button" variant="ghost" disabled={bezig} onClick={() => doe(acties.zetKlaar, { ketenId: uit.ketenId, apart: uit.invoerId })}>Nee, zet klaar om te tellen</Button>
             </div>)}</div>

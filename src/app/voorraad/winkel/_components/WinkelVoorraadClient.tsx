@@ -421,7 +421,12 @@ function ProductDrawer({ p, data, actief, onClose }: { p: WinkelProductRij; data
             const n = geldigAantal(); if (n == null) return;
             const c = leesGetal(prijs);
             if (Number.isNaN(c)) { toast('Dat is geen geldige prijs.', 'error'); return; }
-            await doe(() => ontvangWinkelProduct({ productId: p.id, hoeveelheid: n, inkoop_excl_cents: c == null ? null : Math.round(c * 100), tht: tht || null, notitie: notitie || null, sleutel: key }), `${hoeveelheidKort(n, p.eenheid)} ontvangen`);
+            const boek = (anders: boolean) => ontvangWinkelProduct({ productId: p.id, hoeveelheid: n, inkoop_excl_cents: c == null ? null : Math.round(c * 100), tht: tht || null, notitie: notitie || null, sleutel: key, anders });
+            await doe(async () => {
+                const r = await boek(false);
+                if (!('dubbel' in r && r.dubbel)) return r;
+                return confirm(r.error) ? boek(true) : { error: 'Er is niets geboekt.' };
+            }, `${hoeveelheidKort(n, p.eenheid)} ontvangen`);
         } else if (actie === 'overboeken') {
             const n = geldigAantal(); if (n == null) return;
             if (!keukenId) { toast('Kies het keukenproduct.', 'error'); return; }
@@ -611,7 +616,7 @@ function ProductDrawer({ p, data, actief, onClose }: { p: WinkelProductRij; data
                                 <div className="kf-field">
                                     <label className="kf-label">Minimum ({eenheid})</label>
                                     <input className="kf-input" inputMode="decimal" value={drempel} onChange={(e) => setDrempel(e.target.value)} placeholder={d.bron === 'voorstel' && d.waarde != null ? `voorstel ${d.waarde}` : p.eenheid === 'gram' ? 'bijv. 1000' : 'bijv. 10'} />
-                                    <div className="kf-help">Eronder: "tijd om bij te bestellen". Leeg = genoeg voor 5 pakketten.</div>
+                                    <div className="kf-help">Eronder: &quot;tijd om bij te bestellen&quot;. Leeg = genoeg voor 5 pakketten.</div>
                                 </div>
                                 <div className="kf-field">
                                     <label className="kf-label">Aanvullen tot ({eenheid})</label>

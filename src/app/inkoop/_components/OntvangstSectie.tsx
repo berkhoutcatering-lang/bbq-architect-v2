@@ -16,8 +16,8 @@ import { useRouter } from 'next/navigation';
 import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { bestellingIsBinnen, leveringHoortErbij, tochNietBesteld } from '@/app/kantoor/bestellen/actions';
+import { leveringTekst, watErop, type LeveringVraag } from '@/lib/kantoor/bestellen/blad';
 import { isTeLaat } from '@/lib/kantoor/bestellen/teLaat';
-import { langeDag } from '@/lib/kantoor/week/week';
 import { receiveOrderAction } from '../actions';
 
 import { formatEur } from '@/lib/format';
@@ -41,7 +41,7 @@ export interface SentOrder {
     /** Alleen bij "Bestel alleen dit" vanuit een webshop-vakje. */
     vakje_label?: string | null;
     /** Het kantoor boekte sindsdien een levering van deze leverancier: eerst "Is dat deze bestelling?" */
-    levering?: { id: string; dag: string } | null;
+    levering?: LeveringVraag | null;
     lines: SentOrderLine[];
 }
 
@@ -123,24 +123,25 @@ export default function OntvangstSectie({ orders, vandaag }: { orders: SentOrder
                                     {open < o.lines.length ? ` · ${o.lines.length - open} al geboekt` : ''}
                                     {o.total_eur != null ? ` · ${formatEur(o.total_eur)}` : ''}
                                 </div>
+                                <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 2, overflowWrap: 'anywhere' }}>{watErop(o.lines)}</div>
                                 {lev && (
                                     <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 6 }}>
-                                        <strong>Op {langeDag(lev.dag).toLowerCase()} is er een levering van {o.leverancier_naam} geteld en geboekt. Is dat deze bestelling?</strong>{' '}
+                                        <strong>{leveringTekst(lev, o.leverancier_naam)}</strong>{' '}
                                         Bij ja gaat de bestelling van deze lijst. De voorraad is bij het tellen al bijgewerkt en verandert niet nog eens.
                                     </div>
                                 )}
-                                {late && !lev && (
+                                {late && (
                                     <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 6 }}>
-                                        Is deze al binnen en verwerkt, of nooit gekomen? Haal hem dan van deze lijst. Je voorraad verandert daar niet van. Met Ontvangst boeken komt alles bij je voorraad.
+                                        Is deze al binnen en verwerkt, of nooit gekomen? Haal hem dan van deze lijst. Je voorraad verandert daar niet van.{!lev && ' Met Ontvangst boeken komt alles bij je voorraad.'}
                                     </div>
                                 )}
                             </div>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                                 {lev && <>
-                                    <Button style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(({ id }) => leveringHoortErbij({ id, leveringId: lev.id, ja: true }), o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>Ja, dat is deze</Button>
-                                    <Button variant="ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(({ id }) => leveringHoortErbij({ id, leveringId: lev.id, ja: false }), o.id, 'Onthouden. Je kunt de ontvangst nu boeken.')}>Nee, een andere</Button>
+                                    <Button style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(({ id }) => leveringHoortErbij({ id, leveringId: lev.id, ja: true }), o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>{lev.samen ? 'Ja, zat erbij' : 'Ja, dat is deze'}</Button>
+                                    <Button variant="ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(({ id }) => leveringHoortErbij({ id, leveringId: lev.id, ja: false }), o.id, 'Onthouden. Je kunt de ontvangst nu boeken.')}>{lev.samen ? 'Nee, andere levering' : 'Nee, een andere'}</Button>
                                 </>}
-                                {late && !lev && <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(bestellingIsBinnen, o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>Al binnen en verwerkt</button>}
+                                {late && <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(bestellingIsBinnen, o.id, 'De bestelling is van de lijst. Je voorraad is niet veranderd.')}>Al binnen en verwerkt</button>}
                                 {!deels && <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} disabled={bezig} onClick={() => haalWeg(tochNietBesteld, o.id, 'De bestelling telt niet meer mee.')}>Toch niet besteld</button>}
                                 {!lev && <button
                                     type="button"

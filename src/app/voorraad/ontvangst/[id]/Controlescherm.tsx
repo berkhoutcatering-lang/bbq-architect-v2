@@ -189,7 +189,11 @@ export default function Controlescherm({ data, scanOpen }: { data: ControleData;
                             : <span style={{ color: 'var(--muted)' }}>Niets te boeken</span>}
                     </div>
                     <Button variant="ghost" size="sm" loading={bezig === 'weg'} onClick={() => { if (confirm('Dit concept weggooien? Er wordt niets geboekt.')) void doe('weg', () => verwerpOntvangst({ id: k.id }), 'Weggegooid').then((d) => { if (d) router.push('/voorraad/ontvangst'); }); }}>Weggooien</Button>
-                    <Button icon={<Check size={15} />} disabled={!status.ok} loading={bezig === 'boek'} onClick={() => void doe('boek', () => boekOntvangst({ id: k.id }), (d) => `Geboekt: ${d.winkel ? `${d.winkel} in de winkel` : ''}${d.winkel && d.makerij ? ', ' : ''}${d.makerij ? `${d.makerij} in de makerij` : ''}`)}>Klopt, boeken</Button>
+                    <Button icon={<Check size={15} />} disabled={!status.ok} loading={bezig === 'boek'} onClick={() => void doe('boek', async () => {
+                        const r = await boekOntvangst({ id: k.id });
+                        if (!('dubbel' in r && r.dubbel)) return r;
+                        return confirm(r.error) ? boekOntvangst({ id: k.id, anders: true }) : { error: 'Er is niets geboekt.' };
+                    }, (d) => `Geboekt: ${d.winkel ? `${d.winkel} in de winkel` : ''}${d.winkel && d.makerij ? ', ' : ''}${d.makerij ? `${d.makerij} in de makerij` : ''}`)}>Klopt, boeken</Button>
                 </div>
             )}
 

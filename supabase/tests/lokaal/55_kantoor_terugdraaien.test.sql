@@ -234,16 +234,18 @@ BEGIN
     UPDATE kantoor_kettingsoorten SET modus = 'echt' WHERE soort = 'levering';
 END $$;
 -- ── Goede prijs, geen oud ja, en verder kunnen als een levering vastloopt ──
-INSERT INTO leveranciers (id, organization_id, naam) VALUES (1605, pg_temp.o(), 'Vast Brouwerij');
+INSERT INTO leveranciers (id, organization_id, naam) VALUES (1605, pg_temp.o(), 'Vast Brouwerij'), (1606, pg_temp.o(), 'Zelf Brouwerij');
 INSERT INTO winkel_producten (id, organization_id, naam, eenheid, prijs_per) VALUES (pg_temp.p(3), pg_temp.o(), 'Vast Kaas', 'gram', 100), (pg_temp.p(4), pg_temp.o(), 'Vast Stout', 'stuk', 1), (pg_temp.p(5), pg_temp.o(), 'Vast Bok', 'stuk', 1), (pg_temp.p(6), pg_temp.o(), 'Vast Saison', 'stuk', 1);
 CREATE OR REPLACE FUNCTION pg_temp.telk(d UUID, n INT, goed INT, stuk INT) RETURNS TEXT LANGUAGE sql AS $$
     SELECT pg_temp.als('baas', format('UPDATE voorraad_invoer_regels SET geteld_dozen = 0, geteld_los = %s, geteld_kapot = %s, kapot_foto = %L, ontvangen_aantal = %s, afgetikt_at = now() WHERE id = %L', goed + stuk, stuk, pg_temp.o() || '/kantoor/x.jpg', goed, (pg_temp.regel(d, n)).id)) $$;
 CREATE OR REPLACE FUNCTION pg_temp.koppel(d UUID, n INT, p UUID, f INT) RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als('baas', format('SELECT kantoor_koppeling_zet(%L, %L, %L, %s)', pg_temp.o(), (pg_temp.regel(d, n)).id, p, f)) $$;
 CREATE OR REPLACE FUNCTION pg_temp.v(n INT) RETURNS NUMERIC LANGUAGE sql AS $$ SELECT COALESCE(voorraad, 0) FROM winkel_producten WHERE id = pg_temp.p(n) $$;
+-- Wat het kantoor al boekte. De server geeft dat mee als hij het nagekeken heeft.
+CREATE OR REPLACE FUNCTION pg_temp.geboekt() RETURNS UUID[] LANGUAGE sql AS $$ SELECT array_agg(id) FROM voorraad_invoer WHERE organization_id = pg_temp.o() AND dossier_id IS NOT NULL AND status = 'geboekt' $$;
 CREATE OR REPLACE FUNCTION pg_temp.akkoord(d UUID, n INT, geteld INT) RETURNS TEXT LANGUAGE sql AS $$ SELECT pg_temp.als('baas', format('SELECT kantoor_verschil_akkoord(%L, %L, %s, %s)', pg_temp.o(), (pg_temp.regel(d, n)).invoer_id, n, geteld)) $$;
 DO $$
 DECLARE
-    v JSONB; a UUID; b UUID; i UUID; e UUID; los UUID; u TEXT; n NUMERIC;
+    v JSONB; a UUID; b UUID; i UUID; e UUID; los UUID; keer UUID; r RECORD; u TEXT; n NUMERIC;
     R2 CONSTANT TEXT := '[{"nr":1,"naam":"Vast stout","code":"91","aantal":2,"eenheid":"Tray","inhoud":24,"prijs_cents":4440,"btw_pct":21},{"nr":2,"naam":"Vast bok","code":"92","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":3000,"btw_pct":21}]';
 BEGIN
     UPDATE kantoor_kettingsoorten SET modus = 'echt' WHERE soort = 'levering';
@@ -334,6 +336,56 @@ BEGIN
     a := (SELECT id FROM kantoor_dossiers WHERE organization_id = pg_temp.o() AND factuurnummer = 'K-4');
     PERFORM pg_temp.eis(pg_temp.als('baas', format('SELECT kantoor_dossier_al_ingevoerd(%L, %L, %L)', pg_temp.o(), a, b)) = 'fout:WV034', 'Al ingevoerd: niet als het kantoor hem al geboekt heeft');
 
+    -- Zelf binnen geboekt met de knop Ontvangst boeken, zonder ontvangst: dezelfde vraag. Product 4 hoort bij deze bestelling.
+    INSERT INTO concept_inkoop_orders (organization_id, leverancier_id, status, window_start, window_end, vakje, sent_at, created_at)
+        VALUES (pg_temp.o(), 1606, 'sent', '2027-01-01', '2027-01-08', 'winkel-bestelling', now() - INTERVAL '25 days', now() - INTERVAL '26 days') RETURNING id INTO b;
+    INSERT INTO inkoop_order_lines (organization_id, concept_order_id, winkel_product_id, naam, qty_ordered, unit) VALUES (pg_temp.o(), b, pg_temp.p(4), 'Vast stout', 48, 'stuk') RETURNING id INTO los;
+    v := pg_temp.post('Z1', 1606, 'Z-1', CURRENT_DATE); a := (v ->> 'dossier_id')::uuid; n := pg_temp.v(4);
+    PERFORM pg_temp.eis(NOT EXISTS (SELECT 1 FROM kantoor_zelf_binnen(pg_temp.o(), 1606, a)), 'Zelf binnen: onderweg en nog niets binnen is geen vraag');
+    u := format('SELECT kantoor_bestelling_ontvang(%L, %L, %L::jsonb, %L::uuid[])', pg_temp.o(), b, jsonb_build_array(jsonb_build_object('line_id', los, 'qty_received', 24)), pg_temp.geboekt());
+    PERFORM pg_temp.eis(pg_temp.als('vreemd', u) = 'fout:42501' AND pg_temp.v(4) = n, 'Zelf boeken: niet voor een ander bedrijf');
+    v := to_jsonb(pg_temp.als('mede', u));
+    PERFORM pg_temp.eis(v = '"sent"' AND pg_temp.v(4) = n + 24 AND (SELECT qty_received = 24 FROM inkoop_order_lines WHERE id = los), 'Zelf boeken: een deel komt erbij en de bestelling blijft onderweg');
+    PERFORM pg_temp.eis(pg_temp.als('mede', u) = 'sent' AND pg_temp.v(4) = n + 24, 'Zelf boeken: nog eens met hetzelfde totaal boekt niets');
+    PERFORM pg_temp.eis((SELECT count(*) = 1 AND min(z.producten) LIKE '24 x %' AND min(z.plek) = 'winkel' AND bool_and(NOT z.verwerkt AND NOT z.gebruikt) AND min(z.besteld) = (now() AT TIME ZONE 'Europe/Amsterdam')::date - 26 FROM kantoor_zelf_binnen(pg_temp.o(), 1606, a) z), 'Zelf binnen: te vinden, met wat het was en van welke bestelling');
+    SELECT ontvangst INTO keer FROM kantoor_zelf_binnen(pg_temp.o(), 1606, a);
+    FOR r IN SELECT * FROM (VALUES (-26, true), (-20, true), (60, true), (-27, false), (61, false)) x(dagen, ja) LOOP
+        UPDATE kantoor_dossiers SET factuurdatum = (now() AT TIME ZONE 'Europe/Amsterdam')::date + r.dagen WHERE id = a;
+        PERFORM pg_temp.eis(EXISTS (SELECT 1 FROM kantoor_zelf_binnen(pg_temp.o(), 1606, a)) = r.ja, format('Zelf binnen: een factuur van %s dagen %s', r.dagen, CASE WHEN r.ja THEN 'hoort er misschien bij' ELSE 'is een andere levering' END));
+    END LOOP;
+    UPDATE kantoor_dossiers SET factuurdatum = CURRENT_DATE WHERE id = a;
+    UPDATE concept_inkoop_orders SET send_note = 'Zelf besteld' || chr(10) || 'kantoorlevering:' || a WHERE id = b;
+    PERFORM pg_temp.eis((SELECT array_agg(z.ontvangst) = ARRAY[keer] FROM kantoor_zelf_binnen(pg_temp.o(), 1606, a) z), 'Zelf binnen: hoort de bestelling ook bij een levering van het kantoor, dan blijft wat hij zelf boekte een vraag');
+    PERFORM pg_temp.klaar(a, '[{"nr":1,"naam":"Vast stout","code":"91","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":2400,"btw_pct":21}]'); PERFORM pg_temp.tel(a, 1, 24); i := (pg_temp.regel(a, 1)).invoer_id;
+    u := pg_temp.als('server', format('SELECT kantoor_boekvragen(%L, %L)', pg_temp.o(), a));
+    PERFORM pg_temp.eis(pg_temp.boek(a) = 'fout:WV030' AND pg_temp.v(4) = n + 24 AND u::jsonb -> 0 ->> 'dossier' = keer::text AND u LIKE '%boekte je zelf al 24 x %(winkelbestelling van %) binnen: is dit dezelfde levering?%', 'Zelf binnen: het boeken wacht op het antwoord (' || u || ')');
+    u := format('SELECT kantoor_dossier_al_ingevoerd(%L, %L, %L)', pg_temp.o(), a, keer);
+    PERFORM pg_temp.eis(pg_temp.als('mede', u) = 'fout:42501' AND pg_temp.als('vreemd', u) = 'fout:42501' AND pg_temp.als('baas', format('SELECT kantoor_dossier_al_ingevoerd(%L, %L, %L)', pg_temp.o(), a, b)) = 'fout:P0002'
+        AND pg_temp.als('baas', format('SELECT kantoor_dossier_apart(%L, %L, %L)', pg_temp.o(), a, b)) = 'fout:P0002', 'Zelf binnen: alleen de eigenaar, en alleen over iets dat gevraagd wordt');
+    u := pg_temp.als('baas', u);
+    PERFORM pg_temp.eis(u::jsonb ->> 'telling_weg' = 'true' AND (SELECT status = 'verworpen' FROM voorraad_invoer WHERE id = i) AND pg_temp.v(4) = n + 24, 'Zelf binnen: ja haalt de telling eraf en boekt niets');
+    PERFORM pg_temp.klaar(a, '[{"nr":1,"naam":"Vast stout","code":"91","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":2400,"btw_pct":21}]'); PERFORM pg_temp.koppel(a, 1, pg_temp.p(4), 24); PERFORM pg_temp.tel(a, 1, 24);
+    PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_apart(%L, %L, %L)', pg_temp.o(), a, keer)); PERFORM pg_temp.als('baas', format('SELECT kantoor_dossier_apart(%L, %L, %L)', pg_temp.o(), a, keer));
+    u := pg_temp.boek(a);
+    PERFORM pg_temp.eis((pg_temp.d(a)).los_van = ARRAY[keer] AND u LIKE '{%' AND pg_temp.v(4) = n + 48, 'Zelf binnen: na nee boekt hij gewoon (' || u || ')');
+
+    -- Het kantoor boekte net. Zelf boeken mag dan pas als die levering nagekeken is.
+    i := (pg_temp.regel(a, 1)).invoer_id;
+    u := format('SELECT kantoor_bestelling_ontvang(%L, %L, %L::jsonb, %%L::uuid[])', pg_temp.o(), b, jsonb_build_array(jsonb_build_object('line_id', los, 'qty_received', 48)));
+    PERFORM pg_temp.eis(pg_temp.als('mede', format(u, array_remove(pg_temp.geboekt(), i))) = 'fout:WV056' AND pg_temp.v(4) = n + 48 AND (SELECT qty_received = 24 FROM inkoop_order_lines WHERE id = los), 'Zelf boeken: boekte het kantoor net, dan eerst nakijken');
+    PERFORM pg_temp.eis(pg_temp.als('mede', format(u, pg_temp.geboekt())) = 'received' AND pg_temp.v(4) = n + 72, 'Zelf boeken: is die nagekeken, dan komt de rest erbij en is de bestelling binnen');
+    PERFORM pg_temp.eis(pg_temp.als('mede', format(u, pg_temp.geboekt())) = 'fout:WV056' AND pg_temp.v(4) = n + 72, 'Zelf boeken: wat al binnen is komt er niet nog eens bij');
+
+    -- "Al binnen en verwerkt", zonder aantallen. En een bestelling op een andere leverancierskaart met hetzelfde product.
+    INSERT INTO concept_inkoop_orders (organization_id, leverancier_id, status, window_start, window_end, sent_at, created_at) VALUES (pg_temp.o(), 1605, 'received', '2027-01-01', '2027-01-08', now() - INTERVAL '3 days', now() - INTERVAL '3 days') RETURNING id INTO b;
+    INSERT INTO inkoop_order_lines (organization_id, concept_order_id, winkel_product_id, naam, qty_ordered, unit) VALUES (pg_temp.o(), b, pg_temp.p(4), 'Vast stout', 24, 'stuk');
+    v := pg_temp.post('Z2', 1606, 'Z-2', CURRENT_DATE); a := (v ->> 'dossier_id')::uuid;
+    PERFORM pg_temp.eis((SELECT z.verwerkt AND z.plek = 'keuken' FROM kantoor_zelf_binnen(pg_temp.o(), 1605, a) z WHERE z.ontvangst = b) AND NOT EXISTS (SELECT 1 FROM kantoor_zelf_binnen(pg_temp.o(), 1606, a) z WHERE z.ontvangst = b), 'Zelf binnen: al binnen en verwerkt telt mee, bij die leverancier');
+    PERFORM pg_temp.klaar(a, '[{"nr":1,"naam":"Vast stout","code":"91","aantal":1,"eenheid":"Tray","inhoud":24,"prijs_cents":2400,"btw_pct":21}]');
+    PERFORM pg_temp.eis(EXISTS (SELECT 1 FROM kantoor_zelf_binnen(pg_temp.o(), 1606, a) z WHERE z.ontvangst = b), 'Zelf binnen: staat er hetzelfde product op, dan ook bij een andere leverancier');
+    UPDATE concept_inkoop_orders SET send_note = 'kantoorlevering:' || a WHERE id = b;
+    PERFORM pg_temp.eis(NOT EXISTS (SELECT 1 FROM kantoor_zelf_binnen(pg_temp.o(), 1606, a) z WHERE z.ontvangst = b), 'Zelf binnen: is hij binnen via een levering van het kantoor, dan geen vraag');
+
     -- Een nalevering op een factuur die al geboekt is.
     INSERT INTO voorraad_invoer (organization_id, bron, leverancier_id, leverancier_naam, factuurnummer, datum) VALUES (pg_temp.o(), 'handmatig', 1605, 'Vast Brouwerij', 'K-2', '2027-01-06') RETURNING id INTO los;
     u := kantoor_telt_al(pg_temp.o(), los, 1605, 'K-2', '2027-01-06');
@@ -341,8 +393,9 @@ BEGIN
     UPDATE voorraad_invoer SET factuurnummer = 'K-2 nalevering' WHERE id = los;
     PERFORM pg_temp.eis(pg_temp.als('baas', format('UPDATE voorraad_invoer SET status = ''geboekt'' WHERE id = %L', los)) = 'rijen:1', 'Nalevering: met nalevering achter het nummer kan het');
 END $$;
-SELECT pg_temp.eis(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['kantoor_verschilvragen_dicht(uuid,uuid)', 'kantoor_akkoord_vervalt()', 'kantoor_boekvragen(uuid,uuid)']) f, unnest(ARRAY['anon', 'authenticated']) r WHERE has_function_privilege(r, 'public.' || f, 'EXECUTE'))
+SELECT pg_temp.eis(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['kantoor_verschilvragen_dicht(uuid,uuid)', 'kantoor_akkoord_vervalt()', 'kantoor_boekvragen(uuid,uuid)', 'kantoor_zelf_binnen(uuid,integer,uuid)', 'kantoor_zelf_slot(uuid,integer,uuid[],uuid[])', 'kantoor_hoeveel(numeric,text,text)']) f, unnest(ARRAY['anon', 'authenticated']) r WHERE has_function_privilege(r, 'public.' || f, 'EXECUTE'))
     AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['kantoor_regel_aantal_zet(uuid,uuid,numeric)', 'kantoor_dossier_apart(uuid,uuid,uuid)', 'kantoor_dossier_al_ingevoerd(uuid,uuid,uuid)']) f, unnest(ARRAY['anon', 'service_role']) r WHERE has_function_privilege(r, 'public.' || f, 'EXECUTE')), 'Rechten: de nieuwe knoppen werken alleen met de eigen login');
+SELECT pg_temp.eis((SELECT bool_and(has_function_privilege('authenticated', 'public.' || f, 'EXECUTE') AND NOT has_function_privilege('anon', 'public.' || f, 'EXECUTE')) FROM unnest(ARRAY['kantoor_bestelling_ontvang(uuid,uuid,jsonb,uuid[])', 'kantoor_ontvangst_zelf(uuid,uuid,uuid[])']) f), 'Rechten: zelf boeken kan iedereen van het bedrijf, en niemand zonder login');
 SELECT pg_temp.eis(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['kantoor_telling_weg(uuid,uuid)', 'kantoor_post_plaats_op(uuid,uuid,integer,text,text,text,jsonb,date)', 'kantoor_nummer_met_jaar(uuid,integer,text,uuid,date,date)', 'kantoor_factuurdatum(uuid)', 'kantoor_binnen_op(uuid)', 'kantoor_keten_blijft()', 'kantoor_levering_echt(uuid)']) f, unnest(ARRAY['anon', 'authenticated']) r
     WHERE has_function_privilege(r, 'public.' || f, 'EXECUTE')) AND NOT has_function_privilege('authenticated', 'public.kantoor_ontvangst_boek_v2(uuid, uuid)', 'EXECUTE')
     AND NOT has_function_privilege('service_role', 'public.kantoor_besluit_tik(uuid,uuid,integer)', 'EXECUTE') AND NOT has_function_privilege('anon', 'public.kantoor_besluit_tik(uuid,uuid,integer)', 'EXECUTE')

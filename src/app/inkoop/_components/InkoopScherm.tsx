@@ -15,8 +15,8 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import Link from 'next/link';
 import { WINKEL_BESTELLING, buildBestelvoorstel, type BestelPlek } from '@/lib/dal/bestelvoorstel';
 import { dagPseudoEventId, resolveVakje } from '@/lib/dal/vakje';
-import { leveringBij } from '@/lib/kantoor/bestellen/blad';
-import { laadLeveringen } from '@/lib/kantoor/bestellen/klaarzetten';
+import { leveringBij, leveringVraag } from '@/lib/kantoor/bestellen/blad';
+import { laadLeveringen, winkelproducten } from '@/lib/kantoor/bestellen/klaarzetten';
 import { oudeBestellingZin } from '@/lib/kantoor/bestellen/teLaat';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import '@/styles/menu-hub.css';
@@ -78,7 +78,7 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
             .order('naam', { ascending: true }),
         // Verzonden orders + hun regels voor de "Onderweg"-sectie (ontvangst-loop).
         sb.from('concept_inkoop_orders')
-            .select('id, leverancier_id, sent_at, window_end, total_eur, vakje, vakje_label, send_note, inkoop_order_lines(id, inventory_id, naam, qty_ordered, qty_received, unit, unit_price_eur)')
+            .select('id, leverancier_id, sent_at, window_end, total_eur, vakje, vakje_label, send_note, created_at, inkoop_order_lines(id, inventory_id, winkel_product_id, naam, qty_ordered, qty_received, unit, unit_price_eur)')
             .eq('organization_id', orgId)
             .eq('status', 'sent')
             .order('sent_at', { ascending: false }),
@@ -101,14 +101,14 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
     const levById = new Map(leveranciers.map((l) => [l.id, l.naam]));
     const sentOrders: SentOrder[] = (((sentOrdersRes.data as any[]) || [])
         .filter((o) => (o.vakje === WINKEL_BESTELLING) === opWinkel)
-        .map((o) => ({ o, l: geboekt && leveringBij({ leverancier_id: o.leverancier_id, sent_at: o.sent_at, notitie: o.send_note }, geboekt.leveringen, geboekt.gekoppeld) }))
+        .map((o) => ({ o, l: geboekt && leveringBij({ leverancier_id: o.leverancier_id, sent_at: o.sent_at, notitie: o.send_note, gemaakt: o.created_at, producten: winkelproducten(o.inkoop_order_lines ?? []) }, geboekt.leveringen, geboekt.gekoppeld) }))
         .map(({ o, l }) => ({
             id: o.id as string,
             leverancier_naam: o.leverancier_id != null ? (levById.get(o.leverancier_id) || 'Onbekende leverancier') : 'Nog te kiezen',
             sent_at: o.sent_at ?? null,
             window_end: o.window_end ?? null,
             total_eur: o.total_eur == null ? null : Number(o.total_eur),
-            levering: l ? { id: l.id, dag: amsterdamDag(new Date(l.geboekt_at!)) } : null,
+            levering: leveringVraag(l || null),
             vakje_label: o.vakje === WINKEL_BESTELLING ? null : (o.vakje_label as string | null) ?? null,
             lines: ((o.inkoop_order_lines as any[]) || []).map((l) => ({
                 id: l.id as string,

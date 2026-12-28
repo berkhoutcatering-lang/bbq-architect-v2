@@ -12,6 +12,9 @@ create table if not exists public.winkel_producten (
     voorraad numeric check (voorraad is null or voorraad >= 0), actief boolean not null default true,
     created_at timestamptz not null default now(), updated_at timestamptz not null default now());
 create unique index if not exists winkel_producten_ean_uniek on public.winkel_producten (organization_id, ean) where ean is not null;
+-- De regels van een inkoopbestelling. De bestelling zelf komt uit de echte migratie, die hierna draait.
+create table if not exists public.inkoop_order_lines (id uuid primary key default gen_random_uuid(), organization_id uuid not null, concept_order_id uuid not null,
+    inventory_id integer, winkel_product_id uuid, naam text not null, qty_ordered numeric not null, qty_received numeric, unit text, unit_price_eur numeric, updated_at timestamptz not null default now());
 create table if not exists public.winkel_orders (id bigserial primary key, organization_id uuid);
 create table if not exists public.winkel_order_regels (id bigserial primary key, order_id bigint, klaar_op date);
 create table if not exists public.winkel_instellingen (organization_id uuid primary key references public.organizations(id) on delete cascade);

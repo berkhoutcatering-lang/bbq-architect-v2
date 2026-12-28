@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bouwBestelblad, gekoppeldeLeveringen, leveringTeken, type BladBron } from './blad';
+import { bouwBestelblad, gekoppeldeLeveringen, leveringTeken, leveringTekst, type BladBron } from './blad';
 import { isCompleet, mailStand } from './klaarzetten';
 
 const DI = '2027-01-05';
@@ -113,6 +113,7 @@ describe('klaargezet', () => {
 describe('onderweg', () => {
     const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b';
     const o = (over = {}) => ({ id: 'o', leverancier_id: 1, sent_at: '2027-01-01T10:00:00Z', regels: 2, ...over });
+    const bij = (notitie: string | null, sent_at = '2026-12-22T10:00:00Z', plek: 'winkel' | 'keuken' = 'winkel') => ({ notitie, sent_at, plek });
     const onderweg = (over: Partial<BladBron>, l = {}) => bouwBestelblad(bron({ leveranciers: [lev(1, 'A', l)], verstuurd: [o()], ...over })).onderweg;
     it('blijft staan hoe oud hij ook is, en vraagt dan of hij al binnen is', () => {
         expect(onderweg({ verstuurd: [o({ sent_at: '2026-10-01T10:00:00Z' })] })).toMatchObject([{ oud: true, verwacht: null }]);
@@ -124,11 +125,44 @@ describe('onderweg', () => {
         const levering = (id: string, over = {}) => ({ id, leverancier_id: 1, geboekt_at: '2027-01-04T10:00:00Z', ...over });
         expect(onderweg({ leveringen: [levering(A)] })[0].levering).toEqual({ id: A, dag: '2027-01-04' });
         expect(onderweg({ leveringen: [levering(A, { leverancier_id: 2 })] })[0].levering).toBeNull();
-        expect(onderweg({ leveringen: [levering(A, { geboekt_at: '2026-12-31T10:00:00Z' })] })[0].levering).toBeNull();
+        /* Pas na de levering op "besteld" getikt, of eerder klaargezet: dan kan het deze nog zijn. Verder terug niet. */
+        const eerder = [levering(A, { geboekt_at: '2026-12-31T10:00:00Z' })], ouder = [levering(A, { geboekt_at: '2026-12-20T10:00:00Z' })];
+        expect(onderweg({ leveringen: eerder })[0].levering?.id).toBe(A);
+        expect(onderweg({ leveringen: ouder })[0].levering).toBeNull();
+        expect(onderweg({ leveringen: ouder, verstuurd: [o({ gemaakt: '2026-12-19T10:00:00Z' })] })[0].levering?.id).toBe(A);
         /* Al bij een andere bestelling, of je zei al nee: dan de volgende. */
-        expect(onderweg({ leveringen: [levering(A), levering(B, { geboekt_at: '2027-01-05T07:00:00Z' })], gekoppeld: gekoppeldeLeveringen([null, `Zelf besteld\n${leveringTeken(A, true)}`]) })[0].levering?.id).toBe(B);
+        expect(onderweg({ leveringen: [levering(A), levering(B, { geboekt_at: '2027-01-05T07:00:00Z' })], gekoppeld: gekoppeldeLeveringen([bij(null), bij(`Zelf besteld\n${leveringTeken(A, true)}`)]) })[0].levering?.id).toBe(B);
         expect(onderweg({ leveringen: [levering(A)], verstuurd: [o({ notitie: leveringTeken(A, false) })] })[0].levering).toBeNull();
-        expect(gekoppeldeLeveringen([leveringTeken(A, false)]).size).toBe(0);
+        expect(gekoppeldeLeveringen([bij(leveringTeken(A, false))]).size).toBe(0);
+    });
+    it('twee bestellingen in één levering: de tweede krijgt ook een vraag, tot hij antwoordt', () => {
+        const levering = (id: string, over = {}) => ({ id, leverancier_id: 1, geboekt_at: '2027-01-04T10:00:00Z', ...over });
+        const welke = 'de winkelbestelling van dinsdag 22 december', gekoppeld = gekoppeldeLeveringen([bij(leveringTeken(A, true))]);
+        expect(onderweg({ leveringen: [levering(A)], gekoppeld })[0].levering).toEqual({ id: A, dag: '2027-01-04', samen: welke });
+        /* Een levering die nog nergens bij hoort gaat voor, ook als die later kwam. */
+        expect(onderweg({ leveringen: [levering(A), levering(B, { geboekt_at: '2027-01-05T07:00:00Z' })], gekoppeld })[0].levering).toEqual({ id: B, dag: '2027-01-05' });
+        expect(onderweg({ leveringen: [levering(A)], gekoppeld, verstuurd: [o({ notitie: leveringTeken(A, false) })] })[0].levering).toBeNull();
+        expect(onderweg({ leveringen: [levering(A)], gekoppeld, verstuurd: [o({ sent_at: '2027-01-04T11:00:00Z' })] })[0].levering).toBeNull();
+        expect(onderweg({ leveringen: [levering(A, { leverancier_id: 2 })], gekoppeld })[0].levering).toBeNull();
+        /* Een bestelling van maanden terug zat niet in een levering die al bij een andere hoort. */
+        expect(onderweg({ leveringen: [levering(A)], gekoppeld, verstuurd: [o({ sent_at: '2026-10-01T10:00:00Z' })] })[0].levering).toBeNull();
+        expect(onderweg({ leveringen: [levering(A)], verstuurd: [o({ sent_at: '2026-10-01T10:00:00Z' })] })[0].levering?.id).toBe(A);
+        /* Horen er al twee bij, dan staan ze er allebei. */
+        expect(gekoppeldeLeveringen([bij(leveringTeken(A, true)), bij(leveringTeken(A, true), '2026-12-23T10:00:00Z', 'keuken')]).get(A)).toBe(`${welke} en de keukenbestelling van woensdag 23 december`);
+        expect(leveringTekst({ id: A, dag: '2027-01-04', samen: welke }, 'A')).toBe(`Op maandag 4 januari is er een levering van A geteld en geboekt. Die hoort al bij ${welke}. Zat deze bestelling in dezelfde levering?`);
+    });
+    it('een andere of geen leverancier op de bestelling: alleen vragen als er een product van op de levering stond', () => {
+        const l = { id: A, leverancier_id: 2, geboekt_at: '2027-01-04T10:00:00Z', producten: ['blond', 'fris'] };
+        for (const leverancier_id of [1, null]) {
+            const zoek = (over = {}, r: Partial<BladBron> = {}) => onderweg({ leveringen: [l], verstuurd: [o({ leverancier_id, producten: ['fris'], ...over })], ...r })[0].levering;
+            expect(zoek()).toEqual({ id: A, dag: '2027-01-04', anders: true });
+            expect(zoek({ producten: ['kaas'] })).toBeNull();
+            expect(zoek({ sent_at: '2026-11-20T10:00:00Z' })).toBeNull();
+            expect(zoek({}, { gekoppeld: new Map([[A, 'de winkelbestelling']]) })).toBeNull();
+        }
+        /* Een levering van de leverancier zelf gaat voor. */
+        expect(onderweg({ leveringen: [l, { id: B, leverancier_id: 1, geboekt_at: '2027-01-05T07:00:00Z' }], verstuurd: [o({ producten: ['fris'] })] })[0].levering).toEqual({ id: B, dag: '2027-01-05' });
+        expect(leveringTekst({ id: A, dag: '2027-01-04', anders: true }, 'A')).toContain('van een andere leverancier');
     });
     it('zolang die vraag openstaat telt de levering dubbel: het voorstel van die leverancier zegt dat', () => {
         const leveringen = [{ id: A, leverancier_id: 1, geboekt_at: '2027-01-04T10:00:00Z' }];

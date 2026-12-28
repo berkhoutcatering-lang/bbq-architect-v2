@@ -58,6 +58,8 @@ let stuk: string | null = null;
 const maakSb = () => ({
     from: (t: string) => (nep.client as unknown as { from: (t: string) => unknown }).from(t),
     rpc: async (f: string, v: Record<string, never>) => {
+        /* Alleen lezen. */
+        if (f === 'kantoor_zelf_binnen') return { data: nep.db.zelf_binnen ?? [], error: null };
         roepen.push(f);
         const taken = (nep.db.kantoor_opdrachten ??= []); const keuzes = (nep.db.kantoor_keuzes ??= []);
         const t = taken.find((x) => x.id === v.p_opdracht);
@@ -104,9 +106,30 @@ describe('zetTellingKlaar', () => {
         });
         it('zei Mathijs dat het een andere is, dan staat dat bij het dossier en gaat hij gewoon door', async () => { start({}); eigen(); apart('iets anders'); expect(await doe()).toHaveProperty('misschienDezelfde'); apart('zelf'); expect(await doe()).toEqual({ invoerId: 'inv', nieuw: true }); });
         it('zegt hij dat het dezelfde is, dan komt hij er ook later niet nog eens in', async () => { start({ al_ingevoerd: { invoer_id: 'zelf' } }); eigen(); expect(await doe()).toHaveProperty('reden'); });
+        it('zonder leverancier, en al bij een andere factuur gezet: niet nog eens vragen', async () => {
+            start({}); eigen({ leverancier_id: null });
+            const id = nep.db.voorraad_invoer!.find((x) => x.leverancier_id === null)!.id;
+            nep.db.kantoor_ketens!.push({ id: 'ander', organization_id: nep.db.kantoor_ketens![0].organization_id, soort: 'levering', plan: { dossier_id: 'ander', al_ingevoerd: { invoer_id: id } } });
+            expect(await doe()).not.toHaveProperty('misschienDezelfde');
+        });
         it('zonder leverancier ingevoerd: ook vragen', async () => { start({}); eigen({ leverancier_id: null }); expect(await doe()).toHaveProperty('misschienDezelfde'); });
         it('hetzelfde factuurnummer weegt zwaarder dan de datum', async () => { start({}); eigen({ factuurnummer: 'vf 1', datum: '2026-10-01' }); expect(await doe()).toHaveProperty('misschienDezelfde'); });
         it.each([['weken geleden', { datum: '2026-11-20' }], ['een ander factuurnummer', { factuurnummer: 'VF-2' }], ['een andere leverancier', { leverancier_id: 2 }], ['weggegooid', { status: 'verworpen' }], ['leeg begonnen', { voorraad_invoer_regels: [{ count: 0 }] }], ['van een ander bedrijf', { organization_id: 'ander' }]])('%s: geen vraag', async (_, o) => { start({}); eigen(o); expect(await doe()).toEqual({ invoerId: 'inv', nieuw: true }); });
+        describe('zelf al binnen geboekt, zonder ontvangst', () => {
+            const zelf = (o = {}) => ({ ontvangst: 'keer', dag: '2026-12-19', producten: '24 x Blond', plek: 'winkel', besteld: '2026-12-01', verwerkt: false, gebruikt: false, ...o });
+            const vraag = async (...z: object[]) => { start({}); nep.db.zelf_binnen = z as never; const u = await doe(); return 'misschienDezelfde' in u ? u.misschienDezelfde : null; };
+            it('dezelfde vraag, en er staat bij wat het was', async () => {
+                expect(await vraag(zelf())).toEqual({ invoerId: 'keer', bestelling: true, vraag: 'Op 19 december boekte je zelf al 24 x Blond (winkelbestelling van 1 december) binnen. Is dat deze levering?' });
+                expect(roepen).toEqual([]);
+                expect((await vraag(zelf({ verwerkt: true, plek: 'keuken' })))!.vraag).toBe('Op 19 december zei je dat 24 x Blond (keukenbestelling van 1 december) al binnen en verwerkt was. Is dat deze levering?');
+                expect((await vraag(zelf({ plek: null, besteld: null })))!.vraag).toBe('Op 19 december boekte je zelf al 24 x Blond binnen. Is dat deze levering?');
+            });
+            it('ook weken voor of na de factuur: de database besliste al dat hij meetelt', async () => { expect(await vraag(zelf({ dag: '2026-10-25' }))).toMatchObject({ invoerId: 'keer' }); });
+            it('wat al bij een andere factuur hoort komt achteraan, ook als het dichterbij ligt', async () => {
+                expect(await vraag(zelf({ gebruikt: true }), zelf({ ontvangst: 'vrij', dag: '2026-11-10' }))).toMatchObject({ invoerId: 'vrij' });
+                expect(await vraag(zelf({ gebruikt: true }))).toMatchObject({ invoerId: 'keer' });
+            });
+        });
         it('een teruggedraaide telling telt niet meer: de levering komt opnieuw klaar te staan', async () => { start({}); nep.db.voorraad_invoer = [{ id: 'oud', organization_id: 'org', status: 'verworpen', dossier_id: 'd' }]; expect(await doe()).toEqual({ invoerId: 'inv', nieuw: true }); });
         it('stond deze factuur al klaar, dan die levering terug zonder vraag', async () => { start({}); eigen(); nep.db.voorraad_invoer.push({ id: 'inv', organization_id: 'org', status: 'concept', dossier_id: 'd' }); expect(await doe()).toHaveProperty('invoerId'); });
     });

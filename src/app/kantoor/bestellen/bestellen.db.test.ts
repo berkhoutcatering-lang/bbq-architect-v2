@@ -88,6 +88,9 @@ describe.skipIf(!lokaal)('bestellen (testdatabase)', () => {
         if (plafond) throw new Error(plafond.message);
         const id: string = await zet('voorraad_invoer', { organization_id: org, bron: 'pdf', leverancier_id: lev, dossier_id });
         await zet('voorraad_invoer_regels', { organization_id: org, invoer_id: id, volgorde: 1, bron_naam: 'Krat', winkel_product_id: product.stil, plek: 'winkel', gefactureerd_aantal: 24, ontvangen_aantal: 24, afgetikt_at: new Date().toISOString() });
+        /* Wat hij eerder zelf binnen boekte of afvinkte is een andere levering: dat zei hij bij Besluiten al. */
+        const { data: zelf } = await sb.rpc('kantoor_zelf_binnen', { p_org: org, p_leverancier_id: lev, p_dossier: dossier_id });
+        await sb.from('kantoor_dossiers').update({ los_van: (zelf as { ontvangst: string }[]).map((z) => z.ontvangst) }).eq('id', dossier_id);
         const { error } = await sb.rpc('kantoor_ontvangst_boek_v2', { p_org: org, p_invoer_id: id });
         if (error) throw new Error(error.message);
         return id;
@@ -96,6 +99,12 @@ describe.skipIf(!lokaal)('bestellen (testdatabase)', () => {
         const uit = await acties.zetBestellingKlaar({ leverancierId: lev, plek: 'winkel' });
         if ('error' in uit) throw new Error(uit.error);
         return uit.data.id;
+    };
+    /** "Nee, een andere" op elke levering die er al was, tot aan `tot`. Geeft waarover. */
+    const nietDeze = async (id: string, tot?: string) => {
+        const gezegd: string[] = [], l = async () => (await onderweg()).find((x) => x.id === id)?.levering;
+        for (let v = await l(); v && v.id !== tot; v = await l()) { expect(await acties.leveringHoortErbij({ id, leveringId: v.id, ja: false })).toEqual(OK); gezegd.push(v.id); }
+        return gezegd;
     };
     /* Een geboekte levering blijft voor altijd staan, ook hier. Wat daaraan hangt gaat uit het zicht in plaats van weg. */
     const ruimOp = async () => {
@@ -440,11 +449,11 @@ describe.skipIf(!lokaal)('bestellen (testdatabase)', () => {
     }, 60_000);
 
     it('een levering die het kantoor boekte: ja haalt alleen de bestelling weg, de voorraad verandert niet', async () => {
-        await levering();
+        const net = await levering();
         const id = await klaar();
         await acties.bestellingIsBesteld({ id });
-        /* Wat voor de bestelling binnenkwam, hoort er niet bij. */
-        expect((await onderweg())[0].levering).toBeNull();
+        /* Net ervoor binnengekomen: misschien tikte hij pas later op besteld. Hij zegt van niet. */
+        expect(await nietDeze(id)).toContain(net);
         const een = await levering(), twee = await levering();
         expect(await voorraad('stil')).toBe(72);
         expect((await onderweg())[0].levering?.id).toBe(een);
@@ -459,15 +468,42 @@ describe.skipIf(!lokaal)('bestellen (testdatabase)', () => {
         expect(o.inkoop_order_lines.every((l: { qty_received: unknown }) => l.qty_received === null)).toBe(true);
         expect(await stand()).toEqual(voor);
         expect((await sb.from('winkel_voorraad_mutaties').select('id').eq('inkoop_order_id', id)).data).toEqual([]);
-        /* Dezelfde levering kan niet nog eens bij een volgende bestelling. */
+        /* Een volgende bestelling, van voor die levering: eerst wat nog nergens bij hoort. */
         const tweede = await klaar();
         await acties.bestellingIsBesteld({ id: tweede });
         const { data: geboekt } = await sb.from('voorraad_invoer').select('geboekt_at').eq('id', een).single();
         await sb.from('concept_inkoop_orders').update({ sent_at: new Date(new Date(geboekt!.geboekt_at).getTime() - 1).toISOString() }).eq('id', tweede);
+        expect((await onderweg()).find((x) => x.id === tweede)!.levering?.id).toBeTruthy();
+        expect(await nietDeze(tweede, een)).toContain(net);
         expect((await onderweg()).find((x) => x.id === tweede)!.levering?.id).toBe(een);
-        expect(await acties.leveringHoortErbij({ id: tweede, leveringId: twee, ja: true })).toEqual({ error: expect.stringContaining('past niet meer') });
         expect(await acties.bestellingIsBinnen({ id: tweede })).toEqual(OK);
         expect((await order(tweede)).status).toBe('received');
+    }, 120_000);
+
+    it('twee bestellingen in één levering: de tweede krijgt ook de vraag, en boekt tot het antwoord niets', async () => {
+        const winkel = await klaar();
+        await acties.bestellingIsBesteld({ id: winkel });
+        /* De keuken bestelde bij dezelfde leverancier. */
+        const keuken: string = await zet('concept_inkoop_orders', { organization_id: org, leverancier_id: lev, status: 'sent', sent_at: new Date().toISOString(), window_start: '2027-01-01', window_end: '2030-01-01', items: [] });
+        const regel: string = await zet('inkoop_order_lines', { organization_id: org, concept_order_id: keuken, winkel_product_id: product.stil, naam: `${merk} stil`, qty_needed: 24, qty_ordered: 24, unit: 'stuk' });
+        const doos = await levering(), voor = await voorraad('stil');
+        const van = async (id: string) => (await onderweg()).find((x) => x.id === id);
+        const boek = () => receiveOrderAction({ concept_order_id: keuken, lines: [{ line_id: regel, qty_received: 24 }] });
+        await nietDeze(winkel, doos); await nietDeze(keuken, doos);
+        expect((await van(winkel))!.levering).toMatchObject({ id: doos });
+        expect(await acties.leveringHoortErbij({ id: winkel, leveringId: doos, ja: true })).toEqual(OK);
+        expect((await van(keuken))!.levering).toMatchObject({ id: doos, samen: expect.stringMatching(/^de winkelbestelling van /) });
+        expect(await boek()).toEqual({ ok: false, error: expect.stringMatching(/Zeg eerst op Inkoop, .*of deze in dezelfde levering zat/) });
+        expect(await voorraad('stil')).toBe(voor);
+        /* Nee: onthouden, en dan mag hij gewoon geboekt worden. Hier nog niet: hij bedenkt zich. */
+        expect(await acties.leveringHoortErbij({ id: keuken, leveringId: doos, ja: false })).toEqual(OK);
+        expect((await van(keuken))!.levering).toBeNull();
+        await sb.from('concept_inkoop_orders').update({ send_note: null }).eq('id', keuken);
+        expect(await acties.leveringHoortErbij({ id: keuken, leveringId: doos, ja: true })).toEqual(OK);
+        const o = await order(keuken);
+        expect([o.status, o.inkoop_order_lines[0].qty_received, await voorraad('stil')]).toEqual(['received', null, voor]);
+        expect(await boek()).toMatchObject({ ok: false });
+        expect(await voorraad('stil')).toBe(voor);
     }, 120_000);
 
     it('is er al iets van binnen, of staat er een ontvangst open, dan kan "toch niet" niet meer', async () => {
@@ -551,23 +587,24 @@ describe.skipIf(!lokaal)('bestellen (testdatabase)', () => {
     }, 120_000);
 
     /* Als laatste: hij zet echt voorraad bij, en daarna is er niets meer te bestellen. */
-    it('Ontvangst boeken op Inkoop: eerst zeggen of de geboekte levering deze bestelling was, anders komt alles dubbel binnen', async () => {
+    it('Ontvangst boeken: eerst zeggen of de geboekte levering deze bestelling was, anders komt alles dubbel binnen', async () => {
         const id = await klaar();
         await acties.bestellingIsBesteld({ id });
+        await nietDeze(id);
         const klaargezet = await ontvangstVanInkooporder({ orderId: id });
         if ('error' in klaargezet) throw new Error(klaargezet.error);
         const gebracht = await levering(), voor = await voorraad('blond');
         const regel = (await order(id)).inkoop_order_lines.find((l: { winkel_product_id: string }) => l.winkel_product_id === product.blond);
         const boek = () => receiveOrderAction({ concept_order_id: id, lines: [{ line_id: regel.id, qty_received: Number(regel.qty_ordered) }] });
-        expect(await boek()).toEqual({ ok: false, error: expect.stringContaining('Zeg eerst op Inkoop') });
+        expect(await boek()).toEqual({ ok: false, error: expect.stringContaining('Zeg eerst op de Bestellijst van de winkel') });
         /* Het scherm Ontvangst is de andere weg naar de voorraad: ook daar niet, ook niet als hij al klaarstond. */
-        expect(await boekOntvangst({ id: klaargezet.data.id })).toEqual({ error: expect.stringContaining('Zeg eerst op Inkoop') });
+        expect(await boekOntvangst({ id: klaargezet.data.id })).toEqual({ error: expect.stringContaining('Zeg eerst op de Bestellijst van de winkel') });
         /* Zei hij ja, dan is de bestelling binnen en mag wat nog klaarstond er niet alsnog bij. */
         await sb.from('concept_inkoop_orders').update({ status: 'received' }).eq('id', id);
         expect(await boekOntvangst({ id: klaargezet.data.id })).toEqual({ error: expect.stringContaining('al binnen') });
         await sb.from('concept_inkoop_orders').update({ status: 'sent' }).eq('id', id);
         expect(await verwerpOntvangst({ id: klaargezet.data.id })).toEqual(OK);
-        expect(await ontvangstVanInkooporder({ orderId: id })).toEqual({ error: expect.stringContaining('Zeg eerst op Inkoop') });
+        expect(await ontvangstVanInkooporder({ orderId: id })).toEqual({ error: expect.stringContaining('Zeg eerst op de Bestellijst van de winkel') });
         expect(await voorraad('blond')).toBe(voor);
         expect((await order(id)).inkoop_order_lines.every((l: { qty_received: unknown }) => l.qty_received === null)).toBe(true);
         expect(await acties.leveringHoortErbij({ id, leveringId: gebracht, ja: false })).toEqual(OK);

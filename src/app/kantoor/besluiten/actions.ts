@@ -22,7 +22,7 @@ import { MAX_VRAGEN, vulIn } from '@/lib/kantoor/dossier/navraag';
 import { leesLeveranciers, leesStukken, magIneens, nieuweNummers, type Schapstuk } from './laad';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 
-export type Uit = { ok: string } | { fout: string } | { /** Eerst antwoord van Mathijs nodig. */ vraag: string; ketenId: string; invoerId: string };
+export type Uit = { ok: string } | { fout: string } | { /** Eerst antwoord van Mathijs nodig. */ vraag: string; ketenId: string; invoerId: string; bestelling?: true };
 /** kijk: er is nog niets goedgekeurd. De kaart is ververst; hij kijkt nog een keer en zegt dan pas ja. */
 export type SchapUit = { ok: string } | { fout: string } | { kijk: string };
 
@@ -123,13 +123,27 @@ export async function isAndere(invoer: unknown): Promise<Uit> {
     });
 }
 
+/** Wat Mathijs buiten het kantoor om bij de voorraad zette: een eigen ontvangst, of iets wat hij zelf binnen boekte. Alleen als het bij dit dossier kan horen. */
+async function eigenLevering(orgId: string, id: string, dossierId: string | undefined): Promise<'ontvangst' | 'bestelling' | null> {
+    const sb = createServiceSupabase();
+    const { data: i, error } = await sb.from('voorraad_invoer').select('id').eq('id', id).eq('organization_id', orgId).is('dossier_id', null).maybeSingle();
+    if (error) throw error;
+    if (i) return 'ontvangst';
+    if (!dossierId) return null;
+    const { data: d, error: e2 } = await sb.from('kantoor_dossiers').select('leverancier_id').eq('id', dossierId).eq('organization_id', orgId).maybeSingle();
+    if (e2) throw e2;
+    if (!d) return null;
+    const { data: z, error: e3 } = await sb.rpc('kantoor_zelf_binnen', { p_org: orgId, p_leverancier_id: d.leverancier_id, p_dossier: dossierId });
+    if (e3) throw e3;
+    return ((z ?? []) as { ontvangst: string }[]).some((x) => x.ontvangst === id) ? 'bestelling' : null;
+}
+
 /** "Dat is dezelfde levering." De database kijkt zelf welke van de twee al geboekt is; die blijft, de ander hangt eraan. */
 export async function hoortBij(invoer: unknown): Promise<Uit> {
     return tik(z.object({ ketenId: z.uuid(), dossierId: z.uuid(), levering: z.uuid() }), invoer, async (s, v) => {
-        /* Buiten het kantoor om geboekt: dan is er geen dossier om aan te hangen, maar wel een ontvangst. */
-        const { data: i, error } = await createServiceSupabase().from('voorraad_invoer').select('id').eq('id', v.levering).eq('organization_id', s.orgId).is('dossier_id', null).maybeSingle();
-        if (error) throw error;
-        if (i) {
+        /* Buiten het kantoor om geboekt: dan is er geen dossier om aan te hangen. */
+        const eigen = await eigenLevering(s.orgId, v.levering, v.dossierId);
+        if (eigen) {
             /* Staat de telling er al, dan gaat die er eerst af. Anders zou dezelfde levering nog een keer geteld en geboekt kunnen worden. */
             const { data: t, error: e2 } = await createServiceSupabase().from('voorraad_invoer').select('id').eq('organization_id', s.orgId).eq('dossier_id', v.dossierId).neq('status', 'verworpen').limit(1).maybeSingle();
             if (e2) throw e2;
@@ -138,7 +152,7 @@ export async function hoortBij(invoer: unknown): Promise<Uit> {
                 await roep(s, 'kantoor_dossier_al_ingevoerd', { p_dossier: v.dossierId, p_invoer: v.levering });
                 revalidatePath('/m/uitpakken');
             }
-            return bewaarAlIngevoerd(s, v.ketenId, v.levering);
+            return bewaarAlIngevoerd(s, v.ketenId, v.levering, eigen);
         }
         const r = await roep<{ factuur: string }>(s, 'kantoor_dossier_zelfde', { p_a: v.dossierId, p_b: v.levering });
         await naOpen(s.orgId, r.factuur);
@@ -277,16 +291,16 @@ export async function zetKlaar(invoer: unknown): Promise<Uit> {
 export async function wasAlIngevoerd(invoer: unknown): Promise<Uit> {
     return tik(z.object({ ketenId: z.uuid(), invoerId: z.uuid() }), invoer, (s, v) => bewaarAlIngevoerd(s, v.ketenId, v.invoerId));
 }
-async function bewaarAlIngevoerd(s: Eigenaar, ketenId: string, invoerId: string): Promise<Uit> {
+/** eigen: al nagekeken. Is de telling er net af, dan is aan de producten niet meer te zien dat het bij elkaar hoort. */
+async function bewaarAlIngevoerd(s: Eigenaar, ketenId: string, invoerId: string, eigen?: 'ontvangst' | 'bestelling'): Promise<Uit> {
     const sb = createServiceSupabase();
     const k = await leesPlan(s.orgId, ketenId);
-    const { data: i, error: e2 } = await sb.from('voorraad_invoer').select('id').eq('id', invoerId).eq('organization_id', s.orgId).is('dossier_id', null).maybeSingle();
-    if (e2) throw e2;
+    const wat = eigen ?? await eigenLevering(s.orgId, invoerId, k?.plan.dossier_id);
     /* Staat hij intussen toch klaar om te tellen, dan niet stil verbergen. Een teruggedraaide telling telt niet meer. */
     const { data: al, error: e3 } = await sb.from('voorraad_invoer').select('id').eq('organization_id', s.orgId).eq('dossier_id', k?.plan.dossier_id ?? ketenId).neq('status', 'verworpen').limit(1).maybeSingle();
     if (e3) throw e3;
-    if (!k || !i || al || k.plan.stap !== 'geplaatst') return { fout: VERANDERD };
-    const bewaard = await zetPlan(s.orgId, ketenId, k.updated_at, { ...k.plan, al_ingevoerd: { door: s.wie, op: new Date().toISOString(), invoer_id: invoerId } });
+    if (!k || !wat || al || k.plan.stap !== 'geplaatst') return { fout: VERANDERD };
+    const bewaard = await zetPlan(s.orgId, ketenId, k.updated_at, { ...k.plan, al_ingevoerd: { door: s.wie, op: new Date().toISOString(), invoer_id: invoerId, ...(wat === 'bestelling' ? { bestelling: true as const } : {}) } });
     return bewaard ? { ok: 'Bewaard. Deze levering telt niet dubbel.' } : { fout: VERANDERD };
 }
 

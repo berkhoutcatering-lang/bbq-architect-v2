@@ -163,7 +163,7 @@ describe('tikken', () => {
         nep.db.kantoor_dossiers.push({ id: D2, organization_id: 'org', status: 'open', soort: 'inkoopfactuur' });
         antwoord.kantoor_dossier_zelfde = { data: { ok: true, factuur: D2, levering: D1 } };
         expect(await a.hoortBij({ ketenId: K1, dossierId: D1, levering: D2 })).toHaveProperty('ok');
-        expect(roepen.map((r) => [r.wie, r.f, r.v.p_a ?? r.v.p_dossier, r.v.p_b])).toEqual([['eigen', 'kantoor_dossier_zelfde', D1, D2], ['server', 'kantoor_taken_maak', D2, undefined]]);
+        expect(roepen.filter((r) => r.f !== 'kantoor_zelf_binnen').map((r) => [r.wie, r.f, r.v.p_a ?? r.v.p_dossier, r.v.p_b])).toEqual([['eigen', 'kantoor_dossier_zelfde', D1, D2], ['server', 'kantoor_taken_maak', D2, undefined]]);
     });
     it('dezelfde levering, maar buiten het kantoor om geboekt: onthouden bij de factuur, en er komt geen telling', async () => {
         nep.db.voorraad_invoer = [{ id: D2, organization_id: 'org', dossier_id: null, status: 'geboekt' }];
@@ -189,7 +189,7 @@ describe('tikken', () => {
         (nep.db.kantoor_ketens[0].plan as { lezing: { regels: object[] } }).lezing.regels = [{ nr: 1, omschrijving: 'Testbier', aantal: 2, eenheid: 'doos', inhoud: 24, prijsCents: 5000, regeltotaalCents: 10000, btwPct: 21 }];
         antwoord.kantoor_telling_klaarzetten = { data: { ok: true, invoer_id: 'i', nieuw: true } };
         expect(await a.zetKlaar({ ketenId: K1, apart: D2 })).toEqual({ ok: 'Staat klaar bij Uitpakken.' });
-        expect(roepen.map((x) => [x.wie, x.f])).toEqual([['eigen', 'kantoor_dossier_apart'], ['server', 'kantoor_taken_maak'], ['server', 'kantoor_telling_klaarzetten']]);
+        expect(roepen.map((x) => [x.wie, x.f])).toEqual([['eigen', 'kantoor_dossier_apart'], ['server', 'kantoor_zelf_binnen'], ['server', 'kantoor_taken_maak'], ['server', 'kantoor_telling_klaarzetten']]);
         expect(roepen[0].v).toEqual({ p_org: 'org', p_dossier: D1, p_invoer: D2 });
         roepen.length = 0; antwoord.kantoor_dossier_apart = { error: { code: 'P0002', message: 'niet gevonden' } };
         expect(await a.zetKlaar({ ketenId: K1, apart: D2 })).toHaveProperty('fout');
@@ -442,6 +442,23 @@ describe('wasAlIngevoerd', () => {
         expect(plan()).toMatchObject({ al_ingevoerd: { door: 'u', invoer_id: Z }, lezing: { kop } });
         expect((await laadLijst(metRpc('server') as never, 'org')).kaarten[0]).toMatchObject({ magKlaar: false, alIngevoerd: Z });
         expect(roepen.filter((r) => r.f !== 'kantoor_besluiten_lees').map((r) => r.f)).not.toContain('kantoor_telling_klaarzetten');
+    });
+    it('was het een bestelling die hij zelf binnen boekte, dan staat dat erbij en is er geen kapotte link', async () => {
+        nep.db.voorraad_invoer = [];
+        /* De database kent hem niet bij dit dossier: dan is het geen levering. */
+        antwoord.kantoor_zelf_binnen = { data: [] };
+        expect(await doe()).toHaveProperty('fout');
+        antwoord.kantoor_zelf_binnen = { data: [{ ontvangst: K1 }] };
+        expect(await doe()).toHaveProperty('fout');
+        antwoord.kantoor_zelf_binnen = { data: [{ ontvangst: Z }] };
+        expect(await doe()).toHaveProperty('ok');
+        expect(plan()).toMatchObject({ al_ingevoerd: { invoer_id: Z, bestelling: true } });
+        const l = await laadLijst(metRpc('server') as never, 'org');
+        expect(l.kaarten[0]).toMatchObject({ magKlaar: false, alIngevoerd: Z, alBesteld: true });
+        const s = renderToStaticMarkup(createElement(Besluiten, { lijst: l, acties: {} as Acties }));
+        expect(s).toContain('Deze levering zette je zelf al bij je voorraad.');
+        expect(s).toContain('Toch een andere levering');
+        expect(s).not.toContain('/voorraad/ontvangst/');
     });
     it.each([
         ['een medewerker', () => { rol = 'Medewerker'; nep.db.organization_members[0].role = 'Medewerker'; }],

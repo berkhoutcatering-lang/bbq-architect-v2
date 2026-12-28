@@ -136,4 +136,12 @@ GI=$(gezien $I); GJ=$(gezien $J)
 $P -c "begin" -c "select kantoor_levering_boek('$ORG','$I','$GI')" -c "select pg_sleep(0.8)" -c "commit" >/dev/null & sleep 0.3; uit=$($P -c "select kantoor_levering_boek('$ORG','$J','$GJ')" 2>&1 || true); wait
 $P -c "select kantoor_levering_boek('$ORG','$J','$(gezien $J)')" >/dev/null
 eis "$(echo "$uit" | grep -c 'ander product')+$($P -c "select count(*)||','||sum(voorraad)::int from winkel_producten where organization_id='$ORG' and naam in ('GS6','GS6b')")" "1+1,48" "Gelijktijdig: hetzelfde nieuwe bier op twee leveringen wordt één product"
+# "Ontvangst boeken" terwijl het kantoor net dezelfde levering boekt: de tweede wacht, ziet die levering en boekt niets.
+I=$($P -c "select proef_schap('GS7',false)")
+G=$($P -c "select coalesce(array_agg(id),'{}') from voorraad_invoer where organization_id='$ORG' and dossier_id is not null and status='geboekt'")
+B=$($P -c "insert into concept_inkoop_orders (organization_id,leverancier_id,status,window_start,window_end,vakje,sent_at) values ('$ORG',1209,'sent','2027-01-01','2027-01-08','winkel-bestelling',now()) returning id" | head -1)
+W=$($P -c "insert into winkel_producten (organization_id,naam,type) values ('$ORG','GS7 besteld','bier') returning id" | head -1)
+L7=$($P -c "insert into inkoop_order_lines (organization_id,concept_order_id,winkel_product_id,naam,qty_ordered,unit) values ('$ORG','$B','$W','GS7 besteld',24,'stuk') returning id" | head -1)
+$P -c "begin" -c "select kantoor_ontvangst_boek_v2('$ORG','$I')" -c "select pg_sleep(0.8)" -c "commit" >/dev/null & sleep 0.3; uit=$($P -c "set request.jwt.claim.sub='$BAAS'" -c "select kantoor_bestelling_ontvang('$ORG','$B','[{\"line_id\":\"$L7\",\"qty_received\":24}]','$G')" 2>&1 || true); wait
+eis "$(echo "$uit" | grep -c 'net een levering')+$($P -c "select coalesce(voorraad,0)::int from winkel_producten where id='$W'")+$($P -c "select status from voorraad_invoer where id='$I'")" "1+0+geboekt" "Gelijktijdig: 'Ontvangst boeken' terwijl het kantoor dezelfde levering boekt = één keer binnen"
 $P -c "drop function public.proef_schap(text,boolean,boolean)" >/dev/null

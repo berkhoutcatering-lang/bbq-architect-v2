@@ -12,7 +12,7 @@ import { rekenOm } from './artikel';
 import { leesDatum, prijsBasis, type Lezing, type Natelling } from './lees';
 import { maakTaken, vraagBesluit, wijzigBesluit, zetTaak, type Voorstel } from './opslag';
 import type { Status } from './register';
-import { alIngevoerd, type Ingevoerd } from './zelfingevoerd';
+import { alIngevoerd, type Alvraag, type Ingevoerd, type ZelfBinnen } from './zelfingevoerd';
 
 /**
  * Zei de eigenaar bij het koppelen dat het wel dezelfde verpakking is? Dat geldt voor deze naam op de factuur met dit product, ook bij een
@@ -75,7 +75,7 @@ function eis<T>(r: { data: unknown; error: { message: string } | null }, wat: st
  * Sluit de factuur niet, dan gaat de levering toch door (besluit Mathijs 21-12: boeken hangt niet af van de factuur).
  * Aantallen die niet bewezen zijn blijven dan leeg: er wordt geteld, niet geraden.
  */
-export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId: string): Promise<{ invoerId: string; nieuw: boolean } | { reden: string } | { misschienDezelfde: { invoerId: string; vraag: string } }> {
+export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId: string): Promise<{ invoerId: string; nieuw: boolean } | { reden: string } | { misschienDezelfde: Alvraag }> {
     const k = eis<{ plan: { dossier_id?: string; dubbel?: unknown; al_ingevoerd?: unknown; lezing?: Lezing; natelling?: Natelling } } | null>(
         await sb.from('kantoor_ketens').select('plan').eq('id', ketenId).eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').maybeSingle(), 'ketting lezen');
     const { dossier_id: dossierId, lezing, natelling, dubbel, al_ingevoerd } = k?.plan ?? {};
@@ -101,7 +101,7 @@ export async function zetTellingKlaar(sb: SupabaseClient, orgId: string, ketenId
 }
 
 /**
- * Ligt deze levering er al, zelf ingevoerd zonder op de factuur te wachten? Dan zou hij twee keer in de voorraad komen.
+ * Ligt deze levering er al, zelf ingevoerd of als bestelling binnen geboekt zonder op de factuur te wachten? Dan zou hij twee keer in de voorraad komen.
  * losVan: waarvan Mathijs al zei dat het een andere levering is. Dat vraagt het kantoor niet nog eens.
  */
 async function zoekIngevoerd(sb: SupabaseClient, orgId: string, dossierId: string, f: Parameters<typeof alIngevoerd>[0], losVan: string[]) {
@@ -109,7 +109,14 @@ async function zoekIngevoerd(sb: SupabaseClient, orgId: string, dossierId: strin
     if (al) return null;
     const rijen = eis<Ingevoerd[]>(await sb.from('voorraad_invoer').select('id, status, leverancier_id, leverancier_naam, factuurnummer, datum, created_at, voorraad_invoer_regels(count)')
         .eq('organization_id', orgId).is('dossier_id', null).neq('status', 'verworpen').order('created_at', { ascending: false }).limit(500), 'eigen ontvangsten lezen');
-    return alIngevoerd(f, rijen.filter((r) => !losVan.includes(r.id)));
+    /* Zonder leverancier past een ontvangst bij elke factuur. Zei hij al bij welke hij hoort, dan niet nog eens vragen bij de rest. */
+    const naamloos = rijen.filter((r) => r.leverancier_id === null && !r.leverancier_naam?.trim()).map((r) => r.id);
+    const vergeven = new Set(naamloos.length ? eis<{ plan: { al_ingevoerd?: { invoer_id: string } } }[]>(await sb.from('kantoor_ketens').select('plan').eq('organization_id', orgId).eq('soort', 'levering')
+        .in('plan->al_ingevoerd->>invoer_id', naamloos).neq('plan->>dossier_id', dossierId).limit(1000), 'eerdere antwoorden lezen').map((k) => k.plan.al_ingevoerd?.invoer_id) : []);
+    /* Wat hij zelf binnen boekte en meetelt, weet de database: daar vraagt het boeken het ook. */
+    const { leverancierId } = f;
+    const zelf = leverancierId === null ? [] : eis<ZelfBinnen[] | null>(await sb.rpc('kantoor_zelf_binnen', { p_org: orgId, p_leverancier_id: leverancierId, p_dossier: dossierId }), 'eigen bestellingen lezen') ?? [];
+    return alIngevoerd(f, rijen.filter((r) => !losVan.includes(r.id) && !vergeven.has(r.id)), zelf);
 }
 
 /**

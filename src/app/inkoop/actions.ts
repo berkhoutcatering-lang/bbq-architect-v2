@@ -538,7 +538,7 @@ export async function receiveOrderAction(input: unknown) {
         if (!order || order.organization_id !== orgId) throw new Error('Geen toegang tot deze order');
         if (order.status !== 'sent') throw new Error('Alleen verzonden orders kunnen ontvangen worden');
 
-        await eisLeveringBeantwoord(sb, orgId, order.id);
+        const gezien = await eisLeveringBeantwoord(sb, orgId, order.id);
         await markOrderReceived(sb, orgId, order.id, parsed.lines.map(function (l) {
             return {
                 line_id: l.line_id,
@@ -546,7 +546,7 @@ export async function receiveOrderAction(input: unknown) {
                 unit_price_eur: l.unit_price_eur ?? null,
                 reason: l.reason ?? null,
             };
-        }));
+        }), gezien);
 
         revalidatePath('/inkoop');
         revalidatePath('/winkel/bestellijst');

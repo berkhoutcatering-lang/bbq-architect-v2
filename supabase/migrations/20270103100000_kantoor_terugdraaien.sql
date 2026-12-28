@@ -23,12 +23,19 @@
 --    opnieuw tellen wist een oud ja, en na het boeken ligt er geen vraag meer.
 -- 8. Een levering die vastliep kan verder: kantoor_regel_aantal_zet (aantal op de factuur niet te lezen),
 --    kantoor_dossier_apart en kantoor_dossier_al_ingevoerd (er lag al een eigen ontvangst).
+-- 9. kantoor_zelf_binnen: zette hij deze levering al zelf bij de voorraad (Ontvangst boeken bij Inkoop of op de bestellijst
+--    van de winkel, een ontvangst bij het product zelf, of "Al binnen en verwerkt"), dan is dat dezelfde vraag als bij een
+--    eigen ontvangst, en houdt het boeken het tegen tot er antwoord is. Elke keer boeken is een eigen vraag.
+-- 10. kantoor_bestelling_ontvang en kantoor_ontvangst_zelf: zelf boeken gaat in één keer en wacht op het kantoor, en
+--    andersom. Tegelijk boeken telt dezelfde doos dus niet dubbel.
 --
 -- Eén kolom erbij (leeg). Verder alleen functies en twee triggers. Bestaande rijen blijven
 -- zoals ze zijn. Er wordt niets geboekt; kantoor_ontvangst_boek_v2 blijft op slot.
 --  Foutcodes erbij: WV034 dit kan niet meer terug: er is al geboekt, of er loopt nog iets
 --                   WV035 het kantoor telt deze levering al
 --                   WV036 een ketting met een levering wordt niet gewist
+--                   WV056 zelf boeken kan nu niet: de bestelling is al binnen, of het kantoor boekte net een levering
+--                   WV057 van deze bestelling is intussen al een deel binnen
 -- ============================================================================
 SET LOCAL lock_timeout = '3s';
 DO $$ BEGIN
@@ -72,6 +79,70 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     THEN p_nummer || ' (' || date_part('year', COALESCE(p_datum, p_binnen)) || ')' ELSE p_nummer END
 $$;
 
+-- "24 x Blond" of "500 gram Kaas".
+CREATE OR REPLACE FUNCTION public.kantoor_hoeveel(p_aantal NUMERIC, p_eenheid TEXT, p_naam TEXT) RETURNS TEXT
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+    SELECT replace(trim_scale(p_aantal)::TEXT, '.', ',') || CASE WHEN COALESCE(p_eenheid, '') IN ('', 'stuk', 'stuks') THEN ' x ' ELSE ' ' || p_eenheid || ' ' END || p_naam $$;
+
+-- Wat hij buiten het kantoor om bij de voorraad zette en deze levering kan zijn. Een ontvangst van het scherm Ontvangst staat
+-- hier niet bij: die vraagt kantoor_dossier_twijfel zelf.
+--   Per keer dat hij boekte, niet per bestelling: van een bestelling in delen kan het ene deel van hem zijn en het andere van
+--   het kantoor. Komt er in dezelfde minuut nog iets bij, dan is het een andere vraag. Zonder bestelling (een ontvangst bij
+--   het product zelf) hoort alles van één dag bij elkaar.
+--   verwerkt: hij zei dat de bestelling al binnen en verwerkt was, zonder aantallen.
+-- Van dezelfde leverancier, of met een product dat ook op deze levering staat: soms hangt een bestelling aan een andere kaart.
+-- De factuur mag vanaf de besteldag tot zestig dagen na het boeken komen. Hoort die keer al bij een andere factuur, of is er
+-- geen bestelling, dan veertien dagen. Waar hij bij dit dossier al nee op zei, komt niet terug.
+DROP FUNCTION IF EXISTS public.kantoor_zelf_binnen(UUID, INTEGER, UUID);
+CREATE OR REPLACE FUNCTION public.kantoor_zelf_binnen(p_org UUID, p_leverancier_id INTEGER, p_dossier UUID)
+RETURNS TABLE (ontvangst UUID, dag DATE, producten TEXT, plek TEXT, besteld DATE, verwerkt BOOLEAN, gebruikt BOOLEAN)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    WITH d AS MATERIALIZED (
+        SELECT x.los_van, COALESCE(public.kantoor_factuurdatum(x.id), public.kantoor_binnen_op(x.id), x.created_at::DATE) AS datum
+          FROM public.kantoor_dossiers x WHERE x.id = p_dossier AND x.organization_id = p_org
+    ), hier AS MATERIALIZED (
+        SELECT r.winkel_product_id AS product FROM public.voorraad_invoer i JOIN public.voorraad_invoer_regels r ON r.invoer_id = i.id
+         WHERE i.organization_id = p_org AND i.dossier_id = p_dossier AND i.status <> 'verworpen' AND NOT r.overslaan AND r.winkel_product_id IS NOT NULL
+    ), log AS (
+        SELECT m.inkoop_order_id AS bestelling, m.created_at AS op, m.winkel_product_id AS product, p.naam, p.eenheid, m.hoeveelheid AS aantal
+          FROM d JOIN public.winkel_voorraad_mutaties m ON m.organization_id = p_org AND m.type = 'ontvangst' AND m.created_at >= d.datum - 61
+          JOIN public.winkel_producten p ON p.id = m.winkel_product_id
+         WHERE COALESCE(m.idempotency_key, '') !~ '^(kantoor|invoer):'
+        UNION ALL
+        SELECT l.concept_order_id, b.created_at, NULL, l.naam, l.unit, b.qty
+          FROM d JOIN public.stock_movements b ON b.organization_id = p_org AND b.type = 'receive' AND b.created_at >= d.datum - 61
+          JOIN public.inkoop_order_lines l ON l.id = b.order_line_id
+    ), per AS (
+        -- Hetzelfde product telt op: een correctie binnen dezelfde keer is geen eigen regel.
+        SELECT l.bestelling, t.toen, max(l.op) AS op, l.product, l.naam, l.eenheid, sum(l.aantal) AS aantal, COALESCE(l.product IN (SELECT h.product FROM hier h), false) AS ook_hier
+          FROM log l CROSS JOIN LATERAL (SELECT date_trunc(CASE WHEN l.bestelling IS NULL THEN 'day' ELSE 'minute' END, l.op AT TIME ZONE 'Europe/Amsterdam') AS toen) t
+         GROUP BY l.bestelling, t.toen, l.product, l.naam, l.eenheid
+    ), keer AS (
+        SELECT g.bestelling, overlay(overlay(md5(COALESCE(g.bestelling::TEXT, 'los') || ':' || extract(epoch FROM max(g.op))) PLACING '8' FROM 13) PLACING '8' FROM 17)::UUID AS id, max(g.op) AS op, false AS verwerkt,
+               array_agg(g.product) AS product, array_agg(public.kantoor_hoeveel(g.aantal, g.eenheid, g.naam) ORDER BY g.ook_hier DESC, g.naam) FILTER (WHERE g.aantal > 0) AS wat
+          FROM per g GROUP BY g.bestelling, g.toen
+        HAVING sum(g.aantal) > 0
+        UNION ALL
+        SELECT o.id, o.id, o.updated_at, true, array_agg(l.winkel_product_id), array_agg(public.kantoor_hoeveel(l.qty_ordered - COALESCE(l.qty_received, 0), l.unit, l.naam)
+                   ORDER BY COALESCE(l.winkel_product_id IN (SELECT h.product FROM hier h), false) DESC, l.naam)
+          FROM public.concept_inkoop_orders o JOIN public.inkoop_order_lines l ON l.concept_order_id = o.id AND COALESCE(l.qty_received, 0) < l.qty_ordered
+         WHERE o.organization_id = p_org AND o.status = 'received' AND COALESCE(o.send_note, '') NOT LIKE '%kantoorlevering:%'
+         GROUP BY o.id
+    )
+    SELECT k.id, t.dag, array_to_string(k.wat[1:2], ', ') || CASE WHEN cardinality(k.wat) > 2 THEN ' en nog ' || cardinality(k.wat) - 2 ELSE '' END,
+           CASE WHEN o.id IS NULL THEN NULL WHEN o.vakje = 'winkel-bestelling' THEN 'winkel' ELSE 'keuken' END, t.besteld, k.verwerkt, g.gebruikt
+      FROM keer k CROSS JOIN d LEFT JOIN public.concept_inkoop_orders o ON o.id = k.bestelling AND o.organization_id = p_org
+      CROSS JOIN LATERAL (SELECT (k.op AT TIME ZONE 'Europe/Amsterdam')::DATE AS dag, (LEAST(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Amsterdam')::DATE AS besteld) t
+      CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM public.kantoor_ketens q WHERE q.organization_id = p_org AND q.soort = 'levering'
+                                            AND q.plan -> 'al_ingevoerd' ->> 'invoer_id' = k.id::TEXT AND q.plan ->> 'dossier_id' <> p_dossier::TEXT) AS gebruikt) g
+     WHERE k.id <> ALL (d.los_van)
+       AND (o.leverancier_id = p_leverancier_id OR EXISTS (SELECT 1 FROM hier h WHERE h.product = ANY (k.product)))
+       AND d.datum >= LEAST(t.dag - 14, CASE WHEN NOT g.gebruikt THEN t.besteld END)
+       -- Een oude bestelling die hij van de lijst haalt, vraagt niet nog twee maanden door.
+       AND d.datum <= CASE WHEN g.gebruikt OR o.id IS NULL THEN t.dag + 14 WHEN k.verwerkt THEN t.besteld + 60 ELSE t.dag + 60 END
+     ORDER BY g.gebruikt, abs(t.dag - d.datum), k.id
+$$;
+
 CREATE OR REPLACE FUNCTION public.kantoor_dossier_twijfel(p_org UUID, p_leverancier_id INTEGER, p_factuurnummer TEXT, p_zelf UUID, p_boeken BOOLEAN)
 RETURNS TABLE (dossier UUID, vraag TEXT)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -79,10 +150,14 @@ DECLARE
     v_nrs TEXT[];
     v_los UUID[] := '{}';
     v_datum DATE := public.kantoor_factuurdatum(p_zelf);
+    v_dag   DATE;    -- de factuurdatum, en anders de dag van binnenkomst
+    v_hier  UUID[];  -- de producten die op deze levering staan
 BEGIN
     -- Twee dossiers van dezelfde leverancier worden nooit tegelijk beoordeeld.
     PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_dossier:' || p_org || ':' || p_leverancier_id, 0));
-    SELECT los_van INTO v_los FROM public.kantoor_dossiers WHERE id = p_zelf;
+    SELECT los_van, COALESCE(v_datum, public.kantoor_binnen_op(id), created_at::DATE) INTO v_los, v_dag FROM public.kantoor_dossiers WHERE id = p_zelf;
+    v_hier := ARRAY(SELECT r.winkel_product_id FROM public.voorraad_invoer i JOIN public.voorraad_invoer_regels r ON r.invoer_id = i.id
+                     WHERE i.organization_id = p_org AND i.dossier_id = p_zelf AND i.status <> 'verworpen' AND NOT r.overslaan AND r.winkel_product_id IS NOT NULL);
     -- Een levering zonder nummer krijgt het nummer van de facturen die eraan gekoppeld zijn,
     -- zodra die de hele levering dekken.
     SELECT COALESCE(array_agg(x.nr), '{}') INTO v_nrs FROM (
@@ -112,16 +187,31 @@ BEGIN
                      AND EXISTS (SELECT 1 FROM unnest(v_nrs) a, unnest(n.nrs) b WHERE public.kantoor_nummer_lijkt(public.kantoor_nummer_kaal(a), public.kantoor_nummer_kaal(b)))
                 ELSE g.al END
      ORDER BY (d.factuurnummer_norm IS NULL), d.created_at, d.id;
-    -- Wat buiten het kantoor om met de oude boekfunctie is geboekt.
+    -- Wat buiten het kantoor om met de oude boekfunctie is geboekt: van deze leverancier, of met een product dat ook op deze
+    -- levering staat. Soms hangt een bestelling aan een andere kaart, of aan geen. Dan gelden de dagen van kantoor_zelf_binnen.
     RETURN QUERY
-    SELECT i.id, format('%s is al geboekt zonder dossier op %s: is dit dezelfde levering?', COALESCE('factuur ' || i.factuurnummer, 'een levering'), to_char(i.geboekt_at, 'DD-MM-YYYY'))
-      FROM public.voorraad_invoer i
+    SELECT i.id, format('%s is al geboekt zonder dossier op %s: is dit dezelfde levering?', COALESCE('factuur ' || i.factuurnummer, 'een levering') || COALESCE(' met ' || w.wat, ''), to_char(i.geboekt_at, 'DD-MM-YYYY'))
+      FROM public.voorraad_invoer i LEFT JOIN public.concept_inkoop_orders o ON o.id = i.inkoop_order_id AND o.organization_id = p_org
+      CROSS JOIN LATERAL (SELECT (i.geboekt_at AT TIME ZONE 'Europe/Amsterdam')::DATE AS dag, (LEAST(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Amsterdam')::DATE AS besteld,
+                                 o.id IS NULL OR EXISTS (SELECT 1 FROM public.kantoor_ketens q WHERE q.organization_id = p_org AND q.soort = 'levering'
+                                                            AND q.plan -> 'al_ingevoerd' ->> 'invoer_id' = i.id::TEXT AND q.plan ->> 'dossier_id' IS DISTINCT FROM p_zelf::TEXT) AS kort) t
+      LEFT JOIN LATERAL (SELECT string_agg(public.kantoor_hoeveel(x.n, x.eenheid, x.naam), ', ' ORDER BY x.naam) AS wat
+                           FROM (SELECT p.naam, p.eenheid, sum(r.aantal) AS n FROM public.voorraad_invoer_regels r JOIN public.winkel_producten p ON p.id = r.winkel_product_id
+                                  WHERE r.invoer_id = i.id AND NOT r.overslaan AND r.winkel_product_id = ANY (v_hier) AND r.aantal > 0 GROUP BY p.naam, p.eenheid ORDER BY p.naam LIMIT 2) x) w ON true
      WHERE i.organization_id = p_org AND i.dossier_id IS NULL AND i.status = 'geboekt' AND i.id <> ALL (COALESCE(v_los, '{}'))
        AND (((i.leverancier_id IS NULL OR i.leverancier_id = p_leverancier_id)
              AND EXISTS (SELECT 1 FROM unnest(v_nrs) a WHERE public.kantoor_nummer_lijkt(public.kantoor_nummer_kaal(a), i.factuurnummer)))
-            -- Aan één van beide kanten geen nummer: dan zegt alleen de leverancier iets.
-            OR (i.leverancier_id = p_leverancier_id AND (v_nrs = '{}' OR NULLIF(btrim(i.factuurnummer), '') IS NULL)))
+            -- Aan één van beide kanten geen nummer: dan zegt alleen de leverancier iets, of het product.
+            OR ((v_nrs = '{}' OR NULLIF(btrim(i.factuurnummer), '') IS NULL)
+                AND (i.leverancier_id = p_leverancier_id
+                     -- Heeft die ontvangst een eigen nummer van een andere leverancier, dan is het een andere levering.
+                     OR (w.wat IS NOT NULL AND (i.leverancier_id IS NULL OR NULLIF(btrim(i.factuurnummer), '') IS NULL) AND v_dag >= LEAST(t.dag - 14, CASE WHEN NOT t.kort THEN t.besteld END) AND v_dag <= t.dag + CASE WHEN t.kort THEN 14 ELSE 60 END))))
      ORDER BY i.created_at;
+    -- Wat hij zelf al binnen boekte, zonder ontvangst. Met de producten en de bestelling erbij: anders zijn twee vragen niet uit elkaar te houden.
+    RETURN QUERY
+    SELECT z.ontvangst, format(CASE WHEN z.verwerkt THEN 'op %s zei je dat %s al binnen en verwerkt was: is dit dezelfde levering?' ELSE 'op %s boekte je zelf al %s binnen: is dit dezelfde levering?' END,
+                               to_char(z.dag, 'DD-MM-YYYY'), z.producten || CASE WHEN z.besteld IS NULL THEN '' ELSE format(' (%sbestelling van %s)', z.plek, to_char(z.besteld, 'DD-MM-YYYY')) END)
+      FROM public.kantoor_zelf_binnen(p_org, p_leverancier_id, p_zelf) z;
 END $$;
 
 -- Leverancier bevestigen: een nummer van een ander jaar is een vraag, geen botsing.
@@ -824,14 +914,17 @@ BEGIN
     RETURN jsonb_build_object('ok', true, 'stuks', v_stuks);
 END $$;
 
--- "Nee, dat is een andere levering", gezegd over een ontvangst die Mathijs zelf invoerde. Het antwoord blijft bij het
+-- "Nee, dat is een andere levering", gezegd over iets wat Mathijs zelf bij de voorraad zette. Het antwoord blijft bij het
 -- dossier staan; anders vraagt het boeken het na het tellen nog eens. Ook als die ontvangst zelf nog niet geboekt is.
 CREATE OR REPLACE FUNCTION public.kantoor_dossier_apart(p_org UUID, p_dossier UUID, p_invoer UUID) RETURNS JSONB
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_d public.kantoor_dossiers%ROWTYPE;
 BEGIN
     IF NOT public.kantoor_is_eigenaar(p_org) THEN RAISE EXCEPTION 'alleen de eigenaar beantwoordt deze vraag' USING ERRCODE = '42501'; END IF;
-    PERFORM 1 FROM public.kantoor_dossiers WHERE id = p_dossier AND organization_id = p_org AND hoort_bij IS NULL FOR UPDATE;
-    IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.voorraad_invoer WHERE id = p_invoer AND organization_id = p_org AND dossier_id IS NULL) THEN
+    SELECT * INTO v_d FROM public.kantoor_dossiers WHERE id = p_dossier AND organization_id = p_org AND hoort_bij IS NULL FOR UPDATE;
+    IF NOT FOUND OR NOT (EXISTS (SELECT 1 FROM public.voorraad_invoer WHERE id = p_invoer AND organization_id = p_org AND dossier_id IS NULL)
+                         OR p_invoer = ANY (v_d.los_van) OR EXISTS (SELECT 1 FROM public.kantoor_zelf_binnen(p_org, v_d.leverancier_id, p_dossier) z WHERE z.ontvangst = p_invoer)) THEN
         RAISE EXCEPTION 'dossier of ontvangst niet gevonden' USING ERRCODE = 'P0002';
     END IF;
     UPDATE public.kantoor_dossiers SET los_van = los_van || p_invoer, updated_at = now() WHERE id = p_dossier AND p_invoer <> ALL (los_van);
@@ -844,11 +937,13 @@ CREATE OR REPLACE FUNCTION public.kantoor_dossier_al_ingevoerd(p_org UUID, p_dos
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     v_weg UUID;
+    v_lev INTEGER;
 BEGIN
     IF NOT public.kantoor_is_eigenaar(p_org) THEN RAISE EXCEPTION 'alleen de eigenaar beantwoordt deze vraag' USING ERRCODE = '42501'; END IF;
     PERFORM 1 FROM public.voorraad_invoer WHERE organization_id = p_org AND dossier_id = p_dossier ORDER BY id FOR UPDATE;
-    PERFORM 1 FROM public.kantoor_dossiers WHERE id = p_dossier AND organization_id = p_org FOR UPDATE;
-    IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.voorraad_invoer WHERE id = p_invoer AND organization_id = p_org AND dossier_id IS NULL AND status <> 'verworpen') THEN
+    SELECT leverancier_id INTO v_lev FROM public.kantoor_dossiers WHERE id = p_dossier AND organization_id = p_org FOR UPDATE;
+    IF NOT FOUND OR NOT (EXISTS (SELECT 1 FROM public.voorraad_invoer WHERE id = p_invoer AND organization_id = p_org AND dossier_id IS NULL AND status <> 'verworpen')
+                         OR EXISTS (SELECT 1 FROM public.kantoor_zelf_binnen(p_org, v_lev, p_dossier) z WHERE z.ontvangst = p_invoer)) THEN
         RAISE EXCEPTION 'dossier of ontvangst niet gevonden' USING ERRCODE = 'P0002';
     END IF;
     IF EXISTS (SELECT 1 FROM public.kantoor_plafonds WHERE dossier_id = p_dossier AND geboekt > 0)
@@ -868,6 +963,105 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
      WHERE d.id = p_dossier AND d.organization_id = p_org
 $$;
 
+-- ── Zelf boeken, zonder het kantoor in de weg te zitten ─────────────────────
+-- Zelfde slot en zelfde volgorde als kantoor_ontvangst_boek_v2: eerst de leverancier, dan de producten. Boekt het kantoor net,
+-- dan wacht dit, en andersom. Daarna ziet de een wat de ander deed.
+-- p_gezien: de leveringen van het kantoor die de server al nakeek. Kwam er intussen een bij, dan moet hij eerst zeggen of dat
+-- deze bestelling is. Alleen het laatste uur: wat ouder is, keek de server zelf al na. Null: er is geen bestelling om naar te vragen.
+CREATE OR REPLACE FUNCTION public.kantoor_zelf_slot(p_org UUID, p_leverancier_id INTEGER, p_producten UUID[], p_gezien UUID[]) RETURNS VOID
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+    IF p_leverancier_id IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_dossier:' || p_org || ':' || p_leverancier_id, 0)); END IF;
+    PERFORM 1 FROM public.winkel_producten WHERE organization_id = p_org AND id = ANY (p_producten) ORDER BY id FOR UPDATE;
+    IF p_gezien IS NOT NULL AND EXISTS (
+        SELECT 1 FROM public.voorraad_invoer i WHERE i.organization_id = p_org AND i.dossier_id IS NOT NULL AND i.status = 'geboekt'
+           AND i.geboekt_at > now() - INTERVAL '1 hour' AND i.id <> ALL (p_gezien)
+           AND (i.leverancier_id = p_leverancier_id OR EXISTS (SELECT 1 FROM public.voorraad_invoer_regels r WHERE r.invoer_id = i.id AND NOT r.overslaan AND r.winkel_product_id = ANY (p_producten)))) THEN
+        RAISE EXCEPTION 'Er is net een levering van deze leverancier geteld en geboekt. Ververs de pagina en zeg eerst of dat deze bestelling was. Er is nu niets bij je voorraad gekomen.' USING ERRCODE = 'WV056';
+    END IF;
+END $$;
+
+-- "Ontvangst boeken" bij Inkoop en op de bestellijst van de winkel. p_regels: [{line_id, qty_received, unit_price_eur, reason}];
+-- qty_received is het totaal dat er nu van binnen is, geboekt wordt het verschil. Alles of niets.
+CREATE OR REPLACE FUNCTION public.kantoor_bestelling_ontvang(p_org UUID, p_bestelling UUID, p_regels JSONB, p_gezien UUID[]) RETURNS TEXT
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_o     public.concept_inkoop_orders%ROWTYPE;
+    r       RECORD;
+    v_erbij NUMERIC;
+    v_notitie TEXT;
+    v_stand TEXT;
+BEGIN
+    IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT private.user_org_ids()) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+    SELECT * INTO v_o FROM public.concept_inkoop_orders WHERE id = p_bestelling AND organization_id = p_org FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'bestelling niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    IF v_o.status <> 'sent' THEN RAISE EXCEPTION 'Deze bestelling is al binnen of staat niet meer onderweg. Er is nu niets bij je voorraad gekomen.' USING ERRCODE = 'WV056'; END IF;
+    PERFORM public.kantoor_zelf_slot(p_org, v_o.leverancier_id, ARRAY(SELECT winkel_product_id FROM public.inkoop_order_lines WHERE concept_order_id = p_bestelling AND winkel_product_id IS NOT NULL), COALESCE(p_gezien, '{}'));
+    FOR r IN SELECT l.*, GREATEST(0, COALESCE(x.qty_received, 0)) AS nu, x.unit_price_eur AS prijs, x.reason AS reden
+               FROM public.inkoop_order_lines l JOIN jsonb_to_recordset(p_regels) AS x(line_id UUID, qty_received NUMERIC, unit_price_eur NUMERIC, reason TEXT) ON x.line_id = l.id
+              WHERE l.concept_order_id = p_bestelling AND l.organization_id = p_org ORDER BY l.id
+    LOOP
+        v_erbij := round(r.nu - COALESCE(r.qty_received, 0), 3);
+        UPDATE public.inkoop_order_lines SET qty_received = r.nu WHERE id = r.id;
+        CONTINUE WHEN v_erbij = 0;
+        v_notitie := COALESCE('Ontvangst: ' || left(NULLIF(btrim(r.reden), ''), 200), 'Ontvangst inkoop-order');
+        IF r.winkel_product_id IS NOT NULL THEN
+            -- Minder dan eerder geboekt is geen ontvangst.
+            IF v_erbij < 0 THEN RAISE EXCEPTION 'Minder ontvangen dan eerder geboekt: corrigeer dit met een telling of afwijking in de winkel.' USING ERRCODE = 'WV005'; END IF;
+            IF (SELECT voorraad IS NULL FROM public.winkel_producten WHERE id = r.winkel_product_id AND organization_id = p_org) THEN
+                PERFORM public.winkel_muteer_voorraad(p_org, r.winkel_product_id, 'telling', 0, p_notitie => 'Start bij eerste ontvangst — tel om te bevestigen');
+            END IF;
+            PERFORM public.winkel_muteer_voorraad(p_org, r.winkel_product_id, 'ontvangst', v_erbij, p_notitie => v_notitie,
+                p_inkoop_order_id => p_bestelling, p_idempotency_key => 'iol:' || r.id || ':' || trim_scale(r.nu));
+        END IF;
+        IF r.inventory_id IS NOT NULL THEN
+            PERFORM public.increment_inventory_stock(p_org => p_org, p_inventory_id => r.inventory_id, p_delta => v_erbij, p_type => 'receive',
+                p_unit_price => COALESCE(r.prijs, r.unit_price_eur), p_order_line_id => r.id, p_note => v_notitie);
+        END IF;
+    END LOOP;
+    -- Pas binnen als elke regel vol is; anders blijft hij onderweg voor de rest.
+    SELECT CASE WHEN COALESCE(bool_and(COALESCE(qty_received, 0) >= qty_ordered), false) THEN 'received' ELSE 'sent' END INTO v_stand FROM public.inkoop_order_lines WHERE concept_order_id = p_bestelling;
+    UPDATE public.concept_inkoop_orders SET status = v_stand WHERE id = p_bestelling;
+    RETURN v_stand;
+END $$;
+
+-- "Klopt, boeken" op het scherm Ontvangst. Hoort de ontvangst bij een bestelling, dan gaan de aantallen daar in één keer mee.
+CREATE OR REPLACE FUNCTION public.kantoor_ontvangst_zelf(p_org UUID, p_invoer_id UUID, p_gezien UUID[]) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_i    public.voorraad_invoer%ROWTYPE;
+    v_o    public.concept_inkoop_orders%ROWTYPE;
+    v_open TEXT;
+    v_uit  JSONB;
+BEGIN
+    IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT private.user_org_ids()) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+    SELECT * INTO v_i FROM public.voorraad_invoer WHERE id = p_invoer_id AND organization_id = p_org FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'ontvangst niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    IF v_i.inkoop_order_id IS NOT NULL THEN
+        SELECT * INTO v_o FROM public.concept_inkoop_orders WHERE id = v_i.inkoop_order_id AND organization_id = p_org FOR UPDATE;
+        IF v_o.status IS DISTINCT FROM 'sent' AND v_i.status = 'concept' THEN RAISE EXCEPTION 'Deze bestelling is al binnen of staat niet meer onderweg. Er is nu niets bij je voorraad gekomen.' USING ERRCODE = 'WV056'; END IF;
+    END IF;
+    PERFORM public.kantoor_zelf_slot(p_org, v_i.leverancier_id, ARRAY(SELECT winkel_product_id FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer_id AND NOT overslaan AND winkel_product_id IS NOT NULL),
+        CASE WHEN v_o.id IS NOT NULL THEN COALESCE(p_gezien, '{}') END);
+    -- Kwam er na het klaarzetten langs een andere weg al een deel binnen, dan klopt het aantal hier niet meer.
+    -- Meer gekregen dan besteld mag wel, zolang er intussen niets anders geboekt is.
+    SELECT format('Van "%s" is intussen al een deel binnen geboekt. Er staat nog %s open. Pas het aantal aan of gooi deze ontvangst weg. Er is nu niets bij je voorraad gekomen.', l.naam,
+                  replace(trim_scale(GREATEST(0, l.qty_ordered - l.qty_received))::TEXT, '.', ',')) INTO v_open
+      FROM (SELECT inkoop_order_line_id AS id, sum(aantal) AS n FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer_id AND NOT overslaan GROUP BY 1) x
+      JOIN public.inkoop_order_lines l ON l.id = x.id AND l.concept_order_id = v_o.id
+     WHERE l.qty_received > 0 AND l.updated_at > v_i.created_at AND x.n > l.qty_ordered - l.qty_received ORDER BY l.naam LIMIT 1;
+    IF v_open IS NOT NULL AND v_i.status = 'concept' THEN RAISE EXCEPTION '%', v_open USING ERRCODE = 'WV057'; END IF;
+    v_uit := public.voorraad_invoer_boeken(p_org, p_invoer_id);
+    IF v_o.id IS NOT NULL THEN
+        UPDATE public.inkoop_order_lines l SET qty_received = COALESCE(l.qty_received, 0) + x.n
+          FROM (SELECT inkoop_order_line_id AS id, sum(aantal) AS n FROM public.voorraad_invoer_regels WHERE invoer_id = p_invoer_id AND NOT overslaan GROUP BY 1) x
+         WHERE l.id = x.id AND l.concept_order_id = v_o.id;
+        UPDATE public.concept_inkoop_orders SET status = 'received' WHERE id = v_o.id
+           AND NOT EXISTS (SELECT 1 FROM public.inkoop_order_lines WHERE concept_order_id = v_o.id AND COALESCE(qty_received, 0) < qty_ordered);
+    END IF;
+    RETURN v_uit;
+END $$;
+
 -- Alleen voor de server of voor de andere functies.
 REVOKE ALL ON FUNCTION public.kantoor_nummer_kaal(TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_factuurdatum(UUID) FROM PUBLIC, anon, authenticated;
@@ -881,6 +1075,15 @@ REVOKE ALL ON FUNCTION public.kantoor_akkoord_vervalt() FROM PUBLIC, anon, authe
 REVOKE ALL ON FUNCTION public.kantoor_ontvangst_boek_v2(UUID, UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_boekvragen(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.kantoor_boekvragen(UUID, UUID) TO service_role;
+REVOKE ALL ON FUNCTION public.kantoor_zelf_binnen(UUID, INTEGER, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.kantoor_zelf_binnen(UUID, INTEGER, UUID) TO service_role;
+REVOKE ALL ON FUNCTION public.kantoor_hoeveel(NUMERIC, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kantoor_zelf_slot(UUID, INTEGER, UUID[], UUID[]) FROM PUBLIC, anon, authenticated;
+-- Zelf boeken mocht iedereen van de organisatie al; de functies kijken zelf na of hij erbij hoort.
+REVOKE ALL ON FUNCTION public.kantoor_bestelling_ontvang(UUID, UUID, JSONB, UUID[]) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.kantoor_ontvangst_zelf(UUID, UUID, UUID[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.kantoor_bestelling_ontvang(UUID, UUID, JSONB, UUID[]) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.kantoor_ontvangst_zelf(UUID, UUID, UUID[]) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.kantoor_post_plaats_op(UUID, UUID, INTEGER, TEXT, TEXT, TEXT, JSONB, DATE) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.kantoor_post_plaats_op(UUID, UUID, INTEGER, TEXT, TEXT, TEXT, JSONB, DATE) TO service_role;
 -- Deze controleren zelf dat het de eigenaar is.

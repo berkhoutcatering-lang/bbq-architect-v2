@@ -10,10 +10,10 @@
  * niet wissen; daarom werkt hij in het tweede bedrijf uit mensen.sql, met elke keer nieuwe namen.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { leesHertellingen } from '@/lib/kantoor/dossier/telling';
 import { draaiLevering } from '@/lib/kantoor/dossier/levering';
-import { alsGebruiker, alsServer, eis, factuur, factuurmail, lokaal, type Regel } from './levering.test-helper';
+import { alsGebruiker, alsServer, eis, factuur, factuurmail, lokaal, ruimMail, type Regel } from './levering.test-helper';
 
 const { deur } = vi.hoisted(() => ({ deur: { server: null as unknown, eigen: null as unknown, wie: '' } }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
@@ -29,6 +29,8 @@ vi.mock('@/lib/supabase-server', () => ({
 
 const besluiten = await import('./besluiten/actions');
 const uitpakken = await import('@/app/m/uitpakken/actions');
+const { receiveOrderAction } = await import('@/app/inkoop/actions');
+const { ontvangstVanInkooporder, boekOntvangst } = await import('@/app/voorraad/ontvangst/actions');
 const { laadLijst } = await import('./besluiten/laad');
 /* Uit tools/testdb/mensen.sql. */
 const ORG = '00000000-0000-4000-8000-0000000000a4', EIGENAAR = '00000000-0000-4000-8000-0000000000e4', BUITEN = '00000000-0000-4000-8000-0000000000e2';
@@ -78,7 +80,7 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         for (const n of ['Blond', 'Dubbel', 'Tripel']) product[`${merk}${n}`] = eis<{ id: string }>(await sb.from('winkel_producten').insert({ organization_id: ORG, naam: `${merk}${n} blik 33cl`, type: 'bier', eenheid: 'stuk', btw_pct: 21 }).select('id').single()).id;
         await zetStand('echt');
     });
-    afterAll(async () => { if (lokaal) await zetStand('schaduw'); });
+    afterAll(async () => { if (lokaal) { await zetStand('schaduw'); await ruimMail(sb, `factuur@${merk.toLowerCase()}.test`); } });
 
     it('klopt alles, dan staat de levering na Klaar met tellen precies één keer in de voorraad, ook bij dubbel tikken', async () => {
         const [blond, dubbel] = [`${merk}Blond`, `${merk}Dubbel`];
@@ -285,5 +287,89 @@ describe.skipIf(!lokaal)('van factuurmail tot voorraad (testdatabase)', () => {
         expect(await kaart(keten.id)).toMatchObject({ vraag: null, telling: null, alIngevoerd: eigen });
         expect(await uitpakken.geteld({ invoerId: t.invoerId })).toEqual({ error: 'Deze telling is teruggedraaid.' });
         expect(await stand(dubbel)).toBe(was);
+    });
+
+    describe('de bestelling zelf al binnen geboekt met Ontvangst boeken, en dan komt de factuur', () => {
+        let lev: number, nr = 0, eigenKvk: string, naam: string;
+        const factuurVan = async () => {
+            const nummer = `${merk}-Z${++nr}`, regels = [{ oms: `${naam} 24x33cl`, aantal: 1, prijs: 2400 }];
+            const hulp = await factuurmail(sb, { org: ORG, eigenaar: EIGENAAR, van: `factuur@${merk.toLowerCase()}.test`, nummer }, factuur(nummer, eigenKvk, regels), () => { ai++; });
+            expect((await draaiLevering(sb, hulp)).fouten).toEqual([]);
+            return eis<Awaited<ReturnType<typeof binnen>>[]>(await sb.from('kantoor_ketens').select('id, plan').eq('organization_id', ORG).eq('soort', 'levering').eq('bron_type', 'kantoor_post').order('created_at', { ascending: false }).limit(1))[0];
+        };
+        const besteld = async () => {
+            const id = eis<{ id: string }>(await sb.from('concept_inkoop_orders').insert({ organization_id: ORG, leverancier_id: lev, status: 'sent', sent_at: new Date().toISOString(), window_start: '2027-01-01', window_end: '2030-01-01', vakje: 'winkel-bestelling', items: [] }).select('id').single()).id;
+            const regel = eis<{ id: string }>(await sb.from('inkoop_order_lines').insert({ organization_id: ORG, concept_order_id: id, winkel_product_id: product[naam], naam, qty_needed: 24, qty_ordered: 24, unit: 'stuk' }).select('id').single()).id;
+            return { id, ontvang: () => receiveOrderAction({ concept_order_id: id, lines: [{ line_id: regel, qty_received: 24 }] }) };
+        };
+        const isGeteld = async (keten: Awaited<ReturnType<typeof binnen>>) => { const t = await teTellen(keten); await tel(t.invoerId, t.regels[0], 24); return t; };
+        /** Wat hij zelf binnen boekte en bij deze factuur kan horen, het nieuwste het laatst. */
+        const keren = async (keten: { plan: { dossier_id: string } }) => eis<{ ontvangst: string }[]>(await sb.rpc('kantoor_zelf_binnen', { p_org: ORG, p_leverancier_id: lev, p_dossier: keten.plan.dossier_id })).map((x) => x.ontvangst);
+        /* Per proef een eigen leverancier en product: de vragen gaan dan alleen over die bestellingen. */
+        beforeEach(async () => {
+            eigenKvk = String(10_000_000 + Math.floor(Math.random() * 89_999_999)); naam = `${merk}Zelf${nr}`;
+            lev = eis<{ id: number }>(await (deur.eigen as SupabaseClient).from('leveranciers').insert({ organization_id: ORG, naam: `Zelfhandel ${naam}`, kvk: eigenKvk, type: 'inkoop' }).select('id').single()).id;
+            product[naam] = eis<{ id: string }>(await sb.from('winkel_producten').insert({ organization_id: ORG, naam: `${naam} blik 33cl`, type: 'bier', eenheid: 'stuk', btw_pct: 21 }).select('id').single()).id;
+        });
+
+        it('vraagt of het deze levering is; ja: hij komt niet nog eens op het uitpakscherm', async () => {
+            const o = await besteld();
+            expect(await o.ontvang()).toEqual({ ok: true });
+            expect(await stand(naam)).toBe(24);
+            const keten = await factuurVan();
+            expect(await besluiten.zetKlaar({ ketenId: keten.id })).toMatchObject({ invoerId: expect.any(String), bestelling: true, vraag: expect.stringMatching(/boekte je zelf al 24 x .* binnen\. Is dat deze levering\?/) });
+            const [keer] = await keren(keten);
+            expect(await besluiten.wasAlIngevoerd({ ketenId: keten.id, invoerId: keer })).toEqual({ ok: 'Bewaard. Deze levering telt niet dubbel.' });
+            expect(await kaart(keten.id)).toMatchObject({ vraag: null, telling: null, magKlaar: false, alIngevoerd: keer, alBesteld: true });
+            expect(await besluiten.zetKlaar({ ketenId: keten.id })).toHaveProperty('fout');
+            expect(await stand(naam)).toBe(24);
+            /* Toch een andere: dan komt de vraag terug, en nee geldt ook bij het boeken. */
+            expect(await besluiten.tochNiet({ ketenId: keten.id })).toHaveProperty('ok');
+            expect(await besluiten.zetKlaar({ ketenId: keten.id, apart: keer })).toEqual({ ok: 'Staat klaar bij Uitpakken.' });
+            const t = await isGeteld(keten);
+            expect(await uitpakken.geteld({ invoerId: t.invoerId })).toMatchObject({ data: { geboekt: true } });
+            expect(await stand(naam)).toBe(48);
+        });
+
+        it('was de levering al geteld toen hij de bestelling boekte: niets dubbel, wel de vraag op de lijst', async () => {
+            const was = 0, keten = await factuurVan();
+            expect(await besluiten.zetKlaar({ ketenId: keten.id })).toEqual({ ok: 'Staat klaar bij Uitpakken.' });
+            const t = await isGeteld(keten), o = await besteld(), ander = await besteld();
+            expect([await o.ontvang(), await ander.ontvang()]).toEqual([{ ok: true }, { ok: true }]);
+            expect(await uitpakken.geteld({ invoerId: t.invoerId })).toMatchObject({ data: { geboekt: false, zin: expect.stringMatching(/Beantwoord eerst de vraag bij Besluiten/) } });
+            expect(await stand(naam)).toBe(was + 48);
+            const k = await kaart(keten.id);
+            const [een, twee] = k.keuzes.map((x) => x.dossier);
+            expect(k.keuzes).toHaveLength(2);
+            expect(k.keuzes[0]).toMatchObject({ zelfdeFactuur: false, vraag: expect.stringMatching(/boekte je zelf al 24 x .* \(winkelbestelling van .*\) binnen: is dit dezelfde levering\?$/) });
+            expect(await besluiten.isAndere({ dossierId: k.dossierId, van: [twee] })).toHaveProperty('ok');
+            expect(await besluiten.hoortBij({ ketenId: keten.id, dossierId: k.dossierId, levering: een })).toEqual({ ok: 'Bewaard. Deze levering telt niet dubbel.' });
+            expect(await kaart(keten.id)).toMatchObject({ vraag: null, telling: null, alIngevoerd: een, alBesteld: true });
+            expect(await uitpakken.geteld({ invoerId: t.invoerId })).toEqual({ error: 'Deze telling is teruggedraaid.' });
+            expect(await stand(naam)).toBe(was + 48);
+        });
+
+        it('geen vraag: nog niets binnen of van een andere tijd; via het scherm Ontvangst maar één vraag', async () => {
+            const keten = await factuurVan(), zoek = async () => (await keren(keten)).length;
+            const o = await besteld();
+            expect(await zoek()).toBe(0);
+            expect(await o.ontvang()).toEqual({ ok: true });
+            expect(await zoek()).toBe(1);
+            /* Hoort de bestelling ook bij een levering van het kantoor, dan boekte hij dit deel toch zelf. */
+            eis(await sb.from('concept_inkoop_orders').update({ send_note: 'kantoorlevering:00000000-0000-4000-8000-00000000000a' }).eq('id', o.id).select());
+            expect(await zoek()).toBe(1);
+            const datum = async (dagen: number) => eis(await sb.from('kantoor_dossiers').update({ factuurdatum: new Date(Date.now() - dagen * 86_400_000).toISOString().slice(0, 10) }).eq('id', keten.plan.dossier_id).select());
+            await datum(20); expect(await zoek()).toBe(0);
+            await datum(5); expect(await zoek()).toBe(1);
+            /* Via het scherm Ontvangst staat hij al bij de eigen ontvangsten. */
+            const via = await besteld(), klaar = await ontvangstVanInkooporder({ orderId: via.id });
+            if ('error' in klaar) throw new Error(klaar.error);
+            expect(await boekOntvangst({ id: klaar.data.id })).toHaveProperty('data');
+            expect(eis(await sb.from('concept_inkoop_orders').select('status').eq('id', via.id).single())).toEqual({ status: 'received' });
+            expect(await zoek()).toBe(1);
+            const uit = await besluiten.zetKlaar({ ketenId: keten.id, apart: (await keren(keten))[0] });
+            expect(uit).toMatchObject({ invoerId: klaar.data.id });
+            expect(uit).not.toHaveProperty('bestelling');
+        });
     });
 });

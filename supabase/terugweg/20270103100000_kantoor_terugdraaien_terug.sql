@@ -1,4 +1,6 @@
 -- Terugweg van migratie 20270103100000_kantoor_terugdraaien. Alleen na akkoord van Mathijs.
+-- EERST DE OUDE CODE TERUG, DAN PAS DIT BESTAND. "Ontvangst boeken" bij Inkoop en "Klopt, boeken" bij Ontvangst gebruiken
+-- functies die hier weggaan, ook als het kantoor op schaduw staat. Andersom kan niemand nog iets ontvangen.
 -- Zet de functies terug zoals ze in 20261221210000_kantoor_plafond en 20270102090000_kantoor_inhoud stonden.
 -- Weigert zodra er iets is wat de oude functies niet begrijpen, en zolang 20270105090000_kantoor_schap er nog staat:
 -- die gebruikt functies die hier weggaan. Eerst diens terugweg.
@@ -432,6 +434,11 @@ DROP FUNCTION IF EXISTS public.kantoor_regel_aantal_zet(UUID, UUID, NUMERIC);
 DROP FUNCTION IF EXISTS public.kantoor_dossier_apart(UUID, UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_dossier_al_ingevoerd(UUID, UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_boekvragen(UUID, UUID);
+DROP FUNCTION IF EXISTS public.kantoor_zelf_binnen(UUID, INTEGER, UUID);
+DROP FUNCTION IF EXISTS public.kantoor_hoeveel(NUMERIC, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.kantoor_bestelling_ontvang(UUID, UUID, JSONB, UUID[]);
+DROP FUNCTION IF EXISTS public.kantoor_ontvangst_zelf(UUID, UUID, UUID[]);
+DROP FUNCTION IF EXISTS public.kantoor_zelf_slot(UUID, INTEGER, UUID[], UUID[]);
 DROP FUNCTION IF EXISTS public.kantoor_dossier_terug(UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_dossier_zelfde(UUID, UUID, UUID);
 DROP FUNCTION IF EXISTS public.kantoor_telling_weg(UUID, UUID);

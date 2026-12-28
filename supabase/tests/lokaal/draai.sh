@@ -16,7 +16,7 @@ vingerafdruk() {
 bouw() {
 $P -d postgres -c "set client_min_messages = warning" -c "drop database if exists $1" -c "create database $1" >/dev/null
 $P -d $1 -f supabase/tests/lokaal/00_supabase_stub.sql -f supabase/tests/lokaal/01_basis_stub.sql -f supabase/tests/lokaal/02_winkel_stub.sql -f supabase/tests/lokaal/03_schap_stub.sql >/dev/null
-for m in 20260527020000_inkoop_orders 20260928120000_winkelvoorraad_logboek 20260928140000_voorraad_invoer \
+for m in 20260527020000_inkoop_orders 20260926120000_concept_inkoop_orders_vakje 20260928120000_winkelvoorraad_logboek 20260928140000_voorraad_invoer \
          20260928140100_voorraad_invoer_btw 20261220120000_kantoor_ketens 20261220150000_kantoor_ontvangst \
          20261220190000_kantoor_receptie 20261221010000_kantoor_opdrachten 20261221200000_kantoor_dossiers 20261221210000_kantoor_plafond 20261228090000_leveranciers_identiteit 20261229090000_kantoor_een_stand 20261230090000_kantoor_uitpakken_schaduw 20261231090000_kantoor_opslag 20270101090000_kantoor_tellen 20270102090000_kantoor_inhoud 20270103100000_kantoor_terugdraaien 20270104090000_kantoor_teller 20270105090000_kantoor_schap; do
   if [ "$m" = 20261229090000_kantoor_een_stand ]; then

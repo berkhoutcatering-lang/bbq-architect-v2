@@ -108,8 +108,8 @@ export async function legVast(sb: SupabaseClient, orgId: string, orderId: string
     eis(erbij, 'regels bewaren');
 }
 
-const ORDER = 'id, status, leverancier_id, vakje, items, updated_at, sent_at, send_note, inkoop_order_lines(inventory_id, winkel_product_id, naam, qty_ordered, qty_received)';
-interface OrderRij { id: string; status: OrderStatus; leverancier_id: number | null; vakje: string | null; items: unknown; updated_at: string; sent_at: string | null; send_note: string | null; inkoop_order_lines: (Lijn & { qty_received: unknown })[] }
+const ORDER = 'id, status, leverancier_id, vakje, items, created_at, updated_at, sent_at, send_note, inkoop_order_lines(inventory_id, winkel_product_id, naam, qty_ordered, qty_received)';
+interface OrderRij { id: string; status: OrderStatus; leverancier_id: number | null; vakje: string | null; items: unknown; created_at: string; updated_at: string; sent_at: string | null; send_note: string | null; inkoop_order_lines: (Lijn & { qty_received: unknown })[] }
 
 async function leesOrder(sb: SupabaseClient, orgId: string, id: string): Promise<OrderRij | null> {
     const { data, error } = await sb.from('concept_inkoop_orders').select(ORDER).eq('id', id).eq('organization_id', orgId).maybeSingle();
@@ -341,34 +341,45 @@ export async function zetBinnen(sb: SupabaseClient, orgId: string, id: string): 
     await zetNotitie(sb, orgId, o, { status: 'received' }, null);
 }
 
+export const winkelproducten = (regels: readonly { winkel_product_id: string | null }[]) => regels.flatMap((r) => (r.winkel_product_id ? [r.winkel_product_id] : []));
+
 /** Leveringen die het kantoor boekte, en welke al bij een bestelling horen. */
-export async function laadLeveringen(sb: SupabaseClient, orgId: string): Promise<{ leveringen: LeveringRij[]; gekoppeld: Set<string> }> {
+export async function laadLeveringen(sb: SupabaseClient, orgId: string): Promise<{ leveringen: LeveringRij[]; gekoppeld: Map<string, string> }> {
     const [l, g] = await Promise.all([
-        sb.from('voorraad_invoer').select('id, leverancier_id, geboekt_at').eq('organization_id', orgId).eq('status', 'geboekt').not('dossier_id', 'is', null).not('leverancier_id', 'is', null).order('geboekt_at', { ascending: false }).limit(500),
-        sb.from('concept_inkoop_orders').select('send_note').eq('organization_id', orgId).eq('status', 'received').like('send_note', '%kantoorlevering:%').order('updated_at', { ascending: false }).limit(1_000),
+        sb.from('voorraad_invoer').select('id, leverancier_id, geboekt_at, voorraad_invoer_regels(winkel_product_id)').eq('organization_id', orgId).eq('status', 'geboekt').not('dossier_id', 'is', null).order('geboekt_at', { ascending: false }).limit(500),
+        sb.from('concept_inkoop_orders').select('send_note, sent_at, vakje').eq('organization_id', orgId).eq('status', 'received').like('send_note', '%kantoorlevering:%').order('updated_at', { ascending: false }).limit(1_000),
     ]);
     eis(l.error, 'leveringen lezen');
     eis(g.error, 'leveringen bij bestellingen lezen');
-    return { leveringen: (l.data ?? []) as LeveringRij[], gekoppeld: gekoppeldeLeveringen(((g.data ?? []) as { send_note: string | null }[]).map((r) => r.send_note)) };
+    return {
+        leveringen: ((l.data ?? []) as (LeveringRij & { voorraad_invoer_regels: { winkel_product_id: string | null }[] })[]).map(({ voorraad_invoer_regels: r, ...x }) => ({ ...x, producten: winkelproducten(r ?? []) })),
+        gekoppeld: gekoppeldeLeveringen(((g.data ?? []) as { send_note: string | null; sent_at: string | null; vakje: string | null }[]).map((r) => ({ notitie: r.send_note, sent_at: r.sent_at, plek: plekVan(r.vakje) }))),
+    };
 }
+
+const alsVerstuurd = (o: OrderRij) => ({ leverancier_id: o.leverancier_id, sent_at: o.sent_at, notitie: o.send_note, gemaakt: o.created_at, producten: winkelproducten(o.inkoop_order_lines) });
+/** Ruimer dan het uur waarin de database zelf naar een nieuwe levering kijkt (kantoor_zelf_slot). */
+const NET_GEBOEKT_MS = 2 * 3_600_000;
 
 /**
  * Boekte het kantoor sinds deze bestelling een levering van dezelfde leverancier, dan moet eerst
  * duidelijk zijn of dat deze bestelling was. Anders komt dezelfde doos twee keer bij de voorraad.
  * Voor elke knop die een bestelling bij de voorraad boekt: Ontvangst boeken bij Inkoop en het scherm Ontvangst.
+ * Geeft de leveringen van net die hier nagekeken zijn. Komt er voor het boeken nog een bij, dan weigert de database.
  */
-export async function eisLeveringBeantwoord(sb: SupabaseClient, orgId: string, id: string): Promise<void> {
+export async function eisLeveringBeantwoord(sb: SupabaseClient, orgId: string, id: string): Promise<string[]> {
     const [o, { leveringen, gekoppeld }] = await Promise.all([leesOrder(sb, orgId, id), laadLeveringen(sb, orgId)]);
-    if (!o) return;
+    if (!o) return [];
     if (o.status === 'received') throw new BestelFout('Deze bestelling is al binnen. Er is nu niets bij je voorraad gekomen.');
-    const l = leveringBij({ leverancier_id: o.leverancier_id, sent_at: o.sent_at, notitie: o.send_note }, leveringen, gekoppeld);
-    if (l) throw new BestelFout(`Op ${langeDag(amsterdamDag(new Date(l.geboekt_at!))).toLowerCase()} is er een levering van deze leverancier geteld en geboekt. Zeg eerst op Inkoop, bij de bestelling die onderweg is, of dat deze was. Er is nu niets bij je voorraad gekomen.`);
+    const l = leveringBij(alsVerstuurd(o), leveringen, gekoppeld);
+    if (l) throw new BestelFout(`Op ${langeDag(amsterdamDag(new Date(l.geboekt_at!))).toLowerCase()} is er een levering ${l.anders ? 'met dezelfde producten' : 'van deze leverancier'} geteld en geboekt. Zeg eerst ${plekVan(o.vakje) === 'winkel' ? 'op de Bestellijst van de winkel' : 'op Inkoop'}, bij de bestelling die onderweg is, of ${l.samen ? 'deze in dezelfde levering zat' : 'dat deze was'}. Er is nu niets bij je voorraad gekomen.`);
+    return leveringen.filter((x) => Date.now() - Date.parse(x.geboekt_at!) < NET_GEBOEKT_MS).map((x) => x.id);
 }
 
 /** "Is dat deze bestelling?" Ja = de bestelling is binnen; de voorraad is al bijgewerkt bij het tellen. Nee = niet nog eens vragen. */
 export async function zetLevering(sb: SupabaseClient, orgId: string, id: string, leveringId: string, ja: boolean): Promise<void> {
     const [o, { leveringen, gekoppeld }] = await Promise.all([leesOrder(sb, orgId, id), laadLeveringen(sb, orgId)]);
     if (!o || o.status !== 'sent') throw new BestelFout('Deze bestelling staat niet meer onderweg.');
-    if (!leveringBij({ leverancier_id: o.leverancier_id, sent_at: o.sent_at, notitie: o.send_note }, leveringen.filter((l) => l.id === leveringId), gekoppeld)) throw new BestelFout('Deze levering past niet meer bij deze bestelling. Kijk het nog eens na.');
+    if (!leveringBij(alsVerstuurd(o), leveringen.filter((l) => l.id === leveringId), gekoppeld)) throw new BestelFout('Deze levering past niet meer bij deze bestelling. Kijk het nog eens na.');
     await zetNotitie(sb, orgId, o, ja ? { status: 'received' } : {}, leveringTeken(leveringId, ja));
 }

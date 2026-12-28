@@ -12,7 +12,7 @@ import { useToast } from '@/components/Toast';
 import { Leeg, Lijst, Melding } from '@/components/werkblad/Werkblad';
 import { formatEur } from '@/lib/format';
 import { besteltijdZin, sluitingZin } from '@/lib/kantoor/bestellen/besteltijd';
-import { LIJST_HREF, type Bestelblad as Blad, type BladKlaar, type BladLeverancier, type BladLijst, type BladOnderweg, type BladRegelKort, type BladVoorstel, type Plek } from '@/lib/kantoor/bestellen/blad';
+import { LIJST_HREF, leveringTekst, type Bestelblad as Blad, type BladKlaar, type BladLeverancier, type BladLijst, type BladOnderweg, type BladRegelKort, type BladVoorstel, type Plek } from '@/lib/kantoor/bestellen/blad';
 import { mailRegel } from '@/lib/kantoor/bestellen/mail';
 import { MIST_TEKST, type Mist } from '@/lib/kantoor/bestellen/voorstel';
 import { langeDag } from '@/lib/kantoor/week/week';
@@ -150,15 +150,17 @@ function Onderweg({ o, acties }: { o: BladOnderweg; acties?: BestelActies }) {
             <div className={s.tekst}>
                 <strong>{o.naam}</strong>
                 <p>{PLEK[o.plek]}, {tel(o.regels, 'product', 'producten')}. Besteld op {zacht(langeDag(o.verstuurd))}. {o.verwacht ? `${o.oud ? 'Zou komen op' : 'Komt'} ${zacht(langeDag(o.verwacht))}${o.oud ? '' : ', in de loop van de dag'}.` : 'Wanneer het komt is niet bekend: de levertijd is nog niet ingevuld.'}{o.deels && ' Een deel is al binnen.'}</p>
+                {o.wat && <p>{o.wat}</p>}
             </div>
             {acties && l && <>
-                <p className={b.vraag}>Op {zacht(langeDag(l.dag))} is er een levering van {o.naam} geteld en geboekt. Is dat deze bestelling?</p>
+                <p className={b.vraag}>{leveringTekst(l, o.naam)}</p>
                 <div className={s.tekst}><p>Bij ja gaat de bestelling van deze lijst. De voorraad is bij het tellen al bijgewerkt en verandert niet nog eens.</p></div>
             </>}
             {acties && !l && o.oud && <p className={b.vraag}>Is deze al binnen?</p>}
             {acties && <div className={s.knoppen}>
-                {l ? <>{knop('ja', 'Ja, dat is deze', () => acties.levering(o.id, l.id, true))}{knop('nee', 'Nee, een andere', () => acties.levering(o.id, l.id, false))}</>
-                    : o.oud && <><Link href={`${LIJST_HREF[o.plek]}#onderweg`} className={`btn btn-ghost ${s.knop}`}>Ontvangst invoeren</Link>{knop('binnen', 'Ja, en al verwerkt', () => acties.binnen(o.id))}</>}
+                {l ? <>{knop('ja', l.samen ? 'Ja, zat erbij' : 'Ja, dat is deze', () => acties.levering(o.id, l.id, true))}{knop('nee', l.samen ? 'Nee, andere levering' : 'Nee, een andere', () => acties.levering(o.id, l.id, false))}</>
+                    : o.oud && <Link href={`${LIJST_HREF[o.plek]}#onderweg`} className={`btn btn-ghost ${s.knop}`}>Ontvangst invoeren</Link>}
+                {o.oud && knop('binnen', l ? 'Al binnen en verwerkt' : 'Ja, en al verwerkt', () => acties.binnen(o.id))}
                 {!o.deels && knop('niet', 'Toch niet besteld', () => acties.tochNiet(o.id), true)}
             </div>}
             <Fout>{fout}</Fout>
@@ -214,7 +216,7 @@ export default function Bestelblad({ blad, fout, vandaag, bewaar, acties }: Prop
     return (
         <>
             {fout && <Melding>Verversen lukte niet. Wat hier staat kan verouderd zijn.</Melding>}
-            {dubbel.length > 0 && <Melding actie={<a href="#onderweg" className={`btn btn-ghost ${s.knop}`}>Naar Onderweg</a>}>Er is een levering van {som(dubbel)} geboekt. Zeg of dat je bestelling was. Tot dan telt hij dubbel, en stelt het kantoor misschien te weinig of niets voor.</Melding>}
+            {dubbel.length > 0 && <Melding actie={<a href="#onderweg" className={`btn btn-ghost ${s.knop}`}>Naar Onderweg</a>}>Er is een levering geboekt die bij je bestelling van {som(dubbel)} kan horen. Zeg of dat zo is. Tot dan telt hij dubbel, en stelt het kantoor misschien te weinig of niets voor.</Melding>}
             {blad.ongekoppeld > 0 && <Melding actie={<Link href="/inkoop" className={`btn btn-ghost ${s.knop}`}>Bekijk ze bij Inkoop</Link>}>{tel(blad.ongekoppeld, 'ingrediënt is', 'ingrediënten zijn')} nog aan geen product gekoppeld. Wat je daarvoor nodig hebt, staat niet in deze voorstellen.</Melding>}
             {blad.klaar.length > 0 && <Lijst kop="Klaar om te versturen" rechts={blad.klaar.length}>{blad.klaar.map((k) => <Klaar key={k.id} k={k} vandaag={vandaag} acties={acties} vulIn={setLade} />)}</Lijst>}
             <Lijst kop="Voorstellen" rechts={blad.voorstellen.length || undefined}>

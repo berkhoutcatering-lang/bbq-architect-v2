@@ -19,6 +19,7 @@ import { voorraadFout } from '@/lib/winkel/voorraad';
 import { evalueerKeukenMeldingen, evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { verversNaAfloop } from '@/lib/website/verversSignaal';
 import { EanSchema, eanFoutMelding } from '@/lib/winkel/toonbankVelden';
+import { netDoorKantoor } from '@/lib/kantoor/dossier/netGeboekt';
 import { bezetMelding, eanBijAnderProduct, koppelEan, supabaseEanOpslag, type KoppelUitkomst } from '@/lib/winkel/eanKoppelen';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -93,7 +94,8 @@ export async function telWinkelProduct(input: unknown): Promise<ActionResult<Mut
 
 /* ── Ontvangst ────────────────────────────────────────────────────────────── */
 
-export async function ontvangWinkelProduct(input: unknown): Promise<ActionResult<MutatieUitkomst>> {
+/** dubbel: het kantoor boekte dit product net. Is het een andere doos, dan nog eens met anders: true. */
+export async function ontvangWinkelProduct(input: unknown): Promise<{ data: MutatieUitkomst } | { error: string; dubbel?: true }> {
     const parsed = z.object({
         productId: z.string().uuid(),
         hoeveelheid: z.number().positive('Hoeveel is er binnengekomen?'),
@@ -103,11 +105,17 @@ export async function ontvangWinkelProduct(input: unknown): Promise<ActionResult
         inkoopOrderId: z.string().uuid().nullable().default(null),
         notitie: z.string().trim().max(300).nullable().default(null),
         sleutel: Sleutel,
+        anders: z.boolean().default(false),
     }).safeParse(input);
     if (!parsed.success) return { error: eersteFout(parsed.error) };
     const s = await ingelogdMetOrg();
     if (!s) return { error: 'unauthorized' };
     const d = parsed.data;
+    if (!d.anders) {
+        const net = await netDoorKantoor(s.supabase, s.orgId, [d.productId]).catch((e) => { console.error('[winkel] nakijken bij het kantoor', e); return undefined; });
+        if (net === undefined) return { error: 'Dit kon niet nagekeken worden. Er is niets geboekt. Probeer het nog eens.' };
+        if (net) return { error: net, dubbel: true };
+    }
     const { data, error } = await s.supabase.rpc('winkel_muteer_voorraad', {
         p_org: s.orgId, p_product_id: d.productId, p_type: 'ontvangst', p_hoeveelheid: d.hoeveelheid,
         p_inkoop_excl_cents: d.inkoop_excl_cents, p_tht: d.tht, p_inkoop_order_id: d.inkoopOrderId,

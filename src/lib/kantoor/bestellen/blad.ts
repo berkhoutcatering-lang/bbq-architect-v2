@@ -5,6 +5,7 @@
  * voorstel komt uit dezelfde rekenregels als /inkoop en de bestellijst van de
  * winkel. Hier wordt niets verstuurd.
  */
+import { langeDag } from '@/lib/kantoor/week/week';
 import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 import { leesBesteltijd, volgendeSluiting, type Besteltijd, type Sluiting } from './besteltijd';
 import type { MailStand } from './klaarzetten';
@@ -20,10 +21,10 @@ interface VoorstelItem {
 }
 export interface VoorstelRij { leverancier_id: number | null; leverancier_naam: string; items: VoorstelItem[] }
 export interface LeverancierRij { id: number; naam: string; type: string | null; email: string | null; tel: string | null; lead_time_days: number | null; order_cutoff: string | null; voorkeur_rang: number | null }
-export interface VerstuurdRij { id: string; leverancier_id: number | null; sent_at: string | null; regels: number; plek?: Plek; /** Zoveel regels zijn al (deels) binnen geboekt. */ binnen?: number; notitie?: string | null }
+export interface VerstuurdRij { id: string; leverancier_id: number | null; sent_at: string | null; regels: number; plek?: Plek; /** Zoveel regels zijn al (deels) binnen geboekt. */ binnen?: number; notitie?: string | null; /** Wanneer hij in het systeem kwam, soms eerder dan verstuurd. */ gemaakt?: string | null; /** De winkelproducten die erop staan. */ producten?: readonly string[]; /** De eerste producten met hun aantal, zie watErop. */ wat?: string }
 export interface KlaarRij { id: string; leverancier_id: number | null; plek: Plek; /** De dag van klaarzetten. */ op: string; /** Welke versie je zag; zo gaat er geen andere lijst op "besteld" dan je nakeek. */ versie?: string; /** Er is een mail gestart die niet afgerond is. */ mail?: MailStand; regels: BladRegelKort[] }
 /** Een levering die het kantoor geteld en geboekt heeft. */
-export interface LeveringRij { id: string; leverancier_id: number | null; geboekt_at: string | null }
+export interface LeveringRij { id: string; leverancier_id: number | null; geboekt_at: string | null; /** De winkelproducten die erbij zaten. */ producten?: readonly string[] }
 export interface ZonderRij { plek?: Plek; naam: string; leverancier_id: number | null; mist: readonly Mist[]; uitleg: string }
 
 export interface BladBron {
@@ -35,8 +36,8 @@ export interface BladBron {
     ongekoppeld: number;
     vandaag: string; klok: string;
     klaar?: KlaarRij[]; leveringen?: LeveringRij[]; zonderAantal?: ZonderRij[];
-    /** Leveringen die al bij een andere bestelling horen. */
-    gekoppeld?: ReadonlySet<string>;
+    /** Leveringen die al bij een andere bestelling horen, en bij welke. */
+    gekoppeld?: ReadonlyMap<string, string>;
 }
 
 export interface BladRegelKort { naam: string; hoeveel: string }
@@ -57,14 +58,19 @@ export interface BladKlaar extends Omit<KlaarRij, 'regels'> {
     /** Wat er sinds het klaarzetten bij is gekomen. */
     erbij: BladRegelKort[];
 }
+/**
+ * samen: die levering hoort al bij een andere bestelling (welke, staat erin). Dan is de vraag of deze in dezelfde levering zat.
+ * anders: de levering staat op naam van een andere leverancier, maar heeft wel een product dat hier ook op staat.
+ */
+export interface LeveringVraag { id: string; dag: string; samen?: string; anders?: true }
 export interface BladOnderweg {
-    id: string; naam: string; verstuurd: string; /** null = de levertijd is niet bekend. */ verwacht: string | null; regels: number; plek: Plek;
+    id: string; naam: string; verstuurd: string; /** null = de levertijd is niet bekend. */ verwacht: string | null; regels: number; plek: Plek; /** "24 x Dubbel, 24 x Tripel" */ wat: string;
     /** Had er al moeten zijn: "Is deze al binnen?" */
     oud: boolean;
     /** Er is al iets binnen geboekt; dan kan "toch niet besteld" niet meer. */
     deels: boolean;
     /** Het kantoor boekte sindsdien een levering van deze leverancier: "Is dat deze bestelling?" */
-    levering: { id: string; dag: string } | null;
+    levering: LeveringVraag | null;
 }
 export interface Bestelblad {
     voorstellen: BladVoorstel[];
@@ -79,6 +85,11 @@ export interface Bestelblad {
     /** Er staan aantallen bij uit een verkoop waar december in zit: dan verkoop je meer dan normaal. */
     decemberTelt: boolean;
 }
+
+/** De eerste producten met hun aantal: twee bestellingen bij dezelfde leverancier lijken anders op elkaar. */
+export const watErop = (regels: readonly { naam: string; qty_ordered: number | string; unit?: string | null }[]) => [
+    ...regels.slice(0, 3).map((l) => `${Number(l.qty_ordered).toLocaleString('nl-NL')} ${l.unit && l.unit !== 'stuk' ? l.unit : 'x'} ${l.naam}`),
+    ...(regels.length > 3 ? [`en nog ${regels.length - 3}`] : [])].join(', ');
 
 const PLEKKEN = [{ plek: 'keuken', href: '/inkoop' }, { plek: 'winkel', href: '/winkel/bestellijst' }] as const;
 export const LIJST_HREF: Record<Plek, string> = { keuken: '/inkoop', winkel: '/winkel/bestellijst' };
@@ -130,17 +141,42 @@ const watOntbreekt = (l: LeverancierRij) => [
 
 /* Er is geen eigen kolom voor; het antwoord staat in de notitie van de bestelling. */
 export const leveringTeken = (id: string, ja: boolean) => `${ja ? 'kantoorlevering' : 'niet-levering'}:${id}`;
-export const gekoppeldeLeveringen = (notities: readonly (string | null | undefined)[]) =>
-    new Set(notities.flatMap((n) => [...(n ?? '').matchAll(/kantoorlevering:([0-9a-f-]{36})/g)].map((m) => m[1])));
-
-/** De eerste levering van deze leverancier die na het bestellen geboekt is en nog nergens bij hoort. */
-export function leveringBij(o: Pick<VerstuurdRij, 'leverancier_id' | 'sent_at' | 'notitie'>, leveringen: readonly LeveringRij[], gekoppeld: ReadonlySet<string> = new Set()): LeveringRij | null {
-    if (o.leverancier_id === null || !o.sent_at) return null;
-    const na = Date.parse(o.sent_at);
-    return leveringen
-        .filter((l) => l.leverancier_id === o.leverancier_id && l.geboekt_at && Date.parse(l.geboekt_at) > na && !gekoppeld.has(l.id) && !(o.notitie ?? '').includes(leveringTeken(l.id, false)))
-        .sort((a, b) => Date.parse(a.geboekt_at!) - Date.parse(b.geboekt_at!))[0] ?? null;
+/** Per levering bij welke bestelling hij hoort: "de winkelbestelling van dinsdag 22 december". Hoort hij bij meer, dan staan ze er allemaal. */
+export function gekoppeldeLeveringen(bestellingen: readonly { notitie: string | null; sent_at: string | null; plek: Plek }[]): Map<string, string> {
+    const bij = new Map<string, string[]>();
+    for (const b of bestellingen) for (const [, id] of (b.notitie ?? '').matchAll(/kantoorlevering:([0-9a-f-]{36})/g)) {
+        bij.set(id, [...(bij.get(id) ?? []), `de ${b.plek}bestelling${b.sent_at ? ` van ${langeDag(amsterdamDag(new Date(b.sent_at))).toLowerCase()}` : ''}`]);
+    }
+    return new Map([...bij].map(([id, wat]) => [id, [...new Set(wat)].join(' en ')]));
 }
+
+const DAG_MS = 86_400_000;
+/** Zolang na het bestellen kan een bestelling nog met een andere meegekomen zijn, of op naam van een andere leverancier. */
+const LOS_DAGEN = 30;
+/** Eerst bellen en pas na de levering "besteld" aantikken komt voor. Zoveel dagen kijken we minstens terug. */
+const LATER_GETIKT = 7;
+
+/**
+ * De eerste levering die deze bestelling kan zijn en waar hij bij deze bestelling nog niets over zei.
+ * Eerst een levering van deze leverancier die nog nergens bij hoort. Is die er niet, dan een die al bij een andere
+ * bestelling hoort: keuken en winkel komen soms in één levering, en die mag niet nog eens bij de voorraad. Als laatste
+ * een levering van een andere leverancierskaart met een product dat ook hierop staat.
+ */
+export function leveringBij(o: Pick<VerstuurdRij, 'leverancier_id' | 'sent_at' | 'notitie' | 'gemaakt' | 'producten'>, leveringen: readonly LeveringRij[], gekoppeld: ReadonlyMap<string, string> = new Map()): (LeveringRij & { samen?: string; anders: boolean }) | null {
+    if (!o.sent_at) return null;
+    const besteld = Date.parse(o.sent_at);
+    const vanaf = Math.max(Math.min(besteld - LATER_GETIKT * DAG_MS, o.gemaakt ? Date.parse(o.gemaakt) : Infinity), besteld - LOS_DAGEN * DAG_MS);
+    return leveringen.flatMap((l) => {
+        const op = l.geboekt_at ? Date.parse(l.geboekt_at) : NaN, samen = gekoppeld.get(l.id);
+        const anders = l.leverancier_id === null || l.leverancier_id !== o.leverancier_id;
+        const past = anders ? samen === undefined && op > vanaf && op < besteld + LOS_DAGEN * DAG_MS && Boolean(l.producten?.some((p) => o.producten?.includes(p)))
+            : samen === undefined ? op > vanaf : op > besteld && op < besteld + LOS_DAGEN * DAG_MS;
+        return past && !(o.notitie ?? '').includes(leveringTeken(l.id, false)) ? [{ ...l, samen, anders }] : [];
+    }).sort((a, b) => Number(a.anders) - Number(b.anders) || Number(a.samen !== undefined) - Number(b.samen !== undefined) || Date.parse(a.geboekt_at!) - Date.parse(b.geboekt_at!))[0] ?? null;
+}
+export const leveringVraag = (l: ReturnType<typeof leveringBij>): LeveringVraag | null => l && { id: l.id, dag: amsterdamDag(new Date(l.geboekt_at!)), ...(l.samen ? { samen: l.samen } : {}), ...(l.anders ? { anders: true } : {}) };
+/** De vraag zoals hij op het scherm staat, op Inkoop en in Bestellen gelijk. */
+export const leveringTekst = (v: LeveringVraag, naam: string) => `Op ${langeDag(v.dag).toLowerCase()} is er een levering ${v.anders ? 'met een product dat ook hierop staat, maar van een andere leverancier,' : `van ${naam}`} geteld en geboekt. ${v.samen ? `Die hoort al bij ${v.samen}. Zat deze bestelling in dezelfde levering?` : 'Is dat deze bestelling?'}`;
 
 /* ── Het blad ──────────────────────────────────────────────────────────── */
 
@@ -190,11 +226,10 @@ export function bouwBestelblad(b: BladBron): Bestelblad {
         }),
         onderweg: b.verstuurd.filter((v) => v.sent_at).map((v): BladOnderweg => {
             const l = van(v.leverancier_id), verstuurd = amsterdamDag(new Date(v.sent_at!)), verwacht = verwachteDag(v.sent_at!, l?.lead_time_days ?? null);
-            const levering = vraagBij(v);
             return {
-                id: v.id, naam: l?.naam ?? 'Onbekende leverancier', verstuurd, verwacht, regels: v.regels, plek: v.plek ?? 'keuken',
+                id: v.id, naam: l?.naam ?? 'Onbekende leverancier', verstuurd, verwacht, regels: v.regels, plek: v.plek ?? 'keuken', wat: v.wat ?? '',
                 oud: (verwacht ?? plusDagen(verstuurd, OUD_NA_DAGEN)) < b.vandaag, deels: (v.binnen ?? 0) > 0,
-                levering: levering && { id: levering.id, dag: amsterdamDag(new Date(levering.geboekt_at!)) },
+                levering: leveringVraag(vraagBij(v)),
             };
         }),
         leveranciers: b.leveranciers.map((l) => ({ rij: l, n: b.vaak.get(l.id) ?? 0 }))

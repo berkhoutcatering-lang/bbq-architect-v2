@@ -42,6 +42,9 @@ export function factuur(nummer: string, kvk: string, regels: Regel[]) {
     return { papier, antwoord };
 }
 
+/** De verzonnen mails van een proef tellen daarna niet meer mee. De lezer kijkt naar hooguit 500 mails: anders komt een volgende proef er na een tijd niet meer aan toe. */
+export const ruimMail = async (sb: SupabaseClient, van: string) => { eis(await sb.from('mail_berichten').update({ heeft_bijlage: false }).eq('van_email', van).select('id')); };
+
 /** De factuur komt per mail binnen, met een nagemaakte pdf en een nagemaakt antwoord van de lezer. Er wordt niets opgehaald of betaald. */
 export async function factuurmail(sb: SupabaseClient, m: { org: string; eigenaar: string; van: string; nummer: string }, f: ReturnType<typeof factuur>, gelezen: () => void = () => {}): Promise<Hulp> {
     const gmail = `${m.nummer}-${Math.random()}`;
