@@ -9,7 +9,7 @@ import { alleTaken } from './taken';
 
 describe('een taak zonder resultaat', () => {
     it.each([
-        [{ ok: true, resultaten: [{ overzicht: { verstuurd: false, aantal: 155, fout: 'geen melding_email ingesteld' } }] }, /155 meldingen niet verstuurd: geen melding_email/],
+        [{ ok: true, resultaten: [{ overzicht: { verstuurd: false, aantal: 40, fout: 'geen melding_email ingesteld' } }] }, /40 meldingen niet verstuurd: geen melding_email/],
         [{ ok: true, processedOrgs: 0, results: [] }, /0 bedrijven/],
         [{ ok: true, push_fout: 'VAPID-sleutels ontbreken' }, /VAPID/],
         [{ ok: true, mislukt: 0, push: { overgeslagen: 'geen VAPID-sleutels' } }, /VAPID/],

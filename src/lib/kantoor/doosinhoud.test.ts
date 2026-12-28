@@ -34,9 +34,11 @@ describe('twee dozen van € 42', () => {
         expect(leesRegel(r('6 x 75cl', 12, prijs, { unit: 'stuks' }))).toMatchObject({ stuksPerDoos: null, aantalStuks: null, stukprijsExclCents: null });
         expect(leesRegel(r('doos 6 x 75cl', 2, 42, { unit: 'stuks' }))).toMatchObject({ aantalStuks: 12, stukprijsExclCents: 700 });
     });
-    it('fris in grote flessen telt gewoon', () => expect(leesRegel(r('6 x 1,5L', 2, 9.9, { unit: 'stuks', btw_pct: 9 }))).toMatchObject({ aantalStuks: 12, stukprijsExclCents: 165 }));
+    it.each([['6 x 1,5L', 2, 9.9, 9], ['6 x 75cl', 12, 4.5, 9], ['6 x 33cl', 24, 1.9, 21], ['4 x 44cl', 12, 3.2, 21], ['12 x 33cl', 12, 3.9, 21]])('stuks met %s kan een fles of een doos zijn: vragen', (tekst, aantal, prijs, btw_pct) => {
+        expect(leesRegel(r(tekst, aantal, prijs, { unit: 'stuks', btw_pct })).aantalStuks).toBeNull();
+    });
     it.each([['ds'], ['krt'], ['pak'], ['collo'], ['VE'], ['6-pack']])('de eenheid %s is een verpakking: vragen', (unit) => expect(leesRegel(r('33cl', 2, 42, { unit })).aantalStuks).toBeNull());
-    it.each([['24/33cl'], ['33cl x 24'], ['33cl (24 stuks)'], ['33cl 6-pack']])('%s: nooit stil één stuk', (tekst) => expect(leesRegel(r(tekst, 2, 42, { unit: 'stuks' })).stuksPerDoos).not.toBe(1));
+    it.each([['24/33cl'], ['33cl x 24'], ['33cl (24 stuks)'], ['33cl 6-pack'], ['24 pack'], ['33cl (24)'], ['33cl pack van 6'], ['33cl 6 flessen'], ['33cl blik (4 blikjes)'], ['kist']])('%s: nooit stil één stuk', (tekst) => expect(leesRegel(r(tekst, 2, 42, { unit: 'stuks' })).stuksPerDoos).not.toBe(1));
     it('een losse fles blijft een losse fles', () => expect(kort(r('75cl fles', 12, 7))).toEqual(['drank', 12, 700, 75]));
 });
 
@@ -88,7 +90,7 @@ describe('het plan en de keurder', () => {
     it.each([['Primitivo Proef 37,5cl fles'], ['Prosecco Proef 20cl'], ['Merlot Proef 187 ml']])('een kleine fles wijn blijft wijn: %s', (naam) => {
         expect(maakPlan([{ ...r('', 12, 5), naam }], [])[0]).toMatchObject({ wijn: true, prijsVoorstelCents: null });
     });
-    it.each([['Oud Bruin Merlot 37,5cl fles (Vlaams rood 6%)'], ['Pinot Noir Barrel 37,5cl fles (Fruitbier 7%)'], ['Riesling Gose 25cl fles']])('een klein flesje bier blijft bier: %s', (naam) => {
+    it.each([['Oud Bruin Merlot 37,5cl fles (Vlaams rood 6%)'], ['Pinot Noir Barrel 37,5cl fles (Fruitbier 7%)'], ['Riesling Gose 25cl fles'], ['Rosé Proef 25cl fles'], ['Port Barrel Stout 75cl fles'], ['Vlaams Rood Port 75cl']])('een klein flesje bier blijft bier: %s', (naam) => {
         expect(maakPlan([{ ...r('', 12, 3), naam }], [])[0].wijn).toBeUndefined();
     });
     it.each([['Malbec Proef 75cl fles'], ['Rosé Proef 75cl fles'], ['Rode huiswijn 75cl fles'], ['Port Proef 75cl fles']])('ook dit is wijn: %s', (naam) => {

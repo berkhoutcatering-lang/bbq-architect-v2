@@ -49,17 +49,17 @@ export const getal = (v: unknown): number | null => {
 const decimaal = (s: string): number => Number(s.replace(',', '.'));
 
 /** Woorden die zeggen dat de regel een verpakking met meer stuks is. */
-const VERPAKKING = /\b(doos|dozen|krat|kratten|tray|trays|colli|karton|kartons|omdoos)\b/i;
+const VERPAKKING = /\b(doos|dozen|krat|kratten|tray|trays|kist|kisten|colli|karton|kartons|omdoos)\b/i;
 /** Hier staat zelf al dat het per fles of blik gaat, net als rekenOm in dossier/artikel.ts. */
 const PER_STUK = /^(fles|flessen|flesjes?|blik|blikken|blikjes?)$/i;
 export const STUKS = /^(st|stuks?)$/i;
 /** Andere schrijfwijzen van een verpakking: als eenheid, of in de naam ("24/33cl", "33cl x 24", "(24 stuks)", "6-pack"). */
 const PAK_EENHEID = /^(ds|krt|pak|pakken|packs?|collo|cases?|ve|omd|\d+-?pack)$/i;
-const PAK_NAAM = /\b\d{1,3}\s*\/\s*\d+(?:[.,]\d+)?\s*(?:cl|ml)\b|(?:cl|ml)\s*[x×]\s*\d|\(\s*\d+\s*(?:st|stuks|flessen|blikken)\s*\)|\b(?:\d+-?|six)pack\b/i;
+const PAK_NAAM = /\b\d{1,3}\s*\/\s*\d+(?:[.,]\d+)?\s*(?:cl|ml)\b|(?:cl|ml)\s*[x×]\s*\d|\(\s*\d{1,2}\s*(?:st|stuks|flessen|flesjes|blikken|blikjes)?\s*\)|(?:cl|ml)\s+\d{1,3}\s*(?:st|stuks|flessen|flesjes|blikken|blikjes)\b|\b(?:\d+[ -]?|six)pack\b|\bpack\s+van\s+\d/i;
 /** Gewicht of inhoud als eenheid zegt niets over het aantal stuks. */
 const GEWICHT = /^(kg|kilo|g|gr|gram|l|liter|cl|ml)$/i;
-/** Onder deze prijs per stuk is de prijs op papier waarschijnlijk al per stuk. */
-const TE_GOEDKOOP_CENTS = 30;
+/** Een flesje of blik van 50 cl of minder kost in de inkoop nooit zoveel euro: dan is het een doos. */
+const ZEKER_EEN_DOOS = 12;
 export const isVerpakking = (tekst: string) => VERPAKKING.test(tekst);
 const MAAL = /(?<![\d.,])\d{1,3}\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:cl|ml|l|liter)\b/i;
 
@@ -67,7 +67,7 @@ const MAAL = /(?<![\d.,])\d{1,3}\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:cl|ml|l|liter)\b
  * Hoeveel stuks zitten er in één factuureenheid? Dezelfde lezer als de leveringsketen (inhoudUitRegel).
  * Eén getal: dat. Een doos zonder getal, of met twee verschillende getallen: null. Geen doos: 1.
  */
-function stuksUit(naam: string, eenheid: string, prijs: number | null, btwPct: number | null): number | null {
+function stuksUit(naam: string, eenheid: string, prijs: number | null): number | null {
     if (PER_STUK.test(eenheid)) return 1;
     if (GEWICHT.test(eenheid)) return null;
     /* inhoudUitRegel leest "doos van 24 stuks" en "24 x 33 cl"; "doos van 24" zonder woord erachter kent hij niet. */
@@ -82,11 +82,11 @@ function stuksUit(naam: string, eenheid: string, prijs: number | null, btwPct: n
     if (gelezen === null && MAAL.test(naam) && kaal.length > 0) return null;
     const n = los.size === 1 ? [...los][0] : null;
     if (n === null || n <= 0) return null;
-    /* "24x33cl" per stuk gerekend: 24 stuks in een doos, of één flesje uit een doos van 24? Een onmogelijk lage prijs zegt het laatste, dus vragen.
-       Bij een grote fles wijn of sterke drank zegt de prijs niets: € 42 kan een fles zijn of een doos van zes. Altijd vragen. */
+    /* "24x33cl" per stuk gerekend: een doos van 24, of één flesje uit een doos van 24? Alleen een klein flesje van € 12 of meer
+       kan geen los flesje zijn. Al het andere (€ 42 voor "6 x 75cl", € 4,50 voor "6 x 75cl") kan allebei: vragen, niet kiezen. */
     if (STUKS.test(eenheid) && !VERPAKKING.test(naam) && MAAL.test(naam)) {
-        if (btwPct !== 9 && (inhoudUit(naam)?.cl ?? 0) >= 70) return null;
-        if (prijs !== null && (prijs / n) * 100 < TE_GOEDKOOP_CENTS) return null;
+        const cl = inhoudUit(naam)?.cl ?? null;
+        if (cl === null || cl > 50 || prijs === null || prijs < ZEKER_EEN_DOOS) return null;
     }
     return n;
 }
@@ -128,7 +128,7 @@ export function leesRegel(r: FactuurRegel): Drankregel {
 
     const eenheid = typeof r.unit === 'string' ? r.unit.trim() : '';
     const doos = VERPAKKING.exec(origineel) ?? MAAL.exec(origineel) ?? /\bpak\s+van\s+\d/i.exec(origineel);
-    let stuksPerDoos = stuksUit(origineel, eenheid, prijs, btwPct);
+    let stuksPerDoos = stuksUit(origineel, eenheid, prijs);
     /* Een halve doos van 24 is 12 stuks. Komt er geen heel aantal uit, dan klopt de lezing niet. */
     if (stuksPerDoos !== null && aantal !== null && Math.abs(aantal * stuksPerDoos - Math.round(aantal * stuksPerDoos)) > 0.001) stuksPerDoos = null;
 
@@ -230,11 +230,11 @@ export const DOOS_ONBEKEND = 'hoeveel stuks er in de doos zitten staat er niet: 
 export const WIJN_ZONDER_REGEL = 'wijn: nog geen prijsregel, kies de prijs zelf';
 const WIJNWOORD = /\b(wijn|cava|champagne|prosecco|spumante|cr[ée]mant|rioja|chardonnay|merlot|primitivo|sauvignon|pinot|shiraz|syrah|verdejo|garnacha|grenache|riesling|ripasso|chianti|malbec|tempranillo|zinfandel|cabernet|sangiovese|montepulciano|nebbiolo|barolo|viognier|huiswijn|port|rose|bordeaux|(?<!duchesse de )bourgogne(?! des flandres))\b|\brosé(?!\p{L})/iu;
 const STIJL = '(?:\\b(?:ale|stout|porter|saison|sour|gose|geuze|gueuze|kriek|lambic|lambiek|pils|pilsner|lager|weizen|bo[ck]k?|blonde?|dubbel|tripel|triple|quadrupel|barley ?wine|vlaams rood|oud bruin|beer)|bier|ipa)\\b';
-const BIERSTIJL = new RegExp(`\\([^)]*${STIJL}`, 'i'), STIJL_IN_NAAM = new RegExp(STIJL, 'i');
-/** Kleine flessen van bier én wijn: de maat beslist hier niet, een bierstijl ergens in de naam wel. */
-const KLEINE_WIJN_CL = [18.7, 18.8, 20, 25, 37.5];
+const BIERSTIJL = new RegExp(STIJL, 'i');
+/** Kleine flessen wijn: deze maten zeggen niets over bier. */
+const KLEINE_WIJN_CL = [18.7, 18.8, 20, 37.5];
 /** Een bier heet soms naar een druif of een wijnstreek. Wijst er iets op bier, dan telt het wijnwoord niet. */
-const lijktWijn = (r: Drankregel) => WIJNWOORD.test(r.origineel) && !BIERSTIJL.test(r.origineel) && !/\bblik(ken|jes?)?\b/i.test(r.origineel) && !(r.inhoudCl !== null && r.inhoudCl <= 50 && (!KLEINE_WIJN_CL.includes(r.inhoudCl) || STIJL_IN_NAAM.test(r.origineel)));
+const lijktWijn = (r: Drankregel) => WIJNWOORD.test(r.origineel) && !BIERSTIJL.test(r.origineel) && !/\bblik(ken|jes?)?\b/i.test(r.origineel) && !(r.inhoudCl !== null && r.inhoudCl <= 50 && !KLEINE_WIJN_CL.includes(r.inhoudCl));
 
 const MAX_WINKELPRIJS_CENTS = 500;
 
