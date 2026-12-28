@@ -28,7 +28,9 @@ export async function netDoorKantoor(sb: SupabaseClient, orgId: string, producte
     if (!net.length) return null;
     if (net.length === 1) return `Op ${net[0].dag} is ${net[0].wat} al geteld en geboekt bij Uitpakken. Is dit een andere doos? Dan komt hij er nu bij.`;
     /* Eén antwoord geldt voor alles. Dan moet ook alles er staan, anders zegt hij ja op iets wat hij niet zag. */
-    return `Dit is al geteld en geboekt bij Uitpakken:\n${net.map((x) => `- ${x.dag}: ${x.wat}`).join('\n')}\nZijn het allemaal andere dozen dan wat je nu boekt? Dan komt alles er nu bij.`;
+    /* De vraag staat bovenaan en een lange lijst wordt korter: de browser kapt een venster na een regel of 24 af. */
+    const rest = net.slice(15).map((x) => x.wat).join(', ');
+    return `Zijn dit allemaal andere dozen dan wat je nu boekt? Dan komt alles er nu bij.\nAl geteld en geboekt bij Uitpakken:\n${net.slice(0, 15).map((x) => `- ${x.dag}: ${x.wat}`).join('\n')}${rest && `\n- en eerder: ${rest}`}`;
 }
 
 type Wacht = { afgetikt_at: string | null; ontvangen_aantal: number | string | null; gefactureerd_aantal: number | string | null; winkel_producten: Mutatie['winkel_producten']; voorraad_invoer: { kantoor_echt_periode: string | null; kantoor_dossiers: { modus: string } | null; kantoor_ketens: { modus: string } | null } | null };
