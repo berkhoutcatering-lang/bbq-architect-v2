@@ -29,6 +29,8 @@ const BEGIN: MailRij[] = [
     rij(12, { kistje: { uitslag: 'niet', op: '', pogingen: 1, bonIds: [], reden: WAAROM_NIET.credit, credit: true }, van_naam: 'Slagerij Voorbeeld', van_email: 'administratie@slagerij.example', onderwerp: 'Creditfactuur 2026-0042', stukje: 'In de bijlage vindt u de creditfactuur voor de retour.', map: 'facturen', map_reden: 'Leverancier met een pdf-factuur', heeft_bijlage: true, factuur_gelezen_at: uurGeleden(21) }, 27),
     rij(11, { van_naam: 'Hostingdienst', van_email: 'service@hosting.example', onderwerp: 'Je factuur voor december staat klaar', stukje: 'Je nieuwe factuur staat klaar in je klantomgeving.', map: 'facturen', map_reden: 'In Facturen omdat: factuurmelding zonder pdf (de factuur staat bij de afzender zelf)' }, 30),
     rij(5, { van_naam: 'Lotte Bakker', van_email: 'lotte@voorbeeld.example', onderwerp: 'Vraag over allergenen bij de brisket', stukje: 'Mijn schoonmoeder heeft een selderij-allergie. Zit dat in de rub of de saus?', map: 'vragen', map_reden: 'Vraag van een klant' }, 2),
+    rij(13, { van_naam: 'Eva Mulder', van_email: 'eva@voorbeeld.example', onderwerp: 'Mijn borrelplank', stukje: 'Staat mijn borrelplank woensdag klaar?', map: 'vragen', map_reden: 'Vraag van een klant' }, 6),
+    rij(14, { van_naam: 'Bram Kok', van_email: 'bram@voorbeeld.example', onderwerp: 'Hapjesplank', stukje: 'Ik wil graag een hapjesplank voor 6 personen bestellen.', map: 'aanvragen', map_reden: 'Aanvraag' }, 7),
     rij(6, { van_naam: 'Pieter Smit', van_email: 'pieter@voorbeeld.example', onderwerp: 'Re: Offerte OFF-2026-041', stukje: 'Dank voor de offerte! Kunnen we er nog een dessert bij doen, en wat kost dat extra?', map: 'offertes', map_reden: 'Antwoord op een verstuurde offerte' }, 8),
     rij(7, { van_naam: 'Een heel lange afzendernaam van een organisatie die niet op één regel past', van_email: 'evenementen@gemeente.example', onderwerp: 'Een onderwerp dat zo lang is dat het zeker niet op één regel in de lijst past en dus netjes afgekapt moet worden', stukje: 'Korte tekst.', map: 'vragen', map_reden: 'Twijfel, daarom bij Vragen gezet' }, 30),
     rij(8, { van_naam: 'Nieuwsbrief Vakblad', van_email: 'noreply@vakblad.example', onderwerp: 'De 10 trends van 2027', stukje: 'Lees het laatste nieuws uit de branche.', map: 'overig', map_reden: 'Nieuwsbrief' }, 4),
@@ -39,10 +41,10 @@ const BEGIN: MailRij[] = [
 const TEKST: Record<number, Partial<Omit<OpenMail, 'ok'>>> = {
     1: {
         tekst: 'Naam: Sanne de Vries\nDatum: 14 juni 2027\nAantal gasten: 80\nSoort feest: bedrijfsfeest\n\nBericht:\nWe vieren ons 10-jarig bestaan op het terrein van de zaak. Graag low & slow, met een goede vegetarische optie. Er is stroom en water aanwezig.',
-        concept: { onderwerp: 'Re: Nieuwe aanvraag van Sanne de Vries', tekst: 'Hoi Sanne,\n\nWat leuk dat jullie het 10-jarig bestaan met ons willen vieren. 14 juni staat bij ons nog vrij.\n\nVoor 80 gasten denk ik aan ons Signature Menu, met gerookte bloemkool als vegetarische hoofdrol. Ik stuur je deze week een offerte.\n\nHoe laat willen jullie aan tafel?\n\nGroet,\nMathijs', vragen: 'Staat 14 juni echt nog vrij in je agenda?', steunt_op: 'Geschreven op basis van de aanvraag en je agenda van juni.' },
+        concept: { id: 'c', onderwerp: 'Re: Nieuwe aanvraag van Sanne de Vries', tekst: 'Hoi Sanne,\n\nWat leuk dat jullie het 10-jarig bestaan met ons willen vieren. 14 juni staat bij ons nog vrij.\n\nVoor 80 gasten denk ik aan ons Signature Menu, met gerookte bloemkool als vegetarische hoofdrol. Ik stuur je deze week een offerte.\n\nHoe laat willen jullie aan tafel?\n\nGroet,\nMathijs', vragen: 'Staat 14 juni echt nog vrij in je agenda?', steunt_op: 'Geschreven op basis van de aanvraag en je agenda van juni.' },
         buren: [{ soort: 'Aanvraag', label: 'Sanne de Vries', href: '/verkoop/leads' }],
     },
-    2: { tekst: 'Hoi,\n\nWe zoeken een bbq-cateraar voor de 50e verjaardag van mijn vrouw, op zaterdag 5 juli. Zo’n 40 man in de tuin. Zijn jullie die dag nog vrij en wat kost zoiets ongeveer?\n\nGroet,\nTom', concept: { onderwerp: 'Re: Verjaardag 50 jaar, kunnen jullie op 5 juli?', tekst: 'Hoi Tom,\n\nGefeliciteerd alvast! Zaterdag 5 juli kan nog.\n\nVoor 40 gasten kom je bij ons uit op [in te vullen: prijs per persoon]. Zal ik een offerte maken?\n\nGroet,\nMathijs', vragen: '', steunt_op: 'Geschreven op basis van de mail. Ik heb geen prijs verzonnen: die vul je zelf in.' } },
+    2: { tekst: 'Hoi,\n\nWe zoeken een bbq-cateraar voor de 50e verjaardag van mijn vrouw, op zaterdag 5 juli. Zo’n 40 man in de tuin. Zijn jullie die dag nog vrij en wat kost zoiets ongeveer?\n\nGroet,\nTom', concept: { id: 'c', onderwerp: 'Re: Verjaardag 50 jaar, kunnen jullie op 5 juli?', tekst: 'Hoi Tom,\n\nGefeliciteerd alvast! Zaterdag 5 juli kan nog.\n\nVoor 40 gasten kom je bij ons uit op [in te vullen: prijs per persoon]. Zal ik een offerte maken?\n\nGroet,\nMathijs', vragen: '', steunt_op: 'Geschreven op basis van de mail. Ik heb geen prijs verzonnen: die vul je zelf in.' } },
     3: { tekst: 'Geachte heer Berkhout,\n\nIn de bijlage vindt u onze factuur 2026-1187 voor de levering van week 49.\n\nMet vriendelijke groet,\nSlagerij Voorbeeld', bijlagen: [{ deel: '1', naam: 'Factuur-2026-1187.pdf', soort: 'application/pdf', teOpenen: true }], buren: [{ soort: 'Leverancier', label: 'Slagerij Voorbeeld', href: '/leveranciers' }] },
     4: { tekst: 'Bijgaand ontvangt u de factuur. Betaling binnen 14 dagen.', bijlagen: [{ deel: '1', naam: 'factuur-december.pdf', soort: 'application/pdf', teOpenen: true }, { deel: '2', naam: 'algemene-voorwaarden.docx', soort: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', teOpenen: false }] },
     12: { tekst: 'In de bijlage vindt u de creditfactuur voor de retour.', bijlagen: [{ deel: '1', naam: 'creditfactuur-0042.pdf', soort: 'application/pdf', teOpenen: true }] },
@@ -50,10 +52,19 @@ const TEKST: Record<number, Partial<Omit<OpenMail, 'ok'>>> = {
     5: {
         tekst: 'Hoi Mathijs,\n\nMijn schoonmoeder heeft een selderij-allergie. Zit dat in de rub of in de saus van de brisket?\n\nGroetjes,\nLotte',
         gesprek: [{ van: 'Jij', wanneer: uurGeleden(30), tekst: 'Hoi Lotte, leuk dat jullie komen eten. Laat het weten als er allergieën zijn.', vanMij: true }, { van: 'Lotte Bakker', wanneer: uurGeleden(54), tekst: 'Kunnen we zaterdag met zes man komen?', vanMij: false }],
-        concept: { onderwerp: 'Re: Vraag over allergenen bij de brisket', tekst: 'Hoi Lotte,\n\nGoed dat je het vraagt. [in te vullen: zit er selderij in de rub of de saus?]\n\nGroet,\nMathijs', vragen: 'Ik weet niet zeker of er selderij in zit. Kijk dat na in de allergenenkaart voordat je verstuurt.', steunt_op: 'Geschreven op basis van dit gesprek. Allergenen vul ik nooit zelf in.' },
+        concept: { id: 'c', onderwerp: 'Re: Vraag over allergenen bij de brisket', tekst: 'Hoi Lotte,\n\nGoed dat je het vraagt. [in te vullen: zit er selderij in de rub of de saus?]\n\nGroet,\nMathijs', vragen: 'Ik weet niet zeker of er selderij in zit. Kijk dat na in de allergenenkaart voordat je verstuurt.', steunt_op: 'Geschreven op basis van dit gesprek. Allergenen vul ik nooit zelf in.' },
         buren: [{ soort: 'Klant', label: 'Lotte Bakker', href: '/klanten' }],
     },
-    6: { tekst: 'Dank voor de offerte! Kunnen we er nog een dessert bij doen, en wat kost dat extra?\n\nPieter', buren: [{ soort: 'Klant', label: 'Pieter Smit', href: '/klanten' }, { soort: 'Offerte', label: 'OFF-2026-041', href: '/offertes' }], concept: { onderwerp: 'Re: Offerte OFF-2026-041', tekst: 'Hoi Pieter,\n\nDat kan zeker. Ik pas de offerte aan en stuur hem vandaag opnieuw.\n\nGroet,\nMathijs', vragen: '', steunt_op: 'Geschreven op basis van offerte OFF-2026-041.' } },
+    13: {
+        tekst: 'Hoi,\n\nStaat mijn borrelplank woensdag klaar? En wat moet ik dan nog betalen?\n\nEva',
+        controle: { tonen: true, bestellingen: [{ totaal: 2048, rest: 2048, regels: [1024, 2048], gekoppeld: true }] }, buren: [{ soort: 'Bestelling', label: 'WB-0001', href: '/verkoop/bestellingen' }],
+        concept: { id: 'c', onderwerp: 'Re: Mijn borrelplank', tekst: 'Hoi Eva,\n\nWoensdag vanaf 09:00 uur staat hij klaar. Het totaal is € 24,80, dat betaal je bij het afhalen.\n\nGroet,\nMathijs', vragen: '', steunt_op: 'Geschreven op basis van je bestelling.' },
+    },
+    14: {
+        tekst: 'Hoi,\n\nIk wil graag een hapjesplank voor 6 personen bestellen.\nPrijs per persoon 6,00\nTotaal 36,00\n\nBram',
+        concept: { id: 'c', onderwerp: 'Re: Hapjesplank', tekst: 'Hoi Bram,\n\nLeuk! Volgens je aanvraag is het totaal € 36,00. We geven daar 5% korting op.\n\nGroet,\nMathijs', vragen: '', steunt_op: 'Geschreven op basis van de mail.' },
+    },
+    6: { tekst: 'Dank voor de offerte! Kunnen we er nog een dessert bij doen, en wat kost dat extra?\n\nPieter', buren: [{ soort: 'Klant', label: 'Pieter Smit', href: '/klanten' }, { soort: 'Offerte', label: 'OFF-2026-041', href: '/offertes' }], concept: { id: 'c', onderwerp: 'Re: Offerte OFF-2026-041', tekst: 'Hoi Pieter,\n\nDat kan zeker. Ik pas de offerte aan en stuur hem vandaag opnieuw.\n\nGroet,\nMathijs', vragen: '', steunt_op: 'Geschreven op basis van offerte OFF-2026-041.' } },
     7: { tekst: 'Korte tekst.' },
     8: { tekst: 'Lees het laatste nieuws uit de branche.\n\nUitschrijven kan onderaan deze mail.' },
     9: { tekst: 'We hebben € 312,40 naar je rekening overgemaakt.' },
@@ -80,7 +91,7 @@ function voorbeeldPdf(regel: string): Blob {
     return new Blob([pdf], { type: 'application/pdf' });
 }
 
-function maakNepActies(begin: MailRij[], inPorties: MailRij[] = [], ophalenMislukt = false, eerstBezig = 0): MailActies {
+function maakNepActies(begin: MailRij[], inPorties: MailRij[] = [], ophalenMislukt = false, eerstBezig = 0, tonen = true): MailActies {
     /* Stand "bezig": er loopt al een ophaalronde (ander tabblad); het scherm wacht en vraagt het opnieuw. */
     let nogBezig = eerstBezig;
     let mails = begin.map((m) => ({ ...m }));
@@ -103,12 +114,15 @@ function maakNepActies(begin: MailRij[], inPorties: MailRij[] = [], ophalenMislu
             await even(nr(id) === 3 ? 1500 : undefined);
             const t = TEKST[nr(id)];
             if (!t) return { ok: false as const, fout: 'Deze mail is niet gevonden.' };
-            return { ok: true as const, tekst: '', gesprek: [], bijlagen: [], concept: null, buren: [], ...t };
+            const open = { ok: true as const, tekst: '', gesprek: [], bijlagen: [], concept: null, controle: { tonen, bestellingen: [] }, buren: [], ...t };
+            return { ...open, controle: open.controle && { ...open.controle, tonen } };
         },
         async eenMail(id) { return vind(id) ?? null; },
         async verstuur(input) {
             await even(700);
-            const { mailId, onderwerp, tekst } = input as { mailId: string; onderwerp: string; tekst: string };
+            const { mailId, onderwerp, tekst, concept } = input as { mailId: string; onderwerp: string; tekst: string; concept: unknown };
+            /* Te zien in de console: wat er naast de mail meegaat voor de telling. */
+            console.info('[proef] telling', JSON.stringify(concept));
             const m = vind(mailId);
             const r = zetAf(mailId, 'verstuurd');
             if (r.ok && m) mails.push({ ...m, id: `00000000-0000-4000-8000-${String(100 + mails.length).padStart(12, '0')}`, map: 'verstuurd', aan: `${m.van_naam ?? ''} <${m.van_email}>`, onderwerp, stukje: tekst.slice(0, 120), ontvangen_at: new Date().toISOString(), afgehandeld_hoe: 'voor_start' });
@@ -142,7 +156,7 @@ function maakNepActies(begin: MailRij[], inPorties: MailRij[] = [], ophalenMislu
         async andersSchrijven(id, opdracht) {
             await even(1200);
             const m = vind(id);
-            return { ok: true as const, concept: { onderwerp: `Re: ${m?.onderwerp ?? ''}`, tekst: `Hoi ${m?.van_naam?.split(' ')[0] ?? ''},\n\n(Nieuw concept${opdracht ? `, op jouw aanwijzing: ${opdracht}` : ''}.)\n\nGroet,\nMathijs`, vragen: '', steunt_op: 'Nepconcept van het proefscherm.' } };
+            return { ok: true as const, concept: { id: 'c', onderwerp: `Re: ${m?.onderwerp ?? ''}`, tekst: `Hoi ${m?.van_naam?.split(' ')[0] ?? ''},\n\n(Nieuw concept${opdracht ? `, op jouw aanwijzing: ${opdracht}` : ''}.)\n\nGroet,\nMathijs`, vragen: '', steunt_op: 'Nepconcept van het proefscherm.' } };
         },
         async vanAdressen() { return { ok: true as const, adressen: [{ adres: 'info@hop-bites.example', naam: 'Hop & Bites' }, { adres: 'mathijs@voorbeeld.example', naam: null }], gekozen: 'info@hop-bites.example' }; },
         async zoekMail(q) {
@@ -168,9 +182,9 @@ function maakNepActies(begin: MailRij[], inPorties: MailRij[] = [], ophalenMislu
     };
 }
 
-export default function Proef({ stand }: { stand: 'vol' | 'leeg' | 'koppelen' | 'verlopen' | 'porties' | 'mislukt' | 'bezig' }) {
-    const begin = stand === 'vol' || stand === 'verlopen' ? BEGIN : LEEG;
-    const acties = useMemo(() => maakNepActies(begin, stand === 'porties' || stand === 'bezig' ? BEGIN : [], stand === 'mislukt', stand === 'bezig' ? 1 : 0), [begin, stand]);
+export default function Proef({ stand }: { stand: 'vol' | 'leeg' | 'koppelen' | 'verlopen' | 'porties' | 'mislukt' | 'bezig' | 'schaduw' }) {
+    const begin = stand === 'vol' || stand === 'verlopen' || stand === 'schaduw' ? BEGIN : LEEG;
+    const acties = useMemo(() => maakNepActies(begin, stand === 'porties' || stand === 'bezig' ? BEGIN : [], stand === 'mislukt', stand === 'bezig' ? 1 : 0, stand !== 'schaduw'), [begin, stand]);
     return (
         <MailScherm
                 begin={begin.filter((m) => m.status !== 'afgehandeld' || m.map === 'verstuurd')}

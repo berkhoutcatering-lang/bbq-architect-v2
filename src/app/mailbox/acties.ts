@@ -7,10 +7,14 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { mailBestelling, type MailUitslag } from '@/lib/kantoor/bestellen/klaarzetten';
+import { laadModi, modusVan } from '@/lib/kantoor/schaduw';
 import { GmailToegangFout } from '@/lib/souschef/gmail';
 import { leesFeiten, leesTekst, vanMij, vindMailBijlage } from '@/lib/mail/bericht';
 import { schrijfMailConcept } from '@/lib/mail/concepten';
+import { KEURSTANDEN, type BestellingBedragen } from '@/lib/mail/controle';
 import { maakDeur } from '@/lib/mail/deur';
+import { metLeerlog, telStand, type Leerregel, type Stand } from '@/lib/mail/leerlog';
+import { bewaarLeerregel, laadBestellingen, leesConcept } from '@/lib/mail/leerlogServer';
 import { adresKop } from '@/lib/mail/mime';
 import type { KistjeStand } from '@/lib/mail/kistje';
 import { factuurNaarKistje } from '@/lib/mail/factuurServer';
@@ -100,25 +104,39 @@ export interface OpenMail {
     gesprek: { van: string; wanneer: string; tekst: string; vanMij: boolean }[];
     /** teOpenen: een pdf of plaatje, dat kan in beeld. De rest is alleen te downloaden. */
     bijlagen: { deel: string; naam: string; soort: string; teOpenen: boolean }[];
-    concept: { onderwerp: string; tekst: string; vragen: string; steunt_op: string } | null;
+    concept: { id: string; onderwerp: string; tekst: string; vragen: string; steunt_op: string } | null;
+    /** Waar de bedragen in het concept tegen gelegd worden. Null als de bestellingen niet te lezen waren: dan geen controle. `tonen`: mag de regel op het scherm? */
+    controle: { tonen: boolean; bestellingen: BestellingBedragen[] } | null;
     buren: { soort: string; label: string; href: string }[];
+}
+
+/** De controle is extra: lukt het lezen niet, dan opent de mail gewoon, zonder regel. */
+async function laadControle(s: Sessie, vanEmail: string, orderId: number | null): Promise<OpenMail['controle']> {
+    try {
+        const [modi, bestellingen] = await Promise.all([laadModi(s.svc), laadBestellingen(s.sb, s.orgId, vanEmail, orderId)]);
+        return { tonen: modusVan(modi, 'klantmail') === 'echt', bestellingen };
+    } catch (e) {
+        console.error('[mailbox/controle]', e instanceof Error ? e.message : e);
+        return null;
+    }
 }
 
 export async function leesMail(id: string) {
     if (!UUID.safeParse(id).success) return { ok: false as const, fout: 'Onbekende mail.' };
     return met<OpenMail | { ok: false; fout: string }>(async (s) => {
         const { data: rij } = await s.sb.from('mail_berichten')
-            .select('gmail_id, thread_id, klant_id, lead_id, offerte_id, event_id, winkel_order_id, leverancier_id').eq('id', id).maybeSingle();
+            .select('gmail_id, thread_id, van_email, klant_id, lead_id, offerte_id, event_id, winkel_order_id, leverancier_id').eq('id', id).maybeSingle();
         if (!rij) return { ok: false, fout: 'Deze mail is niet gevonden.' };
-        const [gesprekRuw, concept, klant, lead, offerte, event, order, leverancier] = await Promise.all([
+        const [gesprekRuw, concept, klant, lead, offerte, event, order, leverancier, controle] = await Promise.all([
             s.gmail.haalGesprek(rij.thread_id as string),
-            s.sb.from('mail_concepten').select('onderwerp, tekst, vragen, steunt_op').eq('mail_id', id).eq('status', 'klaar').maybeSingle(),
+            s.sb.from('mail_concepten').select('id, onderwerp, tekst, vragen, steunt_op').eq('mail_id', id).eq('status', 'klaar').maybeSingle(),
             rij.klant_id ? s.sb.from('klanten').select('id, naam').eq('id', rij.klant_id).maybeSingle() : null,
             rij.lead_id ? s.sb.from('leads').select('id, naam').eq('id', rij.lead_id).maybeSingle() : null,
             rij.offerte_id ? s.sb.from('offertes').select('id, nummer').eq('id', rij.offerte_id).maybeSingle() : null,
             rij.event_id ? s.sb.from('events').select('id, name').eq('id', rij.event_id).maybeSingle() : null,
             rij.winkel_order_id ? s.sb.from('winkel_orders').select('id, nummer').eq('id', rij.winkel_order_id).maybeSingle() : null,
             rij.leverancier_id ? s.sb.from('leveranciers').select('id, naam').eq('id', rij.leverancier_id).maybeSingle() : null,
+            laadControle(s, String(rij.van_email ?? ''), (rij.winkel_order_id as number | null) ?? null),
         ]);
         const deMail = gesprekRuw.find((b) => b.id === rij.gmail_id);
         if (!deMail) return { ok: false, fout: 'Deze mail staat niet meer in Gmail.' };
@@ -139,6 +157,7 @@ export async function leesMail(id: string) {
             }),
             bijlagen: feiten.bijlagen.map((b) => ({ ...b, teOpenen: !!vindMailBijlage(deMail, b.deel)?.inBeeld })),
             concept: (concept.data as OpenMail['concept']) ?? null,
+            controle,
             buren,
         };
     });
@@ -151,6 +170,8 @@ const Antwoord = z.object({
     onderwerp: z.string().trim().min(1, 'Onderwerp ontbreekt').max(300),
     tekst: z.string().trim().min(1, 'Tekst ontbreekt').max(20000),
     vanAdres: z.string().email(),
+    /** Het concept dat op zijn scherm stond, en wat de controle daarvan vond. Alleen voor de telling; klopt het niet, dan gaat de mail toch weg. */
+    concept: z.object({ id: UUID, controle: z.enum([...KEURSTANDEN, 'niet_gedraaid']), oordeel: z.enum(['terecht', 'onterecht']).nullable() }).nullable().catch(null),
 });
 
 /** Het van-adres moet echt een adres van hem zijn (Gmail-adres of geverifieerd alias); de naam komt uit Gmail of de instellingen. */
@@ -170,7 +191,13 @@ export async function verstuur(input: unknown): Promise<Uitslag> {
     return met<Uitslag>(async (s) => {
         const van = await afzender(s, p.data.vanAdres);
         if (!van) return { ok: false, fout: 'Vanaf dit adres kun je niet versturen.' };
-        return verstuurAntwoord(maakDeur(s.svc, s.userId, s.orgId), s.gmail, { mailId: p.data.mailId, onderwerp: p.data.onderwerp, tekst: p.data.tekst, van });
+        const wie = { userId: s.userId, orgId: s.orgId };
+        const c = p.data.concept;
+        const deur = metLeerlog(maakDeur(s.svc, s.userId, s.orgId), {
+            lees: (mailId) => leesConcept(s.svc, { ...wie, mailId, conceptId: c?.id ?? null }), bewaar: (r) => bewaarLeerregel(s.svc, wie, r),
+            controle: c?.controle ?? 'niet_gedraaid', oordeel: c?.oordeel ?? null,
+        });
+        return verstuurAntwoord(deur, s.gmail, { mailId: p.data.mailId, onderwerp: p.data.onderwerp, tekst: p.data.tekst, van });
     });
 }
 
@@ -239,9 +266,17 @@ export async function andersSchrijven(mailId: string, opdracht: string): Promise
     return met(async (s) => {
         const r = await schrijfMailConcept(s.svc, s.gmail, { userId: s.userId, orgId: s.orgId, mailId, opdracht: wens || 'Schrijf een antwoord op deze mail.' });
         if (r.ok === false) return { ok: false as const, fout: r.fout };
-        const { data } = await s.sb.from('mail_concepten').select('onderwerp, tekst, vragen, steunt_op').eq('mail_id', mailId).eq('status', 'klaar').maybeSingle();
+        const { data } = await s.sb.from('mail_concepten').select('id, onderwerp, tekst, vragen, steunt_op').eq('mail_id', mailId).eq('status', 'klaar').maybeSingle();
         return { ok: true as const, concept: (data as OpenMail['concept']) ?? null };
     });
+}
+
+/** De tussenstand voor het tabblad Schrijfstijl. Null als hij niet te lezen is. RLS toont alleen zijn eigen regels. */
+export async function conceptStand(): Promise<Stand | null> {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.from('mail_leerlog').select('verschil, bedrag_anders, controle, oordeel').order('created_at', { ascending: false }).limit(1000);
+    if (error) { console.error('[mailbox/stand]', error.message); return null; }
+    return telStand(data as Pick<Leerregel, 'verschil' | 'bedrag_anders' | 'controle' | 'oordeel'>[]);
 }
 
 /* ── Adressen en zoeken ────────────────────────────────────────────────── */

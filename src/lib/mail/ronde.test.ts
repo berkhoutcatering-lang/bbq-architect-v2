@@ -105,3 +105,15 @@ describe('naCron met oude facturen', () => {
         expect(beoordeel(200, naCron([{ ok: false, fout: 'verlopen' }, { ok: true, oud: { fout: 'Gmail gaf 429' } }])).melding).toMatch(/^1 van 2 mislukt: verlopen/);
     });
 });
+
+describe('naCron met het tellen van antwoorden uit Gmail', () => {
+    it('telt op, en zwijgt als er niets was', () => {
+        expect(naCron([{ ok: true, leerlog: { geteld: 2 } }, { ok: true, leerlog: { geteld: 1 } }])).toMatchObject({ gelukt: 2, leerlog: { geteld: 3 } });
+        expect(naCron([{ ok: true, leerlog: { geteld: 0 } }])).not.toHaveProperty('leerlog');
+    });
+    it('gaat het mis, dan staat dat in Onderhoud, ook samen met de oude facturen', () => {
+        expect(beoordeel(200, naCron([{ ok: true, leerlog: { fout: 'tabel weg' } }])).melding).toBe('Nieuwe mail is binnen. Antwoorden uit Gmail tellen lukte niet: tabel weg');
+        expect(beoordeel(200, naCron([{ ok: true, leerlog: { geteld: 4, mislukt: 1 } }])).melding).toBe('Nieuwe mail is binnen. Antwoorden uit Gmail tellen lukte niet: 1 gesprek niet te lezen');
+        expect(beoordeel(200, naCron([{ ok: true, leerlog: { fout: 'x' }, oud: { fout: 'y' } }])).melding).toBe('Nieuwe mail is binnen. Oude facturen ophalen lukte niet: y. Antwoorden uit Gmail tellen lukte niet: x');
+    });
+});
