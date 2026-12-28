@@ -549,7 +549,10 @@ export async function receiveOrderAction(input: unknown) {
             const { data: regels, error } = await sb.from('inkoop_order_lines').select('id, winkel_product_id, qty_received').eq('concept_order_id', order.id).not('winkel_product_id', 'is', null);
             if (error) throw new Error('Dit kon niet nagekeken worden. Er is niets geboekt. Probeer het nog eens.');
             const erbij = regels.filter((r) => parsed.lines.some((l) => l.line_id === r.id && l.qty_received > Number(r.qty_received ?? 0))).map((r) => r.winkel_product_id as string);
-            const net = await netDoorKantoor(sb, orgId, erbij, andereLeveringen(order.send_note));
+            const net = await netDoorKantoor(sb, orgId, erbij, andereLeveringen(order.send_note)).catch((e) => {
+                console.error('[inkoop/receiveOrder] nakijken bij het kantoor', e);
+                throw new Error('Dit kon niet nagekeken worden. Er is niets geboekt. Probeer het nog eens.');
+            });
             if (net) return { ok: false as const, error: net, dubbel: true as const };
         }
         await markOrderReceived(sb, orgId, order.id, parsed.lines.map(function (l) {

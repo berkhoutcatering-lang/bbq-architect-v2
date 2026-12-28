@@ -200,12 +200,12 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
                 if (confirm(res.error)) res = await boek(true);
                 else {
                     /* Dezelfde doos: dan is de bestelling binnen en hoeft er niets bij de voorraad. */
-                    if (confirm('Dan is er niets geboekt. Zat deze bestelling bij de levering die al geteld is? Met OK gaat hij van de lijst. Je voorraad verandert niet.')) {
+                    if (confirm('Er is niets geboekt. Zat de hele bestelling bij wat al geteld is? Met OK gaat hij van de lijst en verandert je voorraad niet.\n\nZat maar een deel erbij? Kies Annuleren, zet wat al geteld is op 0 en boek de rest.')) {
                         const uit = await bestellingIsBinnen({ id: order.id });
                         if ('error' in uit) showToast(uit.error, 'error'); else showToast('De bestelling is van de lijst. Je voorraad is niet veranderd.', 'success');
                         router.refresh();
+                        onClose();
                     }
-                    onClose();
                     return;
                 }
             }

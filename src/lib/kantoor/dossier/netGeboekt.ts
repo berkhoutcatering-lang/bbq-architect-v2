@@ -23,10 +23,12 @@ export async function netDoorKantoor(sb: SupabaseClient, orgId: string, producte
         .gte('created_at', new Date(nu.getTime() - DAGEN * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(1_000);
     if (error) throw error;
     /* De sleutel eindigt op de levering: kantoor:<dossier>:r1:p<product>:o<levering>. */
-    const m = (data as unknown as Mutatie[] | null)?.find((x) => !beantwoord.some((id) => x.idempotency_key?.endsWith(`:o${id}`)));
-    if (!m) return null;
-    const dag = new Date(m.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
-    return `Op ${dag} is ${stuks(Number(m.hoeveelheid), m.winkel_producten)} al geteld en geboekt bij Uitpakken. Is dit een andere doos? Dan komt hij er nu bij.`;
+    const net = ((data ?? []) as unknown as Mutatie[]).filter((x) => !beantwoord.some((id) => x.idempotency_key?.endsWith(`:o${id}`)))
+        .map((m) => ({ dag: new Date(m.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' }), wat: stuks(Number(m.hoeveelheid), m.winkel_producten) }));
+    if (!net.length) return null;
+    if (net.length === 1) return `Op ${net[0].dag} is ${net[0].wat} al geteld en geboekt bij Uitpakken. Is dit een andere doos? Dan komt hij er nu bij.`;
+    /* Eén antwoord geldt voor alles. Dan moet ook alles er staan, anders zegt hij ja op iets wat hij niet zag. */
+    return `Dit is al geteld en geboekt bij Uitpakken:\n${net.map((x) => `- ${x.dag}: ${x.wat}`).join('\n')}\nZijn het allemaal andere dozen dan wat je nu boekt? Dan komt alles er nu bij.`;
 }
 
 type Wacht = { afgetikt_at: string | null; ontvangen_aantal: number | string | null; gefactureerd_aantal: number | string | null; winkel_producten: Mutatie['winkel_producten']; voorraad_invoer: { kantoor_echt_periode: string | null; kantoor_dossiers: { modus: string } | null; kantoor_ketens: { modus: string } | null } | null };

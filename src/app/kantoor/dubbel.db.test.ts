@@ -526,6 +526,24 @@ describe.skipIf(!lokaal)('dezelfde doos langs twee wegen (testdatabase)', () => 
         }
     });
 
+    it('meer leveringen in die tijd: de vraag noemt ze allemaal, en een deel boeken kan met 0', async () => {
+        const [t, u] = [await toneel(), await toneel()];
+        for (const x of [t, t, u]) expect(await (await x.geteld(await x.factuur())).boek()).toMatchObject(GEBOEKT);
+        const o = await t.bestelling(24, { sent: 10 });
+        const extra = eis<{ id: string }>(await sb.from('inkoop_order_lines').insert({ organization_id: ORG, concept_order_id: o.id, winkel_product_id: u.product, naam: u.naam, qty_needed: 24, qty_ordered: 24, unit: 'stuk' }).select('id').single()).id;
+        const boek = (n: number, m: number, anders = false) => receiveOrderAction({ concept_order_id: o.id, anders, lines: [{ line_id: o.regel, qty_received: n }, { line_id: extra, qty_received: m }] });
+        const uit = await boek(24, 24);
+        expect(uit).toMatchObject({ ok: false, dubbel: true });
+        const zin = 'error' in uit ? uit.error : '';
+        expect(zin.match(new RegExp(`24 st\\. van ${t.naam}`, 'g'))).toHaveLength(2);
+        expect(zin).toContain(`24 st. van ${u.naam}`);
+        /* Alleen t kwam echt binnen; u was al geteld en gaat op 0. De vraag gaat dan alleen nog over t. */
+        const deel = await boek(24, 0);
+        expect('error' in deel ? deel.error : '').not.toContain(u.naam);
+        expect(await boek(24, 0, true)).toEqual({ ok: true });
+        expect([await t.stand(), await u.stand()]).toEqual([72, 24]);
+    });
+
     it('een bestelling die pas dagen na de levering op besteld is gezet, vraagt het ook', async () => {
         const t = await toneel();
         expect(await (await t.geteld(await t.factuur())).boek()).toMatchObject(GEBOEKT);

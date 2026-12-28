@@ -192,7 +192,7 @@ export default function Controlescherm({ data, scanOpen }: { data: ControleData;
                     <Button icon={<Check size={15} />} disabled={!status.ok} loading={bezig === 'boek'} onClick={() => void doe('boek', async () => {
                         const r = await boekOntvangst({ id: k.id });
                         if (!('dubbel' in r && r.dubbel)) return r;
-                        return confirm(r.error) ? boekOntvangst({ id: k.id, anders: true }) : { error: 'Er is niets geboekt.' };
+                        return confirm(r.error) ? boekOntvangst({ id: k.id, anders: true }) : { error: 'Er is niets geboekt. Zat een deel er al bij? Tik daar op Overslaan en boek de rest.' };
                     }, (d) => `Geboekt: ${d.winkel ? `${d.winkel} in de winkel` : ''}${d.winkel && d.makerij ? ', ' : ''}${d.makerij ? `${d.makerij} in de makerij` : ''}`)}>Klopt, boeken</Button>
                 </div>
             )}
