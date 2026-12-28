@@ -33,14 +33,31 @@ describe('een taak zonder resultaat', () => {
 });
 
 describe('de pinbewaker', () => {
-    const rij = (...s: string[]) => s.map((stand, i) => ({ stand, created_at: `2026-12-${String(20 - i).padStart(2, '0')}T10:00:00Z` }));
+    const nu = new Date('2026-12-20T12:00:00Z');
+    /** Nieuwste eerst, een uur uit elkaar; 'Rejected' is een kaart die de bank weigerde. */
+    const rij = (...s: string[]) => s.map((x, i) => ({ stand: x === 'Rejected' ? 'mislukt' : x, mypos_status: x === 'Rejected' ? x : x === 'mislukt' ? 'Failed' : null, created_at: new Date(nu.getTime() - (i + 1) * 3_600_000).toISOString() }));
+    const oordeel = (...s: string[]) => oordeelMypos(rij(...s), nu);
     it('drie mislukt op rij is rood, met de laatste gelukte dag', () => {
-        expect(oordeelMypos(rij('mislukt', 'geannuleerd', 'mislukt', 'mislukt', 'gelukt'))).toMatchObject({ kleur: 'rood', zin: expect.stringContaining('16 december') });
-        expect(oordeelMypos(rij('mislukt', 'mislukt', 'mislukt')).kleur).toBe('rood');
+        expect(oordeel('mislukt', 'geannuleerd', 'mislukt', 'mislukt', 'gelukt')).toMatchObject({ kleur: 'rood', zin: expect.stringContaining('20 december') });
+        expect(oordeel('mislukt', 'mislukt', 'mislukt').kleur).toBe('rood');
     });
     it('een losse fout is oranje, gelukt is groen, niets is grijs', () => {
-        expect(oordeelMypos(rij('mislukt', 'gelukt')).kleur).toBe('oranje');
-        expect(oordeelMypos(rij('gelukt', 'mislukt', 'mislukt', 'mislukt')).kleur).toBe('groen');
-        expect(oordeelMypos(rij('geannuleerd', 'wacht')).kleur).toBe('grijs');
+        expect(oordeel('mislukt', 'gelukt').kleur).toBe('oranje');
+        expect(oordeel('gelukt', 'mislukt', 'mislukt', 'mislukt').kleur).toBe('groen');
+        expect(oordeel('geannuleerd', 'wacht').kleur).toBe('grijs');
+        expect(oordeel()).toEqual({ kleur: 'grijs', zin: 'Al even geen pinbetaling via de koppeling.' });
+    });
+    it('een geweigerde kaart is geen koppelfout en telt niet mee', () => {
+        expect(oordeel('Rejected', 'Rejected', 'Rejected', 'gelukt').kleur).toBe('groen');
+        expect(oordeel('Rejected', 'Rejected', 'Rejected').kleur).toBe('grijs');
+        expect(oordeel('mislukt', 'Rejected', 'mislukt', 'Rejected', 'mislukt').kleur).toBe('rood');
+    });
+    it('een fout zonder antwoord van myPOS (sleutels, terminal bezet) telt wel mee', () => {
+        expect(oordeelMypos(rij('mislukt', 'mislukt', 'mislukt').map((r) => ({ ...r, mypos_status: null })), nu).kleur).toBe('rood');
+    });
+    it('ouder dan zeven dagen telt niet: grijs in plaats van elke dag opnieuw rood', () => {
+        const oud = rij('mislukt', 'mislukt', 'mislukt');
+        expect(oordeelMypos(oud, new Date('2026-12-27T08:00:00Z')).kleur).toBe('rood');
+        expect(oordeelMypos(oud, new Date('2026-12-27T12:00:00Z'))).toEqual({ kleur: 'grijs', zin: 'Al even geen pinbetaling via de koppeling.' });
     });
 });

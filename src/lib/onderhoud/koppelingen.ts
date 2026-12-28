@@ -5,7 +5,8 @@
  *             niet omdat Google hem introk: rood, opnieuw koppelen.
  *   Gemini    de lijst met modellen opvragen (gratis, maakt geen beeld).
  *   Elings    één verzoek naar hun winkel (products.json, één product).
- *   myPOS     de laatste pinbetalingen via de koppeling: drie mislukt op rij is rood.
+ *   myPOS     de pinbetalingen via de koppeling van de laatste 7 dagen: drie mislukt op rij
+ *             is rood. Een kaart die de bank weigert telt niet: dan werkt de koppeling juist.
  *             Er gaat geen betaling of verzoek naar myPOS.
  *   Metricool nog niet gekoppeld: grijs. Staat er een sleutel, dan oranje
  *             "nog niet getest" tot chat 6 de koppeling bouwt.
@@ -48,10 +49,15 @@ export function oordeelGmail(t: { ok: true; email: string | null } | { ok: false
     return { kleur: 'rood', zin: 'Gmail is niet (meer) gekoppeld.' };
 }
 
-/** Zuiver: de laatste pinbetalingen via de koppeling, nieuwste eerst. Afgebroken telt niet: dat deed iemand zelf. */
-export function oordeelMypos(rijen: { stand: string; created_at: string }[]): Pick<Koppeling, 'kleur' | 'zin'> {
-    const af = rijen.filter((r) => r.stand === 'gelukt' || r.stand === 'mislukt');
-    if (af.length === 0) return { kleur: 'grijs', zin: 'Nog geen pinbetaling via de koppeling.' };
+interface Pinrij { stand: string; mypos_status: string | null; created_at: string }
+const pinGrens = (nu: Date) => new Date(nu.getTime() - 7 * 86_400_000);
+/**
+ * Zuiver: de pinbetalingen via de koppeling, nieuwste eerst. Afgebroken telt niet: dat deed iemand zelf. Een geweigerde kaart
+ * (Rejected) ook niet. Alleen de laatste 7 dagen: pint de winkel met de hand, dan komt er niets bij en blijft een oude fout niet rood.
+ */
+export function oordeelMypos(rijen: Pinrij[], nu = new Date()): Pick<Koppeling, 'kleur' | 'zin'> {
+    const af = rijen.filter((r) => new Date(r.created_at) >= pinGrens(nu) && (r.stand === 'gelukt' || (r.stand === 'mislukt' && r.mypos_status !== 'Rejected')));
+    if (af.length === 0) return { kleur: 'grijs', zin: 'Al even geen pinbetaling via de koppeling.' };
     const opRij = af.findIndex((r) => r.stand === 'gelukt');
     const mis = opRij === -1 ? af.length : opRij;
     if (mis >= 3) {
@@ -97,8 +103,8 @@ export async function controleerKoppelingen(svc: SupabaseClient, haal: Haal = fe
     uit.push({ naam: 'Elings', ...oordeelElings(e.status, heeft) });
 
     /* myPOS: alleen kijken naar wat er al gebeurde. */
-    const { data: pin, error: pinFout } = await svc.from('toonbank_pinbetalingen').select('stand, created_at').order('created_at', { ascending: false }).limit(200);
-    if (!pinFout) uit.push({ naam: 'myPOS', ...oordeelMypos((pin ?? []) as { stand: string; created_at: string }[]) });
+    const { data: pin, error: pinFout } = await svc.from('toonbank_pinbetalingen').select('stand, mypos_status, created_at').gte('created_at', pinGrens(new Date()).toISOString()).order('created_at', { ascending: false }).limit(200);
+    if (!pinFout) uit.push({ naam: 'myPOS', ...oordeelMypos((pin ?? []) as Pinrij[]) });
 
     /* Metricool: nog te koppelen (chat 6). */
     uit.push(process.env.METRICOOL_API_TOKEN
