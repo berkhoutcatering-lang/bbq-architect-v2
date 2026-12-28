@@ -145,7 +145,7 @@ export async function draaiOnderhoud(svc: SupabaseClient, nu = new Date(), anthr
         }
     }
     /* Stap K1: meetregels van de kassa ouder dan 90 dagen worden een telling. Bestaat de functie nog niet
-       (migratie 20270102090000), dan is er niets op te ruimen. */
+       (migratie 20270106090000), dan is er niets op te ruimen. */
     const opruimen = await svc.rpc('toonbank_meetregels_opruimen', { p_dagen: 90 });
     if (opruimen.error && !['PGRST202', '42883'].includes(String(opruimen.error.code))) fouten.push(`meetregels opruimen: ${opruimen.error.message}`);
     return { ok: fouten.length === 0, bolletjes: telling(b), meldingenNieuw: gemaakt, uitgelegd, mislukt: fouten.length, fouten };

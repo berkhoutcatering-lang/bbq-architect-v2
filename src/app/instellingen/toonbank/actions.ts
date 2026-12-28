@@ -182,7 +182,7 @@ export async function zetToonbankInstellingen(input: unknown): Promise<ActionRes
         contant_limiet_cents: z.number().int().min(1, 'De contantgrens is meer dan € 0').max(300_000, 'Contant kan nooit vanaf € 3.000 (wet sinds 1 januari 2026)'),
         /* Contract 1.4: echte stickers met een prijs uit het gewicht (migratie 20261103120000). */
         gewicht_toegestaan: z.boolean().optional(),
-        /* Stap K1: de kassa schrijft mee (migratie 20270102090000). */
+        /* Stap K1: de kassa schrijft mee (migratie 20270106090000). */
         meten_aan: z.boolean().optional(),
     }).safeParse(input);
     if (!parsed.success) return { error: eersteFout(parsed.error) };

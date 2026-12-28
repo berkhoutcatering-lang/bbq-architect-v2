@@ -446,7 +446,7 @@ export function maakToonbankSupabaseStore(client?: SupabaseClient): ToonbankStor
             return (data as { toonbank_gewicht_toegestaan?: unknown } | null)?.toonbank_gewicht_toegestaan === true;
         },
 
-        /* ── Stap K1: de kassa schrijft mee (migratie 20270102090000) ── */
+        /* ── Stap K1: de kassa schrijft mee (migratie 20270106090000) ── */
         async metenAan(orgId) {
             const { data, error } = await sb.from('winkel_instellingen')
                 .select('toonbank_meten_aan')

@@ -30,7 +30,7 @@ export interface ToonbankInstellingen {
     contant_limiet_cents: number;
     /** Null: de database kent het nog niet (migratie 20261103120000). */
     gewicht_toegestaan: boolean | null;
-    /** Null: de database kent het nog niet (migratie 20270102090000). */
+    /** Null: de database kent het nog niet (migratie 20270106090000). */
     meten_aan: boolean | null;
 }
 

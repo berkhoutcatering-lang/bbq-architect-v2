@@ -1,4 +1,4 @@
--- Stap K1: toonbank_meetregels, opruimen en rechten (migratie 20270102090000).
+-- Stap K1: toonbank_meetregels, opruimen en rechten (migratie 20270106090000).
 -- Draait in een transactie die terugdraait; alleen op een proefdatabase, nooit op live.
 BEGIN;
 DO $$
