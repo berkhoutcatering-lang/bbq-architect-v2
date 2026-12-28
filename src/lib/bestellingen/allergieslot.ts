@@ -18,7 +18,7 @@ export function allergiePunten(wensen: Wensen | null, teksten: readonly (string 
     return tekst ? [...punten, `opmerking: ${tekst.slice(0, 200)}`] : punten;
 }
 
-/** De tabel bestaat nog niet (migratie 20270103090000): dan wel vragen, niet bewaren. */
+/** De tabel bestaat nog niet (migratie 20270106100000): dan wel vragen, niet bewaren. */
 const GEEN_TABEL = new Set(['42P01', 'PGRST205']);
 
 export type SlotUitkomst = { ok: true } | { ok: false; reden: 'nakijken'; punten: string[] } | { ok: false; reden: 'fout'; melding: string };
