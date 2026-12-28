@@ -26,12 +26,12 @@ import type { HotelStand } from '@/lib/kantoor/hotel/stand';
 import { ruimte } from '@/lib/kantoor/ruimtes';
 import type { Deur } from '@/lib/kantoor/useVoordeur';
 import { HALVRAGEN } from '@/lib/kantoor/wieZoekt';
-import { besteltaken, deurFeiten, halTaken } from '@/lib/kantoor/voordeur';
-import { bereik, bouwPlanning, type PlanningRijen } from '@/lib/planning/planning';
+import { besteltaken, deurFeiten, halTaken, weekTelling } from '@/lib/kantoor/voordeur';
+import { bereik, bouwPlanning, zonderDag, type PlanningRijen } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { ProefBestellijst, useProefBestellingen } from '../_bestellingen';
 import { proefBlokken, proefKlant } from './kamers';
-import { proefBlad, proefCijfers, proefWeek, proefWeekRijen } from './week';
+import { PROEFVOORSTEL, proefBlad, proefCijfers, proefWeek, proefWeekRijen } from './week';
 
 const DAGEN: Record<string, [string, string]> = { werk: ['2027-01-05', '11:20'], zondag: ['2027-01-03', '14:15'], maandag: ['2027-01-04', '09:30'] };
 const DEUREN: Deur[] = [
@@ -53,7 +53,7 @@ const LEEG: PlanningRijen = { afhaal: [], klussen: [], afspraken: [], notities: 
 const deel = (cents: number, bonnen: number) => ({ cents, bonnen, onlineCents: 0 });
 const OPTIES = { verborgen: [], isPlatformAdmin: false };
 
-export default function Proef({ stand, dag, leeg, laden, scherm, kamer, pad }: { stand: HotelStand; dag: string; leeg: boolean; laden: boolean; scherm: string; kamer: string; pad?: string }) {
+export default function Proef({ stand, dag, leeg, laden, stuk, scherm, kamer, pad }: { stand: HotelStand; dag: string; leeg: boolean; laden: boolean; /** Twee bronnen konden niet gelezen worden. */ stuk: boolean; scherm: string; kamer: string; pad?: string }) {
     const [vandaag, klok] = DAGEN[dag] ?? DAGEN.werk;
     const soort = soortDag(vandaag);
     const [af, setAf] = useState(false);
@@ -65,18 +65,20 @@ export default function Proef({ stand, dag, leeg, laden, scherm, kamer, pad }: {
     ], [leeg, af, soort]);
     const { nu, rand } = useMemo(() => halTaken(leeg ? [] : stand.taken.filter((t) => soort === 'werk' || t.soort !== 'tellen'), taken), [leeg, stand, taken, soort]);
     const week = bereik('week', vandaag);
-    const bron = leeg ? LEEG : { ...rijen('2027-01-05'), ...proefWeekRijen(vandaag) };
+    const extra = proefWeekRijen(vandaag), basis = rijen('2027-01-05');
+    const bron: PlanningRijen = leeg ? LEEG : { ...basis, ...extra, klussen: [...basis.klussen, ...(extra.klussen ?? [])] };
+    const los = laden ? [] : zonderDag(bron, vandaag);
     const planning = laden ? null : bouwPlanning(bron, week, true);
     const rondes = besteltaken(planning?.find((d) => d.dag === vandaag), () => setGevraagd('ronde'));
     const klaargezet = laden ? null : proefWeek(vandaag, klok, leeg);
     const zeker = (wat: string) => async () => { setGevraagd(wat); await new Promise((r) => setTimeout(r, 300)); return leeg ? 'Dat lukte niet. Probeer het nog eens.' : null; };
     const bestel = useProefBestellingen(vandaag, leeg, soort);
     const omzet = laden ? null : { vandaag: deel(soort === 'werk' ? 51_150 : 0, soort === 'werk' ? 12 : 0), gisteren: deel(0, 0), week: deel(0, 0), maand: deel(0, 0), dagen: [{ dag: '2027-01-02', cents: 128_450 }, { dag: vandaag, cents: 0 }] };
-    const mist = leeg && dag === 'zondag' ? ['mail', 'het kantoor'] : [];
+    const mist = leeg && dag === 'zondag' ? ['mail', 'het kantoor'] : stuk ? ['leveringen', 'de voorbereiding'] : [];
 
     const binnen = scherm === 'schermen' ? <Werkblad><WerkbladKop plek="Kantoor" titel="Alle schermen" zin="Per kamer. Wat je bij Onderdelen uitzet, staat hier niet." /><Schermlijst opties={OPTIES} /></Werkblad>
         : scherm === 'gesprek' ? <GesprekBeeld berichten={leeg ? [] : laden ? [...GESPREK, zeg('jij', 'Hoe staat de btw ervoor?'), zeg('souschef', '', 'btw')] : GESPREK} bezig={laden} stuur={setGevraagd} />
-        : scherm === 'week' ? <WeekBeeld week={klaargezet} fout={false} planning={laden ? null : bouwPlanning(bron, { van: vandaag, tot: eindeVanWeek(vandaag) }, true)} mist={mist} vandaag={vandaag} acties={{ verdeel: zeker('verdeel'), opnieuw: zeker('opnieuw'), klusKlaar: zeker('klaar'), opLijst: zeker('lijst'), gevraagd: zeker('gevraagd') }} />
+        : scherm === 'week' ? <WeekBeeld week={klaargezet} fout={false} planning={laden ? null : bouwPlanning(bron, { van: vandaag, tot: eindeVanWeek(vandaag) }, true)} los={los} mist={mist} vandaag={vandaag} acties={{ verdeel: async (k) => { const mis = await zeker('verdeel')(); setGevraagd(JSON.stringify(k)); return mis; }, bekijk: async () => { const mis = await zeker('bekijk')(); return mis ? { error: 'Bij deze opdracht staat nog geen menu.' } : { data: PROEFVOORSTEL }; }, bereidVoor: async (_id, gezien) => { const mis = await zeker('voorbereiding')(); setGevraagd(JSON.stringify(gezien)); return mis; }, opnieuw: zeker('opnieuw'), klusKlaar: zeker('klaar'), opLijst: zeker('lijst'), gevraagd: zeker('gevraagd') }} />
         : scherm === 'randzaken' ? <Randzaken rand={laden ? null : rand} mist={mist} />
         : scherm === 'kamer' ? <RuimteBeeld ruimte={ruimte(kamer)!} taken={laden ? null : [...rondes.map((t) => ({ ...t, href: null })), ...nu, ...rand].filter((t) => t.ruimte === kamer)} mist={mist} opties={OPTIES} werkdag={soort === 'werk'}>{kamer === 'bestellen' && <Bestelblad blad={laden ? null : proefBlad(vandaag, klok, leeg)} fout={false} vandaag={vandaag} bewaar={zeker('tijd')} />}{kamer === 'cijfers' && <CijferBlad cijfers={laden ? null : proefCijfers(vandaag, leeg)} fout={false} />}{kamer === 'klant' && <AanvraagBlad klant={laden ? null : proefKlant(vandaag, leeg)} fout={false} acties={{ zet: zeker('aanvraag'), offerte: () => {} }} />}{proefBlokken(kamer, vandaag, leeg) && <KamerBlad blokken={laden ? null : proefBlokken(kamer, vandaag, leeg)} />}</RuimteBeeld> : null;
 
@@ -90,7 +92,7 @@ export default function Proef({ stand, dag, leeg, laden, scherm, kamer, pad }: {
                             vandaag={vandaag} klok={klok} voornaam="Mathijs" lijst={laden ? null : bestel.lijst} bestellingen={<ProefBestellijst vandaag={vandaag} vorm="donker" stand={bestel} />}
                             nu={laden ? null : [...rondes, ...nu]} rand={laden ? null : rand} planning={planning} deuren={DEUREN} kamers={laden ? null : stand.kamers} opties={OPTIES} mist={mist}
                             feiten={deurFeiten({ soort, vandaag, omzet, planning, mail: laden ? null : { totaal: 3, mappen: [{ map: 'aanvragen', naam: 'Aanvragen', aantal: soort === 'werk' ? 2 : 0 }] } })}
-                            week={<WeekKaart week={klaargezet} fout={false} />} klusKlaar={() => setGevraagd('klus')}
+                            telling={soort === 'maandag' && planning ? weekTelling(planning, los, stuk ? ['leveringen', 'de voorbereiding'] : [], vandaag) : null} week={<WeekKaart week={klaargezet} fout={false} />} klusKlaar={() => setGevraagd('klus')}
                             vraag={{ voorbeelden: HALVRAGEN, stuur: setGevraagd }}
                             acties={<><ZoekKnop /><GebruikerMenu /></>}
                         />

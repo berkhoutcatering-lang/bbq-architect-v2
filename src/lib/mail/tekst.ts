@@ -31,3 +31,6 @@ export function antwoordOnderwerp(origineel: string): string {
 export function heeftOpenPlek(tekst: string): boolean {
     return /\[\s*(nog\s+)?(in\s+te\s+vullen|invullen)/i.test(tekst);
 }
+
+/** Er kwam geen duidelijk antwoord van Gmail: nog eens versturen kan dubbel zijn. */
+export const WEET_NIET = 'We weten niet of de mail weg is. Kijk eerst in Gmail bij Verzonden. Staat hij daar, verstuur hem dan niet nog eens.';

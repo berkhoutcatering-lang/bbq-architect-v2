@@ -84,6 +84,7 @@ export default function AangifteTab({ facturen, bonnen }: Props) {
     /* Historie: vastgezette kwartalen. */
     const [historie, setHistorie] = useState<VastgezetteAangifte[]>([]);
     const [locking, setLocking] = useState(false);
+    const [vastFout, setVastFout] = useState<string | null>(null);
 
     const laadHistorie = useCallback(async () => {
         try {
@@ -101,7 +102,7 @@ export default function AangifteTab({ facturen, bonnen }: Props) {
 
     async function vastzetten() {
         if (errorCount > 0) return; /* niet vastzetten met openstaande fouten */
-        setLocking(true);
+        setLocking(true); setVastFout(null);
         try {
             const post = (accepteer: boolean) => fetch('/api/financien/btw-aangifte', {
                 method: 'POST',
@@ -129,21 +130,24 @@ export default function AangifteTab({ facturen, bonnen }: Props) {
             await laadHistorie();
         } catch (e) {
             console.error('[aangifte] vastzetten faalde', e);
+            setVastFout(e instanceof Error ? e.message : 'Vastzetten lukte niet.');
         } finally { setLocking(false); }
     }
 
     async function ontgrendel(id: string) {
-        setLocking(true);
+        setLocking(true); setVastFout(null);
         try {
-            await fetch('/api/financien/btw-aangifte', {
+            const res = await fetch('/api/financien/btw-aangifte', {
                 method: 'DELETE',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
                 body: JSON.stringify({ id }),
             });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
             await laadHistorie();
         } catch (e) {
             console.error('[aangifte] ontgrendelen faalde', e);
+            setVastFout(e instanceof Error ? e.message : 'Ontgrendelen lukte niet.');
         } finally { setLocking(false); }
     }
 
@@ -515,6 +519,8 @@ export default function AangifteTab({ facturen, bonnen }: Props) {
                     </div>
                 )}
             </div>
+
+            {vastFout && <p role="alert" style={{ marginTop: 10, fontSize: 14, color: 'var(--status-danger-text)' }}>{vastFout}</p>}
 
             {/* Historie — vastgezette kwartalen */}
             {historie.length > 0 && (

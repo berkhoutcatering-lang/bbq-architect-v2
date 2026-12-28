@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GmailToegangFout } from '@/lib/souschef/gmail';
-import { GmailTeDrukFout, maakGmail } from './gmailApi';
+import { GmailTeDrukFout, MailOnzekerFout, maakGmail } from './gmailApi';
 
 type Antwoord = { status?: number; json?: unknown };
 function nep(antwoorden: Record<string, Antwoord | ((body: unknown) => Antwoord)>) {
@@ -112,6 +112,17 @@ describe('maakGmail: als Gmail hapert', () => {
         const n = nep({ '/messages/send': { status: 503 } });
         await expect(maakGmail('tok', n.f, geenWacht).verstuur('UkFX')).rejects.toThrow('Gmail gaf 503');
         expect(n.verzoeken).toHaveLength(1);
+    });
+    it('versturen zonder duidelijk antwoord is "onzeker"; een weigering is dat niet', async () => {
+        const wegvallend = (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
+        await expect(maakGmail('tok', wegvallend, geenWacht).verstuur('UkFX')).rejects.toBeInstanceOf(MailOnzekerFout);
+        const half = (async () => new Response('{"id":"n1', { status: 200 })) as unknown as typeof fetch;
+        await expect(maakGmail('tok', half, geenWacht).verstuur('UkFX')).rejects.toBeInstanceOf(MailOnzekerFout);
+        const fout = (status: number) => maakGmail('tok', nep({ '/messages/send': { status } }).f, geenWacht).verstuur('UkFX').catch((e: unknown) => e);
+        expect(await fout(500)).toBeInstanceOf(MailOnzekerFout);
+        expect(await fout(400)).not.toBeInstanceOf(MailOnzekerFout);
+        expect(await fout(401)).toBeInstanceOf(GmailToegangFout);
+        expect(await fout(429)).toBeInstanceOf(GmailTeDrukFout);
     });
     it('te druk bij versturen: wel opnieuw, want de mail is dan nog niet aangenomen', async () => {
         let keer = 0;

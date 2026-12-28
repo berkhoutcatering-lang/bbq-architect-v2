@@ -19,6 +19,16 @@ export class GmailTeDrukFout extends Error {
     constructor(bericht: string) { super(bericht); this.name = 'GmailTeDrukFout'; }
 }
 
+/** Gmail gaf een foutcode. Onder de 500 is het verzoek geweigerd; vanaf 500 weten we niet wat er al gebeurd is. */
+class GmailStatusFout extends Error {
+    constructor(readonly status: number) { super(`Gmail gaf ${status}`); this.name = 'GmailStatusFout'; }
+}
+
+/** De mail is naar Gmail gestuurd, maar er kwam geen duidelijk antwoord terug. Hij kan dus al weg zijn. */
+export class MailOnzekerFout extends Error {
+    constructor(bericht: string) { super(bericht); this.name = 'MailOnzekerFout'; }
+}
+
 /** Wachttijden na een storing bij Gmail (5xx); daarna geven we het op. */
 const PAUZES = [500, 1500];
 /** Wachttijden na "te veel verzoeken", zoals Google voorschrijft: beginnen bij een seconde en steeds verdubbelen, elk met een willekeurig stukje erbij. */
@@ -121,7 +131,7 @@ export function maakGmail(token: string, f: typeof fetch = fetch, wacht: (ms: nu
                 }
                 if (!teDruk && res.status >= 500 && naStoring && storingen < PAUZES.length) { await wacht(PAUZES[storingen++]); continue; }
                 if (teDruk) throw new GmailTeDrukFout(`Gmail gaf ${res.status} (te veel verzoeken${reden ? `: ${reden.slice(0, 160)}` : ''})`);
-                throw new Error(`Gmail gaf ${res.status}`);
+                throw new GmailStatusFout(res.status);
             }
         } finally {
             klaar();
@@ -209,8 +219,14 @@ export function maakGmail(token: string, f: typeof fetch = fetch, wacht: (ms: nu
             }));
         },
         async verstuur(raw: string, threadId?: string | null): Promise<{ id: string; threadId: string }> {
-            const j = await zeker<{ id: string; threadId: string }>('/messages/send', { kost: KOST.verstuur, methode: 'POST', body: threadId ? { raw, threadId } : { raw } });
-            return { id: j.id, threadId: j.threadId };
+            try {
+                const j = await zeker<{ id: string; threadId: string }>('/messages/send', { kost: KOST.verstuur, methode: 'POST', body: threadId ? { raw, threadId } : { raw } });
+                return { id: j.id, threadId: j.threadId };
+            } catch (e) {
+                /* Alleen een duidelijke weigering is "niet verstuurd". Een weggevallen verbinding of een storing kan ook ná het aannemen komen. */
+                if (e instanceof GmailToegangFout || e instanceof GmailTeDrukFout || (e instanceof GmailStatusFout && e.status < 500)) throw e;
+                throw new MailOnzekerFout(e instanceof Error ? e.message : String(e));
+            }
         },
         /** Een bijlage als bytes. */
         async bijlage(gmailId: string, sleutel: string): Promise<Buffer | null> {

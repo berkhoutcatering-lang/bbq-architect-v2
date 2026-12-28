@@ -27,9 +27,9 @@ interface Rubrieken {
     voorbelasting_onbevestigd: number;
     voorbelasting_onbevestigd_count: number;
 }
-interface Maand { maand: number; heeft_data: boolean; afgesloten: boolean; }
+interface Maand { maand: number; heeft_data: boolean; afgesloten: boolean; op_slot?: boolean; }
 interface KassaDag { datum: string; orders: number; betaald: number; omzet: number; btw: number; uitgesloten: boolean; }
-interface Kwartaal { kwartaal: number; rubrieken: Rubrieken; vastgezet: boolean; alle_maanden_afgesloten: boolean; wachtend_vergrendeld: number; kassa_dagen: KassaDag[]; kassabon_vragen: string[]; }
+interface Kwartaal { kwartaal: number; rubrieken: Rubrieken; vastgezet: boolean; alle_maanden_afgesloten: boolean; wachtend_vergrendeld: number; na_te_kijken: number; kassa_dagen: KassaDag[]; kassabon_vragen: string[]; }
 
 export default function AfsluitenTab() {
     /* In januari gaat het nog over het vierde kwartaal van vorig jaar. */
@@ -134,7 +134,7 @@ export default function AfsluitenTab() {
         <div style={{ marginTop: 8 }}>
             {/* Jaar-nav */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                <div style={{ fontSize: 13, color: 'var(--muted)' }}>Sluit elke maand af als 'ie klaar is. Zodra een heel kwartaal is afgesloten, kun je de aangifte vastzetten en de cijfers overtypen bij de Belastingdienst.</div>
+                <div style={{ fontSize: 13, color: 'var(--muted)' }}>Sluit elke maand af als hij klaar is. Zodra een heel kwartaal is afgesloten, kun je de aangifte vastzetten en de cijfers overtypen bij de Belastingdienst.</div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                     <button onClick={() => setYear(y => y - 1)} className="bh-btn" style={{ minHeight: 32, padding: '0 8px' }} aria-label="Vorig jaar"><ChevronLeft size={14} /></button>
                     <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', minWidth: 48, textAlign: 'center' }}>{year}</span>
@@ -167,12 +167,15 @@ export default function AfsluitenTab() {
                                         <span style={{ fontWeight: 700 }}>{MAAND_NAMEN[m.maand - 1]}</span>
                                         {m.afgesloten
                                             ? <span style={{ fontSize: 11, color: 'var(--green, #22c55e)', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Lock size={11} /> op slot</span>
-                                            : <span style={{ fontSize: 11, color: 'var(--muted)' }}>{m.heeft_data ? 'open' : 'geen data'}</span>}
+                                            : <span style={{ fontSize: 11, color: 'var(--muted)' }}>{m.op_slot ? 'op slot door het pakket' : m.heeft_data ? 'open' : 'geen data'}</span>}
                                     </div>
                                     {m.heeft_data && (
                                         m.afgesloten
                                             ? <button onClick={() => maandActie(m.maand, 'heropen')} disabled={disabled} className="bh-btn" style={{ width: '100%', minHeight: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}><Unlock size={12} /> Heropen</button>
                                             : <button onClick={() => maandActie(m.maand, 'sluit')} disabled={disabled} className="bh-btn-primary" style={{ width: '100%', minHeight: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}><Lock size={12} /> Afsluiten</button>
+                                    )}
+                                    {m.op_slot && !m.afgesloten && (
+                                        <button onClick={() => maandActie(m.maand, 'heropen')} disabled={disabled} className="bh-btn" style={{ width: '100%', minHeight: 32, marginTop: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}><Unlock size={12} /> Van slot halen</button>
                                     )}
                                 </div>
                             );
@@ -257,11 +260,13 @@ export default function AfsluitenTab() {
                                             <span style={{ fontSize: 13, color: 'var(--muted)' }}>Voorbelasting</span>
                                             <span style={{ minWidth: 150, textAlign: 'right' }}><Bedrag id={`q${q.kwartaal}-5b`} value={r.rubriek_5b} /></span>
                                         </div>
-                                        {r.voorbelasting_onbevestigd > 0 && (
+                                        {q.na_te_kijken > 0 && (
                                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '8px 10px', margin: '8px 0 0', borderRadius: 8, background: 'rgba(217,119,6,.07)', border: '1px solid rgba(217,119,6,.25)', fontSize: 12 }}>
                                                 <span style={{ color: 'var(--amber, #d97706)', lineHeight: 1.45 }}>
                                                     <AlertTriangle size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
-                                                    Nog {fmt(r.voorbelasting_onbevestigd)} BTW op {r.voorbelasting_onbevestigd_count} {r.voorbelasting_onbevestigd_count === 1 ? 'bon' : 'bonnen'} niet bevestigd — telt niet mee in 5b
+                                                    {r.voorbelasting_onbevestigd_count > 0
+                                                        ? `Nog ${fmt(r.voorbelasting_onbevestigd)} BTW op ${r.voorbelasting_onbevestigd_count} ${r.voorbelasting_onbevestigd_count === 1 ? 'bon' : 'bonnen'} niet bevestigd: telt niet mee in 5b`
+                                                        : `Nog ${q.na_te_kijken} ${q.na_te_kijken === 1 ? 'bon' : 'bonnen'} zonder btw na te kijken`}
                                                     {q.wachtend_vergrendeld > 0 && ` (${q.wachtend_vergrendeld} op slot)`}
                                                 </span>
                                                 <button onClick={() => setLijstQ(lijstQ === q.kwartaal ? null : q.kwartaal)} className="bh-btn" style={{ minHeight: 28, fontSize: 12, whiteSpace: 'nowrap' }}>
@@ -330,7 +335,6 @@ export default function AfsluitenTab() {
                             year={year}
                             quarter={lijstQ}
                             onSluit={() => setLijstQ(null)}
-                            onGewijzigd={() => laad(true)}
                         />
                     )}
 

@@ -14,6 +14,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { waaromNietVoorHem } from '@/lib/dal/afgesloten';
 import {
     lockBon as lockBonDAL,
     unlockBon as unlockBonDAL,
@@ -173,12 +174,14 @@ export async function setBonLeverancierAction(input: unknown) {
             if (!lev) throw new Error('Leverancier niet gevonden');
         }
 
-        const { error } = await sb
+        const { data: gedaan, error } = await sb
             .from('bonnen')
             .update({ leverancier_id: finalId })
             .eq('organization_id', orgId)
-            .eq('id', bonId);
+            .eq('id', bonId)
+            .select('id');
         if (error) throw new Error(error.message);
+        if (!gedaan?.length) throw new Error('Er is niets veranderd: deze bon staat op slot of bestaat niet meer.');
 
         revalidatePath('/archief');
         return { ok: true as const, leverancierId: finalId };
@@ -187,172 +190,6 @@ export async function setBonLeverancierAction(input: unknown) {
             ok: false as const,
             error: e instanceof Error ? e.message : 'Kon leverancier niet koppelen',
         };
-    }
-}
-
-// ── Voorbelasting bevestigen (veiligheidsfase F6) ─────────────────────
-//
-// BTW van een bon telt pas mee in rubriek 5b als iemand heeft vastgesteld dat
-// (a) de uitgave zakelijk is en (b) de bon een geldige factuur is. Zonder deze
-// stap vroeg de aangifte structureel te veel terug.
-//
-// De DB-trigger zet zelf wie/wanneer — die velden komen bewust NIET uit de
-// client, anders is de bevestiging niet te vertrouwen.
-
-const voorbelastingSchema = z.object({
-    bonId: z.number().int().positive(),
-    bevestigd: z.boolean(),
-    /* Zakelijk gebruik; bij gemengd gebruik is maar een deel aftrekbaar. */
-    zakelijkPct: z.number().int().min(0).max(100).default(100),
-});
-
-export async function confirmVoorbelastingAction(input: unknown) {
-    try {
-        const { bonId, bevestigd, zakelijkPct } = voorbelastingSchema.parse(input);
-        const { sb } = await getAuthContext();
-
-        /* Een vergrendelde bon hoort bij een afgesloten periode; die mag de
-           aftrek niet meer wijzigen, anders verandert een reeds ingediende
-           aangifte met terugwerkende kracht. */
-        const { data: bon, error: readErr } = await sb
-            .from('bonnen')
-            .select('locked_at')
-            .eq('id', bonId)
-            .single();
-        if (readErr) throw new Error(readErr.message);
-        if (bon?.locked_at) {
-            throw new Error('Bon zit in een afgesloten periode en kan niet meer gewijzigd worden');
-        }
-
-        const { error } = await sb
-            .from('bonnen')
-            .update({
-                voorbelasting_bevestigd: bevestigd,
-                zakelijk_pct: bevestigd ? zakelijkPct : 100,
-            })
-            .eq('id', bonId);
-        if (error) throw new Error(error.message);
-
-        await logBonAction(sb, bonId, bevestigd ? 'voorbelasting_bevestigd' : 'voorbelasting_ingetrokken');
-
-        revalidatePath('/archief');
-        revalidatePath('/financien');
-        revalidatePath('/geld/boekhouder');
-        return { ok: true as const };
-    } catch (e) {
-        return { ok: false as const, error: e instanceof Error ? e.message : 'Kon voorbelasting niet bijwerken' };
-    }
-}
-
-// ── Voorbelasting in één keer bevestigen (BTW-aangifte) ───────────────
-//
-// Zelfde regels als confirmVoorbelastingAction, maar voor een lijst bonnen
-// tegelijk vanuit het aangiftescherm. Vergrendelde bonnen worden overgeslagen
-// en teruggemeld — niet stil genegeerd.
-
-const voorbelastingBatchSchema = z.object({
-    items: z.array(z.object({
-        bonId: z.number().int().positive(),
-        zakelijkPct: z.number().int().min(0).max(100).default(100),
-    })).min(1).max(500),
-});
-
-export async function confirmVoorbelastingBatchAction(input: unknown) {
-    try {
-        const { items } = voorbelastingBatchSchema.parse(input);
-        const { sb, orgId } = await getAuthContext();
-
-        const ids = items.map((i) => i.bonId);
-        const { data: rows, error: readErr } = await sb
-            .from('bonnen')
-            .select('id, locked_at')
-            .eq('organization_id', orgId)
-            .in('id', ids);
-        if (readErr) throw new Error(readErr.message);
-        const status = new Map((rows ?? []).map((r) => [r.id as number, r.locked_at as string | null]));
-
-        let bevestigd = 0;
-        const overgeslagen: Array<{ bonId: number; reden: string }> = [];
-        for (const { bonId, zakelijkPct } of items) {
-            if (!status.has(bonId)) {
-                overgeslagen.push({ bonId, reden: 'Bon niet gevonden' });
-                continue;
-            }
-            if (status.get(bonId)) {
-                overgeslagen.push({ bonId, reden: 'Bon zit in een afgesloten periode' });
-                continue;
-            }
-            const { error } = await sb
-                .from('bonnen')
-                .update({ voorbelasting_bevestigd: true, zakelijk_pct: zakelijkPct })
-                .eq('id', bonId)
-                .eq('organization_id', orgId)
-                .is('locked_at', null);
-            if (error) {
-                overgeslagen.push({ bonId, reden: error.message });
-                continue;
-            }
-            bevestigd += 1;
-            await logBonAction(sb, bonId, 'voorbelasting_bevestigd');
-        }
-
-        revalidatePath('/archief');
-        revalidatePath('/financien');
-        revalidatePath('/geld/boekhouder');
-        return { ok: true as const, bevestigd, overgeslagen };
-    } catch (e) {
-        return { ok: false as const, error: e instanceof Error ? e.message : 'Kon voorbelasting niet bijwerken' };
-    }
-}
-
-// ── BTW verlegd (rubriek 4a/4b) ───────────────────────────────────────
-//
-// Een buitenlandse leverancier rekent geen Nederlandse BTW; die geven we zelf
-// aan (4a buiten de EU, 4b binnen de EU) en trekken hem weer af in 5b.
-// Omdat het BTW-bedrag van de bon hierdoor verandert, vervalt een eerdere
-// bevestiging van de voorbelasting — die moet opnieuw.
-
-const btwVerlegdSchema = z.object({
-    bonId: z.number().int().positive(),
-    verlegd: z.enum(['buiten_eu', 'binnen_eu']).nullable(),
-});
-
-export async function setBtwVerlegdAction(input: unknown) {
-    try {
-        const { bonId, verlegd } = btwVerlegdSchema.parse(input);
-        const { sb, orgId } = await getAuthContext();
-
-        const { data: bon, error: readErr } = await sb
-            .from('bonnen')
-            .select('locked_at')
-            .eq('id', bonId)
-            .eq('organization_id', orgId)
-            .single();
-        if (readErr) throw new Error(readErr.message);
-        if (bon?.locked_at) {
-            throw new Error('Bon zit in een afgesloten periode en kan niet meer gewijzigd worden');
-        }
-
-        const { error } = await sb
-            .from('bonnen')
-            .update({ btw_verlegd: verlegd, voorbelasting_bevestigd: false, zakelijk_pct: 100 })
-            .eq('id', bonId)
-            .eq('organization_id', orgId);
-        if (error) {
-            if (error.message.includes('btw_verlegd')) {
-                throw new Error('De database kent "BTW verlegd" nog niet — draai eerst migratie 20261026140000_bonnen_btw_verlegd.sql');
-            }
-            throw new Error(error.message);
-        }
-
-        await logBonAction(sb, bonId, 'btw_verlegd', verlegd ?? 'geen');
-
-        revalidatePath('/archief');
-        revalidatePath('/financien');
-        revalidatePath('/geld/boekhouder');
-        return { ok: true as const };
-    } catch (e) {
-        return { ok: false as const, error: e instanceof Error ? e.message : 'Kon BTW verlegd niet opslaan' };
     }
 }
 
@@ -496,6 +333,14 @@ export async function revokeShareTokenAction(input: unknown) {
 // ── PDF verwijderen / Bon verwijderen ─────────────────────────────────
 
 const bonIdSchema = z.object({ bonId: z.number().int().positive() });
+const INTUSSEN = 'Deze bon is intussen veranderd. Vernieuw de pagina.';
+
+/** Lukt dit niet, dan blijft er een los bestand achter. Dat is niet erg: de bon zelf klopt dan al. */
+async function wisBestand(pad: string) {
+    const { createServiceSupabase } = await import('@/lib/supabase-server');
+    const { error } = await createServiceSupabase().storage.from('bonnen').remove([pad]);
+    if (error) console.warn('[archief] bestand weghalen lukte niet:', error.message);
+}
 
 /**
  * removeBonFileAction — gooit het bestand achter een bon weg (Storage + DB).
@@ -512,6 +357,9 @@ const bonIdSchema = z.object({ bonId: z.number().int().positive() });
  *   - bon_items / raw_analysis (zodat extracted_text doorzoekbaar blijft
  *     tot er nieuwe scan-resultaten komen)
  *
+ * Bij een vergrendelde bon, of een bevestigde bon in een dichte periode, blijft het bestand staan.
+ * Bij een bevestigde bon in een open periode kan alleen de eigenaar het weghalen.
+ *
  * Storage cleanup gebruikt service-role client (RLS strikt op bonnen-bucket).
  */
 export async function removeBonFileAction(input: unknown) {
@@ -522,7 +370,7 @@ export async function removeBonFileAction(input: unknown) {
         // 1. Lees bon (RLS valideert ownership + locked-check)
         const { data: bon, error: readErr } = await sb
             .from('bonnen')
-            .select('id, file_path, locked_at, organization_id')
+            .select('id, datum, file_path, locked_at, organization_id, voorbelasting_bevestigd')
             .eq('id', bonId)
             .eq('organization_id', orgId)
             .single();
@@ -540,22 +388,13 @@ export async function removeBonFileAction(input: unknown) {
         if (!bon.file_path) {
             return { ok: false as const, error: 'Aan deze bon hangt geen bestand.' };
         }
+        /* Het bestand is het bewijs bij de aangifte. */
+        const vast = await waaromNietVoorHem(sb, orgId, bon);
+        if (vast) return { ok: false as const, error: vast.fout };
 
-        // 2. Verwijder uit Storage (service-role, RLS-bypass nodig voor delete)
-        const { createServiceSupabase } = await import('@/lib/supabase-server');
-        const serviceSb = createServiceSupabase();
-        const { error: storageErr } = await serviceSb.storage
-            .from('bonnen')
-            .remove([bon.file_path as string]);
-
-        if (storageErr) {
-            // Niet-fataal: log en ga door met DB cleanup. Beter een orphaned
-            // storage-blob dan een halve state in DB.
-            console.warn('[removeBonFile] storage remove failed:', storageErr.message);
-        }
-
-        // 3. DB: file-velden op NULL, status terug naar pending
-        const { error: updErr } = await sb
+        // 2. DB: file-velden op NULL, status terug naar pending. Eerst de rij, dan pas het bestand:
+        //    is de bon sinds het lezen bevestigd of op slot gezet, dan blijft alles staan.
+        const { data: gedaan, error: updErr } = await sb
             .from('bonnen')
             .update({
                 file_path: null,
@@ -563,9 +402,17 @@ export async function removeBonFileAction(input: unknown) {
                 image_hash: null,
                 status: 'pending',
             })
-            .eq('id', bonId);
+            .eq('id', bonId)
+            .eq('organization_id', orgId)
+            .eq('voorbelasting_bevestigd', bon.voorbelasting_bevestigd)
+            .is('locked_at', null)
+            .select('id');
 
         if (updErr) throw new Error(updErr.message);
+        if (!gedaan?.length) return { ok: false as const, error: INTUSSEN };
+
+        // 3. Verwijder uit Storage (service-role, RLS-bypass nodig voor delete)
+        await wisBestand(bon.file_path as string);
 
         // 4. Audit-log entry
         await logBonAction(
@@ -594,6 +441,8 @@ export async function removeBonFileAction(input: unknown) {
  *
  * Beveiliging:
  *   - vergrendelde bonnen kunnen niet weg (RLS-check + applicatie-check)
+ *   - een bevestigde bon in een vastgezet kwartaal of afgesloten maand ook niet
+ *   - een bevestigde bon in een open periode kan alleen de eigenaar wissen
  *   - audit-trigger uit migratie 138000 is delete-safe (NULL user_id okay)
  */
 export async function deleteBonAction(input: unknown) {
@@ -604,7 +453,7 @@ export async function deleteBonAction(input: unknown) {
         // 1. Lees bon voor file_path + lock-check
         const { data: bon, error: readErr } = await sb
             .from('bonnen')
-            .select('id, file_path, locked_at, organization_id')
+            .select('id, datum, file_path, locked_at, organization_id, voorbelasting_bevestigd')
             .eq('id', bonId)
             .eq('organization_id', orgId)
             .single();
@@ -618,18 +467,25 @@ export async function deleteBonAction(input: unknown) {
                 error: 'Vergrendelde bonnen kunnen niet verwijderd worden. Eerst ontgrendelen.',
             };
         }
+        const vast = await waaromNietVoorHem(sb, orgId, bon);
+        if (vast) return { ok: false as const, error: vast.fout };
 
-        // 2. Verwijder file uit Storage (service-role)
-        if (bon.file_path) {
-            const { createServiceSupabase } = await import('@/lib/supabase-server');
-            const serviceSb = createServiceSupabase();
-            await serviceSb.storage.from('bonnen').remove([bon.file_path as string]);
-        }
-
-        // 3. DELETE bon-record. Audit-trigger logt 'delete' automatisch.
-        const { error: delErr } = await sb.from('bonnen').delete().eq('id', bonId);
+        // 2. DELETE bon-record. Audit-trigger logt 'delete' automatisch. Eerst de rij, dan pas het bestand:
+        //    is de bon sinds het lezen bevestigd of op slot gezet, dan blijft alles staan.
+        const { data: gedaan, error: delErr } = await sb
+            .from('bonnen')
+            .delete()
+            .eq('id', bonId)
+            .eq('organization_id', orgId)
+            .eq('voorbelasting_bevestigd', bon.voorbelasting_bevestigd)
+            .is('locked_at', null)
+            .select('id');
 
         if (delErr) throw new Error(delErr.message);
+        if (!gedaan?.length) return { ok: false as const, error: INTUSSEN };
+
+        // 3. Verwijder file uit Storage (service-role)
+        if (bon.file_path) await wisBestand(bon.file_path as string);
 
         revalidatePath('/archief');
         return { ok: true as const };

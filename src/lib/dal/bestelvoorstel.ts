@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Bestelvoorstel DAL
  * ──────────────────
@@ -30,7 +29,9 @@ import { pakVoorstel } from '../voorraadTelling';
 import { zoekKandidaten, searchTerms, leveranciersOpId } from '../ingredientMatchDb';
 import { pickBestMatch, lineCostCents, normalizeIngredientName, coverageOf, type CostCandidate } from '../recipeMatch';
 import type { VakjeFilter } from './vakje';
-import { laadWinkelBestelRegels, type WinkelBestelRegel } from './winkelBestelling';
+import type { Herkomst, Mist } from '@/lib/kantoor/bestellen/voorstel';
+import { alles, type Antwoord } from '@/lib/alles';
+import { geenTabel, laadWinkelBestelling, type WinkelBestelling, type ZonderAantal } from './winkelBestelling';
 
 /** Het webshop-vakje waar deze lijst voor is (plan §4.5), of null voor de gewone lijst. */
 export interface VakjeInfo {
@@ -77,6 +78,12 @@ export interface BestelvoorstelItem {
   uitleg: string | null;
   /** Winkelregel: btw van het product zelf; keuken leidt het af uit de categorie. */
   btw_pct_vast: 0 | 9 | 21 | null;
+  /** Waar het aantal vandaan komt. */
+  herkomst: Herkomst;
+  /** Winkelregel: verkocht per week, in stuks of gram; null = niet bekend. */
+  verkocht_per_week: number | null;
+  /** Wat er aan deze regel ontbreekt. Het aantal is wel gerekend. */
+  mist: Mist[];
   naam: string;
   qty: number; // = qty_ordered (backward-compat voor bestaande UI/PDF)
   qty_needed: number; // kaal tekort (na derving + onderweg)
@@ -130,7 +137,7 @@ export interface BestelvoorstelLeverancier {
   leverancier_email: string | null;
   leverancier_phone: string | null;
   concept_order_id: string | null;
-  /** Levertijd van deze leverancier in dagen (voor de bestel-vóór-deadline). null = onbekend → val terug op de default-lead. */
+  /** Levertijd van deze leverancier in dagen (voor de bestel-vóór-deadline). null = onbekend; dan is er ook geen deadline. */
   lead_time_days: number | null;
   items: BestelvoorstelItem[];
   subtotal_eur: number;
@@ -148,6 +155,18 @@ export interface WinkelKeuze {
   id: number;
   naam: string;
   rang: number;
+}
+
+/** Een ingrediënt waarvan niemand weet hoeveel er ligt: dan is er niet te zeggen hoeveel erbij moet. */
+export interface KeukenZonderAantal {
+  inventory_id: number;
+  naam: string;
+  unit: string;
+  /** Zoveel moet er in huis zijn, min wat onderweg is. Wat er ligt gaat hier nog van af. */
+  hooguit_nodig: number;
+  leverancier_id: number | null;
+  mist: Mist[];
+  uitleg: string;
 }
 
 export interface BestelvoorstelSummary {
@@ -187,6 +206,14 @@ export interface BestelvoorstelSummary {
   vakje: VakjeInfo | null;
   /** De winkelproducten konden niet gelezen worden: de lijst kan dus te kort zijn. */
   winkel_leesfout?: boolean;
+  /** Een deel van de keukengegevens was niet te lezen: de aantallen kunnen dus niet kloppen. */
+  keuken_leesfout?: boolean;
+  /** Winkelproducten waarvoor geen aantal te berekenen is, met wat er mist. */
+  winkel_zonder_aantal?: ZonderAantal[];
+  /** Ingrediënten die niet of met minder op de lijst staan omdat er al iets onderweg is. */
+  door_onderweg: number[];
+  /** Ingrediënten waarvan de voorraad niet bekend is. Een zelf ingevuld aantal gaat wel op de lijst. */
+  keuken_zonder_aantal?: KeukenZonderAantal[];
 }
 
 function toIsoDate(d: Date): string {
@@ -204,7 +231,7 @@ export async function buildBestelvoorstel(
      een winkelbestelling mag nooit keukenregels meesturen. Zonder plek: alles. */
   const plek = opts.plek ?? null;
   /* Vakje (plan §4.5): alleen de vraag van dit vakje, eigen concept-bestellingen
-     per leverancier, en zonder de handmatige overrides van de gewone lijst —
+     per leverancier, met alleen de wijzigingen op die bestellingen zelf —
      "bestel alleen dit" is precies wat het vakje nodig heeft. */
   const vakje = opts.vakje ?? null;
 
@@ -225,14 +252,23 @@ export async function buildBestelvoorstel(
   // 1. Demand-snapshot (bevat al derving + par + in-flight in de shortfall).
   const demand = await getInventoryWithDemand(supabase, orgId, windowDays, { vakje });
   const shortItems = plek === 'winkel' ? [] : demand.rows.filter(function (r) { return r.shortfall > 0; });
+  const doorOnderweg = plek === 'winkel' ? [] : demand.rows.filter(function (r) { return r.in_flight_qty > 0 && r.target_qty - r.current_stock > 0; }).map(function (r) { return r.id; });
   const unmatched = plek === 'winkel' ? [] : demand.unmatched;
   /* Winkelproducten onder hun minimum — niet in een webshop-vakje ("bestel alleen dit"). */
   let winkelLeesfout = false;
-  const winkelRegels: WinkelBestelRegel[] = vakje || plek === 'keuken' ? [] : await laadWinkelBestelRegels(supabase, orgId).catch(function (e: unknown) {
+  const geenWinkel: WinkelBestelling = { regels: [], zonderAantal: [] };
+  const { regels: winkelRegels, zonderAantal } = vakje || plek === 'keuken' ? geenWinkel : await laadWinkelBestelling(supabase, orgId).catch(function (e: unknown) {
     console.error('[bestelvoorstel] winkelproducten lezen:', e instanceof Error ? e.message : e);
     winkelLeesfout = true;
-    return [];
+    return geenWinkel;
   });
+  /* Een half gelezen keuken geeft een verkeerd aantal. Bij de winkellijst telt de keuken niet mee. */
+  let keukenLeesfout = plek !== 'winkel' && demand.leesfouten.length > 0;
+  const lees = function (wat: string, fout: { message: string; code?: string } | null) {
+    if (!fout || geenTabel(fout)) return;
+    console.error(`[bestelvoorstel] ${wat} lezen:`, fout.message);
+    if (plek === 'winkel') winkelLeesfout = true; else keukenLeesfout = true;
+  };
   const demandMeta = {
     events_in_window_count: demand.events_in_window?.length ?? 0,
     has_menu_items: demand.rows.some(function (r) { return r.reserved_qty > 0; }),
@@ -262,15 +298,34 @@ export async function buildBestelvoorstel(
       demand_meta: demandMeta,
       vakje: vakjeInfo,
       winkel_leesfout: winkelLeesfout,
+      keuken_leesfout: keukenLeesfout,
+      winkel_zonder_aantal: zonderAantal,
+      door_onderweg: doorOnderweg,
     };
   }
 
   // 2. Inventory-meta (last_price + leverancier + vaste supplier_product-koppeling).
   const inventoryIds = shortItems.map(function (r) { return r.id; });
-  const { data: invRows } = await supabase
-    .from('inventory')
-    .select('id, leverancier_id, last_price_eur, last_price_at, last_price_leverancier_id, purchase_price, categorie, preferred_supplier_product_id, order_pack_qty')
-    .in('id', inventoryIds);
+  const [{ data: invRows, error: invFout }, { data: telRows, error: telFout }] = await Promise.all([
+    supabase
+      .from('inventory')
+      .select('id, leverancier_id, last_price_eur, last_price_at, last_price_leverancier_id, purchase_price, categorie, preferred_supplier_product_id, order_pack_qty')
+      .in('id', inventoryIds),
+    supabase.from('inventory').select('id, last_count_at').in('id', inventoryIds),
+  ]);
+  lees('ingrediënten', invFout);
+  /* Los gelezen: geen migratie in deze repo maakt deze kolom. Is hij er niet, dan weten we van
+     geen enkel ingrediënt of het geteld is, en dat staat er dan bij. */
+  if (telFout?.code !== '42703') lees('tellingen', telFout);
+  const geteld = new Set((telRows || []).filter(function (r: any) { return r.last_count_at; }).map(function (r: any) { return r.id as number; }));
+  /* Nul is alleen echt nul als iemand telde of er ooit iets bij kwam. Alleen verbruik zegt niets: het afboeken stopt bij nul. */
+  const zonderTelling = shortItems.filter(function (r) { return !r.stock_onbekend && r.current_stock <= 0 && !geteld.has(r.id); }).map(function (r) { return r.id; });
+  const { data: boekRows, error: boekFout } = zonderTelling.length
+    ? await alles<{ inventory_id: number }>((a, b) => supabase.from('stock_movements').select('inventory_id').eq('organization_id', orgId).in('inventory_id', zonderTelling).or('qty.gt.0,type.in.(count,adjust)').order('id').range(a, b) as unknown as Antwoord<{ inventory_id: number }>)
+    : { data: [], error: null };
+  lees('boekingen', boekFout);
+  const geboekt = new Set(boekRows.map(function (r) { return r.inventory_id; }));
+  const onbekend = new Set(shortItems.filter(function (r) { return r.stock_onbekend || (zonderTelling.includes(r.id) && !geboekt.has(r.id)); }).map(function (r) { return r.id; }));
   const invMap = new Map<number, any>();
   (invRows || []).forEach(function (r: any) { invMap.set(r.id, r); });
 
@@ -281,16 +336,31 @@ export async function buildBestelvoorstel(
   });
   const spById = new Map<number, any>();
   if (spIds.length > 0) {
-    const { data: spRows } = await supabase
+    const { data: spRows, error: spFout } = await supabase
       .from('supplier_products')
       .select('id, supplier_id, package_size, package_unit, product_url')
       .eq('organization_id', orgId)
       .in('id', spIds);
+    lees('leveranciersproducten', spFout);
     (spRows || []).forEach(function (s: any) { spById.set(s.id, s); });
   }
 
   // 3. Overrides (P0-5).
-  const overrides: OrderOverride[] = vakje ? [] : await getOverridesForOrg(supabase, orgId).catch(() => []);
+  const alleOverrides: OrderOverride[] = await getOverridesForOrg(supabase, orgId).catch(function (e: unknown) {
+    /* Zonder je eigen wijzigingen staan er weer regels op die je eraf haalde. */
+    const message = e instanceof Error ? e.message : String(e);
+    if (!/could not find the table|does not exist/i.test(message)) lees('eigen wijzigingen', { message });
+    return [];
+  });
+  /* Een wijziging hoort bij de bestelling waar hij op gemaakt is: die van een vakje niet op de gewone lijst, en andersom. */
+  const { data: vakjeRows, error: vakjeFout } = alleOverrides.length
+    ? await supabase.from('concept_inkoop_orders').select('id, vakje').eq('organization_id', orgId).eq('status', 'concept').not('vakje', 'is', null)
+    : { data: [], error: null };
+  lees('vakjes', vakjeFout);
+  const vakjeVan = new Map((vakjeRows || []).map(function (r) { return [r.id as string, r.vakje as string]; }));
+  const overrides = alleOverrides.filter(function (o) { return (vakjeVan.get(o.concept_order_id) ?? null) === (vakje ? vakje.sleutel : null); })
+    /* Staat er op twee bestellingen een wijziging, dan telt de laatste. */
+    .sort(function (a, b) { return Date.parse(a.updated_at) - Date.parse(b.updated_at); });
   const overridesByInv = new Map<number, OrderOverride>();
   overrides.forEach(function (o) { overridesByInv.set(o.inventory_id, o); });
 
@@ -310,10 +380,11 @@ export async function buildBestelvoorstel(
   type SupplierMeta = { naam: string; type: string; email: string | null; phone: string | null; lead_time_days: number | null };
   const suppliers: Record<number, SupplierMeta> = {};
   if (supplierIds.length > 0) {
-    const { data: levRows } = await supabase
+    const { data: levRows, error: levFout } = await supabase
       .from('leveranciers')
       .select('id, naam, type, email, tel, lead_time_days')
       .in('id', supplierIds);
+    lees('leveranciers', levFout);
     (levRows || []).forEach(function (l: any) {
       suppliers[l.id] = {
         naam: l.naam, type: l.type || 'Overig', email: l.email || null, phone: l.tel || null,
@@ -386,6 +457,7 @@ export async function buildBestelvoorstel(
     }
   }
   const nietBijWinkel: BestelvoorstelItem[] = [];
+  const keukenZonder: KeukenZonderAantal[] = [];
 
   // 5. Groeperen + overrides + pak-afronding + prijs.
   const grouped = new Map<number | string, BestelvoorstelLeverancier>();
@@ -440,6 +512,17 @@ export async function buildBestelvoorstel(
     const originalQty = r.shortfall;
     const needed = ov?.override_qty != null ? Number(ov.override_qty) : originalQty;
     if (needed <= 0) return;
+    /* Niet bekend wat er ligt: geen aantal, tenzij je het zelf invulde. */
+    if (onbekend.has(r.id) && ov?.override_qty == null) {
+      const maat = function (n: number) { return `${n.toLocaleString('nl-NL', { maximumFractionDigits: 2 })} ${r.unit}`; };
+      keukenZonder.push({
+        inventory_id: r.id, naam: r.naam, unit: r.unit, hooguit_nodig: r.shortfall, leverancier_id: effectiveSupId, mist: ['voorraad'],
+        uitleg: `Nog nooit geteld, dus er is niet te zeggen hoeveel erbij moet. ${[
+          r.reserved_buffered_qty > 0 ? `Nodig voor het werk ${maat(r.reserved_buffered_qty)}` : '', r.target_qty > r.reserved_buffered_qty ? `altijd in huis ${maat(r.par_level ?? 0)}` : '', r.in_flight_qty > 0 ? `onderweg ${maat(r.in_flight_qty)}` : '',
+        ].filter(Boolean).join(' · ').replace(/^./, function (c) { return c.toUpperCase(); })}.`,
+      });
+      return;
+    }
 
     // Besteleenheid op het product (bv. "per 100") wint van de supplier_product-pakmaat.
     const hasProductPack = invMeta.order_pack_qty != null && Number(invMeta.order_pack_qty) > 0;
@@ -479,8 +562,17 @@ export async function buildBestelvoorstel(
       inventory_id: r.id,
       plek: 'makerij',
       winkel_product_id: null,
-      uitleg: null,
+      uitleg: ov?.override_qty != null ? `Zelf ingevuld: ${needed.toLocaleString('nl-NL', { maximumFractionDigits: 3 })} ${r.unit}` : null,
       btw_pct_vast: null,
+      herkomst: ov?.override_qty != null ? 'zelf' : 'recepten',
+      verkocht_per_week: null,
+      /* Nooit geteld: dan is "wat er ligt" geen gemeten getal. */
+      mist: [
+        ...(geteld.has(r.id) ? [] : ['voorraad' as const]),
+        ...(packed.packs == null ? ['besteleenheid' as const] : []),
+        ...(priceUnknown ? ['prijs' as const] : []),
+        ...(effectiveSupId == null ? ['leverancier' as const] : []),
+      ],
       naam: r.naam,
       qty: packed.qty_ordered,
       qty_needed: packed.qty_needed,
@@ -544,6 +636,9 @@ export async function buildBestelvoorstel(
       winkel_product_id: w.winkel_product_id,
       uitleg: w.uitleg,
       btw_pct_vast: (w.btw_pct === 21 ? 21 : w.btw_pct === 0 ? 0 : 9),
+      herkomst: w.herkomst,
+      verkocht_per_week: w.verkocht_per_week,
+      mist: w.mist,
       naam: w.naam,
       qty: w.besteld,
       qty_needed: w.nodig,
@@ -570,8 +665,9 @@ export async function buildBestelvoorstel(
       derving_pct: 0,
       reserved_buffered_qty: 0,
       par_level: w.aanvullen_tot,
-      target_qty: w.aanvullen_tot ?? w.minimum,
-      current_stock: w.beschikbaar,
+      /* Niet geteld of geen minimum telt hier als 0; de regel zelf (uitleg, mist) zegt dat het onbekend is. */
+      target_qty: w.aanvullen_tot ?? w.minimum ?? 0,
+      current_stock: w.beschikbaar ?? 0,
       in_flight_qty: w.onderweg,
       winkel_product: null,
       vaste_leverancier_naam: w.leverancier_id != null ? (suppliers[w.leverancier_id]?.naam ?? null) : null,
@@ -633,6 +729,10 @@ export async function buildBestelvoorstel(
     demand_meta: demandMeta,
     vakje: vakjeInfo,
     winkel_leesfout: winkelLeesfout,
+    keuken_leesfout: keukenLeesfout,
+    winkel_zonder_aantal: zonderAantal,
+    door_onderweg: doorOnderweg,
+    keuken_zonder_aantal: keukenZonder.sort(function (a, b) { return a.naam.localeCompare(b.naam, 'nl'); }),
   };
 }
 

@@ -4,11 +4,11 @@ import { geminiUitsnede, productBreedte } from './opzetter';
 import { knipBron, vormKlopt } from './knipper';
 import { fotosVanPagina, fotoBruikbaar, groteVersie } from './fotozoeker';
 import { bronSleutel } from './bronvastlegger';
-import { foutenUitMetingen, foutenUitOordeel, type Metingen } from './keurmeester';
+import { foutenUitMetingen, foutenUitOordeel, isUitgebeten, type Metingen } from './keurmeester';
 import { maakStudiofoto } from './studio';
-import { droogBelichter, type Belichter } from './belichter';
+import { droogBelichter, kiesBelichterModel, type Belichter } from './belichter';
 import { BLIKKEN } from '../fotograaf';
-import { metaalRijen } from './rechtzetter';
+import { bedrukking, etiketRijen, metaalRijen, staatGoed } from './rechtzetter';
 import { kandidatenUitSerper, naamUitHandle, overzichtsblad } from './beeldzoeker';
 
 /** Een nep-bronfoto: wit blik (wit etiket, blauwe banden, rode cirkel met "letters") op een wit vel. */
@@ -74,6 +74,16 @@ describe('Knipper', () => {
         expect(k!.breedte).toBeLessThan(235);
         expect(k!.hoogte).toBeLessThan(395);
     });
+    it('volgt bij een fles de hals, zonder wit papier mee te nemen', async () => {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#fff"/>
+<path d="M270 100 H330 V260 Q390 340 390 420 V800 H210 V420 Q210 340 270 260 Z" fill="#6b3a10"/><rect x="210" y="500" width="180" height="200" fill="#1d6a80"/><rect x="210" y="560" width="60" height="6" fill="#fff"/></svg>`;
+        const bron = await sharp(Buffer.from(svg)).jpeg({ quality: 95 }).toBuffer();
+        const breedteOp = (k: { data: Buffer | Uint8Array; breedte: number }, y: number) => { let n = 0; for (let x = 0; x < k.breedte; x++) if (k.data[(y * k.breedte + x) * 4 + 3] > 128) n++; return n; };
+        const fles = (await knipBron(bron, 'fles'))!, bol = (await knipBron(bron))!;
+        expect(breedteOp(fles, 80)).toBeLessThan(70);
+        expect(breedteOp(bol, 80)).toBeGreaterThan(80);
+        expect(breedteOp(fles, 463)).toBeGreaterThan(170); // wit streepje in de rand van het etiket: gedicht
+    });
     it('keurt een vorm af die niet bij het blik past', () => {
         const m = BLIKKEN['standaard-33'];
         expect(vormKlopt({ breedte: 190, hoogte: 200 }, m.diameterMm / m.hoogteMm)).toBe(false);
@@ -115,6 +125,57 @@ describe('Studio-ketting (zonder AI)', () => {
     });
 });
 
+describe('Rechtzetter: natuurlijk of geplakt', () => {
+    const goed = { sx: 1, sy: 1, dx: 0, dy: 0, gelijk: 0.93 };
+    it('neemt de foto van het model alleen als basis als het product goed staat', () => {
+        expect(staatGoed(goed, 1150)).toBe(true);
+        expect(staatGoed({ ...goed, sx: 1.03 }, 1150)).toBe(false);
+        expect(staatGoed({ ...goed, dy: 20 }, 1150)).toBe(false);
+        expect(staatGoed({ ...goed, gelijk: 0.6 }, 1150)).toBe(false);
+    });
+    it('werkt natuurlijk bij een model dat niets verschuift, met het echte etiket', async () => {
+        const r = await maakStudiofoto(await nepBlik(), { verpakking: 'blik', inhoudCl: 33 }, { belichter: droogBelichter, oordeel: false });
+        expect(r.beste.keuring.metingen.manier).toBe('natuurlijk');
+        expect(r.beste.keuring.metingen.etiketGelijk).toBeGreaterThan(0.95);
+        expect(r.beste.keuring.fouten).toEqual([]);
+    }, 60000);
+    it('zet verkeerde letters van het model niet in de foto', async () => {
+        const knoeier: Belichter = async (u, p) => {
+            const d = await droogBelichter(u, p), m = await sharp(d).metadata();
+            const [w, h] = [Math.round(m.width! * 0.1), Math.round(m.height! * 0.012)];
+            const vlek = await sharp({ create: { width: w, height: h, channels: 3, background: '#000' } }).png().toBuffer();
+            return sharp(d).composite([{ input: vlek, left: Math.round(m.width! / 2 - w / 2), top: Math.round(m.height! * 0.7) }]).jpeg().toBuffer();
+        };
+        const r = await maakStudiofoto(await nepBlik(), { verpakking: 'blik', inhoudCl: 33 }, { belichter: knoeier, oordeel: false });
+        expect(r.beste.keuring.metingen.manier).toBe('natuurlijk');
+        expect(r.beste.keuring.metingen.etiketGelijk).toBeGreaterThan(0.9);
+    }, 60000);
+    it('valt terug op de vaste set als het model inzoomt', async () => {
+        const r = await maakStudiofoto(await nepBlik(), { verpakking: 'blik', inhoudCl: 33 }, { belichter: zoomendeBelichter(1.08), oordeel: false });
+        expect(r.beste.keuring.metingen.manier).toBe('geplakt');
+    }, 60000);
+    it('herkent op een fles het etiket (kleur blijft) en het glas (kleur verandert)', () => {
+        const b = 100, h = 400, bron = Buffer.alloc(b * h * 4, 255), foto = Buffer.alloc(b * h * 3);
+        for (let y = 0; y < h; y++) for (let x = 0; x < b; x++) {
+            const i = y * b + x, etiket = y >= 200 && y < 360;
+            bron.set(etiket ? [40, 110, 130] : [230, 160, 20], i * 4);
+            foto.set(etiket ? [30, 84, 100] : [120, 60, 20], i * 3); // etiket donkerder, glas bruin
+        }
+        const rij = etiketRijen(bron, foto, b, h);
+        expect(rij[100]).toBe(0);
+        expect(rij[280]).toBe(1);
+        expect(rij[390]).toBe(0);
+    });
+    it('neemt het midden uit de bron en de rand en het metaal uit de foto', () => {
+        const b = 200, h = 400, vol = Buffer.alloc(b * h * 4, 255), metaal = new Float32Array(h);
+        metaal.fill(1, 0, 60);
+        const m = bedrukking(vol, metaal, b, h);
+        expect(m[200 * b + 100]).toBe(1);
+        expect(m[200 * b]).toBe(0);
+        expect(m[30 * b + 100]).toBe(0);
+    });
+});
+
 describe('Keurmeester', () => {
     const basis: Metingen = { vulPct: 47.9, voetPct: 82, uitlijning: 0.9, schaalPct: 3, etiketGelijk: 0.99, glansPct: 0, tafelAfwijking: 0 };
     it('laat een goede foto door', () => expect(foutenUitMetingen(basis, 47.9)).toEqual([]));
@@ -123,10 +184,27 @@ describe('Keurmeester', () => {
         expect(foutenUitMetingen({ ...basis, glansPct: 9 }, 47.9).join()).toMatch(/Glans/);
         expect(foutenUitMetingen({ ...basis, etiketGelijk: 0.7 }, 47.9).join()).toMatch(/Etiket/);
     });
+    it('telt alleen echt verlies als uitgebeten, niet wit dat al wit was', () => {
+        expect(isUitgebeten(255, 248)).toBe(false); // Hero: wit etiket in warm licht
+        expect(isUitgebeten(255, 120)).toBe(true); // rood of blauw dat wit wordt
+        expect(isUitgebeten(240, 120)).toBe(false);
+    });
     it('keurt op het oordeel van Claude af', () => {
         expect(foutenUitOordeel({ leesbaarheid: 95, druppels: 0, glans: 0, echtheid: 90, etiket_gelijk: false, verschillen: ['33cL ontbreekt'] }).join()).toMatch(/33cL ontbreekt/);
         expect(foutenUitOordeel({ leesbaarheid: 95, druppels: 0, glans: 0, echtheid: 60, etiket_gelijk: true, verschillen: [] }).join()).toMatch(/Echtheid/);
         expect(foutenUitOordeel(null)).toHaveLength(1);
+    });
+});
+
+describe('Fotomodel', () => {
+    it('keuze per foto gaat voor de server, en die voor de standaard', () => {
+        expect(kiesBelichterModel(null, undefined)).toBe('gemini-nano-banana-3');
+        expect(kiesBelichterModel(null, 'gemini-3-pro-image')).toBe('gemini-3-pro-image');
+        expect(kiesBelichterModel('gemini-nano-banana-3', 'gemini-3-pro-image')).toBe('gemini-nano-banana-3');
+    });
+    it('weigert een onbekend model in plaats van stil iets anders te pakken', async () => {
+        expect(() => kiesBelichterModel('nano-banana-9')).toThrow(/onbekend fotomodel/);
+        await expect(maakStudiofoto(await nepBlik(), { verpakking: 'blik', inhoudCl: 33 }, { model: 'toString' })).rejects.toThrow(/onbekend fotomodel/);
     });
 });
 

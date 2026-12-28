@@ -2,11 +2,12 @@
  * Opslag van het kantoor: post, taken en besluiten bewaren in de database.
  *
  * De regels (volgorde, wie wat mag, precies één keer) staan in de functies van
- * migratie 20261231090000_kantoor_opslag. Hier staat alleen de vertaling van en
+ * migratie 20261231090000_kantoor_opslag (en 20270103100000_kantoor_terugdraaien
+ * voor de datum bij het plaatsen en de ene tik). Hier staat alleen de vertaling van en
  * naar de zuivere laag (post.ts, register.ts, besluit.ts). Schrijf nooit om die
  * functies heen: de database weigert het.
  *
- * sb is overal de server-verbinding, behalve bij kiesBesluit en
+ * sb is overal de server-verbinding, behalve bij kiesBesluit, keurGoed en
  * allesZoalsGetoond: die werken alleen met de eigen login van Mathijs.
  *
  * Fouten gooien altijd, met de code van de database (WV040 t/m WV048).
@@ -58,14 +59,17 @@ const recept = () => RECEPT_INKOOPFACTUUR.map((r) => ({ taak_id: r.taakId, team:
 
 export interface Geplaatst { dossierId: string; nieuw: boolean; status: string; taken: number; vraag: string | null }
 
-/** leverancierId is een BEVESTIGDE leverancier, nooit de naam die AI las (die mag in gelezen). */
+/**
+ * leverancierId is een BEVESTIGDE leverancier, nooit de naam die AI las (die mag in gelezen).
+ * datum: de factuurdatum. Een nummer dat een jaar later terugkomt, wordt daarmee een vraag.
+ */
 export async function plaatsPost(
     sb: SupabaseClient, orgId: string, postId: string,
-    kop: { leverancierId: number | null; factuurnummer: string | null; gelezen?: string | null }, soort: Exclude<Docsoort, 'prijslijst'> = 'inkoopfactuur',
+    kop: { leverancierId: number | null; factuurnummer: string | null; gelezen?: string | null; datum?: string | null }, soort: Exclude<Docsoort, 'prijslijst'> = 'inkoopfactuur',
 ): Promise<Geplaatst> {
-    const plaats = () => roep<{ dossier_id: string; nieuw: boolean; status: string; taken: number; vraag?: string | null }>(sb, 'kantoor_post_plaats', {
+    const plaats = () => roep<{ dossier_id: string; nieuw: boolean; status: string; taken: number; vraag?: string | null }>(sb, 'kantoor_post_plaats_op', {
         p_org: orgId, p_post: postId, p_leverancier_id: kop.leverancierId, p_factuurnummer: kop.factuurnummer,
-        p_leverancier_gelezen: kop.gelezen ?? null, p_dossiersoort: soort, p_taken: soort === 'inkoopfactuur' ? recept() : [],
+        p_leverancier_gelezen: kop.gelezen ?? null, p_dossiersoort: soort, p_taken: soort === 'inkoopfactuur' ? recept() : [], p_datum: kop.datum ?? null,
     });
     /* Plaatste een ander hetzelfde stuk net tegelijk, dan geeft nog één keer proberen diens dossier. */
     const r = await plaats().catch((e) => { if (e instanceof OpslagFout && e.code === '23505') return plaats(); throw e; });
@@ -103,24 +107,25 @@ const BESLUITSTATUS: Partial<Record<Status, Besluitstatus>> = {
     uitgevoerd: 'uitgevoerd', uitvoering_onzeker: 'onzeker', bevestigd: 'dicht',
 };
 
-export type OpgeslagenBesluit = Besluit & { opdrachtId: string };
+/** gegevens: wat er na akkoord uitgevoerd wordt, zoals het bewaard is. */
+export type OpgeslagenBesluit = Besluit & { opdrachtId: string; gegevens: Json };
 
 interface Keuzerij {
     id: string; versie: number; actie: string; bestemming: string; vraag: string; waarschuwing: string | null; urgentie: Urgentie; uiterlijk: string | null;
-    reden: string | null; gekozen: string | null; taak: { id: string; dossier_id: string; kamer: string; taak_id: string; taakstatus: Status; bewijs: unknown };
+    reden: string | null; gekozen: string | null; voorstel: Json; taak: { id: string; dossier_id: string; kamer: string; taak_id: string; taakstatus: Status; bewijs: unknown };
 }
 
 /** Alles wat nog loopt op de ene lijst, klaar voor bundel, sorteer en dagstart uit besluit.ts. */
 export async function leesBesluiten(sb: SupabaseClient, orgId: string): Promise<OpgeslagenBesluit[]> {
     const lijst = rijen<Keuzerij>(await sb.from('kantoor_keuzes')
-        .select('id, versie, actie, bestemming, vraag, waarschuwing, urgentie, uiterlijk, reden, gekozen, taak:kantoor_opdrachten!opdracht_id!inner(id, dossier_id, kamer, taak_id, taakstatus, bewijs)')
+        .select('id, versie, actie, bestemming, vraag, waarschuwing, urgentie, uiterlijk, reden, gekozen, voorstel, taak:kantoor_opdrachten!opdracht_id!inner(id, dossier_id, kamer, taak_id, taakstatus, bewijs)')
         .eq('organization_id', orgId).not('opdracht_id', 'is', null)
         .in('taak.taakstatus', ['akkoord_nodig', 'goedgekeurd', 'uitvoering_onzeker', 'uitgevoerd', 'teruggestuurd'])
         .order('created_at').limit(MAX_RIJEN), 'besluiten');
     const nieuwste = new Map<string, number>();
     for (const k of lijst) nieuwste.set(k.taak.id, Math.max(nieuwste.get(k.taak.id) ?? 0, k.versie));
     return lijst.map((k) => ({
-        id: k.id, opdrachtId: k.taak.id, dossierId: k.taak.dossier_id, actie: k.actie, bestemming: k.bestemming, versie: k.versie,
+        id: k.id, opdrachtId: k.taak.id, gegevens: k.voorstel, dossierId: k.taak.dossier_id, actie: k.actie, bestemming: k.bestemming, versie: k.versie,
         gemaaktDoor: { team: k.taak.kamer, taakId: k.taak.taak_id }, voorstel: k.vraag, waarschuwing: k.waarschuwing,
         /* Is er een nieuwer voorstel, of kent dit besluit geen eigen stand, dan telt dit niet meer. */
         status: k.versie < nieuwste.get(k.taak.id)! ? 'verouderd' : BESLUITSTATUS[k.taak.taakstatus] ?? 'verouderd',
@@ -153,20 +158,44 @@ export function kiesBesluit(sb: SupabaseClient, orgId: string, besluitId: string
     return roep(sb, 'kantoor_besluit_kies', { p_org: orgId, p_besluit: besluitId, p_versie: versie, p_keuze: keuze, p_reden: reden ?? null });
 }
 
+/** invoerId: het akkoord staat nu op die levering. Afwezig: het bleef bij het antwoord (schaduw, of een ander soort besluit). */
+export type Goeduitslag = { ok: true; invoerId?: string } | { ok: false; reden: 'veranderd' | 'al_beslist' };
+
+/**
+ * "Goed" van Mathijs, met zijn eigen login. Gaat het over een verschil bij een echte levering, dan zet de
+ * database het akkoord in dezelfde handeling op die levering. Kan dat niet, dan is er ook niet goedgekeurd.
+ */
+export async function keurGoed(sb: SupabaseClient, orgId: string, besluitId: string, versie: number): Promise<Goeduitslag> {
+    const r = await roep<{ ok: boolean; reden?: 'veranderd' | 'al_beslist'; invoer_id?: string }>(sb, 'kantoor_besluit_tik', { p_org: orgId, p_besluit: besluitId, p_versie: versie });
+    if (!r.ok) return { ok: false, reden: r.reden ?? 'veranderd' };
+    return r.invoer_id ? { ok: true, invoerId: r.invoer_id } : { ok: true };
+}
+
+/** code: die van de database, als het akkoord niet op de levering kon (reden 'fout'). */
+export interface Tegengehouden { besluitId: string; reden: 'veranderd' | 'al_beslist' | 'fout'; code?: string }
+
 /**
  * Eén tik voor de getoonde lijst (stelLijstSamen: zonder waarschuwing). Elk besluit krijgt
  * een eigen akkoord. Een voorstel verandert nooit van inhoud onder hetzelfde nummer, dus
- * wat zonder waarschuwing getoond werd, heeft er nog steeds geen.
+ * wat zonder waarschuwing getoond werd, heeft er nog steeds geen. Kan er één niet, dan gaan de andere door.
  */
-export async function allesZoalsGetoond(sb: SupabaseClient, orgId: string, getoond: Lijstvoorstel[]): Promise<{ akkoord: string[]; tegengehouden: { besluitId: string; reden: string }[] }> {
+export async function allesZoalsGetoond(sb: SupabaseClient, orgId: string, getoond: Lijstvoorstel[]): Promise<{ akkoord: string[]; leveringen: string[]; tegengehouden: Tegengehouden[] }> {
     const akkoord: string[] = [];
-    const tegengehouden: { besluitId: string; reden: string }[] = [];
+    const leveringen = new Set<string>();
+    const tegengehouden: Tegengehouden[] = [];
     for (const [besluitId, versie] of new Map(getoond.map((g) => [g.besluitId, g.versie]))) {
-        const r = await kiesBesluit(sb, orgId, besluitId, versie, 'goedkeuren');
-        if (r.ok === false) tegengehouden.push({ besluitId, reden: r.reden });
-        else akkoord.push(besluitId);
+        try {
+            const r = await keurGoed(sb, orgId, besluitId, versie);
+            if (r.ok === false) { tegengehouden.push({ besluitId, reden: r.reden }); continue; }
+            akkoord.push(besluitId);
+            if (r.invoerId) leveringen.add(r.invoerId);
+        } catch (e) {
+            /* Geen rechten geldt voor alles; de rest gaat over dit ene besluit. */
+            if (!(e instanceof OpslagFout) || !e.code || e.code === '42501') throw e;
+            tegengehouden.push({ besluitId, reden: 'fout', code: e.code });
+        }
     }
-    return { akkoord, tegengehouden };
+    return { akkoord, leveringen: [...leveringen], tegengehouden };
 }
 
 /* ---------- Uitvoeren (precies één keer, SYNC-06) ---------- */

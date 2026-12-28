@@ -7,6 +7,10 @@
  *     rond de voet (alleen wat donkerder is);
  *  3. zet het echte product op exact de maat en plek van de opzet, in de
  *     vaste set. Tafelblad, maat en plek liggen zo vast; het etiket blijft echt.
+ *
+ * Liet het fotomodel het product precies staan (Nano Banana 3), dan gaat het
+ * natuurlijker: zijn foto is de basis (rand, metaal, schaduw, tafel) en alleen
+ * de bedrukking komt uit de bronfoto. Zie staatGoed en zetRechtNatuurlijk.
  */
 import sharp from 'sharp';
 import { tafelLijnen } from '../fotograaf';
@@ -90,6 +94,9 @@ export async function zetGeminiTerug(gemini: Buffer, k: Kader, maat: { b: number
     }
     return sharp(uit, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
 }
+
+/** Tafelrand mag zoveel van de set afwijken (deel van de hoogte). */
+export const TAFEL_MAX = 0.004;
 
 /** Grenzen voor het licht dat we van Gemini overnemen (verhouding per kanaal). */
 export const LICHT_MIN = 0.35;
@@ -177,11 +184,130 @@ export function metaalRijen(rgba: Uint8Array | Buffer, b: number, h: number, dre
 
 export interface Rechtgezet {
     jpg: Buffer;
+    /** natuurlijk = foto van het model als basis; geplakt = product in de vaste set. */
+    manier: 'natuurlijk' | 'geplakt';
     uitlijning: Uitlijning;
     /** Tafelranden van set en foto (deel van de hoogte). */
     tafel: { set: { achter: number; voor: number }; foto: { achter: number; voor: number } };
     /** Het product zoals het in de foto staat (RGBA), voor de Keurmeester. */
     product: Buffer;
+    /** Per pixel hoeveel uit de bronfoto komt (alleen bij natuurlijk). */
+    uitBron?: Float32Array;
+}
+
+/** Zoveel mag het model schuiven, schalen of vervormen voordat zijn foto niet meer als basis dient. */
+export const GOED = { schaal: 0.015, schuif: 0.006, gelijk: 0.8 } as const;
+
+/** Staat het product in de foto van het model op dezelfde plek en maat als in de opzet? */
+export function staatGoed(u: Uitlijning, productHoogte: number): boolean {
+    return Math.abs(u.sx - 1) <= GOED.schaal && Math.abs(u.sy - 1) <= GOED.schaal
+        && Math.hypot(u.dx, u.dy) <= GOED.schuif * productHoogte && u.gelijk >= GOED.gelijk;
+}
+
+/**
+ * Hoeveel van elke pixel uit de bronfoto komt (0–1). Op de bedrukking 1; bij de
+ * zijranden, de boven- en onderrand en op blank metaal loopt het zacht naar de
+ * foto van het model, zodat er geen uitgeknipte rand te zien is.
+ */
+export function bedrukking(rgba: Uint8Array | Buffer, metaal: Float32Array, b: number, h: number): Float32Array {
+    const m = new Float32Array(b * h);
+    const inX = b * 0.008, zachtX = b * 0.035, zachtY = h * 0.012;
+    const vloeiend = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
+    const vol = (y: number) => { let l = -1, r = -1; for (let x = 0; x < b; x++) if (rgba[(y * b + x) * 4 + 3] > 128) { if (l < 0) l = x; r = x; } return [l, r]; };
+    let boven = 0, onder = h - 1;
+    while (boven < h && vol(boven)[0] < 0) boven++;
+    while (onder > 0 && vol(onder)[0] < 0) onder--;
+    for (let y = boven; y <= onder; y++) {
+        const [l, r] = vol(y);
+        if (l < 0) continue;
+        const v = (1 - metaal[y]) * vloeiend((y - boven) / zachtY) * vloeiend((onder - y) / zachtY);
+        if (v <= 0) continue;
+        for (let x = l; x <= r; x++) m[y * b + x] = v * vloeiend((Math.min(x - l, r - x) - inX) / zachtX) * (rgba[(y * b + x) * 4 + 3] / 255);
+    }
+    return m;
+}
+
+/** Kleurverschuiving per rij (som over rood, groen en blauw van het aandeel in de pixel). */
+export function kleurVerschil(echt: Uint8Array | Buffer, foto: Uint8Array | Buffer, b: number, h: number): Float32Array {
+    const verschil = new Float32Array(h);
+    for (let y = 0; y < h; y++) {
+        let l = -1, r = -1, som = 0, n = 0;
+        for (let x = 0; x < b; x++) if (echt[(y * b + x) * 4 + 3] > 200) { if (l < 0) l = x; r = x; }
+        const rand = (r - l) * 0.15;
+        for (let x = Math.ceil(l + rand); l >= 0 && x <= r - rand; x += 2) {
+            const i = (y * b + x) * 4, j = (y * b + x) * 3;
+            const se = echt[i] + echt[i + 1] + echt[i + 2] + 30, sf = foto[j] + foto[j + 1] + foto[j + 2] + 30;
+            for (let c = 0; c < 3; c++) som += Math.abs(echt[i + c] / se - foto[j + c] / sf);
+            n++;
+        }
+        verschil[y] = n ? som / n : 1;
+    }
+    return verschil;
+}
+
+/**
+ * Welke rijen van een fles zijn etiket (1) en welke glas (0)? Glas krijgt in het
+ * licht van de set een andere kleur (doorlicht geel wordt donkerbruin), drukwerk
+ * niet. Waar de kleur gelijk blijft, komt het beeld uit de bronfoto.
+ */
+export function etiketRijen(echt: Uint8Array | Buffer, foto: Uint8Array | Buffer, b: number, h: number): Float32Array {
+    const glad = vervaag(kleurVerschil(echt, foto, b, h), 1, h, 0, Math.max(2, Math.round(h * 0.004)));
+    const ruw = new Float32Array(h);
+    for (let y = 0; y < h; y++) ruw[y] = glad[y] < GLAS_VERSCHIL ? 1 : 0;
+    // losse smalle stroken zijn geen etiket
+    for (let y = 0; y < h;) { let e = y; while (e < h && ruw[e] === ruw[y]) e++; if (ruw[y] && e - y < h * 0.04) ruw.fill(0, y, e); y = e; }
+    return ruw;
+}
+/** Kleurverschuiving waarboven een rij glas is (La Corne Triple: etiket tot 0,06, glas vanaf 0,10). */
+const GLAS_VERSCHIL = 0.08;
+/** Minder etiket dan dit deel van de fles gevonden: niet te vertrouwen, dan de vaste set. */
+const ETIKET_MIN = 0.25;
+
+/** Geeft null als op een fles niet duidelijk is waar het etiket zit. */
+async function zetRechtNatuurlijk(op: Opzet, gTerug: Buffer, u: Uitlijning): Promise<Rechtgezet | null> {
+    const { breedte: W, hoogte: H } = BEELD;
+    const U = op.uitsnede, { b, h } = op.kader;
+    // 1. De foto van het model in de vaste set. De naad om de uitsnede loopt zacht over;
+    //    waar de uitsnede tot de beeldrand komt, is er geen naad.
+    const basis = await sharp(op.set).removeAlpha().raw().toBuffer();
+    const { data: g } = await sharp(gTerug).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const naad = Math.max(1, Math.round(U.b * 0.09));
+    for (let y = 0; y < U.h; y++) for (let x = 0; x < U.b; x++) {
+        const d = Math.min(U.x > 0 ? x : naad, U.x + U.b < W ? U.b - 1 - x : naad, U.y > 0 ? y : naad, U.y + U.h < H ? U.h - 1 - y : naad) / naad;
+        const c = Math.min(1, d), w = c * c * (3 - 2 * c);
+        const i = ((y + U.y) * W + x + U.x) * 3, j = (y * U.b + x) * 3;
+        for (let k = 0; k < 3; k++) basis[i + k] = Math.round(basis[i + k] * (1 - w) + g[j + k] * w);
+    }
+    // 2. De bedrukking uit de bronfoto, in het licht van het model.
+    const { data: echt } = await sharp(op.laag).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const gK = Buffer.alloc(b * h * 3);
+    for (let y = 0; y < h; y++) g.copy(gK, y * b * 3, ((y + op.kader.y - U.y) * U.b + op.kader.x - U.x) * 3, ((y + op.kader.y - U.y) * U.b + op.kader.x - U.x + b) * 3);
+    // Van de foto: blank metaal (blik) of glas en kroonkurk (fles). De rest is drukwerk.
+    let kaal: Float32Array;
+    if (op.verpakking === 'blik') kaal = metaalRijen(echt, b, h);
+    else {
+        const etiket = etiketRijen(echt, gK, b, h);
+        if (etiket.reduce((s, v) => s + v, 0) < h * ETIKET_MIN) return null;
+        kaal = vervaag(etiket.map((v) => 1 - v), 1, h, 0, Math.max(1, Math.round(h * 0.002)));
+    }
+    // Het licht alleen meten waar drukwerk zit: glas verandert van kleur en zou het etiket meekleuren.
+    const drukwerk = Buffer.from(echt);
+    for (let i = 0; i < b * h; i++) if (kaal[(i / b) | 0] > 0.5) drukwerk[i * 4 + 3] = 0;
+    const licht = lichtkaart(op.verpakking === 'fles' ? drukwerk : echt, gK, b, h);
+    const deel = bedrukking(echt, kaal, b, h);
+    const product = Buffer.alloc(b * h * 4);
+    for (let i = 0; i < b * h; i++) {
+        const j = ((((i / b) | 0) + op.kader.y) * W + (i % b) + op.kader.x) * 3;
+        for (let c = 0; c < 3; c++) {
+            const eigen = Math.min(255, echt[i * 4 + c] * licht.gain[i] * licht.tint[c]);
+            basis[j + c] = Math.round(basis[j + c] * (1 - deel[i]) + eigen * deel[i]);
+            product[i * 4 + c] = basis[j + c];
+        }
+        product[i * 4 + 3] = echt[i * 4 + 3];
+    }
+    const jpg = await sharp(basis, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 92, mozjpeg: true }).toBuffer();
+    const [lijnSet, lijnFoto, productPng] = await Promise.all([tafelLijnen(op.set), tafelLijnen(jpg), sharp(product, { raw: { width: b, height: h, channels: 4 } }).png().toBuffer()]);
+    return { jpg, uitBron: deel, manier: 'natuurlijk', uitlijning: u, tafel: { set: lijnSet, foto: lijnFoto }, product: productPng };
 }
 
 export async function zetRecht(op: Opzet, belicht: Buffer): Promise<Rechtgezet> {
@@ -190,6 +316,13 @@ export async function zetRecht(op: Opzet, belicht: Buffer): Promise<Rechtgezet> 
     const kIn: Kader = { x: op.kader.x - U.x, y: op.kader.y - U.y, b: op.kader.b, h: op.kader.h };
     const opzetUit = await sharp(op.opzet).extract({ left: U.x, top: U.y, width: U.b, height: U.h }).png().toBuffer();
     const u = await lijnUit(opzetUit, belicht, kIn, U);
+    if (staatGoed(u, op.kader.h)) {
+        // Niet schalen of schuiven: de foto van het model blijft zo scherp en recht als hij is.
+        const heel = await sharp(belicht).resize(U.b, U.h, { fit: 'fill' }).removeAlpha().png().toBuffer();
+        const n = await zetRechtNatuurlijk(op, heel, u);
+        // Schoof het model het tafelblad, dan houden we de vaste set aan.
+        if (n && Math.max(Math.abs(n.tafel.foto.achter - n.tafel.set.achter), Math.abs(n.tafel.foto.voor - n.tafel.set.voor)) <= TAFEL_MAX) return n;
+    }
     const gTerug = await zetGeminiTerug(belicht, kIn, U, u);
 
     // 1. Licht op het product: één kleurloze lichtkaart (helderheid Gemini / helderheid echt),
@@ -240,5 +373,5 @@ export async function zetRecht(op: Opzet, belicht: Buffer): Promise<Rechtgezet> 
         .composite([{ input: productPng, left: op.kader.x, top: op.kader.y }])
         .jpeg({ quality: 92, mozjpeg: true }).toBuffer();
     const [lijnSet, lijnFoto] = await Promise.all([tafelLijnen(op.set), tafelLijnen(jpg)]);
-    return { jpg, uitlijning: u, tafel: { set: lijnSet, foto: lijnFoto }, product: productPng };
+    return { jpg, manier: 'geplakt', uitlijning: u, tafel: { set: lijnSet, foto: lijnFoto }, product: productPng };
 }

@@ -9,10 +9,14 @@
  *    waar het scherm mee begint.
  * 2. Het vinkje "onboarding is af". De server vroeg dat bij elke pagina
  *    opnieuw op; eenmaal af blijft het af.
+ *
+ * En één wegwijzer: het vinkje "deze persoon telt alleen" (kantoor, uitpakken). Een
+ * koekje is na te maken, dus het is nooit het slot. Dat zit in de database en in de routes.
  */
 
 export const ORG_CACHE_KEY = 'bbq_org_cache';
 export const ONBOARDING_COOKIE = 'ba_onb';
+export const TELLER_COOKIE = 'ba_tel';
 
 const ROLLEN = ['Admin', 'Pitmaster', 'Medewerker'] as const;
 export type OrgRol = (typeof ROLLEN)[number];

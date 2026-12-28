@@ -13,6 +13,7 @@ import type { ReceptBron, ReceptKaart } from './kaarten';
 import { amsterdamDatum, amsterdamIso, dagenTussen, plusDag, vandaagNog } from './tijd';
 import { besteNamen, zoekBegins, type BekendeNaam } from './namen';
 import { bundel, type Plank } from './werklijst';
+import { stappenUitTekst } from '@/lib/keukenplanner/stappenUitTekst';
 
 type Sb = SupabaseClient;
 export interface Bron { tabel: string; van?: string; tot?: string; regels: number }
@@ -160,16 +161,8 @@ export async function laadWerklijst(sb: Sb, orgId: string, dag: string) {
 
 /* ── Recepten ──────────────────────────────────────────────────────────── */
 
-const NUMMER = /^\s*(?:\d+\s*[.):-]|[-•*–])\s*/;
-
-/** Tekst van een recept → stappen: één per regel, of per zin als het één alinea is. */
-export function stappenUitTekst(tekst: string | null | undefined): string[] {
-    const t = String(tekst ?? '').trim();
-    if (!t) return [];
-    const regels = t.split(/\r?\n/).map((r) => r.replace(NUMMER, '').trim()).filter(Boolean);
-    if (regels.length > 1) return regels;
-    return regels[0].split(/(?<=[.!?])\s+(?=[A-Z0-9ÀÉÈËÏÖÜ])/).map((z) => z.trim()).filter(Boolean);
-}
+/** Tekst van een recept → stappen. Woont bij de keukenplanner; hier doorgegeven voor wie hem al gebruikte. */
+export { stappenUitTekst };
 
 interface StapRij { step_order: number; tekst: string | null; actie: string | null; hoeveelheid: number | null; eenheid: string | null; temp_doel_c: number | null }
 

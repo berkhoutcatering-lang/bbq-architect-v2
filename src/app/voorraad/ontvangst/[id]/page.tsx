@@ -39,6 +39,14 @@ export default async function ControlePage({ params, searchParams }: { params: P
         if (d) dubbel = { id: d.id as string, status: d.status as string, wanneer: d.created_at as string };
     }
 
+    /* Andersom: het kantoor zette deze levering al klaar om te tellen. */
+    if (!dubbel && kop.status === 'concept' && kop.leverancier_id) {
+        const rond = Date.parse(`${kop.datum ?? new Date().toISOString().slice(0, 10)}T12:00:00Z`);
+        const { data: k } = await supabase.from('voorraad_invoer').select('id, status, created_at').neq('id', id).neq('status', 'verworpen').eq('leverancier_id', kop.leverancier_id)
+            .not('dossier_id', 'is', null).gte('datum', new Date(rond - 14 * 86_400_000).toISOString().slice(0, 10)).lte('datum', new Date(rond + 14 * 86_400_000).toISOString().slice(0, 10)).order('datum', { ascending: false }).limit(1).maybeSingle();
+        if (k) dubbel = { id: k.id as string, status: k.status as string, wanneer: k.created_at as string, kantoor: true };
+    }
+
     const plekHint = typeof kop.notitie === 'string' && kop.notitie.startsWith('plek:') ? (kop.notitie.slice(5) as 'winkel' | 'makerij') : null;
 
     const data: ControleData = {

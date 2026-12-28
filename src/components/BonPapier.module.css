@@ -1,0 +1,9 @@
+.papier { margin: 0; min-width: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--card-solid); }
+.vel { max-height: 58vh; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--bg); }
+.vel p { margin: 0; padding: 40px 20px; color: var(--muted); font-size: 15px; text-align: center; }
+.bladen { display: grid; gap: 8px; }
+.bladen:empty { display: none; }
+.vel :is(img, canvas) { display: block; width: 100%; height: auto; }
+.papier figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+.papier a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-left: auto; color: var(--text); font-weight: 600; text-decoration: none; }
+@media (min-width: 960px) { .vel { max-height: calc(100vh - 210px); } }

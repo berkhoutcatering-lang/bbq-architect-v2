@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
     /* Bonnen zonder BTW: hier kan een buitenlandse dienst tussen zitten
        waarvan de BTW verlegd is (bv. een Amerikaans software-abonnement). */
     const zonderBtw = res.bonnen
-        .filter((b) => bonBtwBedrag(b) === 0 && !b.btw_verlegd)
+        .filter((b) => bonBtwBedrag(b) === 0 && !b.btw_verlegd && b.voorbelasting_bevestigd !== true)
         .sort(opDatum).map(rij);
 
     return NextResponse.json({

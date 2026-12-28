@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { createServerSupabase } from '@/lib/supabase-server';
@@ -24,6 +23,7 @@ export const maxDuration = 20;
  * - BTW komt NIET uit AI. AI suggereert categorie, btw-default uit RGS-code,
  *   feitelijk btw-bedrag uit bon-foto (bestaande btw_laag/btw_hoog kolommen).
  * - Bonnen met locked_at IS NOT NULL worden geweigerd (immutable).
+ * - Een bon die al voor de btw bevestigd is slaat hij over: die kostensoort koos de eigenaar.
  */
 
 const SYSTEM_PROMPT = `Je bent een NL-boekhoudkundige assistent voor een BBQ-catering eenmanszaak.
@@ -101,14 +101,14 @@ export async function POST(req: NextRequest) {
       .from('bonnen')
       .select(`
         id, datum, totaal_bedrag, netto_bedrag, btw_laag_bedrag, btw_hoog_bedrag,
-        notities, categorie, raw_analysis, winkel, leverancier_id, event_id, locked_at,
+        notities, categorie, raw_analysis, winkel, leverancier_id, event_id, locked_at, voorbelasting_bevestigd,
         leverancier:leverancier_id (naam, type)
       `)
       .in('id', ids);
 
-    const eligibleBonnen = (bonnen || []).filter((b: any) => !b.locked_at);
+    const eligibleBonnen = (bonnen || []).filter((b: any) => !b.locked_at && !b.voorbelasting_bevestigd);
     if (eligibleBonnen.length === 0) {
-      return NextResponse.json({ error: 'Geen geldige bonnen (mogelijk vergrendeld)' }, { status: 400 });
+      return NextResponse.json({ error: 'Deze bonnen zijn al nagekeken voor de btw of zitten op slot. Er is niets veranderd.' }, { status: 400 });
     }
 
     // Optionele event-context per bon (Pillar #2)
@@ -256,7 +256,9 @@ Classificeer deze bon. Output: alleen JSON.`;
               classified_by_user_id: user.id,
             })
             .eq('id', bon.id)
-            .eq('organization_id', orgId);
+            .eq('organization_id', orgId)
+            /* Intussen kan hij hem bevestigd hebben. */
+            .eq('voorbelasting_bevestigd', false);
         }
       } catch (err: any) {
         results.push({

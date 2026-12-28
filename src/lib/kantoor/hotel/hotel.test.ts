@@ -3,6 +3,7 @@ import { KAMERS, KETTINGEN, kamerVan } from './register';
 import { isTestwerk } from '../testwerk';
 import { bouwStand, kamerzin, voorJou, zwaarste, type Bronnen } from './stand';
 import { factuurbord, type Bordkaart } from './factuurbord';
+import { kantoorTaken } from './lijst';
 import { voorbeeldBronnen } from './voorbeeld';
 import { dbBoek, geenBoek, metKlus, verdeel, type Boek, type NieuweOpdracht } from './opdrachten';
 import { factuurkeurder, isMooiePrijs, lijstkeurder, ontvangstkeurder, paspoortkeurder, reparatiekeurder } from './reviewers';
@@ -42,7 +43,7 @@ describe('register', () => {
 describe('gelezen facturen op het bord', () => {
     const kaart = (o: Partial<Bordkaart> = {}): Bordkaart => ({
         id: 'k', dossierId: 'd', afzender: 'a@b.test', factuurnummer: 'VF-1', datum: null, totaalCents: null, credit: false, stand: 'klopt', punten: [], leverancier: 'Brouwerij Test',
-        vraag: null, vraagtekst: null, magKlaar: true, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '2026-12-20T10:00:00Z', telling: null, verschillen: 0, ...o,
+        vraag: null, vraagtekst: null, vraagjes: [], zelfInvoeren: false, magKlaar: true, nummers: { kvk: null, btw: null, iban: null }, regels: [], sinds: '2026-12-20T10:00:00Z', telling: null, verschillen: 0, ...o,
     });
     const kamer = (slug: string, ...k: Bordkaart[]) => bouwStand(leeg({ facturen: factuurbord(k) })).kamers.find((x) => x.slug === slug)!;
     it('een open vraag wacht op jou bij het Secretariaat', () => {
@@ -67,6 +68,17 @@ describe('gelezen facturen op het bord', () => {
         expect(kamer('ontvangst', kaart({ telling: 'open' })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Wacht op uitpakken en tellen' });
         expect(kamer('ontvangst', kaart({ telling: 'open', verschillen: 2 })).bord[0].onderwerp).toContain('2 verschillen wachten');
         expect(kamer('ontvangst', kaart({ telling: 'geboekt' })).bord[0].status).toBe('klaar');
+        /* Alles geteld: op echt hoort er dan geboekt te zijn. Kijkt het kantoor alleen mee, dan is het klaar. */
+        expect(kamer('ontvangst', kaart({ telling: 'geteld', echt: true })).bord[0]).toMatchObject({ status: 'wacht_op_jou', onderwerp: expect.stringContaining('nog niet geboekt') });
+        expect(kamer('ontvangst', kaart({ telling: 'geteld' })).bord[0].status).toBe('klaar');
+        expect(kamer('ontvangst', kaart({ telling: 'geteld', verschillen: 1 })).bord[0].onderwerp).toContain('1 verschil wacht');
+    });
+    it('het voorstel voor het schap wacht één keer per levering, en staat op je lijst', () => {
+        for (const o of [{ telling: 'geboekt', echt: true }, { telling: 'geteld' }] as const) expect(kamer('ontvangst', kaart({ ...o, schap: true })).bord).toMatchObject([{ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Geteld. Mag dit naar het schap?' }]);
+        for (const o of [{ verschillen: 1 }, { echt: true }, {}]) expect(factuurbord([kaart({ telling: 'geteld', schap: true, ...o })]).filter((r) => r.status === 'wacht_op_jou')).toHaveLength(1);
+        const facturen = factuurbord([kaart({ telling: 'geboekt', schap: true })]);
+        expect(bouwStand(leeg({ facturen })).penthouse.facturen).toBe(1);
+        expect(kantoorTaken(leeg({ facturen }))).toMatchObject([{ soort: 'tellen', titel: 'Geteld. Mag dit naar het schap?', href: '/kantoor/besluiten' }]);
     });
     it('wat op jou wacht valt niet van een vol bord, en andere kettingen blijven staan', () => {
         const vol = Array.from({ length: 9 }, (_, i) => kaart({ id: `n${i}`, sinds: '2026-12-21T10:00:00Z' }));
@@ -75,6 +87,20 @@ describe('gelezen facturen op het bord', () => {
         expect([vast.bord[0].status, vast.lampje]).toEqual(['vast', 'vast']);
         const s = bouwStand(leeg({ facturen: factuurbord([kaart()]), ketens: [{ id: 'dk', soort: 'drank', titel: 'Drank', status: 'klaar', created_at: '2026-12-19T10:00:00Z' }] }));
         expect(s.kamers.find((x) => x.slug === 'factuur-prijs')!.bord.map((r) => r.id)).toEqual(['k:factuur-prijs:manager', 'dk']);
+    });
+    it('dezelfde factuur in twee mails: één keer tellen en één keer beslissen', () => {
+        const twee = factuurbord([kaart({ telling: 'open' }), kaart({ id: 'k2', telling: 'open' }), kaart({ id: 'k3', dossierId: 'd3', telling: 'open' })]);
+        expect(twee.filter((r) => r.kamer === 'ontvangst').map((r) => r.keten_id)).toEqual(['k', 'k3']);
+        expect(twee.filter((r) => r.kamer === 'secretariaat')).toHaveLength(3);
+        expect(factuurbord([kaart({ dossierId: null }), kaart({ id: 'k2', dossierId: null })]).filter((r) => r.kamer === 'ontvangst')).toHaveLength(2);
+    });
+    it('kon hij iets niet lezen, dan wacht dat op jou, net als op de besluitenlijst', () => {
+        const mist = kaart({ stand: 'niet_gelezen', magKlaar: false, vraagjes: [{ vak: 'datum' }] as never });
+        expect(kamer('factuur-prijs', mist)).toMatchObject({ bord: [{ status: 'wacht_op_jou', onderwerp: 'Brouwerij Test VF-1: Vul in wat ik niet kon lezen' }] });
+        const taken = (k: Bordkaart) => kantoorTaken(leeg({ facturen: factuurbord([k]) })).filter((t) => t.titel.startsWith('Vul in'));
+        expect(taken(mist)).toMatchObject([{ soort: 'factuur', titel: 'Vul in wat ik niet kon lezen', href: '/kantoor/besluiten' }]);
+        /* Staat er eerst nog een andere vraag open, dan toont Besluiten die. */
+        expect(taken({ ...mist, vraag: 'leverancier' })).toHaveLength(0);
     });
     it('dubbel: alleen klaar bij het Secretariaat', () => { expect(factuurbord([kaart({ stand: 'dubbel' })]).map((r) => r.kamer)).toEqual(['secretariaat']); });
 });

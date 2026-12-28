@@ -42,7 +42,7 @@ const NAMEN: Record<string, string> = { penthouse: 'Penthouse · jij', bibliothe
 export function PandOverzicht({ stand, voorbeeld }: { stand: HotelStand; voorbeeld: boolean }) {
     const st = new Map(stand.kamers.map((k) => [k.slug, k]));
     const vb = voorbeeld ? '?voorbeeld=1' : '';
-    const open = stand.penthouse.keuzes.filter((k) => !k.gekozen).length;
+    const open = stand.penthouse.keuzes.filter((k) => !k.gekozen).length + stand.penthouse.later;
     return (
         <div className={s.lagen}>
             <svg viewBox={`0 0 ${PAND.breed} ${PAND.hoog}`} className={s.pand} aria-hidden>
@@ -58,7 +58,7 @@ export function PandOverzicht({ stand, voorbeeld }: { stand: HotelStand; voorbee
                     return (
                         <a key={k.slug} href={href} aria-label={ks ? `${naam}: ${STATUS_WOORD[ks.lampje]}` : naam}>
                             <polygon points={zeshoek(k)} className={s.vak} />
-                            <Naambord x={k.naam.x} y={k.naam.y} naam={k.slug === 'penthouse' ? `Jij · ${open} keuze${open === 1 ? '' : 's'}` : naam} st={ks} />
+                            <Naambord x={k.naam.x} y={k.naam.y} naam={k.slug === 'penthouse' ? `Jij · ${open} ${open === 1 ? 'vraag' : 'vragen'}` : naam} st={ks} />
                         </a>
                     );
                 })}

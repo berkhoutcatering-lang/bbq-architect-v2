@@ -85,3 +85,66 @@ it('opnieuw narekenen vindt verschoven regels terug, en stopt als er één weg i
 it('een uitgeschreven maand', () => {
     expect([leesDatum('10 december 2026'), leesDatum('5 Januari 2027'), leesDatum('31 februari 2027'), leesDatum('10 dezember 2026')]).toEqual(['2026-12-10', '2027-01-05', null, null]);
 });
+
+describe('Een omschrijving die doorloopt op de regel eronder', () => {
+    /* Verzonnen, in de vorm van een brouwerijfactuur met lange biernamen. */
+    const doc = [
+        '0,5 x Testdubbel (Dubbel 7%) 33cl blik doos van 24 stuks € 40,00 € 20,00 21%', 'tht 02-2030',
+        '0,5 x Testdubbel Vatgerijpt (Dubbel 7,5%) 33cl blik doos € 50,00 € 25,00 21%', 'van 24 stuks',
+        '0,5 x Proef’s Haze (Tripel 10%) 44cl blik doos van 24 € 60,00 € 30,00 21%', 'stuks',
+        '12 x Proef’s Haze statiegeld blik € 0,15 € 1,80 0%',
+        'Subtotaal € 76,80', '21% btw over € 75,00 € 15,75', '0% btw over € 1,80 € 0,00', 'Totaal € 92,55',
+    ].join('\n');
+    const art = (rr: number, oms: string, prijs: number, totaal: number) => ({ p: 1, r: rr, soort: 'artikel', oms, aantal: 0.5, prijs, totaal, btw: 21 });
+    const heel = [art(1, 'Testdubbel (Dubbel 7%) 33cl blik doos van 24 stuks', 4000, 2000), art(3, 'Testdubbel Vatgerijpt (Dubbel 7,5%) 33cl blik doos van 24 stuks', 5000, 2500), art(5, "Proef's Haze (Tripel 10%) 44cl blik doos van 24 stuks", 6000, 3000)];
+    const statie = { p: 1, r: 7, soort: 'emballage', oms: "Proef's Haze statiegeld blik", aantal: 12, prijs: 15, totaal: 180, btw: 0 };
+    const lees = (regels: unknown[], d = doc) => plekNaarLezing(keurPlek(d, JSON.stringify({ blok: 1, regels })), d);
+
+    it('telt mee, met de inhoud van de doos, ook met een gekrulde apostrof op papier', () => {
+        const { v, n } = na(lees([...heel, statie]), doc);
+        expect([n.sluit, v.regels.map((x) => x.inhoud), v.regels[2].omschrijving, v.regels[3].omschrijving]).toEqual([true, [24, 24, 24, null], 'Proef’s Haze (Tripel 10%) 44cl blik doos van 24 stuks', 'Proef’s Haze statiegeld blik']);
+    });
+    it('niet als de regel eronder iets anders zegt, een bedrag heeft, of als er tekst tussen zit', () => {
+        for (const [van, naar] of [['van 24 stuks', 'van 12 stuks'], ['\nvan 24 stuks', '\nvan 24 stuks € 1,00'], ['\nvan 24 stuks', '\ntht 02-2030\nvan 24 stuks']]) {
+            const d = doc.replace(van === 'van 24 stuks' ? '\nvan 24 stuks' : van, van === 'van 24 stuks' ? `\n${naar}` : naar);
+            expect(keurPlek(d, JSON.stringify({ blok: 1, regels: [heel[1]] })).regels).toHaveLength(0);
+        }
+    });
+    /* Zo ligt een factuur er nu bij die met de oude lezer betaald is gelezen. */
+    const oud = (): Lezing => {
+        const l = lees([heel[0], statie]);
+        return { ...l, regels: l.regels.map((x) => (x.nr === 2 ? { ...x, omschrijving: '' } : x)), nietGevonden: ['regel2.omschrijving', 'p1 r3: geen artikelcode en geen omschrijving op de regel', 'p1 r5: geen artikelcode en geen omschrijving op de regel'], btwOnbewezen: true };
+    };
+    it('een oude lezing wordt zonder AI hersteld als alles daarna precies klopt', () => {
+        const h = herreken(oud(), doc)!;
+        expect(h.natelling).toMatchObject({ sluit: true, totaalCents: 7680 });
+        expect(h.lezing.regels.map((x) => [x.aantal, x.inhoud, x.regeltotaalCents])).toEqual([[0.5, 24, 2000], [12, null, 180], [0.5, 24, 2500], [0.5, 24, 3000]]);
+        expect(h.lezing.nietGevonden).not.toContainEqual(expect.stringContaining('geen omschrijving'));
+        expect(telregels(h.lezing)).toHaveLength(3);
+    });
+    it('sluit het daarna niet, of is een regel niet helemaal te ontleden, dan blijft hij zoals hij was', () => {
+        for (const d of [doc.replace('Subtotaal € 76,80', 'Subtotaal € 76,81'), doc.replace('€ 50,00 € 25,00', '€ 50,00 € 25,01'), doc.replace('€ 60,00 € 30,00 21%', '€ 60,00 5 € 30,00 21%')]) {
+            const h = herreken({ ...oud(), kop: { ...oud().kop, totaalExclCents: null } }, d);
+            expect([h?.natelling.sluit ?? false, h?.lezing.regels.length ?? 2]).toEqual([false, 2]);
+        }
+    });
+    it('de regel eronder telt alleen als vervolg: een doos van een ander bier wordt nooit de inhoud', () => {
+        const l = (oms: string) => ({ ...lees([statie].map((x) => ({ ...x, r: 3 })), d(oms)), nietGevonden: ['p1 r1: geen artikelcode en geen omschrijving op de regel'], btwOnbewezen: true });
+        const d = (oms: string, onder = 'Nalevering volgt: Proefstout doos van 24 blikken') => [`2 x ${oms} € 30,00 € 60,00 21%`, onder, '12 x Proef’s Haze statiegeld blik € 0,15 € 1,80 0%', 'Subtotaal € 61,80', '21% btw over € 60,00 € 12,60', '0% btw over € 1,80 € 0,00', 'Totaal € 74,40'].join('\n');
+        const h = herreken(l('Proefbier Tripel 75cl fles doos'), d('Proefbier Tripel 75cl fles doos'))!;
+        expect(h.lezing.regels.at(-1)).toMatchObject({ omschrijving: 'Proefbier Tripel 75cl fles doos', inhoud: null, bijkomend: false });
+        expect(h.lezing.afgeleid).toEqual([expect.stringContaining('letterlijk van het papier gehaald: Proefbier Tripel')]);
+        expect(herreken(l('Proefbier Tripel 75cl fles doos'), d('Proefbier Tripel 75cl fles doos', 'van 6 stuks'))!.lezing.regels.at(-1)).toMatchObject({ inhoud: 6 });
+        /* Vracht die zo terugkomt, is nog steeds geen product. */
+        const v = herreken(l('Verzendkosten'), d('Verzendkosten'))!;
+        expect([v.lezing.regels.at(-1)?.bijkomend, telregels(v.lezing).length]).toEqual([true, 0]);
+    });
+    it('een omschrijving over twee lijnen is later opnieuw na te rekenen', () => {
+        const l = lees([...heel, statie]);
+        const h = herreken(l, `Een extra regel\n${doc}`)!;
+        expect([h.natelling.sluit, h.lezing.regels.map((x) => x.vindplaats?.regel)]).toEqual([true, [2, 4, 6, 8]]);
+        expect(herreken(l, doc.replace('\nvan 24 stuks', '\nvan 24 stuks tht 02-2030'))?.natelling.sluit).toBe(true);
+        expect(herreken(l, doc.replace('\nvan 24 stuks', '\nvan 12 stuks'))).toBeNull();
+        expect(herreken(l, doc.replace('\nvan 24 stuks', '\nvan 24 stuksprijzen'))).toBeNull();
+    });
+});

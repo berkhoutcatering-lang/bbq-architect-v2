@@ -155,3 +155,10 @@ function pad(n: number): string {
 function round1(n: number): number {
     return Math.round(n * 10) / 10;
 }
+
+/** Minuten in gewone taal: "45 min", "8 uur", "1 uur 30 min". Leeg is leeg, nooit 0. */
+export function minutenZin(m: number): string {
+    const uur = Math.floor(m / 60), rest = m % 60;
+    if (m >= 1440 && m % 1440 === 0) return `${m / 1440} ${m === 1440 ? 'dag' : 'dagen'}`;
+    return [uur ? `${uur} uur` : '', rest || !uur ? `${rest} min` : ''].filter(Boolean).join(' ');
+}

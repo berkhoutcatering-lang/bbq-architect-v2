@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * /inkoop — full-page InkoopLijst (bucket D · P0-1)
  * ─────────────────────────────────────────────────
@@ -16,10 +15,15 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import Link from 'next/link';
 import { WINKEL_BESTELLING, buildBestelvoorstel, type BestelPlek } from '@/lib/dal/bestelvoorstel';
 import { dagPseudoEventId, resolveVakje } from '@/lib/dal/vakje';
+import { leveringBij, leveringVraag } from '@/lib/kantoor/bestellen/blad';
+import { laadLeveringen, winkelproducten } from '@/lib/kantoor/bestellen/klaarzetten';
+import { oudeBestellingZin } from '@/lib/kantoor/bestellen/teLaat';
+import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import '@/styles/menu-hub.css';
 import { Werkblad, WerkbladKop, Tabs, Leeg, Melding } from '@/components/werkblad/Werkblad';
 import { RequireTier } from '@/components/PaywallPrompt';
 import InkoopLijst from './InkoopLijst';
+import ZonderAantal from './ZonderAantal';
 import OntvangstSectie, { type SentOrder } from './OntvangstSectie';
 import FactuurNaarVoorraadButton from './FactuurNaarVoorraadButton';
 
@@ -63,7 +67,7 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
         ? { label: letOpVakje.label, datum: letOpVakje.datum, eventIds: [letOpVakje.eventId ?? dagPseudoEventId(letOpVakje.datum)] }
         : null;
 
-    const [summary, leveranciersRes, sentOrdersRes] = await Promise.all([
+    const [summary, leveranciersRes, sentOrdersRes, geboekt] = await Promise.all([
         buildBestelvoorstel(sb, orgId, 14, { persistConcepts: true, winkel, vakje, plek }).catch((e) => {
             console.error('[/inkoop] buildBestelvoorstel failed', e);
             return null;
@@ -74,10 +78,12 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
             .order('naam', { ascending: true }),
         // Verzonden orders + hun regels voor de "Onderweg"-sectie (ontvangst-loop).
         sb.from('concept_inkoop_orders')
-            .select('id, leverancier_id, sent_at, window_end, total_eur, vakje, vakje_label, inkoop_order_lines(id, inventory_id, naam, qty_ordered, qty_received, unit, unit_price_eur)')
+            .select('id, leverancier_id, sent_at, window_end, total_eur, vakje, vakje_label, send_note, created_at, inkoop_order_lines(id, inventory_id, winkel_product_id, naam, qty_ordered, qty_received, unit, unit_price_eur)')
             .eq('organization_id', orgId)
             .eq('status', 'sent')
             .order('sent_at', { ascending: false }),
+        /* Wat het kantoor al telde en boekte. Niet te lezen: de knop zelf kijkt het bij het boeken nog eens na. */
+        laadLeveringen(sb, orgId).catch((e) => { console.error('[/inkoop] leveringen lezen', e); return null; }),
     ]);
 
     const leveranciers = (leveranciersRes.data || []) as Array<{
@@ -95,12 +101,14 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
     const levById = new Map(leveranciers.map((l) => [l.id, l.naam]));
     const sentOrders: SentOrder[] = (((sentOrdersRes.data as any[]) || [])
         .filter((o) => (o.vakje === WINKEL_BESTELLING) === opWinkel)
-        .map((o) => ({
+        .map((o) => ({ o, l: geboekt && leveringBij({ leverancier_id: o.leverancier_id, sent_at: o.sent_at, notitie: o.send_note, gemaakt: o.created_at, producten: winkelproducten(o.inkoop_order_lines ?? []) }, geboekt.leveringen, geboekt.gekoppeld) }))
+        .map(({ o, l }) => ({
             id: o.id as string,
             leverancier_naam: o.leverancier_id != null ? (levById.get(o.leverancier_id) || 'Onbekende leverancier') : 'Nog te kiezen',
             sent_at: o.sent_at ?? null,
             window_end: o.window_end ?? null,
             total_eur: o.total_eur == null ? null : Number(o.total_eur),
+            levering: leveringVraag(l || null),
             vakje_label: o.vakje === WINKEL_BESTELLING ? null : (o.vakje_label as string | null) ?? null,
             lines: ((o.inkoop_order_lines as any[]) || []).map((l) => ({
                 id: l.id as string,
@@ -127,6 +135,9 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
         );
     }
 
+    const zonder = summary.keuken_zonder_aantal ?? [];
+    const vandaag = amsterdamDag(new Date());
+    const oud = oudeBestellingZin(sentOrders, summary.door_onderweg, vandaag);
     return (
         <RequireTier feature="inkoop">
             <Werkblad>
@@ -152,6 +163,10 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                     </Melding>
                 )}
 
+                {(opWinkel ? summary.winkel_leesfout : summary.keuken_leesfout) && (
+                    <Melding>Niet alles kon gelezen worden, dus deze lijst kan te kort zijn of verkeerde aantallen hebben. Bestel hier nu niet van; herlaad de pagina.</Melding>
+                )}
+
                 {!summary.vakje && (
                     <Tabs
                         label="Bestellijst van"
@@ -163,6 +178,14 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                     />
                 )}
 
+                {oud && <Melding actie={<Link href="/inkoop#onderweg">Bekijk Onderweg</Link>}>{oud}</Melding>}
+
+                {zonder.length > 0 && (
+                    <Melding actie={<a href="#zonder-aantal">Bekijk ze</a>}>
+                        {zonder.length === 1 ? 'Eén ingrediënt staat onderaan zonder aantal: het is nog nooit geteld.' : `${zonder.length} ingrediënten staan onderaan zonder aantal: ze zijn nog nooit geteld.`}
+                    </Melding>
+                )}
+
                 <InkoopLijst
                     initialSummary={summary}
                     leveranciers={leveranciers}
@@ -172,7 +195,9 @@ export default async function InkoopScherm({ sp, plek }: { sp: Zoek; plek: Beste
                     plek={plek}
                 />
 
-                {!summary.vakje && <OntvangstSectie orders={sentOrders} />}
+                {zonder.length > 0 && <ZonderAantal regels={zonder} leveranciers={leveranciers} vakje={summary.vakje?.sleutel ?? null} />}
+
+                {!summary.vakje && <OntvangstSectie orders={sentOrders} vandaag={vandaag} />}
             </Werkblad>
         </RequireTier>
     );

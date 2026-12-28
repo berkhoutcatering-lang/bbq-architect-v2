@@ -19,6 +19,8 @@
  *             de keuken).
  *
  * Niet bijgehouden (voorraad NULL) of geen minimum: geen voorstel. Geen gok.
+ * Zonder minimum maar mét genoeg verkoop rekent src/lib/kantoor/bestellen/
+ * voorstel.ts het aantal uit; dat is dezelfde regel als "bijna op" in de week.
  *
  * Zelf op de lijst gezet (bestel_handmatig): dat aantal gaat voor, ook als er
  * nog niet geteld is. Dat is geen gok: Mathijs zegt zelf hoeveel.
@@ -54,9 +56,11 @@ export interface BestelRegel {
     /** Prijs per voorraad-eenheid in euro (bestel_prijs ÷ besteleenheid), of null. */
     prijs_per_eenheid_eur: number | null;
     uitleg: string;
-    beschikbaar: number;
+    /** null = nog niet geteld. */
+    beschikbaar: number | null;
     onderweg: number;
-    minimum: number;
+    /** null = er is geen minimum. */
+    minimum: number | null;
     aanvullen_tot: number | null;
 }
 
@@ -83,6 +87,22 @@ function meervoudVan(w: string): string {
     return `${t}en`;
 }
 
+/** Van "zoveel nodig" naar hele besteleenheden, met de prijs per stuk of gram. Eén plek voor alle drie de bronnen. */
+export function opEenheden(p: BestelProduct, nodig: number) {
+    const grootte = p.bestel_hoeveelheid != null && p.bestel_hoeveelheid > 0 ? p.bestel_hoeveelheid : null;
+    const pak = roundUpToPack(nodig, p.eenheid, { package_size: grootte, package_unit: grootte ? p.eenheid : null, moq_packs: null });
+    return {
+        winkel_product_id: p.id, naam: p.naam, eenheid: p.eenheid, nodig, besteld: pak.qty_ordered, eenheden: pak.packs,
+        eenheid_label: pak.packs != null && grootte ? besteleenheidLabel(pak.packs, grootte, p.bestel_eenheid_naam, p.eenheid) : null,
+        zonder_besteleenheid: !grootte,
+        prijs_per_eenheid_eur: p.bestel_prijs_cents != null && grootte ? p.bestel_prijs_cents / 100 / grootte : null,
+    };
+}
+
+/** "21 st. nodig → 1 krat (24)". */
+export const nodigZin = (r: Pick<BestelRegel, 'nodig' | 'besteld' | 'eenheid' | 'eenheid_label'>) =>
+    `${hoeveelheidKort(r.nodig, r.eenheid)} nodig → ${r.eenheid_label ?? `${hoeveelheidKort(r.besteld, r.eenheid)} (besteleenheid nog invullen)`}`;
+
 export function bestelVoorstel(p: BestelProduct, onderweg = 0): BestelRegel | null {
     const vrij = beschikbaar(p);
     if (vrij == null || p.minimum == null) return null;
@@ -95,11 +115,7 @@ export function bestelVoorstel(p: BestelProduct, onderweg = 0): BestelRegel | nu
     const nodig = rond(doel != null ? doel - stand : p.minimum - stand + 1);
     if (nodig <= 0) return null;
 
-    const grootte = p.bestel_hoeveelheid != null && p.bestel_hoeveelheid > 0 ? p.bestel_hoeveelheid : null;
-    const pak = roundUpToPack(nodig, p.eenheid, { package_size: grootte, package_unit: grootte ? p.eenheid : null, moq_packs: null });
-    const label = pak.packs != null && grootte ? besteleenheidLabel(pak.packs, grootte, p.bestel_eenheid_naam, p.eenheid) : null;
-
-    const prijs = p.bestel_prijs_cents != null && grootte ? p.bestel_prijs_cents / 100 / grootte : null;
+    const regel = opEenheden(p, nodig);
     const k = (n: number) => hoeveelheidKort(n, p.eenheid);
     const delen = [
         `${k(vrij)} vrij`,
@@ -107,26 +123,14 @@ export function bestelVoorstel(p: BestelProduct, onderweg = 0): BestelRegel | nu
         `minimum ${k(p.minimum)}`,
         doel != null ? `aanvullen tot ${k(doel)}` : null,
     ].filter(Boolean);
-    const uitleg = `${delen.join(' · ')} → ${k(nodig)} nodig → ${label ?? `${k(pak.qty_ordered)} (besteleenheid nog invullen)`}`;
-
-    return {
-        winkel_product_id: p.id, naam: p.naam, eenheid: p.eenheid,
-        nodig, besteld: pak.qty_ordered, eenheden: pak.packs, eenheid_label: label, zonder_besteleenheid: !grootte,
-        prijs_per_eenheid_eur: prijs, uitleg, beschikbaar: vrij, onderweg, minimum: p.minimum, aanvullen_tot: doel,
-    };
+    return { ...regel, uitleg: `${delen.join(' · ')} → ${nodigZin(regel)}`, beschikbaar: vrij, onderweg, minimum: p.minimum, aanvullen_tot: doel };
 }
 
 /** Zelf op de lijst gezet: het aantal gaat voor op de rekenregel, afgerond op hele besteleenheden. */
 export function handmatigeRegel(p: BestelProduct, aantal: number, onderweg = 0): BestelRegel {
-    const grootte = p.bestel_hoeveelheid != null && p.bestel_hoeveelheid > 0 ? p.bestel_hoeveelheid : null;
-    const pak = roundUpToPack(aantal, p.eenheid, { package_size: grootte, package_unit: grootte ? p.eenheid : null, moq_packs: null });
-    const label = pak.packs != null && grootte ? besteleenheidLabel(pak.packs, grootte, p.bestel_eenheid_naam, p.eenheid) : null;
-    const k = (n: number) => hoeveelheidKort(n, p.eenheid);
+    const regel = opEenheden(p, aantal);
     return {
-        winkel_product_id: p.id, naam: p.naam, eenheid: p.eenheid,
-        nodig: aantal, besteld: pak.qty_ordered, eenheden: pak.packs, eenheid_label: label, zonder_besteleenheid: !grootte,
-        prijs_per_eenheid_eur: p.bestel_prijs_cents != null && grootte ? p.bestel_prijs_cents / 100 / grootte : null,
-        uitleg: `Zelf op de lijst gezet: ${k(aantal)}${label ? ` → ${label}` : ''}`,
-        beschikbaar: beschikbaar(p) ?? 0, onderweg, minimum: p.minimum ?? 0, aanvullen_tot: p.par_niveau,
+        ...regel, uitleg: `Zelf op de lijst gezet: ${hoeveelheidKort(aantal, p.eenheid)}${regel.eenheid_label ? ` → ${regel.eenheid_label}` : ''}`,
+        beschikbaar: beschikbaar(p), onderweg, minimum: p.minimum, aanvullen_tot: p.par_niveau,
     };
 }

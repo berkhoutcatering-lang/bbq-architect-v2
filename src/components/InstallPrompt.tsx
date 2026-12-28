@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Share, Plus, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { startPad } from '@/lib/souschef/beginscherm';
+import { magInstallatiebalk, startPad } from '@/lib/souschef/beginscherm';
 
 type BeforeInstallPromptEvent = Event & {
     prompt: () => Promise<void>;
@@ -105,8 +105,7 @@ export default function InstallPrompt() {
         };
     }, []);
 
-    /* De souschef heeft zijn eigen knop "Op beginscherm": wie daar toevoegt krijgt de Souschef, niet BBQ Architect. */
-    if (mode === 'hidden' || pathname?.startsWith('/souschef')) return null;
+    if (mode === 'hidden' || !magInstallatiebalk(pathname)) return null;
 
     function handleClose() {
         markDismissed();

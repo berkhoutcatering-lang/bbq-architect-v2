@@ -88,7 +88,7 @@ export default function LeveranciersPage() {
     /* Zoeken en filteren gebeurt in de lijst die al geladen is. */
     const [zoek, setZoek] = useState('');
     const [soort, setSoort] = useState<string>('alle');
-    const [toon, setToon] = useState<'alles' | 'nakijken' | 'mail'>('alles');
+    const [toon, setToon] = useState<'alles' | 'nakijken'>('alles');
     /* Na een scan op prijswijzigingen haalt de melding de alerts opnieuw op. */
     const [margeVersie, setMargeVersie] = useState(0);
 
@@ -163,7 +163,7 @@ export default function LeveranciersPage() {
     const q = zoek.trim().toLowerCase();
     const gefilterd = leveranciers.filter(l =>
         (soort === 'alle' || l.type === soort) && (!q || (l.naam || '').toLowerCase().includes(q))
-        && (toon === 'alles' || (toon === 'nakijken' ? (l.pendingMutations ?? 0) > 0 : !l.email)),
+        && (toon === 'alles' || (l.pendingMutations ?? 0) > 0),
     );
     const teNakijken = leveranciers.filter(l => (l.pendingMutations ?? 0) > 0);
     const zonderMail = leveranciers.filter(l => !l.email);
@@ -204,8 +204,8 @@ export default function LeveranciersPage() {
                         },
                         zonderMail.length > 0 && {
                             titel: `${zonderMail.length} ${zonderMail.length === 1 ? 'leverancier heeft' : 'leveranciers hebben'} geen e-mailadres`,
-                            sub: 'Zonder adres kun je hier geen bestelling versturen.',
-                            onClick: () => setToon(toon === 'mail' ? 'alles' : 'mail'), aan: toon === 'mail',
+                            sub: 'Vul het in bij Bestellen. Daar zoekt het kantoor ook in je mail.',
+                            href: '/kantoor/ruimte/bestellen',
                         },
                     ]} />
                 )}

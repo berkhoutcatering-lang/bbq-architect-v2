@@ -19,8 +19,10 @@ let fontsKlaar = false;
 export function laadLettertypes(root = process.cwd()) {
     if (fontsKlaar) return;
     const dir = join(root, 'public', 'fonts', 'kaartjes');
-    for (const w of [500, 700, 800]) GlobalFonts.registerFromPath(join(dir, `bitter-${w}.ttf`), 'Bitter');
-    for (const w of [500, 600, 700]) GlobalFonts.registerFromPath(join(dir, `barlow-semi-condensed-${w}.ttf`), 'Barlow Semi Condensed');
+    /* Zonder lettertype zou er een leeg of lelijk kaartje uit komen, zonder dat iemand het merkt. */
+    const laad = (bestand: string, naam: string) => { if (!GlobalFonts.registerFromPath(join(dir, bestand), naam)) throw new Error(`kaartjes: lettertype ${bestand} ontbreekt`); };
+    for (const w of [500, 700, 800]) laad(`bitter-${w}.ttf`, 'Bitter');
+    for (const w of [500, 600, 700]) laad(`barlow-semi-condensed-${w}.ttf`, 'Barlow Semi Condensed');
     fontsKlaar = true;
 }
 
@@ -37,6 +39,11 @@ const LANDEN: Record<string, string> = {
     NO: 'Noorwegen', SCO: 'Schotland', UK: 'Verenigd Koninkrijk', FR: 'Frankrijk', IT: 'Italië', AT: 'Oostenrijk', CZ: 'Tsjechië',
     IE: 'Ierland', PL: 'Polen', HR: 'Kroatië', SE: 'Zweden', HU: 'Hongarije', CA: 'Canada', JP: 'Japan',
 };
+/** "België" wordt BE, voor de vlag. Een land dat hier niet staat blijft zoals het is. */
+export function landcode(land: string): string {
+    const z = land.trim().toLowerCase();
+    return Object.keys(LANDEN).find((c) => c.toLowerCase() === z || LANDEN[c].toLowerCase() === z) ?? land.trim();
+}
 
 /** Wat er op één kaartje staat (zelfde velden als de rail-lijst). */
 export interface KaartBier {

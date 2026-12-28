@@ -4,16 +4,17 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSearchParams } from 'next/navigation';
 import { Flame } from 'lucide-react';
+import Uitnodiging from './Uitnodiging';
 
 export default function InvitePage() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
-  const [status, setStatus] = useState<'loading' | 'ready' | 'accepted' | 'error' | 'expired'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'accepted' | 'error' | 'expired'>(token ? 'loading' : 'error');
   const [invite, setInvite] = useState<{ email: string; role: string; organization_name?: string } | null>(null);
   const [error, setError] = useState('');
 
   useEffect(function () {
-    if (!token) { setStatus('error'); return; }
+    if (!token) return;
 
     /* Server-side lookup via rate-limited endpoint — voorheen direct
        Supabase-query vanaf Client, wat token-brute-force toeliet via
@@ -59,8 +60,9 @@ export default function InvitePage() {
 
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      // Redirect to signup with invite context
-      window.location.href = '/signup?invite=' + token;
+      // Een teller begint geen eigen bedrijf, dus niet naar signup: hij logt in en komt hier terug.
+      // De rest: signup with invite context.
+      window.location.href = invite?.role === 'Teller' ? '/login?redirect=' + encodeURIComponent('/invite?token=' + token) : '/signup?invite=' + token;
       return;
     }
 
@@ -72,7 +74,7 @@ export default function InvitePage() {
     });
 
     if (res.ok) {
-      window.location.href = '/';
+      window.location.href = (await res.json()).teller ? '/m/uitpakken' : '/';
     } else {
       const err = await res.json();
       setError(err.error || 'Fout bij accepteren');
@@ -92,23 +94,7 @@ export default function InvitePage() {
         )}
 
         {status === 'ready' && invite && (
-          <div
-            className="rounded-2xl p-6 mt-4"
-            style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-          >
-            <h2 className="text-xl font-bold text-[var(--text)] mb-2">Je bent uitgenodigd!</h2>
-            <p className="text-[var(--muted)] mb-4">
-              Word lid van <strong className="text-[var(--text)]">{invite.organization_name}</strong> als{' '}
-              <strong className="text-[var(--brand)]">{invite.role}</strong>.
-            </p>
-            <button
-              onClick={handleAccept}
-              className="w-full py-2.5 rounded-lg font-semibold text-[var(--bg)]"
-              style={{ background: 'var(--brand)' }}
-            >
-              Uitnodiging accepteren
-            </button>
-          </div>
+          <Uitnodiging invite={invite} onAccept={handleAccept} />
         )}
 
         {status === 'accepted' && (

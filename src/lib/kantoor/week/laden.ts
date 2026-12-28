@@ -1,15 +1,18 @@
 /** Server-only: alles voor de week klaarzetten. Lezen, en de klussen nog eens vers ophalen vlak voor het bewaren. */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BESTELLING_STATUSSEN } from '@/lib/bestellingen/bestellijst';
-import { alles } from '@/lib/btwAangifteBronnen';
+import { alles, type Antwoord } from '@/lib/alles';
 import type { Bestelblad } from '@/lib/kantoor/bestellen/blad';
 import { laadWeekrapport } from '@/lib/kantoor/cijfers/laden';
 import type { Weekrapport } from '@/lib/kantoor/cijfers/rapport';
 import { laadBestelblad } from '@/lib/kantoor/bestellen/laden';
+import { laadVerkoop } from '@/lib/kantoor/bestellen/verkoop';
+import { inStukken, laadArtikelStappen, type ArtikelStappen } from '@/lib/keukenplanner/gerechtStappen';
+import { GAAT_DOOR } from '@/lib/planning/planning';
 import { amsterdamDag, plusDagen } from '@/lib/today/vandaagBlokken';
 import {
-    KANTOORTAKEN, KLUS_KOLOMMEN, VERKOOP_DAGEN, WEEKORDER_KOLOMMEN, WEKEN_VOORUIT_DAGEN, allergieVragen, bijnaOp, klusVoorstellen, komendeSleutels, lopendeKlussen, weekstappen,
-    type AfboekingRij, type AllergieVraag, type BijnaOp, type Keukenklus, type KlusRij, type KlusVoorstel, type Stap, type StapId, type VoorraadRij, type WeekOrder,
+    KANTOORTAKEN, KLUS_KOLOMMEN, STAPPEN_MIST, WEEKORDER_KOLOMMEN, WEKEN_VOORUIT_DAGEN, allergieVragen, bijnaOp, klusVoorstellen, komendeSleutels, lopendeKlussen, nogVoorbereiden, weekOpdrachten, weekstappen,
+    type AllergieVraag, type BijnaOp, type Keukenklus, type KlusRij, type KlusVoorstel, type OpdrachtRij, type PrepTelRij, type Stap, type StapId, type VoorraadRij, type WeekOpdracht, type WeekOrder,
 } from './week';
 
 export interface WeekStand {
@@ -17,6 +20,7 @@ export interface WeekStand {
     voorstellen: KlusVoorstel[]; klussen: Keukenklus[];
     /** Zoveel klussen waren "niet nodig". */
     overgeslagen: number;
+    opdrachten: WeekOpdracht[];
     /** null = dit deel kon niet gelezen worden. */
     blad: Bestelblad | null;
     op: BijnaOp[]; allergie: AllergieVraag[];
@@ -29,13 +33,26 @@ export interface WeekStand {
 /** De bestellingen van de komende twee weken en de taken die het kantoor al maakte. */
 export async function laadKlussen(sb: SupabaseClient, orgId: string, vandaag: string): Promise<{ orders: WeekOrder[]; taken: KlusRij[] }> {
     const [o, t] = await Promise.all([
-        sb.from('winkel_orders').select(WEEKORDER_KOLOMMEN).eq('organization_id', orgId).in('status', [...BESTELLING_STATUSSEN])
-            .gte('winkel_order_regels.klaar_op', vandaag).lte('winkel_order_regels.klaar_op', plusDagen(vandaag, WEKEN_VOORUIT_DAGEN)).limit(1_000),
-        sb.from('prep_tasks').select(KLUS_KOLOMMEN).eq('organization_id', orgId).or(KANTOORTAKEN).order('id', { ascending: false }).limit(1_000),
+        alles<WeekOrder>((a, b) => sb.from('winkel_orders').select(WEEKORDER_KOLOMMEN).eq('organization_id', orgId).in('status', [...BESTELLING_STATUSSEN])
+            .gte('winkel_order_regels.klaar_op', vandaag).lte('winkel_order_regels.klaar_op', plusDagen(vandaag, WEKEN_VOORUIT_DAGEN)).order('id').range(a, b) as unknown as Antwoord<WeekOrder>),
+        alles<KlusRij>((a, b) => sb.from('prep_tasks').select(KLUS_KOLOMMEN).eq('organization_id', orgId).or(KANTOORTAKEN).order('id').range(a, b) as unknown as Antwoord<KlusRij>),
     ]);
     if (o.error) throw new Error(o.error.message);
     if (t.error) throw new Error(t.error.message);
-    return { orders: (o.data ?? []) as unknown as WeekOrder[], taken: (t.data ?? []) as KlusRij[] };
+    return { orders: o.data, taken: t.data };
+}
+
+/** De stappen bij de gerechten achter deze bestellingen. */
+export const laadKlusStappen = (sb: SupabaseClient, orgId: string, orders: readonly WeekOrder[]): Promise<ArtikelStappen> =>
+    laadArtikelStappen(sb, orgId, orders.flatMap((o) => o.winkel_order_regels.flatMap((r) => (r.artikel_id ? [r.artikel_id] : []))));
+
+/** De opdrachten van de komende twee weken, met hoeveel voorbereiding er al bij staat. Afhaaldagen van de webshop staan bij de bestellingen. */
+export async function laadOpdrachten(sb: SupabaseClient, orgId: string, vandaag: string): Promise<WeekOpdracht[]> {
+    const e = await alles<OpdrachtRij>((a, b) => sb.from('events').select('id, name, date, guests').eq('organization_id', orgId).is('winkel_moment_id', null)
+        .gte('date', vandaag).lte('date', plusDagen(vandaag, WEKEN_VOORUIT_DAGEN)).or(GAAT_DOOR).order('id').range(a, b) as unknown as Antwoord<OpdrachtRij>);
+    if (e.error) throw new Error(e.error.message);
+    const taken = await inStukken<PrepTelRij, number>(e.data.map((x) => x.id), (d, a, b) => sb.from('prep_tasks').select('id, event_id, qty_source, status, batch_key').eq('organization_id', orgId).in('event_id', d).order('id').range(a, b) as unknown as Antwoord<PrepTelRij>);
+    return weekOpdrachten(e.data, taken);
 }
 
 /** Eén bestelling met wat er vanaf vandaag nog van komt; null als hij er niet (meer) is. */
@@ -47,22 +64,15 @@ export async function laadWeekOrder(sb: SupabaseClient, orgId: string, orderId: 
 }
 
 async function laadBijnaOp(sb: SupabaseClient, orgId: string, nu: Date): Promise<BijnaOp[]> {
-    const vanaf = new Date(nu.getTime() - VERKOOP_DAGEN * 86_400_000).toISOString();
-    const mutaties = () => sb.from('winkel_voorraad_mutaties');
     type Rijen<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
     type Product = { id: string; naam: string; eenheid: string; voorraad: unknown; bestel_handmatig: unknown };
-    type Mutatie = { winkel_product_id: string; hoeveelheid: unknown };
-    /* Alle bladzijden: in een drukke maand zijn er meer dan duizend verkopen, en wie er dan een deel mist, ziet te weinig opraken. */
-    const [p, m, eerste] = await Promise.all([
+    const [p, verkoop] = await Promise.all([
         alles<Product>((a, b) => sb.from('winkel_producten').select('id, naam, eenheid, voorraad, bestel_handmatig').eq('organization_id', orgId).eq('actief', true).not('voorraad', 'is', null).order('id').range(a, b) as unknown as Rijen<Product>),
-        alles<Mutatie>((a, b) => mutaties().select('winkel_product_id, hoeveelheid').eq('organization_id', orgId).in('type', ['verkoop_kassa', 'verkoop_online']).gte('created_at', vanaf).order('id').range(a, b) as unknown as Rijen<Mutatie>),
-        mutaties().select('created_at').eq('organization_id', orgId).order('created_at').limit(1).maybeSingle(),
+        laadVerkoop(sb, orgId, nu),
     ]);
-    for (const r of [p, m, eerste]) if (r.error) throw new Error(r.error.message);
+    if (p.error) throw new Error(p.error.message);
     const producten = p.data.map((r) => ({ ...r, voorraad: Number(r.voorraad), bestel_handmatig: r.bestel_handmatig === null ? null : Number(r.bestel_handmatig) })) as VoorraadRij[];
-    const weg: AfboekingRij[] = m.data.map((r) => ({ winkel_product_id: r.winkel_product_id, hoeveelheid: Number(r.hoeveelheid) }));
-    const sinds = eerste.data?.created_at as string | undefined;
-    return bijnaOp(producten, weg, sinds ? amsterdamDag(new Date(sinds)) : null, nu);
+    return bijnaOp(producten, verkoop.afboekingen, verkoop.sinds, nu);
 }
 
 export async function laadWeek(sb: SupabaseClient, orgId: string, nu: Date): Promise<WeekStand> {
@@ -73,13 +83,16 @@ export async function laadWeek(sb: SupabaseClient, orgId: string, nu: Date): Pro
         mist.push(naam);
         return leeg;
     });
-    const [bron, blad, op, rapport] = await Promise.all([
+    const [bron, opdrachten, blad, op, rapport] = await Promise.all([
         veilig('de bestellingen', laadKlussen(sb, orgId, vandaag), { orders: [], taken: [] }),
+        veilig('de opdrachten', laadOpdrachten(sb, orgId, vandaag), []),
         veilig<Bestelblad | null>('het bestelvoorstel', laadBestelblad(sb, orgId, nu), null),
         veilig('de winkelvoorraad', laadBijnaOp(sb, orgId, nu), []),
         veilig<Weekrapport | null>('de omzet', laadWeekrapport(sb, orgId, nu), null),
     ]);
-    const voorstellen = klusVoorstellen(bron.orders, bron.taken, vandaag);
+    /* Lukt dit niet, dan staan de klussen er nog, maar niet in kleine taken; verdelen kan dan ook niet. */
+    const stappen = await veilig(STAPPEN_MIST, laadKlusStappen(sb, orgId, bron.orders), new Map());
+    const voorstellen = klusVoorstellen(bron.orders, bron.taken, vandaag, stappen);
     /* Een opgehaalde, geannuleerde of verzette bestelling heeft geen klus meer. */
     const komt = komendeSleutels(bron.orders);
     const klussen = lopendeKlussen(bron.orders, bron.taken);
@@ -88,13 +101,15 @@ export async function laadWeek(sb: SupabaseClient, orgId: string, nu: Date): Pro
     /* Wat niet te lezen was, is niet "klaar": die stap krijgt geen vinkje. */
     const nietGelezen = new Set<StapId>([
         ...(mist.includes('de bestellingen') ? ['klussen', 'allergie'] as const : []),
+        ...(mist.includes('de opdrachten') ? ['opdrachten'] as const : []),
         ...(mist.includes('het bestelvoorstel') ? ['bestellen'] as const : []),
         ...(mist.includes('de winkelvoorraad') ? ['aanvullen'] as const : []),
     ]);
     return {
-        vandaag, voorstellen, klussen, overgeslagen, blad, op, allergie, rapport, mist,
+        vandaag, voorstellen, klussen, overgeslagen, opdrachten, blad, op, allergie, rapport, mist,
         stappen: weekstappen({
             voorstellen: voorstellen.length, verdeeld: klussen.length, teBestellen: blad?.voorstellen.length ?? 0, ongekoppeld: blad?.ongekoppeld ?? 0,
+            opdrachten: opdrachten.filter(nogVoorbereiden).length, voorbereid: opdrachten.filter((x) => !nogVoorbereiden(x)).length,
             bijnaOp: op.length, allergie: allergie.filter((a) => !a.gevraagd).length,
         }, nietGelezen),
     };

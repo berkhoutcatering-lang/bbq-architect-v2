@@ -8,6 +8,7 @@
  * niet nodig zolang een vaste tekst volstaat.
  */
 import { bestelVoorstel, type BestelProduct, type BestelRegel } from '@/lib/winkel/bestellen';
+import { bestelMail, mailRegel, type Afzender } from '../bestellen/mail';
 import type { Oordeel } from '../hotel/reviewers';
 import { VEILIG, invoer, type VraagKamer } from './claude';
 
@@ -15,10 +16,14 @@ import { VEILIG, invoer, type VraagKamer } from './claude';
 
 export interface ConceptBestelling {
     leverancier: string;
-    regels: { productId: string; naam: string; besteld: number; label: string; prijsExclCents: number | null }[];
+    /** `regelExclCents` = wat de hele regel kost; null = de prijs is niet bekend. */
+    regels: { productId: string; naam: string; besteld: number; label: string; regelExclCents: number | null }[];
+    /** Alleen de regels met een prijs; `zonderPrijs` zegt hoeveel er ontbreken. */
     totaalExclCents: number;
+    zonderPrijs: number;
     minimumCents: number | null;
-    haaltMinimum: boolean;
+    /** null = niet te zeggen: het minimum of een prijs is niet bekend. */
+    haaltMinimum: boolean | null;
     reden: string | null;
     mail: { aan: string | null; onderwerp: string; tekst: string; verstuurd: false };
 }
@@ -31,15 +36,16 @@ export function bestelvoorstel(o: {
     producten: BestelProduct[];
     onderweg?: Map<string, number>;
     minimumCents?: number | null;
+    afzender?: Afzender;
 }): ConceptBestelling {
     const voorstel = o.producten
         .map((p) => bestelVoorstel(p, o.onderweg?.get(p.id) ?? 0))
         .filter((r): r is BestelRegel => Boolean(r));
-    return bestellingUitRegels({ leverancier: o.leverancier, mailAan: o.mailAan, regels: voorstel, minimumCents: o.minimumCents });
+    return bestellingUitRegels({ leverancier: o.leverancier, mailAan: o.mailAan, regels: voorstel, minimumCents: o.minimumCents, afzender: o.afzender });
 }
 
 /** Van kant-en-klare bestelregels (bv. de /inkoop-lijst) naar één conceptbestelling. */
-export function bestellingUitRegels(o: { leverancier: string; mailAan?: string | null; regels: BestelRegel[]; minimumCents?: number | null }): ConceptBestelling {
+export function bestellingUitRegels(o: { leverancier: string; mailAan?: string | null; regels: BestelRegel[]; minimumCents?: number | null; afzender?: Afzender }): ConceptBestelling {
     const regels = o.regels
         .filter((r) => r.besteld > 0)
         .map((r) => ({
@@ -47,35 +53,25 @@ export function bestellingUitRegels(o: { leverancier: string; mailAan?: string |
             naam: r.naam,
             besteld: r.besteld,
             label: r.eenheid_label ?? `${r.besteld} ${r.eenheid === 'gram' ? 'g' : 'st.'}`,
-            /* prijs per voorraad-eenheid × besteld = regelbedrag */
-            prijsExclCents: r.prijs_per_eenheid_eur !== null ? Math.round(r.prijs_per_eenheid_eur * 100) : null,
+            /* Pas de hele regel afronden: per gram is een prijs maar een deel van een cent, en die viel eerst weg. */
+            regelExclCents: r.prijs_per_eenheid_eur !== null ? Math.round(r.prijs_per_eenheid_eur * 100 * r.besteld) : null,
         }));
-    const totaal = regels.reduce((s, r) => s + (r.prijsExclCents ?? 0) * r.besteld, 0);
+    const totaal = regels.reduce((s, r) => s + (r.regelExclCents ?? 0), 0);
+    const zonderPrijs = regels.filter((r) => r.regelExclCents === null).length;
     const minimum = o.minimumCents ?? MINIMA_CENTS[o.leverancier.toLowerCase()] ?? null;
-    const haalt = minimum === null || totaal >= minimum;
+    const haalt = minimum === null ? null : totaal >= minimum ? true : zonderPrijs ? null : false;
     const euro = (c: number) => `€${(c / 100).toFixed(2).replace('.', ',')}`;
     return {
         leverancier: o.leverancier,
         regels,
-        totaalExclCents: totaal,
+        totaalExclCents: totaal, zonderPrijs,
         minimumCents: minimum,
         haaltMinimum: haalt,
-        reden: haalt ? null : `Onder het minimum van ${euro(minimum!)} (nu ${euro(totaal)}). Voorstel: wachten tot er meer bij kan.`,
-        mail: {
-            aan: o.mailAan ?? null,
-            onderwerp: `Bestelling Hop & Bites`,
-            tekst: [
-                'Hallo,',
-                '',
-                'Graag bestel ik:',
-                ...regels.map((r) => `- ${r.label} ${r.naam}`),
-                '',
-                'Met vriendelijke groet,',
-                'Mathijs Berkhout',
-                'Hop & Bites',
-            ].join('\n'),
-            verstuurd: false,
-        },
+        reden: haalt ? null
+            : minimum === null ? 'Het minimumbedrag van deze leverancier is niet bekend.'
+            : haalt === null ? `Van ${zonderPrijs} ${zonderPrijs === 1 ? 'product' : 'producten'} is de prijs niet bekend, dus of het minimum van ${euro(minimum)} gehaald wordt is niet te zeggen (nu minstens ${euro(totaal)}).`
+            : `Onder het minimum van ${euro(minimum)} (nu ${euro(totaal)}). Voorstel: wachten tot er meer bij kan.`,
+        mail: { aan: o.mailAan ?? null, ...bestelMail(regels.map((r) => ({ hoeveel: r.label, naam: r.naam })), o.afzender ?? { naam: null, bedrijf: null }), verstuurd: false },
     };
 }
 
@@ -150,7 +146,7 @@ export function bestelkeurder(w: { bestelling?: ConceptBestelling; lijst?: Assor
     if (w.bestelling) {
         const b = w.bestelling;
         if (!b.haaltMinimum && !b.reden) p.push('De bestelling haalt het minimum niet en er staat geen reden bij.');
-        for (const r of b.regels) if (!b.mail.tekst.includes(`${r.label} ${r.naam}`)) p.push(`De mail mist “${r.label} ${r.naam}”.`);
+        for (const r of b.regels) if (!b.mail.tekst.includes(mailRegel({ hoeveel: r.label, naam: r.naam }))) p.push(`De mail mist “${r.label} ${r.naam}”.`);
         const mailRegels = b.mail.tekst.split('\n').filter((l) => l.startsWith('- ')).length;
         if (mailRegels !== b.regels.length) p.push('De mail heeft andere regels dan de conceptbestelling.');
         if (b.mail.verstuurd !== false) p.push('De bestelling is verstuurd. Dat doe jij.');
