@@ -344,6 +344,8 @@ export async function zetBinnen(sb: SupabaseClient, orgId: string, id: string): 
 export const winkelproducten = (regels: readonly { winkel_product_id: string | null }[]) => regels.flatMap((r) => (r.winkel_product_id ? [r.winkel_product_id] : []));
 
 /** Leveringen die het kantoor boekte, en welke al bij een bestelling horen. */
+/** Zo lang kan iets wat het kantoor boekte nog dezelfde doos zijn als wat hij zelf boekt. */
+const LOS_MS = 14 * 86_400_000;
 export async function laadLeveringen(sb: SupabaseClient, orgId: string): Promise<{ leveringen: LeveringRij[]; gekoppeld: Map<string, string> }> {
     const [l, g] = await Promise.all([
         sb.from('voorraad_invoer').select('id, leverancier_id, geboekt_at, voorraad_invoer_regels(winkel_product_id)').eq('organization_id', orgId).eq('status', 'geboekt').not('dossier_id', 'is', null).order('geboekt_at', { ascending: false }).limit(500),
@@ -352,7 +354,7 @@ export async function laadLeveringen(sb: SupabaseClient, orgId: string): Promise
     eis(l.error, 'leveringen lezen');
     eis(g.error, 'leveringen bij bestellingen lezen');
     return {
-        leveringen: ((l.data ?? []) as (LeveringRij & { voorraad_invoer_regels: { winkel_product_id: string | null }[] })[]).map(({ voorraad_invoer_regels: r, ...x }) => ({ ...x, producten: winkelproducten(r ?? []) })),
+        leveringen: ((l.data ?? []) as (LeveringRij & { voorraad_invoer_regels: { winkel_product_id: string | null }[] })[]).map(({ voorraad_invoer_regels: r, ...x }) => ({ ...x, producten: winkelproducten(r ?? []), net: Date.now() - Date.parse(x.geboekt_at!) < LOS_MS })),
         gekoppeld: gekoppeldeLeveringen(((g.data ?? []) as { send_note: string | null; sent_at: string | null; vakje: string | null }[]).map((r) => ({ notitie: r.send_note, sent_at: r.sent_at, plek: plekVan(r.vakje) }))),
     };
 }

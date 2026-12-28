@@ -130,7 +130,7 @@ BEGIN
     PERFORM pg_temp.eis((SELECT voorraad = 96 FROM winkel_producten WHERE id = pg_temp.p(1)), 'Zelfde: de factuur is geboekt');
     v := pg_temp.post('D2', 1604, NULL, NULL); b := (v ->> 'dossier_id')::uuid;
     PERFORM pg_temp.eis(pg_temp.zelfde('mede', b, a) = 'fout:42501' AND pg_temp.zelfde('server', b, a) = 'fout:42501', 'Zelfde: alleen de eigenaar zegt dat');
-    PERFORM pg_temp.eis(pg_temp.zelfde('baas', b, (SELECT id FROM kantoor_dossiers WHERE factuurnummer = 'G-7' AND organization_id = pg_temp.o())) = 'fout:22023', 'Zelfde: niet bij een andere leverancier');
+    PERFORM pg_temp.eis(pg_temp.zelfde('baas', b, (SELECT id FROM kantoor_dossiers WHERE factuurnummer = 'G-7' AND organization_id = pg_temp.o())) = 'fout:WV058', 'Zelfde: niet bij een andere leverancier');
     u := pg_temp.zelfde('baas', a, b);
     PERFORM pg_temp.eis(u LIKE '{%' AND (pg_temp.d(b)).hoort_bij = a AND (pg_temp.d(a)).hoort_bij IS NULL AND (pg_temp.d(b)).vraag IS NULL, 'Zelfde: de pakbon hangt aan de geboekte factuur, ook andersom getikt (' || u || ')');
     PERFORM pg_temp.eis(pg_temp.klaar(b, R)::jsonb ->> 'ok' = 'false', 'Zelfde: die pakbon wordt niet nog eens geteld');

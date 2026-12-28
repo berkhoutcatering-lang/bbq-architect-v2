@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { netDoorKantoor } from '@/lib/kantoor/dossier/netGeboekt';
+import { andereLeveringen } from '@/lib/kantoor/bestellen/blad';
 import { BestelFout, eisLeveringBeantwoord } from '@/lib/kantoor/bestellen/klaarzetten';
 import { voorraadFout } from '@/lib/winkel/voorraad';
 import { evalueerKeukenMeldingen, evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
@@ -378,11 +379,14 @@ export async function boekOntvangst(input: unknown): Promise<{ data: { winkel: n
     if (kantoor?.ketting_id) return { error: 'Deze levering boek je bij het uitpakken: /m/uitpakken.' };
     const mag = kantoor?.inkoop_order_id ? await magBinnen(s, kantoor.inkoop_order_id as string) : { gezien: null };
     if ('nee' in mag) return { error: mag.nee };
-    if (!kantoor?.inkoop_order_id && !parsed.data.anders) {
+    /* Bij een bestelling keek magBinnen alleen naar wat besteld is. Wat er echt op deze ontvangst staat, kan meer zijn. */
+    if (!parsed.data.anders) {
         try {
             const { data: erop, error: e1 } = await s.supabase.from('voorraad_invoer_regels').select('winkel_product_id').eq('invoer_id', parsed.data.id).eq('overslaan', false).not('winkel_product_id', 'is', null);
             if (e1) throw e1;
-            const net = await netDoorKantoor(s.supabase, s.orgId, (erop ?? []).map((r) => r.winkel_product_id as string));
+            const { data: order, error: e2 } = kantoor?.inkoop_order_id ? await s.supabase.from('concept_inkoop_orders').select('send_note').eq('organization_id', s.orgId).eq('id', kantoor.inkoop_order_id).maybeSingle() : { data: null, error: null };
+            if (e2) throw e2;
+            const net = await netDoorKantoor(s.supabase, s.orgId, (erop ?? []).map((r) => r.winkel_product_id as string), andereLeveringen(order?.send_note as string | null | undefined));
             if (net) return { error: net, dubbel: true };
         } catch (e) {
             console.error('[ontvangst] nakijken bij het kantoor', e);

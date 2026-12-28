@@ -24,7 +24,7 @@ export interface LeverancierRij { id: number; naam: string; type: string | null;
 export interface VerstuurdRij { id: string; leverancier_id: number | null; sent_at: string | null; regels: number; plek?: Plek; /** Zoveel regels zijn al (deels) binnen geboekt. */ binnen?: number; notitie?: string | null; /** Wanneer hij in het systeem kwam, soms eerder dan verstuurd. */ gemaakt?: string | null; /** De winkelproducten die erop staan. */ producten?: readonly string[]; /** De eerste producten met hun aantal, zie watErop. */ wat?: string }
 export interface KlaarRij { id: string; leverancier_id: number | null; plek: Plek; /** De dag van klaarzetten. */ op: string; /** Welke versie je zag; zo gaat er geen andere lijst op "besteld" dan je nakeek. */ versie?: string; /** Er is een mail gestart die niet afgerond is. */ mail?: MailStand; regels: BladRegelKort[] }
 /** Een levering die het kantoor geteld en geboekt heeft. */
-export interface LeveringRij { id: string; leverancier_id: number | null; geboekt_at: string | null; /** De winkelproducten die erbij zaten. */ producten?: readonly string[] }
+export interface LeveringRij { /** De laatste twee weken geboekt: dan kan het ook een oude bestelling zijn. */ net?: boolean; id: string; leverancier_id: number | null; geboekt_at: string | null; /** De winkelproducten die erbij zaten. */ producten?: readonly string[] }
 export interface ZonderRij { plek?: Plek; naam: string; leverancier_id: number | null; mist: readonly Mist[]; uitleg: string }
 
 export interface BladBron {
@@ -141,6 +141,8 @@ const watOntbreekt = (l: LeverancierRij) => [
 
 /* Er is geen eigen kolom voor; het antwoord staat in de notitie van de bestelling. */
 export const leveringTeken = (id: string, ja: boolean) => `${ja ? 'kantoorlevering' : 'niet-levering'}:${id}`;
+/** De leveringen waar hij bij deze bestelling over zei dat het een andere is. */
+export const andereLeveringen = (notitie: string | null | undefined) => [...(notitie ?? '').matchAll(/niet-levering:([0-9a-f-]{36})/g)].map((m) => m[1]);
 /** Per levering bij welke bestelling hij hoort: "de winkelbestelling van dinsdag 22 december". Hoort hij bij meer, dan staan ze er allemaal. */
 export function gekoppeldeLeveringen(bestellingen: readonly { notitie: string | null; sent_at: string | null; plek: Plek }[]): Map<string, string> {
     const bij = new Map<string, string[]>();
@@ -169,8 +171,9 @@ export function leveringBij(o: Pick<VerstuurdRij, 'leverancier_id' | 'sent_at' |
     return leveringen.flatMap((l) => {
         const op = l.geboekt_at ? Date.parse(l.geboekt_at) : NaN, samen = gekoppeld.get(l.id);
         const anders = l.leverancier_id === null || l.leverancier_id !== o.leverancier_id;
-        const past = anders ? samen === undefined && op > vanaf && op < besteld + LOS_DAGEN * DAG_MS && Boolean(l.producten?.some((p) => o.producten?.includes(p)))
-            : samen === undefined ? op > vanaf : op > besteld && op < besteld + LOS_DAGEN * DAG_MS;
+        const kort = l.net || op < besteld + LOS_DAGEN * DAG_MS;
+        const past = anders ? samen === undefined && op > vanaf && kort && Boolean(l.producten?.some((p) => o.producten?.includes(p)))
+            : samen === undefined ? op > vanaf : op > besteld && kort;
         return past && !(o.notitie ?? '').includes(leveringTeken(l.id, false)) ? [{ ...l, samen, anders }] : [];
     }).sort((a, b) => Number(a.anders) - Number(b.anders) || Number(a.samen !== undefined) - Number(b.samen !== undefined) || Date.parse(a.geboekt_at!) - Date.parse(b.geboekt_at!))[0] ?? null;
 }

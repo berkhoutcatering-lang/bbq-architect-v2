@@ -413,7 +413,9 @@ function ProductDrawer({ p, data, actief, onClose }: { p: WinkelProductRij; data
             const n = leesGetal(aantal);
             if (n == null || Number.isNaN(n) || n < 0) { toast(`Vul het getelde aantal in (${eenheid}).`, 'error'); return; }
             await doe(async () => {
-                const r = await telWinkelProduct({ productId: p.id, geteld: n, notitie: notitie || null, sleutel: key });
+                const tel = (anders: boolean) => telWinkelProduct({ productId: p.id, geteld: n, notitie: notitie || null, sleutel: key, anders });
+                let r = await tel(false);
+                if ('dubbel' in r && r.dubbel) r = confirm(r.error) ? await tel(true) : { error: 'Er is niets bewaard.' };
                 if ('data' in r && r.data.reden === 'manko') toast(`Manko: ${hoeveelheidKort(-r.data.hoeveelheid, p.eenheid)}`, 'info');
                 return r;
             }, 'Geteld');

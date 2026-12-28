@@ -36,6 +36,7 @@
 --                   WV036 een ketting met een levering wordt niet gewist
 --                   WV056 zelf boeken kan nu niet: de bestelling is al binnen, of het kantoor boekte net een levering
 --                   WV057 van deze bestelling is intussen al een deel binnen
+--                   WV058 dezelfde factuur staat op een andere leverancierskaart: eerst de goede kaart kiezen
 -- ============================================================================
 SET LOCAL lock_timeout = '3s';
 DO $$ BEGIN
@@ -84,6 +85,12 @@ CREATE OR REPLACE FUNCTION public.kantoor_hoeveel(p_aantal NUMERIC, p_eenheid TE
 LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
     SELECT replace(trim_scale(p_aantal)::TEXT, '.', ',') || CASE WHEN COALESCE(p_eenheid, '') IN ('', 'stuk', 'stuks') THEN ' x ' ELSE ' ' || p_eenheid || ' ' END || p_naam $$;
 
+-- Vanaf welke dag iets wat hij zelf boekte nog deze levering kan zijn, zolang de telling openstaat. Leeg: er staat geen telling open.
+CREATE OR REPLACE FUNCTION public.kantoor_telt_vanaf(p_dossier UUID) RETURNS DATE
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT (min(i.created_at) AT TIME ZONE 'Europe/Amsterdam')::DATE - 14 FROM public.voorraad_invoer i WHERE i.dossier_id = p_dossier AND i.status = 'concept'
+$$;
+
 -- Wat hij buiten het kantoor om bij de voorraad zette en deze levering kan zijn. Een ontvangst van het scherm Ontvangst staat
 -- hier niet bij: die vraagt kantoor_dossier_twijfel zelf.
 --   Per keer dat hij boekte, niet per bestelling: van een bestelling in delen kan het ene deel van hem zijn en het andere van
@@ -92,25 +99,28 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
 --   verwerkt: hij zei dat de bestelling al binnen en verwerkt was, zonder aantallen.
 -- Van dezelfde leverancier, of met een product dat ook op deze levering staat: soms hangt een bestelling aan een andere kaart.
 -- De factuur mag vanaf de besteldag tot zestig dagen na het boeken komen. Hoort die keer al bij een andere factuur, of is er
--- geen bestelling, dan veertien dagen. Waar hij bij dit dossier al nee op zei, komt niet terug.
+-- geen bestelling, dan veertien dagen. Staat de telling nog open, dan ook alles vanaf veertien dagen voor het klaarzetten.
+-- Waar hij bij dit dossier al nee op zei, komt niet terug.
 DROP FUNCTION IF EXISTS public.kantoor_zelf_binnen(UUID, INTEGER, UUID);
 CREATE OR REPLACE FUNCTION public.kantoor_zelf_binnen(p_org UUID, p_leverancier_id INTEGER, p_dossier UUID)
 RETURNS TABLE (ontvangst UUID, dag DATE, producten TEXT, plek TEXT, besteld DATE, verwerkt BOOLEAN, gebruikt BOOLEAN)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     WITH d AS MATERIALIZED (
-        SELECT x.los_van, COALESCE(public.kantoor_factuurdatum(x.id), public.kantoor_binnen_op(x.id), x.created_at::DATE) AS datum
+        SELECT x.los_van, COALESCE(public.kantoor_factuurdatum(x.id), public.kantoor_binnen_op(x.id), x.created_at::DATE) AS datum, public.kantoor_telt_vanaf(x.id) AS vanaf
           FROM public.kantoor_dossiers x WHERE x.id = p_dossier AND x.organization_id = p_org
     ), hier AS MATERIALIZED (
         SELECT r.winkel_product_id AS product FROM public.voorraad_invoer i JOIN public.voorraad_invoer_regels r ON r.invoer_id = i.id
          WHERE i.organization_id = p_org AND i.dossier_id = p_dossier AND i.status <> 'verworpen' AND NOT r.overslaan AND r.winkel_product_id IS NOT NULL
     ), log AS (
         SELECT m.inkoop_order_id AS bestelling, m.created_at AS op, m.winkel_product_id AS product, p.naam, p.eenheid, m.hoeveelheid AS aantal
-          FROM d JOIN public.winkel_voorraad_mutaties m ON m.organization_id = p_org AND m.type = 'ontvangst' AND m.created_at >= d.datum - 61
+          FROM d JOIN public.winkel_voorraad_mutaties m ON m.organization_id = p_org AND m.type = 'ontvangst' AND m.created_at >= LEAST(d.datum - 61, d.vanaf - 1)
           JOIN public.winkel_producten p ON p.id = m.winkel_product_id
          WHERE COALESCE(m.idempotency_key, '') !~ '^(kantoor|invoer):'
+           -- Los geboekt: alleen de producten van deze levering. Komt er die dag nog iets anders bij, dan blijft zijn antwoord staan.
+           AND (m.inkoop_order_id IS NOT NULL OR m.winkel_product_id IN (SELECT h.product FROM hier h))
         UNION ALL
         SELECT l.concept_order_id, b.created_at, NULL, l.naam, l.unit, b.qty
-          FROM d JOIN public.stock_movements b ON b.organization_id = p_org AND b.type = 'receive' AND b.created_at >= d.datum - 61
+          FROM d JOIN public.stock_movements b ON b.organization_id = p_org AND b.type = 'receive' AND b.created_at >= LEAST(d.datum - 61, d.vanaf - 1)
           JOIN public.inkoop_order_lines l ON l.id = b.order_line_id
     ), per AS (
         -- Hetzelfde product telt op: een correctie binnen dezelfde keer is geen eigen regel.
@@ -137,9 +147,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
                                             AND q.plan -> 'al_ingevoerd' ->> 'invoer_id' = k.id::TEXT AND q.plan ->> 'dossier_id' <> p_dossier::TEXT) AS gebruikt) g
      WHERE k.id <> ALL (d.los_van)
        AND (o.leverancier_id = p_leverancier_id OR EXISTS (SELECT 1 FROM hier h WHERE h.product = ANY (k.product)))
-       AND d.datum >= LEAST(t.dag - 14, CASE WHEN NOT g.gebruikt THEN t.besteld END)
-       -- Een oude bestelling die hij van de lijst haalt, vraagt niet nog twee maanden door.
-       AND d.datum <= CASE WHEN g.gebruikt OR o.id IS NULL THEN t.dag + 14 WHEN k.verwerkt THEN t.besteld + 60 ELSE t.dag + 60 END
+       AND ((d.datum >= LEAST(t.dag - 14, CASE WHEN NOT g.gebruikt THEN t.besteld END)
+             -- Een oude bestelling die hij van de lijst haalt, vraagt niet nog twee maanden door.
+             AND d.datum <= CASE WHEN g.gebruikt OR o.id IS NULL THEN t.dag + 14 WHEN k.verwerkt THEN t.besteld + 60 ELSE t.dag + 60 END)
+            -- Zolang de telling openstaat, telt ook de dag van tellen. De datum op het papier kan oud of verkeerd zijn.
+            OR (t.dag >= d.vanaf AND (NOT k.verwerkt OR t.besteld >= d.vanaf - 46)))
      ORDER BY g.gebruikt, abs(t.dag - d.datum), k.id
 $$;
 
@@ -151,11 +163,17 @@ DECLARE
     v_los UUID[] := '{}';
     v_datum DATE := public.kantoor_factuurdatum(p_zelf);
     v_dag   DATE;    -- de factuurdatum, en anders de dag van binnenkomst
+    v_vanaf DATE := public.kantoor_telt_vanaf(p_zelf);
     v_hier  UUID[];  -- de producten die op deze levering staan
+    v_mist  BOOLEAN; -- er staat een regel op zonder product: dan zegt vergelijken niets
 BEGIN
     -- Twee dossiers van dezelfde leverancier worden nooit tegelijk beoordeeld.
     PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_dossier:' || p_org || ':' || p_leverancier_id, 0));
     SELECT los_van, COALESCE(v_datum, public.kantoor_binnen_op(id), created_at::DATE) INTO v_los, v_dag FROM public.kantoor_dossiers WHERE id = p_zelf;
+    -- Een stuk dat nog geplaatst wordt, heeft nog geen dossier. kantoor_post_plaats_op zet zijn datum klaar.
+    v_dag := COALESCE(v_dag, NULLIF(current_setting('kantoor.stukdatum', true), '')::DATE, current_date);
+    v_mist := EXISTS (SELECT 1 FROM public.voorraad_invoer i JOIN public.voorraad_invoer_regels r ON r.invoer_id = i.id
+                       WHERE i.organization_id = p_org AND i.dossier_id = p_zelf AND i.status = 'concept' AND NOT r.overslaan AND r.winkel_product_id IS NULL);
     v_hier := ARRAY(SELECT r.winkel_product_id FROM public.voorraad_invoer i JOIN public.voorraad_invoer_regels r ON r.invoer_id = i.id
                      WHERE i.organization_id = p_org AND i.dossier_id = p_zelf AND i.status <> 'verworpen' AND NOT r.overslaan AND r.winkel_product_id IS NOT NULL);
     -- Een levering zonder nummer krijgt het nummer van de facturen die eraan gekoppeld zijn,
@@ -178,7 +196,11 @@ BEGIN
                               SELECT d.factuurnummer AS nr WHERE d.factuurnummer_norm IS NOT NULL
                               UNION ALL SELECT f.factuurnummer FROM public.kantoor_dossiers f WHERE f.hoort_bij = d.id AND f.id IS DISTINCT FROM p_zelf
                                            AND public.kantoor_levering_gedekt(p_org, d.id, false)) x WHERE x.nr IS NOT NULL) n
-     WHERE d.organization_id = p_org AND d.leverancier_id = p_leverancier_id AND d.id IS DISTINCT FROM p_zelf
+      -- Staat dezelfde factuur op twee leverancierskaarten, dan verraden het nummer en het product het samen.
+      CROSS JOIN LATERAL (SELECT d.leverancier_id = p_leverancier_id OR (g.al AND d.leverancier_id IS NOT NULL AND EXISTS (
+                              SELECT 1 FROM public.kantoor_plafonds p WHERE p.dossier_id = d.id AND p.geboekt > 0 AND p.winkel_product_id = ANY (v_hier))
+                              AND v_nrs <> '{}' AND n.nrs <> '{}') AS past) k
+     WHERE d.organization_id = p_org AND k.past AND d.id IS DISTINCT FROM p_zelf
        AND d.id <> ALL (COALESCE(v_los, '{}')) AND (p_zelf IS NULL OR p_zelf <> ALL (d.los_van))
        -- Een factuur die aan deze levering hangt, is geen andere levering.
        AND (p_zelf IS NULL OR d.hoort_bij IS DISTINCT FROM p_zelf)
@@ -187,31 +209,75 @@ BEGIN
                      AND EXISTS (SELECT 1 FROM unnest(v_nrs) a, unnest(n.nrs) b WHERE public.kantoor_nummer_lijkt(public.kantoor_nummer_kaal(a), public.kantoor_nummer_kaal(b)))
                 ELSE g.al END
      ORDER BY (d.factuurnummer_norm IS NULL), d.created_at, d.id;
-    -- Wat buiten het kantoor om met de oude boekfunctie is geboekt: van deze leverancier, of met een product dat ook op deze
-    -- levering staat. Soms hangt een bestelling aan een andere kaart, of aan geen. Dan gelden de dagen van kantoor_zelf_binnen.
+    -- Wat buiten het kantoor om met de oude boekfunctie is geboekt. Drie redenen om te vragen:
+    --   het factuurnummer lijkt erop;
+    --   er staat een product op dat ook op deze levering staat, welk nummer en welke leverancierskaart hij er ook bij zette
+    --   (een pakbon heeft een ander nummer dan de factuur);
+    --   het is dezelfde leverancier en vergelijken kan niet: een nummer ontbreekt, of hier staat een regel zonder product.
+    -- Voor de laatste twee gelden de dagen van kantoor_zelf_binnen.
     RETURN QUERY
-    SELECT i.id, format('%s is al geboekt zonder dossier op %s: is dit dezelfde levering?', COALESCE('factuur ' || i.factuurnummer, 'een levering') || COALESCE(' met ' || w.wat, ''), to_char(i.geboekt_at, 'DD-MM-YYYY'))
+    SELECT i.id, format('%s is al geboekt zonder dossier op %s: is dit dezelfde levering?', COALESCE('factuur ' || NULLIF(btrim(i.factuurnummer), ''), 'een levering') || COALESCE(' met ' || w.wat, ''), to_char(i.geboekt_at, 'DD-MM-YYYY'))
       FROM public.voorraad_invoer i LEFT JOIN public.concept_inkoop_orders o ON o.id = i.inkoop_order_id AND o.organization_id = p_org
       CROSS JOIN LATERAL (SELECT (i.geboekt_at AT TIME ZONE 'Europe/Amsterdam')::DATE AS dag, (LEAST(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Amsterdam')::DATE AS besteld,
                                  o.id IS NULL OR EXISTS (SELECT 1 FROM public.kantoor_ketens q WHERE q.organization_id = p_org AND q.soort = 'levering'
                                                             AND q.plan -> 'al_ingevoerd' ->> 'invoer_id' = i.id::TEXT AND q.plan ->> 'dossier_id' IS DISTINCT FROM p_zelf::TEXT) AS kort) t
-      LEFT JOIN LATERAL (SELECT string_agg(public.kantoor_hoeveel(x.n, x.eenheid, x.naam), ', ' ORDER BY x.naam) AS wat
-                           FROM (SELECT p.naam, p.eenheid, sum(r.aantal) AS n FROM public.voorraad_invoer_regels r JOIN public.winkel_producten p ON p.id = r.winkel_product_id
-                                  WHERE r.invoer_id = i.id AND NOT r.overslaan AND r.winkel_product_id = ANY (v_hier) AND r.aantal > 0 GROUP BY p.naam, p.eenheid ORDER BY p.naam LIMIT 2) x) w ON true
+      CROSS JOIN LATERAL (SELECT COALESCE((v_dag >= LEAST(t.dag - 14, CASE WHEN NOT t.kort THEN t.besteld END) AND v_dag <= t.dag + CASE WHEN t.kort THEN 14 ELSE 60 END) OR t.dag >= v_vanaf, false) AS binnen) b
+      -- De producten van deze levering eerst; staan die er niet op, dan wat er wel op staat.
+      CROSS JOIN LATERAL (SELECT string_agg(public.kantoor_hoeveel(x.n, x.eenheid, x.naam), ', ' ORDER BY x.ook_hier DESC, x.naam) AS wat, COALESCE(bool_or(x.ook_hier), false) AS zelfde
+                            FROM (SELECT COALESCE(p.naam, r.bron_naam) AS naam, p.eenheid, sum(r.aantal) AS n, COALESCE(r.winkel_product_id = ANY (v_hier), false) AS ook_hier
+                                    FROM public.voorraad_invoer_regels r LEFT JOIN public.winkel_producten p ON p.id = r.winkel_product_id
+                                   WHERE r.invoer_id = i.id AND NOT r.overslaan AND r.aantal > 0 GROUP BY 1, 2, 4 ORDER BY 4 DESC, 1 LIMIT 2) x) w
      WHERE i.organization_id = p_org AND i.dossier_id IS NULL AND i.status = 'geboekt' AND i.id <> ALL (COALESCE(v_los, '{}'))
-       AND (((i.leverancier_id IS NULL OR i.leverancier_id = p_leverancier_id)
+       AND (((i.leverancier_id IS NULL OR i.leverancier_id = p_leverancier_id OR w.zelfde)
              AND EXISTS (SELECT 1 FROM unnest(v_nrs) a WHERE public.kantoor_nummer_lijkt(public.kantoor_nummer_kaal(a), i.factuurnummer)))
-            -- Aan één van beide kanten geen nummer: dan zegt alleen de leverancier iets, of het product.
-            OR ((v_nrs = '{}' OR NULLIF(btrim(i.factuurnummer), '') IS NULL)
-                AND (i.leverancier_id = p_leverancier_id
-                     -- Heeft die ontvangst een eigen nummer van een andere leverancier, dan is het een andere levering.
-                     OR (w.wat IS NOT NULL AND (i.leverancier_id IS NULL OR NULLIF(btrim(i.factuurnummer), '') IS NULL) AND v_dag >= LEAST(t.dag - 14, CASE WHEN NOT t.kort THEN t.besteld END) AND v_dag <= t.dag + CASE WHEN t.kort THEN 14 ELSE 60 END))))
+            OR (b.binnen AND (w.zelfde OR (i.leverancier_id = p_leverancier_id AND (v_nrs = '{}' OR v_mist OR NULLIF(btrim(i.factuurnummer), '') IS NULL)))))
      ORDER BY i.created_at;
     -- Wat hij zelf al binnen boekte, zonder ontvangst. Met de producten en de bestelling erbij: anders zijn twee vragen niet uit elkaar te houden.
     RETURN QUERY
     SELECT z.ontvangst, format(CASE WHEN z.verwerkt THEN 'op %s zei je dat %s al binnen en verwerkt was: is dit dezelfde levering?' ELSE 'op %s boekte je zelf al %s binnen: is dit dezelfde levering?' END,
                                to_char(z.dag, 'DD-MM-YYYY'), z.producten || CASE WHEN z.besteld IS NULL THEN '' ELSE format(' (%sbestelling van %s)', z.plek, to_char(z.besteld, 'DD-MM-YYYY')) END)
       FROM public.kantoor_zelf_binnen(p_org, p_leverancier_id, p_zelf) z;
+END $$;
+
+-- "Nee, een andere". Als in kantoor_plafond, maar een vraag die vanzelf verviel kan altijd weg.
+CREATE OR REPLACE FUNCTION public.kantoor_dossier_los(p_org UUID, p_dossier UUID, p_van UUID[])
+RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_d    public.kantoor_dossiers%ROWTYPE;
+    v_nog  TEXT;
+BEGIN
+    IF NOT public.kantoor_is_eigenaar(p_org) THEN
+        RAISE EXCEPTION 'alleen de eigenaar beantwoordt deze vraag' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_d FROM public.kantoor_dossiers WHERE id = p_dossier AND organization_id = p_org FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'dossier niet gevonden' USING ERRCODE = 'P0002'; END IF;
+    IF v_d.leverancier_id IS NULL OR v_d.hoort_bij IS NOT NULL OR v_d.status NOT IN ('open', 'voorlopig') THEN
+        RAISE EXCEPTION 'eerst een bevestigde leverancier; een gekoppelde factuur blijft gekoppeld' USING ERRCODE = '22023';
+    END IF;
+    IF COALESCE(array_length(p_van, 1), 0) = 0 THEN
+        -- Geen antwoord nodig: de vraag is vervallen, bijvoorbeeld omdat een andere factuur de levering dekt.
+        -- Ook bij een open dossier: na een "nee" op de ene vraag bleef de andere staan, terwijl die later vanzelf verviel.
+        IF (v_d.status <> 'voorlopig' AND v_d.vraag IS NULL) OR EXISTS (
+            SELECT 1 FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false)) THEN
+            RAISE EXCEPTION 'zeg eerst over welke vraag dit gaat' USING ERRCODE = '22023';
+        END IF;
+    ELSIF EXISTS (
+        SELECT 1 FROM unnest(p_van) v WHERE v IS NULL OR v NOT IN (
+            SELECT t.dossier FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false) t)) THEN
+        RAISE EXCEPTION 'deze vraag staat niet (meer) open' USING ERRCODE = '22023';
+    END IF;
+    IF v_d.status = 'voorlopig' AND EXISTS (SELECT 1 FROM public.kantoor_dossiers
+         WHERE organization_id = p_org AND leverancier_id = v_d.leverancier_id AND factuurnummer_norm = v_d.factuurnummer_norm
+           AND status <> 'voorlopig' AND id <> v_d.id) THEN
+        RAISE EXCEPTION 'precies hetzelfde factuurnummer staat al open: dit kan geen andere factuur zijn' USING ERRCODE = 'WV024';
+    END IF;
+    UPDATE public.kantoor_dossiers SET los_van = los_van || COALESCE(p_van, '{}') WHERE id = p_dossier;
+    SELECT t.vraag INTO v_nog FROM public.kantoor_dossier_twijfel(p_org, v_d.leverancier_id, v_d.factuurnummer, v_d.id, false) t LIMIT 1;
+    UPDATE public.kantoor_dossiers SET vraag = v_nog, updated_at = now(),
+           status = CASE WHEN factuurnummer_norm IS NOT NULL AND v_nog IS NULL THEN 'open' ELSE status END
+     WHERE id = p_dossier;
+    RETURN jsonb_build_object('ok', v_nog IS NULL, 'vraag', v_nog);
 END $$;
 
 -- Leverancier bevestigen: een nummer van een ander jaar is een vraag, geen botsing.
@@ -281,7 +347,10 @@ BEGIN
         PERFORM pg_advisory_xact_lock(hashtextextended('kantoor_dossier:' || p_org || ':' || p_leverancier_id, 0));
         v_nr := public.kantoor_nummer_met_jaar(p_org, p_leverancier_id, p_factuurnummer, NULL, p_datum, (SELECT aankomst::DATE FROM public.kantoor_post WHERE id = p_post AND organization_id = p_org));
     END IF;
+    -- Alleen voor deze ene handeling: zo vraagt het plaatsen niet naar ontvangsten van maanden geleden.
+    PERFORM set_config('kantoor.stukdatum', COALESCE(p_datum, (SELECT aankomst::DATE FROM public.kantoor_post WHERE id = p_post AND organization_id = p_org))::TEXT, true);
     v_r := public.kantoor_post_plaats(p_org, p_post, p_leverancier_id, v_nr, p_leverancier_gelezen, p_dossiersoort, p_taken);
+    PERFORM set_config('kantoor.stukdatum', '', true);
     -- De eerste gelezen datum blijft staan.
     UPDATE public.kantoor_dossiers SET factuurdatum = p_datum WHERE id = (v_r ->> 'dossier_id')::UUID AND factuurdatum IS NULL AND p_datum IS NOT NULL;
     -- Nieuw werk krijgt de stand van de schakelaar. Eerst stond elk dossier altijd op schaduw en kon er nooit iets geboekt worden.
@@ -394,7 +463,7 @@ BEGIN
         END IF;
         v_wissel := v_f; v_f := v_l; v_l := v_wissel;
     END IF;
-    IF v_f.leverancier_id IS NULL OR v_f.leverancier_id IS DISTINCT FROM v_l.leverancier_id THEN RAISE EXCEPTION 'andere leverancier: niet koppelen' USING ERRCODE = '22023'; END IF;
+    IF v_f.leverancier_id IS NULL OR v_f.leverancier_id IS DISTINCT FROM v_l.leverancier_id THEN RAISE EXCEPTION 'andere leverancier: niet koppelen' USING ERRCODE = CASE WHEN v_f.leverancier_id IS NULL THEN '22023' ELSE 'WV058' END; END IF;
     PERFORM public.kantoor_telling_weg(p_org, v_f.id);
     IF v_f.factuurnummer_norm IS NOT NULL THEN
         v_uit := public.kantoor_dossier_koppel(p_org, v_f.id, v_l.id);
@@ -1077,6 +1146,7 @@ REVOKE ALL ON FUNCTION public.kantoor_boekvragen(UUID, UUID) FROM PUBLIC, anon, 
 GRANT EXECUTE ON FUNCTION public.kantoor_boekvragen(UUID, UUID) TO service_role;
 REVOKE ALL ON FUNCTION public.kantoor_zelf_binnen(UUID, INTEGER, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.kantoor_zelf_binnen(UUID, INTEGER, UUID) TO service_role;
+REVOKE ALL ON FUNCTION public.kantoor_telt_vanaf(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_hoeveel(NUMERIC, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.kantoor_zelf_slot(UUID, INTEGER, UUID[], UUID[]) FROM PUBLIC, anon, authenticated;
 -- Zelf boeken mocht iedereen van de organisatie al; de functies kijken zelf na of hij erbij hoort.

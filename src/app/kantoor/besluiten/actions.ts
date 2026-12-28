@@ -38,6 +38,7 @@ const TEKST: Record<string, string> = {
     WV010: 'Deze regel is intussen teruggezet. Tel hem eerst opnieuw.',
     WV021: 'Van deze regel is niet bekend hoeveel stuks er op de factuur staan. Vul dat eerst in bij Uitpakken, bij deze regel.',
     WV022: 'Er is meer geteld dan op de factuur staat. Het kantoor boekt nooit meer dan de factuur. Tel alleen wat op de factuur staat en vraag een factuur voor de rest.',
+    WV058: 'De andere factuur staat op een andere leverancierskaart. Tik eerst op Verkeerde leverancier en kies dezelfde kaart. Dan zie ik dat het dezelfde is.',
     WV034: 'Dit kan niet meer terug: er is al op geboekt, er loopt nog iets, of er hangt nog een andere factuur aan deze levering.',
 };
 

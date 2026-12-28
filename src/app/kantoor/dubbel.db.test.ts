@@ -24,7 +24,7 @@ const besluiten = await import('./besluiten/actions');
 const uitpakken = await import('@/app/m/uitpakken/actions');
 const { receiveOrderAction } = await import('@/app/inkoop/actions');
 const { boekOntvangst, ontvangstVanInkooporder } = await import('@/app/voorraad/ontvangst/actions');
-const { ontvangWinkelProduct } = await import('@/app/voorraad/winkel/actions');
+const { ontvangWinkelProduct, telWinkelProduct } = await import('@/app/voorraad/winkel/actions');
 const { bestellingIsBinnen, leveringHoortErbij } = await import('./bestellen/actions');
 const { laadLijst } = await import('./besluiten/laad');
 
@@ -265,7 +265,7 @@ describe.skipIf(!lokaal)('dezelfde doos langs twee wegen (testdatabase)', () => 
         const dossier = eis<{ dossier_id: string }>(await sb.from('voorraad_invoer').select('dossier_id').eq('id', telling.invoerId).single()).dossier_id;
         const vragen = eis<{ vraag: string }[]>(await sb.rpc('kantoor_boekvragen', { p_org: ORG, p_dossier: dossier }));
         expect(vragen).toHaveLength(1);
-        expect(vragen[0].vraag).toMatch(new RegExp(`boekte je zelf al 24 x ${t.naam} blik 33cl, .* binnen: is dit`));
+        expect(vragen[0].vraag).toMatch(new RegExp(`boekte je zelf al 24 x ${t.naam} blik 33cl binnen: is dit`));
         expect(vragen[0].vraag).not.toContain('bestelling van');
         /* Andersom: het kantoor boekte eerst. */
         const u = await toneel();
@@ -308,5 +308,129 @@ describe.skipIf(!lokaal)('dezelfde doos langs twee wegen (testdatabase)', () => 
         expect(await o.ontvang(24)).toEqual({ ok: true });
         expect(await o.ontvang(12)).toEqual({ ok: false, error: expect.stringContaining('Minder ontvangen dan eerder geboekt') });
         expect([await t.stand(), eis(await sb.from('inkoop_order_lines').select('qty_received').eq('id', o.regel).single())]).toEqual([24, { qty_received: 24 }]);
+    });
+
+    const los = (p: string, n: number, anders?: boolean) => ontvangWinkelProduct({ productId: p, hoeveelheid: n, sleutel: `proef-${merk}-${++nr}`, ...(anders ? { anders } : {}) });
+    const start = async (...x: { product: string; naam: string }[]) => { for (const t of x) eis(await sb.rpc('winkel_muteer_voorraad', { p_org: ORG, p_product_id: t.product, p_type: 'telling', p_hoeveelheid: 0, p_idempotency_key: `start-${t.naam}` })); };
+    const eigenOntvangst = async (kop: object, regels: { product: string; naam: string }[]) => {
+        const id = eis<{ id: string }>(await eigen().from('voorraad_invoer').insert({ organization_id: ORG, bron: 'handmatig', leverancier_naam: 'proef', ...kop }).select('id').single()).id;
+        eis(await eigen().from('voorraad_invoer_regels').insert(regels.map((r, i) => ({ organization_id: ORG, invoer_id: id, volgorde: i + 1, bron_naam: r.naam, plek: 'winkel', winkel_product_id: r.product, aantal: 24 }))).select());
+        return id;
+    };
+    const nummerVan = async (dossier: string) => eis<{ factuurnummer: string }>(await sb.from('kantoor_dossiers').select('factuurnummer').eq('id', dossier).single()).factuurnummer;
+
+    it.each([['hetzelfde nummer op een andere leverancierskaart', 'zelfde', true], ['het nummer van de pakbon', 'PB-9001', false], ['het nummer van de pakbon op een andere kaart', 'PB-9002', true]])('zelf ingevoerd met %s: het product verraadt het', async (_, nummer, andereKaart) => {
+        for (const eerst of [true, false]) {
+            const t = await toneel(), k = await t.factuur(), lev = andereKaart ? await t.tweedeKaart() : t.lev;
+            const kop = { leverancier_id: lev, factuurnummer: nummer === 'zelfde' ? await nummerVan(k.dossier) : `${nummer}-${t.naam}` };
+            const zelf = async () => { const id = await eigenOntvangst(kop, [t]); expect(await boekOntvangst({ id })).toHaveProperty('data'); return id; };
+            const vooraf = eerst ? await zelf() : null, telling = await t.geteld(k), id = vooraf ?? await zelf();
+            expect(await telling.boek()).toMatchObject(TEGEN);
+            const v = await kaart(k);
+            expect(v.keuzes.map((x) => x.dossier)).toEqual([id]);
+            expect(await besluiten.hoortBij({ ketenId: k.id, dossierId: k.dossier, levering: id })).toEqual({ ok: JA });
+            expect(await t.stand()).toBe(24);
+        }
+    });
+
+    it.each([-365, -20, 20])('de factuurdatum ligt %i dagen van vandaag: zolang de telling openstaat, telt de dag van tellen', async (dagen) => {
+        const wegen: ((t: Awaited<ReturnType<typeof toneel>>) => Promise<unknown>)[] = [
+            (t) => los(t.product, 24),
+            async (t) => (await t.bestelling()).ontvang(),
+            async (t) => boekOntvangst({ id: await eigenOntvangst({ leverancier_naam: null }, [t]) }),
+        ];
+        for (const zelf of wegen) {
+            const t = await toneel(), k = await t.factuur(24, dagen), telling = await t.geteld(k);
+            await start(t);
+            expect(await zelf(t)).not.toHaveProperty('error');
+            expect(await telling.boek()).toMatchObject(TEGEN);
+            const v = await kaart(k);
+            expect(v.keuzes).toHaveLength(1);
+            expect(await besluiten.hoortBij({ ketenId: k.id, dossierId: k.dossier, levering: v.keuzes[0].dossier })).toEqual({ ok: JA });
+            expect(await t.stand()).toBe(24);
+        }
+    });
+
+    it('een vraag die vanzelf vervalt, loopt niet vast', async () => {
+        const t = await toneel(), goed = await toneel(), k = await t.factuur(), telling = await t.geteld(k), kaart2 = await t.tweedeKaart();
+        expect([await (await t.bestelling(24, { lev: kaart2 })).ontvang(), await (await t.bestelling(48, { lev: kaart2, winkel: false })).ontvang()]).toEqual([{ ok: true }, { ok: true }]);
+        expect(await telling.boek()).toMatchObject(TEGEN);
+        expect(await besluiten.isAndere({ dossierId: k.dossier, van: [(await kaart(k)).keuzes[0].dossier] })).toEqual({ ok: 'Bewaard. Er is nog een vraag.' });
+        /* De regel hing aan het verkeerde product: de tweede vraag gaat nergens meer over. */
+        const regelId = eis<{ id: string }>(await sb.from('voorraad_invoer_regels').select('id').eq('invoer_id', telling.invoerId).single()).id;
+        expect(await uitpakken.koppelProduct({ invoerId: telling.invoerId, regelId, productId: goed.product, perEenheid: 24 })).toHaveProperty('data');
+        expect(await kaart(k)).toMatchObject({ vraag: 'dubbel', keuzes: [] });
+        expect(await besluiten.isAndere({ dossierId: k.dossier, van: [] })).toHaveProperty('ok');
+        expect(await kaart(k)).toMatchObject({ vraag: null });
+        expect(await uitpakken.tikAf({ invoerId: telling.invoerId, regelId, dozen: 0, inhoud: 24, los: 24, kapot: 0 })).toHaveProperty('data');
+        expect(await telling.boek()).toMatchObject(GEBOEKT);
+        expect(await goed.stand()).toBe(24);
+    });
+
+    it('staat er meer op de ontvangst dan besteld was, dan vraagt het scherm ook daarnaar', async () => {
+        const t = await toneel(), u = await toneel();
+        expect(await (await t.geteld(await t.factuur())).boek()).toMatchObject(GEBOEKT);
+        const klaar = await ontvangstVanInkooporder({ orderId: (await u.bestelling()).id });
+        if ('error' in klaar) throw new Error(klaar.error);
+        eis(await eigen().from('voorraad_invoer_regels').insert({ organization_id: ORG, invoer_id: klaar.data.id, volgorde: 9, bron_naam: t.naam, plek: 'winkel', winkel_product_id: t.product, aantal: 24 }).select());
+        expect(await boekOntvangst({ id: klaar.data.id })).toEqual({ dubbel: true, error: expect.stringContaining(`24 st. van ${t.naam}`) });
+        expect([await t.stand(), await u.stand()]).toEqual([24, 0]);
+        /* Zei hij bij deze bestelling al dat het een andere levering is, dan niet nog eens. */
+        const v = await toneel();
+        expect(await (await v.geteld(await v.factuur())).boek()).toMatchObject(GEBOEKT);
+        const o = await v.bestelling();
+        expect(await leveringHoortErbij({ id: o.id, leveringId: (await v.vraag(o.id))!.id, ja: false })).toEqual({ data: { ok: true } });
+        const k = await ontvangstVanInkooporder({ orderId: o.id });
+        if ('error' in k) throw new Error(k.error);
+        expect(await boekOntvangst({ id: k.data.id })).toHaveProperty('data');
+        expect(await v.stand()).toBe(48);
+    });
+
+    it('een oude bestelling op een andere kaart, en het kantoor boekte net: ook dan de vraag', async () => {
+        const t = await toneel();
+        expect(await (await t.geteld(await t.factuur())).boek()).toMatchObject(GEBOEKT);
+        const o = await t.bestelling(24, { sent: -50, lev: await t.tweedeKaart() });
+        expect(await o.ontvang()).toEqual({ ok: false, error: expect.stringContaining('met dezelfde producten') });
+        expect(await t.stand()).toBe(24);
+    });
+
+    it('een nee over los boeken blijft staan als er die dag iets anders bij komt', async () => {
+        const t = await toneel(), ander = await toneel(), k = await t.factuur(), telling = await t.geteld(k);
+        await start(t, ander);
+        expect(await los(t.product, 6)).toHaveProperty('data');
+        expect(await telling.boek()).toMatchObject(TEGEN);
+        expect(await besluiten.isAndere({ dossierId: k.dossier, van: [(await kaart(k)).keuzes[0].dossier] })).toHaveProperty('ok');
+        expect(await los(ander.product, 3)).toHaveProperty('data');
+        expect(await telling.boek()).toMatchObject(GEBOEKT);
+        expect(await t.stand()).toBe(30);
+    });
+
+    it('oude ontvangsten zonder nummer vragen niet eeuwig door', async () => {
+        const t = await toneel();
+        expect(await boekOntvangst({ id: await eigenOntvangst({ leverancier_id: t.lev }, [t]) })).toHaveProperty('data');
+        expect((await kaart(await t.factuur(24, 3))).keuzes.map((x) => x.vraag)).toEqual([expect.stringContaining(`een levering met 24 x ${t.naam}`)]);
+        expect(await kaart(await t.factuur(24, 100))).toMatchObject({ vraag: null });
+    });
+
+    it('dezelfde factuur op twee leverancierskaarten: het product verraadt het, en hij hoort wat hij moet doen', async () => {
+        const t = await toneel(), a = await t.factuur(), telling = await t.geteld(a);
+        expect(await telling.boek()).toMatchObject(GEBOEKT);
+        const b = await t.factuur();
+        eis(await sb.from('kantoor_dossiers').update({ leverancier_id: await t.tweedeKaart(), factuurnummer: await nummerVan(a.dossier) }).eq('id', b.dossier).select());
+        expect(await (await t.geteld(b)).boek()).toMatchObject(TEGEN);
+        const v = await kaart(b);
+        expect(v.keuzes.map((x) => x.dossier)).toEqual([a.dossier]);
+        expect(await besluiten.hoortBij({ ketenId: b.id, dossierId: b.dossier, levering: a.dossier })).toEqual({ fout: expect.stringContaining('Verkeerde leverancier') });
+        expect(v.magTerug).toBe(true);
+        expect(await t.stand()).toBe(24);
+    });
+
+    it('het schap tellen terwijl een getelde levering nog wacht: eerst een waarschuwing', async () => {
+        const t = await toneel(), telling = await t.geteld(await t.factuur()), tel = (anders?: boolean) => telWinkelProduct({ productId: t.product, geteld: 5, sleutel: `proef-${merk}-${++nr}`, ...(anders ? { anders } : {}) });
+        expect(await tel()).toEqual({ dubbel: true, error: expect.stringContaining(`24 st. van ${t.naam}`) });
+        expect(await tel(true)).toHaveProperty('data');
+        expect(await telling.boek()).toMatchObject(GEBOEKT);
+        expect(await t.stand()).toBe(29);
+        expect(await tel()).toHaveProperty('data');
     });
 });

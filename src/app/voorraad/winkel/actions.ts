@@ -14,12 +14,12 @@
 
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
-import { createServerSupabase } from '@/lib/supabase-server';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { voorraadFout } from '@/lib/winkel/voorraad';
 import { evalueerKeukenMeldingen, evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { verversNaAfloop } from '@/lib/website/verversSignaal';
 import { EanSchema, eanFoutMelding } from '@/lib/winkel/toonbankVelden';
-import { netDoorKantoor } from '@/lib/kantoor/dossier/netGeboekt';
+import { netDoorKantoor, wachtBijKantoor } from '@/lib/kantoor/dossier/netGeboekt';
 import { bezetMelding, eanBijAnderProduct, koppelEan, supabaseEanOpslag, type KoppelUitkomst } from '@/lib/winkel/eanKoppelen';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
@@ -70,17 +70,24 @@ const Sleutel = z.string().trim().min(8).max(80);
 /* ── Tellen ───────────────────────────────────────────────────────────────── */
 
 /** Het getelde getal. Het verschil (manko of meer geteld) rekent de database uit. */
-export async function telWinkelProduct(input: unknown): Promise<ActionResult<MutatieUitkomst>> {
+export async function telWinkelProduct(input: unknown): Promise<{ data: MutatieUitkomst } | { error: string; dubbel?: true }> {
     const parsed = z.object({
         productId: z.string().uuid(),
         geteld: z.number().min(0, 'Een telling is 0 of meer'),
         notitie: z.string().trim().max(300).nullable().default(null),
         sleutel: Sleutel,
+        anders: z.boolean().default(false),
     }).safeParse(input);
     if (!parsed.success) return { error: eersteFout(parsed.error) };
     const s = await ingelogdMetOrg();
     if (!s) return { error: 'unauthorized' };
     const d = parsed.data;
+    if (!d.anders) {
+        /* De stand van het kantoor leest alleen de server; er wordt alleen in het eigen bedrijf gekeken. */
+        const wacht = await Promise.resolve().then(() => wachtBijKantoor(createServiceSupabase(), s.orgId, d.productId)).catch((e) => { console.error('[winkel] wachtende levering lezen', e); return undefined; });
+        if (wacht === undefined) return { error: 'Dit kon niet nagekeken worden. Er is niets bewaard. Probeer het nog eens.' };
+        if (wacht) return { error: wacht, dubbel: true };
+    }
     const { data, error } = await s.supabase.rpc('winkel_muteer_voorraad', {
         p_org: s.orgId, p_product_id: d.productId, p_type: 'telling', p_hoeveelheid: d.geteld,
         p_notitie: d.notitie, p_idempotency_key: d.sleutel,
