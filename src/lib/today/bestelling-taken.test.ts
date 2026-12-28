@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { prioTaken } from './vandaagBlokken';
-import { bestellingTaken, dagenTot, seintjeVenster, type ZelfIngevoerdeRij } from './bestelling-taken';
+import { bestellingTaken, dagenTot, seintjeVenster, TEKST_LETOP, type ZelfIngevoerdeRij } from './bestelling-taken';
 
 const NU = new Date(2026, 11, 18, 9, 30); // 18 december, ochtend
 
@@ -76,6 +76,13 @@ describe('bestellingTaken', () => {
         const { taken } = prioTaken({ winkel: bestellingTaken([rij({ klaar_op: '2026-12-24' })], NU), notitie: [], overig: [] }, 50);
         expect(taken.map((t) => t.id)).toEqual(['bestelling-6', 'bestellingen-zonder-prijs']);
     });
+
+    it.each([
+        'kan niet tegen ei', 'kan niet tegen ei en schaaldieren', 'geen eieren graag', 'ei-vrij', 'eivrij', 'geen vis, anafylaxie', 'anafylactische shock', 'sesam mag niet', 'schaaldieren', 'garnalen, dus schaaldier',
+        'zonder melk aub', 'zonder koemelk', 'melkvrij', 'liever geen vis', 'visvrij', 'zonder mosterd', 'mosterd-vrij', 'soja', 'geen sojasaus', 'selderij', 'knolselderij', 'lupine', 'lupinemeel', 'sulfiet', 'sulfieten',
+    ])('let op: %s', (t) => expect(TEKST_LETOP.test(t)).toBe(true));
+    it.each(['1× Eiersalade: prijs volgt', 'mosterdsoep', 'mosterd-dille', 'Kabeljauw met mosterd-dille', 'vissoep', 'karnemelk erbij', 'gerookte vis', 'zonder eiersalade', 'bij de vis vrijdag ophalen', 'Zalm van de visboer', 'meisje van de bakkerij', 'geen eigen schaal'])(
+        'geen let-op: %s', (t) => expect(TEKST_LETOP.test(t)).toBe(false));
 
     it('een allergie die alleen in de tekst staat telt ook als let-op', () => {
         const regel = (toelichting: string | null) => [{ naam: 'Schaal', aantal: 1, klaar_op: '2026-12-23', toelichting }];

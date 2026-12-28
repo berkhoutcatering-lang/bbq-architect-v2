@@ -500,12 +500,12 @@ export async function zetKlaargezet(input: unknown): Promise<ActionResult<{ ok: 
     if (!parsed.success) return { error: 'validation' };
     const s = await ingelogdMetOrg();
     if (!s) return { error: 'unauthorized' };
-    /* Het allergieslot, net als op de bestellijst. */
+    /* Het allergieslot, net als op de bestellijst, voor de dag van deze regel. */
     if (parsed.data.klaargezet) {
-        const { data: regel } = await s.supabase.from('winkel_order_regels').select('order_id').eq('organization_id', s.orgId).eq('id', parsed.data.regelId).maybeSingle();
+        const { data: regel } = await s.supabase.from('winkel_order_regels').select('order_id, klaar_op').eq('organization_id', s.orgId).eq('id', parsed.data.regelId).maybeSingle();
         const { data: { user } } = await s.supabase.auth.getUser();
         if (!regel || !user) return { error: 'Deze regel kon niet gelezen worden. Probeer het nog eens.' };
-        const slot = await eisAllergieControle(s.supabase, { orgId: s.orgId, orderId: Number(regel.order_id), userId: user.id, naam: user.email ?? user.id, nagekeken: parsed.data.nagekeken });
+        const slot = await eisAllergieControle(s.supabase, { orgId: s.orgId, orderId: Number(regel.order_id), dag: regel.klaar_op as string | null, userId: user.id, naam: user.email ?? user.id, nagekeken: parsed.data.nagekeken });
         if (slot.ok === false) return slot.reden === 'nakijken' ? { error: nakijkTekst(slot.punten), nakijken: slot.punten } : { error: slot.melding };
     }
     const { data, error } = await s.supabase.rpc('winkel_zet_klaargezet', {

@@ -37,9 +37,10 @@ export async function zetBestellingKlaar(input: unknown): Promise<ActionResult<{
     const { supabase, user, orgId } = await toonbankLid();
     if (!user || !orgId) return { error: 'Je bent niet ingelogd.' };
     const { orderId, dag, klaar } = parsed.data;
-    /* Het allergieslot staat op de server: ook een ander scherm of een oude pagina komt er niet langs. */
+    /* Het allergieslot staat op de server, dus een oude pagina komt er hier niet langs. Het geldt nog niet overal: apart zetten,
+       ophalen, een doos scannen en de kassa zetten ook klaar en vragen niets. */
     if (klaar) {
-        const slot = await eisAllergieControle(supabase, { orgId, orderId, userId: user.id, naam: user.email ?? user.id, nagekeken: parsed.data.nagekeken });
+        const slot = await eisAllergieControle(supabase, { orgId, orderId, dag, userId: user.id, naam: user.email ?? user.id, nagekeken: parsed.data.nagekeken });
         if (slot.ok === false) return slot.reden === 'nakijken' ? { error: nakijkTekst(slot.punten), nakijken: slot.punten } : { error: slot.melding };
     }
 
