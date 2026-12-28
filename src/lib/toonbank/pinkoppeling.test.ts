@@ -4,7 +4,7 @@
  * afbreken, en dat de koppeling uit staat zonder sleutels, voor een andere organisatie of zonder
  * terminal.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinbetalingAntwoord } from './contract';
 import { maakToonbankGeheugenStore, type ToonbankGeheugenStore } from './geheugenStore';
 import type { MyposBetaling, MyposClient, MyposConfig } from './mypos';
@@ -118,6 +118,37 @@ describe('pinbetalingStand en annuleren', () => {
         expect(store.g.pinRedenen[POGING]).toBe('400: Terminal … offline');
         const kapot = { ...store, zetPinReden: async () => { throw new Error('kolom bestaat niet'); } };
         expect(await startPinbetaling(kapot, CTX, { ...VERZOEK, poging_id: '9a000000-0000-4000-8000-000000000009' }, { config: CFG, client: weigert })).toMatchObject({ ok: false, code: 'terminal_bezet' });
+    });
+
+    describe('K1: de reden bewaren gaat nooit voor het pinnen', () => {
+        const sleutels = Object.assign(new MyposFout(401, 'Sleutels geweigerd'), { sleutels: true });
+        const gevallen = [
+            { naam: 'sleutels geweigerd', fout: sleutels, code: 'pin_koppeling_uit', stand: 'mislukt' },
+            { naam: 'betaling geweigerd', fout: new MyposFout(400, 'Terminal not available'), code: 'terminal_bezet', stand: 'mislukt' },
+            { naam: 'geen antwoord', fout: new MyposFout(0, 'fetch failed'), code: 'mypos_onbereikbaar', stand: 'wacht' },
+        ];
+        const client = (fout: Error): MyposClient => ({ ...nepClient([]).client, betaling: async () => { throw fout; } });
+        afterEach(() => { vi.useRealTimers(); });
+
+        it.each(gevallen)('$naam: antwoord binnen een halve seconde als het bewaren blijft hangen', async ({ fout, code, stand }) => {
+            vi.useFakeTimers();
+            const zetPinReden = vi.fn(() => new Promise<void>(() => undefined));
+            const klaar = vi.fn();
+            const uitkomst = startPinbetaling({ ...store, zetPinReden }, CTX, VERZOEK, { config: CFG, client: client(fout) }).finally(klaar);
+            await vi.advanceTimersByTimeAsync(500);
+            expect(klaar).toHaveBeenCalled();
+            expect(await uitkomst).toMatchObject({ ok: false, code });
+            expect(zetPinReden).toHaveBeenCalledOnce();
+            expect(store.g.pinbetalingen[0]).toMatchObject({ stand });
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it.each(gevallen)('$naam: de stand staat er al als de reden komt', async ({ fout, stand }) => {
+            const gezien: string[] = [];
+            const zetPinReden = async () => { gezien.push(store.g.pinbetalingen[0]!.stand); };
+            await startPinbetaling({ ...store, zetPinReden }, CTX, VERZOEK, { config: CFG, client: client(fout) });
+            expect(gezien).toEqual([stand]);
+        });
     });
 
     it('een andere tablet ziet de pinbetaling niet', async () => {

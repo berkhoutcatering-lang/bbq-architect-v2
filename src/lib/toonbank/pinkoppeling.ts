@@ -101,14 +101,23 @@ function foutVan<T>(e: unknown): Uitkomst<T> {
     return mislukt('mypos_onbereikbaar', 'myPOS is nu niet bereikbaar. Tik het bedrag met de hand in op de myPOS.', { oorzaak: melding.slice(0, 200) });
 }
 
+/** Zo lang mag het bewaren van de reden het antwoord aan de kassa hooguit ophouden. */
+const REDEN_WACHT_MS = 500;
+
 /**
- * Bewaart wat myPOS zei (stap K1): daarvoor zag je achteraf alleen "nam de betaling niet aan". Mislukt
- * het bewaren, dan verandert er niets aan het pinnen. Cijferreeksen gaan eruit, voor de zekerheid.
+ * Bewaart wat myPOS zei (stap K1): daarvoor zag je achteraf alleen "nam de betaling niet aan". Altijd
+ * na de stand van de betaling. Mislukt het bewaren of duurt het te lang, dan verandert er niets aan het
+ * pinnen. Cijferreeksen gaan eruit, voor de zekerheid.
  */
 async function bewaarReden(store: ToonbankStore, ctx: PinContext, pogingId: string, e: unknown): Promise<void> {
     const status = e instanceof MyposFout ? e.status : 0;
     const tekst = (e instanceof Error ? e.message : String(e)).replace(/\d{9,}/g, '…');
-    await store.zetPinReden(ctx.orgId, pogingId, `${status || 'geen antwoord'}: ${tekst}`.slice(0, 300)).catch(() => undefined);
+    let klok: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+        store.zetPinReden(ctx.orgId, pogingId, `${status || 'geen antwoord'}: ${tekst}`.slice(0, 300)).catch(() => undefined),
+        new Promise<void>((klaar) => { klok = setTimeout(klaar, REDEN_WACHT_MS); }),
+    ]);
+    clearTimeout(klok);
 }
 
 export async function startPinbetaling(store: ToonbankStore, ctx: PinContext, v: PinbetalingVerzoek, dep: PinAfhankelijk = standaardMypos()): Promise<Uitkomst<PinbetalingAntwoord>> {
@@ -136,19 +145,21 @@ export async function startPinbetaling(store: ToonbankStore, ctx: PinContext, v:
         const b = await dep.client.betaling({ terminal_id: terminal.terminal_id, bedrag_cents: v.bedrag_cents, referentie: v.bonnummer, omschrijving: `Hop & Bites ${v.bonnummer}` });
         return gelukt(antwoord(await legVast(store, ctx, rij, b)));
     } catch (e) {
-        await bewaarReden(store, ctx, v.poging_id, e);
         // De sleutels werkten niet (of de rem staat erop): er is niets naar de terminal gegaan.
         if (e instanceof MyposFout && e.sleutels) {
             await store.werkPinbetalingBij(ctx.orgId, v.poging_id, { stand: 'mislukt', melding: 'De koppeling met myPOS werkt nu niet (sleutels).' });
+            await bewaarReden(store, ctx, v.poging_id, e);
             return mislukt('pin_koppeling_uit', 'De koppeling met myPOS werkt nu niet. Tik het bedrag met de hand in op de myPOS.', { oorzaak: e.message.slice(0, 300) });
         }
         // myPOS weigerde de betaling vooraf (4xx): er staat niets op de terminal.
         if (e instanceof MyposFout && e.status >= 400 && e.status < 500) {
             await store.werkPinbetalingBij(ctx.orgId, v.poging_id, { stand: 'mislukt', melding: 'myPOS nam de betaling niet aan.' });
+            await bewaarReden(store, ctx, v.poging_id, e);
             return mislukt('terminal_bezet', 'De myPOS nam de betaling niet aan (staat hij aan, en is hij niet met iets anders bezig?). Tik het bedrag met de hand in.', { oorzaak: e.message.slice(0, 200) });
         }
         // Geen antwoord: misschien kwam hij wel aan. De rij blijft op wacht zonder payment_id; afbreken
         // zet hem op geannuleerd. De kassa zegt de medewerker eerst op de myPOS te kijken.
+        await bewaarReden(store, ctx, v.poging_id, e);
         return foutVan(e);
     }
 }
