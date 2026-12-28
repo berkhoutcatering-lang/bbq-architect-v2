@@ -62,7 +62,7 @@ describe.skipIf(!lokaal)('dezelfde doos langs twee wegen (testdatabase)', () => 
                 const sent = o.sent ?? 0;
                 const id = eis<{ id: string }>(await sb.from('concept_inkoop_orders').insert({ organization_id: ORG, leverancier_id: o.lev === undefined ? lev : o.lev, status: 'sent', sent_at: iso(sent), created_at: iso(o.gemaakt ?? sent), window_start: '2027-01-01', window_end: '2030-01-01', vakje: o.winkel === false ? `proef-${merk}-${++nr}` : 'winkel-bestelling', items: [] }).select('id').single()).id;
                 const regel = eis<{ id: string }>(await sb.from('inkoop_order_lines').insert({ organization_id: ORG, concept_order_id: id, winkel_product_id: product, naam, qty_needed: stuks, qty_ordered: stuks, unit: 'stuk' }).select('id').single()).id;
-                return { id, regel, /** Het totaal dat er nu van binnen is. */ ontvang: (n = stuks) => receiveOrderAction({ concept_order_id: id, lines: [{ line_id: regel, qty_received: n }] }) };
+                return { id, regel, /** Het totaal dat er nu van binnen is. */ ontvang: (n = stuks, anders?: boolean) => receiveOrderAction({ concept_order_id: id, ...(anders ? { anders } : {}), lines: [{ line_id: regel, qty_received: n }] }) };
             },
             /** Klaargezet, gekoppeld en geteld bij Uitpakken. Nog niet geboekt. */
             geteld: async (k: { id: string; dossier: string }, stuks = 24, apart?: string) => {
@@ -502,6 +502,28 @@ describe.skipIf(!lokaal)('dezelfde doos langs twee wegen (testdatabase)', () => 
         expect(await t.stand()).toBe(48);
         expect(await leveringHoortErbij({ id: keuken.id, leveringId: v!.id, ja: true })).toEqual({ data: { ok: true } });
         expect(await t.stand()).toBe(48);
+    });
+
+    it('Inkoop heeft hetzelfde vangnet als Ontvangst: pas na de levering op besteld gezet, los of naast een andere bestelling', async () => {
+        const laat = await toneel();
+        expect(await (await laat.geteld(await laat.factuur())).boek()).toMatchObject(GEBOEKT);
+        const o = await laat.bestelling(24, { sent: 10 });
+        expect(await o.ontvang()).toMatchObject({ ok: false, dubbel: true, error: expect.stringContaining(`24 st. van ${laat.naam}`) });
+        expect(await laat.stand()).toBe(24);
+        /* Ja, dezelfde doos: van de lijst, de voorraad blijft. */
+        expect(await bestellingIsBinnen({ id: o.id })).toEqual({ data: { ok: true } });
+        expect(await laat.stand()).toBe(24);
+        for (const kaart2 of [false, true]) {
+            const t = await toneel(), een = await t.bestelling(24, { sent: -3 });
+            expect(await (await t.geteld(await t.factuur(48), 48)).boek()).toMatchObject(GEBOEKT);
+            const twee = await t.bestelling(24, { sent: 0.01, gemaakt: -3, winkel: false, ...(kaart2 ? { lev: await t.tweedeKaart() } : {}) });
+            expect(await leveringHoortErbij({ id: een.id, leveringId: (await t.vraag(een.id))!.id, ja: true })).toEqual({ data: { ok: true } });
+            expect(await twee.ontvang()).toMatchObject({ ok: false, dubbel: true });
+            expect(await t.stand()).toBe(48);
+            /* Nee, een andere doos: een tik en hij boekt. */
+            expect(await twee.ontvang(24, true)).toEqual({ ok: true });
+            expect(await t.stand()).toBe(72);
+        }
     });
 
     it('een bestelling die pas dagen na de levering op besteld is gezet, vraagt het ook', async () => {

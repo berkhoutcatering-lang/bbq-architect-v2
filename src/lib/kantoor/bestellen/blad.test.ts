@@ -167,7 +167,7 @@ describe('onderweg', () => {
         }
         /* Een levering van de leverancier zelf gaat voor. */
         expect(onderweg({ leveringen: [l, { id: B, leverancier_id: 1, geboekt_at: '2027-01-05T07:00:00Z' }], verstuurd: [o({ producten: ['fris'] })] })[0].levering).toEqual({ id: B, dag: '2027-01-05' });
-        expect(leveringTekst({ id: A, dag: '2027-01-04', anders: true }, 'A')).toContain('van een andere leverancier');
+        expect(leveringTekst({ id: A, dag: '2027-01-04', anders: true }, 'A')).toContain('op een andere leverancierskaart');
     });
     it('zolang die vraag openstaat telt de levering dubbel: het voorstel van die leverancier zegt dat', () => {
         const leveringen = [{ id: A, leverancier_id: 1, geboekt_at: '2027-01-04T10:00:00Z' }];

@@ -29,6 +29,8 @@ import {
 import { WINKEL_BESTELLING, buildBestelvoorstel, type BestelvoorstelItem } from '@/lib/dal/bestelvoorstel';
 import { resolveVakje } from '@/lib/dal/vakje';
 import { MisschienGemaildFout, claimMail, eisLeveringBeantwoord, eisNietGemaild, legVast, mailStand, orderRegels, ruimKlaarOp, stopMail, wisEigenAantallen, wisHandmatig, zetBesteld } from '@/lib/kantoor/bestellen/klaarzetten';
+import { andereLeveringen } from '@/lib/kantoor/bestellen/blad';
+import { netDoorKantoor } from '@/lib/kantoor/dossier/netGeboekt';
 import { InkoopOrderPdf, determineBtwPct } from '@/lib/pdf/InkoopOrderPdf';
 
 import { formatEur } from '@/lib/format';
@@ -527,8 +529,11 @@ const receiveSchema = z.object({
         unit_price_eur: z.number().nonnegative().nullable().optional(),
         reason: z.string().max(300).nullable().optional(),
     })).min(1),
+    /** Hij zei net dat het een andere doos is dan die het kantoor al boekte. */
+    anders: z.boolean().default(false),
 });
 
+/** dubbel: het kantoor boekte een van deze producten net. Is het een andere doos, dan nog eens met anders: true. */
 export async function receiveOrderAction(input: unknown) {
     try {
         const parsed = receiveSchema.parse(input);
@@ -539,6 +544,14 @@ export async function receiveOrderAction(input: unknown) {
         if (order.status !== 'sent') throw new Error('Alleen verzonden orders kunnen ontvangen worden');
 
         const gezien = await eisLeveringBeantwoord(sb, orgId, order.id);
+        /* Zelfde vangnet als op het scherm Ontvangst: de vraag hierboven kijkt naar de besteldag, en die kan van na de levering zijn. */
+        if (!parsed.anders) {
+            const { data: regels, error } = await sb.from('inkoop_order_lines').select('id, winkel_product_id, qty_received').eq('concept_order_id', order.id).not('winkel_product_id', 'is', null);
+            if (error) throw new Error('Dit kon niet nagekeken worden. Er is niets geboekt. Probeer het nog eens.');
+            const erbij = regels.filter((r) => parsed.lines.some((l) => l.line_id === r.id && l.qty_received > Number(r.qty_received ?? 0))).map((r) => r.winkel_product_id as string);
+            const net = await netDoorKantoor(sb, orgId, erbij, andereLeveringen(order.send_note));
+            if (net) return { ok: false as const, error: net, dubbel: true as const };
+        }
         await markOrderReceived(sb, orgId, order.id, parsed.lines.map(function (l) {
             return {
                 line_id: l.line_id,

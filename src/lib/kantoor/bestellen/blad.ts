@@ -179,7 +179,7 @@ export function leveringBij(o: Pick<VerstuurdRij, 'leverancier_id' | 'sent_at' |
 }
 export const leveringVraag = (l: ReturnType<typeof leveringBij>): LeveringVraag | null => l && { id: l.id, dag: amsterdamDag(new Date(l.geboekt_at!)), ...(l.samen ? { samen: l.samen } : {}), ...(l.anders ? { anders: true } : {}) };
 /** De vraag zoals hij op het scherm staat, op Inkoop en in Bestellen gelijk. */
-export const leveringTekst = (v: LeveringVraag, naam: string) => `Op ${langeDag(v.dag).toLowerCase()} is er een levering ${v.anders ? 'met een product dat ook hierop staat, maar van een andere leverancier,' : `van ${naam}`} geteld en geboekt. ${v.samen ? `Die hoort al bij ${v.samen}. Zat deze bestelling in dezelfde levering?` : 'Is dat deze bestelling?'}`;
+export const leveringTekst = (v: LeveringVraag, naam: string) => `Op ${langeDag(v.dag).toLowerCase()} is er een levering ${v.anders ? 'met een product dat ook hierop staat, maar op een andere leverancierskaart,' : `van ${naam}`} geteld en geboekt. ${v.samen ? `Die hoort al bij ${v.samen}. Zat deze bestelling in dezelfde levering?` : 'Is dat deze bestelling?'}`;
 
 /* ── Het blad ──────────────────────────────────────────────────────────── */
 

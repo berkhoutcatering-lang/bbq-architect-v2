@@ -185,8 +185,9 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
 
     function boeken() {
         startTransition(async () => {
-            const res = await receiveOrderAction({
+            const boek = (anders: boolean) => receiveOrderAction({
                 concept_order_id: order.id,
+                anders,
                 lines: rows.map((r) => ({
                     line_id: r.id,
                     qty_received: Number(r.geleverd) || 0,
@@ -194,6 +195,20 @@ function OntvangstDrawer({ order, onClose }: { order: SentOrder; onClose: () => 
                     reason: Number(r.geleverd) !== r.qty_ordered ? (r.reason.trim() || 'wijkt af — geen reden opgegeven') : null,
                 })),
             });
+            let res = await boek(false);
+            if ('dubbel' in res && res.dubbel) {
+                if (confirm(res.error)) res = await boek(true);
+                else {
+                    /* Dezelfde doos: dan is de bestelling binnen en hoeft er niets bij de voorraad. */
+                    if (confirm('Dan is er niets geboekt. Zat deze bestelling bij de levering die al geteld is? Met OK gaat hij van de lijst. Je voorraad verandert niet.')) {
+                        const uit = await bestellingIsBinnen({ id: order.id });
+                        if ('error' in uit) showToast(uit.error, 'error'); else showToast('De bestelling is van de lijst. Je voorraad is niet veranderd.', 'success');
+                        router.refresh();
+                    }
+                    onClose();
+                    return;
+                }
+            }
             if (res.ok) {
                 showToast('Ontvangst geboekt — voorraad bijgewerkt', 'success');
                 router.refresh();
