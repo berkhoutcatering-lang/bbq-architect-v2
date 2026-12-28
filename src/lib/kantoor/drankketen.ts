@@ -41,8 +41,8 @@ export interface Drankregel {
     btwPct: number | null;
 }
 
-const getal = (v: unknown): number | null => {
-    const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(',', '.')) : NaN;
+export const getal = (v: unknown): number | null => {
+    const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(',', '.')) : NaN;
     return Number.isFinite(n) ? n : null;
 };
 
@@ -50,29 +50,41 @@ const decimaal = (s: string): number => Number(s.replace(',', '.'));
 
 /** Woorden die zeggen dat de regel een verpakking met meer stuks is. */
 const VERPAKKING = /\b(doos|dozen|krat|kratten|tray|trays|colli|karton|kartons|omdoos)\b/i;
+/** Hier staat zelf al dat het per fles of blik gaat, net als rekenOm in dossier/artikel.ts. */
+const PER_STUK = /^(fles|flessen|flesjes?|blik|blikken|blikjes?)$/i;
+export const STUKS = /^(st|stuks?)$/i;
+/** Onder deze prijs per stuk is de prijs op papier waarschijnlijk al per stuk. */
+const TE_GOEDKOOP_CENTS = 30;
+export const isVerpakking = (tekst: string) => VERPAKKING.test(tekst);
 const MAAL = /(?<![\d.,])\d{1,3}\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:cl|ml|l|liter)\b/i;
 
 /**
  * Hoeveel stuks zitten er in één factuureenheid? Dezelfde lezer als de leveringsketen (inhoudUitRegel).
  * Eén getal: dat. Een doos zonder getal, of met twee verschillende getallen: null. Geen doos: 1.
  */
-function stuksUit(naam: string, eenheid: string): number | null {
+function stuksUit(naam: string, eenheid: string, prijs: number | null): number | null {
+    if (PER_STUK.test(eenheid)) return 1;
     /* inhoudUitRegel leest "doos van 24 stuks" en "24 x 33 cl"; "doos van 24" zonder woord erachter kent hij niet. */
-    const kaal = [...naam.matchAll(/\b(?:doos|krat|tray|karton)\s+(?:van|à|a)\s+(\d{1,3})\b(?!\s*[.,]?\d*\s*(?:x|×|cl|ml|l|liter)\b)/gi)].map((m) => Number(m[1]));
-    const maal = [...naam.matchAll(/(?<![\d.,])(\d{1,3})\s*[x×]\s*\d+(?:[.,]\d+)?\s*liter\b/gi)].map((m) => Number(m[1]));
+    const kaal = [...naam.matchAll(/\b(?:doos|krat|tray|karton)\s+(?:van|à|a)\s+(\d{1,3})\b(?!\s*(?:[x×]\s*\d|(?:cl|ml|l|liter)\b)|[.,]\d)/gi)].map((m) => Number(m[1]));
+    /* "4 x 6 x 0,33 liter" raden we niet, net als inhoudUitRegel. */
+    const maal = [...naam.matchAll(/(?<![\d.,]|\d\s*[x×]\s*)(\d{1,3})\s*[x×]\s*\d+(?:[.,]\d+)?\s*liter\b/gi)].map((m) => Number(m[1]));
     const gelezen = inhoudUitRegel(naam);
-    const verpakt = VERPAKKING.test(naam) || MAAL.test(naam) || VERPAKKING.test(eenheid);
+    const verpakt = gelezen !== null || VERPAKKING.test(naam) || MAAL.test(naam) || VERPAKKING.test(eenheid);
     if (!verpakt) return 1;
     /* Twee getallen die elkaar tegenspreken geeft inhoudUitRegel als null terug: dan ook hier niet kiezen. */
     const los = new Set([...kaal, ...maal, ...(gelezen === null ? [] : [gelezen])]);
     if (gelezen === null && MAAL.test(naam) && kaal.length > 0) return null;
     const n = los.size === 1 ? [...los][0] : null;
-    return n !== null && n > 0 ? n : null;
+    if (n === null || n <= 0) return null;
+    /* "24x33cl" per stuk gerekend: 24 stuks in een doos, of één flesje uit een doos van 24? Een onmogelijk lage prijs zegt het laatste, dus vragen. */
+    if (STUKS.test(eenheid) && !VERPAKKING.test(naam) && MAAL.test(naam) && prijs !== null && (prijs / n) * 100 < TE_GOEDKOOP_CENTS) return null;
+    return n;
 }
 
-/** De inhoud van één stuk in cl: 33 cl, 750 ml of 0,75 liter. */
+/** De inhoud van één stuk in cl: 33 cl, 750 ml of 0,75 liter. Een losse l telt als laatste, en niet in "2022 L'Escale" of "2023 L. Moreau". */
 function inhoudUit(naam: string): { cl: number; tekst: string } | null {
-    const m = /(\d+(?:[.,]\d+)?)\s*(cl|ml|liter|l)\b/i.exec(naam);
+    const los = /(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(l)(?![\p{L}\d'’]|\.\s*\S)/iu.exec(naam);
+    const m = /(\d+(?:[.,]\d+)?)\s*(cl|ml|liter)\b/i.exec(naam) ?? (los && decimaal(los[1]) <= 100 ? los : null);
     if (!m) return null;
     const n = decimaal(m[1]);
     const cl = { cl: n, ml: n / 10, l: n * 100, liter: n * 100 }[m[2].toLowerCase() as 'cl' | 'ml' | 'l' | 'liter'];
@@ -104,9 +116,9 @@ export function leesRegel(r: FactuurRegel): Drankregel {
     if (isFust(origineel)) return { ...leeg, soort: 'fust' };
     if (/verzend|vracht|transport|bezorg/.test(laag)) return { ...leeg, soort: 'overig' };
 
-    const eenheid = typeof r.unit === 'string' ? r.unit : '';
-    const doos = VERPAKKING.exec(origineel) ?? MAAL.exec(origineel);
-    let stuksPerDoos = stuksUit(origineel, eenheid);
+    const eenheid = typeof r.unit === 'string' ? r.unit.trim() : '';
+    const doos = VERPAKKING.exec(origineel) ?? MAAL.exec(origineel) ?? /\bpak\s+van\s+\d/i.exec(origineel);
+    let stuksPerDoos = stuksUit(origineel, eenheid, prijs);
     /* Een halve doos van 24 is 12 stuks. Komt er geen heel aantal uit, dan klopt de lezing niet. */
     if (stuksPerDoos !== null && aantal !== null && Math.abs(aantal * stuksPerDoos - Math.round(aantal * stuksPerDoos)) > 0.001) stuksPerDoos = null;
 
@@ -206,7 +218,10 @@ export interface PlanRegel {
 
 export const DOOS_ONBEKEND = 'hoeveel stuks er in de doos zitten staat er niet: tel het bij het uitpakken';
 export const WIJN_ZONDER_REGEL = 'wijn: nog geen prijsregel, kies de prijs zelf';
-const WIJNWOORD = /\b(wijn|cava|champagne|prosecco|spumante|cr[ée]mant|rioja|chardonnay|merlot|primitivo|sauvignon|pinot|shiraz|syrah|verdejo|garnacha|grenache|riesling|ripasso|chianti|bordeaux|bourgogne)\b/i;
+const WIJNWOORD = /\b(wijn|cava|champagne|prosecco|spumante|cr[ée]mant|rioja|chardonnay|merlot|primitivo|sauvignon|pinot|shiraz|syrah|verdejo|garnacha|grenache|riesling|ripasso|chianti|bordeaux|(?<!duchesse de )bourgogne(?! des flandres))\b/i;
+const BIERSTIJL = /\([^)]*(?:\b(?:ale|stout|porter|saison|sour|gose|geuze|gueuze|kriek|lambic|lambiek|pils|pilsner|lager|weizen|witbier|bo[ck]k?|blonde?|dubbel|tripel|triple|quadrupel|barley ?wine|bier|beer)|ipa)\b/i;
+/** Een bier heet soms naar een druif of een wijnstreek. Wijst er iets op bier, dan telt het wijnwoord niet. */
+const lijktWijn = (r: Drankregel) => WIJNWOORD.test(r.origineel) && !BIERSTIJL.test(r.origineel) && !/\bblik(ken|jes?)?\b/i.test(r.origineel) && !(r.inhoudCl !== null && r.inhoudCl <= 50);
 
 const MAX_WINKELPRIJS_CENTS = 500;
 
@@ -220,7 +235,7 @@ export function maakPlan(items: FactuurRegel[], producten: WinkelProduct[], opti
         }
         const bestaand = zoekProduct(regel.naam, producten);
         const let_op: string[] = [];
-        const wijn = opties.wijnleverancier === true || bestaand?.type === 'wijn' || (!bestaand && WIJNWOORD.test(regel.origineel));
+        const wijn = opties.wijnleverancier === true || bestaand?.type === 'wijn' || (!bestaand && lijktWijn(regel));
         const prijs = !wijn && regel.stukprijsExclCents !== null && regel.btwPct !== null ? prijsVoorstel(regel.stukprijsExclCents, regel.btwPct) : null;
         if (regel.stuksPerDoos === null) let_op.push(DOOS_ONBEKEND);
         if (wijn) let_op.push(WIJN_ZONDER_REGEL);

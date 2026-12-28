@@ -7,7 +7,7 @@
  */
 
 import type { FactuurRegel, PlanRegel } from '../drankketen';
-import { sleutel } from '../drankketen';
+import { getal, isVerpakking, STUKS, sleutel } from '../drankketen';
 import { leesCode } from './artikelmatcher';
 import { rekenPrijzen, type PrijsUit } from './prijsrekenaar';
 
@@ -18,10 +18,10 @@ export interface ConceptRegel {
     volgorde: number;
     bron_naam: string;
     bron_aantal: number | null;
-    bron_eenheid: string;
+    bron_eenheid: string | null;
     bron_prijs_cents: number | null;
     btw_pct: number | null;
-    omrekening: number;
+    omrekening: number | null;
     gefactureerd_aantal: number | null;
     winkel_product_id: string | null;
     plek: 'winkel' | null;
@@ -77,14 +77,17 @@ export function maakUitpaklijst(
         const let_op = [...r.let_op, ...(prijs?.let_op ?? [])];
         if (nieuw && !statiegeld.has(g.origineel)) let_op.push('statiegeld niet op de factuur gevonden');
         if (nieuw && !o) let_op.push('niet gevonden bij de leverancier: titel en foto ontbreken');
+        /* Een onbekende doos: bewaar wat er op papier staat ("2 doos"), zodat een ontbrekende doos opvalt. De omrekening en de
+           prijs blijven leeg: met de doosprijs erbij zou het boeken die als stukprijs opslaan. */
+        const onbekend = g.stuksPerDoos === null, eenheid = String(items[i]?.unit ?? '').trim();
         regels.push({
             volgorde: i,
             bron_naam: g.origineel,
-            bron_aantal: g.aantalStuks,
-            bron_eenheid: 'stuk',
+            bron_aantal: onbekend ? getal(items[i]?.aantal) : g.aantalStuks,
+            bron_eenheid: !onbekend ? 'stuk' : STUKS.test(eenheid) && !isVerpakking(g.origineel) ? null : 'doos',
             bron_prijs_cents: g.stukprijsExclCents,
             btw_pct: g.btwPct === 0 || g.btwPct === 9 || g.btwPct === 21 ? g.btwPct : null,
-            omrekening: 1,
+            omrekening: onbekend ? null : 1,
             gefactureerd_aantal: g.aantalStuks,
             winkel_product_id: r.productId,
             plek: r.productId ? 'winkel' : null,
