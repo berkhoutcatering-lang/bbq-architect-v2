@@ -20,6 +20,7 @@ import {
     type CatalogusProduct,
     type ProductRij,
 } from './productsoorten';
+import { artikelVoorSiteSlug } from './afhaaltas';
 
 /* ── De voorbeeldlink ─────────────────────────────────────────────────────── */
 
@@ -63,40 +64,47 @@ export function leesVoorbeeldToken(token: string, orgId: string, nu = Date.now()
 
 /* ── Ophalen ──────────────────────────────────────────────────────────────── */
 
-export type CatalogusUitkomst = { status: 200; body: Catalogus } | { status: 404; body: { fout: string } };
+export type CatalogusUitkomst = { status: 200; body: Catalogus } | { status: 404 | 503; body: { fout: string } };
 
 /**
  * De catalogus van een organisatie: alles wat live staat en actief is, met
- * de prijs van het artikel met dezelfde slug. Met een geldig voorbeeldtoken
- * komt dat ene concept-product erbij (concept: true).
+ * de prijs van het artikel dat de kassa voor die slug van de site rekent. Met een geldig voorbeeldtoken
+ * komt dat ene concept-product erbij (concept: true). Lukt het lezen niet, dan
+ * een 503: een lege lijst zou de site laten denken dat alles eraf is.
  */
 export async function haalCatalogus(orgSlug: string, voorbeeld: string | null, client?: SupabaseClient): Promise<CatalogusUitkomst> {
     const sb = client ?? createServiceSupabase();
-    const { data: org } = await sb.from('organizations').select('id').eq('slug', orgSlug).maybeSingle();
+    const { data: org, error: orgFout } = await sb.from('organizations').select('id').eq('slug', orgSlug).maybeSingle();
+    if (orgFout) return { status: 503, body: { fout: 'niet-beschikbaar' } };
     if (!org) return { status: 404, body: { fout: 'onbekend' } };
 
     const voorbeeldId = voorbeeld ? leesVoorbeeldToken(voorbeeld, org.id) : null;
 
-    const [{ data: live }, { data: concept }, { data: artikelen }] = await Promise.all([
+    const [live, concept, artikelen, eraf] = await Promise.all([
         sb.from('winkel_producten').select(CATALOGUS_PRODUCT_KOLOMMEN).eq('organization_id', org.id).eq('pagina_status', 'live').eq('actief', true),
         voorbeeldId
             ? sb.from('winkel_producten').select(CATALOGUS_PRODUCT_KOLOMMEN).eq('organization_id', org.id).eq('id', voorbeeldId).maybeSingle()
-            : Promise.resolve({ data: null }),
+            : Promise.resolve({ data: null, error: null }),
         sb.from('winkel_artikelen').select(CATALOGUS_ARTIKEL_KOLOMMEN).eq('organization_id', org.id),
+        sb.from('winkel_producten').select('slug').eq('organization_id', org.id).not('slug', 'is', null).or('actief.is.false,and(pagina_status.neq.live,goedgekeurd->uit.not.is.null)'),
     ]);
+    if (live.error || concept.error || artikelen.error || eraf.error) {
+        console.error('[winkel] catalogus lezen faalde:', (live.error ?? concept.error ?? artikelen.error ?? eraf.error)?.message);
+        return { status: 503, body: { fout: 'niet-beschikbaar' } };
+    }
 
-    const opSlug = new Map(((artikelen ?? []) as ArtikelRij[]).map((a) => [a.slug, a]));
-    const rijen = [...((live ?? []) as ProductRij[])];
-    if (concept && !rijen.some((r) => r.id === (concept as ProductRij).id)) rijen.push(concept as ProductRij);
+    const lijst = (artikelen.data ?? []).map((a) => ({ ...a, website_slug: a.website_slug ?? null })) as (ArtikelRij & { website_slug: string | null })[];
+    const rijen = [...((live.data ?? []) as ProductRij[])];
+    if (concept.data && !rijen.some((r) => r.id === (concept.data as ProductRij).id)) rijen.push(concept.data as ProductRij);
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
     const producten = rijen
-        .map((r) => naarCatalogus(r, r.slug ? opSlug.get(r.slug) ?? null : null, url))
+        .map((r) => naarCatalogus(r, r.slug ? artikelVoorSiteSlug(lijst, r.slug) ?? null : null, url))
         .filter((p): p is CatalogusProduct => p !== null)
         .sort((a, b) => a.soort.localeCompare(b.soort) || a.volgorde - b.volgorde || a.naam.localeCompare(b.naam, 'nl'));
 
     const bekeken = voorbeeldId ? rijen.find((r) => r.id === voorbeeldId)?.slug : undefined;
-    return { status: 200, body: { versie: 1, producten, ...(bekeken ? { voorbeeld: bekeken } : {}) } };
+    return { status: 200, body: { versie: 1, producten, uit: ((eraf.data ?? []) as { slug: string }[]).map((r) => r.slug).sort(), ...(bekeken ? { voorbeeld: bekeken } : {}) } };
 }
 
 /* ── Het sein naar de website ─────────────────────────────────────────────── */

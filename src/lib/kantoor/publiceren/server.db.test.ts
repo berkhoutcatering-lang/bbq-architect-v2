@@ -103,6 +103,10 @@ describe.skipIf(!lokaal)('publiceren (testdatabase)', () => {
         expect((await ronde()).live).toEqual([]);
         expect((await product(uit.id)).pagina_status).toBe('concept');
         expect((await product(geen.id)).pagina_status).toBe('geen');
+        /* De site krijgt te horen wat met opzet uit is; van een product dat er nooit op stond zwijgt de catalogus. */
+        const r = await haalCatalogus(slug, null, sb);
+        expect(r.status === 200 && r.body.uit).toContain(uit.adres);
+        expect(r.status === 200 && r.body.uit).not.toContain(geen.adres);
     });
 
     it('zonder barcode krijgt het bier een ster op de kassa, met barcode gaat de eigen ster er weer af', async () => {
