@@ -6,10 +6,11 @@
  *  - eerst de online prijs (Marktprijszoeker); 40% marge is de rekenhulp;
  *  - mooie prijzen eindigen op ,00 ,25 ,50 ,75 of ,95: altijd de dichtstbijzijnde;
  *  - winkelprijs liefst niet boven €5; een groot blik (44 cl of meer) mag tot €6,50.
+ *    Komt een bier daar toch boven, dan blijft de prijs staan en staat het erbij
+ *    (besluit 29-12-2026: melden, niet verlagen).
  *
  * Werkwijze: per bier het doel (marktprijs, anders 40% marge) en daar de
- * dichtstbijzijnde mooie prijs bij. Boven de grens: de hoogste mooie prijs
- * onder de grens. Zakt de mix van de levering onder 40%, dan gaat een bier
+ * dichtstbijzijnde mooie prijs bij. Zakt de mix van de levering onder 40%, dan gaat een bier
  * zonder marktprijs, met de laagste marge, één mooie stap omhoog, zolang het
  * onder zijn grens blijft. Een marktprijs blijft staan: die heb jij liever.
  * Steeds hetzelfde antwoord.
@@ -67,6 +68,10 @@ export const margeVan = (stukExcl: number, prijsIncl: number, btw: number) => {
     return verkoopExcl > 0 ? 1 - stukExcl / verkoopExcl : 0;
 };
 
+/** Tot hier mag een bier zonder melding: € 5, of € 6,50 voor een groot blik. */
+export const biergrens = (inhoudCl: number | null, o: Pick<Required<PrijsOpties>, 'max' | 'maxGroot' | 'grootVanafCl'> = STANDAARD) =>
+    (inhoudCl !== null && inhoudCl >= o.grootVanafCl ? o.maxGroot : o.max);
+
 const euro = (c: number) => `€ ${(c / 100).toFixed(2).replace('.', ',')}`;
 const pct = (m: number) => `${Math.round(m * 100)}%`;
 
@@ -85,13 +90,13 @@ export function mixVan(invoer: PrijsInvoer[], prijzen: Map<string, number>): num
 
 export function rekenPrijzen(invoer: PrijsInvoer[], opties: PrijsOpties = {}): { prijzen: PrijsUit[]; mix: number; let_op: string[] } {
     const o = { ...STANDAARD, ...opties };
-    const grens = (r: PrijsInvoer) => (r.inhoudCl !== null && r.inhoudCl >= o.grootVanafCl ? o.maxGroot : o.max);
+    const grens = (r: PrijsInvoer) => biergrens(r.inhoudCl, o);
     const prijzen = new Map<string, number>();
 
     for (const r of invoer) {
         const reken = (r.stukprijsExclCents / (1 - o.marge)) * (1 + r.btwPct / 100);
         const doel = r.marktprijsInclCents && r.marktprijsInclCents > 0 ? r.marktprijsInclCents : reken;
-        prijzen.set(r.sleutel, Math.min(dichtstbijMooi(doel), hoogsteMooiTot(grens(r))));
+        prijzen.set(r.sleutel, dichtstbijMooi(doel));
     }
     const vast = (r: PrijsInvoer) => Boolean(r.marktprijsInclCents && r.marktprijsInclCents > 0);
 
@@ -111,10 +116,10 @@ export function rekenPrijzen(invoer: PrijsInvoer[], opties: PrijsOpties = {}): {
         const p = prijzen.get(r.sleutel)!;
         const m = margeVan(r.stukprijsExclCents, p, r.btwPct);
         const let_op: string[] = [];
-        if (p > o.max) let_op.push(`groot blik boven € 5: ${euro(p)} (hooguit 2 in het assortiment)`);
+        if (p > grens(r)) let_op.push(`duur: ${euro(p)}, je grens is ${euro(grens(r))}`);
+        else if (p > o.max) let_op.push(`groot blik boven € 5: ${euro(p)} (hooguit 2 in het assortiment)`);
         if (m < 0) let_op.push(`onder de inkoop: ${euro(p)} is ${euro(Math.round(r.stukprijsExclCents - p / (1 + r.btwPct / 100)))} verlies per stuk`);
         else if (m < o.marge - 0.005) let_op.push(`marge ${pct(m)}, onder de 40%`);
-        if (vast(r) && p < r.marktprijsInclCents! - 50) let_op.push(`online ${euro(r.marktprijsInclCents!)}, afgekapt op de grens`);
         return { sleutel: r.sleutel, prijsInclCents: p, marge: m, grond: vast(r) ? 'markt' as const : 'reken' as const, let_op };
     });
     const let_op = mix < o.marge - 1e-9 ? [`mix van de levering ${pct(mix)}, onder de 40%`] : [];

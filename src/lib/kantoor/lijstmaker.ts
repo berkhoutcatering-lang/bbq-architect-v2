@@ -77,6 +77,16 @@ export function zin(k: WachtendeKetting): { vraag: string; opties: Optie[] } {
             ],
         };
     }
+    if (k.soort === 'publiceren') {
+        return {
+            vraag: tekst(k.titel) ?? 'Er staan bieren nog niet op de site.',
+            opties: [
+                { letter: 'A', tekst: 'Doe ik, vraag het over een week weer' },
+                { letter: 'B', tekst: 'Laat maar, ze hoeven niet op de site' },
+                { letter: 'C', tekst: 'Later' },
+            ],
+        };
+    }
     return {
         vraag: tekst(k.titel) ?? 'Er wacht iets op je akkoord.',
         opties: [
@@ -134,6 +144,8 @@ export function gevolgVan(k: WachtendeKetting, letter: 'A' | 'B' | 'C'): Gevolg 
         const voorstel = voorstelVan(k);
         return letter === 'A' ? { ketting: 'klaar', afzender: { ketting: voorstel === 'geen' ? ZELF : voorstel } } : { ketting: 'afgewezen', afzender: { ketting: 'negeren' } };
     }
+    /* Afgewezen: pas weer een vraag als er een ander bier bij komt. */
+    if (k.soort === 'publiceren') return { ketting: letter === 'A' ? 'klaar' : 'afgewezen' };
     return letter === 'A' ? { ketting: 'klaar' } : { ketting: 'blijft' };
 }
 

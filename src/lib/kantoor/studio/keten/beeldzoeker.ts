@@ -14,7 +14,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import sharp from 'sharp';
 import { fotoBruikbaar, type BronSoort, type Gezocht } from './fotozoeker';
 
-export const BEELDKIEZER_MODEL = 'claude-sonnet-5-5';
+export const BEELDKIEZER_MODEL = 'claude-sonnet-5-6';
 /** Serper: ongeveer $0,001 per zoekopdracht (prijs per 1.000 tussen $0,30 en $1,00). */
 export const SERPER_PRIJS_USD = 0.001;
 

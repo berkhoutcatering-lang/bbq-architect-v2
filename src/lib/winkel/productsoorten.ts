@@ -55,6 +55,9 @@ export const proefkaartSchema = z.object({
     gebrouwenMet: z.array(kort).max(20),
     ibu: z.number().int().min(0).max(200).nullable(),
     palet: z.object({ bitter: score, zoet: score, moutig: score, fruitig: score, zuur: score, body: score }),
+    /** Wat erbij past en waarom het lekker is: van de proefkaarten van de website. "Lekker bij" van Mathijs gaat voor. */
+    pastBij: kort.optional(),
+    waarom: z.string().trim().min(1).max(220).optional(),
 });
 export type Proefkaart = z.infer<typeof proefkaartSchema>;
 
@@ -63,6 +66,8 @@ export const bierKenmerkenSchema = z.object({
     stijl: kort,
     verpakking: z.object({ soort: z.enum(['fles', 'blik']), cl: z.number().positive().max(300) }).nullable(),
     proefkaart: proefkaartSchema.nullable().optional(),
+    /** Hoe het bier op de site heet, als dat anders is dan op de kassa ("De Meteoor Wubbo" is daar "Wubbo", met de brouwerij erboven). */
+    siteNaam: kort.optional(),
 });
 export type BierKenmerken = z.infer<typeof bierKenmerkenSchema>;
 
@@ -164,12 +169,14 @@ export interface ArtikelRij {
     prijs_cents: number | null;
     actief: boolean;
     publiek: boolean;
+    website_slug?: string | null;
+    website_factor?: number | string | null;
 }
 
 /** De kolommen die de catalogus leest — nooit inkoop, leverancier of marge. */
 export const CATALOGUS_PRODUCT_KOLOMMEN =
     'id, naam, type, slug, kenmerken, alcohol, alcohol_pct, allergenen, ingredienten, bewaren, lekker_bij, foto, pagina_status, pagina_volgorde, goedgekeurd, actief, updated_at';
-export const CATALOGUS_ARTIKEL_KOLOMMEN = 'slug, eenheid, prijs_cents, actief, publiek';
+export const CATALOGUS_ARTIKEL_KOLOMMEN = 'slug, eenheid, prijs_cents, actief, publiek, website_slug, website_factor';
 
 /* ── Wat de website krijgt ────────────────────────────────────────────────── */
 
@@ -200,13 +207,15 @@ interface CatalogusBasis {
 export type CatalogusProduct =
     /* De proefkaart gaat mee met zijn stand: de website toont hem alleen als
        hij goedgekeurd is (in de demo altijd) — net als de druiven bij wijn. */
-    | (CatalogusBasis & { soort: 'bier'; kenmerken: Omit<BierKenmerken, 'proefkaart'>; proefkaart: Proefkaart | null; proefkaartGoedgekeurd: boolean })
+    | (CatalogusBasis & { soort: 'bier'; kenmerken: Omit<BierKenmerken, 'proefkaart' | 'siteNaam'>; proefkaart: Proefkaart | null; proefkaartGoedgekeurd: boolean })
     | (CatalogusBasis & { soort: 'wijn'; kenmerken: WijnKenmerken; druivenGecontroleerd: boolean })
     | (CatalogusBasis & { soort: 'vlees'; kenmerken: VleesKenmerken });
 
 export interface Catalogus {
     versie: 1;
     producten: CatalogusProduct[];
+    /** De adressen die met opzet van de site af zijn. Ontbreekt een product zonder dat het hier staat, dan houdt de site zijn vorige versie. */
+    uit?: string[];
     /** Alleen met een geldige voorbeeldlink: de slug van het product dat bekeken wordt. */
     voorbeeld?: string;
 }
@@ -236,7 +245,7 @@ export function naarCatalogus(rij: ProductRij, artikel: ArtikelRij | null, supab
     const basis: CatalogusBasis = {
         slug: rij.slug,
         naam: rij.naam,
-        prijsCenten: artikel?.actief ? artikel.prijs_cents : null,
+        prijsCenten: artikel?.actief && artikel.prijs_cents != null ? Math.round(artikel.prijs_cents * (Number(artikel.website_factor) || 1)) : null,
         eenheid: artikel?.eenheid ?? 'per stuk',
         alcoholPct: getal(rij.alcohol_pct),
         allergenen: rij.allergenen?.length ? rij.allergenen : null,
@@ -253,8 +262,8 @@ export function naarCatalogus(rij: ProductRij, artikel: ArtikelRij | null, supab
     if (soort === 'bier') {
         const k = bierKenmerkenSchema.safeParse(rij.kenmerken);
         if (!k.success) return null;
-        const { proefkaart, ...kenmerken } = k.data;
-        return { ...basis, soort, kenmerken, proefkaart: proefkaart ?? null, proefkaartGoedgekeurd: Boolean(proefkaart) && goed('proefkaart') };
+        const { proefkaart, siteNaam, ...kenmerken } = k.data;
+        return { ...basis, naam: siteNaam ?? rij.naam, soort, kenmerken, proefkaart: proefkaart ?? null, proefkaartGoedgekeurd: Boolean(proefkaart) && goed('proefkaart') };
     }
     if (soort === 'wijn') {
         const k = wijnKenmerkenSchema.safeParse(rij.kenmerken);

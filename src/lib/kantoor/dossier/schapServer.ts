@@ -15,6 +15,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { alles } from '@/lib/alles';
+import { leesMarkt } from '../publiceren/markt';
 import { uitpakStand } from '../schaduw';
 import type { Lezing, Natelling } from './lees';
 import { OpslagFout, vraagBesluit, wijzigBesluit, zetTaak, type Voorstel } from './opslag';
@@ -73,12 +74,13 @@ async function leesAlles(sb: SupabaseClient, orgId: string, invoerId: string, ko
     const winkel = plekken.find((p) => p.code === 'WINKEL')?.id;
     const afdelingen = plekken.filter((p) => p.soort === 'afdeling' || (winkel !== undefined && p.parent_id === winkel)).map(({ id, naam }) => ({ id, naam }));
     const ids = [...new Set(regelrijen.flatMap((r) => r.winkel_product_id ?? []))];
-    const [producten, zelfdeVerpakking, fotorijen, namen] = await Promise.all([
+    const [producten, zelfdeVerpakking, fotorijen, namen, markt] = await Promise.all([
         leesProducten(sb, orgId, ids, new Map(staat.toReversed().map((p) => [p.product_id, p.locatie_id]))),
         leesVerpakkingAkkoord(sb, orgId, ids),
         per100<{ id: string; product: string; updated_at: string }>(ids, 'foto\'s', (deel) => sb.from('kantoor_concepten').select('id, product:inhoud->product->>id, updated_at')
             .eq('organization_id', orgId).eq('soort', 'foto').eq('status', 'goedgekeurd').in('inhoud->product->>id', deel).order('updated_at').limit(1000)),
         regelrijen.some((r) => r.concept?.nieuw === true) ? alles<{ id: string; naam: string }>((van, tot) => sb.from('winkel_producten').select('id, naam').eq('organization_id', orgId).order('id').range(van, tot)) : { data: [], error: null },
+        leesMarkt(sb, orgId, regelrijen.filter((r) => r.concept?.nieuw === true).map((r) => r.bron_naam)),
     ]);
     const regels: Leverregel[] = regelrijen.map((r) => ({
         regel: r.volgorde, naam: r.bron_naam, concept: r.concept, product_id: r.winkel_product_id, geteld: getal(r.ontvangen_aantal), prijs_cents: r.bron_prijs_cents, factor: getal(r.omrekening),
@@ -87,7 +89,7 @@ async function leesAlles(sb: SupabaseClient, orgId: string, invoerId: string, ko
     return {
         dossierId, geboekt: kop.status === 'geboekt', invoer_id: invoerId, regels, producten, winkelnamen: eis<{ id: string; naam: string }[]>(namen, 'productnamen'), afdelingen, pleknamen: Object.fromEntries(afdelingen.map((a) => [a.id, a.naam])),
         factuur: plan?.lezing ? { regels: plan.lezing.regels, sluit: plan.natelling?.sluit === true } : null,
-        plekken: meestal(staat.filter((p) => p.product.actief && afdelingen.some((a) => a.id === p.locatie_id))), fotos: Object.fromEntries(fotorijen.map((f) => [f.product, f.id])),
+        markt, plekken: meestal(staat.filter((p) => p.product.actief && afdelingen.some((a) => a.id === p.locatie_id))), fotos: Object.fromEntries(fotorijen.map((f) => [f.product, f.id])),
     };
 }
 

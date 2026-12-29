@@ -18,7 +18,7 @@ function nep(o: { status?: string; product?: Rij; aantal?: number } = {}) {
     const t: Record<string, Rij[]> = {
         voorraad_invoer: [{ id: 'inv', status: o.status ?? 'concept', dossier_id: 'd', ketting_id: 'k' }],
         voorraad_invoer_regels: ids.map((id, i) => ({ volgorde: i + 1, bron_naam: `Test ${id} 24x33cl`, concept: {}, winkel_product_id: id, ontvangen_aantal: 24, bron_prijs_cents: 4800, omrekening: 24, btw_pct: 21, ean_gescand: false })),
-        kantoor_ketens: [{ plan: {} }], kantoor_concepten: [], winkel_plaatsingen: ids.map((id) => ({ product_id: id, locatie_id: PLEK, product: { type: 'bier', actief: true } })),
+        kantoor_ketens: [{ plan: {} }], kantoor_concepten: [], winkel_prijsbronnen: [], winkel_plaatsingen: ids.map((id) => ({ product_id: id, locatie_id: PLEK, product: { type: 'bier', actief: true } })),
         opslag_locaties: [{ id: PLEK, code: 'BIER', naam: 'Bierwand', soort: 'afdeling', parent_id: null }],
         winkel_producten: ids.map((id) => ({ id, naam: `Test ${id}`, type: 'bier', eenheid: 'stuk', prijs_per: 1, inkoop_excl_cents: 180, winkelprijs_incl_cents: 375, btw_pct: 21, statiegeld_cents: 15, actief: true, alcohol: true, alcohol_pct: 6, ean: null, foto: null, foto_url: null, pagina_status: 'geen', slug: null, ...o.product })),
         winkel_artikel_slots: ids.map((id) => ({ artikel_id: `a${id}`, standaard_product_id: id, hoeveelheid: 1, eenheid: 'stuk', per: 'stuk', artikel: { id: `a${id}`, naam: `Test ${id}`, prijs_cents: 375, btw_pct: 21, actief: true, verkoop_per: 'stuk', toonbank_gebeurtenis_id: null, kanalen: ['toonbank'], website_slug: null } })),

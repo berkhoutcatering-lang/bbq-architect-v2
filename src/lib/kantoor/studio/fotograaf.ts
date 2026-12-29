@@ -96,7 +96,7 @@ export async function leesEtiket(foto: Buffer): Promise<string[]> {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const jpg = await sharp(foto).resize({ height: 1400, withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer();
     const r = await anthropic.messages.create({
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         max_tokens: 400,
         messages: [{ role: 'user', content: [
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpg.toString('base64') } },
@@ -124,7 +124,7 @@ export async function keurmeester(foto: Buffer, v: Verwacht, opties: { model?: s
         .resize({ width: 1500 }).jpeg({ quality: 92 }).toBuffer();
     const R = KEUR_REGELS;
     const r = await anthropic.messages.create({
-        model: opties.model ?? 'claude-sonnet-5-5',
+        model: opties.model ?? 'claude-sonnet-5-6',
         max_tokens: 1500,
         messages: [{
             role: 'user',

@@ -130,7 +130,7 @@ describe.skipIf(!lokaal)('van factuurmail tot kassa en site (testdatabase)', () 
 
     /** Alles over het bier is ingevuld en door de eigenaar goedgekeurd. Dat gebeurt buiten de levering om. */
     const vak = (waarde: unknown) => ({ status: 'klaar', waarde, door: 'jij' });
-    const paspoort = (product_id: string) => zet('product_paspoort', { product_id, vakjes: { land: vak('NL'), brouwerij: vak('Proefbrouwerij'), stijl: vak('Tripel'), smaakprofiel: vak({ bitter: 2, fruitig: 3, zuur: 0, geroosterd: 0, zoet: 3, kruidig: 1 }), smaaktekst: vak('Zacht en vol.'), combinatie: vak({ tekst: 'Lekker bij de proefworst' }), inhoud_cl: vak(33) } });
+    const paspoort = (product_id: string) => zet('product_paspoort', { product_id, vakjes: { land: vak('NL'), brouwerij: vak('Proefbrouwerij'), stijl: vak('Tripel'), smaakprofiel: vak({ bitter: 2, fruitig: 3, zuur: 0, moutig: 0, zoet: 3, body: 1 }), smaaktekst: vak('Zacht en vol.'), combinatie: vak({ tekst: 'Lekker bij de proefworst' }), inhoud_cl: vak(33) } });
     /** Een foto uit de fotostraat waar de eigenaar nog niets over zei. */
     async function fotoconcept(productId: string): Promise<string> {
         const map = `${org}/shoot/2027-01-10/${productId}`, na = `${map}/na.jpg`;

@@ -125,9 +125,9 @@ describe('het plan en de keurder', () => {
             expect(regels[0].concept).toMatchObject({ type: 'wijn', prijs_voorstel_cents: null });
         }
     });
-    it('een voorstel onder de inkoop wordt afgekeurd en heeft een vlag', () => {
+    it('een prijs onder de inkoop wordt afgekeurd, een duur voorstel heeft een vlag', () => {
         const plan = maakPlan([r('33cl fles', 12, 6)], []);
         expect(keur([{ ...plan[0], prijsVoorstelCents: 500 }]).punten.join()).toMatch(/onder de inkoop/);
-        expect((maakUitpaklijst(plan).regels[0].concept.let_op as string[]).join()).toMatch(/onder de inkoop/);
+        expect((maakUitpaklijst(plan).regels[0].concept.let_op as string[]).join()).toMatch(/boven € 5/);
     });
 });

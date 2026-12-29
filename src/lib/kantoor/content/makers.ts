@@ -133,9 +133,9 @@ const OPDRACHT: Record<SmaakAs, string> = {
     bitter: 'Neem een slok en tel tot vijf: waar blijft de bitter hangen, voor of achter op je tong?',
     fruitig: 'Ruik eerst, dan pas proeven. Welk fruit herken je: tropisch, rood of citrus?',
     zuur: 'Let op je kaken na de eerste slok. Is het zuur fris als citroen of zacht als yoghurt?',
-    geroosterd: 'Zoek de branding: proef je koffie, cacao of eerder geroosterd brood?',
+    moutig: 'Proef het mout: denk je aan brood, karamel of koekjes?',
     zoet: 'Proef het zoet: is het karamel, honing of gedroogd fruit zoals rozijn?',
-    kruidig: 'Adem door je neus uit na een slok. Proef je peper, kruidnagel of iets anders?',
+    body: 'Laat een slok even rondgaan: voelt hij licht of juist vol en romig?',
 };
 
 export interface Bierkaart {

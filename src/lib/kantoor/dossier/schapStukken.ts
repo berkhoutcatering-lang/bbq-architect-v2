@@ -125,7 +125,7 @@ function paspoort(p: Product, vakjes: Vakjes): ContentPaspoort {
         id: p.id, naam: uit(naam), brouwerij: vak('brouwerij', brouwerij), land: vak('land', proef?.land), stijl: vak('stijl', p.kenmerken.stijl),
         alcoholPct: vak('alcohol', pct), inhoudCl: vak('inhoud_cl', verpakking?.cl), verpakking: vak('verpakking', verpakking?.soort),
         prijsCents: uit(p.winkelprijs_incl_cents), statiegeldCents: uit(p.statiegeld_cents), btwPct: uit(p.btw_pct),
-        smaak: vak('smaakprofiel', null, stippen), smaaktekst: vak('smaaktekst', proef?.smaak), verhaal: uit(null), sinds: uit(null),
+        smaak: vak('smaakprofiel', proef?.palet, stippen), smaaktekst: vak('smaaktekst', proef?.smaak), verhaal: uit(null), sinds: uit(null),
         combinatie: vak('combinatie', p.lekker_bij, (w) => (w as { tekst?: string } | null)?.tekst), cijfer: uit(null),
         foto: uit(foto && { pad: `${foto.basis}-${foto.breedte}.${foto.formaten[0]}` }),
     };

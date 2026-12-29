@@ -73,15 +73,14 @@ describe('prijsrekenaar', () => {
         expect(prijzen[0].prijsInclCents).toBe(375);
         expect(mix).toBeGreaterThanOrEqual(0.4);
     });
-    it('kapt een gewoon bier af op € 5 en haalt de mix terug bij de rest', () => {
+    it('een duur bier houdt zijn gerekende prijs, met een melding', () => {
         const invoer = [r('duur', 300, 12), r('goedkoop', 150, 24)];
         const { prijzen, mix } = rekenPrijzen(invoer);
         const duur = prijzen.find((p) => p.sleutel === 'duur')!;
-        expect(duur.prijsInclCents).toBe(500);
-        expect(duur.let_op.join()).toMatch(/onder de 40%/);
-        expect(prijzen.find((p) => p.sleutel === 'goedkoop')!.prijsInclCents).toBeGreaterThan(325);
+        expect(duur.prijsInclCents).toBe(600);
+        expect(duur.let_op.join()).toMatch(/duur: € 6,00, je grens is € 5,00/);
         expect(mix).toBeGreaterThanOrEqual(0.4);
-        expect(prijzen.every((p) => isMooi(p.prijsInclCents) && p.prijsInclCents <= 500)).toBe(true);
+        expect(prijzen.every((p) => isMooi(p.prijsInclCents))).toBe(true);
     });
     it('dichtstbijzijnde mooie prijs, niet altijd omhoog', () => {
         expect(dichtstbijMooi(354)).toBe(350);

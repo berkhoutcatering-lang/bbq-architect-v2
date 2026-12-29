@@ -12,7 +12,7 @@ import { ALCOHOLVRIJ_TOT } from '@/lib/winkel/kassaCatalogus';
 import { sleutel } from '../drankketen';
 import { bewaak, kleurVan, type Kleur } from '../ontvangst/margebewaker';
 import { euro } from '../ontvangst/natelling';
-import { margeVan, rekenPrijzen } from '../ontvangst/prijsrekenaar';
+import { biergrens, margeVan, rekenPrijzen } from '../ontvangst/prijsrekenaar';
 import { prijsBasis, rond, type Factuurregel } from './lees';
 import { kortingsvraag, kostprijzenVanFactuur, statiegeld, vergelijkInkoop } from './prijs';
 import { regelsoort } from './regel';
@@ -57,6 +57,8 @@ export interface Schapregel {
     open: string[];
     /** Waar de prijs vandaan komt. De database heeft dit niet nodig. */
     prijs_van?: 'blijft' | 'berekend' | 'zelf' | null;
+    /** Wat andere winkels voor dit nieuwe bier vragen, met btw. */
+    markt_cents?: number;
     /** Vracht per stuk, afgerond. Telt mee in de marge. Null = onbekend. */
     vracht_cents?: number | null;
     /** Staat live op de site. */
@@ -138,6 +140,8 @@ export interface Schapinvoer {
     pleknamen: Record<string, string>;
     /** Per product de goedgekeurde foto. */
     fotos: Record<string, string>;
+    /** Wat andere winkels vragen, met btw, per kale naam (sleutel). Leidraad voor een nieuw bier; een bestaande prijs volgt dit niet. */
+    markt?: Record<string, number>;
     /** Null zolang de levering niet geboekt is. Daarna het voorstel dat opnieuw gevraagd wordt, of de vorige ronde. */
     vorig: Schapvoorstel | null;
 }
@@ -418,6 +422,7 @@ export function maakSchapvoorstel(i: Schapinvoer): Schapuitslag {
         };
     }
 
+    for (const { r } of werk) { const m = r.type === 'bier' && !r.per && r.prijs_cents === null ? i.markt?.[sleutel(r.naam)] : undefined; if (m) r.markt_cents = m; }
     zetPrijzen(werk);
     for (const w of werk) { w.r.mist = mistVoorKassa(w.r); w.r.open = w.r.per ? [] : openVakken(w.r, w.weet); }
     const regels = werk.map((w) => w.r).sort((a, b) => a.regel - b.regel);
@@ -439,14 +444,17 @@ const kortingOpAlles = (factuur: Factuurregel[]) => kortingsvraag({ naam: null, 
 /**
  * 40% marge over alles wat hier een prijs nodig heeft: nieuw, zonder prijs, of rood met de nieuwe inkoop.
  * Alleen bier heeft een afgesproken marge en grens. Een prijs die al goed genoeg is blijft staan, en gaat nooit omlaag.
+ * Een duur nieuw bier krijgt gewoon zijn gerekende prijs, met een melding. Een prijs die al op de kassa staat gaat niet
+ * vanzelf over de grens heen: dan blijft het een waarschuwing.
+ * Weten we wat andere winkels voor een nieuw bier vragen, dan is dat de prijs, tenzij er dan niets op verdiend wordt.
  */
 function zetPrijzen(werk: Rekenregel[]): void {
     let nodig = werk.filter(({ r, kost }) => r.type === 'bier' && !r.per && kost !== null && btwOf(r.btw_pct) !== null && (r.prijs_cents === null
         || bewaak([{ productId: r.product_id!, naam: r.naam, oudeInkoopExclCents: r.oud?.inkoop_cents ?? null, nieuweInkoopExclCents: kost, winkelprijsInclCents: r.prijs_cents, btwPct: r.btw_pct }])[0].keuze));
-    const reken = () => new Map(rekenPrijzen(nodig.map(({ r, kost, stuks, inhoudCl }) => ({ sleutel: String(r.regel), stukprijsExclCents: kost!, btwPct: r.btw_pct!, aantalStuks: stuks, inhoudCl }))).prijzen.map((p) => [p.sleutel, p]));
-    /* Blijft er onder de hoogste bierprijs niets over, dan is dat geen voorstel, en het mag de andere prijzen ook niet opdrijven. */
+    const marktVoor = (r: Schapregel, kost: number) => { const m = r.prijs_cents === null ? r.markt_cents : undefined; return m && margeVan(kost, m, r.btw_pct!) > 0 ? m : null; };
+    const reken = () => new Map(rekenPrijzen(nodig.map(({ r, kost, stuks, inhoudCl }) => ({ sleutel: String(r.regel), stukprijsExclCents: kost!, btwPct: r.btw_pct!, aantalStuks: stuks, inhoudCl, marktprijsInclCents: marktVoor(r, kost!) }))).prijzen.map((p) => [p.sleutel, p]));
     const eerst = reken();
-    nodig = nodig.filter(({ r }) => eerst.get(String(r.regel))!.marge > 0);
+    nodig = nodig.filter(({ r, inhoudCl }) => eerst.get(String(r.regel))!.marge > 0 && (r.prijs_cents === null || eerst.get(String(r.regel))!.prijsInclCents <= biergrens(inhoudCl)));
     const prijzen = reken();
     for (const { r } of nodig) {
         const p = prijzen.get(String(r.regel))!.prijsInclCents;
@@ -638,7 +646,7 @@ function letOp(r: Schapregel): string[] {
         ...(siteVerandert(r) ? [`staat ook op de site: daar wordt het ook ${euro(r.prijs_cents!)} (nu ${euro(r.site_cents!)}).`] : []),
         ...(r.inkoop_ook?.length ? [`de inkoop is niet op elke regel gelijk: ${euro(r.inkoop_cents!)} en ${opsomming(r.inkoop_ook.map(euro))} per stuk. Het kantoor rekent met de hoogste.`] : []),
         ...(m !== null && m <= 0 ? [`bij ${euro(r.prijs_cents!)} verdien je er niets aan.`] : m !== null && kleurVan(m) === 'rood' ? [`maar ${pct(m)} marge bij ${euro(r.prijs_cents!)}.`] : []),
-        ...(r.type === 'bier' && r.prijs_van === 'berekend' && r.prijs_cents! > 500 ? [`${euro(r.prijs_cents!)} is boven de € 5, omdat er 44 cl of meer in zit.`] : []),
+        ...(r.type === 'bier' && r.prijs_van === 'berekend' && r.prijs_cents! > 500 ? [`${euro(r.prijs_cents!)} is boven de € 5.`] : []),
         /* Een verkeerd percentage hier, en de kassa vraagt niet meer om de leeftijd. */
         ...(!achttien(r) && ((bron ?? 0) > ALCOHOLVRIJ_TOT || (r.oud?.actief && r.oud.alcohol)) ? [`${bron !== null && bron !== r.alcohol_pct ? `er stond ${pcttekst(bron)} alcohol; ` : ''}dit ja haalt de 18+ eraf. Klopt dat?`] : []),
         /* Bij dezelfde prijs merk je dit nergens aan, en de winkel draagt wel iets anders af. */

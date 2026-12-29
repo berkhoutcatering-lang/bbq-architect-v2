@@ -254,15 +254,15 @@ describe('nieuw product', () => {
         expect(r).toMatchObject({ inkoop_cents: 0, prijs_cents: null, mist: ['prijs'] });
         expect(prijszin(r)).toContain('kostte dit niets');
     });
-    it('duurder dan de biergrens: geen prijs onder de inkoop, en de andere prijzen gaan er niet door omhoog', () => {
+    it('duurder dan de biergrens: de gerekende prijs met een waarschuwing, en de andere prijzen gaan er niet door omhoog', () => {
         const u = maakSchapvoorstel(inv({ regels: [nieuw(1), nieuw(2, { prijs_cents: 12000 }, { naam: 'Testvatrijp' })], factuur: null }));
-        expect(u.voorstel!.regels.map((r) => r.prijs_cents)).toEqual([375, null]);
-        expect(u.kaart!.regels[1].prijszin).toBe('Nog geen prijs: bij onze hoogste bierprijs blijft er niets over op een inkoop van € 5,00, dus kies hem zelf.');
+        expect(u.voorstel!.regels.map((r) => r.prijs_cents)).toEqual([375, 1000]);
+        expect(u.kaart!.regels[1].let_op.join()).toContain('€ 10,00 is boven de € 5.');
     });
     it('een groot blik mag boven € 5, met een waarschuwing', () => {
         const u = maakSchapvoorstel(inv({ regels: [nieuw(1, { naam: 'Testblond 24x44cl', prijs_cents: 7200 })], factuur: { regels: [f(1, { omschrijving: 'Testblond 24x44cl', prijsCents: 7200, regeltotaalCents: 14400 }), stat(2)], sluit: true } }));
         expect(u.voorstel!.regels[0].prijs_cents).toBe(625);
-        expect(u.kaart!.waarschuwing).toBe('Testblond: € 6,25 is boven de € 5, omdat er 44 cl of meer in zit.');
+        expect(u.kaart!.waarschuwing).toBe('Testblond: € 6,25 is boven de € 5.');
     });
 });
 

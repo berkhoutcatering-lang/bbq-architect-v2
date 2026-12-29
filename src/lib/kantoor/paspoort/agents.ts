@@ -9,7 +9,7 @@ import { SMAKEN } from '@/lib/winkel/productsoorten';
 import type { Bron, Vakje } from './vakjes';
 
 /** Sonnet is sterk genoeg voor opzoeken en korte teksten, en een stuk goedkoper dan Opus. */
-export const PASPOORT_MODEL = 'claude-sonnet-5-5';
+export const PASPOORT_MODEL = 'claude-sonnet-5-6';
 
 export type AgentNaam = 'feitenzoeker' | 'smaakschrijver' | 'combinatiemaker' | 'cijfervoorsteller';
 export const AGENTS: AgentNaam[] = ['feitenzoeker', 'smaakschrijver', 'combinatiemaker', 'cijfervoorsteller'];

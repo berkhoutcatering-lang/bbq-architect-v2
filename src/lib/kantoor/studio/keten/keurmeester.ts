@@ -100,7 +100,7 @@ export function foutenUitMetingen(m: Metingen, doelVulPct: number): string[] {
     return f;
 }
 
-export const KEURMEESTER_MODEL = 'claude-sonnet-5-5';
+export const KEURMEESTER_MODEL = 'claude-sonnet-5-6';
 
 /** Claude kijkt naar de foto naast de bron. Geeft scores, geen omschrijving van het etiket. */
 export async function beoordeel(foto: Buffer, bron: Buffer, opties: { anthropic?: Anthropic } = {}): Promise<{ oordeel: Oordeel | null; tokens: { in: number; uit: number } }> {

@@ -1,0 +1,100 @@
+[
+ {
+  "slug": "hero",
+  "naam": "Basqueland Hero (Hazy IPA)",
+  "basis": "33-bedrukt",
+  "etiket": "studio/etiketten/hero.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "hero-west-coast",
+  "naam": "Basqueland Hero West Coast IPA",
+  "basis": "33-bedrukt",
+  "etiket": "studio/etiketten/hero-west-coast.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "hero-tostada",
+  "naam": "Basqueland Hero Tostada",
+  "basis": "33-bedrukt",
+  "etiket": "studio/etiketten/hero-tostada.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "laguna",
+  "naam": "The Garden Laguna Milkshake IPA",
+  "basis": "33-bedrukt",
+  "etiket": "studio/etiketten/laguna.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "liquid-cocaine",
+  "naam": "Mad Scientist Liquid Cocaine",
+  "basis": "33-bedrukt",
+  "etiket": "studio/etiketten/liquid-cocaine.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "easy-cocaine",
+  "naam": "Mad Scientist Easy Cocaine",
+  "basis": "33-bedrukt",
+  "etiket": "studio/etiketten/easy-cocaine.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "summit",
+  "naam": "Outer Range Summit Beer (33cL, 1 PINT weggepoetst)",
+  "basis": "33-bedrukt",
+  "etiket": "studio/etiketten/summit.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "triple-fruited-mango",
+  "naam": "Vault City Triple Fruited Mango",
+  "basis": "sleek-bedrukt",
+  "etiket": "studio/etiketten/triple-fruited-mango.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "mangofeber-dipa",
+  "naam": "Brewski Mangofeber DIPA (alleen het papieren etiket)",
+  "basis": "sleek-papier",
+  "etiket": "studio/etiketten/mangofeber-dipa.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "in-the-steep-ddh",
+  "naam": "Outer Range In The Steep DDH Strata (EU-tekst, 44cL)",
+  "basis": "44-bedrukt",
+  "etiket": "studio/etiketten/in-the-steep-ddh.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "yalldve-loved-it",
+  "naam": "Outer Range Y'all'd've Loved It (44cL)",
+  "basis": "44-bedrukt",
+  "etiket": "studio/etiketten/yalldve-loved-it.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "oseka",
+  "naam": "The Garden Oseka Hazy IPA",
+  "basis": "44-bedrukt",
+  "etiket": "studio/etiketten/oseka.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "big-drunk-baby",
+  "naam": "Warpigs Big Drunk Baby (alleen het papieren etiket)",
+  "basis": "44-papier",
+  "etiket": "studio/etiketten/big-drunk-baby.jpg",
+  "plakker": "plak.py"
+ },
+ {
+  "slug": "papegaei",
+  "naam": "Verstraete Papegaei (etiket uit echte foto, met alfa)",
+  "basis": "fles: oude Fotograaf + glaskleurder",
+  "etiket": "studio/etiketten/papegaei-etiket.png",
+  "plakker": "over de Gemini-fles terugplakken (nog te doen)"
+ }
+]

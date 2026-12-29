@@ -246,7 +246,10 @@ export async function zetOpSite(input: unknown): Promise<ActionResult<{ sein: Se
             return { error: `Deze woorden mogen niet op de site: ${tekstcontrole.fouten.map((f) => `"${f.woord}"`).join(', ')}.` };
         }
     }
-    const { error } = await s.supabase.from('winkel_producten').update({ pagina_status: parsed.data.live ? 'live' : 'concept' }).eq('id', p.id).eq('organization_id', s.orgId);
+    /* Zelf eraf gehaald: dan zet het kantoor het 's ochtends niet terug. */
+    const { uit: _, ...rest } = p.goedgekeurd ?? {};
+    const goedgekeurd = parsed.data.live ? rest : { ...rest, uit: { door: s.user.id, op: new Date().toISOString() } };
+    const { error } = await s.supabase.from('winkel_producten').update({ pagina_status: parsed.data.live ? 'live' : 'concept', goedgekeurd }).eq('id', p.id).eq('organization_id', s.orgId);
     if (error) return { error: error.code === 'WC003' ? 'Online alleen drank onder de 15 %.' : error.code === 'WC001' ? 'Eerst een adres (slug).' : error.message };
     revalidatePath(PAD);
     return { data: { sein: await seinWebsite(), tekstcontrole } };

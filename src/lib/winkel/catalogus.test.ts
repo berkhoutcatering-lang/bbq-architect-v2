@@ -62,6 +62,13 @@ describe('naarCatalogus', () => {
         expect(naarCatalogus(rij(), null, URL)?.prijsCenten).toBeNull();
     });
 
+    it('de site houdt zijn eigen naam, en de prijs is die van de kassa voor één eenheid op de site', () => {
+        const wubbo = rij({ naam: 'De Meteoor Wubbo', kenmerken: { ...rij().kenmerken, brouwerij: 'De Meteoor', siteNaam: 'Wubbo', proefkaart: { ...proefkaart, pastBij: 'Oude kaas', waarom: 'Vol en warm.' } } });
+        const uit = naarCatalogus(wubbo, { ...artikel, website_factor: '4' }, URL);
+        expect(uit).toMatchObject({ naam: 'Wubbo', prijsCenten: 1380, kenmerken: { brouwerij: 'De Meteoor' }, proefkaart: { pastBij: 'Oude kaas', waarom: 'Vol en warm.' } });
+        expect(JSON.stringify(uit)).not.toContain('siteNaam');
+    });
+
     it('laat een rij met kapotte kenmerken weg in plaats van half te tonen', () => {
         expect(naarCatalogus(rij({ kenmerken: { brouwerij: 'Rochefort' } }), artikel, URL)).toBeNull();
         expect(naarCatalogus(rij({ type: 'doos' }), artikel, URL)).toBeNull();

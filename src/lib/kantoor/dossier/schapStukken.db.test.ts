@@ -127,7 +127,7 @@ describe.skipIf(!lokaal)('stukken voor het schap (testdatabase)', () => {
     });
 
     it('is het paspoort klaar en de foto goedgekeurd, dan komen de stukken er één keer, ook met een storing en met twee tegelijk', async () => {
-        const vakjes = { land: klaar('NL'), stijl: klaar('Blond'), smaakprofiel: klaar({ bitter: 2, fruitig: 3, zuur: 0, geroosterd: 0, zoet: 3, kruidig: 1 }), smaaktekst: klaar('Zacht en vol, met een kruidig randje.'), combinatie: klaar({ tekst: 'Lekker bij de proefworst' }), inhoud_cl: klaar(33) };
+        const vakjes = { land: klaar('NL'), stijl: klaar('Blond'), smaakprofiel: klaar({ bitter: 2, fruitig: 3, zuur: 0, moutig: 0, zoet: 3, body: 1 }), smaaktekst: klaar('Zacht en vol, met een body randje.'), combinatie: klaar({ tekst: 'Lekker bij de proefworst' }), inhoud_cl: klaar(33) };
         for (const product_id of [bekend, nieuw]) await zet('product_paspoort', { product_id, vakjes });
         const pad = `${org}/shoot/2027-01-10/f/na.jpg`;
         bestanden.set(`kantoor-concepten/${pad}`, await sharp({ create: { width: 1000, height: 1250, channels: 3, background: '#553311' } }).jpeg().toBuffer());
@@ -165,7 +165,7 @@ describe.skipIf(!lokaal)('stukken voor het schap (testdatabase)', () => {
         const [kaart] = (await concepten()).filter((c) => c.product_sleutel === nieuw && c.soort === 'kaartje'), [tekst] = (await concepten()).filter((c) => c.soort === 'site');
         eis(await sb.from('kantoor_concepten').update({ status: 'goedgekeurd' }).eq('id', kaart.id).select());
         eis(await sb.from('kantoor_concepten').update({ inhoud: { ...(tekst.inhoud as object), omschrijving: 'Mijn eigen tekst.' } }).eq('id', tekst.id).select());
-        eis(await sb.from('product_paspoort').update({ vakjes: { land: klaar('BE'), stijl: klaar('Tripel'), smaakprofiel: klaar({ bitter: 5, fruitig: 0, zuur: 0, geroosterd: 0, zoet: 0, kruidig: 0 }), smaaktekst: klaar('Heel iets anders.'), combinatie: klaar({ tekst: 'Lekker bij kaas' }), inhoud_cl: klaar(33) } }).eq('product_id', nieuw).select());
+        eis(await sb.from('product_paspoort').update({ vakjes: { land: klaar('BE'), stijl: klaar('Tripel'), smaakprofiel: klaar({ bitter: 5, fruitig: 0, zuur: 0, moutig: 0, zoet: 0, body: 0 }), smaaktekst: klaar('Heel iets anders.'), combinatie: klaar({ tekst: 'Lekker bij kaas' }), inhoud_cl: klaar(33) } }).eq('product_id', nieuw).select());
         const was = await concepten();
         const uit = await maakSchapstukken(sb, org, dossier);
         expect(await concepten()).toEqual(was);
