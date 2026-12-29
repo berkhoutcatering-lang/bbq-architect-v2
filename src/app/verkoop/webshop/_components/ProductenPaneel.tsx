@@ -11,7 +11,7 @@
  * (docs/voorraad-bouwplan.md W1).
  */
 import { useMemo, useState } from 'react';
-import { Beer, Check, Globe, Package, Plus, Wine } from 'lucide-react';
+import { Beer, Check, Globe, Package, Plus, Printer, Wine } from 'lucide-react';
 import Button from '@/components/Button';
 import Drawer from './Drawer';
 import PaginaKaart from './PaginaKaart';
@@ -115,7 +115,8 @@ export default function ProductenPaneel({ producten, slots, artikelen, component
                     <button type="button" className="ws-teller" aria-pressed={filter === 'alles'} onClick={() => setFilter('alles')}><b>{producten.length}</b> producten</button>
                     {types.map((t) => <button key={t} type="button" className="ws-teller" aria-pressed={filter === t} onClick={() => setFilter(filter === t ? 'alles' : t)}><b>{producten.filter((p) => p.type === t).length}</b> {t}</button>)}
                 </div>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {filter === 'bier' && <Button variant="ghost" icon={<Printer size={14} />} onClick={() => window.open('/api/winkel/schapkaartjes', '_blank', 'noopener')}>Schapkaartjes printen</Button>}
                     <Button icon={<Globe size={14} />} onClick={() => setNieuwOpSite(true)}>Nieuw op de site</Button>
                     <Button variant="ghost" icon={<Plus size={14} />} onClick={() => setOpenId('nieuw')}>Nieuw product</Button>
                 </div>

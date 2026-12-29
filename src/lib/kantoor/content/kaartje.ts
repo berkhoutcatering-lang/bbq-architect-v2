@@ -166,6 +166,12 @@ function storyLines(ctx: Ctx, t: string, max: number, s: number) {
     return { pt: SF[SF.length - 1], l: [l[0], l[1], fit(ctx, l.slice(2).join(' '), max)], ok: false };
 }
 
+/** Past dit verhaal in het kader van het kaartje, dus in drie regels? */
+export function verhaalPast(t: string): boolean {
+    laadLettertypes();
+    return storyLines(createCanvas(10, 10).getContext('2d'), t, (53.6 - 3.4 - 3.2) * 12, 12).ok;
+}
+
 type XY = (v: number) => number;
 function storyBox(ctx: Ctx, b: KaartBier, X: XY, Y: XY, s: number, x0: number, x1: number, y0: number, meld: string[]) {
     const brew = (b.brouwerij || '').trim(), txt = (b.verhaal || '').trim(), yr = b.sinds;
