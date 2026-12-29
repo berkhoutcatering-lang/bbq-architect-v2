@@ -116,6 +116,16 @@ describe.skipIf(!lokaal)('publiceren (testdatabase)', () => {
         await sb.from('winkel_producten').update({ actief: false }).eq('id', b.id);
     });
 
+    it('heet het artikel op de kassa anders, dan krijgt het het adres van het product; een openbaar artikel blijft zoals het is', async () => {
+        const adres = async (id: string) => eis<{ slug: string }>(await sb.from('winkel_artikelen').select('slug').eq('id', id).single()).slug;
+        const a = await bier({}, { slug: `${slug}-anders-1` }), b = await bier({}, { slug: `${slug}-anders-2`, publiek: true });
+        expect((await ronde()).live).toEqual([a.naam]);
+        expect(await adres(a.artikelId)).toBe(a.adres);
+        expect(await adres(b.artikelId)).toBe(`${slug}-anders-2`);
+        expect((await keuring(b.id)).adres.goed).toBe(false);
+        await sb.from('winkel_producten').update({ actief: false }).eq('id', b.id);
+    });
+
     it('zet één vraag op de ochtendlijst en vraagt hetzelfde niet elke dag', async () => {
         const b = await bier({ allergenen: null });
         await ronde();

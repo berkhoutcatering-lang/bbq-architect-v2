@@ -35,7 +35,7 @@ const DAGEN_STIL = 7;
 
 const PRODUCT = 'id, naam, type, slug, kenmerken, alcohol, alcohol_pct, allergenen, ingredienten, lekker_bij, foto, btw_pct, statiegeld_cents, inkoop_excl_cents, winkelprijs_incl_cents, actief, ean, goedgekeurd, pagina_status, updated_at';
 interface Rij extends Keurproduct { ean: string | null; goedgekeurd: Record<string, { door?: string; op?: string } | undefined> | null; pagina_status: string; updated_at: string }
-interface Artikel extends Keurartikel { toonbank_favoriet: boolean }
+interface Artikel extends Keurartikel { toonbank_favoriet: boolean; publiek: boolean }
 interface Keurrij { product_id: string; controle: string; reden: string; pogingen: number }
 interface Stand { bieren: Rij[]; namen: { id: string; naam: string; actief: boolean }[]; artikel: Map<string, Artikel>; etiket: Map<string, Etiketrij>; markt: Prijsbron[]; gekeurd: Keurrij[]; eten: string[] }
 
@@ -52,16 +52,16 @@ async function laad(sb: SupabaseClient, orgId: string, nu: Date): Promise<Stand>
     const lijst = eis<Rij[]>(bieren, 'bieren lezen').filter((b) => !b.goedgekeurd?.uit?.op), ids = lijst.map((b) => b.id);
     const leeg = { data: [], error: null };
     const [slots, etiketten, prijzen, keuringen] = await Promise.all(ids.length ? [
-        sb.from('winkel_artikel_slots').select('standaard_product_id, hoeveelheid, per, artikel:winkel_artikelen!inner(id, slug, prijs_cents, btw_pct, alcohol, actief, kanalen, toonbank_favoriet, verkoop_per)').eq('organization_id', orgId).in('standaard_product_id', ids).limit(1000),
+        sb.from('winkel_artikel_slots').select('standaard_product_id, hoeveelheid, per, artikel:winkel_artikelen!inner(id, slug, prijs_cents, btw_pct, alcohol, actief, publiek, kanalen, toonbank_favoriet, verkoop_per)').eq('organization_id', orgId).in('standaard_product_id', ids).limit(1000),
         sb.from('studio_etiketten').select(ETIKET).eq('organization_id', orgId).in('product_id', ids),
         sb.from('winkel_prijsbronnen').select('bier, winkel, prijs_cents, gezien_op').eq('organization_id', orgId).gte('gezien_op', dagTerug(nu, DAGEN_PRIJS).slice(0, 10)).limit(1000),
         sb.from('kantoor_keuringen').select('product_id, controle, reden, pogingen').eq('organization_id', orgId).in('product_id', ids).in('controle', ['opzoeken', 'foto_zoeken']),
     ] : [leeg, leeg, leeg, leeg]);
-    /* Het losse artikel: precies één stuk van dit product, met hetzelfde adres. Een pakket waar het bier in zit telt niet. */
+    /* Het losse artikel: precies één stuk van dit product, liefst met hetzelfde adres. Een pakket waar het bier in zit telt niet. */
     const artikel = new Map<string, Artikel>();
     for (const s of eis<{ standaard_product_id: string; hoeveelheid: unknown; per: string; artikel: Artikel }[]>(slots, 'artikelen lezen')) {
         const b = lijst.find((x) => x.id === s.standaard_product_id);
-        if (Number(s.hoeveelheid) === 1 && s.per === 'stuk' && b && (s.artikel.slug === b.slug || !artikel.has(b.id) && !b.slug)) artikel.set(b.id, s.artikel);
+        if (Number(s.hoeveelheid) === 1 && s.per === 'stuk' && b && (s.artikel.slug === b.slug || !artikel.has(b.id))) artikel.set(b.id, s.artikel);
     }
     return {
         bieren: lijst, namen: eis(namen, 'namen lezen'), artikel, etiket: new Map(eis<Etiketrij[]>(etiketten, 'etiketten lezen').map((e) => [e.product_id, e])),
@@ -130,6 +130,15 @@ async function vulFoto(sb: SupabaseClient, orgId: string, s: Stand, b: Rij, magZ
     return await zet(sb, orgId, b, { foto: await bewaarFoto(sb, orgId, b, png, Date.now()) }) ?? b;
 }
 
+/** De site zoekt de prijs op het adres. Heet het artikel op de kassa anders en was het nog niet openbaar, dan krijgt het het adres van het product. */
+async function zetAdres(sb: SupabaseClient, orgId: string, s: Stand, b: Rij): Promise<void> {
+    const a = s.artikel.get(b.id);
+    if (!a || !b.slug || a.slug === b.slug || a.publiek) return;
+    const { error } = await sb.from('winkel_artikelen').update({ slug: b.slug }).eq('id', a.id).eq('organization_id', orgId).eq('publiek', false);
+    /* 23505: dat adres is al van een ander artikel. Dan blijft de controle 'adres' rood. */
+    if (error && error.code !== '23505') throw new Error(`adres zetten: ${error.message}`);
+}
+
 /** Zonder barcode moet het bier met een tik te vinden zijn; met barcode haalt het kantoor zijn eigen ster er weer af. */
 async function zetFavoriet(sb: SupabaseClient, orgId: string, s: Stand, b: Rij): Promise<Rij> {
     const a = s.artikel.get(b.id), eigen = b.goedgekeurd?.favoriet?.door === 'kantoor';
@@ -171,6 +180,7 @@ async function perBedrijf(sb: SupabaseClient, orgId: string, stand: Modus, h: Hu
             if (zoeken) { gezocht++; uit.opgezocht++; }
             if (zoeken && mistTekst && pogingen(s, b, 'opzoeken') < MAX_POGINGEN) b = s.bieren[n] = await vulTekst(sb, orgId, s, b);
             if (!b.foto) b = s.bieren[n] = await vulFoto(sb, orgId, s, b, zoeken);
+            await zetAdres(sb, orgId, s, b);
             s.bieren[n] = await zetFavoriet(sb, orgId, s, b);
         });
     }
