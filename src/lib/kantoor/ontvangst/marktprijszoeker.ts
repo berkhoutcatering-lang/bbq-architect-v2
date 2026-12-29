@@ -3,8 +3,9 @@
  *
  * Zoekt wat Nederlandse en Europese webshops vragen voor precies dit bier in
  * deze inhoud. De AI zoekt en leest alleen; de software keurt de prijzen en
- * maakt er een mediaan van. Minder dan twee winkels = geen marktprijs: dan telt
- * de rekenprijs van de Prijsrekenaar.
+ * maakt er één prijs van: heeft Mister Hop het bier, dan telt die prijs (de
+ * leidraad van Mathijs, 29-12-2026), anders de mediaan. Zonder Mister Hop en met
+ * minder dan twee winkels = geen marktprijs: dan telt de rekenprijs.
  *
  * Kosten ongeveer €0,05 per bier (websearch + tokens). Daarom draait hij niet
  * vanzelf in de nachtelijke ketting: alleen als jij hem aanzet
@@ -22,13 +23,14 @@ export interface MarktUitslag {
     prijzen: Winkelprijs[];
     /** Wat niet meetelde, en waarom. */
     weg: { url: string; reden: string }[];
-    /** Mediaan in centen, of null bij minder dan twee winkels. */
+    /** De prijs van Mister Hop, anders de mediaan; null bij minder dan twee winkels zonder Mister Hop. */
     mediaanCents: number | null;
 }
 
 export const MARKT_SYSTEEM = `Je bent de Marktprijszoeker van Hop & Bites. Je zoekt wat webshops in Nederland en België (of elders in de EU) vragen voor één bier, in precies deze inhoud.
 
 # REGELS
+- Kijk eerst bij misterhop.com; dat is de leidraad. Daarna bij andere webshops.
 - Alleen de stukprijs van één fles of blik, inclusief btw, zonder statiegeld.
 - Geen 4-packs, dozen of pakketten zonder losse stukprijs. Noem ze niet.
 - Alleen pagina's die je echt geopend hebt; neem de url over zoals hij is.
@@ -69,7 +71,8 @@ export function keurMarkt(ruw: unknown, v: MarktVraag, gezien: string[] = []): M
         perWinkel.add(h);
         prijzen.push({ winkel: typeof r.winkel === 'string' ? r.winkel : h, url, prijsInclCents: Math.round(prijs * 100), inhoudCl: cl, stuks: 1 });
     }
-    return { prijzen, weg, mediaanCents: prijzen.length >= 2 ? mediaan(prijzen.map((p) => p.prijsInclCents)) : null };
+    const leidraad = prijzen.find((p) => /(^|\.)misterhop\.(com|nl)$/.test(host(p.url)));
+    return { prijzen, weg, mediaanCents: leidraad?.prijsInclCents ?? (prijzen.length >= 2 ? mediaan(prijzen.map((p) => p.prijsInclCents)) : null) };
 }
 
 export function mediaan(cijfers: number[]): number {
@@ -92,8 +95,8 @@ export function kiesPrijs(o: { marktCents: number | null; rekenCents: number }):
  * Server: één bier opzoeken. Kost geld (websearch); de aanroeper bewaakt het
  * AI-plafond. Schrijft niets weg: de uitslag gaat terug als voorstel.
  */
-export async function zoekMarktprijs(v: MarktVraag & { orgId: string; userId: string | null; productId: string }): Promise<MarktUitslag & { kostenCents: number }> {
+export async function zoekMarktprijs(v: MarktVraag & { orgId: string; userId: string | null; productId: string | null; ketting?: string }): Promise<MarktUitslag & { kostenCents: number }> {
     const { vraagClaude } = await import('../paspoort/claude');
-    const r = await vraagClaude({ agent: 'marktprijszoeker', systeem: MARKT_SYSTEEM, vraag: marktVraag(v), internet: true, orgId: v.orgId, userId: v.userId, productId: v.productId });
+    const r = await vraagClaude({ agent: 'marktprijszoeker', systeem: MARKT_SYSTEEM, vraag: marktVraag(v), internet: true, orgId: v.orgId, userId: v.userId, productId: v.productId, ketting: v.ketting });
     return { ...keurMarkt(r.json, v, r.gezien.map((g) => g.url)), kostenCents: r.kostenCents };
 }

@@ -39,13 +39,16 @@ export function verzamelGezien(content: unknown[]): Bron[] {
 }
 
 export async function vraagClaude(opties: {
-    agent: AgentNaam | 'marktprijszoeker';
+    agent: AgentNaam | 'marktprijszoeker' | 'bierkenner';
     systeem: string;
     vraag: string;
     internet?: boolean;
     orgId: string;
     userId: string | null;
-    productId: string;
+    /** Leeg bij een bier dat nog geen product is. */
+    productId: string | null;
+    /** Bij welke ketting de kosten horen. */
+    ketting?: string;
 }): Promise<ClaudeUitslag> {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const berichten: Anthropic.MessageParam[] = [{ role: 'user', content: opties.vraag }];
@@ -66,7 +69,7 @@ export async function vraagClaude(opties: {
         for (let i = 0; i < 4; i++) {
             laatste = await anthropic.messages.create({
                 model: PASPOORT_MODEL,
-                max_tokens: 4000,
+                max_tokens: 6000,
                 system: [{ type: 'text', text: opties.systeem, cache_control: { type: 'ephemeral' } }],
                 ...(tools.length ? { tools } : {}),
                 messages: berichten,
@@ -90,7 +93,7 @@ export async function vraagClaude(opties: {
             tokens_cache_read: t.cl,
             tokens_cache_creation: t.cs,
             cost_eur_cents: kosten,
-            metadata: { feature: 'kantoor_paspoort', ketting: 'drank', agent: opties.agent, product_id: opties.productId, zoekacties },
+            metadata: { feature: 'kantoor_paspoort', ketting: opties.ketting ?? 'drank', agent: opties.agent, product_id: opties.productId, zoekacties },
         }).catch(() => { /* nooit de ketting blokkeren */ });
     }
 

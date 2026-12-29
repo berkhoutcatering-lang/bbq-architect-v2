@@ -33,7 +33,7 @@ const COLS = 2, ROWS = 5, PER = COLS * ROWS, A4W = 210, A4H = 297;
 const MX = (A4W - COLS * W) / 2, MY = (A4H - ROWS * H) / 2, PT = 0.3528;
 const C = { paper: '#FFFFFF', ink: '#1F1F1C', soft: '#56574C', olive: '#5B6236', gold: '#A3833F', ring: '#D6D3C6', cut: '#BDBDB6' };
 const FD = '"Bitter", Georgia, serif', FU = '"Barlow Semi Condensed", "Arial Narrow", sans-serif';
-const AXES: [keyof Smaakprofiel, string][] = [['bitter', 'Bitter'], ['fruitig', 'Fruitig'], ['zuur', 'Zuur'], ['geroosterd', 'Geroosterd'], ['zoet', 'Zoet'], ['kruidig', 'Kruidig']];
+const AXES: [keyof Smaakprofiel, string][] = [['bitter', 'Bitter'], ['fruitig', 'Fruitig'], ['zuur', 'Zuur'], ['moutig', 'Moutig'], ['zoet', 'Zoet'], ['body', 'Body']];
 const LANDEN: Record<string, string> = {
     BE: 'België', NL: 'Nederland', DE: 'Duitsland', US: 'Verenigde Staten', DK: 'Denemarken', ES: 'Spanje', EE: 'Estland',
     NO: 'Noorwegen', SCO: 'Schotland', UK: 'Verenigd Koninkrijk', FR: 'Frankrijk', IT: 'Italië', AT: 'Oostenrijk', CZ: 'Tsjechië',

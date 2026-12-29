@@ -17,7 +17,7 @@ export interface Vak<T> {
     bron?: string | null;
 }
 
-export const SMAAK_ASSEN = ['bitter', 'fruitig', 'zuur', 'geroosterd', 'zoet', 'kruidig'] as const;
+export const SMAAK_ASSEN = ['bitter', 'fruitig', 'zuur', 'moutig', 'zoet', 'body'] as const;
 export type SmaakAs = (typeof SMAAK_ASSEN)[number];
 /** 0 tot en met 5 per as: de stippen op het kaartje. */
 export type Smaakprofiel = Record<SmaakAs, number>;

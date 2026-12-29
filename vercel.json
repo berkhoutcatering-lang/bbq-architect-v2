@@ -78,6 +78,10 @@
             "schedule": "55 4 * * *"
         },
         {
+            "path": "/api/cron/kantoor-publiceren",
+            "schedule": "58 4 * * *"
+        },
+        {
             "path": "/api/cron/kantoor-lijst?klok=zomer",
             "schedule": "0 5 * * *"
         },

@@ -33,7 +33,7 @@ export interface Quiz {
 
 export const AANTAL_VRAGEN = 6;
 export const MAX_POGINGEN = 2;
-export const QUIZ_MODEL = 'claude-sonnet-5-5';
+export const QUIZ_MODEL = 'claude-sonnet-5-6';
 
 /** De feiten die Claude mag gebruiken: alleen vakjes die klaar zijn. */
 export function quizFeiten(paspoorten: ContentPaspoort[]) {

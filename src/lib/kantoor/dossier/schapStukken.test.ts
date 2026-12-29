@@ -11,7 +11,7 @@ const ORG = '00000000-0000-4000-8000-000000000001', ANDER = '00000000-0000-4000-
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b';
 type Rij = Record<string, unknown>;
 
-const smaak = { bitter: 1, fruitig: 4, zuur: 0, geroosterd: 2, zoet: 4, kruidig: 2 };
+const smaak = { bitter: 1, fruitig: 4, zuur: 0, moutig: 2, zoet: 4, body: 2 };
 const klaar = (waarde: unknown) => ({ status: 'klaar', waarde, door: 'jij' });
 const VOL = { land: klaar('België'), smaakprofiel: klaar(smaak), smaaktekst: klaar('Vol en warm, met karamel en een vleugje kruid.'), combinatie: klaar({ tekst: 'Lekker bij de proefworst' }), inhoud_cl: klaar(33) };
 const FOTO = { basis: `${ORG}/oud-1`, breedte: 640, hoogte: 800, maten: [{ w: 640, h: 800 }], formaten: ['webp'] };
@@ -82,12 +82,12 @@ describe('stukken voor het schap', () => {
     });
 
     it('ontbreekt er iets, dan komt er niets en staat er in gewone woorden wat', async () => {
-        const vakjes = { ...VOL, land: undefined, smaaktekst: { status: 'concept', waarde: 'Nog niet nagekeken.' }, smaakprofiel: klaar({ bitter: 2, zoet: 3, moutig: 4, fruitig: 2, zuur: 1, body: 4 }) };
+        const vakjes = { ...VOL, land: undefined, smaaktekst: { status: 'concept', waarde: 'Nog niet nagekeken.' }, smaakprofiel: klaar({ bitter: 2, zoet: 3, fruitig: 2, zuur: 1 }) };
         const { sb, db } = wereld({ producten: [bier(A, 'Blond', { kenmerken: {} })], vakjes: { [A]: vakjes } });
         const uit = await maakSchapstukken(sb, ORG, D);
         expect(eigen(db)).toEqual([]);
         expect(kort(uit)).toEqual({ kaartje: 'mist', site: 'mist', foto: 'mist' });
-        expect(zin(uit, 'kaartje')).toBe('Nog geen prijskaartje. Dit ontbreekt: het land, de bierstijl en de smaakstippen voor geroosterd en kruidig.');
+        expect(zin(uit, 'kaartje')).toBe('Nog geen prijskaartje. Dit ontbreekt: het land, de bierstijl en de smaakstippen voor moutig en body.');
         expect(zin(uit, 'site')).toBe('Nog geen sitetekst. Dit ontbreekt: de bierstijl, de smaaktekst (nog niet door jou goedgekeurd) en een foto bij het product. De conceptpagina is nog niet te bekijken: vul bij Webshop eerst brouwerij, stijl en verpakking in.');
         expect(uit.find((r) => r.stuk === 'site')!.voorbeeld).toBe(false);
         expect(zin(uit, 'foto')).toContain('Nog geen goedgekeurde foto');
