@@ -1,0 +1,43 @@
+{
+  "id": "sleek-papier",
+  "blik": "sleek",
+  "afwerking": "papier",
+  "hoogteMm": 145,
+  "diameterMm": 58,
+  "breedte": 1200,
+  "hoogte": 1800,
+  "kader": {
+    "x": 388,
+    "y": 559,
+    "b": 424,
+    "h": 882
+  },
+  "korrel": 0.006234,
+  "uitlijning": {
+    "warp": [
+      [
+        0.9967300295829773,
+        -0.00139999995008111,
+        -0.11868000030517578
+      ],
+      [
+        -0.0006099999882280827,
+        1.0018999576568604,
+        -1.3637900352478027
+      ]
+    ],
+    "ecc": 0.6583
+  },
+  "band": {
+    "boven": 0.0,
+    "onder": 8.27
+  },
+  "bron": {
+    "bestand": "basis-sleek-papier-1797860735391.png",
+    "sha256": "675a97fe48c9ce029ebc1b7f06fb923638ef09253b662eae44538999f6300b87"
+  },
+  "blender": {
+    "samples": 64,
+    "key": 22
+  }
+}
