@@ -22,7 +22,7 @@
 .beeld { position: absolute; inset: 0 0 34%; background: 50% 60% / cover no-repeat; }
 .cel[data-kamer=penthouse] .beeld { bottom: 22%; background-position: 50% 45%; }
 .bord { position: absolute; left: 0; right: 0; top: 66%; padding: 4px 4px 0; border-top: 2px solid var(--hout); text-align: center; line-height: 1.2; }
-.cel[data-kamer=penthouse] .bord { top: 70%; background: var(--paneel); }
+.cel[data-kamer=penthouse] .bord { top: 70%; bottom: 0; background: var(--paneel); }
 .bord strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12.5px/1.25 var(--font-oswald), var(--font-sans), sans-serif; letter-spacing: 0.04em; text-transform: uppercase; }
 .bord small { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zacht); font-size: 13px; }
 
@@ -89,5 +89,10 @@
     .vorm:is(:hover, :focus-visible) .bord small { white-space: normal; }
     .binnen { inset: 4px; }
     [data-lamp=voor_jou] .lamp, [data-lamp=vast] .lamp { min-width: 27px; height: 27px; font-size: 16px; }
+}
+/* Tablet: het bord begint hoger, anders raakt de zin de schuine rand. */
+@container (min-width: 600px) and (max-width: 799px) {
+    .cel:not([data-kamer=penthouse]) .bord { top: 55%; }
+    .cel:not([data-kamer=penthouse]) .beeld { bottom: 45%; }
 }
 @media (prefers-reduced-motion: reduce) { .pop[data-actief] { animation: none; background-position-x: 100%; } .cel, .beeld::after, .bord { transition: none; } }

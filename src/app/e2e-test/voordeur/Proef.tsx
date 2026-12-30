@@ -55,9 +55,9 @@ const GESPREK: Bubbel[] = [
 ];
 const LEEG: PlanningRijen = { afhaal: [], klussen: [], afspraken: [], notities: [], vlees: [] };
 const deel = (cents: number, bonnen: number) => ({ cents, bonnen, onlineCents: 0 });
-const OPTIES = { verborgen: [], isPlatformAdmin: false };
 
-export default function Proef({ stand, dag, leeg, laden, stuk, scherm, kamer, pad }: { stand: HotelStand; dag: string; leeg: boolean; laden: boolean; /** Twee bronnen konden niet gelezen worden. */ stuk: boolean; scherm: string; kamer: string; pad?: string }) {
+export default function Proef({ stand, dag, leeg, laden, stuk, scherm, kamer, pad, uit }: { stand: HotelStand; dag: string; leeg: boolean; laden: boolean; /** Twee bronnen konden niet gelezen worden. */ stuk: boolean; scherm: string; kamer: string; pad?: string; /** Onderdelen die uit staan, met komma's ertussen. */ uit?: string }) {
+    const OPTIES = useMemo(() => ({ verborgen: uit ? uit.split(',') : [], isPlatformAdmin: false }), [uit]);
     const [vandaag, klok] = DAGEN[dag] ?? DAGEN.werk;
     const soort = soortDag(vandaag);
     const [af, setAf] = useState(false);
