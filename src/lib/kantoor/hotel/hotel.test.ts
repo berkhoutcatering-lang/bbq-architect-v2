@@ -117,8 +117,8 @@ describe('proefwerk in het hotel', () => {
         expect(k.tel).toMatchObject({ proef: 20, wacht_op_jou: 0 });
         expect(k.bord).toHaveLength(8);
         expect(k.manager.status).toBe('klaar');
-        expect(k.manager.zin).toBe('20 proef, 8 op het bord');
-        expect(kamerzin(k)).toBe('Proef · 20');
+        expect(k.manager.zin).toBe('20 keer meegeoefend');
+        expect(kamerzin(k)).toBe('Oefende mee · 20');
         expect(kamer('ontvangst', { ketens: [keten('d', { soort: 'drank' })] }).lampje).toBe('proef');
     });
     it('een echte vraag gaat voor, ook als hij ouder is dan een vol bord proefwerk', () => {
@@ -191,10 +191,11 @@ describe('stand van het hotel', () => {
         expect(o.bord[0].status).toBe('wacht_op_jou');
         expect(o.agents.find((a) => a.id === 'ontvangstboeker')!.status).toBe('wacht_op_jou');
     });
-    it('een rood bolletje maakt de agent van die taak vast', () => {
-        const s = bouwStand(leeg({ bolletjes: [{ taak: 'kantoor-drankketen', kleur: 'rood', reden: 'Mislukt: timeout', laatsteRun: null }] }));
-        const fp = s.kamers.find((k) => k.slug === 'factuur-prijs')!;
-        expect(fp.agents.find((a) => a.id === 'factuurlezer')!.status).toBe('vast');
+    it('een storing staat één keer in het gebouw: bij Onderhoud, niet bij elk team', () => {
+        const s = bouwStand(leeg({ bolletjes: [{ taak: 'kantoor-drankketen', kleur: 'rood', reden: 'De laatste run mislukte.', laatsteRun: null }] }));
+        expect(s.kamers.filter((k) => k.lampje === 'vast').map((k) => k.slug)).toEqual(['onderhoud']);
+        expect(s.kamers.find((k) => k.slug === 'onderhoud')!.manager.zin).toBe('1 vaste taak loopt niet');
+        expect(s.kamers.find((k) => k.slug === 'factuur-prijs')!.agents.find((a) => a.id === 'factuurlezer')).toMatchObject({ status: 'vrij', zin: 'Staat stil door een storing. Zie Onderhoud.' });
     });
     it('de kelder telt de bolletjes en wie vaak vastloopt', () => {
         const s = bouwStand(voorbeeldBronnen(NU));

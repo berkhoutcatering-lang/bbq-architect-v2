@@ -21,7 +21,7 @@ export const GEBOUW: readonly Ruimte[] = [...penthouse, ...RUIMTES.filter((r) =>
 
 /** In welke kamer een team uit het register (hotel/register.ts) werkt. */
 export const kamerVanTeam = (slug: string): Ruimte | undefined => RUIMTES.find((r) => r.agents.includes(slug));
-export const teamHref = (slug: string): string => `${ruimteHref(kamerVanTeam(slug)?.id ?? 'penthouse')}#team`;
+export const teamHref = (slug: string, voorbeeld = false): string => `${ruimteHref(kamerVanTeam(slug)?.id ?? 'penthouse')}${voorbeeld ? '?voorbeeld=1' : ''}#team`;
 
 export type Celstand = 'voor_jou' | 'rustig' | 'vast';
 export interface Kamerbeeld { lamp: Celstand; /** Hoeveel er op jou wacht; alleen bij goud. */ getal: number; /** Leeg = nog niet bekend. */ zin: string; /** Het team is nu aan het werk. */ bezig?: true; /** Alle schermen van deze kamer staan uit bij Onderdelen. */ uit?: true }

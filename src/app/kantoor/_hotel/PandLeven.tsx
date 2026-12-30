@@ -120,22 +120,3 @@ export function PandLeven({ stand, modus, slug, className, kaart }: { stand: Hot
     const [w, h] = modus === 'pand' ? [PAND.breed, PAND.hoog] : [ATLAS.tegelB * 2, ATLAS.tegelH * 2];
     return <canvas ref={ref} width={w} height={h} className={className} aria-hidden />;
 }
-
-/** Eén stilstaand poppetje, voor de legenda. */
-export function EenPop({ id = 0, ai, draagt }: { id?: number; ai?: boolean; draagt?: Draagt }) {
-    const ref = useRef<HTMLCanvasElement>(null);
-    useEffect(() => {
-        const c = ref.current?.getContext('2d');
-        if (!c) return;
-        const staan = new Image();
-        const teken = () => {
-            c.clearRect(0, 0, 48, 76);
-            const f: Figuur = { x: 24, y: 74, k: 2.3, id, ai, status: 'klaar', draagt };
-            if (!persoon(c, { staan, zitten: staan }, f, 0)) poppetje(c, { ...f, k: 2 }, 0);
-        };
-        staan.onload = teken;
-        staan.src = BLADEN.staan;
-        teken();
-    }, [id, ai, draagt]);
-    return <canvas ref={ref} width={48} height={76} style={{ width: 24, height: 38 }} aria-hidden />;
-}

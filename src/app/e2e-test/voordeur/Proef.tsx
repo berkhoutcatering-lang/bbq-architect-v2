@@ -11,6 +11,7 @@ import RuimteBeeld from '@/app/kantoor/_voordeur/RuimteBeeld';
 import Bestelblad from '@/app/kantoor/_werk/Bestelblad';
 import AanvraagBlad from '@/app/kantoor/_werk/AanvraagBlad';
 import CijferBlad from '@/app/kantoor/_werk/CijferBlad';
+import Boekenplank from '@/app/kantoor/_werk/Boekenplank';
 import KamerBlad from '@/app/kantoor/_werk/KamerBlad';
 import WeekBeeld from '@/app/kantoor/_werk/WeekBeeld';
 import WeekKaart from '@/app/kantoor/_werk/WeekKaart';
@@ -84,7 +85,7 @@ export default function Proef({ stand, dag, leeg, laden, stuk, scherm, kamer, pa
         : scherm === 'week' ? <WeekBeeld week={klaargezet} fout={false} planning={laden ? null : bouwPlanning(bron, { van: vandaag, tot: eindeVanWeek(vandaag) }, true)} los={los} mist={mist} vandaag={vandaag} acties={{ verdeel: async (k) => { const mis = await zeker('verdeel')(); setGevraagd(JSON.stringify(k)); return mis; }, bekijk: async () => { const mis = await zeker('bekijk')(); return mis ? { error: 'Bij deze opdracht staat nog geen menu.' } : { data: PROEFVOORSTEL }; }, bereidVoor: async (_id, gezien) => { const mis = await zeker('voorbereiding')(); setGevraagd(JSON.stringify(gezien)); return mis; }, opnieuw: zeker('opnieuw'), klusKlaar: zeker('klaar'), opLijst: zeker('lijst'), gevraagd: zeker('gevraagd') }} />
         : scherm === 'kantoor' ? <KantoorScherm cellen={gebouw} nu={laden ? null : [...rondes, ...nu]} rand={laden ? null : rand} werkdag={soort === 'werk'} mist={mist} />
         : scherm === 'randzaken' ? <Randzaken rand={laden ? null : rand} mist={mist} />
-        : scherm === 'kamer' ? <RuimteBeeld ruimte={ruimte(kamer)!} taken={laden ? null : [...rondes.map((t) => ({ ...t, href: null })), ...nu, ...rand].filter((t) => t.ruimte === kamer)} mist={mist} opties={OPTIES} werkdag={soort === 'werk'}>{kamer === 'bestellen' && <Bestelblad blad={laden ? null : proefBlad(vandaag, klok, leeg)} fout={false} vandaag={vandaag} bewaar={zeker('tijd')} />}{kamer === 'cijfers' && <CijferBlad cijfers={laden ? null : proefCijfers(vandaag, leeg)} fout={false} />}{kamer === 'klant' && <AanvraagBlad klant={laden ? null : proefKlant(vandaag, leeg)} fout={false} acties={{ zet: zeker('aanvraag'), offerte: () => {} }} />}{proefBlokken(kamer, vandaag, leeg) && <KamerBlad blokken={laden ? null : proefBlokken(kamer, vandaag, leeg)} />}</RuimteBeeld> : null;
+        : scherm === 'kamer' ? <RuimteBeeld ruimte={ruimte(kamer)!} taken={laden ? null : [...rondes.map((t) => ({ ...t, href: null })), ...nu, ...rand].filter((t) => t.ruimte === kamer)} kamers={laden ? null : stand.kamers} mist={mist} opties={OPTIES} werkdag={soort === 'werk'}>{kamer === 'bestellen' && <Bestelblad blad={laden ? null : proefBlad(vandaag, klok, leeg)} fout={false} vandaag={vandaag} bewaar={zeker('tijd')} />}{kamer === 'cijfers' && <CijferBlad cijfers={laden ? null : proefCijfers(vandaag, leeg)} fout={false} />}{kamer === 'klant' && <AanvraagBlad klant={laden ? null : proefKlant(vandaag, leeg)} fout={false} acties={{ zet: zeker('aanvraag'), offerte: () => {} }} />}{kamer === 'bibliotheek' && <Boekenplank />}{proefBlokken(kamer, vandaag, leeg) && <KamerBlad blokken={laden ? null : proefBlokken(kamer, vandaag, leeg)} />}</RuimteBeeld> : null;
 
     return (
         <AppProvider>

@@ -35,7 +35,7 @@ describe('1. echte vragen blijven zichtbaar', () => {
         const b = leeg({ ketens: [keten('a'), keten('b'), keten('c'), keten('p', { proef: true })], keuzes: [{ vraag: 'a', gekozen: null }] });
         expect(voorJou(bouwStand(b).penthouse)).toEqual({ zin: '1 keuze en 2 vragen voor later', href: '/kantoor/vandaag' });
         expect(kantoorTaken(b).map((t) => t.titel)).toContain('Nog 2 vragen van het kantoor');
-        expect(voorJou(bouwStand(leeg({ ketens: [keten('a')] })).penthouse)).toEqual({ zin: '1 vraag voor later', href: '/kantoor/kamer/secretariaat' });
+        expect(voorJou(bouwStand(leeg({ ketens: [keten('a')] })).penthouse)).toEqual({ zin: '1 vraag voor later', href: '/kantoor/ruimte/penthouse#team' });
         expect(voorJou(bouwStand(leeg({ ketens: [keten('p', { proef: true })] })).penthouse).zin).toBeNull();
     });
 });
@@ -64,7 +64,7 @@ describe('2. werkbonnen gaan dicht', () => {
     });
     it('bezig sinds gisteren is niet meer aan het werk, en ook niet klaar', () => {
         const k = kamer('bierkenner', { opdrachten: [bon('x', 'bierkenner', 'smaakschrijver', 'bezig', 30, { keten_id: null })] });
-        expect([k.lampje, k.lopend, k.oudeFout, k.bord[0].status, k.agents.find((a) => a.id === 'smaakschrijver')!.zin]).toEqual(['vrij', 0, true, 'vast', 'Niet afgemeld']);
+        expect([k.lampje, k.lopend, k.oudeFout, k.bord[0].status, k.agents.find((a) => a.id === 'smaakschrijver')!.zin]).toEqual(['vrij', 0, true, 'vast', 'Begonnen, maar niet afgemaakt.']);
     });
     it('kosten en de kelder tellen alle bonnen, ook wat vervangen is; de invoer blijft gelijk', () => {
         const ops = [bon('a', 'bierkenner', 'feitenzoeker', 'vast', 5, { keten_id: null, kosten_cents: 4 }), bon('b', 'bierkenner', 'feitenzoeker', 'klaar', 4, { keten_id: null, kosten_cents: 3 })];
@@ -87,8 +87,9 @@ describe('3. een oude fout houdt het lampje niet aan', () => {
         const met = kamer('factuur-prijs', { ketens: [...stop(25).ketens, keten('g', { soort: 'drank', status: 'klaar' })] });
         expect([met.lampje, kamerzin(met)]).toEqual(['klaar', 'Rustig · oude fout']);
     });
-    it('een rood bolletje is nu stuk: het lampje blijft aan, ook als de laatste ronde lang geleden was', () => {
-        expect(kamer('factuur-prijs', { bolletjes: [{ taak: 'kantoor-drankketen', kleur: 'rood', reden: '3 of meer geplande runs gemist.', laatsteRun: uur(200) }] }).lampje).toBe('vast');
+    it('een storing is nu stuk: het lampje van Onderhoud blijft aan, ook als de laatste ronde lang geleden was', () => {
+        const stuk = { bolletjes: [{ taak: 'kantoor-drankketen', kleur: 'rood' as const, reden: '3 of meer geplande runs gemist.', laatsteRun: uur(200) }] };
+        expect([kamer('onderhoud', stuk).lampje, kamer('factuur-prijs', stuk).lampje]).toEqual(['vast', 'vrij']);
     });
     it('een oud afgekeurd concept, paspoort of foto houdt het lampje ook niet aan', () => {
         const c = (u: number, opmerkingen: number) => ({ soort: 'kaartje', titel: 'Proefbier', status: 'concept', opmerkingen, created_at: uur(u) });

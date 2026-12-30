@@ -14,7 +14,9 @@ import { ArrowRight, ChevronRight, ChevronDown, Crown, LayoutGrid, List, X } fro
 import Button from '@/components/Button';
 import { formatEurInt } from '@/lib/format';
 import { KAMERS } from '@/lib/kantoor/hotel/register';
+import { teamHref } from '@/lib/kantoor/gebouw';
 import { PAND_KAMERS } from '@/lib/kantoor/hotel/pand';
+import { ruimteHref } from '@/lib/kantoor/ruimtes';
 import type { LijstTaak, Plaatje } from '@/lib/kantoor/hotel/lijst';
 import { kamerzin, type HotelStand, type KamerStand, type Status } from '@/lib/kantoor/hotel/stand';
 import type { PlanningKeuze } from '@/lib/planning/planning';
@@ -85,7 +87,7 @@ function Kamers({ stand, filter, lijst, vb }: { stand: HotelStand; filter: Filte
         <ul className={`${s.kamers} ${lijst ? s.alslijst : ''}`}>
             {kamers.map((k) => (
                 <li key={k.slug}>
-                    <Link href={k.slug === 'bibliotheek' ? `/kantoor/bibliotheek${vb}` : `/kantoor/kamer/${k.slug}${vb}`} className={s.kamer} data-status={k.lamp}>
+                    <Link href={k.slug === 'bibliotheek' ? ruimteHref('bibliotheek') : teamHref(k.slug, !!vb)} className={s.kamer} data-status={k.lamp}>
                         <span className={s.beeld}><Kamerbeeld ks={k.ks} slug={k.slug} /></span>
                         <span className={s.kamervoet}>
                             <span>
@@ -188,7 +190,7 @@ export default function KantoorPc(p: KantoorPcProps) {
             <footer className={s.voet}>
                 <Button variant="ghost" className={s.voetknop} onClick={() => open('activiteit')}>Activiteit</Button>
                 {uit.length > 0 && <Button variant="ghost" className={s.voetknop} onClick={() => open('bijgebouw')}>Bijgebouw · {uit.length} kamers</Button>}
-                {p.stand && <Link href={`/kantoor/kamer/onderhoud${vb}`}>AI vandaag {euro(p.stand.kelder.vandaagEur)}</Link>}
+                {p.stand && <Link href={teamHref('onderhoud', !!vb)}>AI vandaag {euro(p.stand.kelder.vandaagEur)}</Link>}
             </footer>
 
             <dialog ref={dlg} className={s.venster} aria-labelledby="kantoor-venster" onClick={(e) => { if (e.target === dlg.current) dlg.current?.close(); }}>
@@ -205,7 +207,7 @@ export default function KantoorPc(p: KantoorPcProps) {
                         </div>
                     )) : <p className={s.leeg}>Nog niets gebeurd de laatste dertig dagen.</p>)}
                     {venster === 'bijgebouw' && uit.map((k) => (
-                        <Link key={k.slug} href={`/kantoor/kamer/${k.slug}${vb}`} className={s.regel}>
+                        <Link key={k.slug} href={teamHref(k.slug, !!vb)} className={s.regel}>
                             <span className={s.regeltekst}><strong>{k.naam}</strong><small>{p.stand?.kamers.find((x) => x.slug === k.slug)?.open ? 'Staat aan' : 'Klaar, staat uit'}</small></span>
                             <ChevronRight aria-hidden className={s.pijl} />
                         </Link>

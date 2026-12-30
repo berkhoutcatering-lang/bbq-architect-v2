@@ -69,12 +69,12 @@ describe('onderhoud', () => {
     it('één rode taak maakt de regel rood en noemt hem', () => {
         const [, b] = onderhoudBlokken({ koppelingen: [], op: null, bolletjes: [bol('groen'), bol('oranje'), bol('rood')], maandEur: 1.5, maand: 'december' });
         expect(b.rijen[0]).toMatchObject({ rechts: '2 nakijken', toon: 'fout', sub: '1 van 3 lopen goed' });
-        expect(b.rijen.map((r) => r.id)).toEqual(['taken', 'taak-oranje', 'taak-rood', 'kosten']);
+        expect(b.rijen.map((r) => r.id)).toEqual(['taken', 'taak-oranje', 'taak-rood', 'kosten', 'voorbeeld']);
     });
     it('alles goed blijft één regel; niet gekoppeld is geen storing', () => {
         const [k, b] = onderhoudBlokken({ koppelingen: [{ naam: 'Metricool', kleur: 'grijs', zin: 'Nog niet gekoppeld.' }], op: '2026-12-28T05:00:00Z', bolletjes: [bol('groen')], maandEur: 0, maand: 'december' });
         expect(k.rijen[0]).toMatchObject({ rechts: 'Niet gekoppeld', toon: undefined });
-        expect(b.rijen).toHaveLength(2);
+        expect(b.rijen.map((r) => r.id)).toEqual(['taken', 'kosten', 'voorbeeld']);
     });
 });
 

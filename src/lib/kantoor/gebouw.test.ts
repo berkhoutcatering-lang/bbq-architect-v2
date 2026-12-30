@@ -5,7 +5,7 @@ import type { KantoorTaak } from './hotel/lijst';
 import { KAMERS } from './hotel/register';
 import { bouwStand, type KamerStand } from './hotel/stand';
 import { voorbeeldBronnen } from './hotel/voorbeeld';
-import { ruimte } from './ruimtes';
+import { ruimte, waarBenIk } from './ruimtes';
 import { halTaken } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03';
@@ -95,5 +95,9 @@ describe('het hele gebouw', () => {
         expect(gebouwzin(cellen({ ...basis, nu, rand }), false)).toBe('Er ligt 1 ding voor je klaar, in Ontvangst. Er loopt niets vast.');
         expect(gebouwzin(cellen({ ...basis, kamers: [kamer('ontvangst', 'vast')] }), false)).toBe('Er ligt niets voor je klaar. Ontvangst loopt vast.');
         expect(gebouwzin(cellen(basis), true)).toBe('Niet alles was te lezen.');
+    });
+    it('elk oud adres van een team wijst naar een kamer die bestaat, en houdt het voorbeeld vast', () => {
+        for (const k of KAMERS) expect(waarBenIk(teamHref(k.slug).replace('#team', ''))?.ruimte.agents, k.slug).toContain(k.slug);
+        expect(teamHref('studio', true)).toBe('/kantoor/ruimte/etalage?voorbeeld=1#team');
     });
 });
