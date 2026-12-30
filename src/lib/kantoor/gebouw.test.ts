@@ -10,7 +10,7 @@ import { halTaken } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03';
 const kant = (t: Partial<KantoorTaak>): KantoorTaak => ({ id: 'k', kamer: 'factuur-prijs', soort: 'factuur', titel: 'Factuur', onder: 'Proefleverancier', href: '/kantoor/besluiten', ...t });
-const kamer = (slug: string, lampje: KamerStand['lampje'], o: Partial<KamerStand> = {}) => ({ slug, open: true, lampje, tel: { bezig: 0, klaar: 0, vast: 0, wacht_op_jou: lampje === 'wacht_op_jou' ? 2 : 0, proef: 0, vrij: 0 }, ...o }) as KamerStand;
+const kamer = (slug: string, lampje: KamerStand['lampje'], o: Partial<KamerStand> = {}) => ({ slug, open: true, lampje, agents: [], reviewer: { status: 'vrij', wanneer: null }, bord: [], tel: { bezig: 0, klaar: 0, vast: 0, wacht_op_jou: lampje === 'wacht_op_jou' ? 2 : 0, proef: 0, vrij: 0 }, ...o }) as KamerStand;
 const basis: GebouwBron = { soort: 'werk', vandaag: DI, nu: [], rand: [], planning: [], kamers: [kamer('factuur-prijs', 'proef'), kamer('ontvangst', 'klaar'), kamer('keuken', 'vrij', { open: false })], aiVandaagEur: 0.42 };
 const zie = (id: string, b: Partial<GebouwBron> = {}) => kamerbeeld(ruimte(id)!, { ...basis, ...b });
 
@@ -99,5 +99,10 @@ describe('het hele gebouw', () => {
     it('elk oud adres van een team wijst naar een kamer die bestaat, en houdt het voorbeeld vast', () => {
         for (const k of KAMERS) expect(waarBenIk(teamHref(k.slug).replace('#team', ''))?.ruimte.agents, k.slug).toContain(k.slug);
         expect(teamHref('studio', true)).toBe('/kantoor/ruimte/etalage?voorbeeld=1#team');
+    });
+    it('het licht brandt alleen waar een team vandaag iets vastlegde', () => {
+        const p = (wanneer: string | null, status = 'klaar') => ({ id: 'x', status, zin: null, wanneer, kostenCents: 0 });
+        const licht = (wanneer: string | null, status?: string) => zie('ontvangst', { kamers: [kamer('ontvangst', 'klaar', { agents: [p(wanneer, status)] as never, reviewer: p(null, 'vrij') as never, bord: [] })] }).licht;
+        expect([licht('2027-01-04T23:30:00Z'), licht('2027-01-04T22:30:00Z'), licht(null), licht('2027-01-05T06:00:00Z', 'vrij')]).toEqual([true, undefined, undefined, undefined]);
     });
 });

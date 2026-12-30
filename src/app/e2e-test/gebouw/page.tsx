@@ -14,7 +14,7 @@ export default function GebouwProef() {
     const c = cellen({ soort: 'werk', vandaag: '2027-01-05', ...halTaken(stand.taken, []), kamers: stand.kamers, planning: [], aiVandaagEur: 0.42 });
     return (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, padding: 12, background: '#12110f' }}>
-            <div style={{ flex: '1 1 340px', maxWidth: 860 }}><Gebouw cellen={c} /></div>
+            <div style={{ flex: '1 1 340px', maxWidth: 860 }}><Gebouw cellen={c} href={(id) => `/e2e-test/gebouw/${id}`} /></div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/beeld/pand.webp" alt="De tekening van het pand" style={{ flex: '0 1 340px', width: 340, height: 'auto', alignSelf: 'flex-start' }} />
         </div>

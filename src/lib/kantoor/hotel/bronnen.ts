@@ -14,6 +14,7 @@ import { maakKaarten, type DossierRij, type KetenRij as FactuurRij } from '../do
 import { eenKeerVragen } from '../dossier/herken';
 import { factuurbord, type Bordkaart } from './factuurbord';
 import { leesLeveranciers, nieuweNummers, type Nummers } from '@/app/kantoor/besluiten/laad';
+import { laadNacht } from './nacht';
 import type { Bronnen, KetenRij, OpdrachtRij } from './stand';
 
 function eis<T>(r: { data: unknown; error: unknown }): T[] {
@@ -81,7 +82,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         }
     };
 
-    const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen] = await Promise.all([
+    const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, nacht] = await Promise.all([
         veilig<OpdrachtRij[] | null>(async () => {
             /* Taken van een dossier (taak_id) horen niet op dit bord en zouden het vullen. */
             const { data, error } = await svc.from('kantoor_opdrachten')
@@ -175,7 +176,8 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         }, []),
         veilig(() => laadFacturen(svc, orgId, sinds), [], 'facturen'),
         veilig(async () => (userId ? laadHerinneringen(svc, orgId, userId) : []), [], 'betalingsherinneringen'),
+        laadNacht(svc, orgId, nu, userId),
     ]);
 
-    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, mist: [...mist], bron: 'live' };
+    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, nacht, mist: [...mist], bron: 'live' };
 }

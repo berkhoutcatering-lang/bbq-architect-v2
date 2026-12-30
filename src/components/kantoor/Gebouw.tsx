@@ -11,6 +11,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import type { Cel } from '@/lib/kantoor/gebouw';
 import { ruimteHref, type RuimteId } from '@/lib/kantoor/ruimtes';
+import Overgang from './Overgang';
 import s from './gebouw.module.css';
 
 /** Een poppetje uit het vaste stel van acht; `actief` wisselt tussen zijn twee houdingen. */
@@ -40,8 +41,8 @@ export default function Gebouw({ cellen, href = ruimteHref }: { cellen: readonly
         <nav className={s.gebouw} aria-label="De kamers van het kantoor">
             <ul className={s.raat}>
                 {cellen.map(({ kamer, beeld }) => (
-                    <li key={kamer.id} className={s.cel} data-kamer={kamer.id} data-lamp={beeld.lamp} data-uit={beeld.uit}>
-                        <Link href={href(kamer.id)} className={s.vorm} aria-label={beeld.zin ? `${kamer.naam}: ${beeld.zin}` : kamer.naam}>
+                    <li key={kamer.id} className={s.cel} data-kamer={kamer.id} data-lamp={beeld.lamp} data-licht={beeld.licht} data-uit={beeld.uit}>
+                        <Overgang kamer={kamer.id}><Link href={href(kamer.id)} className={s.vorm} aria-label={beeld.zin ? `${kamer.naam}: ${beeld.zin}` : kamer.naam}>
                             <span className={s.binnen}>
                                 <span className={s.beeld} style={{ backgroundImage: `url(/beeld/voordeur/${kamer.id}.webp)` }}>
                                     {kamer.pop !== null && !beeld.uit && <Poppetje wie={kamer.pop} actief={beeld.lamp === 'voor_jou' || beeld.bezig} className={s.bewoner} />}
@@ -49,7 +50,7 @@ export default function Gebouw({ cellen, href = ruimteHref }: { cellen: readonly
                                 <span className={s.bord}><strong>{kamer.naam}</strong><small>{beeld.zin || '\u00a0'}</small></span>
                                 <i className={s.lamp}>{beeld.lamp === 'voor_jou' ? beeld.getal : beeld.lamp === 'vast' ? '!' : ''}</i>
                             </span>
-                        </Link>
+                        </Link></Overgang>
                     </li>
                 ))}
             </ul>

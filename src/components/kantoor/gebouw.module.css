@@ -32,8 +32,9 @@
 [data-lamp=voor_jou] .lamp { background: var(--goud); }
 [data-lamp=vast] .lamp { background: var(--vast); }
 
-/* Licht: waar iets ligt brandt de kamer, waar niets hoeft is het schemerig. */
-.beeld::after { content: ""; position: absolute; inset: 0; background: var(--nacht); opacity: 0.34; transition: opacity 0.2s; }
+/* Licht: waar iets ligt of waar vandaag gewerkt is brandt de lamp; een rustige kamer is gedimd. */
+.beeld::after { content: ""; position: absolute; inset: 0; background: var(--nacht); opacity: 0.5; transition: opacity 0.2s; }
+.cel[data-licht] .beeld::after { opacity: 0.12; }
 .cel[data-lamp=voor_jou] .beeld::after { opacity: 0; }
 .cel[data-uit] .beeld::after { opacity: 0.72; }
 .cel[data-lamp=voor_jou] .vorm { background: var(--goud); }
@@ -81,7 +82,12 @@
     .bord strong { font-size: 16px; }
     .bord small { display: block; margin: 0 8px; font-size: clamp(11.5px, 1.55cqi, 13.5px); }
     .bewoner { height: 66%; }
+    /* Met de muis erop komt het bord omhoog en staat de hele zin er. */
+    .bord { transition: top 0.2s; }
+    .vorm:is(:hover, :focus-visible) .bord { z-index: 2; background: var(--paneel); }
+    .cel:not([data-kamer=penthouse]) .vorm:is(:hover, :focus-visible) .bord { top: 52%; }
+    .vorm:is(:hover, :focus-visible) .bord small { white-space: normal; }
     .binnen { inset: 4px; }
     [data-lamp=voor_jou] .lamp, [data-lamp=vast] .lamp { min-width: 27px; height: 27px; font-size: 16px; }
 }
-@media (prefers-reduced-motion: reduce) { .pop[data-actief] { animation: none; background-position-x: 100%; } .cel, .beeld::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pop[data-actief] { animation: none; background-position-x: 100%; } .cel, .beeld::after, .bord { transition: none; } }

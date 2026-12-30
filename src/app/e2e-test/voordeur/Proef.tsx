@@ -95,7 +95,7 @@ export default function Proef({ stand, dag, leeg, laden, stuk, scherm, kamer, pa
                 <div className="wr-hoofd"><main id="main-content" className="wr-main mobile-safe-bottom">
                     {binnen ?? (
                         <Voordeur
-                            vandaag={vandaag} klok={klok} voornaam="Mathijs" lijst={laden ? null : bestel.lijst} bestellingen={<ProefBestellijst vandaag={vandaag} vorm="donker" stand={bestel} />}
+                            vandaag={vandaag} klok={klok} voornaam="Mathijs" nacht={laden || leeg ? null : stand.nacht} lijst={laden ? null : bestel.lijst} bestellingen={<ProefBestellijst vandaag={vandaag} vorm="donker" stand={bestel} />}
                             nu={laden ? null : [...rondes, ...nu]} rand={laden ? null : rand} planning={planning} deuren={DEUREN} cellen={gebouw} mist={mist}
                             feiten={deurFeiten({ soort, vandaag, omzet, planning, mail: laden ? null : { totaal: 3, mappen: [{ map: 'aanvragen', naam: 'Aanvragen', aantal: soort === 'werk' ? 2 : 0 }] } })}
                             telling={soort === 'maandag' && planning ? weekTelling(planning, los, stuk ? ['leveringen', 'de voorbereiding'] : [], vandaag) : null} week={<WeekKaart week={klaargezet} fout={false} />} klusKlaar={() => setGevraagd('klus')}

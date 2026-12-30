@@ -31,6 +31,8 @@ export interface VoordeurProps {
     /** "11:20" */
     klok: string;
     voornaam: string | null;
+    /** Eén regel over vannacht. */
+    nacht: string | null;
     lijst: Bestellijst | null;
     bestellingen: ReactNode;
     /** null = nog aan het laden. */
@@ -57,7 +59,7 @@ export interface VoordeurProps {
 const WEEKDAG = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 const datum = (dag: string) => { const t = WEEKDAG.format(new Date(`${dag}T12:00:00Z`)); return t.charAt(0).toUpperCase() + t.slice(1); };
 
-export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen, nu, rand, planning, feiten, deuren, cellen, mist, acties, week, telling, klusKlaar, vraag }: VoordeurProps) {
+export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestellingen, nu, rand, planning, feiten, deuren, cellen, mist, acties, week, telling, klusKlaar, vraag }: VoordeurProps) {
     const soort = soortDag(vandaag);
     const laadt = nu === null || rand === null;
     const herinneringen = (nu ?? []).filter(isHerinnering);
@@ -91,6 +93,7 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
                     <p className={s.datum}>{datum(vandaag)}, {klok}</p>
                     <h1>{groet(Number(klok.slice(0, 2)))}{voornaam ? `, ${voornaam}` : ''}</h1>
                     <p className={s.zin}>{laadt ? '\u00a0' : halzin({ soort, vandaag, lijst, nu: nu!.length, rand: randen.length, onzeker: mist.length > 0, week: telling })}</p>
+                    {nacht && <p className={s.nacht}>{nacht}</p>}
                 </div>
                 {vraag && (
                     <div className={s.vraag}>

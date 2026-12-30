@@ -612,3 +612,10 @@
 }
 /* Een icoon in een krappe knop blijft heel. */
 .btn > svg { flex-shrink: 0; }
+
+/* ── Binnenlopen in een kamer van het kantoor ────────────────────────── */
+::view-transition-group(.binnenlopen) { animation-duration: 280ms; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+::view-transition-old(.binnenlopen), ::view-transition-new(.binnenlopen) { width: 100%; height: 100%; object-fit: cover; animation-duration: 280ms; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

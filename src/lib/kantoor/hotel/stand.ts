@@ -13,6 +13,7 @@
 import type { Herinnering } from '@/lib/mail/herinnering';
 import { geldendeBonnen, isOud } from './bonnen';
 import { kantoorTaken, vragenLater, type KantoorTaak } from './lijst';
+import { nachtzin, type Nacht } from './nacht';
 import { alsTitel, gewoon } from './taal';
 import { GEBOUWD, KAMERS, KETTINGEN, receptVan, type Kamer } from './register';
 
@@ -66,6 +67,8 @@ export interface Bronnen {
     concepten: { soort: string; titel: string; status: string; opmerkingen: number; created_at: string }[];
     /** Betalingsherinneringen uit jouw mail. Die gaan altijd voor. */
     herinneringen?: Herinnering[];
+    /** Wat er vannacht gebeurde. */
+    nacht?: Nacht;
     /** Bronnen met werk voor jou die niet gelezen konden worden. */
     mist?: string[];
     bron: 'live' | 'voorbeeld';
@@ -111,6 +114,8 @@ export interface HotelStand {
     taken: KantoorTaak[];
     /** Wat niet gelezen kon worden; dan is het lijstje misschien niet compleet. */
     mist: string[];
+    /** Eén regel over vannacht; null als er niets te melden is. */
+    nacht: string | null;
     kelder: {
         vandaagEur: number;
         veertienEur: number;
@@ -347,6 +352,7 @@ export function bouwStand(b: Bronnen): HotelStand {
         penthouse: { keuzes: b.keuzes.slice(0, 3), wachtendOpJou: b.wachtendOpJou, facturen: new Set((b.facturen ?? []).filter((o) => o.status === 'wacht_op_jou').map((o) => o.keten_id)).size, later: vragenLater(b) },
         taken: kantoorTaken(b),
         mist: b.mist ?? [],
+        nacht: nachtzin(b.nacht),
         kelder: {
             vandaagEur: b.kosten.vandaagEur,
             veertienEur: b.kosten.veertienEur,

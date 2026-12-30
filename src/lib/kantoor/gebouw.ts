@@ -10,6 +10,7 @@
 import { formatEur } from '@/lib/format';
 import type { ZichtbaarheidOpties } from '@/lib/navigation';
 import type { PlanningDag } from '@/lib/planning/planning';
+import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { volgendeWerkdag, type Dagsoort } from './dagsoort';
 import type { KamerStand } from './hotel/stand';
 import { RUIMTES, ruimteHref, schermenVan, type Ruimte } from './ruimtes';
@@ -24,7 +25,7 @@ export const kamerVanTeam = (slug: string): Ruimte | undefined => RUIMTES.find((
 export const teamHref = (slug: string, voorbeeld = false): string => `${ruimteHref(kamerVanTeam(slug)?.id ?? 'penthouse')}${voorbeeld ? '?voorbeeld=1' : ''}#team`;
 
 export type Celstand = 'voor_jou' | 'rustig' | 'vast';
-export interface Kamerbeeld { lamp: Celstand; /** Hoeveel er op jou wacht; alleen bij goud. */ getal: number; /** Leeg = nog niet bekend. */ zin: string; /** Het team is nu aan het werk. */ bezig?: true; /** Alle schermen van deze kamer staan uit bij Onderdelen. */ uit?: true }
+export interface Kamerbeeld { lamp: Celstand; /** Hoeveel er op jou wacht; alleen bij goud. */ getal: number; /** Leeg = nog niet bekend. */ zin: string; /** Het team is nu aan het werk. */ bezig?: true; /** Hier is vandaag gewerkt: het licht brandt. */ licht?: true; /** Alle schermen van deze kamer staan uit bij Onderdelen. */ uit?: true }
 export interface Cel { kamer: Ruimte; beeld: Kamerbeeld }
 
 export interface GebouwBron {
@@ -59,7 +60,15 @@ function rustzin(r: Ruimte, b: GebouwBron, open: readonly KamerStand[]): string 
     return heeft('wacht_op_jou') ? 'Kan wachten tot zondag' : heeft('bezig') ? 'Aan het werk' : heeft('proef') ? 'Oefende mee' : heeft('klaar') ? 'Alles klaar' : 'Rustig';
 }
 
+/** Is hier vandaag gewerkt? Alleen wat een team echt vastlegde telt; iemand zonder werk heeft geen tijdstip van vandaag. */
+const gewerkt = (open: readonly KamerStand[], vandaag: string) => open.some((k) => [...k.agents, k.reviewer, ...k.bord].some((p) => p.status !== 'vrij' && p.wanneer !== null && amsterdamDag(new Date(p.wanneer)) === vandaag));
+
 export function kamerbeeld(r: Ruimte, b: GebouwBron): Kamerbeeld {
+    const beeld = lampje(r, b);
+    return gewerkt((b.kamers ?? []).filter((k) => k.open && r.agents.includes(k.slug)), b.vandaag) ? { ...beeld, licht: true } : beeld;
+}
+
+function lampje(r: Ruimte, b: GebouwBron): Kamerbeeld {
     if (!b.nu || !b.rand) return rustig('');
     /* Net als op de tafel in de kamer: één order is één regel, en veel bestellingen samen ook. */
     const hier = (l: readonly HalTaak[]) => bestellingenSamen(l.filter((t) => t.ruimte === r.id)).length;

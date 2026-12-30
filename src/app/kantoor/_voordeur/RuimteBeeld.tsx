@@ -6,7 +6,6 @@
  * de schermen. Alleen beeld; alles komt binnen als eigenschap.
  */
 import { useState, type ReactNode } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import Button from '@/components/Button';
 import { Leeg, Lijst, Melding, Rij, Werkblad } from '@/components/werkblad/Werkblad';
@@ -15,6 +14,7 @@ import { ruimteHref, schermenVan, type Ruimte } from '@/lib/kantoor/ruimtes';
 import { inBeeld, teamsVan, type Persoon } from '@/lib/kantoor/team';
 import type { HalTaak } from '@/lib/kantoor/voordeur';
 import type { ZichtbaarheidOpties } from '@/lib/navigation';
+import Kamerkop from './Kamerkop';
 import { Schermen } from './Schermlijst';
 import { Figuur, Kaart, Team } from './Team';
 import s from './ruimte.module.css';
@@ -30,13 +30,7 @@ export default function RuimteBeeld({ ruimte: r, taken, kamers, mist, opties, we
     const wacht = werkdag && !!taken?.length && taken.every((t) => t.rand);
     return (
         <Werkblad>
-            <header className={s.kop}>
-                <div className={s.decor}>
-                    <Image src={`/beeld/voordeur/${r.id}.webp`} alt="" width={1020} height={680} unoptimized priority />
-                    <div className={s.vloer}>{inBeeld(teams, kamers).map((p) => <Figuur key={p.sleutel} p={p} kies={kies} />)}</div>
-                </div>
-                <div className={s.titel}><h1>{r.naam}</h1><p>{r.doet}</p></div>
-            </header>
+            <Kamerkop ruimte={r}>{inBeeld(teams, kamers).map((p) => <Figuur key={p.sleutel} p={p} kies={kies} />)}</Kamerkop>
             <div className={s.delen}>
                 {voorbeeld && <Melding>Dit zijn verzonnen gegevens. <Link href={ruimteHref(r.id)}>Terug naar de echte stand</Link></Melding>}
                 {mist.length > 0 && <Melding>Niet te lezen: {mist.join(', ')}. Er kan dus iets ontbreken.</Melding>}

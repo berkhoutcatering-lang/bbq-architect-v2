@@ -46,7 +46,7 @@ export default function VoordeurLive() {
             {/* Buiten het donkere scherm: deze kaarten volgen het gekozen thema. */}
             <PersonaQuiz /><OnboardingRand />
             <Voordeur
-                vandaag={vandaag} klok={amsterdamKlok(hal.klokNu)} voornaam={hal.voornaam} lijst={bestel.fout ? null : bestel.lijst}
+                vandaag={vandaag} klok={amsterdamKlok(hal.klokNu)} voornaam={hal.voornaam} nacht={hal.nacht} lijst={bestel.fout ? null : bestel.lijst}
                 bestellingen={<BestellijstLive stand={bestel} vorm="donker" />} nu={nu && naastDeLijst(nu, beeld)} rand={rand} planning={planning} feiten={feiten} deuren={deuren}
                 cellen={cellen} mist={mist} vraag={vraag}
                 telling={telling} week={<WeekKaart week={klaarzetten.data} fout={klaarzetten.fout} />} klusKlaar={klusKlaar}
