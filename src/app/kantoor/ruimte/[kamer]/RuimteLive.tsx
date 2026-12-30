@@ -15,7 +15,7 @@ import { isBladkamer } from '@/lib/kantoor/kamerblad/blokken';
 
 export default function RuimteLive({ id }: { id: RuimteId }) {
     const { opties } = useOnderdelen();
-    const { nu, rand, mist, klokNu } = useHal(useVandaag(), null);
+    const { nu, rand, mist, klokNu } = useHal(useVandaag());
     const taken = nu && rand ? [...nu, ...rand].filter((t) => t.ruimte === id) : null;
     const vandaag = amsterdamDag(klokNu);
     if (id === 'bestellen') return <BestelRuimte taken={taken} mist={mist} opties={opties} vandaag={vandaag} />;

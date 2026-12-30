@@ -6,7 +6,7 @@ import { bierBlokken, BLADKAMERS, etalageBlokken, factuurBlokken, isBladkamer, k
 const VANDAAG = '2026-12-28';
 
 it('elke kamer op de voordeur heeft inhoud: een eigen scherm of blokken', () => {
-    const eigen = ['bestellen', 'cijfers', 'klant', 'planning'];
+    const eigen = ['bestellen', 'bibliotheek', 'cijfers', 'klant', 'planning'];
     expect(RUIMTES.filter((r) => r.id !== 'penthouse').map((r) => r.id).sort()).toEqual([...eigen, ...BLADKAMERS].sort());
     expect(isBladkamer('penthouse')).toBe(false);
 });

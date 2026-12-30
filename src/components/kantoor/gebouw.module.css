@@ -1,0 +1,70 @@
+/* Het gebouw als raat. Een cel is een zeskant met de punt boven; elke rij schuift
+   een halve cel op en grijpt in de rij erboven. --r = breedte gedeeld door hoogte. */
+.gebouw { composes: kantoor from './kleuren.module.css'; container-type: inline-size; min-width: 0; }
+.raat { --r: 0.94; --punt: 20; --spleet: 5px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.cel { grid-column-end: span 2; min-width: 0; padding: 0 calc(var(--spleet) / 2); margin-top: calc(var(--punt) * -1% / var(--r) + var(--spleet)); transition: filter 0.2s; }
+.vorm {
+    --vorm: polygon(50% 0, 100% 20%, 100% 80%, 50% 100%, 0 80%, 0 20%);
+    display: block; position: relative; aspect-ratio: var(--r); background: linear-gradient(var(--hout), var(--hout-diep)); clip-path: var(--vorm); color: var(--ivoor); text-decoration: none; outline: 0;
+}
+.binnen { position: absolute; inset: 3px; clip-path: var(--vorm); background: linear-gradient(transparent 82%, #0006), var(--paneel); }
+
+/* Smal: 3-2-3-2-1. */
+.cel:nth-child(2) { grid-column-start: 1; }
+.cel:nth-child(5), .cel:nth-child(10) { grid-column-start: 2; }
+.cel:nth-child(7) { grid-column-start: 1; }
+.cel:nth-child(12) { grid-column-start: 3; }
+
+/* Het penthouse: een puntdak, onder een zigzag die precies in de rij eronder past. */
+.cel[data-kamer=penthouse] { grid-column: 2 / span 4; margin-top: 0; }
+.cel[data-kamer=penthouse] .vorm { --vorm: polygon(50% 0, 100% 24%, 100% 85%, 75% 100%, 50% 85%, 25% 100%, 0 85%, 0 24%); aspect-ratio: calc(var(--r) * 2 / 1.34); }
+
+.beeld { position: absolute; inset: 0 0 34%; background: 50% 60% / cover no-repeat; }
+.cel[data-kamer=penthouse] .beeld { bottom: 22%; background-position: 50% 45%; }
+.bord { position: absolute; left: 0; right: 0; top: 66%; padding: 4px 4px 0; border-top: 2px solid var(--hout); text-align: center; line-height: 1.2; }
+.cel[data-kamer=penthouse] .bord { top: 70%; background: var(--paneel); }
+.bord strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12.5px/1.25 var(--font-oswald), var(--font-sans), sans-serif; letter-spacing: 0.04em; text-transform: uppercase; }
+.bord small { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zacht); font-size: 13px; }
+
+/* Het lampje hangt in de punt. */
+.lamp { position: absolute; left: 50%; top: 7%; translate: -50% 0; display: grid; place-items: center; min-width: 11px; height: 11px; border-radius: 99px; background: var(--hout-diep); box-shadow: 0 0 0 2px var(--nacht); font: 700 14px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+[data-lamp=voor_jou] .lamp, [data-lamp=vast] .lamp { min-width: 23px; height: 23px; padding: 0 5px; color: var(--op-goud); }
+[data-lamp=voor_jou] .lamp { background: var(--goud); }
+[data-lamp=vast] .lamp { background: var(--vast); }
+
+/* Licht: waar iets ligt brandt de kamer, waar niets hoeft is het schemerig. */
+.beeld::after { content: ""; position: absolute; inset: 0; background: var(--nacht); opacity: 0.34; transition: opacity 0.2s; }
+.cel[data-lamp=voor_jou] .beeld::after { opacity: 0; }
+.cel[data-uit] .beeld::after { opacity: 0.72; }
+.cel[data-lamp=voor_jou] .vorm { background: var(--goud); }
+.cel[data-lamp=vast] .vorm { background: var(--vast); }
+.cel[data-lamp=voor_jou] { filter: drop-shadow(0 0 7px #eab75066); }
+.vorm:hover .beeld::after, .vorm:focus-visible .beeld::after { opacity: 0; }
+.vorm:hover, .vorm:focus-visible { background: #ffe7ab !important; }
+.cel:has(.vorm:focus-visible) { filter: drop-shadow(0 0 3px #ffe7ab) drop-shadow(0 0 3px #ffe7ab); }
+.vorm:focus-visible .binnen { inset: 6px; }
+
+/* De mensen: twee houdingen per persoon. Wie niets te doen heeft staat stil. */
+.pop { display: block; aspect-ratio: 340 / 316; background: url('/beeld/voordeur/poppetjes.webp') 0 calc(var(--p) * 100% / 7) / 200% 800% no-repeat; }
+.pop[data-actief] { animation: pop 3s steps(1) infinite; animation-delay: calc(var(--d) * -1); }
+@keyframes pop { 0%, 55% { background-position-x: 0; } 56%, 100% { background-position-x: 100%; } }
+.bewoner { position: absolute; z-index: 1; bottom: 2%; left: 50%; height: 55%; translate: -50% 0; filter: drop-shadow(0 2px 2px #0008); }
+
+/* Breed: 4-3-4, met de zin onder de naam. */
+@container (min-width: 600px) {
+    .raat { --r: 1.16; --punt: 20; --spleet: 8px; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    .cel:nth-child(n) { grid-column-start: auto; }
+    .cel:nth-child(2), .cel:nth-child(9) { grid-column-start: 1; }
+    .cel:nth-child(6) { grid-column-start: 2; }
+    .cel[data-kamer=penthouse] { grid-column: 2 / span 6; }
+    .cel[data-kamer=penthouse] .vorm { --vorm: polygon(50% 0, 100% 24%, 100% 87%, 83.33% 100%, 66.67% 87%, 50% 100%, 33.33% 87%, 16.67% 100%, 0 87%, 0 24%); aspect-ratio: calc(var(--r) * 3 / 1.54); }
+    .cel[data-kamer=penthouse] .bord { top: 72%; }
+    .bord { top: 62%; padding-top: 3px; }
+    .beeld { bottom: 38%; }
+    .bord strong { font-size: 16px; }
+    .bord small { display: block; margin: 0 8px; font-size: clamp(11.5px, 1.55cqi, 13.5px); }
+    .bewoner { height: 66%; }
+    .binnen { inset: 4px; }
+    [data-lamp=voor_jou] .lamp, [data-lamp=vast] .lamp { min-width: 27px; height: 27px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .pop[data-actief] { animation: none; background-position-x: 100%; } .cel, .beeld::after { transition: none; } }

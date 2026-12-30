@@ -1,12 +1,12 @@
 /**
- * De kamers van het kantoor zoals ze op de voordeur staan, en welke schermen
- * er in elke kamer thuishoren. navigation.tsx blijft de enige bron voor de
+ * De kamers van het kantoor, en welke schermen er in elke kamer thuishoren.
+ * De volgorde in het gebouw en het lampje per kamer staan in gebouw.ts. navigation.tsx blijft de enige bron voor de
  * schermen zelf (naam, icoon, adres, aan of uit); hier staat alleen in welke
  * kamer ze staan. Elk tabblad hoort in precies één kamer (ruimtes.test.ts).
  */
 import { navSections, schermZichtbaar, vindWerkruimte, type NavChild, type ZichtbaarheidOpties } from '@/lib/navigation';
 
-export type RuimteId = 'factuur' | 'ontvangst' | 'bestellen' | 'cijfers' | 'planning' | 'keuken' | 'klant' | 'etalage' | 'bierkenner' | 'onderhoud' | 'penthouse';
+export type RuimteId = 'factuur' | 'ontvangst' | 'bestellen' | 'cijfers' | 'planning' | 'keuken' | 'klant' | 'etalage' | 'bierkenner' | 'bibliotheek' | 'onderhoud' | 'penthouse';
 
 export interface Ruimte {
     id: RuimteId;
@@ -32,15 +32,14 @@ export const RUIMTES: readonly Ruimte[] = [
     { id: 'klant', naam: 'Klant', doet: 'Zet een offerte of antwoord klaar bij een aanvraag.', jij: 'Offerte en mail nalezen en versturen.', pop: null, agents: ['klant'], schermen: ['/verkoop/leads', '/offertes', '/klanten', '/verkoop/arrangementen'] },
     { id: 'etalage', naam: 'Etalage', doet: 'Houdt de webshop, de site en de foto’s bij.', jij: 'Goedkeuren wat de klant ziet.', pop: 5, agents: ['etalage', 'studio', 'beeld'], schermen: ['/verkoop/webshop', '/verkoop/fotostraat', '/verkoop/website', '/website'] },
     { id: 'bierkenner', naam: 'Bierkenner', doet: 'Zoekt feiten en smaak van elk bier op.', jij: 'Proeven en het cijfer vastzetten.', pop: 3, agents: ['bierkenner'], schermen: ['/winkel/paspoort'] },
+    /* Geen schermen en geen team: hier staan de regels waar elke kamer naar werkt. */
+    { id: 'bibliotheek', naam: 'Bibliotheek', doet: 'Bewaart jouw regels, op één plek. Elke kamer werkt hiernaar.', jij: 'Een regel veranderen.', pop: null, agents: [], schermen: [] },
     { id: 'onderhoud', naam: 'Onderhoud', doet: 'Bewaakt koppelingen, back-ups en kosten.', jij: 'Zelden iets.', pop: 7, agents: ['onderhoud'], schermen: ['/instellingen', '/gebruikers', '/instellingen/integraties', '/hulp', '/admin'] },
-    /* Geen tegel: het penthouse is de voordeur zelf. */
     { id: 'penthouse', naam: 'Penthouse', doet: 'Verdeelt het werk en legt je lijst klaar.', jij: 'Kiezen.', pop: null, agents: ['secretariaat', 'ideeen'], schermen: ['/kantoor'] },
 ];
-/** De tien tegels op de voordeur. */
-export const KAMERTEGELS = RUIMTES.filter((r) => r.id !== 'penthouse');
 
 export const ruimte = (id: string): Ruimte | undefined => RUIMTES.find((r) => r.id === id);
-export const ruimteHref = (id: RuimteId) => (id === 'penthouse' ? '/' : `/kantoor/ruimte/${id}`);
+export const ruimteHref = (id: RuimteId) => `/kantoor/ruimte/${id}`;
 
 const TABS = new Map<string, NavChild>(navSections.flatMap((s) => s.children.map((c) => [c.href, c] as const)));
 

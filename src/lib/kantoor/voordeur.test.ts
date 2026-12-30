@@ -4,9 +4,7 @@ import type { PlanningDag, PlanningRegel } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import type { OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { KantoorTaak } from './hotel/lijst';
-import type { KamerStand } from './hotel/stand';
-import { ruimte } from './ruimtes';
-import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, isHerinnering, kamerlamp, weekTelling, type DeurBron, type HalTaak } from './voordeur';
+import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, isHerinnering, weekTelling, type DeurBron, type HalTaak } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03', MA = '2027-01-04';
 const taak = (t: Partial<Taak>): Taak => ({ id: 't', urgentie: 'vandaag', tijd: '', titel: 'Taak', detail: '', actie: 'Open', href: '/x', bron: 'aandacht', ...t });
@@ -163,29 +161,6 @@ describe('halzin', () => {
         expect(halzin({ soort: 'zondag', vandaag: ZO, lijst: null, nu: 0, rand: 0, onzeker: true })).toBe('');
     });
     it('bewaard', () => expect([bewaard(0), bewaard(1), bewaard(3)]).toEqual(['Geen randzaken bewaard', '1 randzaak bewaard voor zondag', '3 randzaken bewaard voor zondag']));
-});
-
-const kamer = (slug: string, lampje: KamerStand['lampje'], open = true) => ({ slug, open, lampje }) as KamerStand;
-
-describe('kamerlamp', () => {
-    const basis = { soort: 'werk' as const, vandaag: DI, nu: [], rand: [], kamers: [kamer('factuur-prijs', 'proef'), kamer('ontvangst', 'klaar'), kamer('keuken', 'vrij', false)], planning: [] };
-    const { nu, rand } = halTaken([kant({}), kant({ id: 'tel', kamer: 'ontvangst', soort: 'tellen' })], []);
-    it('op een werkdag brandt de lamp alleen voor wat vandaag moet', () => {
-        expect(kamerlamp(ruimte('ontvangst')!, { ...basis, nu, rand })).toEqual({ lamp: 'wacht', zin: '1 ding voor vandaag' });
-        expect(kamerlamp(ruimte('factuur')!, { ...basis, nu, rand })).toEqual({ lamp: 'vrij', zin: '1 voor zondag' });
-    });
-    it('op zondag brandt hij ook voor randzaken', () => {
-        expect(kamerlamp(ruimte('factuur')!, { ...basis, soort: 'zondag', vandaag: ZO, nu, rand })).toEqual({ lamp: 'wacht', zin: '1 voor jou' });
-    });
-    it('anders zegt hij wat de agents doen, of dat er nog niemand werkt', () => {
-        expect(kamerlamp(ruimte('factuur')!, basis).zin).toBe('Draait op proef');
-        expect(kamerlamp(ruimte('ontvangst')!, basis)).toEqual({ lamp: 'klaar', zin: 'Alles klaar' });
-        expect(kamerlamp(ruimte('keuken')!, basis).zin).toBe('Hier werk je zelf');
-    });
-    it('verzint niets zolang de stand niet bekend is', () => {
-        expect(kamerlamp(ruimte('factuur')!, { ...basis, kamers: null }).zin).toBe('');
-        expect(kamerlamp(ruimte('planning')!, { ...basis, planning: null }).zin).toBe('');
-    });
 });
 
 describe('bestellingen op tafel in de kamer Klant', () => {

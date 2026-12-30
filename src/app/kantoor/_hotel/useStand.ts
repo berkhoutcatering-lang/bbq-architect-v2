@@ -9,9 +9,9 @@ export interface StandAntwoord { stand: HotelStand; voornaam: string | null }
 const zonderKlok = (a: StandAntwoord) => JSON.stringify({ ...a, stand: { ...a.stand, bijgewerkt: null } });
 const zelfde = (a: StandAntwoord, b: StandAntwoord) => zonderKlok(a) === zonderKlok(b);
 
-/** Elke twee minuten en bij terugkomen in het venster opnieuw: het kantoor loopt de hele dag door. */
-export function useStand(vast?: HotelStand): { data: StandAntwoord | null; fout: boolean } {
-    const [data, setData] = useState<StandAntwoord | null>(vast ? { stand: vast, voornaam: null } : null);
+/** `vast`: niet verversen (voorbeeld). `begin`: alvast tonen tot de eerste verse stand er is. Elke twee minuten en bij terugkomen in het venster opnieuw: het kantoor loopt de hele dag door. */
+export function useStand(vast?: HotelStand, begin?: HotelStand): { data: StandAntwoord | null; fout: boolean } {
+    const [data, setData] = useState<StandAntwoord | null>(vast ?? begin ? { stand: (vast ?? begin)!, voornaam: null } : null);
     const [fout, setFout] = useState(false);
     useEffect(() => {
         if (vast) return;

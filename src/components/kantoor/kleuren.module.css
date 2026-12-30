@@ -1,0 +1,6 @@
+/* De kleuren van het kantoor, op één plek. In elk thema gelijk: het gebouw is altijd donker. */
+.kantoor {
+    --goud: #eab750; --ivoor: #f9f1e2; --zacht: #c7bcaa; --rand: #4a3e2d; --paneel: #1e1b17; --nacht: #12110f;
+    --wacht: #edb342; --klaar: #8eb951; --bezig: #5f9fd8; --vast: #e2735d; --vrij: #9e9481;
+    --op-goud: #231704; --hout: #8f5c2e; --hout-diep: #573619;
+}
