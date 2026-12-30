@@ -4,7 +4,7 @@ import type { PlanningDag, PlanningRegel } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import type { OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { KantoorTaak } from './hotel/lijst';
-import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, isHerinnering, weekTelling, type DeurBron, type HalTaak } from './voordeur';
+import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, herinneringZin, isHerinnering, weekTelling, type DeurBron, type HalTaak } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03', MA = '2027-01-04';
 const taak = (t: Partial<Taak>): Taak => ({ id: 't', urgentie: 'vandaag', tijd: '', titel: 'Taak', detail: '', actie: 'Open', href: '/x', bron: 'aandacht', ...t });
@@ -178,4 +178,8 @@ describe('bestellingen op tafel in de kamer Klant', () => {
         expect(samen.href).toBe('/verkoop/webshop');
         expect(samen.onder).toBe('Ze staan per dag bij Webshop');
     });
+});
+
+it('telt betalingsherinneringen, niet regels: één afzender kan er meer gestuurd hebben', () => {
+    expect(herinneringZin([{ titel: '5 betalingsherinneringen van Proef' }, { titel: 'Betalingsherinnering van 2e Proef' }])).toBe('6 betalingsherinneringen');
 });

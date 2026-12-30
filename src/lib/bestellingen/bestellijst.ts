@@ -161,6 +161,12 @@ export function bouwBestellijst(orders: readonly BestelOrderRij[], vandaag: stri
     return { eerder, dagen: zichtbaar, later: zichtbaar.filter((d) => !d.open).reduce((n, d) => n + d.bestellingen.length, 0) };
 }
 
+/** Vanaf vier producten staan de eerste twee er; de rest zit achter "en nog 3". Zo blijft een rij kort. */
+export function kort(regels: readonly { tekst: string }[]): { tekst: string; rest: number } {
+    const rest = regels.length > 3 ? regels.length - 2 : 0;
+    return { tekst: (rest ? regels.slice(0, 2) : regels).map((r) => r.tekst).join(', '), rest };
+}
+
 /** Wat er in één zin aan de hand is: "5 bestellingen vandaag, 3 nog klaarzetten". */
 export function bestelzin(l: Bestellijst): string {
     const v = l.dagen[0]?.bestellingen ?? [];

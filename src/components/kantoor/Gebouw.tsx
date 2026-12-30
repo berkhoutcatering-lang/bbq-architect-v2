@@ -18,6 +18,23 @@ export function Poppetje({ wie, actief, className = '' }: { wie: number; actief?
     return <i aria-hidden className={`${s.pop} ${className}`} data-actief={actief || undefined} style={{ '--p': wie, '--d': `${(wie * 0.37) % 2}s` } as CSSProperties} />;
 }
 
+/** Het hele gebouw als twaalf lampjes, voor bovenaan op de telefoon. */
+export function Strook({ cellen }: { cellen: readonly Cel[] }) {
+    return (
+        <nav className={s.strook} aria-label="Lampjes van alle kamers">
+            <ul>
+                {cellen.map(({ kamer, beeld }) => (
+                    <li key={kamer.id} data-lamp={beeld.lamp} data-uit={beeld.uit}>
+                        <Link href={ruimteHref(kamer.id)} aria-label={beeld.zin ? `${kamer.naam}: ${beeld.zin}` : kamer.naam}>
+                            <span style={{ backgroundImage: `url(/beeld/voordeur/${kamer.id}.webp)` }}>{beeld.lamp !== 'rustig' && <b>{beeld.lamp === 'voor_jou' ? beeld.getal : '!'}</b>}</span>
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </nav>
+    );
+}
+
 export default function Gebouw({ cellen, href = ruimteHref }: { cellen: readonly Cel[]; href?: (id: RuimteId) => string }) {
     return (
         <nav className={s.gebouw} aria-label="De kamers van het kantoor">

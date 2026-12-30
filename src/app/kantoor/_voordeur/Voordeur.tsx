@@ -3,24 +3,24 @@
 /**
  * De voordeur van BBQ Architect: het beginscherm op pc en telefoon.
  *
- * Van boven naar beneden: wie je bent en wat er speelt, de vaste deuren, de
- * bestellingen van klanten, wat vandaag moet (op zondag en maandag de
- * randzaken) en de kamers. Alleen beeld: alles komt als eigenschap binnen,
+ * Van boven naar beneden: wie je bent en wat er speelt, de lampjes van het
+ * gebouw (telefoon), de vaste deuren, de bestellingen van klanten, wat vandaag
+ * moet (op zondag en maandag de randzaken) en het gebouw zelf. Alleen beeld: alles komt als eigenschap binnen,
  * zodat het proefscherm hem zonder database kan tonen.
  */
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import Button from '@/components/Button';
 import { DEURICOON } from '@/components/kantoor/deuricoon';
-import Gebouw from '@/components/kantoor/Gebouw';
+import Gebouw, { Strook } from '@/components/kantoor/Gebouw';
 import Vraagbalk from '@/components/kantoor/Vraagbalk';
 import type { Bijlage } from '@/app/souschef/_lib/useSouschef';
 import type { Bestellijst } from '@/lib/bestellingen/bestellijst';
 import { soortDag } from '@/lib/kantoor/dagsoort';
 import type { Cel } from '@/lib/kantoor/gebouw';
 import type { Deur } from '@/lib/kantoor/useVoordeur';
-import { bewaard, dagLijn, groet, halzin, isHerinnering, type DeurId, type HalTaak, type WeekTelling } from '@/lib/kantoor/voordeur';
+import { bewaard, dagLijn, groet, halzin, herinneringZin, isHerinnering, type DeurId, type HalTaak, type WeekTelling } from '@/lib/kantoor/voordeur';
 import type { PlanningDag, PlanningRegel } from '@/lib/planning/planning';
 import Randlijst from './Randlijst';
 import Regel from './Regel';
@@ -61,6 +61,7 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
     const soort = soortDag(vandaag);
     const laadt = nu === null || rand === null;
     const herinneringen = (nu ?? []).filter(isHerinnering);
+    const aanmaningen = herinneringen.map((t) => <Regel key={t.id} r={{ id: t.id, tijd: '', titel: t.titel, onder: t.onder, klaar: false, href: t.href }} />);
     const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), (nu ?? []).filter((t) => !isHerinnering(t)), klok, klusKlaar);
     const leeg = !lijn.eerder.length && !lijn.straks.length && !lijn.zonderTijd.length;
     const randen = rand ?? [];
@@ -99,6 +100,8 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
                 )}
             </section>
 
+            <div className={s.strook}><Strook cellen={cellen} /></div>
+
             <nav className={s.deuren} aria-label="Vaste deuren">
                 {deuren.map((d) => {
                     const Icoon = DEURICOON[d.id];
@@ -112,13 +115,14 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
 
             <div className={s.zij}>
                 {mist.length > 0 && <p className={s.mist} role="status">Niet te lezen: {mist.join(', ')}. Er kan dus iets ontbreken.</p>}
-                {herinneringen.length > 0 && (
-                    <section className={s.lijstje} aria-labelledby="hal-herinnering">
-                        <h2 id="hal-herinnering">{herinneringen.length === 1 ? 'Betalingsherinnering' : 'Betalingsherinneringen'}</h2>
-                        <ul>{herinneringen.map((t) => <Regel key={t.id} r={{ id: t.id, tijd: '', titel: t.titel, onder: t.onder, klaar: false, href: t.href }} />)}</ul>
-                    </section>
-                )}
                 <section className={s.lijstje}>{bestellingen}</section>
+                {herinneringen.length === 1 && <ul className={`${s.lijstje} ${s.herinnering}`}>{aanmaningen}</ul>}
+                {herinneringen.length > 1 && (
+                    <details className={`${s.lijstje} ${s.herinnering}`}>
+                        <summary><span><strong>{herinneringZin(herinneringen)}</strong><small>van {herinneringen.length} afzenders</small></span><ChevronDown aria-hidden /></summary>
+                        <ul>{aanmaningen}</ul>
+                    </details>
+                )}
                 {(soort === 'werk' || dringend) && dagpaneel}
                 {soort !== 'werk' && (
                     <section className={`${s.lijstje} ${s.randen}`} aria-labelledby="hal-rand">
@@ -133,8 +137,10 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
             {soort === 'maandag' && week && <div className={s.week}>{week}</div>}
 
             <section className={s.kamers} aria-labelledby="hal-kamers">
-                <div className={s.kop}><h2 id="hal-kamers">Kamers</h2><Link href="/kantoor/schermen" className={s.stillink}>Alle schermen<ChevronRight aria-hidden /></Link></div>
-                <Gebouw cellen={cellen} />
+                <div className={s.loopmee}>
+                    <div className={s.kop}><h2 id="hal-kamers">Kamers</h2><Link href="/kantoor/schermen" className={s.stillink}>Alle schermen<ChevronRight aria-hidden /></Link></div>
+                    <Gebouw cellen={cellen} />
+                </div>
             </section>
         </div>
     );

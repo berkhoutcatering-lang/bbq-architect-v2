@@ -14,7 +14,7 @@
 .zij { display: contents; }
 
 /* Penthouse */
-.penthouse { position: relative; z-index: 3; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(270px + env(safe-area-inset-top, 0px)); padding: calc(18px + env(safe-area-inset-top, 0px)) 18px 12px; }
+.penthouse { position: relative; z-index: 3; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(214px + env(safe-area-inset-top, 0px)); padding: calc(18px + env(safe-area-inset-top, 0px)) 18px 12px; }
 .penthouse::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(#12110f40, #12110f00 34%, #12110fd9 68%, var(--nacht)), url('/beeld/voordeur/penthouse.webp') 47% 30% / cover; }
 .acties { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 12px; display: flex; align-items: center; gap: 6px; }
 .acties > button[title] { width: 44px !important; height: 44px !important; border: 1px solid #6c5a41 !important; border-radius: 12px !important; background: #1a1713d9 !important; color: var(--ivoor) !important; }
@@ -27,6 +27,9 @@
 .chips { display: none; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .hal .chip.chip { min-height: 44px; padding: 0 14px; border: 1px solid #8a7347; border-radius: 22px; background: #1a1713e6; color: var(--ivoor); font: inherit; font-size: 15px; }
 .hal .chip.chip:hover { border-color: var(--goud); color: #ffe7ab; }
+
+/* De lampjes van het gebouw: op de telefoon bovenaan, want het gebouw zelf staat daar onderaan. */
+.strook { padding: 0 16px; }
 
 /* Vaste deuren */
 .deuren { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 0 16px; }
@@ -44,6 +47,14 @@
 .lijstje h3 { display: flex; justify-content: space-between; margin-top: 16px; font-size: 15px; font-weight: 700; color: var(--zacht); }
 .lijstje h2 + ul { margin-top: 10px; }
 .lijstje h3 + ul { margin-top: 6px; }
+.lijstje.herinnering { padding-block: 4px; }
+.herinnering .regel:first-child { border-top: 0; }
+.herinnering summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; font-size: 16px; line-height: 1.25; cursor: pointer; list-style: none; }
+.herinnering summary small { display: block; font-size: 14px; color: var(--zacht); }
+.herinnering summary::-webkit-details-marker { display: none; }
+.herinnering summary:focus-visible { outline: 3px solid #ffc96e; outline-offset: 2px; }
+.herinnering summary svg { color: var(--goud); transition: transform 0.15s; }
+.herinnering[open] summary svg { transform: rotate(180deg); }
 .leeg { padding: 10px 0 !important; color: var(--zacht) !important; }
 .mist { margin: 0 16px !important; padding: 10px 14px !important; border: 1px solid #a4622c; border-radius: 12px; color: #ffcf9a !important; font-size: 15px; }
 
@@ -88,7 +99,8 @@
     .deuren small { display: block; }
     .vraag > :first-child { max-width: 760px; margin: 0 auto; }
 }
-@media (min-width: 768px) { .hal { margin: 0; } }
+@media (min-width: 768px) { .hal { margin: 0; } .strook { display: none; } }
+@media (prefers-reduced-motion: reduce) { .herinnering summary svg { transition: none; } }
 @media (min-width: 1024px) {
     .hal { grid-template-columns: minmax(0, 1fr) clamp(350px, 29vw, 440px); grid-template-rows: auto auto 1fr; align-items: start; gap: 16px; min-height: 100dvh; padding: 16px; }
     .hal[data-dag=maandag] { grid-template-rows: auto auto auto 1fr; }
@@ -102,7 +114,9 @@
     .chips { display: flex; }
     .deuren { grid-column: 1; padding: 0; }
     .deuren a { padding: 8px 13px; }
-    .zij { display: grid; grid-column: 2; grid-row: 1 / 4; align-content: start; gap: 16px; }
+    /* De kortste kolom loopt mee tot onderin het venster en blijft daar staan. Zo valt er nooit een zwart gat naast de langste. */
+    .zij, .loopmee { position: sticky; bottom: 16px; }
+    .zij { display: grid; grid-column: 2; grid-row: 1 / 4; align-content: start; align-self: end; gap: 16px; min-height: calc(100dvh - 32px); }
     .hal[data-dag=maandag] .zij { grid-row: 1 / 5; }
     .hal[data-dag=maandag] .randen { order: 0; }
     .zij > * { margin-inline: 0 !important; }
@@ -110,7 +124,8 @@
     .week { grid-column: 1; }
     .week .weekkaart { margin-inline: 0; }
     .weekkaart ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
-    .kamers { grid-column: 1; padding: 0; }
+    .kamers { display: flex; grid-column: 1; flex-direction: column; justify-content: flex-end; align-self: stretch; padding: 0; }
+    .loopmee { min-height: calc(100dvh - clamp(300px, 40vh, 460px) - 132px); }
 }
 
 

@@ -50,6 +50,23 @@
 @keyframes pop { 0%, 55% { background-position-x: 0; } 56%, 100% { background-position-x: 100%; } }
 .bewoner { position: absolute; z-index: 1; bottom: 2%; left: 50%; height: 55%; translate: -50% 0; filter: drop-shadow(0 2px 2px #0008); }
 
+/* De strook: twee rijen van zes die in elkaar grijpen. */
+.strook { composes: kantoor from './kleuren.module.css'; }
+.strook ul { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.strook li { grid-column-end: span 2; padding: 0 1.5px; }
+.strook li:nth-child(7) { grid-column-start: 2; }
+.strook li:nth-child(n + 7) { margin-top: calc(100% * -0.17); }
+.strook a { display: block; aspect-ratio: 0.94; padding: 2px; background: var(--hout-diep); clip-path: polygon(50% 0, 100% 20%, 100% 80%, 50% 100%, 0 80%, 0 20%); outline: 0; }
+.strook span { position: relative; display: grid; place-items: center; height: 100%; background: 50% 60% / cover no-repeat; clip-path: inherit; }
+.strook span::before { content: ""; position: absolute; inset: 0; background: var(--nacht); opacity: 0.5; }
+.strook [data-lamp=voor_jou] span::before { opacity: 0.15; }
+.strook [data-uit] span::before { opacity: 0.78; }
+.strook [data-lamp=voor_jou] a { background: var(--goud); }
+.strook [data-lamp=vast] a { background: var(--vast); }
+.strook a:focus-visible { background: #ffe7ab; padding: 5px; }
+.strook b { position: relative; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 99px; background: var(--goud); color: var(--op-goud); font: 700 14px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.strook [data-lamp=vast] b { background: var(--vast); }
+
 /* Breed: 4-3-4, met de zin onder de naam. */
 @container (min-width: 600px) {
     .raat { --r: 1.16; --punt: 20; --spleet: 8px; grid-template-columns: repeat(8, minmax(0, 1fr)); }

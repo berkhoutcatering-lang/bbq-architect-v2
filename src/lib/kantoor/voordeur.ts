@@ -31,8 +31,14 @@ export interface HalTaak extends LijstTaak {
     tijd: string;
 }
 
-/** Een betalingsherinnering gaat voor alles en heeft op de voordeur zijn eigen plek bovenaan. */
+/** Een betalingsherinnering heeft op de voordeur zijn eigen regel, direct onder de bestellingen. */
 export const isHerinnering = (t: Pick<HalTaak, 'id'>): boolean => t.id.startsWith('herinnering-');
+
+/** "10 betalingsherinneringen". Eén afzender kan er meer gestuurd hebben; dat getal staat voorin zijn titel. */
+export function herinneringZin(l: readonly Pick<HalTaak, 'titel'>[]): string {
+    const n = l.reduce((t, x) => t + Number(/^(\d+) /.exec(x.titel)?.[1] ?? 1), 0);
+    return `${n} betalingsherinneringen`;
+}
 
 const kamerVan = (slug: string): RuimteId => RUIMTES.find((r) => r.agents.includes(slug))?.id ?? 'penthouse';
 

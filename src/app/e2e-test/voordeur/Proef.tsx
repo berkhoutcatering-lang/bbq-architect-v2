@@ -47,6 +47,7 @@ const rijen = (dag: string): PlanningRijen => ({
     afspraken: [{ id: 'a', title: 'Procureur in de smoker', date: dag, start_time: '08:00:00' }],
     vlees: [{ datum: dag, stuks: 74, gemaakt: 35 }],
 });
+const HERINNERING: HotelStand['taken'][number] = { id: 'herinnering-twee', kamer: 'factuur-prijs', soort: 'herinnering', titel: 'Betalingsherinnering van Proefbakkerij Zuid', onder: '€ 41,20 · mail van 20 december', href: '/mailbox?mail=twee' };
 const zeg = (rol: Bubbel['rol'], tekst: string, zoekt?: string): Bubbel => ({ rol, tekst, foto: false, kaarten: [], ...(zoekt ? { zoekt } : {}) });
 const GESPREK: Bubbel[] = [
     zeg('jij', 'Wie moet mij nog betalen?'), zeg('souschef', 'Twee klanten, samen € 345,00.\n\nProefklant Jansen: € 218,00, 5 dagen te laat.\nProefbedrijf Noord: € 127,00, uiterlijk 12 januari.', 'facturen'),
@@ -66,7 +67,7 @@ export default function Proef({ stand, dag, leeg, laden, stuk, scherm, kamer, pa
         ...(af || soort !== 'werk' ? [] : [{ id: '3', urgentie: 'vandaag' as const, tijd: '15:00', titel: 'Vleesbestelling voor donderdag', detail: '', actie: 'Afvinken', href: '', bron: 'notitie' as const, opKlik: () => setAf(true) }]),
         { id: 'f', urgentie: 'nu', tijd: '', titel: '2 facturen te laat', detail: 'samen € 345,00', actie: 'Open', href: '/facturen', bron: 'aandacht' },
     ], [leeg, af, soort]);
-    const { nu, rand } = useMemo(() => halTaken(leeg ? [] : stand.taken.filter((t) => soort === 'werk' || t.soort !== 'tellen'), taken), [leeg, stand, taken, soort]);
+    const { nu, rand } = useMemo(() => halTaken(leeg ? [] : [...stand.taken, HERINNERING].filter((t) => soort === 'werk' || t.soort !== 'tellen'), taken), [leeg, stand, taken, soort]);
     const week = bereik('week', vandaag);
     const extra = proefWeekRijen(vandaag), basis = rijen('2027-01-05');
     const bron: PlanningRijen = leeg ? LEEG : { ...basis, ...extra, klussen: [...basis.klussen, ...(extra.klussen ?? [])] };
