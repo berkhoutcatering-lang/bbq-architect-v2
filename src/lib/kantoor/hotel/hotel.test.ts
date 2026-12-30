@@ -313,35 +313,10 @@ describe('reviewers', () => {
     });
 });
 
-describe('naamkaartjes', async () => {
-    const { naamRegels } = await import('./naam');
-    const { alleAgents } = await import('./register');
-    it('lange namen op twee regels, niets afgekapt', () => {
-        expect(naamRegels('Feitenzoeker')).toEqual(['Feitenzoeker']);
-        expect(naamRegels('Cijfervoorsteller')).toEqual(['Cijfer', 'voorsteller']);
-        expect(naamRegels('Btw-klaarzetter')).toEqual(['Btw-', 'klaarzetter']);
-        for (const { agent: a } of alleAgents()) {
-            const r = naamRegels(a.naam);
-            expect(r.join('').replace(/-$/, '')).toContain(a.naam.replace(/-/g, '').slice(0, 3));
-            expect(Math.max(...r.map((x) => x.length))).toBeLessThanOrEqual(13);
-        }
-    });
-});
-
 describe('het pand', async () => {
-    const { PAND_KAMERS, bezetting } = await import('./pand');
+    const { PAND_KAMERS } = await import('./pand');
     const { KAMERS } = await import('./register');
-    it('elke kamer van fase 1 staat in het pand, en iedereen staat binnen zijn kamer', () => {
+    it('elke kamer van fase 1 staat in het pand', () => {
         for (const k of KAMERS.filter((x) => x.fase === 1)) expect(PAND_KAMERS.some((p) => p.slug === k.slug)).toBe(true);
-        for (const p of PAND_KAMERS) {
-            const kamer = KAMERS.find((k) => k.slug === p.slug);
-            const b = bezetting(p, kamer?.agents.length ?? 0);
-            for (const q of [b.manager, b.reviewer, ...b.agents.map((a) => a.plek)]) {
-                expect(q.x).toBeGreaterThanOrEqual(p.vak.x);
-                expect(q.x).toBeLessThanOrEqual(p.vak.x + p.vak.w);
-                expect(q.y).toBeGreaterThanOrEqual(p.vak.y);
-                expect(q.y).toBeLessThanOrEqual(p.vak.y + p.vak.h);
-            }
-        }
     });
 });

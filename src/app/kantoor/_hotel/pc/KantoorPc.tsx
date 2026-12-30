@@ -69,7 +69,7 @@ const past = (f: Filter, lamp: Status) => f === 'alles' || lamp === f || (f === 
 /** Vast zolang de kamer niet verandert: anders beginnen de poppetjes bij elke tik opnieuw. */
 const Kamerbeeld = memo(function Kamerbeeld({ ks, slug }: { ks: KamerStand | undefined; slug: string }) {
     const stand = useMemo(() => ({ kamers: ks ? [ks] : [] }), [ks]);
-    return <PandLeven stand={stand} modus="kamer" slug={slug} kaart className={s.doek} />;
+    return <PandLeven stand={stand} slug={slug} kaart className={s.doek} />;
 });
 
 function Kamers({ stand, filter, lijst, vb }: { stand: HotelStand; filter: Filter; lijst: boolean; vb: string }) {
