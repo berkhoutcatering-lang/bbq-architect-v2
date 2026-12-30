@@ -19,19 +19,21 @@ const MAX = 1000;
 
 export async function laadNacht(svc: SupabaseClient, orgId: string, nu: Date, userId?: string): Promise<Nacht> {
     const datum = amsterdamDatum(nu), van = new Date(amsterdamIso(datum, '00:00')).toISOString(), tot = new Date(amsterdamIso(datum, EINDE)).getTime();
-    const lees = async <T extends { created_at: string }>(vraag: PromiseLike<{ data: unknown; error: unknown }>): Promise<T[] | null> => {
+    const inNacht = (op: string) => { const t = Date.parse(op); return t >= Date.parse(van) && t < tot; };
+    const lees = async <T extends { created_at: string }>(vraag: PromiseLike<{ data: unknown; error: unknown }>, wanneer: (r: T) => string = (r) => r.created_at): Promise<T[] | null> => {
         try {
             const { data, error } = await vraag;
             const rijen = (data ?? []) as T[];
-            return error || rijen.length >= MAX ? null : rijen.filter((r) => new Date(r.created_at).getTime() < tot);
+            return error || rijen.length >= MAX ? null : rijen.filter((r) => inNacht(wanneer(r)));
         } catch { return null; }
     };
     const [facturen, mails, kosten] = await Promise.all([
-        lees(svc.from('kantoor_ketens').select('id, created_at').eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').in('plan->>stap', ['gelezen', 'geplaatst']).gte('created_at', van).limit(MAX)),
+        /* Een factuur kan nachten wachten op zijn beurt: `sinds` is het begin van het lezen. Een kopie nam een eerdere lezing over en telt niet mee. */
+        lees<{ created_at: string; plan: { sinds?: string; overgenomen_van?: string } | null }>(svc.from('kantoor_ketens').select('id, created_at, plan').eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').in('plan->>stap', ['gelezen', 'geplaatst']).gte('updated_at', van).limit(MAX), (k) => k.plan?.sinds ?? k.created_at),
         userId ? lees(svc.from('mail_berichten').select('id, created_at').eq('organization_id', orgId).eq('user_id', userId).eq('van_mij', false).gte('created_at', van).limit(MAX)) : null,
         lees<KostenRij>(svc.from('ai_usage').select('created_at, cost_eur_cents, metadata').eq('organization_id', orgId).gte('created_at', van).limit(MAX)),
     ]);
-    return { facturen: facturen?.length ?? null, mails: mails?.length ?? null, eur: kosten?.reduce((s, k) => s + eurVan(k), 0) ?? null };
+    return { facturen: facturen?.filter((k) => !k.plan?.overgenomen_van).length ?? null, mails: mails?.length ?? null, eur: kosten?.reduce((s, k) => s + eurVan(k), 0) ?? null };
 }
 
 /** "Vannacht: 4 facturen gelezen, 12 mails gesorteerd, € 0,28 aan AI." null als er niets te melden is. */

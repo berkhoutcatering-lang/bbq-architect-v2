@@ -58,7 +58,8 @@ export interface Bronnen {
     bolletjes: BolletjeRij[];
     keuzes: { vraag: string; gekozen: string | null }[];
     wachtendOpJou: number;
-    kosten: { vandaagEur: number; veertienEur: number; perKetting: { ketting: string; eur: number }[] };
+    /** vandaagEur null = niet te lezen; dan staat er geen bedrag. */
+    kosten: { vandaagEur: number | null; veertienEur: number; perKetting: { ketting: string; eur: number }[] };
     /** Open ontvangstconcepten (nog uit te pakken). */
     teUitpakken: number;
     /** Paspoorten: per vakje de status. */
@@ -117,7 +118,7 @@ export interface HotelStand {
     /** Eén regel over vannacht; null als er niets te melden is. */
     nacht: string | null;
     kelder: {
-        vandaagEur: number;
+        vandaagEur: number | null;
         veertienEur: number;
         perKetting: { ketting: string; eur: number }[];
         bolletjes: Record<'groen' | 'oranje' | 'rood', number>;
@@ -197,7 +198,7 @@ function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, Bolle
         const st = vakjes.map((v) => p.vakjes[v]?.status ?? 'leeg');
         if (st.some((s) => s === 'concept' || s === 'klaar')) return { id, status: 'klaar', zin: `${p.naam}: ingevuld`, wanneer: p.updated_at, kostenCents: 0 };
         const melding = vakjes.map((v) => p.vakjes[v]?.melding).find(Boolean);
-        if (melding) return { id, status: 'vast', zin: `${p.naam}: ${melding}`, wanneer: p.updated_at, kostenCents: 0 };
+        if (melding) return { id, status: 'vast', zin: `${p.naam}: ${gewoon(melding)}`, wanneer: p.updated_at, kostenCents: 0 };
     }
 
     if (kamer.slug === 'studio' && b.studioFotos.length) {
@@ -207,7 +208,7 @@ function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, Bolle
         }
     }
 
-    if (bol.length && bol.every((x) => x.kleur === 'groen')) return { id, status: 'klaar', zin: bol[0].reden, wanneer: bol[0].laatsteRun, kostenCents: 0 };
+    if (bol.length && bol.every((x) => x.kleur === 'groen')) return { id, status: 'klaar', zin: gewoon(bol[0].reden), wanneer: bol[0].laatsteRun, kostenCents: 0 };
     if (bol.length) return { id, status: 'vrij', zin: 'Draait niet zoals het hoort. Zie Onderhoud.', wanneer: bol[0].laatsteRun, kostenCents: 0 };
     return leeg(id);
 }
@@ -281,7 +282,7 @@ export function bouwStand(b: Bronnen): HotelStand {
                 return metOud({
                     id,
                     status: vanBon(o),
-                    zin: o.fout ?? o.onderwerp,
+                    zin: o.fout ? gewoon(o.fout) : o.onderwerp,
                     wanneer: o.updated_at ?? o.created_at,
                     kostenCents: ops.filter((x) => x.kamer === kamer.slug && x.wie === id).reduce((s, x) => s + Number(x.kosten_cents ?? 0), 0),
                 });
@@ -304,7 +305,7 @@ export function bouwStand(b: Bronnen): HotelStand {
         ];
 
         if (open && facturen.length) {
-            bord = [...bord, ...facturen.filter((o) => o.wie === 'manager').map((o) => ({ id: o.id, onderwerp: o.fout ? `${o.onderwerp}: ${o.fout}` : o.onderwerp ?? 'Factuur', wie: 'manager', status: vanOpdracht(o.status), wanneer: o.created_at, href: deurVan(kamer.slug, vanOpdracht(o.status), o), ...(o.mail ? { mail: o.mail } : {}) }))];
+            bord = [...bord, ...facturen.filter((o) => o.wie === 'manager').map((o) => ({ id: o.id, onderwerp: o.fout ? `${o.onderwerp}: ${gewoon(o.fout)}` : o.onderwerp ?? 'Factuur', wie: 'manager', status: vanOpdracht(o.status), wanneer: o.created_at, href: deurVan(kamer.slug, vanOpdracht(o.status), o), ...(o.mail ? { mail: o.mail } : {}) }))];
         }
         /* Wat op jou wacht of vastzit staat bovenaan: dat mag niet van het bord vallen. Tellen doen we vóór het afkappen. */
         const alle = bord.map((r) => metOud({ href: deurVan(kamer.slug, r.status), ...r }));
@@ -317,7 +318,7 @@ export function bouwStand(b: Bronnen): HotelStand {
             if (k?.plan?.review) {
                 Object.assign(reviewer, metOud({
                     status: k.plan.review.goed ? 'klaar' as const : 'vast' as const,
-                    zin: k.plan.review.goed ? `${k.titel ?? 'Factuur'}: goedgekeurd` : (k.plan.review.punten ?? [])[0] ?? 'afgekeurd',
+                    zin: k.plan.review.goed ? `${k.titel ?? 'Factuur'}: goedgekeurd` : gewoon((k.plan.review.punten ?? [])[0] ?? 'afgekeurd'),
                     wanneer: k.created_at,
                 }));
             }
@@ -335,8 +336,8 @@ export function bouwStand(b: Bronnen): HotelStand {
             wanneer: bord[0]?.wanneer ?? null,
             kostenCents: 0,
         };
-        const net = (p: PoppetjeStand): PoppetjeStand => (p.zin === null ? p : { ...p, zin: alsTitel(gewoon(p.zin)) });
-        bord = bord.map((r) => ({ ...r, onderwerp: alsTitel(gewoon(r.onderwerp)) }));
+        const net = (p: PoppetjeStand): PoppetjeStand => (p.zin === null ? p : { ...p, zin: alsTitel(p.zin) });
+        bord = bord.map((r) => ({ ...r, onderwerp: alsTitel(r.onderwerp) }));
         return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents: agents.map(net), reviewer: net(reviewer), bord, lopend, tel, oudeFout: samen.some((x) => x.oud) };
     });
 
@@ -363,3 +364,9 @@ export function bouwStand(b: Bronnen): HotelStand {
         },
     };
 }
+
+/**
+ * Wat een medewerker ziet: de kamers en wat de teams doen. Wat op de eigenaar
+ * wacht (facturen, herinneringen, keuzes), de kosten en het nachtrapport niet.
+ */
+export const voorMedewerker = (s: HotelStand): HotelStand => ({ ...s, taken: [], nacht: null, penthouse: { keuzes: [], wachtendOpJou: 0, facturen: 0, later: 0 }, kelder: { ...s.kelder, vandaagEur: null, veertienEur: 0, perKetting: [] } });

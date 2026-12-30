@@ -79,5 +79,5 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
         };
         return q;
     }
-    return { client: { from } as never, db };
+    return { client: { from, rpc: async () => ({ data: [], error: null }) } as never, db };
 }

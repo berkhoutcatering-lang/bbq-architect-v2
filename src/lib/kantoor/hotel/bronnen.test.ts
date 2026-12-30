@@ -25,10 +25,14 @@ function kapot(client: Awaited<Parameters<typeof laadBronnen>[0]>, tabel: string
 describe('een bron die niet leest', () => {
     const { client } = nepSupabase({ kantoor_kettingsoorten: [{ soort: 'drank', modus: 'schaduw' }] });
     it('alles gelezen: er ontbreekt niets', async () => expect((await laadBronnen(client, 'org', NU)).mist).toEqual([]));
-    it.each([['kantoor_ketens', 'vragen'], ['kantoor_keuzes', 'vragen'], ['kantoor_ketens', 'facturen'], ['voorraad_invoer', 'leveringen'], ['kantoor_kettingsoorten', 'vragen']])('%s stuk: het scherm hoort dat %s ontbreken', async (tabel, wat) => {
+    it.each([['kantoor_ketens', 'vragen'], ['kantoor_keuzes', 'vragen'], ['kantoor_ketens', 'facturen'], ['voorraad_invoer', 'leveringen'], ['kantoor_kettingsoorten', 'vragen'], ['kantoor_opdrachten', 'het werk van het team'], ['cron_runs', 'de vaste taken'], ['kantoor_concepten', 'de voorstellen'], ['product_paspoort', 'de paspoorten'], ['studio_fotos', 'de foto’s']])('%s stuk: het scherm hoort dat %s ontbreken', async (tabel, wat) => {
         const b = await laadBronnen(kapot(client, tabel), 'org', NU);
         expect(b.mist).toContain(wat);
         expect(bouwStand(b).mist).toEqual(b.mist);
+    });
+    it('kosten niet te lezen: geen bedrag, ook geen nul', async () => {
+        expect(bouwStand(await laadBronnen(kapot(client, 'ai_usage'), 'org', NU)).kelder.vandaagEur).toBeNull();
+        expect(bouwStand(await laadBronnen(client, 'org', NU)).kelder.vandaagEur).toBe(0);
     });
 });
 

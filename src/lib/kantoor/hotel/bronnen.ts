@@ -88,8 +88,9 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             const { data, error } = await svc.from('kantoor_opdrachten')
                 .select('id, keten_id, kamer, wie, onderwerp, status, kosten_cents, fout, created_at, updated_at')
                 .eq('organization_id', orgId).is('taak_id', null).gte('created_at', sinds).order('created_at', { ascending: false }).limit(600);
-            return error ? null : ((data ?? []) as OpdrachtRij[]).filter((o) => !isTestwerk(o.onderwerp));
-        }, null),
+            if (error) throw error;
+            return ((data ?? []) as OpdrachtRij[]).filter((o) => !isTestwerk(o.onderwerp));
+        }, null, 'het werk van het team'),
         veilig<KetenRij[]>(async () => {
             /* Kunnen we de schakelaars niet lezen, dan is het proef: zonder dat akkoord wacht er niets op jou. */
             const modi = await laadModi(svc).catch((): Modi => { mist.add('vragen'); return new Map(); });
@@ -109,7 +110,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         veilig(async () => {
             const l = await leesLogboek(svc, nu);
             return maakBolletjes(l, nu).map((b) => ({ taak: b.taak, kleur: b.kleur, reden: b.reden, laatsteRun: b.laatsteRun }));
-        }, []),
+        }, [], 'de vaste taken'),
         veilig(async () => {
             const rijen = eis<{ vraag: string; gekozen: string | null; keten_id: string }>(await svc.from('kantoor_keuzes').select('vraag, gekozen, positie, keten_id')
                 .eq('organization_id', orgId).eq('datum', datum).order('positie'));
@@ -130,11 +131,11 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
             const per = new Map<string, number>();
             for (const d of k.dagen) per.set(d.ketting, (per.get(d.ketting) ?? 0) + d.eur);
             return {
-                vandaagEur: k.vandaagEur,
+                vandaagEur: k.gelezen ? k.vandaagEur : null,
                 veertienEur: k.dagen.filter((d) => d.dag <= vandaag).reduce((s, d) => s + d.eur, 0),
                 perKetting: [...per].map(([ketting, eur]) => ({ ketting, eur })).sort((a, b) => b.eur - a.eur).slice(0, 6),
             };
-        }, { vandaagEur: 0, veertienEur: 0, perKetting: [] }),
+        }, { vandaagEur: null, veertienEur: 0, perKetting: [] }),
         veilig(async () => {
             const lijsten = eis<Pick<Levering, 'dossier_id' | 'voorraad_invoer_regels'> & { ketting_id: string | null }>(await svc.from('voorraad_invoer').select('ketting_id, dossier_id, voorraad_invoer_regels(afgetikt_at, overslaan)')
                 .eq('organization_id', orgId).eq('status', 'concept').not('ketting_id', 'is', null).limit(200))
@@ -151,29 +152,30 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         veilig(async () => {
             const { data, error } = await svc.from('product_paspoort').select('vakjes, updated_at, winkel_producten(naam)')
                 .eq('organization_id', orgId).order('updated_at', { ascending: false }).limit(20);
-            if (error) return [];
+            if (error) throw error;
             return (data ?? []).map((p) => ({
                 naam: ((p.winkel_producten as unknown as { naam?: string } | null)?.naam) ?? 'Product',
                 vakjes: (p.vakjes ?? {}) as Record<string, { status: string; melding?: string | null }>,
                 updated_at: p.updated_at as string,
             }));
-        }, []),
+        }, [], 'de paspoorten'),
         veilig(async () => {
             const { data, error } = await svc.from('studio_fotos').select('sleutel, goed, created_at').order('created_at', { ascending: false }).limit(20);
-            return error ? [] : ((data ?? []) as { sleutel: string; goed: boolean; created_at: string }[]);
-        }, []),
+            if (error) throw error;
+            return (data ?? []) as { sleutel: string; goed: boolean; created_at: string }[];
+        }, [], 'de foto’s'),
         veilig(async () => {
             const { data, error } = await svc.from('kantoor_concepten').select('soort, titel, status, opmerkingen, created_at')
                 .eq('organization_id', orgId)
                 /* Foto's horen bij de Fotostraat; één shoot zou de andere concepten uit deze lijst duwen. */
                 .not('soort', 'in', '("foto","shootplan")')
                 .order('created_at', { ascending: false }).limit(60);
-            if (error) return [];
+            if (error) throw error;
             return (data ?? []).map((c) => ({
                 soort: c.soort as string, titel: c.titel as string, status: c.status as string,
                 opmerkingen: Array.isArray(c.opmerkingen) ? c.opmerkingen.length : 0, created_at: c.created_at as string,
             }));
-        }, []),
+        }, [], 'de voorstellen'),
         veilig(() => laadFacturen(svc, orgId, sinds), [], 'facturen'),
         veilig(async () => (userId ? laadHerinneringen(svc, orgId, userId) : []), [], 'betalingsherinneringen'),
         laadNacht(svc, orgId, nu, userId),

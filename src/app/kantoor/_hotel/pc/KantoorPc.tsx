@@ -46,7 +46,7 @@ export interface KantoorPcProps {
 
 const PLAATJES: Plaatje[] = ['krat', 'reken', 'doos', 'brief', 'steekwagen', 'boek'];
 const groet = (uur: number) => (uur < 6 ? 'Goedenacht' : uur < 12 ? 'Goedemorgen' : uur < 18 ? 'Goedemiddag' : 'Goedenavond');
-const euro = (e: number) => `€ ${e.toFixed(2).replace('.', ',')}`;
+const euro = (e: number | null) => e === null ? 'niet te lezen' : `€ ${e.toFixed(2).replace('.', ',')}`;
 
 function Tegel({ plaatje, groot }: { plaatje: Plaatje; groot?: boolean }) {
     return <span aria-hidden className={groot ? s.product : s.object} style={{ backgroundPositionX: `${(PLAATJES.indexOf(plaatje) / (PLAATJES.length - 1)) * 100}%` }} />;
@@ -87,7 +87,7 @@ function Kamers({ stand, filter, lijst, vb }: { stand: HotelStand; filter: Filte
         <ul className={`${s.kamers} ${lijst ? s.alslijst : ''}`}>
             {kamers.map((k) => (
                 <li key={k.slug}>
-                    <Link href={k.slug === 'bibliotheek' ? ruimteHref('bibliotheek') : teamHref(k.slug, !!vb)} className={s.kamer} data-status={k.lamp}>
+                    <Link href={k.slug === 'bibliotheek' ? `${ruimteHref('bibliotheek')}${vb ? '?voorbeeld=1' : ''}` : teamHref(k.slug, !!vb)} className={s.kamer} data-status={k.lamp}>
                         <span className={s.beeld}><Kamerbeeld ks={k.ks} slug={k.slug} /></span>
                         <span className={s.kamervoet}>
                             <span>

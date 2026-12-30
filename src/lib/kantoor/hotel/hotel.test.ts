@@ -313,6 +313,15 @@ describe('reviewers', () => {
     });
 });
 
+it('een medewerker ziet de kamers, niet wat op de eigenaar wacht of wat het kost', async () => {
+    const { bouwStand, voorMedewerker } = await import('./stand');
+    const { voorbeeldBronnen } = await import('./voorbeeld');
+    const s = bouwStand(voorbeeldBronnen()), m = voorMedewerker(s);
+    expect(s.taken.length).toBeGreaterThan(0);
+    expect(m.kamers).toEqual(s.kamers);
+    expect([m.taken, m.nacht, m.penthouse.keuzes, m.penthouse.facturen, m.kelder.vandaagEur, m.kelder.perKetting]).toEqual([[], null, [], 0, null, []]);
+});
+
 describe('het pand', async () => {
     const { PAND_KAMERS } = await import('./pand');
     const { KAMERS } = await import('./register');

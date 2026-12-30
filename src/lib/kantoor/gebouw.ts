@@ -57,7 +57,8 @@ function rustzin(r: Ruimte, b: GebouwBron, open: readonly KamerStand[]): string 
     if (!b.kamers) return '';
     if (!open.length) return 'Hier werk je zelf';
     const heeft = (s: KamerStand['lampje']) => open.some((k) => k.lampje === s);
-    return heeft('wacht_op_jou') ? 'Kan wachten tot zondag' : heeft('bezig') ? 'Aan het werk' : heeft('proef') ? 'Oefende mee' : heeft('klaar') ? 'Alles klaar' : 'Rustig';
+    /* Op zondag en maandag staat elke vraag van het team al als taak in de lijst, vaak in het penthouse; hier niet nog eens meetellen. */
+    return heeft('wacht_op_jou') ? (b.soort === 'werk' ? 'Kan wachten tot zondag' : 'Wacht op een antwoord') : heeft('bezig') ? 'Aan het werk' : heeft('proef') ? 'Oefende mee' : heeft('klaar') && !open.some((k) => k.oudeFout) ? 'Alles klaar' : 'Rustig';
 }
 
 /** Is hier vandaag gewerkt? Alleen wat een team echt vastlegde telt; iemand zonder werk heeft geen tijdstip van vandaag. */
@@ -75,8 +76,7 @@ function lampje(r: Ruimte, b: GebouwBron): Kamerbeeld {
     const werkdag = b.soort === 'werk', rand = hier(b.rand);
     const open = (b.kamers ?? []).filter((k) => k.open && r.agents.includes(k.slug));
     const vast = open.some((k) => k.lampje === 'vast');
-    /* Een vraag van het team die (nog) niet op je lijst staat, telt alleen op zondag en maandag. */
-    const jij = werkdag ? hier(b.nu) : hier(b.nu) + rand || open.reduce((n, k) => n + (k.lampje === 'wacht_op_jou' ? k.tel.wacht_op_jou : 0), 0);
+    const jij = werkdag ? hier(b.nu) : hier(b.nu) + rand;
     if (jij) return { lamp: 'voor_jou', getal: jij, zin: vast ? `${jij} voor jou, loopt vast` : !werkdag ? `${jij} voor jou` : jij === 1 ? '1 ding voor vandaag' : `${jij} dingen voor vandaag` };
     if (vast) return { lamp: 'vast', getal: 0, zin: 'Loopt vast' };
     const zin = rand ? `${rand} voor zondag` : rustzin(r, b, open);
@@ -96,7 +96,8 @@ const opsomming = (l: readonly string[]) => (l.length > 1 ? `${l.slice(0, -1).jo
 
 /** Eén zin over het hele gebouw. `mist`: er kon iets niet gelezen worden, dan zegt hij nooit dat er niets is. */
 export function gebouwzin(c: readonly Cel[], mist: boolean): string {
-    if (c.every((x) => !x.beeld.zin)) return '';
+    /* Een kamer die uit staat weet dat al tijdens het laden; de rest nog niet. */
+    if (c.every((x) => !x.beeld.zin || x.beeld.uit)) return '';
     const jij = c.filter((x) => x.beeld.lamp === 'voor_jou'), vast = c.filter((x) => /loopt vast/i.test(x.beeld.zin));
     const n = jij.reduce((t, x) => t + x.beeld.getal, 0);
     const eerst = n ? `${n === 1 ? 'Er ligt 1 ding' : `Er liggen ${n} dingen`} voor je klaar, in ${jij.length === 1 ? jij[0].kamer.naam : `${jij.length} kamers`}.` : mist ? 'Niet alles was te lezen.' : 'Er ligt niets voor je klaar.';

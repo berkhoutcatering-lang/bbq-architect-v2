@@ -26,9 +26,9 @@ const VERTAAL: [RegExp, string][] = [
     [/^Niet afgemeld$/, 'Begonnen, maar niet afgemaakt.'],
 ];
 /* Sleutelnamen, foutcodes en stukken code. */
-export const TECHNIEK = /\b[A-Z][A-Z0-9]+_[A-Z0-9_]+\b|\bPGRST\w*|\bE[A-Z]{5,}\b|\b\w*(?:Error|Exception)\b|\bHTTP\b|\bJSON\b|\bundefined\b|\bfetch failed\b|\btime-?out\b|\bcron\b|https?:|[{}]|^\d{3}$/;
+export const TECHNIEK = /\b[A-Z]{2,}(?:_[A-Z]{2,})+\b|\bPGRST\w*|\bE(?:CONN[A-Z]+|TIMEDOUT|NOTFOUND|AI_AGAIN|PIPE|ACCES|NOENT|HOSTUNREACH|NETUNREACH)\b|\b[A-Z]\w*(?:Error|Exception)\b|^Error\b|\bError:|\bHTTP\b|\bJSON\b|\bundefined\b|\bfetch failed\b|\btime-?out\b|\bcron\b|https?:|[{}]|^\d{3}$/;
 
-/** Elke zin die van het logboek of een werkbon komt, in gewone taal. Wat echt techniek is, staat uitgelegd bij Onderhoud. */
+/** Een reden of fout uit het logboek of van een werkbon, in gewone taal. Nooit voor een naam of factuurnummer: die kunnen op een code lijken. Wat echt techniek is, staat uitgelegd bij Onderhoud. */
 export function gewoon(tekst: string): string {
     for (const [zoek, zin] of VERTAAL) if (zoek.test(tekst)) return zin.replace('$1', zoek.exec(tekst)?.[1] ?? '');
     return TECHNIEK.test(tekst) ? 'Er ging technisch iets mis. De uitleg staat bij Onderhoud.' : tekst;

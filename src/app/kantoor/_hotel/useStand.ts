@@ -1,6 +1,6 @@
 'use client';
 
-/** De stand van het kantoor (alleen voor de eigenaar), voor het beginscherm en de kamers. Alleen lezen. */
+/** De stand van het kantoor, voor het beginscherm en de kamers. Alleen lezen. */
 import { useEffect, useState } from 'react';
 import type { HotelStand } from '@/lib/kantoor/hotel/stand';
 

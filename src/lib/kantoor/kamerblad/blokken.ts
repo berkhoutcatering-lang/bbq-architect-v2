@@ -144,7 +144,7 @@ export function onderhoudBlokken(b: { koppelingen: readonly Koppeling[]; op: str
             kop: 'Achter de schermen',
             rijen: [
                 { id: 'taken', titel: 'Vaste taken', sub: slecht.length ? `${b.bolletjes.length - slecht.length} van ${b.bolletjes.length} lopen goed` : `Alle ${b.bolletjes.length} lopen op tijd`, rechts: slecht.length ? `${slecht.length} nakijken` : 'Werkt', toon: slecht.some((x) => x.kleur === 'rood') ? 'fout' : slecht.length ? 'let' : 'goed', href: '/systeem/onderhoud' },
-                ...slecht.slice(0, 4).map((x) => ({ id: `taak-${x.taak}`, titel: x.wat, sub: gewoon(x.reden), href: '/kantoor/kamer/onderhoud' })),
+                ...slecht.slice(0, 4).map((x) => ({ id: `taak-${x.taak}`, titel: x.wat, sub: gewoon(x.reden), href: '/systeem/onderhoud' })),
                 { id: 'kosten', titel: 'Kosten van de AI', sub: `In ${b.maand} tot nu toe`, rechts: formatEur(b.maandEur), href: '/instellingen/ai-usage' },
                 { id: 'voorbeeld', titel: 'Rondkijken met verzonnen gegevens', sub: 'Zo ziet het kantoor eruit als er veel gebeurt', href: '/kantoor?voorbeeld=1' },
             ],

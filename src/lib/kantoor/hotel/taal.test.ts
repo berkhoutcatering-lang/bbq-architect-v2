@@ -33,6 +33,13 @@ describe('geen techniek op het scherm', () => {
         for (const t of ['SUPABASE_URL ontbreekt', 'TypeError: x', 'PGRST202', 'ECONNRESET', 'HTTP 500', '{"a":1}', 'timeout']) expect(gewoon(t)).toBe('Er ging technisch iets mis. De uitleg staat bij Onderhoud.');
         for (const t of ['De factuur telt niet op.', 'Alcohol niet op de site van de brouwer', 'Factuur 512 van Proefhuis', 'BTW klopt niet', 'IPA 33 cl']) expect(gewoon(t)).toBe(t);
     });
+    it('een naam of factuurnummer dat op een code lijkt, blijft gewoon staan', () => {
+        for (const t of ['ELINGS 20261234', 'EUROMA F-12', 'INV_2026_0012 telt niet op', 'Trial and Error IPA', 'ESPRESSO Stout', 'EDELWEISS Hefe']) expect(gewoon(t)).toBe(t);
+        const s = bouwStand({ ...voorbeeldBronnen(NU), opdrachten: [{ ...bon('manager', null), onderwerp: 'ACME_BREW Error: het bier' }], facturen: factuurbord([kaart({ leverancier: 'ACME_BREW', stand: 'klopt_niet', vraag: null, punten: ['HTTP 500'] })]) });
+        expect(s.kamers.find((k) => k.slug === 'bierkenner')!.bord[0].onderwerp).toBe('ACME_BREW Error: het bier');
+        /* De naam blijft leesbaar, alleen de reden wordt vertaald. */
+        expect(s.kamers.find((k) => k.slug === 'factuur-prijs')!.bord.map((r) => r.onderwerp)).toContain('ACME_BREW VF-1: Er ging technisch iets mis. De uitleg staat bij Onderhoud.');
+    });
     it('een mailadres is nooit een titel', () => {
         expect(alsTitel('info@proef.test · Factuur 12')).toBe('Onbekende afzender · Factuur 12');
         expect(alsTitel('Mail van jan@proef.test')).toBe('Mail van onbekende afzender');

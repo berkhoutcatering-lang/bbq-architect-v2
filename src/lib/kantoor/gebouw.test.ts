@@ -46,7 +46,8 @@ describe('kamerbeeld: één lampje, drie standen', () => {
     });
     it('een oude fout kleurt geen kamer; alleen Onderhoud noemt hem', () => {
         const kamers = [kamer('factuur-prijs', 'klaar', { oudeFout: true }), kamer('onderhoud', 'klaar')];
-        expect(zie('factuur', { kamers })).toEqual({ lamp: 'rustig', getal: 0, zin: 'Alles klaar' });
+        /* Niet "Alles klaar": er ligt nog iets. */
+        expect(zie('factuur', { kamers })).toEqual({ lamp: 'rustig', getal: 0, zin: 'Rustig' });
         expect(zie('onderhoud', { kamers })).toEqual({ lamp: 'rustig', getal: 0, zin: 'Oude fout bij Factuur & prijs' });
         expect(zie('onderhoud', { kamers: [kamer('factuur-prijs', 'klaar', { oudeFout: true }), kamer('studio', 'klaar', { oudeFout: true })] }).zin).toBe('Oude fouten in 2 kamers');
         expect(zie('onderhoud').zin).toBe(`AI vandaag ${formatEur(0.42)}`);
@@ -59,16 +60,25 @@ describe('kamerbeeld: één lampje, drie standen', () => {
         expect(zie('bibliotheek').zin).toBe('Jouw regels');
         expect(zie('ontvangst', { kamers: [kamer('ontvangst', 'bezig')] })).toEqual({ lamp: 'rustig', getal: 0, zin: 'Aan het werk', bezig: true });
     });
-    it('een vraag van het team zonder regel op je lijst: op zondag goud met het aantal, op een werkdag kan hij wachten', () => {
+    it('een vraag van het team telt één keer: als taak in de lijst, niet nog eens in de kamer van het team', () => {
         const kamers = [kamer('secretariaat', 'wacht_op_jou')];
         expect(zie('penthouse', { kamers })).toEqual({ lamp: 'rustig', getal: 0, zin: 'Kan wachten tot zondag' });
-        expect(zie('penthouse', { kamers, soort: 'zondag', vandaag: ZO })).toEqual({ lamp: 'voor_jou', getal: 2, zin: '2 voor jou' });
+        expect(zie('penthouse', { kamers, soort: 'zondag', vandaag: ZO })).toEqual({ lamp: 'rustig', getal: 0, zin: 'Wacht op een antwoord' });
+        const leeg = { ...voorbeeldBronnen(new Date('2027-01-03T09:00:00Z')), opdrachten: [], facturen: [], keuzes: [], herinneringen: [], teUitpakken: 0, ketens: [{ id: 'd', soort: 'drank', titel: 'Proefbier', status: 'wacht_op_jou', created_at: '2027-01-02T06:00:00Z' }] };
+        const s = bouwStand(leeg), t = halTaken(s.taken, []);
+        expect(s.kamers.some((k) => k.lampje === 'wacht_op_jou')).toBe(true);
+        expect([...t.nu, ...t.rand]).toHaveLength(1);
+        expect(gebouwzin(cellen({ soort: 'zondag', vandaag: ZO, ...t, kamers: s.kamers, planning: [], aiVandaagEur: 0 }), false)).toMatch(/^Er ligt 1 ding voor je klaar/);
     });
     it('verzint niets zolang de stand niet bekend is', () => {
         for (const id of ['factuur', 'onderhoud']) expect(zie(id, { kamers: null, aiVandaagEur: null })).toEqual({ lamp: 'rustig', getal: 0, zin: '' });
         expect(zie('planning', { planning: null }).zin).toBe('');
         for (const r of GEBOUW) expect(zie(r.id, { nu: null, rand: null })).toEqual({ lamp: 'rustig', getal: 0, zin: '' });
         expect(gebouwzin(cellen({ ...basis, nu: null }), false)).toBe('');
+        /* Ook niet als er een kamer uit staat: die zegt dat al tijdens het laden. */
+        const laadt = cellen({ ...basis, nu: null, rand: null, kamers: null }, { verborgen: ['/winkel/paspoort'], isPlatformAdmin: false });
+        expect(laadt.find((c) => c.kamer.id === 'bierkenner')!.beeld.uit).toBe(true);
+        expect(gebouwzin(laadt, false)).toBe('');
     });
     it('met de voorbeeldgegevens heeft elke kamer één antwoord, en goud gaat altijd samen met een getal', () => {
         const stand = bouwStand(voorbeeldBronnen(new Date('2027-01-05T07:30:00Z')));
