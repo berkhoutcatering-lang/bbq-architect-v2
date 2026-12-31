@@ -5,7 +5,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, ty
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import type { DbEvent, Offerte, InventoryItem, Factuur, Notification, KPIs, AppContextValue } from '@/types';
-import { isVervallen } from '@/lib/factuurStatus';
+import { aantalTeLaat } from '@/lib/factuurStatus';
 import { whenIdle } from '@/lib/whenIdle';
 import { LIVE_TABELLEN } from '@/lib/toestel';
 
@@ -31,8 +31,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             supabase.from('inventory').select('id,naam,current_stock,min_stock,unit').eq('organization_id', orgId),
             /* Oudste vervaldatum eerst: zonder volgorde gaf limit(10) een
                willekeurige greep, en kon de teller voor achterstallige
-               facturen er net de verkeerde tien uitpikken. */
-            supabase.from('facturen').select('id,nummer,status,client_naam,vervaldatum,items').eq('organization_id', orgId).in('status', ['concept', 'verzonden', 'verlopen']).order('vervaldatum', { ascending: true, nullsFirst: false }).limit(10),
+               facturen er net de verkeerde tien uitpikken.
+               Een concept is niet verstuurd en hoort hier dus niet bij (lib/factuurStatus.ts). */
+            supabase.from('facturen').select('id,nummer,status,client_naam,vervaldatum,items').eq('organization_id', orgId).in('status', ['verzonden', 'vervallen']).order('vervaldatum', { ascending: true, nullsFirst: false }).limit(200),
         ]);
 
         setUpcomingEvents((evRes.data || []) as DbEvent[]);
@@ -131,11 +132,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             pushNotification(verlopenOffertes.length + ' offerte(s) verlopen — controleer of klant heeft gereageerd', 'warning', 8000);
         }
 
-        const overdueFacturen = openFacturen.filter(function (f) {
-            return isVervallen(f, today);
-        });
-        if (overdueFacturen.length > 0) {
-            pushNotification(overdueFacturen.length + ' factuur/facturen over vervaldatum — neem actie', 'error', 8000);
+        const teLaat = aantalTeLaat(openFacturen, today);
+        if (teLaat > 0) {
+            pushNotification(teLaat + (teLaat === 1 ? ' factuur is' : ' facturen zijn') + ' te laat betaald', 'error', 8000);
         }
 
         if (lowStockItems.length > 0) {
@@ -150,8 +149,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lowStockItems.length > 0) badges['/voorraad'] = lowStockItems.length;
     const verlopenOff = activeOffertes.filter(function (o) { return (o.status === 'concept' || o.status === 'verzonden') && o.geldig_tot && o.geldig_tot <= today2; });
     if (verlopenOff.length > 0) badges['/offertes'] = verlopenOff.length;
-    const overdueF = openFacturen.filter(function (f) { return f.vervaldatum && f.vervaldatum < today2; });
-    if (overdueF.length > 0) badges['/facturen'] = overdueF.length;
+    const teLaat = aantalTeLaat(openFacturen, today2);
+    if (teLaat > 0) badges['/facturen'] = teLaat;
     const soonEv = upcomingEvents.filter(function (e) { return e.date >= today2 && e.date <= tomorrow && e.status === 'confirmed'; });
     if (soonEv.length > 0) badges['/events'] = soonEv.length;
 

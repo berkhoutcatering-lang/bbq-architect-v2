@@ -5,8 +5,7 @@
  * blijft 1-op-1 met courses.status zodat persistentie simpel is.
  */
 
-import { allergieWat } from '../../_lib/allergie';
-import type { Course, CourseStatus, CourseStep, AllergyEntry } from '../../_types/service';
+import type { Course, CourseStatus, CourseStep } from '../../_types/service';
 import type { TableZoneInfo } from '@/lib/floorPlanZones';
 
 /* Tafel-status zoals het design hem kent. */
@@ -86,7 +85,7 @@ export const SB_COACH_KEY = 'sbv2_coach_v1';
 export const SB_COACH: { titel: string; tekst: string; pos: 'rail' | 'actie' | 'rook' }[] = [
     { titel: 'Gangen op volgorde', tekst: 'Links staat de hele avond chronologisch. De gang met de oranje rand is waar je nu aan werkt — tik op een gang voor de kookkaart.', pos: 'rail' },
     { titel: 'Eén knop per gang', tekst: 'De grote knop onderaan volgt de status: starten, klaar melden, geserveerd. Nooit meer dan één keuze tegelijk.', pos: 'actie' },
-    { titel: 'Rook denkt mee', tekst: 'De strip bovenaan toont het laatste advies van Rook. Tik erop om het hele gesprek te openen of iets te vragen.', pos: 'rook' },
+    { titel: 'Rook denkt mee', tekst: 'De strip bovenaan toont wat nu telt, allergieën eerst. Tik erop om Rook iets te vragen.', pos: 'rook' },
 ];
 
 /* ── Actieplan-stappen groeperen per gerecht ──
@@ -126,21 +125,19 @@ export function groepeerStappen(course: Course): StapGroep[] {
 export interface NuInfo {
     miseMis: { item: string; qty: string }[];
     volgendeStap: string | null;
-    strengeAllergieen: string[];
+    mise: { toon: 'ok' | 'warn' | 'info'; kop: string; sub: string };
 }
 
-export function berekenNu(course: Course, checks: CourseChecks, allergieen: AllergyEntry[]): NuInfo {
+export function berekenNu(course: Pick<Course, 'mise' | 'steps'>, checks: CourseChecks): NuInfo {
     const miseMis = course.mise.filter((_, i) => !checks.mise[String(i)]);
     const volgende = course.steps.find(s => !checks.stappen[String(s.n)]);
-    const streng = [...new Set(
-        allergieen
-            .filter(a => a.severity === 'critical')
-            .map(a => `${a.table > 0 ? `T${a.table}` : 'Tafel onbekend:'} ${allergieWat(a).toLowerCase()}`),
-    )];
     return {
         miseMis: miseMis.map(m => ({ item: m.item, qty: m.qty })),
+        /* Zonder lijst is er niets afgevinkt: dan staat er ook niets klaar. */
+        mise: course.mise.length === 0 ? { toon: 'info', kop: 'Geen mise-lijst', sub: 'niets om af te vinken' }
+            : miseMis.length ? { toon: 'warn', kop: `${miseMis[0].item}${miseMis.length > 1 ? ` +${miseMis.length - 1}` : ''}`, sub: 'mise mist nog' }
+            : { toon: 'ok', kop: 'Mise compleet', sub: 'alles afgevinkt' },
         volgendeStap: volgende ? volgende.action : null,
-        strengeAllergieen: streng,
     };
 }
 

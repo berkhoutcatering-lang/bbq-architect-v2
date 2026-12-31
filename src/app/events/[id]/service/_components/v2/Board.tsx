@@ -15,6 +15,7 @@ import {
 import type { ServiceEvent, Course, AllergyEntry } from '../../_types/service';
 import type { TableZoneInfo } from '@/lib/floorPlanZones';
 import type { ServiceZone } from '@/types/database.types';
+import { allergieStand } from '../../_lib/allergie';
 import { SBPhoto, SBDot, SBStatusPill, SBTableGrid, SBAllergieLijst, SBMiniMap, type MiniMapTafel } from './atoms';
 import {
     sbActie, sbTijd, gangTijdMin, tafelStatusVan, berekenNu,
@@ -154,7 +155,8 @@ export function SBFocusCard({ event, course, index, checks, tableZones, onSetTaf
 }) {
     const geserveerd = course.items.filter(i => i.served).length;
     const actie = sbActie(course, geserveerd, course.items.length);
-    const nu = berekenNu(course, checks, event.allergyTable);
+    const nu = berekenNu(course, checks);
+    const allergie = allergieStand(event);
     const gerechtNamen = (course.gerechten || []).map(g => g.naam).join(' · ') || course.description;
 
     return (
@@ -194,13 +196,18 @@ export function SBFocusCard({ event, course, index, checks, tableZones, onSetTaf
                 <div className="sb-nu" aria-label="Nu belangrijk">
                     <span className="sb-nu-label">Nu</span>
                     <div className="sb-nu-grid">
-                        <div className={`sb-nu-item ${nu.miseMis.length ? 'is-warn' : 'is-ok'}`}>
+                        <div className={`sb-nu-item is-${allergie.toon}`}>
+                            <OctagonAlert size={15} />
+                            <span className="sb-nu-txt">
+                                <strong>{allergie.kop}</strong>
+                                <span>{allergie.sub}</span>
+                            </span>
+                        </div>
+                        <div className={`sb-nu-item is-${nu.mise.toon}`}>
                             <Package size={15} />
                             <span className="sb-nu-txt">
-                                <strong>{nu.miseMis.length
-                                    ? `${nu.miseMis[0].item}${nu.miseMis.length > 1 ? ` +${nu.miseMis.length - 1}` : ''}`
-                                    : 'Mise compleet'}</strong>
-                                <span>{nu.miseMis.length ? 'mise mist nog' : 'alles staat klaar'}</span>
+                                <strong>{nu.mise.kop}</strong>
+                                <span>{nu.mise.sub}</span>
                             </span>
                         </div>
                         <div className="sb-nu-item">
@@ -208,13 +215,6 @@ export function SBFocusCard({ event, course, index, checks, tableZones, onSetTaf
                             <span className="sb-nu-txt">
                                 <strong>{nu.volgendeStap || (course.steps.length > 0 ? 'Alle stappen afgevinkt' : 'Nog geen actieplan — open de kookkaart')}</strong>
                                 <span>volgende stap</span>
-                            </span>
-                        </div>
-                        <div className={`sb-nu-item ${nu.strengeAllergieen.length ? 'is-crit' : ''}`}>
-                            <OctagonAlert size={15} />
-                            <span className="sb-nu-txt">
-                                <strong>{nu.strengeAllergieen.length ? nu.strengeAllergieen.join(' · ') : event.allergieGelezen === false ? 'Allergieën niet gelezen' : 'Geen strenge allergieën'}</strong>
-                                <span>{nu.strengeAllergieen.length ? 'streng — apart gereedschap' : event.allergieGelezen === false ? 'vraag het na' : 'deze avond'}</span>
                             </span>
                         </div>
                     </div>

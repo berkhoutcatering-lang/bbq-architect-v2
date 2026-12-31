@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import type { ServiceEvent, Course, CourseStatus, CourseItem } from './_types/service';
 import { buildServiceDirectives } from './_lib/serviceDirectives';
-import { allergieWaar, allergieWat } from './_lib/allergie';
+import { allergieVoorRook, allergieWaar, allergieWat } from './_lib/allergie';
 import AIChefAssistant, { type ChefContext } from '@/components/service/AIChefAssistant';
 import ServiceTabBar from '@/components/service/ServiceTabBar';
 import ServiceBoardV2, { type RookDirectiveInfo } from './_components/v2';
@@ -517,7 +517,7 @@ function ServiceModeDetail({ event, courseId, tableZones, onBack, onAdvance, onT
                 {tab === 'steps' && <StepsView course={course} completedSteps={completedSteps} toggleStep={toggleStep} onApplyActieplan={onApplyActieplan} />}
                 {tab === 'mise' && <MiseView course={course} />}
                 {tab === 'tables' && <TablesView course={course} tableZones={tableZones} onToggleItem={onToggleItem} />}
-                {tab === 'quality' && <QualityView course={course} />}
+                {tab === 'quality' && <QualityView event={event} course={course} />}
             </div>
         </div>
     );
@@ -708,9 +708,8 @@ function ActieplanGeneratorBlock({ course, onApply }: { course: Course; onApply:
 }
 
 function MiseView({ course }: { course: Course }) {
-    const [checks, setChecks] = useState<Record<number, boolean>>(() =>
-        course.mise.reduce((acc, _, i) => ({ ...acc, [i]: i % 3 !== 2 }), {})
-    );
+    /* Niets staat vooraf aangevinkt: klaar is pas klaar als iemand het zegt. */
+    const [checks, setChecks] = useState<Record<number, boolean>>({});
     return (
         <div style={{ maxWidth: 920, margin: '0 auto' }}>
             <HelpNote title="Mise en place check" tone="blue">
@@ -802,7 +801,7 @@ function TablesView({ course, tableZones, onToggleItem }: { course: Course; tabl
     );
 }
 
-function QualityView({ course }: { course: Course }) {
+function QualityView({ event, course }: { event: ServiceEvent; course: Course }) {
     const [checks, setChecks] = useState<Record<number, boolean>>({});
     const allChecks = course.qualityChecks || [];
     const completed = Object.values(checks).filter(Boolean).length;
@@ -819,6 +818,7 @@ function QualityView({ course }: { course: Course }) {
                     activeCourseTitle: course.title,
                     activeCourseStatus: course.status,
                     miseRemaining: course.qualityChecks.map(q => ({ label: q })),
+                    ...allergieVoorRook(event),
                     userQuestion: `Geef in 3 korte bullets in het Nederlands wat je ALS LAATSTE check moet doen voordat "${course.title}" naar de gast gaat. Plating-eisen: ${course.plating.join('; ')}.`,
                 }),
             });
@@ -1023,7 +1023,7 @@ function ServiceModeWrapup({ event, onBackToBoard, rookOffset }: { event: Servic
                 ['Totaal portions', String(totalPortions)],
                 ['Geserveerd', `${servedTotal} (${completionPct}%)`],
                 ['Opruim-completion', `${clDone}/${decoratedCl.length} (${clPct}%)`],
-                ['Allergieën', event.allergyTable.map(a => `${a.name} (${allergieWaar(a)}): ${allergieWat(a)}`).join('; ') || (event.allergieGelezen === false ? 'niet gelezen' : 'geen')],
+                ['Allergieën', event.allergyTable.map(a => `${a.name} (${allergieWaar(a)}): ${allergieWat(a)}`).join('; ') || (event.allergieGelezen === false ? 'niet gelezen' : 'niets ingevuld')],
                 ['Team', event.staff.join(', ')],
             ],
             theme: 'striped',
@@ -1265,15 +1265,11 @@ export default function ServiceMode() {
     const [courseId, setCourseId] = useState<string | null>(null);
     const [eventState, setEventState] = useState<ServiceEvent | null>(null);
     // Op phone start Rook NIET docked — anders covert hij het hele scherm voor de board zichtbaar wordt.
-    const [rookDocked, setRookDocked] = useState(true);
+    const [rookDocked, setRookDocked] = useState(false);
     /* V2: laatste Rook-directive voor de strip + signaal om het paneel te openen. */
     const [rookDirective, setRookDirective] = useState<RookDirectiveInfo | null>(null);
     const [rookDockSignal, setRookDockSignal] = useState(0);
     const isPhone = useIsPhone();
-    useEffect(() => {
-        if (isPhone) setRookDocked(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
 
     /* DB-bronnen: events met bijbehorende courses + allergies + gerechten. */
     const { data: dbEvents, vers: eventsVers, error: eventsFout, refetch: haalEvents } = useSupabase<DbEvent>('events', []);
@@ -1569,14 +1565,7 @@ export default function ServiceMode() {
             misePctDone: undefined,
             miseRemaining: current?.mise.map(m => ({ label: `${m.item} (${m.qty})`, critical: false })),
             coursesProgress,
-            allergieGelezen: eventState.allergieGelezen,
-            allergies: eventState.allergyTable.map(a => ({
-                table: a.table,
-                person: a.name,
-                issue: a.note,
-                allergens: a.allergens,
-                severity: a.severity === 'critical' || a.allergens.includes('N') || a.allergens.includes('VE') ? 'critical' : 'must',
-            })),
+            ...allergieVoorRook(eventState),
         };
     }, [eventState, courseId, view]);
 

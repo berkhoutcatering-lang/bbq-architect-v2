@@ -13,6 +13,7 @@ import type { ServiceEvent, Course } from '../../_types/service';
 import type { TableZoneInfo } from '@/lib/floorPlanZones';
 import { generateActieplan, type ActieplanResult } from '@/lib/actieplan';
 import { useToast } from '@/components/Toast';
+import { allergieVoorRook } from '../../_lib/allergie';
 import { SBPhoto, SBStatusPill, SBTableGrid, SBProgress } from './atoms';
 import { sbActie, sbTijd, gangTijdMin, groepeerStappen, type CourseChecks, type TafelStatus } from './helpers';
 
@@ -117,6 +118,7 @@ export function SBKookkaart({ event, course, index, checks, tableZones, onSetTaf
                     activeCourseTitle: course.title,
                     activeCourseStatus: course.status,
                     miseRemaining: course.qualityChecks.map(q => ({ label: q })),
+                    ...allergieVoorRook(event),
                     userQuestion: 'Doe de laatste kwaliteitscheck voor deze gang — kort en concreet.',
                 }),
             });

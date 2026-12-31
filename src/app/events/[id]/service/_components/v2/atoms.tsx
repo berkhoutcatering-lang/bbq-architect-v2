@@ -152,7 +152,7 @@ export function SBTableGrid({ items, tableZones, allergieen, onSet, big }: {
                                         ))}
                                     </div>
                                 ) : (
-                                    <div className="sb-pop-leeg">Geen allergieën gemeld</div>
+                                    <div className="sb-pop-leeg">Voor deze tafel is geen allergie ingevuld</div>
                                 )}
                                 <div className="sb-pop-acties">
                                     <button

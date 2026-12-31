@@ -5,6 +5,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { logAiUsageServer } from '@/lib/aiUsageServer';
 import { estimateAiCostCentsPure as estimateAiCostCents } from '@/lib/aiCostEstimate';
 import { enforceAiCap } from '@/lib/aiCostCap';
+import { allergieRegels, type RookAllergie } from './allergieRegels';
 
 export const runtime = 'nodejs';
 export const maxDuration = 20;
@@ -88,7 +89,7 @@ interface ChefContext {
     coursesProgress?: { num: number; title: string; status: string; servedPortions?: number; totalPortions?: number }[];
     smoker?: { item: string; temp: number; target: number; etaMinutes: number };
     allergieGelezen?: boolean;
-    allergies?: { person: string; issue: string; severity: string; table?: number; allergens?: string[] }[];
+    allergies?: RookAllergie[];
     currentView?: string;          // hub | board | detail | wrapup
     userQuestion?: string;          // optioneel — als gebruiker actief vraagt
 }
@@ -151,17 +152,7 @@ export async function POST(req: NextRequest) {
             lines.push(`  temp ${ctx.smoker.temp}°C → target ${ctx.smoker.target}°C · ETA ${ctx.smoker.etaMinutes}m`);
         }
 
-        if (ctx.allergieGelezen === false) {
-            lines.push(`\nALLERGIEËN: NIET GELEZEN. Zeg nooit dat er geen allergieën zijn; laat het navragen voor het serveren.`);
-        }
-        if (ctx.allergies && ctx.allergies.length > 0) {
-            lines.push(`\nALLERGIE-TABEL (per gast):`);
-            ctx.allergies.forEach(a => {
-                const t = a.table ? `T${a.table} ` : '(tafel onbekend) ';
-                const al = a.allergens && a.allergens.length > 0 ? ` [${a.allergens.join(',')}]` : '';
-                lines.push(`  ${t}${a.person}: ${a.issue}${al} (${a.severity})`);
-            });
-        }
+        lines.push(...allergieRegels(ctx));
 
         const userMessage = `LIVE EVENT-CONTEXT:
 ${lines.join('\n')}
@@ -208,7 +199,7 @@ Geef je directive als JSON.`;
             const m = text.match(/\{[\s\S]*\}/);
             if (m) try { parsed = JSON.parse(m[0]); } catch { /* */ }
         }
-        if (!parsed) parsed = { directive: 'Alles loopt — kom terug over een paar minuten.', severity: 'normal' };
+        if (!parsed) parsed = { directive: 'Ik kon geen antwoord maken. Vraag het nog eens.', severity: 'normal' };
 
         return NextResponse.json({
             success: true,

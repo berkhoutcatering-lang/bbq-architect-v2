@@ -9,12 +9,11 @@ const BRAND = '#eab750';
 /*
  * AI Chef Assistant — open AI-platform side-dock
  * ──────────────────────────────────────────────
- * Default: docked rechter zijbalk over volledige hoogte (380px breed).
- * Persistent chat-historie, grote tekstinput, voice optie, quick-prompts.
- * Minimize → kleine bubble rechtsonder die je weer kan openen.
+ * Dicht tot je hem opent; open is hij een zijbalk van 380px (telefoon: heel scherm).
  *
- * Auto-refresh: elke 60s nieuwe directive op basis van event-context.
- * Chat: vrije vragen aan Rook met server roundtrip naar /api/chef-coach.
+ * Rook is betaalde AI. Hij vraagt daarom niets uit zichzelf: alleen als jij iets
+ * vraagt, of als je "Zelf tips geven" aanzet. Dan komt er elke minuut een tip,
+ * tot je het uitzet of het servicescherm verlaat.
  */
 
 export interface ChefContext {
@@ -90,43 +89,42 @@ export default function AIChefAssistant({
     refreshIntervalMs?: number;
     enabled?: boolean;
     onDockChange?: (docked: boolean) => void;
-    /** Laatste directive naar buiten — voor de V2 directive-strip op het bord. */
-    onDirective?: (d: { text: string; severity: 'praise' | 'normal' | 'urgent' | 'critical'; generatedAt?: string }) => void;
+    /** Laatste tip naar buiten, voor de strip op het bord. Null = tips staan uit. */
+    onDirective?: (d: { text: string; severity: 'praise' | 'normal' | 'urgent' | 'critical'; generatedAt?: string } | null) => void;
     /** Verhoog dit getal om het paneel extern te openen (strip-tap op het bord). */
     dockSignal?: number;
     /** Geen zwevende bubble als het paneel dicht is — de V2-strip vervangt hem. */
     hideLauncher?: boolean;
 }) {
-    // Default: open op desktop, dicht op mobile (Rook is dan een floating bubble
-    // die je antikt, opent als bottom-sheet ipv de hele viewport te kapen).
-    const [docked, setDocked] = useState(() => {
-        if (typeof window === 'undefined') return true;
-        return window.innerWidth >= 768;
-    });
+    /* Altijd dicht bij binnenkomst: open lag hij over het bord heen. */
+    const [docked, setDocked] = useState(false);
+    /* Niet bewaard: anders lopen de kosten bij de volgende klus ongemerkt door. */
+    const [tips, setTips] = useState(false);
     const [directive, setDirective] = useState<ChefDirective | null>(null);
     const [loading, setLoading] = useState(false);
     const [chatLog, setChatLog] = useState<ChatMsg[]>([]);
     const [chatInput, setChatInput] = useState('');
     const [voiceOn, setVoiceOn] = useState(false);
     const [voiceSupported, setVoiceSupported] = useState(false);
+    /* Een tip die nog onderweg was toen je uitzette, hoort niet meer op de strip. */
+    const tipsAan = useRef(false);
     const lastSpokenRef = useRef<string | null>(null);
     const scrollRef = useRef<HTMLDivElement | null>(null);
 
-    /* Persist mode + chat-log in localStorage */
+    /* Het gesprek blijft op dit apparaat staan. */
     useEffect(() => {
         try {
             const s = typeof window !== 'undefined' ? localStorage.getItem('rook_assistant_v1') : null;
             if (s) {
                 const p = JSON.parse(s);
-                if (typeof p.docked === 'boolean') setDocked(p.docked);
                 if (Array.isArray(p.chatLog)) setChatLog(p.chatLog.slice(-30));   /* houd laatste 30 berichten */
             }
         } catch { /* */ }
     }, []);
     useEffect(() => {
-        try { localStorage.setItem('rook_assistant_v1', JSON.stringify({ docked, chatLog })); } catch { /* */ }
-        onDockChange?.(docked);
-    }, [docked, chatLog, onDockChange]);
+        try { localStorage.setItem('rook_assistant_v1', JSON.stringify({ chatLog })); } catch { /* */ }
+    }, [chatLog]);
+    useEffect(() => { onDockChange?.(docked); }, [docked, onDockChange]);
 
     /* Voice support detect */
     useEffect(() => {
@@ -146,6 +144,11 @@ export default function AIChefAssistant({
     const fetchDirective = useCallback(async (userQuestion?: string) => {
         if (!enabled) return;
         setLoading(true);
+        const mislukt = () => {
+            if (!userQuestion) return;
+            const ts = new Date().toISOString();
+            setChatLog(prev => [...prev, { role: 'pitmaster', text: userQuestion, ts }, { role: 'rook', text: 'Ik ben nu niet bereikbaar. Vraag het zo nog eens.', ts }]);
+        };
         try {
             const res = await fetch('/api/chef-coach', {
                 method: 'POST',
@@ -162,7 +165,8 @@ export default function AIChefAssistant({
                     generatedAt: body.generatedAt,
                 };
                 setDirective(d);
-                onDirective?.({ text: d.directive, severity: d.severity, generatedAt: d.generatedAt });
+                /* Een antwoord hoort in het gesprek. Op de strip zou het de hele avond blijven staan, vóór de allergieën. */
+                if (!userQuestion && tipsAan.current) onDirective?.({ text: d.directive, severity: d.severity, generatedAt: d.generatedAt });
                 if (userQuestion) {
                     setChatLog(prev => [
                         ...prev,
@@ -182,21 +186,20 @@ export default function AIChefAssistant({
                     speakDutch(body.directive);
                     lastSpokenRef.current = body.directive;
                 }
-            }
-        } catch { /* */ }
+            } else mislukt();
+        } catch { mislukt(); }
         setLoading(false);
     }, [context, enabled, voiceOn, voiceSupported, onDirective]);
 
-    /* Initial + interval.
-       Elke tik is een volledige AI-aanroep via /api/chef-coach. Een service van
-       vijf uur met het scherm aan gaf zo ~300 aanroepen per open scherm — ook
-       als de tablet allang op zwart stond of in een andere app. Daarom slaan we
-       een tik over zolang het tabblad verborgen is, en halen we bij terugkomst
-       meteen een verse directive op. Voor wie wél naar het scherm kijkt
-       verandert er niets. */
+    /* De tik gebruikt altijd de stand van nu, ook als die sinds de vorige minuut veranderde. */
+    const haalTip = useRef(fetchDirective);
+    useEffect(() => { haalTip.current = fetchDirective; }, [fetchDirective]);
+
+    /* Alleen met "Zelf tips geven" aan. Elke tik is een betaalde AI-aanroep: een
+       service van vijf uur gaf er zo'n 300. Een verborgen tabblad slaat over. */
     useEffect(() => {
-        if (!enabled) return;
-        fetchDirective();
+        if (!enabled || !tips) return;
+        haalTip.current();
 
         /* Elke ophaal is een AI-aanroep, dus ook bij terugkomst op het tabblad
            houden we minstens het normale interval aan. Anders levert wisselen
@@ -205,7 +208,7 @@ export default function AIChefAssistant({
         const tick = () => {
             if (document.visibilityState === 'hidden') return;
             laatsteOphaal = Date.now();
-            fetchDirective();
+            haalTip.current();
         };
         const interval = setInterval(tick, refreshIntervalMs);
 
@@ -213,7 +216,7 @@ export default function AIChefAssistant({
             if (document.visibilityState !== 'visible') return;
             if (Date.now() - laatsteOphaal < refreshIntervalMs) return;
             laatsteOphaal = Date.now();
-            fetchDirective();
+            haalTip.current();
         };
         document.addEventListener('visibilitychange', onVisible);
 
@@ -221,8 +224,13 @@ export default function AIChefAssistant({
             clearInterval(interval);
             document.removeEventListener('visibilitychange', onVisible);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [enabled, refreshIntervalMs, context.activeCourseId, context.misePctDone]);
+    }, [enabled, tips, refreshIntervalMs]);
+
+    function zetTips() {
+        tipsAan.current = !tips;
+        if (tips) onDirective?.(null);
+        setTips(!tips);
+    }
 
     if (!enabled) return null;
     const c = directive ? SEVERITY_COLORS[directive.severity] : SEVERITY_COLORS.normal;
@@ -315,7 +323,7 @@ export default function AIChefAssistant({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                         <Sparkles size={11} style={{ color: c.accent }} />
                         <span style={{ fontSize: 9, letterSpacing: '.2em', fontWeight: 700, color: c.accent }}>{c.label}</span>
-                        <span style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted-light)' }}>nu</span>
+                        <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted)' }}>{new Date(directive.generatedAt).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
                     <div style={{ fontSize: 14, color: 'var(--text)', lineHeight: 1.45, fontWeight: 500 }}>
                         {directive.directive}
@@ -344,8 +352,8 @@ export default function AIChefAssistant({
                 {chatLog.length === 0 && !directive && (
                     <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--muted)', fontSize: 12, lineHeight: 1.6 }}>
                         <ChefHat size={32} style={{ color: 'var(--muted-light)', marginBottom: 12 }} />
-                        <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 16, fontWeight: 300, color: 'var(--text)', marginBottom: 6 }}>Rook luistert mee</div>
-                        <div>Stel een vraag, of laat me elke minuut zelf met een tip komen op basis van wat er gebeurt.</div>
+                        <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 16, fontWeight: 300, color: 'var(--text)', marginBottom: 6 }}>Vraag het Rook</div>
+                        <div>Hij kent de gangen, de tijden en de ingevulde allergieën van deze klus.</div>
                     </div>
                 )}
                 {chatLog.length > 0 && (
@@ -381,6 +389,18 @@ export default function AIChefAssistant({
                     );
                 })}
             </div>
+
+            {/* Elke minuut een tip kost elke minuut AI: dat zet je zelf aan. */}
+            <label style={{
+                display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, padding: '8px 14px', flexShrink: 0,
+                borderTop: '1px solid var(--border)', color: 'var(--text)', cursor: 'pointer',
+            }}>
+                <span style={{ flex: 1 }}>
+                    <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>Zelf tips geven</span>
+                    <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>{tips ? 'Elke minuut een tip. Dat kost elke keer AI.' : 'Uit. Rook antwoordt alleen op je vraag.'}</span>
+                </span>
+                <input type="checkbox" role="switch" checked={tips} onChange={zetTips} style={{ width: 22, height: 22, flexShrink: 0, accentColor: 'var(--brand)' }} />
+            </label>
 
             {/* Quick prompts */}
             <div style={{ padding: '8px 14px', borderTop: '1px solid var(--border)', flexShrink: 0 }}>

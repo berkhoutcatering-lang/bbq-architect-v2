@@ -102,7 +102,7 @@ export default function ServiceBoardV2({
         ? Math.max(0, Math.round(nuMin - gangTijdMin(event.startTime, actief)))
         : 0;
 
-    /* ── Rook-strip: laatste echte directive, anders lokale signalen ── */
+    /* ── Rook-strip: een tip als die aanstaan, anders lokale signalen (allergieën eerst) ── */
     const stripBericht = useMemo<RookStripBericht>(() => {
         if (rookDirective) {
             const ernst = rookDirective.severity === 'critical' ? 'crit'
@@ -120,7 +120,7 @@ export default function ServiceBoardV2({
                 tijd: 'nu',
             };
         }
-        return { tekst: 'Rook kijkt mee — tik hier om iets te vragen.', ernst: 'info', tijd: 'nu' };
+        return { tekst: 'Tik hier om Rook iets te vragen.', ernst: 'info', tijd: 'nu' };
     }, [rookDirective, event]);
 
     const served = event.courses.filter(c => c.status === 'served').length;
