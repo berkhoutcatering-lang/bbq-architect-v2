@@ -264,6 +264,7 @@ export default function WeekBeeld({ week, fout, planning, los = [], mist, vandaa
                         </Lijst></section>
                         <section id="aanvullen" className={s.stap}><Lijst kop="4. Aanvullen wat bijna op is" rechts={week.op.length || undefined}>{stap('aanvullen')?.onbekend ? <NietGelezen wat="De winkelvoorraad kon" /> : <Aanvullen op={week.op} acties={acties} />}</Lijst></section>
                         <section id="allergie" className={s.stap}><Lijst kop="5. Navragen over allergieën" rechts={stap('allergie')?.open || undefined}>{stap('allergie')?.onbekend ? <NietGelezen wat="De bestellingen konden" /> : <Allergie vragen={week.allergie} acties={acties} />}</Lijst></section>
+                        <Lijst kop="E-mailmarketing"><Rij titel="Weekendmail voorbereiden" sub="Lees het concept en test wat er gebeurt na afmelden." href="/kantoor/week/mail" pijl /></Lijst>
                         {week.rapport && <Lijst kop={week.rapport.voorlopig ? 'Deze week' : 'Vorige week'}><Rij titel={`${formatEur(week.rapport.cents / 100)} omzet`} sub={verschilZin(week.rapport.cents, week.rapport.vorigeCents)} href="/kantoor/ruimte/cijfers" pijl /></Lijst>}
                     </>}
                 </div>
