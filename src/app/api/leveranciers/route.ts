@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { alles } from '@/lib/alles';
 
 export const runtime = 'nodejs';
 
@@ -28,15 +29,22 @@ export async function GET() {
     const orgId = await resolveOrgId(supabase, user.id);
     if (!orgId) return NextResponse.json({ error: 'Geen organisatie' }, { status: 400 });
 
-    const { data, error } = await supabase
+    /* Hoeveel prijswijzigingen er per leverancier wachten, in één vraag. Dit waren 42 losse vragen vanuit het scherm. */
+    const [{ data, error }, wacht] = await Promise.all([supabase
         .from('leveranciers')
         .select('id, naam, type, contact, email, tel, import_method, portal_url, portal_hint, last_sync_at, last_sync_status, products_count, notes, scope_filter, scope_keywords, lead_time_days, voorkeur_rang, archived_at, created_at')
         .eq('organization_id', orgId)
         .is('archived_at', null)
-        .order('naam');
+        .order('naam'),
+        alles<{ leverancier_id: number | null }>((a, b) => supabase.from('org_price_mutations').select('leverancier_id')
+            .eq('organization_id', orgId).eq('status', 'pending').order('id').range(a, b)),
+    ]);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ data });
+    if (wacht.error) return NextResponse.json({ error: 'De prijswijzigingen zijn nu niet te lezen.' }, { status: 500 });
+    const per = new Map<number, number>();
+    for (const m of wacht.data) if (m.leverancier_id !== null) per.set(m.leverancier_id, (per.get(m.leverancier_id) ?? 0) + 1);
+    return NextResponse.json({ data: (data ?? []).map((l) => ({ ...l, pendingMutations: per.get(l.id) ?? 0 })) });
 }
 
 const ALLOWED_METHODS = ['extension', 'email_in', 'csv', 'manual'];

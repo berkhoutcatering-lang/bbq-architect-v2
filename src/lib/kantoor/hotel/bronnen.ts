@@ -36,7 +36,7 @@ function schapRest(taken: Schaptaak[], grens: string): Set<string> {
     return new Set([...laatste.values()].filter((t) => ['uitgevoerd', 'bevestigd'].includes(t.taakstatus) && t.updated_at >= grens && t.bewijs?.uitgevoerd?.overgeslagen?.some((x) => !x.mist.includes('gewicht'))).map((t) => t.dossier_id));
 }
 
-async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): Promise<OpdrachtRij[]> {
+async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string, schakelaars: Promise<Modi>): Promise<OpdrachtRij[]> {
     const ketens = eis<FactuurRij>(await svc.from('kantoor_ketens').select('id, titel, created_at, plan')
         .eq('organization_id', orgId).eq('soort', 'levering').eq('bron_type', 'kantoor_post').order('created_at', { ascending: false }).limit(500));
     const ids = ketens.map((k) => k.plan?.dossier_id).filter((x): x is string => Boolean(x));
@@ -50,7 +50,7 @@ async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): 
         per<{ dossier_id: string; taak_id: string }>((g) => svc.from('kantoor_opdrachten').select('dossier_id, taak_id').eq('organization_id', orgId).in('taak_id', ['VERSCHIL-01', 'SCHAP-01']).eq('taakstatus', 'akkoord_nodig').in('dossier_id', g)),
         per<Schaptaak>((g) => svc.from('kantoor_opdrachten').select('dossier_id, object, versie, taakstatus, updated_at, bewijs').eq('organization_id', orgId).eq('taak_id', 'SCHAP-01').in('dossier_id', g)),
         leesLeveranciers(svc, orgId),
-        laadModi(svc),
+        schakelaars,
     ]);
     const rest = schapRest(schaptaken, new Date(new Date(sinds).getTime() - 30 * 86_400_000).toISOString());
     const levOp = new Map(alle.map((l) => [l.id, l]));
@@ -99,6 +99,10 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         }
     };
 
+    /* Vier bronnen hebben de schakelaars nodig; één keer lezen is genoeg. */
+    const schakelaars = laadModi(svc);
+    schakelaars.catch(() => { /* elke bron vangt dit zelf op */ });
+
     const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, nacht, kapot] = await Promise.all([
         veilig<OpdrachtRij[] | null>(async () => {
             /* Taken van een dossier (taak_id) horen niet op dit bord en zouden het vullen. */
@@ -110,7 +114,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         }, null, 'het werk van het team'),
         veilig<KetenRij[]>(async () => {
             /* Kunnen we de schakelaars niet lezen, dan is het proef: zonder dat akkoord wacht er niets op jou. */
-            const modi = await laadModi(svc).catch((): Modi => { mist.add('vragen'); return new Map(); });
+            const modi = await schakelaars.catch((): Modi => { mist.add('vragen'); return new Map(); });
             const ketens = () => svc.from('kantoor_ketens').select('id, soort, titel, status, modus, created_at, updated_at, plan').eq('organization_id', orgId).neq('soort', 'levering');
             /* Wat op jou wacht blijft staan, hoe oud het ook is. */
             const [recent, wacht] = await Promise.all([
@@ -133,13 +137,13 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
                 .eq('organization_id', orgId).eq('datum', datum).order('positie'));
             if (rijen.length === 0) return [];
             /* Wat intussen op schaduw staat, is geen keuze meer. */
-            const echt = eis<{ id: string }>(await alleenEcht(svc.from('kantoor_ketens').select('id').eq('organization_id', orgId).in('id', rijen.map((k) => k.keten_id)), await laadModi(svc)));
+            const echt = eis<{ id: string }>(await alleenEcht(svc.from('kantoor_ketens').select('id').eq('organization_id', orgId).in('id', rijen.map((k) => k.keten_id)), await schakelaars));
             const echtIds = new Set(echt.map((k) => k.id));
             return rijen.filter((k) => k.gekozen || echtIds.has(k.keten_id)).map((k) => ({ vraag: k.vraag, gekozen: k.gekozen ?? null }));
         }, [], 'vragen'),
         veilig(async () => {
             const { count } = await alleenEcht(svc.from('kantoor_ketens').select('id', { count: 'exact', head: true })
-                .eq('organization_id', orgId).eq('status', 'wacht_op_jou'), await laadModi(svc));
+                .eq('organization_id', orgId).eq('status', 'wacht_op_jou'), await schakelaars);
             return count ?? 0;
         }, 0),
         veilig(async () => {
@@ -188,7 +192,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
                 opmerkingen: Array.isArray(c.opmerkingen) ? c.opmerkingen.length : 0, created_at: c.created_at as string,
             }));
         }, [], 'de voorstellen'),
-        veilig(() => laadFacturen(svc, orgId, sinds), [], 'facturen'),
+        veilig(() => laadFacturen(svc, orgId, sinds, schakelaars), [], 'facturen'),
         veilig(async () => (userId ? laadHerinneringen(svc, orgId, userId) : []), [], 'betalingsherinneringen'),
         laadNacht(svc, orgId, nu, userId),
         veilig(() => kapotteKoppelingen(svc, orgId), [], 'de koppelingen'),

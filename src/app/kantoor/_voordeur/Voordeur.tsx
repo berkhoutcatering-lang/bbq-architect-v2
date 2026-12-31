@@ -37,6 +37,8 @@ export interface VoordeurProps {
     bestellingen: ReactNode;
     /** null = nog aan het laden. */
     nu: HalTaak[] | null;
+    /** Zolang `nu` nog laadt: wat er al wel gelezen is. */
+    alvast?: HalTaak[];
     rand: HalTaak[] | null;
     /** Alles wat nu op je wacht, met de bestellingen erbij. */
     totaal: number;
@@ -61,12 +63,13 @@ export interface VoordeurProps {
 const WEEKDAG = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 const datum = (dag: string) => { const t = WEEKDAG.format(new Date(`${dag}T12:00:00Z`)); return t.charAt(0).toUpperCase() + t.slice(1); };
 
-export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestellingen, nu, rand, totaal, planning, feiten, deuren, cellen, mist, acties, week, telling, klusKlaar, vraag }: VoordeurProps) {
+export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestellingen, nu, alvast, rand, totaal, planning, feiten, deuren, cellen, mist, acties, week, telling, klusKlaar, vraag }: VoordeurProps) {
     const soort = soortDag(vandaag);
     const laadt = nu === null || rand === null;
-    const herinneringen = (nu ?? []).filter(isHerinnering);
+    const wacht = nu ?? alvast ?? [];
+    const herinneringen = wacht.filter(isHerinnering);
     const aanmaningen = herinneringen.map((t) => <Regel key={t.id} r={{ id: t.id, tijd: '', titel: t.titel, onder: t.onder, klaar: false, href: t.href }} />);
-    const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), (nu ?? []).filter((t) => !isHerinnering(t)), klok, klusKlaar);
+    const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), wacht.filter((t) => !isHerinnering(t)), klok, klusKlaar);
     const leeg = !lijn.eerder.length && !lijn.straks.length && !lijn.zonderTijd.length;
     const randen = rand ?? [];
     const dringend = soort !== 'werk' && !leeg;
@@ -82,6 +85,7 @@ export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestel
                 </ul>
             )}
             {lijn.zonderTijd.length > 0 && <>{lijn.eerder.length + lijn.straks.length > 0 && <h3>Zonder vaste tijd</h3>}<ul>{lijn.zonderTijd.map((r) => <Regel key={r.id} r={r} />)}</ul></>}
+            {!leeg && (laadt || !planning) && <p className={s.leeg}>De rest laadt nog…</p>}
             {leeg && <p className={s.leeg}>{laadt || !planning ? 'Laden…' : mist.length ? 'Verder niets gevonden.' : 'Niets meer te doen vandaag.'}</p>}
             {soort === 'werk' && !laadt && <Link href="/kantoor/randzaken" className={s.verder}>{bewaard(randen.length)}<ChevronRight aria-hidden /></Link>}
         </section>

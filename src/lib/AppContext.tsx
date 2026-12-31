@@ -7,6 +7,7 @@ import { useOrg } from '@/lib/OrgContext';
 import type { DbEvent, Offerte, InventoryItem, Factuur, Notification, KPIs, AppContextValue } from '@/types';
 import { isVervallen } from '@/lib/factuurStatus';
 import { whenIdle } from '@/lib/whenIdle';
+import { LIVE_TABELLEN } from '@/lib/toestel';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -51,7 +52,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return whenIdle(loadGlobalData);
     }, [orgId, loadGlobalData]);
 
-    /* Vijf realtime-kanalen op élke pagina. Zonder rem deed iedere losse
+    /* Alleen tabellen waar de database een seintje van geeft (lib/toestel.ts). Zonder rem deed iedere losse
        wijziging meteen een volledige loadGlobalData() — vier queries. Bij een
        bulk-actie (voorraad-import, een offerte met veel regels) leverde dat
        honderden refetches achter elkaar op, en dat is precies wanneer de app
@@ -71,7 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         /* prep_tasks stond hier ook, maar wordt hierboven niet opgehaald —
            elke wijziging daar herlaadde de vier tabellen voor niets. */
-        const tables = ['events', 'offertes', 'facturen', 'inventory'];
+        const tables = ['events', 'offertes', 'facturen', 'inventory'].filter(function (t) { return LIVE_TABELLEN.has(t); });
         const channels = tables.map(function (table) {
             return supabase
                 .channel('global_rt_' + table + '_' + orgId.slice(0, 8))

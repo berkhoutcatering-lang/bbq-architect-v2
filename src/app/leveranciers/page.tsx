@@ -98,17 +98,7 @@ export default function LeveranciersPage() {
             const r = await fetch('/api/leveranciers');
             const d = await r.json();
             if (!r.ok) throw new Error(d?.error || 'kon leveranciers niet laden');
-            const list: Leverancier[] = d.data || [];
-            /* Fetch pending counts in parallel */
-            const counts = await Promise.all(list.map(async (lev) => {
-                try {
-                    const r = await fetch(`/api/leveranciers/${lev.id}/mutations`);
-                    if (!r.ok) return 0;
-                    const dd = await r.json();
-                    return dd.count || 0;
-                } catch { return 0; }
-            }));
-            setLeveranciers(list.map((lev, i) => ({ ...lev, pendingMutations: counts[i] })));
+            setLeveranciers((d.data ?? []) as Leverancier[]);
         } catch (e) {
             showToast((e as Error).message, 'error');
         } finally {

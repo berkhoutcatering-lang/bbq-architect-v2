@@ -619,3 +619,23 @@
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* ── Stand van … (components/StandVan.tsx) ───────────────────────────── */
+.stand-van {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-solid);
+  color: var(--text);
+  font-size: 14px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.stand-van[data-mislukt] { border-color: var(--amber); border-radius: 12px; }
+@media (min-width: 768px) { .stand-van { bottom: 20px; } }

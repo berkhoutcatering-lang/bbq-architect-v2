@@ -15,6 +15,7 @@ import { alles, type Antwoord } from '@/lib/alles';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
+import { useBewaard } from '@/lib/useBewaard';
 import { isOpenstaand, isVervallen } from '@/lib/factuurStatus';
 import { mailTelling, type MailTelling } from './vandaagCijfers';
 import { laadSpeedyDag } from '@/lib/speedy/dag';
@@ -44,9 +45,18 @@ interface FactuurRij { status: string | null; vervaldatum: string | null; items:
 
 const factuurCents = (f: FactuurRij) => Math.round((f.items ?? []).reduce((s, it) => s + Number(it.qty ?? 0) * Number(it.prijs ?? 0), 0) * 100);
 
+/** Een bewaarde stand van een andere dag: omzet, planning en vlees horen bij die dag en vallen weg. */
+export function opVandaag(oud: Vandaag, vandaag: string): Vandaag {
+    return oud.vandaag === vandaag ? oud : { ...oud, vandaag, omzet: null, planning: null, speedy: null };
+}
+
 export function useVandaag(): Vandaag & { verversen: () => void } {
     const { orgId } = useOrg();
-    const [v, setV] = useState<Vandaag>(() => ({ geladen: false, vandaag: amsterdamDag(new Date()), omzet: null, planning: null, mail: null, bonnenOpen: null, facturen: null, speedy: null }));
+    const { begin, vers, mislukt } = useBewaard<Vandaag>('vandaag');
+    const [v, setV] = useState<Vandaag>(() => {
+        const vandaag = amsterdamDag(new Date());
+        return begin ? opVandaag(begin.waarde, vandaag) : { geladen: false, vandaag, omzet: null, planning: null, mail: null, bonnenOpen: null, facturen: null, speedy: null };
+    });
 
     const laad = useCallback(() => {
         if (!orgId || !supabase) return;
@@ -71,9 +81,11 @@ export function useVandaag(): Vandaag & { verversen: () => void } {
             sb.from('facturen').select('status, vervaldatum, items').eq('organization_id', orgId).not('status', 'in', '(betaald,geannuleerd,concept)').limit(1_000),
             laadSpeedyDag(sb, orgId, vandaag, plusDagen(vandaag, 1)).catch(() => null),
         ]).then(([bon, online, afhaal, klus, mail, bonnen, fac, speedy]) => {
+            /* Helemaal geen verbinding: dan blijft de bewaarde stand staan. */
+            if (bon.error && afhaal.error && mail.error && fac.error && mislukt()) return;
             const open = fac.error ? null : ((fac.data ?? []) as FactuurRij[]).filter(isOpenstaand);
             const teLaat = open?.filter((f) => isVervallen(f, vandaag)) ?? [];
-            setV({
+            const nieuw: Vandaag = {
                 geladen: true,
                 vandaag,
                 /* Liever geen bedrag dan een bedrag zonder de webshop. */
@@ -90,9 +102,11 @@ export function useVandaag(): Vandaag & { verversen: () => void } {
                     teLaat: teLaat.length, teLaatCents: teLaat.reduce((s, f) => s + factuurCents(f), 0),
                 } : null,
                 speedy,
-            });
-        }, () => setV((oud) => ({ ...oud, geladen: true })));
-    }, [orgId]);
+            };
+            setV(nieuw);
+            vers(nieuw, ![bon, online, afhaal, klus, mail, bonnen, fac].some((r) => r.error));
+        }, () => { mislukt(); setV((oud) => ({ ...oud, geladen: true })); });
+    }, [orgId, vers, mislukt]);
 
     /* Bij openen, elke vijf minuten en bij terugkomen in het venster: de kassa loopt de hele dag door. */
     useEffect(() => {

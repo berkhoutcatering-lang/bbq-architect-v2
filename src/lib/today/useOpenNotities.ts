@@ -9,13 +9,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
+import { useBewaard } from '@/lib/useBewaard';
 import type { NotitieRij } from './notitie-taken';
 
 /** `gelezen`: null = nog bezig, false = het lukte niet. */
 export function useOpenNotities(): { rijen: NotitieRij[]; gelezen: boolean | null; afvinken: (id: string) => void } {
     const { orgId } = useOrg();
-    const [rijen, setRijen] = useState<NotitieRij[]>([]);
-    const [gelezen, setGelezen] = useState<boolean | null>(null);
+    const { begin, vers, mislukt } = useBewaard<NotitieRij[]>('notities');
+    const [rijen, setRijen] = useState<NotitieRij[]>(begin?.waarde ?? []);
+    const [gelezen, setGelezen] = useState<boolean | null>(begin ? true : null);
 
     const verversen = useCallback(() => {
         if (!orgId) return;
@@ -26,8 +28,13 @@ export function useOpenNotities(): { rijen: NotitieRij[]; gelezen: boolean | nul
             .eq('status', 'open')
             .order('herinner_at', { ascending: true, nullsFirst: false })
             .limit(100)
-            .then(({ data, error }) => { setRijen(error ? [] : ((data ?? []) as NotitieRij[])); setGelezen(!error); });
-    }, [orgId]);
+            .then(({ data, error }) => {
+                setGelezen(!error);
+                if (error) { if (!mislukt()) setRijen([]); return; }
+                setRijen((data ?? []) as NotitieRij[]);
+                vers((data ?? []) as NotitieRij[]);
+            });
+    }, [orgId, vers, mislukt]);
 
     useEffect(() => {
         verversen();
