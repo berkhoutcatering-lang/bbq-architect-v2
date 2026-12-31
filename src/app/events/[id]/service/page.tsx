@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { ServiceEvent, Course, CourseStatus, CourseItem } from './_types/service';
 import { buildServiceDirectives } from './_lib/serviceDirectives';
+import { gangKlok, isKlusdag, minutenTotGang } from './_lib/tijd';
 import { allergieVoorRook, allergieWaar, allergieWat } from './_lib/allergie';
 import AIChefAssistant, { type ChefContext } from '@/components/service/AIChefAssistant';
 import ServiceTabBar from '@/components/service/ServiceTabBar';
@@ -166,7 +167,7 @@ function ServiceModeBoard({ event, eventDbId, tableZones, onOpenCourse, onAdvanc
                 </button>
                 <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{event.title}</div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>{event.venue} · {event.guests}p · gestart {event.startTime}</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>{event.venue} · {event.guests}p · {event.startBekend === false ? 'geen starttijd' : `start ${event.startTime}`}</div>
                 </div>
                 <div style={{ width: 220 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)', marginBottom: 5 }}>
@@ -980,7 +981,7 @@ function ServiceModeWrapup({ event, onBackToBoard, rookOffset }: { event: Servic
         doc.text(event.title, 14, 30);
         doc.setTextColor(180, 180, 180); doc.setFontSize(10);
         doc.text(`${event.date} · ${event.guests} gasten · ${event.venue}`, 14, 38);
-        doc.text(`Service start ${event.startTime}`, 14, 44);
+        doc.text(event.startBekend === false ? 'Starttijd niet ingevuld' : `Service start ${event.startTime}`, 14, 44);
 
         let y = 62;
 
@@ -1540,14 +1541,7 @@ export default function ServiceMode() {
         });
 
         /* Mins to next course */
-        const minsToNext = next ? (() => {
-            const [eh, em] = eventState.startTime.split(':').map(Number);
-            const eventStartMin = eh * 60 + em;
-            const nextStartMin = eventStartMin + next.serveTime;
-            const [nh, nm] = now.split(':').map(Number);
-            const nowMin = nh * 60 + nm;
-            return nextStartMin - nowMin;
-        })() : undefined;
+        const minsToNext = next ? minutenTotGang(eventState, next, new Date()) : null;
 
         return {
             now,
@@ -1557,10 +1551,12 @@ export default function ServiceMode() {
             eventGuests: eventState.guests,
             activeCourseId: current?.id,
             activeCourseTitle: current?.title,
-            activeCourseStart: current ? `${eventState.startTime} +${current.serveTime}m` : undefined,
+            activeCourseStart: current ? gangKlok(eventState, current) ?? undefined : undefined,
+            startBekend: eventState.startBekend,
+            klusVandaag: isKlusdag(eventState, new Date()),
             activeCourseStatus: current?.status,
             activeCourseDescription: current?.description,
-            minsUntilNextCourse: minsToNext !== undefined && minsToNext > 0 ? minsToNext : undefined,
+            minsUntilNextCourse: minsToNext !== null && minsToNext > 0 ? minsToNext : undefined,
             nextCourseTitle: next?.title,
             misePctDone: undefined,
             miseRemaining: current?.mise.map(m => ({ label: `${m.item} (${m.qty})`, critical: false })),

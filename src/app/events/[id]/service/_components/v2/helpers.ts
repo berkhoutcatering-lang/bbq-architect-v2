@@ -36,18 +36,6 @@ export function sbActie(course: Course, geserveerdTafels: number, totaalTafels: 
     }
 }
 
-/** "HH:MM" uit minuten-sinds-middernacht. */
-export const sbTijd = (min: number): string => {
-    const m = ((Math.round(min) % 1440) + 1440) % 1440;
-    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-};
-
-/** Geplande starttijd (min sinds middernacht) van een gang. */
-export function gangTijdMin(startTime: string, course: Course): number {
-    const [h, m] = (startTime || '17:00').split(':').map(n => parseInt(n, 10) || 0);
-    return h * 60 + m + (course.serveTime || 0);
-}
-
 export function tafelStatusVan(item: { served?: boolean; ready?: boolean }): TafelStatus {
     if (item.served) return 'geserveerd';
     if (item.ready) return 'klaar';

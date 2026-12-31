@@ -133,6 +133,14 @@ describe('buildServiceDirectives', () => {
         expect(info[0].body).toContain('2 wachtend');
     });
 
+    it('noemt een gang pas klaar als hij klaar gemeld is', () => {
+        const regel = (...st: Course['status'][]) => buildServiceDirectives(makeEvent({ courses: st.map((status, i) => makeCourse({ id: `c${i}`, status })) }))[0].body;
+        expect(regel('queued', 'queued', 'queued', 'queued')).toBe('nog niet begonnen.');
+        expect(regel('served', 'queued', 'queued')).toBe('2 gangen wachtend.');
+        expect(regel('ready', 'queued')).toBe('1 gang klaar om te serveren, 1 wachtend.');
+        expect(regel('served', 'ready')).toBe('1 gang klaar om te serveren.');
+    });
+
     it('GEEN info-directive als alles geserveerd is', () => {
         const event = makeEvent({
             courses: [

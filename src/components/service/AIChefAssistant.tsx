@@ -26,6 +26,9 @@ export interface ChefContext {
     activeCourseId?: string;
     activeCourseTitle?: string;
     activeCourseStart?: string;
+    /** Onwaar = een andere dag, of geen starttijd: dan zegt Rook niets over op tijd lopen. */
+    klusVandaag?: boolean;
+    startBekend?: boolean;
     activeCourseStatus?: string;
     activeCourseDescription?: string;
     /* Volgende */

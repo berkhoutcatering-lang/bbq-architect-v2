@@ -6,6 +6,7 @@ import { logAiUsageServer } from '@/lib/aiUsageServer';
 import { estimateAiCostCentsPure as estimateAiCostCents } from '@/lib/aiCostEstimate';
 import { enforceAiCap } from '@/lib/aiCostCap';
 import { allergieRegels, type RookAllergie } from './allergieRegels';
+import { tijdRegels } from './tijdRegels';
 
 export const runtime = 'nodejs';
 export const maxDuration = 20;
@@ -80,6 +81,8 @@ interface ChefContext {
     activeCourseId?: string;
     activeCourseTitle?: string;
     activeCourseStart?: string;    // HH:MM
+    klusVandaag?: boolean;
+    startBekend?: boolean;
     activeCourseStatus?: string;   // 'prep' | 'active' | etc
     activeCourseDescription?: string;
     minsUntilNextCourse?: number;
@@ -119,7 +122,7 @@ export async function POST(req: NextRequest) {
         /* Bouw concrete context op zodat Rook weet wát hij ziet en op welke
            informatie hij moet acteren. Lege velden worden genegeerd. */
         const lines: string[] = [];
-        lines.push(`NU: ${ctx.now}`);
+        lines.push(`NU: ${ctx.now}`, ...tijdRegels(ctx));
         if (ctx.currentView) lines.push(`VIEW: ${ctx.currentView}  (hub=event-keuze, board=kanban, detail=gang-instructies, wrapup=opruim/feedback)`);
         if (ctx.eventTitle) lines.push(`EVENT: ${ctx.eventTitle}${ctx.eventVenue ? ` · ${ctx.eventVenue}` : ''}${ctx.eventGuests ? ` · ${ctx.eventGuests} gasten` : ''}`);
 

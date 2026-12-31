@@ -9,16 +9,17 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-    ArrowLeft, Brush, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, ClockAlert,
+    ArrowLeft, Brush, CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, ClockAlert,
     Flame, HandPlatter, ListChecks, MessageSquare, OctagonAlert, Package, Sparkles, BookOpen,
 } from 'lucide-react';
 import type { ServiceEvent, Course, AllergyEntry } from '../../_types/service';
 import type { TableZoneInfo } from '@/lib/floorPlanZones';
 import type { ServiceZone } from '@/types/database.types';
 import { allergieStand } from '../../_lib/allergie';
+import { aftellen, gangKlok, minutenTotGang, type SchemaStand } from '../../_lib/tijd';
 import { SBPhoto, SBDot, SBStatusPill, SBTableGrid, SBAllergieLijst, SBMiniMap, type MiniMapTafel } from './atoms';
 import {
-    sbActie, sbTijd, gangTijdMin, tafelStatusVan, berekenNu,
+    sbActie, tafelStatusVan, berekenNu,
     type CourseChecks, type TafelStatus,
 } from './helpers';
 
@@ -29,17 +30,16 @@ export interface RookStripBericht {
 }
 
 /* ── Topbar (56px) ─────────── */
-export function SBTopbar({ event, klok, achterMin, toonAfronden, onAfronden, onTerug, onCoach }: {
+export function SBTopbar({ event, klok, schema, toonAfronden, onAfronden, onTerug, onCoach }: {
     event: ServiceEvent;
     klok: string;
-    achterMin: number;
+    schema: SchemaStand;
     toonAfronden: boolean;
     onAfronden: () => void;
     onTerug: () => void;
     onCoach: () => void;
 }) {
     const klaar = event.courses.filter(c => c.status === 'served').length;
-    const achter = achterMin > 5;
     return (
         <header className="sb-top">
             <button className="sb-top-terug" onClick={onTerug} aria-label="Terug naar event">
@@ -52,9 +52,9 @@ export function SBTopbar({ event, klok, achterMin, toonAfronden, onAfronden, onT
             <div className="sb-top-rechts">
                 <span className="sb-top-voortgang">{klaar}/{event.courses.length} gangen</span>
                 <span className="sb-top-klok">{klok}</span>
-                <span className={`sb-schema ${achter ? 'sb-schema-achter' : ''}`}>
-                    {achter ? <ClockAlert size={13} /> : <CircleCheck size={13} />}
-                    {achter ? `+${achterMin} min achter` : 'Op schema'}
+                <span className={`sb-schema is-${schema.toon}`}>
+                    {schema.toon === 'ok' ? <CircleCheck size={13} /> : schema.toon === 'warn' ? <ClockAlert size={13} /> : <CalendarDays size={13} />}
+                    {schema.tekst}
                 </span>
                 {toonAfronden && (
                     <button className="sb-top-afronden" onClick={onAfronden}>
@@ -109,7 +109,7 @@ export function SBRail({ event, actiefId, onOpen }: {
     return (
         <div className="sb-rail" role="list" aria-label="Alle gangen">
             {event.courses.map((c, i) => {
-                const tijd = sbTijd(gangTijdMin(event.startTime, c));
+                const tijd = gangKlok(event, c) ?? 'geen tijd';
                 if (c.status === 'served') {
                     return (
                         <button key={c.id} role="listitem" className="sb-rij sb-rij-mini" onClick={() => onOpen(c.id)}
@@ -165,7 +165,7 @@ export function SBFocusCard({ event, course, index, checks, tableZones, onSetTaf
                 <SBPhoto src={course.fotoUrl} alt={course.title} className="sb-focus-foto" />
                 <span className="sb-focus-hero-grad" aria-hidden="true" />
                 <span className="sb-focus-hero-onder">
-                    <span className="sb-focus-gangnr">Gang {index + 1} · {sbTijd(gangTijdMin(event.startTime, course))}</span>
+                    <span className="sb-focus-gangnr">Gang {index + 1} · {gangKlok(event, course) ?? 'geen tijd'}</span>
                     <span className="sb-focus-titel">{course.title}</span>
                     <span className="sb-focus-gerechten">{gerechtNamen}</span>
                 </span>
@@ -252,13 +252,7 @@ export function SBRechts({ event, volgende, volgendeIndex, actief, zones, mmTafe
         return () => clearInterval(iv);
     }, []);
 
-    let countdown: string | null = null;
-    if (volgende) {
-        const nu = new Date();
-        const nuMin = nu.getHours() * 60 + nu.getMinutes();
-        const over = Math.round(gangTijdMin(event.startTime, volgende) - nuMin);
-        countdown = over > 0 ? `over ${over} min` : 'nu';
-    }
+    const over = volgende ? minutenTotGang(event, volgende, new Date()) : null;
 
     const tafelStatus: Record<number, TafelStatus> = {};
     actief.items.forEach(i => { tafelStatus[i.table] = tafelStatusVan(i); });
@@ -271,7 +265,7 @@ export function SBRechts({ event, volgende, volgendeIndex, actief, zones, mmTafe
                     <SBPhoto src={volgende.fotoUrl} alt={volgende.title} className="sb-straks-foto" />
                     <div className="sb-straks-txt">
                         <strong>{volgende.title}</strong>
-                        <span className="sb-straks-tijd">{sbTijd(gangTijdMin(event.startTime, volgende))} · {countdown}</span>
+                        <span className="sb-straks-tijd">{gangKlok(event, volgende) ?? 'geen tijd'}{over !== null && ` · ${aftellen(over)}`}</span>
                     </div>
                 </div>
             )}

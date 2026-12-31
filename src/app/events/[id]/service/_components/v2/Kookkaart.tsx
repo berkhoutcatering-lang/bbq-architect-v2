@@ -14,8 +14,9 @@ import type { TableZoneInfo } from '@/lib/floorPlanZones';
 import { generateActieplan, type ActieplanResult } from '@/lib/actieplan';
 import { useToast } from '@/components/Toast';
 import { allergieVoorRook } from '../../_lib/allergie';
+import { gangKlok, isKlusdag, minutenTotGang } from '../../_lib/tijd';
 import { SBPhoto, SBStatusPill, SBTableGrid, SBProgress } from './atoms';
-import { sbActie, sbTijd, gangTijdMin, groepeerStappen, type CourseChecks, type TafelStatus } from './helpers';
+import { sbActie, groepeerStappen, type CourseChecks, type TafelStatus } from './helpers';
 
 const KK_TABS = ['Actieplan', 'Mise en place', 'Per tafel', 'Kwaliteit'] as const;
 type KkTab = typeof KK_TABS[number];
@@ -55,9 +56,8 @@ export function SBKookkaart({ event, course, index, checks, tableZones, onSetTaf
     const pct = totaal ? (af / totaal) * 100 : 0;
 
     /* Mise — kritiek = niet afgevinkt + gang start < 15 min */
-    const nuDate = new Date();
-    const minTotStart = gangTijdMin(event.startTime, course) - (nuDate.getHours() * 60 + nuDate.getMinutes());
-    const kritiekVenster = minTotStart < 15;
+    const minTotStart = minutenTotGang(event, course, new Date());
+    const kritiekVenster = minTotStart !== null && minTotStart < 15;
     const miseItems = course.mise.map((m, i) => ({ ...m, key: String(i) }));
     const miseSort = [...miseItems].sort((a, b) => {
         const ka = kritiekVenster && !checks.mise[a.key] ? 0 : 1;
@@ -113,6 +113,8 @@ export function SBKookkaart({ event, course, index, checks, tableZones, onSetTaf
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     now: new Date().toTimeString().slice(0, 5),
+                    klusVandaag: isKlusdag(event, new Date()),
+                    startBekend: event.startBekend,
                     eventTitle: event.title,
                     eventGuests: event.guests,
                     activeCourseTitle: course.title,
@@ -140,7 +142,7 @@ export function SBKookkaart({ event, course, index, checks, tableZones, onSetTaf
                     <div className="sb-kk-hero-grad" aria-hidden="true" />
                     <button className="sb-kk-sluit" onClick={onClose} aria-label="Sluiten (Esc)"><ChevronDown size={20} /></button>
                     <div className="sb-kk-hero-txt">
-                        <span className="sb-focus-gangnr">Gang {index + 1} · {sbTijd(gangTijdMin(event.startTime, course))}</span>
+                        <span className="sb-focus-gangnr">Gang {index + 1} · {gangKlok(event, course) ?? 'geen tijd'}</span>
                         <span className="sb-kk-titel">{course.title}</span>
                         <div className="sb-kk-cijfers">
                             <span>{portions} porties</span>

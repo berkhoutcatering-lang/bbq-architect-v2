@@ -14,11 +14,12 @@ import type { TableZoneInfo } from '@/lib/floorPlanZones';
 import type { ServiceZone } from '@/types/database.types';
 import type { ActieplanResult } from '@/lib/actieplan';
 import { buildServiceDirectives } from '../../_lib/serviceDirectives';
+import { schemaStand } from '../../_lib/tijd';
 import { SBTopbar, SBRookStrip, SBTabBarV2, SBRail, SBFocusCard, SBRechts, type RookStripBericht } from './Board';
 import { SBKookkaart } from './Kookkaart';
 import type { MiniMapTafel } from './atoms';
 import {
-    laadChecks, bewaarChecks, checksVoor, gangTijdMin, isLichteKleur,
+    laadChecks, bewaarChecks, checksVoor, isLichteKleur,
     SB_COACH, SB_COACH_KEY, type ChecksState, type TafelStatus,
 } from './helpers';
 import './service-v2.css';
@@ -96,11 +97,8 @@ export default function ServiceBoardV2({
     const actiefIndex = event.courses.indexOf(actief);
     const volgende = event.courses[actiefIndex + 1] || null;
 
-    /* ── Op schema / achter ── */
-    const nuMin = nu.getHours() * 60 + nu.getMinutes();
-    const achterMin = (actief.status === 'queued' || actief.status === 'active')
-        ? Math.max(0, Math.round(nuMin - gangTijdMin(event.startTime, actief)))
-        : 0;
+    /* ── Op schema, achter, of een andere dag ── */
+    const schema = schemaStand(event, actief, nu);
 
     /* ── Rook-strip: een tip als die aanstaan, anders lokale signalen (allergieën eerst) ── */
     const stripBericht = useMemo<RookStripBericht>(() => {
@@ -131,7 +129,7 @@ export default function ServiceBoardV2({
             <SBTopbar
                 event={event}
                 klok={klok}
-                achterMin={achterMin}
+                schema={schema}
                 toonAfronden={toonAfronden}
                 onAfronden={onWrapup}
                 onTerug={onExit}

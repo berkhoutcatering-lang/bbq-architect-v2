@@ -253,7 +253,7 @@ export function dbEventToServiceEvent(
 
     return {
         id: 'evt_db_' + event.id,
-        date: dateLabel + (startTime ? ' · ' + startTime : ''),
+        date: dateLabel + (event.start_time ? ' · ' + startTime : ''),
         title: event.name,
         venue: event.location || '—',
         guests: event.guests || 0,
@@ -264,6 +264,8 @@ export function dbEventToServiceEvent(
         package: event.notitie || '—',
         status: isLive ? 'live' : (event.status === 'completed' ? 'completed' : 'scheduled'),
         startTime,
+        startBekend: !!event.start_time,
+        dag: event.date ? event.date.slice(0, 10) : undefined,
         staff: [],
         hero: heroForType(event.type),
         banner: bannerForType(event.type),

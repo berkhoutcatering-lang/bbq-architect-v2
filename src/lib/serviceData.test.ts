@@ -159,6 +159,14 @@ describe('dbEventToServiceEvent', () => {
         const noTime = { ...baseEvent, start_time: null };
         const r = dbEventToServiceEvent(noTime, [baseCourse], []);
         expect(r!.startTime).toBe('17:00');
+        expect(r!.startBekend).toBe(false);
+        expect(r!.date).not.toContain('17:00');
+    });
+
+    it('geeft de dag van de klus mee', () => {
+        const r = dbEventToServiceEvent(baseEvent, [baseCourse], []);
+        expect(r!.dag).toBe('2099-06-20');
+        expect(r!.startBekend).toBe(true);
     });
 
     it('default 0 voor diet-counts als null', () => {
