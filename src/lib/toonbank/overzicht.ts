@@ -123,6 +123,9 @@ export const CONTROLE_LABEL: Record<string, string> = {
     goedkeuring_ontbreekt: 'Boven vrij zonder goedkeuring',
     goedkeuring_ongeldig: 'Goedkeuring klopt niet',
     goedkeuring_nodig: 'Offline boven vrij: goedkeuren',
+    prijscode_niet_binnen: 'Pakje niet binnengemeld',
+    prijscode_code: 'Prijscode klopt niet',
+    prijscode_prijs: 'Andere prijs dan op het pakje',
     order_komt_tekort: 'Webshoporder komt tekort',
     dagstaat_verschil: 'Dagstaat wijkt af van de bonnen',
     /* Review M2 (klein 3, 5 en 10). */

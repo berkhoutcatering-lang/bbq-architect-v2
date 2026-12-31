@@ -26,8 +26,8 @@ export default function LeveranciersTab({ maanden, uitgaven, wijzigingen }: Pick
             <div className="ik-maanden" aria-label="Uitgaven per maand">
                 {maanden.map((m, i) => (
                     <div key={m}>
-                        <span className="ik-staafbak" aria-hidden="true"><span style={{ height: `${Math.max(2, (uitgaven.maandtotaal[i] / top) * 100)}%` }} /></span>
-                        <b>{bedrag(uitgaven.maandtotaal[i]).replace(/,\d\d$/, '')}</b>
+                        <span className="ik-staafbak" aria-hidden="true">{uitgaven.maandtotaal[i] !== 0 && <span style={{ height: `${Math.max(2, (uitgaven.maandtotaal[i] / top) * 100)}%` }} />}</span>
+                        <b>{uitgaven.maandtotaal[i] ? `€\u00a0${Math.round(uitgaven.maandtotaal[i] / 100).toLocaleString('nl-NL')}` : 'geen'}</b>
                         <span>{maandnaam(m)}</span>
                     </div>
                 ))}
@@ -39,6 +39,7 @@ export default function LeveranciersTab({ maanden, uitgaven, wijzigingen }: Pick
                         rechts={<Label toon={w.vreemd ? 'stil' : w.pct > 0 ? 'let' : 'goed'}>{w.vreemd ? 'Andere verpakking?' : `${w.pct > 0 ? '+' : '−'}${String(Math.abs(w.pct)).replace('.', ',')}%`}</Label>} />
                 ))}
             </Lijst>
+            <div style={{ height: 16 }} />
             <Werkbalk zoek={zoek} onZoek={setZoek} zoekTekst="Zoek leverancier" />
             <Lijst kop="Per leverancier, laatste zes maanden">
                 {rijen.length === 0 ? <Leeg titel="Niets gevonden" /> : rijen.map((r) => (

@@ -15,6 +15,7 @@ import { useToast } from '@/components/Toast';
 import { formatEur, formatNumber } from '@/lib/format';
 import type { DatumGroep, Urgentie } from '@/lib/winkel/afdelingen';
 import { boekStukAf } from '../actions';
+import OpruimLade from './OpruimLade';
 
 const euro = (cents: number) => formatEur(cents / 100);
 const datumKort = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
@@ -25,6 +26,9 @@ const weg: React.CSSProperties = { color: 'var(--status-danger-text)' };
 const gewoon: React.CSSProperties = { textTransform: 'none', letterSpacing: 0 };
 const loopt: React.CSSProperties = { whiteSpace: 'normal' };
 
+/** Vanaf zoveel stuks over de datum kun je ze in één keer schoon tellen. */
+const OPRUIMEN_VANAF = 5;
+
 export type Groep = DatumGroep & { naam: string; afdeling: string | null };
 
 export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
@@ -33,6 +37,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
     const [bezig, start] = useTransition();
     const [toonLater, setToonLater] = useState(false);
     const [open, setOpen] = useState<string | null>(null);
+    const [opruimen, setOpruimen] = useState(false);
 
     const urgent = groepen.filter((g) => g.urgentie !== 'later');
     const later = groepen.filter((g) => g.urgentie === 'later');
@@ -100,7 +105,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
                     if (!hier.length) return null;
                     const n = stuksIn(hier);
                     return (
-                        <Lijst key={u} kop={LABEL[u]} rechts={<span style={gewoon}><Label toon={TOON[u]}>{n} {n === 1 ? 'stuk' : 'stuks'}</Label></span>}>
+                        <Lijst key={u} kop={LABEL[u]} rechts={<span style={{ ...gewoon, display: 'inline-flex', alignItems: 'center', gap: 8 }}><Label toon={TOON[u]}>{n} {n === 1 ? 'stuk' : 'stuks'}</Label>{u === 'over' && n >= OPRUIMEN_VANAF && <Button size="sm" onClick={() => setOpruimen(true)}>Schoon tellen</Button>}</span>}>
                             {hier.map(rij)}
                         </Lijst>
                     );
@@ -114,6 +119,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
                 </div>
             )}
             {later.length > 0 && toonLater && <Lijst kop={LABEL.later}>{later.map(rij)}</Lijst>}
+            {opruimen && <OpruimLade groepen={groepen} onClose={() => setOpruimen(false)} />}
         </>
     );
 }

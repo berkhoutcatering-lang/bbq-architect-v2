@@ -1,6 +1,8 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Werkblad, WerkbladKop, Blok, Label, Leeg, Lijst, Melding, Rij } from '@/components/werkblad/Werkblad';
 import { controleLabel, meldingSamenvatting, minutenTerug, SOORT_LABEL } from '@/lib/toonbank/overzicht';
+import { bundelMeldingen } from '@/lib/toonbank/meldingen';
+import BundelActies from '../_components/BundelActies';
 import MeldingActies from '../_components/MeldingActies';
 import ToonbankTabs from '../_components/ToonbankTabs';
 import { toonbankLid } from '../_lib/lid';
@@ -80,6 +82,7 @@ export default async function TeControlerenPagina() {
     const code = new Map((apparaten ?? []).map((a) => [a.id as string, a.code as string]));
     const rijen = (open ?? []) as unknown as JournaalRij[];
 
+    const { bundel, los } = bundelMeldingen(rijen);
     const afgehandeld = (klaar ?? []) as unknown as JournaalRij[];
 
     return (
@@ -108,7 +111,27 @@ export default async function TeControlerenPagina() {
                 </div>
             ) : (
                 <div className="vd-raster">
-                    {rijen.map((j) => {
+                    {bundel && (
+                        <Blok breed={12}>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1" style={{ flexBasis: 260 }}>
+                                    <Label toon="let">{controleLabel('prijscode_niet_binnen')}</Label>
+                                    <p className="text-[14.5px] font-semibold text-[var(--text)] mt-2">{bundel.ids.length} bonnen, samen {bundel.pakjes} {bundel.pakjes === 1 ? 'pakje' : 'pakjes'}</p>
+                                    <p className="text-[13px] leading-relaxed text-[var(--muted)]">
+                                        Deze pakjes zijn verkocht, maar bij de levering niet gescand. De verkoop klopt. Alleen de telling van de pakjes mist ze. Van {wanneer(bundel.van)} tot {wanneer(bundel.tot)}.
+                                    </p>
+                                    <details className="mt-2">
+                                        <summary className="text-[13px] text-[var(--text)] cursor-pointer py-1.5">Welke producten ({bundel.producten.length})</summary>
+                                        <ul className="mt-1 text-[13px] text-[var(--muted)] list-disc pl-5 sm:columns-2">
+                                            {bundel.producten.map((p) => <li key={p.naam}>{p.naam}: {p.keer} keer</li>)}
+                                        </ul>
+                                    </details>
+                                </div>
+                                {isAdmin && <BundelActies ids={bundel.ids} />}
+                            </div>
+                        </Blok>
+                    )}
+                    {los.map((j) => {
                         const controles = j.resultaat?.controles ?? [];
                         return (
                             <Blok key={j.id} breed={12}>

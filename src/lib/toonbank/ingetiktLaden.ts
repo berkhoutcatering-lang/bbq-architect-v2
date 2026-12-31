@@ -4,6 +4,7 @@
  * halve telling: een half cijfer ziet eruit als een heel cijfer.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { krijgtStreepjescode, productenOpKassa, type CodeProductRij, type KassaArtikel, type KassaSlot } from '@/lib/winkel/streepjescodes';
 import type { KassaArtikelRij, KassaRegelRij } from './ingetikt';
 
 /** De database geeft er hooguit 1000 per keer. */
@@ -41,6 +42,25 @@ export interface IngetiktBron {
     metenAan: boolean | null;
     /** De meetregels vanaf de eerste dag; null als ze niet te laden waren. */
     meetregels: unknown[] | null;
+}
+
+export interface TeScannen { zonderCode: number; metCode: number; nietOpKassa: number }
+
+/** Hoeveel losse producten de kassa nog niet met de scanner kan vinden; null als het niet te laden was. */
+export async function laadTeScannen(sb: SupabaseClient, orgId: string): Promise<TeScannen | null> {
+    const [producten, artikelen, slots] = await Promise.all([
+        alles((van, tot) => sb.from('winkel_producten').select('id, naam, type, ean, actief, eenheid, binnen_per_sticker, prijscode_nr').eq('organization_id', orgId).eq('actief', true).order('id').range(van, tot)),
+        alles((van, tot) => sb.from('winkel_artikelen').select('id, kanalen, prijs_cents').eq('organization_id', orgId).eq('actief', true).order('id').range(van, tot)),
+        alles((van, tot) => sb.from('winkel_artikel_slots').select('id, artikel_id, standaard_product_id, hoeveelheid').order('id').range(van, tot)),
+    ]);
+    if (producten.fout || artikelen.fout || slots.fout) return null;
+    const opKassa = productenOpKassa(artikelen.rijen as unknown as KassaArtikel[], slots.rijen as unknown as KassaSlot[]);
+    const los = (producten.rijen as unknown as CodeProductRij[]).filter(krijgtStreepjescode);
+    return {
+        zonderCode: los.filter((p) => opKassa.has(p.id) && !p.ean).length,
+        metCode: los.filter((p) => opKassa.has(p.id) && p.ean).length,
+        nietOpKassa: los.filter((p) => !opKassa.has(p.id)).length,
+    };
 }
 
 export async function laadIngetikt(sb: SupabaseClient, orgId: string, vanaf: string): Promise<IngetiktBron> {
