@@ -15,7 +15,7 @@ describe('Kassa vóór productie', () => {
     it('toont alleen geplande regels en deelt geen code mee', () => {
         expect(controleerDag([product], {}, [artikel], { a: lees() })).toEqual([]);
         expect(controleerDag([product], { p: 2 }, [artikel], { a: lees() })).toEqual([
-            { id: 'p', naam: 'Proef', route: 'EAN ingevuld', aandacht: [] },
+            { id: 'p', naam: 'Proef', route: 'EAN ingevuld', aandacht: [], stuksPerBakje: 1 },
         ]);
     });
     it('onderscheidt een ontbrekende koppeling van een mislukte uitlezing', () => {
@@ -42,7 +42,7 @@ describe('Kassa vóór productie', () => {
     });
     it('herkent een vaste bakjesprijs zonder de stukprijs gelijk te stellen', () => {
         expect(lees({ prijscode_nr: '0502', winkelprijs_incl_cents: 125 }, {}, [{ ...vak, hoeveelheid: 4 }]))
-            .toEqual({ aandacht: [], route: 'Prijscode · 4 per bakje' });
+            .toEqual({ aandacht: [], route: 'Prijscode · 4 per bakje', stuksPerBakje: 4 });
     });
     it('signaleert een onbruikbaar slagersnummer', () => {
         for (const nr of ['0000', '00001', '123', 'abcde']) expect(lees({ prijscode_nr: nr }).aandacht.join()).toContain('slagersnummer');
@@ -52,4 +52,10 @@ describe('Kassa vóór productie', () => {
         expect(lees({ eenheid: 'gram' }).aandacht.join()).toContain('gewicht');
         expect(controleerDag([{ ...product, status: 'test' }], { p: 1 }, [artikel], { a: lees() })[0].aandacht.join()).toContain('Niet actief');
     });
+});
+
+it('laat alleen een gecontroleerde stukseenheid door naar de inpakcontrole', () => {
+    for (const controle of [lees({ eenheid: 'gram' }), lees({ binnen_per_sticker: true }), lees({ ean: null }), lees({}, { verkoop_per: 'kg' }), lees({}, {}, [vak, vak])]) {
+        expect(controleerDag([product], { p: 2 }, [artikel], { a: controle })[0].stuksPerBakje).toBeUndefined();
+    }
 });

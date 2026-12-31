@@ -21,6 +21,7 @@ import {
     prijsWijzigingen, rekenPlan, toets, vorigeWeek,
     type Bouwsteen, type BouwsteenSoort, type Grondstof, type Product, type Regels, type Status, type Tak,
 } from '@/lib/speedy/rekenen';
+import { telInpak } from '@/lib/speedy/inpak';
 import { controleerDag } from '@/lib/speedy/dagcontrole';
 import type { LeverancierKoppeling, SpeedyData } from '@/lib/speedy/laden';
 import type { SouschefAntwoord, SouschefIdee } from '@/lib/ai/speedySouschef';
@@ -434,6 +435,51 @@ function ToonbankBlok({ product, data, gewijzigd, nietGehaald, onKlaar }: { prod
 
 /* ── Dagplan ──────────────────────────────────────────────────────────────── */
 
+/** Lokale vergelijking met Gemaakt. Wisselen van dag, plan of artikel begint een nieuwe telling. */
+function InpakControle({ naam, gemaakt, perBakje }: { naam: string; gemaakt: number; perBakje: number }) {
+    const [eenheid, setEenheid] = useState('');
+    const [stickers, setStickers] = useState('');
+    const [apart, setApart] = useState('');
+    const resultaat = telInpak(gemaakt, perBakje, eenheid, stickers, apart);
+    const verschil = resultaat.verschil;
+    const wat = eenheid === 'bakjes' ? 'bakjes' : 'stuks';
+    const enkel = verschil != null && Math.abs(verschil) === 1;
+    const verschilEenheid = enkel ? (eenheid === 'bakjes' ? 'bakje' : 'stuk') : wat;
+    const invoer = { width: '100%', minWidth: 0, minHeight: 44, boxSizing: 'border-box' as const };
+
+    return (
+        <details style={{ marginTop: 8, overflowWrap: 'anywhere' }}>
+            <summary style={{ cursor: 'pointer', padding: '10px 0' }}>{naam} · {gemaakt} gemaakt</summary>
+            {perBakje > 1 && (
+                <label className="wk-onder">Wat telt Gemaakt? · {perBakje} stuks per bakje
+                    <select className="kf-input" aria-label={`Eenheid gemaakt ${naam}`} style={invoer} value={eenheid}
+                        onChange={e => { setEenheid(e.target.value); setStickers(''); setApart(''); }}>
+                        <option value="">Kies de eenheid</option>
+                        <option value="stuks">Losse stuks</option>
+                        <option value="bakjes">Hele bakjes</option>
+                    </select>
+                </label>
+            )}
+            {(perBakje === 1 || eenheid) && (
+                <div className="sp-form" style={{ marginTop: 8 }}>
+                    <label>Bakjes met sticker
+                        <input className="kf-input" style={invoer} inputMode="numeric" autoComplete="off" aria-label={`Bakjes met sticker ${naam}`}
+                            value={stickers} onChange={e => setStickers(e.target.value)} />
+                    </label>
+                    <label>Overige {wat} apart
+                        <input className="kf-input" style={invoer} inputMode="numeric" autoComplete="off" aria-label={`Overige ${wat} apart ${naam}`}
+                            value={apart} onChange={e => setApart(e.target.value)} />
+                    </label>
+                </div>
+            )}
+            <p role="status" className={`wk-onder${verschil ? ' sp-slecht' : ''}`}>
+                {verschil == null ? resultaat.melding : verschil === 0 ? 'Telling sluit.'
+                    : verschil > 0 ? `Nog te verklaren · ${verschil} ${verschilEenheid}.` : `Te veel geteld · ${-verschil} ${verschilEenheid}.`}
+            </p>
+        </details>
+    );
+}
+
 function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<string, Grondstof>; B: Map<string, Bouwsteen>; P: Map<string, Product>; vandaag: string; morgen: string }) {
     const router = useRouter();
     const toast = useToast();
@@ -529,6 +575,25 @@ function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<
                     <Button variant="ghost" disabled={bezig} onClick={kopieer}>Kopieer vorige week ({dagLabel(dagVorigeWeek, vandaag)})</Button>
                 </div>
                 {isVandaag && <p className="wk-onder">Aftikken: vul in hoeveel er gemaakt is, of tik op Klaar. Een regel aftikken kan zodra het plan bewaard is.</p>}
+                {isVandaag && !onvolledig && checks.some(c => (bewaard.get(c.id)?.gemaakt ?? 0) > 0) && (
+                    <details className="sp-toonbank">
+                        <summary style={{ cursor: 'pointer' }}>Inpakcontrole · vandaag</summary>
+                        <p className="wk-onder">Tel elk bakje met sticker één keer, ook bij een herdruk. Tel apart wat nog geen sticker heeft. Bij twijfel eerst natellen. Alleen vergelijken, zonder opslaan, printen of boeken.</p>
+                        {bezig && <p className="wk-onder">Wacht tot de telling en het plan bewaard zijn.</p>}
+                        <div hidden={bezig}>{checks.map(c => {
+                            const rij = bewaard.get(c.id);
+                            if (!rij || rij.gemaakt <= 0) return null;
+                            const gewijzigd = stuks[c.id] !== rij.stuks || (tik[rij.id] != null && tik[rij.id] !== String(rij.gemaakt));
+                            if (gewijzigd || !c.stuksPerBakje) return (
+                                <p key={rij.id} className="wk-onder">{c.naam} · {gewijzigd
+                                    ? 'Wacht tot de telling en het plan bewaard zijn.'
+                                    : 'Controleer eerst de artikelkoppeling en de eenheid bij Kassa vóór productie.'}</p>
+                            );
+                            return <InpakControle key={`${datum}-${rij.id}-${rij.gemaakt}-${P.get(c.id)?.artikel_id}-${c.stuksPerBakje}`}
+                                naam={c.naam} gemaakt={rij.gemaakt} perBakje={c.stuksPerBakje} />;
+                        })}</div>
+                    </details>
+                )}
             </Blok>
 
             <Blok kop={`Samen · ${dagLabel(datum, vandaag)}`} breed={4}>
