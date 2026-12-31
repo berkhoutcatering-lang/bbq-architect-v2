@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bereken, herhaal, leesOpzet, nieuw, plus, type Bron, type Pakket } from './pakket';
+import { bereken, herhaal, leesOpzet, maandafstand, nieuw, plus, type Bron, type Pakket } from './pakket';
 
 const nu = new Date('2027-01-11T09:00:00Z');
 const bron: Bron = { gelezen: +nu, producten: [
@@ -56,6 +56,21 @@ describe('één pakket, één berekening', () => {
         expect(bereken(doos, { ...bron, gelezen:+laat }, laat).concept).toBeNull();
         expect(plus('2027-03-27',7)).toBe('2027-04-03');
         expect(plus('2027-10-30',7)).toBe('2027-11-06');
+    });
+    it('neemt bij een maand de juiste vrijdag en verplaatst alle momenten even ver', () => {
+        expect(herhaal(doos, 'maand')).toMatchObject({ sluit:'2027-02-24', afhalen:[
+            { dag:'2027-02-26' }, { dag:'2027-02-27' },
+        ] });
+        expect(maandafstand('2027-01-29')).toBe(28);
+        expect(maandafstand('2027-01-01')).toBe(35);
+        expect(maandafstand('2027-12-03')).toBe(35);
+        expect(maandafstand('')).toBeNull();
+    });
+    it('bewaart de interne productnaam alleen in de keukenlijst bij een aangepaste klantnaam', () => {
+        const c = proef({regels:[{...doos.regels[0], klantnaam:'Langzaam gerookt varkensvlees'}]}).concept;
+        expect(c?.mail).toContain('Langzaam gerookt varkensvlees');
+        expect(c?.mail).not.toContain('Pulled pork');
+        expect(c?.keukenplan).toContain('Pulled pork');
     });
     it('weigert een onbruikbare of oude bron', () => {
         for (const b of [{ ...bron, gelezen:+nu - 300000 }, { ...bron, gelezen:+nu+1 }, { ...bron, producten:[] },

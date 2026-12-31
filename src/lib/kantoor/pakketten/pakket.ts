@@ -49,8 +49,22 @@ export function nieuw(vandaag: string): Pakket {
     };
 }
 
-/** Weekdagen blijven gelijk. De nieuwe ronde moet opnieuw op capaciteit worden beoordeeld. */
-export function herhaal(p: Pakket, dagen: 7 | 14 | 28): Pakket {
+/** Zelfde weekdag en volgnummer als de eerste afhaaldag, zo nodig de laatste van de maand. */
+export function maandafstand(dag: string) {
+    if (!geldig(dag)) return null;
+    const d = new Date(dag + 'T12:00Z');
+    const volgende = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1, 12));
+    const maand = volgende.getUTCMonth();
+    const plaats = Math.floor((d.getUTCDate() - 1) / 7);
+    volgende.setUTCDate(1 + (d.getUTCDay() - volgende.getUTCDay() + 7) % 7 + 7 * plaats);
+    if (volgende.getUTCMonth() !== maand) volgende.setUTCDate(volgende.getUTCDate() - 7);
+    return (+volgende - +d) / 86400000;
+}
+
+/** Schuif alle momenten even ver. Controleer de nieuwe capaciteit opnieuw. */
+export function herhaal(p: Pakket, periode: 7 | 14 | 28 | 'maand'): Pakket {
+    const dagen = periode === 'maand' ? maandafstand(p.afhalen[0].dag) : periode;
+    if (dagen == null) return p;
     return { ...p, sluit: plus(p.sluit, dagen), keuken: '',
         afhalen: p.afhalen.map(a => ({ ...a, dag: plus(a.dag, dagen), aantal: '' })) };
 }

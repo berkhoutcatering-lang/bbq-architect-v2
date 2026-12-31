@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Button from '@/components/Button';
 import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { useOrg } from '@/lib/OrgContext';
 import { useAuth } from '@/lib/AuthContext';
 import { formatEur } from '@/lib/format';
 import { vandaagISO } from '@/lib/websiteBijsturing';
-import { bereken, datum, herhaal, leesOpzet, maat, nieuw, plus, type Bron, type Pakket } from '@/lib/kantoor/pakketten/pakket';
+import { bereken, datum, herhaal, leesOpzet, maandafstand, maat, nieuw, plus, type Bron, type Pakket } from '@/lib/kantoor/pakketten/pakket';
 import { leesPakketVoorraad } from './actions';
 import s from './pakket.module.css';
 
@@ -21,6 +22,25 @@ function bewaar(naam: string, tekst: string) {
 
 function Aantal({ naam, waarde, zet }: { naam: string; waarde: string; zet: (v: string) => void }) {
     return <label>{naam}<input inputMode="numeric" maxLength={7} placeholder="…" value={waarde} onChange={e => zet(e.target.value)} /></label>;
+}
+
+function Kopieer({ tekst }: { tekst: string }) {
+    const [melding, toon] = useState('');
+    const veld = useRef<HTMLTextAreaElement>(null);
+    async function kopieer() {
+        try {
+            await navigator.clipboard.writeText(tekst);
+            toon('Gekopieerd');
+        } catch {
+            toon('Selecteer de tekst en kies kopiëren.');
+        }
+    }
+    return <div className={s.knoppen}>
+        <Button type="button" variant="ghost" onClick={kopieer}>Tekst kopiëren</Button>
+        <span role="status">{melding}</span>
+        {melding.startsWith('Selecteer') && <textarea ref={veld} onFocus={() => veld.current?.select()}
+            aria-label="Tekst om te kopiëren" readOnly value={tekst} rows={5} />}
+    </div>;
 }
 
 export default function PakketBlad() {
@@ -74,6 +94,7 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
         zet({ regels: p.regels.map((r,j) => i === j ? { ...r, ...deel } : r) });
     const uit = bron && bereken(p, bron, nu);
     const concept = uit?.concept;
+    const maand = maandafstand(p.afhalen[0].dag);
     const opties = bron?.producten.filter(x => !p.regels.some(r => r.id === x.id)
         && x.naam.toLowerCase().includes(zoek.trim().toLowerCase())) ?? [];
 
@@ -98,8 +119,8 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                     e.target.value = '';
                     if (f) void openen(f);
                 }} />
-                <button type="button" className="btn btn-ghost" onClick={() => bestand.current?.click()}>Opzet openen</button>
-                <button type="button" className="btn btn-ghost" onClick={() => bewaar('Pakket-opzet.json', JSON.stringify(p, null, 2))}>Opzet bewaren</button>
+                <Button type="button" variant="ghost" onClick={() => bestand.current?.click()}>Opzet openen</Button>
+                <Button type="button" variant="ghost" onClick={() => bewaar('Pakket-opzet.json', JSON.stringify(p, null, 2))}>Opzet bewaren</Button>
             </div>
         </div>
         <div className={s.links} id="pakket-invoer">
@@ -119,8 +140,8 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                     const eenheid = r.eenheid === 'gram' ? 'g' : 'st.';
                     return <div className={s.product} key={r.id + i}>
                         <div className={s.kop}><strong>{product?.naam ?? (bezig ? 'Ophalen…' : 'Product niet gevonden')}</strong>
-                            <button type="button" className="btn btn-ghost" aria-label={'Verwijder ' + (product?.naam ?? 'regel ' + (i + 1))}
-                                onClick={() => zet({ regels: p.regels.filter((_, j) => j !== i) })}>Verwijder</button>
+                            <Button type="button" variant="ghost" aria-label={'Verwijder ' + (product?.naam ?? 'regel ' + (i + 1))}
+                                onClick={() => zet({ regels: p.regels.filter((_, j) => j !== i) })}>Verwijder</Button>
                         </div>
                         <div className={s.twee}>
                             <Aantal naam={'Per pakket (' + eenheid + ')'} waarde={r.per} zet={per => rij(i, { per })} />
@@ -133,16 +154,16 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                             {stand && ' · ruimte voor ' + stand.sets + ' pakketten'}</small>}
                     </div>;
                 })}
-                {uit?.verlopen && <button className="btn btn-ghost" type="button" onClick={ververs}>Voorraad verlopen · ververs</button>}
+                {uit?.verlopen && <Button variant="ghost" type="button" onClick={ververs}>Voorraad verlopen · ververs</Button>}
                 {bron && !uit?.verlopen && p.regels.length < 20 && <>
                     <label>Product zoeken<input type="search" value={zoek} placeholder="Zoek op naam" onChange={e => { zoekOp(e.target.value); aantalTonen(6); }} /></label>
                     <div className={s.keuzes}>
-                        {opties.slice(0, toon).map(o => <button key={o.id} type="button" disabled={o.vrij == null} onClick={() => {
+                        {opties.slice(0, toon).map(o => <Button variant="ghost" key={o.id} type="button" disabled={o.vrij == null} onClick={() => {
                             zet({ regels: [...p.regels, { id: o.id, eenheid: o.eenheid, per: o.eenheid === 'stuk' ? '1' : '', apart: '0' }] });
                             zoekOp(''); aantalTonen(6);
-                        }}><span>+ {o.naam}</span><small>{o.vrij == null ? 'Geen telling' : maat(o.vrij, o.eenheid) + ' vrij'}</small></button>)}
+                        }}><span>+ {o.naam}</span><small>{o.vrij == null ? 'Geen telling' : maat(o.vrij, o.eenheid) + ' vrij'}</small></Button>)}
                     </div>
-                    {opties.length > toon && <button className="btn btn-ghost" type="button" onClick={() => aantalTonen(n => n + 12)}>Meer producten tonen</button>}
+                    {opties.length > toon && <Button variant="ghost" type="button" onClick={() => aantalTonen(n => n + 12)}>Meer producten tonen</Button>}
                     <small>{!opties.length ? 'Geen andere producten gevonden.' : opties.length > toon ? 'Typ verder om te zoeken in ' + opties.length + ' producten.' : 'Gebruik hele grammen en stuks.'}</small>
                 </>}
             </section>
@@ -156,7 +177,7 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 <p>Controleer de voorgestelde tijden en zorg dat de winkel vóór de sluiting open is. Vul het aantal beschikbare afhaalplekken in pakketten in.</p>
                 {p.afhalen.map((a,i) => <div key={i} className={s.product}>
                     <div className={s.kop}><strong>{datum(a.dag)}</strong>
-                        {p.afhalen.length > 1 && <button type="button" className="btn btn-ghost" aria-label={'Verwijder afhaalmoment ' + (i+1)} onClick={() => zet({ afhalen: p.afhalen.filter((_,j) => j !== i) })}>Verwijder</button>}
+                        {p.afhalen.length > 1 && <Button type="button" variant="ghost" aria-label={'Verwijder afhaalmoment ' + (i+1)} onClick={() => zet({ afhalen: p.afhalen.filter((_,j) => j !== i) })}>Verwijder</Button>}
                     </div>
                     <div className={s.twee}>
                         <label>Afhaaldag<input type="date" value={a.dag} onChange={e => vak(i, { dag: e.target.value })} /></label>
@@ -165,13 +186,13 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                         <label>Tot<input type="time" value={a.tot} onChange={e => vak(i, { tot: e.target.value })} /></label>
                     </div>
                 </div>)}
-                {p.afhalen.length < 2 && <button type="button" className="btn btn-ghost" onClick={() => zet({ afhalen: [...p.afhalen, { dag: plus(p.afhalen[0].dag, 1), van: '10:00', tot: '14:00', aantal: '' }] })}>Tweede afhaaldag toevoegen</button>}
+                {p.afhalen.length < 2 && <Button type="button" variant="ghost" onClick={() => zet({ afhalen: [...p.afhalen, { dag: plus(p.afhalen[0].dag, 1), van: '10:00', tot: '14:00', aantal: '' }] })}>Tweede afhaaldag toevoegen</Button>}
             </section>
         </div>
         <div className={s.rechts} id="pakket-resultaat">
             <section aria-label="Pakketcontrole">
                 <div className={s.kop}><h2>3. Jouw actie</h2><a className={s.spring} href="#pakket-invoer">Terug naar invoer ↑</a>
-                    <button className="btn btn-ghost" type="button" disabled={bezig} onClick={ververs}>{bezig ? 'Ophalen…' : 'Voorraad verversen'}</button>
+                    <Button variant="ghost" type="button" disabled={bezig} onClick={ververs}>{bezig ? 'Ophalen…' : 'Voorraad verversen'}</Button>
                 </div>
                 {fout && <p role="alert">{fout}</p>}
                 {bron && uit && <>
@@ -195,27 +216,28 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 <details><summary>Website · weekaanbod</summary>
                     {concept.web ? <small>Voorstel van {datum(concept.web.van)} t/m {datum(concept.web.tot)} · koppel eerst een zichtbaar websiteartikel</small>
                         : <div role="alert">Kort de tekst in met {concept.tekst.length - 400} tekens voor de website.</div>}
-                    <p><strong>{p.titel}</strong></p><p>{concept.tekst}</p>
+                    <p><strong>{p.titel}</strong></p><p>{concept.tekst}</p>{concept.web && <Kopieer key={concept.tekst} tekst={concept.tekst} />}
                 </details>
-                <details><summary>Winkelkaart</summary><p>{concept.kaart}</p></details>
-                <details><summary>Nieuwsbrief · specials</summary><p>{concept.mail}</p><small>Verzending staat uit. Afmeldlink en afzendergegevens ontbreken nog.</small></details>
-                <details><summary>Instagram en Facebook</summary><p>{concept.post}</p><small>Fototip · Zet één portie vooraan en laat de hele doos erachter zien.</small></details>
-                <button type="button" className="btn btn-brand" onClick={() => {
+                <details><summary>Winkelkaart</summary><p>{concept.kaart}</p><Kopieer key={concept.kaart} tekst={concept.kaart} /></details>
+                <details><summary>Nieuwsbrief · specials</summary><p>{concept.mail}</p><Kopieer key={concept.mail} tekst={concept.mail} /><small>Verzending staat uit. Afmeldlink en afzendergegevens ontbreken nog.</small></details>
+                <details><summary>Instagram en Facebook</summary><p>{concept.post}</p><Kopieer key={concept.post} tekst={concept.post} /><small>Fototip · Zet één portie vooraan en laat de hele doos erachter zien.</small></details>
+                <Button type="button" variant="brand" onClick={() => {
                     const tijd = new Date();
                     klok(tijd);
                     const actueel = bron && bereken(p, bron, tijd).concept;
                     if (actueel) bewaar('Pakket-' + p.sluit + '-intern.txt', actueel.dossier);
-                }}>Concepten downloaden</button>
+                }}>Concepten downloaden</Button>
             </section>}
             <section>
                 <h2>Volgende ronde</h2>
                 <p>Bewaar je opzet als bestand om later verder te werken. Bij doorschuiven blijven de inhoud en prijs staan. Controleer de winkelbuffer en vul de aantallen opnieuw in.</p>
-                <div className={s.knoppen}>{([7,14,28] as const).map(d =>
-                    <button type="button" className="btn btn-ghost" key={d} onClick={() => {
+                {maand != null && <small>Bij een maand blijft de afhaalweekdag gelijk. De volgende afhaaldag is {datum(plus(p.afhalen[0].dag, maand))}.</small>}
+                <div className={s.knoppen}>{([7,14,28,'maand'] as const).map(d =>
+                    <Button type="button" variant="ghost" key={d} disabled={d === 'maand' && maand == null} onClick={() => {
                         if ((p.keuken || p.afhalen.some(a => a.aantal)) && !window.confirm('Datums doorschuiven en geplande aantallen wissen?')) return;
                         wijzig(herhaal(p, d));
                         void ververs();
-                    }}>+ {d === 7 ? '1 week' : (d/7) + ' weken'}</button>)}</div>
+                    }}>+ {d === 'maand' ? '1 maand' : d === 7 ? '1 week' : (d/7) + ' weken'}</Button>)}</div>
             </section>
         </div>
     </div>;

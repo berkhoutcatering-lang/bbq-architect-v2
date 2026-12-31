@@ -18,7 +18,8 @@
 .product { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
 .keuzes { display: grid; grid-template-columns: minmax(0, 1fr); }
 .blad button { white-space: normal; min-height: 44px; }
-.keuzes button { background: transparent; border: none; border-top: 1px solid var(--border); text-align: left; padding: 9px 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; color: var(--text); font-weight: 600; font-size: 15px; cursor: pointer; }
+.keuzes button { background: transparent; border: none; border-top: 1px solid var(--border); text-align: left; border-radius: 0; padding: 9px 0; height: auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; color: var(--text); font-weight: 600; font-size: 15px; cursor: pointer; }
+.keuzes button > span { width: 100%; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .keuzes button:disabled { opacity: .7; cursor: default; }
 .keuzes button:hover:enabled span { text-decoration: underline; }
 .blad .melding { background: var(--status-warning-bg); color: var(--status-warning-text); padding: 12px; border-radius: 8px; margin-top: 6px; }
