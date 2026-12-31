@@ -189,3 +189,18 @@ describe('actualiteit, signalen en hergebruik', () => {
             JSON.stringify({ ...JSON.parse(tekst), versie:2 })]) expect(openPlan(t,opties)).toBeNull();
     });
 });
+
+it('laat een optionele saus weg als die door de winkelbuffer het aantal zou beperken', () => {
+    const extra: ActieBron = { ...bron, producten:[...bron.producten,
+        {id:'saus',naam:'Saus',eenheid:'gram',vrij:800,prijsPer:40,winkelCent:100}],
+        buffers:{...bron.buffers,saus:800} };
+    const p = plan();
+    expect(vergelijk(extra,p,nu).beste?.aantal).toBe(12);
+    expect(vergelijk(extra,p,nu).beste?.pakket.regels.find(r => r.id === 'saus')).toBeUndefined();
+    p.buffers.saus = '40';
+    const gewijzigd = vergelijk(extra,p,nu);
+    expect(gewijzigd.opties[0].p.regels.find(r=>r.id==='saus')?.per).toBe('40');
+    expect(gewijzigd.beste).toBeNull();
+    p.buffers.saus = '41';
+    expect(vergelijk(extra,p,nu).beste?.aantal).toBe(12);
+});

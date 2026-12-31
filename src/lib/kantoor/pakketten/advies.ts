@@ -32,8 +32,8 @@ export function basis(p: Pakket, bron: ActieBron) {
     return { sleutel, winkel, norm:{ prijs, bijdrage:'', per:'', vraag:'' } };
 }
 
-export function mogelijkheden(bron: ActieBron, eigen?: Pakket) {
-    const reeks = bedenk(bron.producten, bron.vandaag);
+export function mogelijkheden(bron: ActieBron, eigen?: Pakket, plan?: Plan) {
+    const reeks = bedenk(bron.producten, bron.vandaag, plan ? id=>buffer(bron,plan,id) : undefined);
     if (!eigen?.titel.trim() || !eigen.regels.length) return reeks;
     // De inhoud kan mee naar een nieuwe week. Neem geen oude afhaalruimte of buffer over.
     const opzet = { ...nieuw(bron.vandaag), titel:eigen.titel, zin:eigen.zin, regels:eigen.regels, prijs:eigen.prijs };
@@ -115,7 +115,7 @@ function toets(p: Pakket, bron: ActieBron, plan: Plan, nu: Date) {
 export function vergelijk(bron: ActieBron, plan: Plan, nu: Date, eigen?: Pakket) {
     const verlopen = !Number.isFinite(bron.gelezen) || +nu < bron.gelezen || +nu - bron.gelezen >= MAX_LEEFTIJD ||
         vandaagISO(nu) !== bron.vandaag;
-    const opties = verlopen ? [] : mogelijkheden(bron,eigen).map(p => toets(p,bron,plan,nu));
+    const opties = verlopen ? [] : mogelijkheden(bron,eigen,plan).map(p => toets(p,bron,plan,nu));
     const keuzes = opties.flatMap(o => o.keuze ? [{ ...o.keuze, sleutel:o.sleutel,
         aandeel:(o.steun ?? 0) / o.p.regels.length }] : []);
     const beste = keuzes.sort((a,b) => b.cent - a.cent || a.minuten - b.minuten || b.aandeel - a.aandeel)[0] ?? null;

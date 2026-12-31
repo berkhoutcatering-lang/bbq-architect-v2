@@ -1,11 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Clock3, PackageCheck, RefreshCw } from 'lucide-react';
 import Button from '@/components/Button';
 import { formatEur } from '@/lib/format';
 import { datum, euro, maat, nieuw, type Pakket } from '@/lib/kantoor/pakketten/pakket';
-import { bewaarPlan, buffer, dagruimte, openPlan, vergelijk, type ActieBron, type Plan } from '@/lib/kantoor/pakketten/advies';
+import { bewaarPlan, buffer, dagruimte, mogelijkheden, openPlan, vergelijk, type ActieBron, type Plan } from '@/lib/kantoor/pakketten/advies';
 import s from './pakket.module.css';
 import a from './actie.module.css';
 
@@ -29,14 +29,18 @@ export default function ActieKiezer({ bron, nu, eigen, plan, wijzig, gebruik, ve
     const [melding, meld] = useState('');
     const [eigenMee, kiesEigen] = useState(false);
     const bestand = useRef<HTMLInputElement>(null);
+    const bestandNr = useRef(0);
+    useEffect(() => () => { bestandNr.current++; }, []);
     const reeks = nieuw(bron.vandaag);
     const uit = vergelijk(bron,plan,nu,eigenMee ? eigen : undefined);
     const { beste, opties } = uit;
     const keer = (n: number) => formatEur(n / 100);
     const ids = new Set(opties.flatMap(o => o.p.regels.map(r => r.id)));
+    const onbekend = bron.producten.filter(p => ids.has(p.id) && !buffer(bron,plan,p.id)).length;
+    // De buffer van een weggevallen extraatje moet ook weer omlaag kunnen.
+    for (const p of mogelijkheden(bron,eigenMee ? eigen : undefined)) for (const r of p.regels) ids.add(r.id);
     const gebruikt = bron.producten.filter(p => ids.has(p.id));
-    const onbekend = gebruikt.filter(p => !buffer(bron,plan,p.id)).length;
-    const vul = (deel: Partial<Plan>) => wijzig({ ...plan,...deel });
+    const vul = (deel: Partial<Plan>) => { bestandNr.current++; wijzig({ ...plan,...deel }); };
     const berekend = opties.filter(o => !o.mist);
     function overnemen(sleutel: string) {
         const actueel = vergelijk(bron,plan,new Date(),eigenMee ? eigen : undefined);
@@ -45,14 +49,16 @@ export default function ActieKiezer({ bron, nu, eigen, plan, wijzig, gebruik, ve
         gebruik(actie.pakket);
     }
     async function openen(file: File) {
+        const nr = ++bestandNr.current;
         try {
             const gekozen = file.size < 60000 && openPlan(await file.text(), opties);
+            if (nr !== bestandNr.current) return;
             if (!gekozen) { meld('Kies een bestand met rekenregels uit dit scherm.'); return; }
             if (!window.confirm('Rekenregels overnemen? De tijden per dag, afzet en eigen buffers worden opnieuw ingevuld.')) return;
             wijzig(gekozen);
             meld('Herkenbare pakketten met dezelfde samenstelling en prijsgrondslag · ' + Object.keys(gekozen.normen).length +
                 '. Controleer de bedragen en vul de beschikbaarheid en afzet opnieuw in.');
-        } catch { meld('Dit bestand kon niet worden geopend.'); }
+        } catch { if (nr === bestandNr.current) meld('Dit bestand kon niet worden geopend.'); }
     }
     const vernieuwing = <Button type="button" variant="ghost" onClick={vernieuw} icon={<RefreshCw size={15} />}>Bronnen verversen</Button>;
     if (uit.verlopen) return <div className={a.leeg} role="status">De gegevens zijn verlopen. Ververs ze voor een nieuw voorstel. {vernieuwing}</div>;
@@ -130,7 +136,7 @@ export default function ActieKiezer({ bron, nu, eigen, plan, wijzig, gebruik, ve
             <section>
                 <h2>Acties vergelijken</h2>
                 <p>De losse schapprijzen geven een startprijs. Vul je eigen bijdrage per pakket in, exclusief btw en na directe kosten zoals verpakking. Arbeid gaat er nog af. Afzet is het aantal dat je verwacht te verkopen. Vul 0 in om over te slaan.</p>
-                {eigen.titel.trim() && eigen.regels.length > 0 && <label className={a.eigen}><input type="checkbox" checked={eigenMee} onChange={e=>kiesEigen(e.target.checked)} />
+                {eigen.titel.trim() && eigen.regels.length > 0 && <label className={a.eigen}><input type="checkbox" checked={eigenMee} onChange={e=>{ bestandNr.current++; kiesEigen(e.target.checked); }} />
                     Ook de inhoud van ‘{eigen.titel}’ vergelijken met de nieuwe dagen en buffers</label>}
                 {opties.map(({p,norm,sleutel,winkel,voorraad,steun,reden,keuze})=>{
                     function zet(deel: Partial<typeof norm>) { vul({ normen:{...plan.normen,[sleutel]:{...norm,...deel}} }); }
@@ -156,7 +162,7 @@ export default function ActieKiezer({ bron, nu, eigen, plan, wijzig, gebruik, ve
             </section>
             {gebruikt.length > 0 && <section>
                 <div className={s.kop}><h2>Voor de winkel apart</h2><PackageCheck size={20}/></div>
-                <p>Reserveringen zijn al afgetrokken. De buffer begint met één gemiddelde week aan afboekingen uit kassa en webshop. Pas hem aan voor de hele periode tot afhalen. Vul 0 in als er niets apart hoeft.</p>
+                <p>Reserveringen zijn al afgetrokken. De buffer begint met één gemiddelde week aan afboekingen uit kassa en webshop. Pas hem aan voor de hele periode tot afhalen. Een extraatje valt weg zodra het de actie beperkt. Controleer dan de prijs en bijdrage opnieuw. Vul 0 in als er niets apart hoeft.</p>
                 {bron.buffers == null && <p role="alert">Het voorraadlogboek kon niet worden gelezen. Vul de buffers zelf in.</p>}
                 {gebruikt.map(x=><div key={x.id} className={a.buffer}>
                     <div><strong>{x.naam}</strong>

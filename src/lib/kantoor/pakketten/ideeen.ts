@@ -1,4 +1,4 @@
-import { nieuw, type Pakket, type Product } from './pakket';
+import { getal, nieuw, type Pakket, type Product } from './pakket';
 
 type Onderdeel = {
     namen: string[];
@@ -70,7 +70,7 @@ const ideeen: Idee[] = [
 ];
 
 /** Alternatieven, geen gezamenlijke toezegging. De gekozen opzet gaat nog door bereken(). */
-export function bedenk(producten: Product[], vandaag: string): Pakket[] {
+export function bedenk(producten: Product[], vandaag: string, apart: (id:string) => string = () => '0'): Pakket[] {
     const voorstellen: Pakket[] = [];
     if (new Set(producten.map(p => p.id)).size !== producten.length) return voorstellen;
 
@@ -82,7 +82,7 @@ export function bedenk(producten: Product[], vandaag: string): Pakket[] {
         if (!id.trim() || id.length > 60 || eenheid !== deel.eenheid || vrij == null ||
             !Number.isSafeInteger(vrij) || vrij < deel.per) return null;
         const regel = { id, eenheid, per: String(deel.per), apart: '0', klantnaam: deel.klantnaam };
-        return { regel, sets: Math.floor(vrij / deel.per) };
+        return { regel, sets: Math.floor((vrij - getal(apart(id))) / deel.per) };
     }
 
     for (const idee of ideeen) {
@@ -93,7 +93,7 @@ export function bedenk(producten: Product[], vandaag: string): Pakket[] {
         const regels = basis.map(b => b.regel);
         for (const deel of idee.extra ?? []) {
             const extra = zoek(deel);
-            if (extra && extra.sets >= aantal) regels.push(extra.regel);
+            if (extra && aantal > 0 && extra.sets >= aantal) regels.push(extra.regel);
         }
         voorstellen.push({ ...nieuw(vandaag), titel: idee.titel, zin: idee.zin, regels });
         if (voorstellen.length === 3) break;

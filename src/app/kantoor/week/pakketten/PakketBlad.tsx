@@ -63,7 +63,8 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
     const [bron, zetBron] = useState<Bron | ActieBron | null>(null);
     const [advies, kiesAdvies] = useState(false);
     const [plan, zetPlan] = useState(leegPlan);
-    const [overgenomen, markeer] = useState<Pakket | null>(null);
+    const [overgenomen, markeer] = useState<{ pakket:Pakket; bron:Bron } | null>(null);
+    const bestandNr = useRef(0);
     const dag = useRef('');
     const [nu, klok] = useState(() => new Date());
     const [bezig, laden] = useState(true);
@@ -74,6 +75,7 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
     const bestand = useRef<HTMLInputElement>(null);
     const haal = useCallback(async (metAdvies: boolean) => {
         const nr = ++verzoek.current;
+        bestandNr.current++;
         laden(true);
         zetBron(null);
         meld('');
@@ -99,29 +101,37 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
         const tik = () => klok(new Date());
         const id = window.setInterval(tik, 10000);
         document.addEventListener('visibilitychange', tik);
-        return () => { verzoek.current++; clearInterval(id); document.removeEventListener('visibilitychange', tik); };
+        return () => { verzoek.current++; bestandNr.current++; clearInterval(id); document.removeEventListener('visibilitychange', tik); };
     }, [haal]);
 
-    const zet = (deel: Partial<Pakket>) => wijzig(v => ({ ...v, ...deel }));
+    const zet = (deel: Partial<Pakket>) => {
+        bestandNr.current++;
+        wijzig(v => ({ ...v, ...deel }));
+    };
     const vak = (i: number, deel: Partial<Pakket['afhalen'][number]>) =>
         zet({ afhalen: p.afhalen.map((a, j) => i === j ? { ...a, ...deel } : a) });
     const rij = (i: number, deel: Partial<Pakket['regels'][number]>) =>
         zet({ regels: p.regels.map((r,j) => i === j ? { ...r, ...deel } : r) });
-    const uit = bron && bereken(p, bron, nu);
+    // Een gewone voorraadverversing leest geen planning en verkoopgeschiedenis.
+    const vervallen = overgenomen && bron && bron !== overgenomen.bron;
+    const uit = bron && !vervallen ? bereken(p, bron, nu) : null;
     const concept = uit?.concept;
     const maand = maandafstand(p.afhalen[0].dag);
     const opties = bron?.producten.filter(x => !p.regels.some(r => r.id === x.id)
         && x.naam.toLowerCase().includes(zoek.trim().toLowerCase())) ?? [];
 
     async function openen(file: File) {
+        const nr = ++bestandNr.current;
         try {
             const opzet = file.size <= 60000 && leesOpzet(await file.text());
+            if (nr !== bestandNr.current) return;
             if (!opzet) { meld('Kies een opgeslagen pakketopzet van Hop & Bites.'); return; }
             if ((p.titel || p.regels.length || p.prijs || p.zin || p.keuken || p.afhalen.some(a => a.aantal)) && !window.confirm('Huidige invoer vervangen door deze opzet?')) return;
+            markeer(null);
             wijzig(opzet);
             zoekOp('');
             void ververs();
-        } catch { meld('Het bestand kon niet worden geopend.'); }
+        } catch { if (nr === bestandNr.current) meld('Het bestand kon niet worden geopend.'); }
     }
 
     const tabs = <div className={a.tabs} aria-label="Manier van samenstellen">
@@ -138,7 +148,7 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 if ((p.titel || p.regels.length || p.prijs || p.zin || p.keuken || p.afhalen.some(v=>v.aantal))
                     && !window.confirm('Huidige invoer vervangen door deze actie, met de getoonde afhaaldagen en winkelbuffers?')) return;
                 wijzig(pakket);
-                markeer(pakket);
+                markeer({ pakket,bron });
                 klok(new Date());
                 kiesAdvies(false);
                 zoekOp('');
@@ -147,7 +157,15 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
             {!bezig && <Button type="button" variant="ghost" onClick={()=>void haal(true)}>Opnieuw proberen</Button>}</div>}
     </>;
     return <>{tabs}
-    {overgenomen && <div className={a.melding} role="status">{overgenomen === p
+    {vervallen && <div className={a.melding} role="alert">
+        Alleen de voorraad is vernieuwd. Vergelijk opnieuw of vul de capaciteit en winkelbuffers zelf opnieuw in.
+        <Button type="button" onClick={()=>{ kiesAdvies(true); void haal(true); }}>Opnieuw vergelijken</Button>
+        <Button type="button" variant="ghost" onClick={()=>{
+            markeer(null);
+            zet({ keuken:'', regels:p.regels.map(r=>({...r,apart:''})) });
+        }}>Zelf opnieuw invullen</Button>
+    </div>}
+    {overgenomen && !vervallen && <div className={a.melding} role="status">{overgenomen.pakket === p
         ? 'Voorstel overgenomen. Controleer de winkeluren, prijs en voorraad vóór gebruik.'
         : 'Je hebt het pakket aangepast. Kijk opnieuw naar de werktijd, afzet en bijdrage.'}</div>}
     <div className={s.blad}>
@@ -191,7 +209,7 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                         <details><summary>Naam voor de klant{r.klantnaam && ' · ' + r.klantnaam}</summary>
                             <label>Klantnaam<input maxLength={80} placeholder={product?.naam} value={r.klantnaam ?? ''} onChange={e => rij(i, { klantnaam:e.target.value })} /></label>
                         </details>
-                        {product && !uit?.verlopen && <small>{product.vrij == null ? 'Telling ontbreekt' : maat(product.vrij, product.eenheid) + ' vrij'}
+                        {product && uit && !uit.verlopen && <small>{product.vrij == null ? 'Telling ontbreekt' : maat(product.vrij, product.eenheid) + ' vrij'}
                             {stand && ' · ruimte voor ' + stand.sets + ' pakketten'}</small>}
                     </div>;
                 })}
@@ -276,7 +294,9 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 <div className={s.knoppen}>{([7,14,28,'maand'] as const).map(d =>
                     <Button type="button" variant="ghost" key={d} disabled={d === 'maand' && maand == null} onClick={() => {
                         if ((p.keuken || p.afhalen.some(a => a.aantal)) && !window.confirm('Datums doorschuiven en geplande aantallen wissen?')) return;
-                        wijzig(herhaal(p, d));
+                        markeer(null);
+                        const volgende = herhaal(p, d);
+                        wijzig(overgenomen ? {...volgende, regels:volgende.regels.map(r=>({...r,apart:''}))} : volgende);
                         void ververs();
                     }}>+ {d === 'maand' ? '1 maand' : d === 7 ? '1 week' : (d/7) + ' weken'}</Button>)}</div>
             </section>
