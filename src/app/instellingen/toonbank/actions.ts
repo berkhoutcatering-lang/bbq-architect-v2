@@ -147,6 +147,7 @@ export async function testMyposKoppeling(): Promise<ActionResult<{ omgeving: 'de
         return { data: { omgeving: cfg.basis.includes('demo') ? 'demo' : 'live', terminals } };
     } catch (e) {
         if (e instanceof MyposFout && e.status === 0) return { error: 'myPOS was niet bereikbaar. Probeer het zo opnieuw.' };
+        if (e instanceof MyposFout && e.toestemming) return { error: `De sleutels kloppen, maar myPOS weigert de opdracht (${e.status}). Vraag myPOS of de koppeling "POS Payments" voor je winkel nog aanstaat.` };
         return { error: e instanceof Error ? e.message : 'De test met myPOS lukte niet.' };
     }
 }

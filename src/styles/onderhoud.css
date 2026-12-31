@@ -10,6 +10,8 @@
 .oh-melding { border-bottom: 1px solid var(--border); }
 .oh-melding:last-child { border-bottom: 0; }
 .oh-melding .wb-rij { border-bottom: 0; }
+/* Een storing lees je helemaal, ook op de telefoon. */
+.oh-melding .wb-rij-sub { white-space: normal; overflow: visible; }
 .oh-knoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px 44px; }
 .oh-tabel-rol { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .oh-tabel { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }

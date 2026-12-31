@@ -13,6 +13,7 @@ import { alleTaken } from './taken';
 import { legUit, type LogRegel, type Uitleg } from './foutuitleg';
 import { amsterdamDag, perKettingPerDag, pieken, NOODREM_EUR, type KettingDag, type KostenRij, type Piek } from './kosten';
 import type { Koppeling } from './koppelingen';
+import { bundel } from './bundel';
 
 export const LOGBOEK_DAGEN = 14;
 /** Hooguit zoveel foutuitleggen per onderhoudsrun: een slechte nacht kost zo nooit veel. */
@@ -29,6 +30,9 @@ export interface Melding {
     door_tot_eur: number | null;
     issue_url: string | null;
     created_at: string;
+    /** Sinds wanneer dezelfde storing openstaat, en hoeveel ochtenden hij al terugkwam. */
+    sinds: string;
+    keer: number;
 }
 
 interface RuwRun { taak: string; gestart_at: string; gelukt: boolean; melding: string | null; http_status: number | null }
@@ -89,10 +93,10 @@ export async function leesKosten(svc: SupabaseClient, nu = new Date(), orgId?: s
 }
 
 export async function leesMeldingen(svc: SupabaseClient, alleenOpen = true): Promise<Melding[]> {
-    let q = svc.from('onderhoud_meldingen').select('id, soort, sleutel, taak, kleur, status, uitleg, door_tot_eur, issue_url, created_at').order('created_at', { ascending: false }).limit(50);
+    let q = svc.from('onderhoud_meldingen').select('id, soort, sleutel, taak, kleur, status, uitleg, door_tot_eur, issue_url, created_at').order('created_at', { ascending: false }).limit(200);
     if (alleenOpen) q = q.in('status', ['nieuw', 'bekeken', 'bouwen']);
     const { data, error } = await q;
-    return error ? [] : ((data ?? []) as Melding[]);
+    return error ? [] : bundel((data ?? []) as Omit<Melding, 'sinds' | 'keer'>[]).slice(0, 50);
 }
 
 /** Organisatie waarop het kantoor zijn eigen AI-kosten boekt. */

@@ -172,3 +172,13 @@ describe('terminals', () => {
         expect(n.verzoeken.at(-1)!.url).toBe(`${CFG.basis}/pos/v1/terminals?page=1&size=100`);
     });
 });
+
+describe('inlog gelukt, maar de opdracht geweigerd', () => {
+    it.each([401, 403])('%i op de betaling na vernieuwen: toestemming, geen sleutelfout en geen rem', async (status) => {
+        const n = nepMypos((v) => (v.url.endsWith('/epos/v1/payments') ? { status, body: {} } : standaard(v)));
+        const c = maakMyposClient(CFG, n.f);
+        const betaal = () => c.betaling({ terminal_id: '12345678', bedrag_cents: 10, referentie: 'T1-000001', omschrijving: 'x' });
+        await expect(betaal()).rejects.toMatchObject({ status, toestemming: true, sleutels: false });
+        await expect(betaal()).rejects.toMatchObject({ status, toestemming: true });
+    });
+});

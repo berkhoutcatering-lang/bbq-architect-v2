@@ -17,6 +17,7 @@ import '@/styles/onderhoud.css';
 const TOON: Record<Kleur | 'grijs', 'goed' | 'let' | 'fout' | 'stil'> = { groen: 'goed', oranje: 'let', rood: 'fout', grijs: 'stil' };
 const tijd = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const dagKort = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
+const dagMaand = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short' });
 const euro = (n: number) => (n === 0 ? '—' : n < 0.01 ? '< € 0,01' : `€ ${n.toFixed(2).replace('.', ',')}`);
 
 function Stip({ kleur }: { kleur: Kleur | 'grijs' }) {
@@ -67,8 +68,8 @@ export default function OnderhoudScherm({ cijfers, meldingen, bolletjes, koppeli
                         <Rij
                             voor={<Stip kleur={m.kleur} />}
                             titel={<>{m.taak} <Label toon={TOON[m.kleur]}>{m.soort}</Label>{m.status !== 'nieuw' && <Label>{m.status}</Label>}</>}
-                            sub={m.uitleg ? <>{m.uitleg.oorzaak} <b>Raakt:</b> {m.uitleg.raakt} <b>Stap:</b> {m.uitleg.voorstel}{m.uitleg.zeker === 'laag' && ' (uitleg onzeker)'}</> : m.soort === 'fout' ? 'Uitleg volgt bij de volgende onderhoudsrun.' : null}
-                            rechts={<span className="oh-tijd">{tijd.format(new Date(m.created_at))}</span>}
+                            sub={m.uitleg ? <>{m.uitleg.oorzaak} <b>Raakt:</b> {m.uitleg.raakt}{m.uitleg.voorstel !== m.uitleg.oorzaak && <> <b>Stap:</b> {m.uitleg.voorstel}</>}{m.uitleg.zeker === 'laag' && ' (uitleg onzeker)'}</> : m.soort === 'fout' ? 'Uitleg volgt bij de volgende onderhoudsrun.' : null}
+                            rechts={<span className="oh-tijd">{m.keer > 1 ? `${m.keer} keer, sinds ${dagMaand.format(new Date(m.sinds))}` : tijd.format(new Date(m.created_at))}</span>}
                         />
                         <div className="oh-knoppen">
                             {m.reparatieLink && (
