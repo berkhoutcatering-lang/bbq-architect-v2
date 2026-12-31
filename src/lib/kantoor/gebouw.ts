@@ -25,7 +25,7 @@ export const kamerVanTeam = (slug: string): Ruimte | undefined => RUIMTES.find((
 export const teamHref = (slug: string, voorbeeld = false): string => `${ruimteHref(kamerVanTeam(slug)?.id ?? 'penthouse')}${voorbeeld ? '?voorbeeld=1' : ''}#team`;
 
 export type Celstand = 'voor_jou' | 'rustig' | 'vast';
-export interface Kamerbeeld { lamp: Celstand; /** Hoeveel er op jou wacht; alleen bij goud. */ getal: number; /** Leeg = nog niet bekend. */ zin: string; /** Het team is nu aan het werk. */ bezig?: true; /** Hier is vandaag gewerkt: het licht brandt. */ licht?: true; /** Alle schermen van deze kamer staan uit bij Onderdelen. */ uit?: true }
+export interface Kamerbeeld { lamp: Celstand; /** Hoeveel er op jou wacht; alleen bij goud. */ getal: number; /** Leeg = nog niet bekend. */ zin: string; /** Het team is nu aan het werk. */ bezig?: true; /** Hier is vandaag gewerkt: het licht brandt. */ licht?: true; /** Alle schermen van deze kamer staan uit bij Onderdelen. */ uit?: true; /** Hier zit iets vast, ook als het lampje goud is omdat er werk ligt. */ vast?: true; /** Wat er stuk is, als dat bekend is. */ storing?: string }
 export interface Cel { kamer: Ruimte; beeld: Kamerbeeld }
 
 export interface GebouwBron {
@@ -75,10 +75,12 @@ function lampje(r: Ruimte, b: GebouwBron): Kamerbeeld {
     const hier = (l: readonly HalTaak[]) => bestellingenSamen(l.filter((t) => t.ruimte === r.id)).length;
     const werkdag = b.soort === 'werk', rand = hier(b.rand);
     const open = (b.kamers ?? []).filter((k) => k.open && r.agents.includes(k.slug));
-    const vast = open.some((k) => k.lampje === 'vast');
+    const vast = open.some((k) => k.lampje === 'vast'), storing = open.find((k) => k.storing)?.storing;
+    const stuk = vast ? { vast: true as const, ...(storing ? { storing } : {}) } : {};
     const jij = werkdag ? hier(b.nu) : hier(b.nu) + rand;
-    if (jij) return { lamp: 'voor_jou', getal: jij, zin: vast ? `${jij} voor jou, loopt vast` : !werkdag ? `${jij} voor jou` : jij === 1 ? '1 ding voor vandaag' : `${jij} dingen voor vandaag` };
-    if (vast) return { lamp: 'vast', getal: 0, zin: 'Loopt vast' };
+    if (jij) return { lamp: 'voor_jou', getal: jij, zin: vast ? `${jij} voor jou, loopt vast` : !werkdag ? `${jij} voor jou` : jij === 1 ? '1 ding voor vandaag' : `${jij} dingen voor vandaag`, ...stuk };
+    /* Zijn er meer dingen stuk, dan past dat niet onder de kamer; binnen en in de zin bovenaan staat het hele verhaal. */
+    if (vast) return { lamp: 'vast', getal: 0, zin: storing && !storing.includes(',') ? storing : 'Loopt vast', ...stuk };
     const zin = rand ? `${rand} voor zondag` : rustzin(r, b, open);
     return { ...rustig(zin), ...(open.some((k) => k.lampje === 'bezig') ? { bezig: true as const } : {}) };
 }
@@ -98,8 +100,9 @@ const opsomming = (l: readonly string[]) => (l.length > 1 ? `${l.slice(0, -1).jo
 export function gebouwzin(c: readonly Cel[], mist: boolean): string {
     /* Een kamer die uit staat weet dat al tijdens het laden; de rest nog niet. */
     if (c.every((x) => !x.beeld.zin || x.beeld.uit)) return '';
-    const jij = c.filter((x) => x.beeld.lamp === 'voor_jou'), vast = c.filter((x) => /loopt vast/i.test(x.beeld.zin));
+    const jij = c.filter((x) => x.beeld.lamp === 'voor_jou'), vast = c.filter((x) => x.beeld.vast && !x.beeld.storing), kapot = c.filter((x) => x.beeld.storing);
     const n = jij.reduce((t, x) => t + x.beeld.getal, 0);
     const eerst = n ? `${n === 1 ? 'Er ligt 1 ding' : `Er liggen ${n} dingen`} voor je klaar, in ${jij.length === 1 ? jij[0].kamer.naam : `${jij.length} kamers`}.` : mist ? 'Niet alles was te lezen.' : 'Er ligt niets voor je klaar.';
-    return `${eerst} ${vast.length ? `${opsomming(vast.map((x) => x.kamer.naam))} ${vast.length === 1 ? 'loopt' : 'lopen'} vast.` : mist ? '' : 'Er loopt niets vast.'}`.trim();
+    const mis = [vast.length ? `${opsomming(vast.map((x) => x.kamer.naam))} ${vast.length === 1 ? 'loopt' : 'lopen'} vast.` : '', ...kapot.map((x) => `${x.kamer.naam}: ${x.beeld.storing}.`)].filter(Boolean);
+    return [eerst, ...(mis.length ? mis : mist ? [] : ['Er loopt niets vast.'])].join(' ');
 }

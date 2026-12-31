@@ -197,6 +197,13 @@ describe('stand van het hotel', () => {
         expect(s.kamers.find((k) => k.slug === 'onderhoud')!.manager.zin).toBe('1 vaste taak loopt niet');
         expect(s.kamers.find((k) => k.slug === 'factuur-prijs')!.agents.find((a) => a.id === 'factuurlezer')).toMatchObject({ status: 'vrij', zin: 'Staat stil door een storing. Zie Onderhoud.' });
     });
+    it('een kapotte koppeling maakt alleen Onderhoud rood, met de naam erbij', () => {
+        const onderhoud = (o: Partial<Bronnen>) => { const s = bouwStand(leeg(o)); expect(s.kamers.filter((k) => k.lampje === 'vast').map((k) => k.slug)).toEqual(['onderhoud']); return s.kamers.find((k) => k.slug === 'onderhoud')!; };
+        const rood = [{ taak: 'kantoor-lijst', kleur: 'rood' as const, reden: 'x', laatsteRun: null }];
+        expect(onderhoud({ kapot: ['Proefkassa'] })).toMatchObject({ storing: 'Proefkassa werkt niet', manager: { zin: 'Proefkassa werkt niet', status: 'vast' } });
+        expect(onderhoud({ kapot: ['Proefkassa', 'Proefpost'], bolletjes: rood }).storing).toBe('2 koppelingen werken niet, 1 vaste taak loopt niet');
+        expect(bouwStand(leeg()).kamers.find((k) => k.slug === 'onderhoud')!.storing).toBeUndefined();
+    });
     it('de kelder telt de bolletjes en wie vaak vastloopt', () => {
         const s = bouwStand(voorbeeldBronnen(NU));
         expect(s.kelder.bolletjes).toMatchObject({ groen: 5, oranje: 1, rood: 0 });

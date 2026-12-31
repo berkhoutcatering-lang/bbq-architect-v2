@@ -29,7 +29,7 @@ import type { HotelStand } from '@/lib/kantoor/hotel/stand';
 import { ruimte } from '@/lib/kantoor/ruimtes';
 import type { Deur } from '@/lib/kantoor/useVoordeur';
 import { HALVRAGEN } from '@/lib/kantoor/wieZoekt';
-import { besteltaken, deurFeiten, halTaken, weekTelling } from '@/lib/kantoor/voordeur';
+import { bestellingenSamen, besteltaken, deurFeiten, halTaken, weekTelling } from '@/lib/kantoor/voordeur';
 import { bereik, bouwPlanning, zonderDag, type PlanningRijen } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { ProefBestellijst, useProefBestellingen } from '../_bestellingen';
@@ -96,7 +96,7 @@ export default function Proef({ stand, dag, leeg, laden, stuk, scherm, kamer, pa
                     {binnen ?? (
                         <Voordeur
                             vandaag={vandaag} klok={klok} voornaam="Mathijs" nacht={laden || leeg ? null : stand.nacht} lijst={laden ? null : bestel.lijst} bestellingen={<ProefBestellijst vandaag={vandaag} vorm="donker" stand={bestel} />}
-                            nu={laden ? null : [...rondes, ...nu]} rand={laden ? null : rand} planning={planning} deuren={DEUREN} cellen={gebouw} mist={mist}
+                            nu={laden ? null : [...rondes, ...nu]} totaal={bestellingenSamen([...rondes, ...nu]).length} rand={laden ? null : rand} planning={planning} deuren={DEUREN} cellen={gebouw} mist={mist}
                             feiten={deurFeiten({ soort, vandaag, omzet, planning, mail: laden ? null : { totaal: 3, mappen: [{ map: 'aanvragen', naam: 'Aanvragen', aantal: soort === 'werk' ? 2 : 0 }] } })}
                             telling={soort === 'maandag' && planning ? weekTelling(planning, los, stuk ? ['leveringen', 'de voorbereiding'] : [], vandaag) : null} week={<WeekKaart week={klaargezet} fout={false} />} klusKlaar={() => setGevraagd('klus')}
                             vraag={{ voorbeelden: HALVRAGEN, stuur: setGevraagd }}

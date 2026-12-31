@@ -76,6 +76,16 @@ function bedrag(m: HerinneringMail): string {
     return m.heeft_bijlage ? 'kijk in de mail of de bijlage voor het bedrag' : 'kijk in de mail voor het bedrag';
 }
 
+/** Voor een paar mails samen, in één lopende zin. Is er één bedrag niet gelezen, dan staat erbij waar hij de rest vindt. */
+function bedragen(lijst: readonly HerinneringMail[]): string {
+    const alle = [...new Set(lijst.map(bedrag))];
+    if (alle.length === 1) return alle[0];
+    const gelezen = [...new Set(lijst.filter((m) => m.factuur_bedrag_cents).map(bedrag))], rest = lijst.filter((m) => !m.factuur_bedrag_cents);
+    const waar = `in de mail${rest.some((m) => m.heeft_bijlage) ? ' of de bijlage' : ''}`;
+    const samen = gelezen.length > 1 ? `${gelezen.slice(0, -1).join(', ')} en ${gelezen.at(-1)}` : gelezen[0];
+    return !samen ? `kijk ${waar} voor de bedragen` : rest.length ? `${samen}, kijk ${waar} voor de rest` : samen;
+}
+
 /** Eén regel per afzender, de nieuwste eerst. Adres én naam: via een boekhoudpakket mailen veel leveranciers van hetzelfde adres. */
 export function herinneringen(mails: readonly HerinneringMail[]): Herinnering[] {
     const per = new Map<string, HerinneringMail[]>();
@@ -85,11 +95,11 @@ export function herinneringen(mails: readonly HerinneringMail[]): Herinnering[] 
     }
     return [...per.values()].map((lijst) => {
         const van = lijst[0].van_naam?.trim() || lijst[0].van_email || 'onbekende afzender';
-        const bedragen = [...new Set(lijst.map(bedrag))].join(' en ');
+        const wat = bedragen(lijst);
         return {
             mailId: lijst[0].id, van, aantal: lijst.length,
             titel: lijst.length === 1 ? `Betalingsherinnering van ${van}` : `${lijst.length} betalingsherinneringen van ${van}`,
-            onder: `${bedragen.charAt(0).toUpperCase()}${bedragen.slice(1)} · ${lijst.length === 1 ? '' : 'laatste mail '}${dag(lijst[0].ontvangen_at)}`,
+            onder: `${wat.charAt(0).toUpperCase()}${wat.slice(1)} · ${lijst.length === 1 ? '' : 'laatste mail '}${dag(lijst[0].ontvangen_at)}`,
         };
     });
 }

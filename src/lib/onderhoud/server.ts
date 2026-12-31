@@ -63,11 +63,11 @@ export function maakBolletjes(l: Logboek, nu = new Date()): Bolletje[] {
 }
 
 /** De laatste uitslag van de Koppelingwachter, uit zijn eigen logregel. */
-export async function leesKoppelingen(svc: SupabaseClient): Promise<{ koppelingen: Koppeling[]; op: string | null }> {
-    const { data } = await svc.from('cron_runs').select('gestart_at, uitslag').eq('taak', 'koppelingwachter').eq('gelukt', true)
+export async function leesKoppelingen(svc: SupabaseClient): Promise<{ koppelingen: Koppeling[]; op: string | null; /** false: niet te lezen, dan zegt een lege lijst niets. */ gelezen: boolean }> {
+    const { data, error } = await svc.from('cron_runs').select('gestart_at, uitslag').eq('taak', 'koppelingwachter').eq('gelukt', true)
         .order('gestart_at', { ascending: false }).limit(1).maybeSingle();
     const rij = data as { gestart_at: string; uitslag: { koppelingen?: Koppeling[] } | null } | null;
-    return { koppelingen: rij?.uitslag?.koppelingen ?? [], op: rij?.gestart_at ?? null };
+    return { koppelingen: rij?.uitslag?.koppelingen ?? [], op: rij?.gestart_at ?? null, gelezen: !error };
 }
 
 /** Zonder `orgId` alles samen (het onderhoudsscherm); met `orgId` alleen dat bedrijf. */

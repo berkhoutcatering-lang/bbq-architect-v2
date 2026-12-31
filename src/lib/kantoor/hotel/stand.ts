@@ -70,6 +70,8 @@ export interface Bronnen {
     herinneringen?: Herinnering[];
     /** Wat er vannacht gebeurde. */
     nacht?: Nacht;
+    /** Koppelingen die nu niet werken, op naam. */
+    kapot?: string[];
     /** Bronnen met werk voor jou die niet gelezen konden worden. */
     mist?: string[];
     bron: 'live' | 'voorbeeld';
@@ -95,6 +97,8 @@ export interface KamerStand {
     tel: Record<Status, number>;
     /** Er ligt nog een fout van langer dan een dag geleden. Het lampje brandt er niet om; de zin noemt hem wel. */
     oudeFout?: boolean;
+    /** Alleen bij Onderhoud: wat er nu stuk is, in één zin. */
+    storing?: string;
 }
 
 export interface Penthouse {
@@ -229,6 +233,12 @@ function werkzin(tel: Record<Status, number>): string {
     return delen.length ? delen.join(', ') : tel.klaar ? 'Alles is klaar' : 'Nog geen opdrachten';
 }
 
+/** "myPOS werkt niet", "2 vaste taken lopen niet" of allebei. null = er is niets stuk. */
+function storingzin(taken: number, kapot: readonly string[]): string | null {
+    const delen = [kapot.length === 1 ? `${kapot[0]} werkt niet` : kapot.length ? `${kapot.length} koppelingen werken niet` : '', taken ? `${stuks(taken, 'vaste taak loopt', 'vaste taken lopen')} niet` : ''].filter(Boolean);
+    return delen.length ? delen.join(', ') : null;
+}
+
 /** Wat er op de kaart van een kamer staat. Het getal telt alleen wat bij het woord hoort. */
 export function kamerzin(k: Pick<KamerStand, 'lampje' | 'tel' | 'oudeFout'>): string {
     const n = k.lampje === 'klaar' || k.lampje === 'vrij' ? 0 : k.tel[k.lampje];
@@ -327,18 +337,19 @@ export function bouwStand(b: Bronnen): HotelStand {
         const lopend = tel.bezig + tel.wacht_op_jou;
         /* Wat nu stuk is, is nu stuk, hoe lang geleden de laatste ronde ook was. */
         const storingen = kamer.slug === 'onderhoud' ? b.bolletjes.filter((x) => x.kleur === 'rood') : [];
-        const samen: { status: Status; oud?: true }[] = open ? [...agents, reviewer, ...alle, ...storingen.map(() => ({ status: 'vast' as const }))] : [];
+        const storing = kamer.slug === 'onderhoud' && open ? storingzin(storingen.length, b.kapot ?? []) : null;
+        const samen: { status: Status; oud?: true }[] = open ? [...agents, reviewer, ...alle, ...(storing ? [{ status: 'vast' as const }] : [])] : [];
         const status = zwaarste(samen.filter((x) => !x.oud).map((x) => x.status));
         const manager: PoppetjeStand = {
             id: 'manager',
             status: !open ? 'vrij' : lopend > 0 ? 'bezig' : status === 'vast' ? 'vast' : bord.length ? 'klaar' : 'vrij',
-            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : storingen.length ? `${stuks(storingen.length, 'vaste taak loopt', 'vaste taken lopen')} niet` : werkzin(tel),
+            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : storing ?? werkzin(tel),
             wanneer: bord[0]?.wanneer ?? null,
             kostenCents: 0,
         };
         const net = (p: PoppetjeStand): PoppetjeStand => (p.zin === null ? p : { ...p, zin: alsTitel(p.zin) });
         bord = bord.map((r) => ({ ...r, onderwerp: alsTitel(r.onderwerp) }));
-        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents: agents.map(net), reviewer: net(reviewer), bord, lopend, tel, oudeFout: samen.some((x) => x.oud) };
+        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents: agents.map(net), reviewer: net(reviewer), bord, lopend, tel, oudeFout: samen.some((x) => x.oud), ...(storing ? { storing } : {}) };
     });
 
     const telBol = { groen: 0, oranje: 0, rood: 0 };

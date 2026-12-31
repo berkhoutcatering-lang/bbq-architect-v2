@@ -39,8 +39,8 @@ describe('kamerbeeld: één lampje, drie standen', () => {
     });
     it('loopt er iets vast, dan is hij rood; ligt er ook werk voor jou, dan blijft hij goud en zegt de zin allebei', () => {
         const kamers = [kamer('ontvangst', 'vast')];
-        expect(zie('ontvangst', { kamers })).toEqual({ lamp: 'vast', getal: 0, zin: 'Loopt vast' });
-        expect(zie('ontvangst', { kamers, nu, rand })).toEqual({ lamp: 'voor_jou', getal: 1, zin: '1 voor jou, loopt vast' });
+        expect(zie('ontvangst', { kamers })).toEqual({ lamp: 'vast', getal: 0, zin: 'Loopt vast', vast: true });
+        expect(zie('ontvangst', { kamers, nu, rand })).toEqual({ lamp: 'voor_jou', getal: 1, zin: '1 voor jou, loopt vast', vast: true });
         /* Uitgesteld werk verbergt een storing ook niet. */
         expect(zie('factuur', { kamers: [kamer('factuur-prijs', 'vast')], nu, rand }).lamp).toBe('vast');
     });
@@ -105,6 +105,15 @@ describe('het hele gebouw', () => {
         expect(gebouwzin(cellen({ ...basis, nu, rand }), false)).toBe('Er ligt 1 ding voor je klaar, in Ontvangst. Er loopt niets vast.');
         expect(gebouwzin(cellen({ ...basis, kamers: [kamer('ontvangst', 'vast')] }), false)).toBe('Er ligt niets voor je klaar. Ontvangst loopt vast.');
         expect(gebouwzin(cellen(basis), true)).toBe('Niet alles was te lezen.');
+    });
+    it('is er iets stuk, dan staat er bij Onderhoud wat; het gebouw zegt dan niet dat er niets vastloopt', () => {
+        const met = (storing: string, b: Partial<GebouwBron> = {}) => cellen({ ...basis, kamers: [kamer('onderhoud', 'vast', { storing })], ...b });
+        const een = met('Proefkassa werkt niet');
+        expect(een.find((c) => c.kamer.id === 'onderhoud')!.beeld).toMatchObject({ lamp: 'vast', zin: 'Proefkassa werkt niet' });
+        expect(gebouwzin(een, false)).toBe('Er ligt niets voor je klaar. Onderhoud: Proefkassa werkt niet.');
+        const twee = met('Proefkassa werkt niet, 1 vaste taak loopt niet', { kamers: [kamer('ontvangst', 'vast'), kamer('onderhoud', 'vast', { storing: 'Proefkassa werkt niet, 1 vaste taak loopt niet' })] });
+        expect(twee.find((c) => c.kamer.id === 'onderhoud')!.beeld.zin).toBe('Loopt vast');
+        expect(gebouwzin(twee, false)).toBe('Er ligt niets voor je klaar. Ontvangst loopt vast. Onderhoud: Proefkassa werkt niet, 1 vaste taak loopt niet.');
     });
     it('elk oud adres van een team wijst naar een kamer die bestaat, en houdt het voorbeeld vast', () => {
         for (const k of KAMERS) expect(waarBenIk(teamHref(k.slug).replace('#team', ''))?.ruimte.agents, k.slug).toContain(k.slug);

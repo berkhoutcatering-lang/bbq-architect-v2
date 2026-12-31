@@ -3,10 +3,10 @@
  * gefilterd op jouw organisatie). Elke bron mag ontbreken: een tabel die nog
  * niet bestaat of een fout maakt die bron leeg, nooit het hele scherm stuk.
  */
-import { alleenEcht, laadModi, modusVan, standVan, type Modi } from '../schaduw';
+import { alleenEcht, laadModi, modusVan, standVan, zonderProeflijsten, type Modi } from '../schaduw';
 import { isTestwerk } from '../testwerk';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
+import { leesKoppelingen, leesKosten, leesLogboek, maakBolletjes } from '@/lib/onderhoud/server';
 import { amsterdamDag } from '@/lib/onderhoud/kosten';
 import { laadHerinneringen } from '@/lib/mail/herinnering';
 import { amsterdamDatum } from '@/lib/souschef/tijd';
@@ -67,6 +67,23 @@ async function laadFacturen(svc: SupabaseClient, orgId: string, sinds: string): 
     return bord.filter((r) => r.created_at >= sinds || wacht.has(r.keten_id));
 }
 
+/**
+ * De koppelingen die nu niet werken, op naam. De koppelingwachter kijkt voor alle
+ * bedrijven tegelijk; een Gmail of kassa van een ander bedrijf hoort hier niet.
+ */
+export async function kapotteKoppelingen(svc: SupabaseClient, orgId: string): Promise<string[]> {
+    const { koppelingen, gelezen } = await leesKoppelingen(svc);
+    if (!gelezen) throw new Error('koppelingen niet te lezen');
+    const rood = koppelingen.filter((k) => k.kleur === 'rood');
+    const heeft = (naam: string) => rood.some((k) => k.naam === naam);
+    const [gmail, pin] = await Promise.all([
+        heeft('Gmail') ? svc.from('google_koppelingen').select('email').eq('organization_id', orgId) : null,
+        heeft('myPOS') ? svc.from('toonbank_pinbetalingen').select('id').eq('organization_id', orgId).limit(1) : null,
+    ]);
+    const adressen = gmail ? eis<{ email: string | null }>(gmail).map((r) => r.email) : [], pint = pin ? eis<{ id: string }>(pin).length > 0 : false;
+    return [...new Set(rood.filter((k) => (k.naam === 'Gmail' ? !k.wie || adressen.includes(k.wie) : k.naam === 'myPOS' ? pint : true)).map((k) => k.naam))];
+}
+
 /** `userId`: voor wie; alleen zijn eigen mail telt mee. */
 export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new Date(), userId?: string): Promise<Bronnen> {
     const sinds = new Date(nu.getTime() - 30 * 86_400_000).toISOString();
@@ -82,7 +99,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         }
     };
 
-    const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, nacht] = await Promise.all([
+    const [opdrachten, ketens, bolletjes, keuzes, wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, nacht, kapot] = await Promise.all([
         veilig<OpdrachtRij[] | null>(async () => {
             /* Taken van een dossier (taak_id) horen niet op dit bord en zouden het vullen. */
             const { data, error } = await svc.from('kantoor_opdrachten')
@@ -142,12 +159,7 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
                 /* Alles al geteld: dan valt er niets meer uit te pakken. Wat er dan nog moet, staat op het bord van de factuur. */
                 .filter((r) => r.ketting_id && !(r.dossier_id && allesGeteld(r)));
             /* Een telling bij een gelezen factuur doe jij, ook in schaduw. Een lijst van de drankketen alleen als die echt draait. */
-            const vanKetting = lijsten.filter((r) => !r.dossier_id);
-            if (!vanKetting.length) return lijsten.length;
-            const modi = await laadModi(svc);
-            const echt = new Set(eis<{ id: string; soort: string; modus: string }>(await svc.from('kantoor_ketens').select('id, soort, modus').eq('organization_id', orgId).in('id', vanKetting.map((r) => r.ketting_id)))
-                .filter((k) => standVan(modi, k) === 'echt').map((k) => k.id));
-            return lijsten.length - vanKetting.filter((r) => !echt.has(r.ketting_id!)).length;
+            return (await zonderProeflijsten(svc, orgId, lijsten)).length;
         }, 0, 'leveringen'),
         veilig(async () => {
             const { data, error } = await svc.from('product_paspoort').select('vakjes, updated_at, winkel_producten(naam)')
@@ -179,7 +191,8 @@ export async function laadBronnen(svc: SupabaseClient, orgId: string, nu = new D
         veilig(() => laadFacturen(svc, orgId, sinds), [], 'facturen'),
         veilig(async () => (userId ? laadHerinneringen(svc, orgId, userId) : []), [], 'betalingsherinneringen'),
         laadNacht(svc, orgId, nu, userId),
+        veilig(() => kapotteKoppelingen(svc, orgId), [], 'de koppelingen'),
     ]);
 
-    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, nacht, mist: [...mist], bron: 'live' };
+    return { nu, opdrachten, ketens, bolletjes, keuzes, wachtendOpJou: wachtend, kosten, teUitpakken, paspoorten, studioFotos, concepten, facturen, herinneringen, nacht, kapot, mist: [...mist], bron: 'live' };
 }

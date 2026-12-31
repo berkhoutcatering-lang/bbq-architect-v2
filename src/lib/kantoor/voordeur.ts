@@ -151,6 +151,8 @@ export interface ZinBron {
     /** null = nog aan het laden of niet te lezen. */
     lijst: Bestellijst | null;
     nu: number; rand: number;
+    /** Alles wat niet kan wachten, met de bestellingen erbij: hetzelfde getal als op /kantoor. `nu` is zonder wat al op de bestellijst staat. */
+    totaal: number;
     /** Er ontbreekt iets: dan zegt de zin nooit dat er niets is. */
     onzeker: boolean;
     /** Maandag: wat er deze week staat. Leeg = nog aan het laden. */
@@ -189,11 +191,12 @@ function weekzinnen(n: number | null, w: WeekTelling): string[] {
 }
 const randzaken = (n: number) => `${n} ${n === 1 ? 'randzaak' : 'randzaken'}`;
 
-export function halzin({ soort, vandaag, lijst, nu, rand, onzeker, week }: ZinBron): string {
+export function halzin({ soort, vandaag, lijst, nu, totaal, rand, onzeker, week }: ZinBron): string {
     const zinnen: string[] = [];
+    const haast = totaal > nu ? `In totaal kunnen ${totaal} dingen niet wachten.` : nu === 1 ? '1 ding kan niet wachten.' : `${nu} dingen kunnen niet wachten.`;
     if (soort === 'werk') {
         if (lijst) zinnen.push(bestelzin(lijst));
-        if (nu) zinnen.push(nu === 1 ? '1 ding kan niet wachten.' : `${nu} dingen kunnen niet wachten.`);
+        if (nu) zinnen.push(haast);
         return zinnen.join(' ');
     }
     if (lijst && soort === 'zondag') {
@@ -205,7 +208,7 @@ export function halzin({ soort, vandaag, lijst, nu, rand, onzeker, week }: ZinBr
         if (week) zinnen.push(...weekzinnen(n, week));
         else if (n !== null) zinnen.push(n ? `${bestellingen(n)} deze week.` : 'Nog geen bestellingen deze week.');
     }
-    if (nu) zinnen.push(nu === 1 ? '1 ding kan niet wachten.' : `${nu} dingen kunnen niet wachten.`);
+    if (nu) zinnen.push(haast);
     if (rand) zinnen.push(`${randzaken(rand)} ${rand === 1 ? 'ligt' : 'liggen'} klaar${soort === 'zondag' ? '; wat je laat liggen, staat er morgen nog' : ''}.`);
     else if (!nu && !onzeker) zinnen.push('Verder ligt er niets.');
     return zinnen.join(' ');

@@ -121,16 +121,22 @@ const order = (id: number, d: string): BestelOrderRij => ({
 
 describe('halzin', () => {
     it('werkdag: bestellingen en wat niet kan wachten, geen randzaken', () => {
-        expect(halzin({ soort: 'werk', vandaag: DI, lijst: bouwBestellijst([order(1, DI)], DI), nu: 2, rand: 5, onzeker: false })).toBe('1 bestelling vandaag, 1 nog klaarzetten. 2 dingen kunnen niet wachten.');
+        expect(halzin({ soort: 'werk', vandaag: DI, lijst: bouwBestellijst([order(1, DI)], DI), nu: 2, totaal: 2, rand: 5, onzeker: false })).toBe('1 bestelling vandaag, 1 nog klaarzetten. 2 dingen kunnen niet wachten.');
+    });
+    it('ligt er naast de lijst een bestelling, dan noemt hij het totaal dat ook op /kantoor staat', () => {
+        const zin = (nu: number, totaal: number) => halzin({ soort: 'werk', vandaag: DI, lijst: bouwBestellijst([order(1, DI)], DI), nu, totaal, rand: 0, onzeker: false });
+        expect(zin(14, 15)).toBe('1 bestelling vandaag, 1 nog klaarzetten. In totaal kunnen 15 dingen niet wachten.');
+        /* Alleen de bestelling zelf: die staat al in de eerste zin. */
+        expect(zin(0, 1)).toBe('1 bestelling vandaag, 1 nog klaarzetten.');
     });
     it('zondag: de eerste dag met bestellingen, en de randzaken', () => {
         const lijst = bouwBestellijst([order(1, DI), order(2, DI)], ZO, 'zondag');
-        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, rand: 3, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. 3 randzaken liggen klaar; wat je laat liggen, staat er morgen nog.');
-        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, rand: 0, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. Verder ligt er niets.');
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, totaal: 0, rand: 3, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. 3 randzaken liggen klaar; wat je laat liggen, staat er morgen nog.');
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, totaal: 0, rand: 0, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. Verder ligt er niets.');
     });
     it('maandag: telt alleen deze week', () => {
         const lijst = bouwBestellijst([order(1, DI), order(2, '2027-01-12')], MA, 'maandag');
-        expect(halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, rand: 1, onzeker: false })).toBe('1 bestelling deze week. 1 randzaak ligt klaar.');
+        expect(halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, totaal: 0, rand: 1, onzeker: false })).toBe('1 bestelling deze week. 1 randzaak ligt klaar.');
     });
     describe('de korte dagstart van maandag', () => {
         const taken = (n: number, klaar = 0) => Array.from({ length: n }, (_, i) => ({ id: i, tekst: 'x', minuten: null, klaar: i < klaar }));
@@ -140,7 +146,7 @@ describe('halzin', () => {
         ];
         const los = [regel({ id: 'l3', soort: 'levering' }), regel({ id: 'v3', soort: 'voorbereiding' })];
         const lijst = bouwBestellijst([order(1, DI), order(2, DI), order(3, '2027-01-12')], MA, 'maandag');
-        const zin = (mist: string[], over = {}) => halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, rand: 1, onzeker: mist.length > 0, week: weekTelling(planning, los, mist, MA), ...over });
+        const zin = (mist: string[], over = {}) => halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, totaal: 0, rand: 1, onzeker: mist.length > 0, week: weekTelling(planning, los, mist, MA), ...over });
 
         it('telt bestellingen, opdrachten, leveringen en open taken tot en met zaterdag', () => {
             expect(weekTelling(planning, los, [], MA)).toEqual({ opdrachten: 2, leveringen: 1, taken: 6, bestellijstStuk: false, dagOnbekend: 1 });
@@ -158,7 +164,7 @@ describe('halzin', () => {
         });
     });
     it('zegt nooit dat er niets ligt als er iets niet geladen kon worden', () => {
-        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst: null, nu: 0, rand: 0, onzeker: true })).toBe('');
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst: null, nu: 0, totaal: 0, rand: 0, onzeker: true })).toBe('');
     });
     it('bewaard', () => expect([bewaard(0), bewaard(1), bewaard(3)]).toEqual(['Geen randzaken bewaard', '1 randzaak bewaard voor zondag', '3 randzaken bewaard voor zondag']));
 });

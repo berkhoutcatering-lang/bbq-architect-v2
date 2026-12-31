@@ -1,7 +1,7 @@
 /**
  * Server-only: de rijen achter de kamers. Alleen lezen, en met de rechten van
- * de gebruiker zelf. Alleen het paspoort en het logboek van het onderhoud staan
- * achter de serversleutel; de route geeft die pas mee na zijn eigen controle.
+ * de gebruiker zelf. Alleen het paspoort, het logboek van het onderhoud en welke
+ * tellijst proef is staan achter de serversleutel; die geeft de route mee.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles } from '@/lib/btwAangifteBronnen';
@@ -9,6 +9,7 @@ import {
     AANVRAAGMAIL_KOLOMMEN, LEADS_VANAF_DAGEN, LEAD_KOLOMMEN, aanvragen, offerteRegels, openLeads, telAanmeldingen,
     type Aanvraag, type AanvraagMail, type DagDruk, type LeadRij, type OfferteRegel, type OfferteRij,
 } from '@/lib/kantoor/klant/aanvragen';
+import { zonderProeflijsten } from '@/lib/kantoor/schaduw';
 import { laadKlussen } from '@/lib/kantoor/week/laden';
 import { klusVoorstellen, lopendeKlussen } from '@/lib/kantoor/week/week';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
@@ -70,16 +71,17 @@ async function factuur(sb: SupabaseClient, orgId: string): Promise<Blok[]> {
     return factuurBlokken(eis<BonRij>(laatste), open.count ?? 0);
 }
 
-async function ontvangst(sb: SupabaseClient, orgId: string, nu: Date): Promise<Blok[]> {
+async function ontvangst(sb: SupabaseClient, svc: SupabaseClient, orgId: string, nu: Date): Promise<Blok[]> {
     const [besteld, invoer, lev] = await Promise.all([
         sb.from('concept_inkoop_orders').select('id, leverancier_id, sent_at, inkoop_order_lines(count)').eq('organization_id', orgId).eq('status', 'sent').gte('sent_at', new Date(nu.getTime() - 14 * DAG_MS).toISOString()).order('sent_at', { ascending: false }).limit(50),
-        sb.from('voorraad_invoer').select('id, status, leverancier_naam, datum, geboekt_at, created_at').eq('organization_id', orgId).in('status', ['concept', 'geboekt']).order('created_at', { ascending: false }).limit(50),
+        sb.from('voorraad_invoer').select('id, status, leverancier_naam, datum, geboekt_at, created_at, ketting_id, dossier_id').eq('organization_id', orgId).in('status', ['concept', 'geboekt']).order('created_at', { ascending: false }).limit(200),
         sb.from('leveranciers').select('id, naam').eq('organization_id', orgId),
     ]);
     const naam = new Map(eis<{ id: number; naam: string }>(lev).map((l) => [l.id, l.naam]));
     return ontvangstBlokken(
         eis<{ id: string; leverancier_id: number | null; sent_at: string; inkoop_order_lines: { count: number }[] }>(besteld).map((o) => ({ id: o.id, naam: naam.get(o.leverancier_id ?? -1) ?? 'Leverancier onbekend', sent_at: o.sent_at, regels: o.inkoop_order_lines[0]?.count ?? 0 })),
-        eis<InvoerRij>(invoer),
+        /* Wat het kantoor op proef klaarzette, staat al als vraag bij de factuur; hier zou je het een tweede keer tellen. */
+        await zonderProeflijsten(svc, orgId, eis<InvoerRij & { ketting_id: string | null; dossier_id: string | null }>(invoer)),
     );
 }
 
@@ -124,12 +126,12 @@ async function onderhoud(svc: SupabaseClient, orgId: string, nu: Date): Promise<
     });
 }
 
-/** `svc` alleen voor bierkenner en onderhoud. */
+/** `svc` alleen voor ontvangst (welke tellijst is proef), bierkenner en onderhoud. */
 export async function laadBlad(id: Bladkamer, o: { sb: SupabaseClient; svc: SupabaseClient | null; orgId: string; nu: Date }): Promise<Blok[]> {
     if (id === 'factuur') return factuur(o.sb, o.orgId);
-    if (id === 'ontvangst') return ontvangst(o.sb, o.orgId, o.nu);
     if (id === 'keuken') return keuken(o.sb, o.orgId, o.nu);
     if (id === 'etalage') return etalage(o.sb, o.orgId, o.nu);
     if (!o.svc) throw new Error('serversleutel ontbreekt');
+    if (id === 'ontvangst') return ontvangst(o.sb, o.svc, o.orgId, o.nu);
     return id === 'bierkenner' ? bierkenner(o.svc, o.orgId) : onderhoud(o.svc, o.orgId, o.nu);
 }

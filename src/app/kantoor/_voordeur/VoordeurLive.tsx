@@ -10,7 +10,7 @@ import ZoekKnop from '@/components/werkruimte/ZoekKnop';
 import { inBeeld } from '@/lib/bestellingen/bestellijst';
 import { useBestellijst } from '@/lib/bestellingen/useBestellijst';
 import { useDeuren } from '@/lib/kantoor/useVoordeur';
-import { deurFeiten, naastDeLijst, weekTelling } from '@/lib/kantoor/voordeur';
+import { bestellingenSamen, deurFeiten, naastDeLijst, weekTelling } from '@/lib/kantoor/voordeur';
 import { geefVraag } from '@/lib/kantoor/vraagdoos';
 import { HALVRAGEN } from '@/lib/kantoor/wieZoekt';
 import { isSouschefZichtbaar } from '@/lib/navigation';
@@ -47,7 +47,7 @@ export default function VoordeurLive() {
             <PersonaQuiz /><OnboardingRand />
             <Voordeur
                 vandaag={vandaag} klok={amsterdamKlok(hal.klokNu)} voornaam={hal.voornaam} nacht={hal.nacht} lijst={bestel.fout ? null : bestel.lijst}
-                bestellingen={<BestellijstLive stand={bestel} vorm="donker" />} nu={nu && naastDeLijst(nu, beeld)} rand={rand} planning={planning} feiten={feiten} deuren={deuren}
+                bestellingen={<BestellijstLive stand={bestel} vorm="donker" />} nu={nu && naastDeLijst(nu, beeld)} rand={rand} totaal={bestellingenSamen(nu ?? []).length} planning={planning} feiten={feiten} deuren={deuren}
                 cellen={cellen} mist={mist} vraag={vraag}
                 telling={telling} week={<WeekKaart week={klaarzetten.data} fout={klaarzetten.fout} />} klusKlaar={klusKlaar}
                 acties={<><Changelog /><ZoekKnop /><GebruikerMenu /></>}
