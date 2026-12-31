@@ -21,6 +21,7 @@ import {
     prijsWijzigingen, rekenPlan, toets, vorigeWeek,
     type Bouwsteen, type BouwsteenSoort, type Grondstof, type Product, type Regels, type Status, type Tak,
 } from '@/lib/speedy/rekenen';
+import { controleerDag } from '@/lib/speedy/dagcontrole';
 import type { LeverancierKoppeling, SpeedyData } from '@/lib/speedy/laden';
 import type { SouschefAntwoord, SouschefIdee } from '@/lib/ai/speedySouschef';
 import {
@@ -450,6 +451,11 @@ function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<
     const producten = data.producten.filter((p) => p.status === 'actief' || p.status === 'test' || (stuks[p.id] ?? 0) > 0);
     const regels = Object.entries(stuks).map(([product_id, n]) => ({ product_id, stuks: n }));
     const u = rekenPlan(regels, P, G, B, data.regels.uurloonCents);
+    const [bekijk, setBekijk] = useState<string | null>(null);
+    const geopend = bekijk ? P.get(bekijk) : undefined;
+    const checks = controleerDag(producten, stuks, data.artikelen, data.dagcontrole);
+    const nakijken = checks.filter(c => c.aandacht.length > 0);
+    const onvolledig = data.planOnvolledig || Object.keys(stuks).some(id => stuks[id] > 0 && !P.has(id));
     const vriesDag = plusDagen(datum, -1);
     const dagVorigeWeek = plusDagen(datum, -7);
     const gemaaktSamen = [...bewaard.values()].reduce((som, r) => som + Math.min(r.gemaakt, r.stuks), 0);
@@ -534,6 +540,29 @@ function PlanTab({ data, G, B, P, vandaag, morgen }: { data: SpeedyData; G: Map<
                     <div><span>Omzet incl. btw</span><b>{euro(u.omzet_incl_cents)}</b></div>
                     <div><span>Winst na arbeid</span><b>{euro(u.winst_cents - u.arbeid_cents)}</b></div>
                 </div>
+                {onvolledig ? (
+                    <p className="wk-onder sp-slecht">Dagplan niet volledig gelezen. Ververs vóór je de kassakoppelingen controleert.</p>
+                ) : checks.length > 0 && (
+                    <div className="sp-toonbank">
+                        <div className="wk-sectie" style={{ marginTop: 0 }}>Kassa vóór productie</div>
+                        <p className="wk-onder" role="status">{nakijken.length} van {checks.length} producten nakijken</p>
+                        {nakijken.map(c => (
+                            <div key={c.id} style={{ marginBottom: 12 }}>
+                                <b>{c.naam}</b>
+                                <ul className="sp-toets">{c.aandacht.map(zin => <li key={zin}>{zin}</li>)}</ul>
+                                <Button variant="ghost" size="sm" disabled={bezig} onClick={() => setBekijk(c.id)}>Bekijk {c.naam}</Button>
+                            </div>
+                        ))}
+                        <details>
+                            <summary>Codes en etiketten</summary>
+                            <ul className="sp-toets">
+                                {checks.map(c => <li key={c.id}>{c.naam} · {c.route ?? 'route nog controleren'}</li>)}
+                            </ul>
+                            <p className="wk-onder">Test de eerste scan op de kassa. Deze controle boekt geen voorraad en toetst geen houdbaarheid of allergenen.</p>
+                        </details>
+                    </div>
+                )}
+                {geopend && <ProductEditor key={geopend.id} product={geopend} data={data} G={G} B={B} onClose={() => setBekijk(null)} />}
                 <div className="wk-sectie">Uit de vriezer op {dagLabel(vriesDag, vandaag)}</div>
                 {u.uitVriezer.length === 0 ? <p className="wk-onder">Nog niets gepland.</p> : (
                     <ul className="sp-toets">
