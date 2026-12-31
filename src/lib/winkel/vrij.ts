@@ -20,6 +20,7 @@
  *   kassaPil          de voorraadpil van de Toonbank, met vaste woorden uit
  *                     prototype v4 (V4-Verkopen.dc.html, pillTxt)
  */
+import { som } from './voorraadGetal';
 import type { Artikel, Product, Slot } from './rekenen';
 import { beperkendProduct, pakkettenTeMaken } from './voorraad';
 
@@ -58,10 +59,6 @@ export interface VoorraadStand {
     vrij_verloopt_at: string | null;
 }
 
-function rond(n: number): number {
-    return Math.round(n * 1000) / 1000;
-}
-
 /**
  * Ligt er / gereserveerd / vrij per product. `gereserveerd` per product-id
  * komt van de opslag (dezelfde regel als winkel_bezetting_product).
@@ -73,14 +70,14 @@ export function vrijProducten(
 ): VrijProduct[] {
     return producten
         .map((p) => {
-            const g = rond(gereserveerd.get(p.id) ?? 0);
+            const g = gereserveerd.get(p.id) ?? 0;
             return {
                 product_id: p.id,
                 naam: p.naam,
                 eenheid: p.eenheid,
                 ligt_er: p.voorraad,
                 gereserveerd: g,
-                vrij: p.voorraad == null ? null : rond(p.voorraad - g),
+                vrij: p.voorraad == null ? null : som(p.voorraad, -g),
                 bijgehouden: p.voorraad != null,
             };
         })
@@ -201,8 +198,8 @@ export type PilSoort = 'op' | 'tekort' | 'webshop' | 'nog' | 'ruim';
 export function kassaPil(ligt: number | null, gereserveerd: number, grens: number = BESCHIKBAAR_GRENS): { soort: PilSoort; tekst: string; aria: string } | null {
     if (ligt == null) return null;
     const ap = Math.max(0, gereserveerd);
-    const vr = Math.max(0, rond(ligt - ap));
-    const tk = Math.max(0, rond(ap - ligt));
+    const vr = Math.max(0, som(ligt, -ap));
+    const tk = Math.max(0, som(ap, -ligt));
     if (ligt <= 0) return { soort: 'op', tekst: 'op', aria: 'op' };
     if (ap > 0 && tk > 0) {
         const tekst = `${getal(ap)} webshop · ${getal(tk)} tekort`;
@@ -221,5 +218,8 @@ export function kassaPil(ligt: number | null, gereserveerd: number, grens: numbe
 
 /** 4 → "4", 1250 → "1250", 2.5 → "2,5": zoals het prototype, alleen met een komma. */
 function getal(n: number): string {
-    return rond(n).toLocaleString('nl-NL', { maximumFractionDigits: 3, useGrouping: false });
+    const kort = Math.round(n * 1000) / 1000;
+    const waarde = Number.isInteger(kort) && n !== kort ? n : kort;
+    return waarde.toLocaleString('nl-NL', { maximumSignificantDigits: 17, useGrouping: false });
 }
+

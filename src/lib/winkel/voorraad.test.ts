@@ -4,8 +4,9 @@
  * 1 bakje crackers, 1 doos.
  */
 import { describe, expect, it } from 'vitest';
-import type { Product, Slot } from './rekenen';
-import { beperkendProduct, beschikbaar, drempelVoorstel, geldendeDrempel, hoeveelheidKort, pakkettenTeMaken, voorraadFout, voorraadstatus, waardeCenten } from './voorraad';
+import { componentenVan, type Product, type Slot } from './rekenen';
+import { vrijArtikel, vrijProducten, kassaPil, standVoorSite } from './vrij';
+import { beperkendProduct, beschikbaar, drempelVoorstel, geldendeDrempel, hoeveelheidKort, pakkettenTeMaken, regelBoekingen, voorraadFout, voorraadstatus, waardeCenten } from './voorraad';
 
 const slot = (id: string, artikel_id: string, naam: string, hoeveelheid: number, product: string | null, extra: Partial<Slot> = {}): Slot =>
     ({ id, artikel_id, volgorde: 0, slot_type: 'overig', naam, hoeveelheid, eenheid: 'stuk', per: 'stuk', standaard_product_id: product, wisselbaar: false, alternatieven: [], ...extra });
@@ -123,6 +124,9 @@ describe('waarde en tekst', () => {
     it('hoeveelheden leesbaar', () => {
         expect(hoeveelheidKort(450, 'gram')).toBe('450 g');
         expect(hoeveelheidKort(1950, 'gram')).toBe('1,95 kg');
+        expect(hoeveelheidKort(2499, 'gram')).toBe('2,499 kg');
+        expect(hoeveelheidKort(0.0004, 'gram')).toBe('0,0004 g');
+        expect(hoeveelheidKort(0.9996, 'stuk')).toBe('0,9996 st.');
         expect(hoeveelheidKort(15, 'stuk')).toBe('15 st.');
     });
     it('foutcodes in mensentaal', () => {
@@ -131,5 +135,35 @@ describe('waarde en tekst', () => {
         /* Al geboekt: daar valt niets meer te tellen. */
         expect(voorraadFout('WV035', 'factuur T-1 is al geboekt door het kantoor. Zet "nalevering" achter het factuurnummer')).not.toContain('Uitpakken');
         expect(voorraadFout('WV001', 'onder nul: Bier (er is 3, gevraagd 5)')).toMatch(/onder nul\. Bier/);
+    });
+});
+
+describe('voorraad met meer dan drie decimalen', () => {
+    const porties = (...lijst: number[]) => lijst.map((n, i) => slot(String(i), 'a', 'Kaas', n, 'kaas', { eenheid: 'gram' }));
+
+    it('bewaart de werkelijke voorraad, reservering en het tekort', () => {
+        const producten = vrijProducten([{ id: 'kaas', naam: 'Kaas', eenheid: 'gram', voorraad: 1 }], new Map([['kaas', 0.0004]]));
+        expect(producten[0]).toMatchObject({ vrij: 0.9996, gereserveerd: 0.0004 });
+        expect(beschikbaar(p('kaas', 0.9996, 1))).toBe(-0.0004);
+        expect(kassaPil(0.9996, 0)?.tekst).toBe('nog 0,9996');
+        expect(kassaPil(0.9996, 1)?.tekst).toBe('1 webshop · 0,0004 tekort');
+        const artikel = vrijArtikel({ id: 'a', slug: 'a', voorraad: null }, porties(1), producten);
+        expect(artikel).toMatchObject({ vrij: 0, beperkend_product_id: 'kaas' });
+        expect(standVoorSite(artikel, porties(1), producten, () => null)).toBe('op');
+    });
+
+    it('bewaart de decimalen van elk onderdeel, ook in exponentnotatie', () => {
+        expect(pakkettenTeMaken('a', porties(1), [p('kaas', 0.9996)])).toBe(0);
+        expect(pakkettenTeMaken('a', porties(1, 0.0004), [p('kaas', 1)])).toBe(0);
+        expect(pakkettenTeMaken('a', porties(0.0001, 0.0002), [p('kaas', 0.0009)])).toBe(3);
+        expect(pakkettenTeMaken('a', porties(1e-7), [p('kaas', 3e-7)])).toBe(3);
+        expect(pakkettenTeMaken('a', porties(0.2), [p('kaas', 0.9, 0.3)])).toBe(3);
+    });
+
+    it('houdt de ordercomponenten en boeking gelijk aan de voorraadcontrole', () => {
+        const regels = componentenVan('a', porties(0.0001, 0.0002), 3);
+        expect(regels.map(r => r.hoeveelheid)).toEqual([0.0003, 0.0006]);
+        expect(regelBoekingen(regels, { ingepakt: true, betaald: true }, new Map(), () => true))
+            .toEqual([{ product_id: 'kaas', hoeveelheid: -0.0009, type: 'verkoop_online' }]);
     });
 });

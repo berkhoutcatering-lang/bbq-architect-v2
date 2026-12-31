@@ -12,6 +12,7 @@
  *
  * null betekent overal: niet bijgehouden. Een getal wordt nooit geraden.
  */
+import { helePakketten, maal, som } from './voorraadGetal';
 import type { Product, Slot } from './rekenen';
 import { tekortTekst } from './wegzetten';
 
@@ -66,7 +67,7 @@ export function gereserveerd(p: Pick<Product, 'voorraad_bezet'>): number {
 /** Aanwezig − gereserveerd; null = niet bijgehouden. */
 export function beschikbaar(p: Pick<Product, 'voorraad' | 'voorraad_bezet'>): number | null {
     if (p.voorraad == null) return null;
-    return rond(p.voorraad - gereserveerd(p));
+    return som(p.voorraad, -gereserveerd(p));
 }
 
 /** Per product wat één stuk van het artikel vraagt (slots bij elkaar opgeteld). */
@@ -74,7 +75,7 @@ function vraagPerStuk(artikelId: string, slots: Slot[]): Map<string, number> {
     const m = new Map<string, number>();
     for (const s of slots) {
         if (s.artikel_id !== artikelId || !s.standaard_product_id) continue;
-        m.set(s.standaard_product_id, (m.get(s.standaard_product_id) ?? 0) + s.hoeveelheid);
+        m.set(s.standaard_product_id, som(m.get(s.standaard_product_id) ?? 0, s.hoeveelheid));
     }
     return m;
 }
@@ -161,13 +162,13 @@ export function regelBoekingen(
 ): { product_id: string; hoeveelheid: number; type: 'verkoop_online' | 'retour' }[] {
     const doel = new Map<string, number>();
     if (staat.ingepakt && staat.betaald) {
-        for (const c of componenten) if (c.product_id) doel.set(c.product_id, rond((doel.get(c.product_id) ?? 0) - c.hoeveelheid));
+        for (const c of componenten) if (c.product_id) doel.set(c.product_id, som(doel.get(c.product_id) ?? 0, -c.hoeveelheid));
     }
     const ids = [...new Set([...doel.keys(), ...alGeboekt.keys()])].sort();
     const uit: { product_id: string; hoeveelheid: number; type: 'verkoop_online' | 'retour' }[] = [];
     for (const id of ids) {
         const geboekt = alGeboekt.get(id) ?? 0;
-        const delta = rond((doel.get(id) ?? 0) - geboekt);
+        const delta = som(doel.get(id) ?? 0, -geboekt);
         if (delta === 0 || (!bijgehouden(id) && geboekt === 0)) continue;
         uit.push({ product_id: id, hoeveelheid: delta, type: delta < 0 ? 'verkoop_online' : 'retour' });
     }
@@ -183,10 +184,10 @@ export function waardeCenten(p: Pick<Product, 'inkoop_excl_cents' | 'prijs_per'>
 /** "450 g", "1,2 kg", "15 st." */
 export function hoeveelheidKort(n: number, eenheid: 'stuk' | 'gram'): string {
     if (eenheid === 'gram') {
-        if (Math.abs(n) >= 1000) return `${(n / 1000).toLocaleString('nl-NL', { maximumFractionDigits: 2 })} kg`;
-        return `${n.toLocaleString('nl-NL', { maximumFractionDigits: 1 })} g`;
+        if (Math.abs(n) >= 1000) return `${maal(n, 0.001).toLocaleString('nl-NL', { maximumSignificantDigits: 17 })} kg`;
+        return `${n.toLocaleString('nl-NL', { maximumSignificantDigits: 17 })} g`;
     }
-    return `${n.toLocaleString('nl-NL', { maximumFractionDigits: 2 })} st.`;
+    return `${n.toLocaleString('nl-NL', { maximumSignificantDigits: 17 })} st.`;
 }
 
 /**
@@ -230,12 +231,6 @@ function tekortenUitDetails(details: string | null | undefined): { naam: string;
     } catch {
         return [];
     }
-}
-
-/** Rond hoeveelheden af in duizendsten, nooit het aantal complete pakketten omhoog. */
-function helePakketten(vrij: number, perStuk: number): number {
-    const nodig = Math.round(perStuk * 1000);
-    return nodig > 0 ? Math.floor(Math.round(vrij * 1000) / nodig) : 0;
 }
 
 function rond(n: number): number {
