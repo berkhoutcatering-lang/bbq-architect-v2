@@ -24,12 +24,11 @@ import { useMemo, useState } from 'react';
 import type { Gerecht } from '@/types';
 import { fmtEuro, getMargin } from '@/components/menu/helpers';
 import { formatPercent } from '@/lib/format';
+import { plekInHelft } from './plek';
 
 interface Props {
     gerechten: Gerecht[];
-    /* Optioneel: echte populariteit per gerecht-id. Als leeg fallt back op
-       stabiele hash van id (zodat dezelfde gerechten consistent in zelfde
-       kwadrant landen tussen renders). */
+    /* Hoe vaak een gerecht op een eventmenu of offerte staat, per gerecht-id. */
     popularity?: Record<string | number, number>;
 }
 
@@ -47,8 +46,8 @@ interface QuadDef {
 const QUADRANTS: QuadDef[] = [
     { id: 'stars',  label: 'Sterren',      emoji: '⭐', bg: 'rgba(34,197,94,.04)', border: 'rgba(34,197,94,.15)', color: '#22c55e' },
     { id: 'puzzle', label: 'Puzzels',      emoji: '🧩', bg: 'rgba(234,183,80,.04)', border: 'rgba(234,183,80,.15)', color: '#eab750' },
-    { id: 'plow',   label: 'Ploegpaarden', emoji: '🐴', bg: 'rgba(59,130,246,.04)', border: 'rgba(59,130,246,.15)', color: '#3b82f6' },
-    { id: 'dogs',   label: 'Honden',       emoji: '🐕', bg: 'rgba(239,68,68,.04)',  border: 'rgba(239,68,68,.15)', color: '#ef4444' },
+    { id: 'plow',   label: 'Werkpaarden', emoji: '🐴', bg: 'rgba(59,130,246,.04)', border: 'rgba(59,130,246,.15)', color: '#3b82f6' },
+    { id: 'dogs',   label: 'Blijven liggen', emoji: '🐕', bg: 'rgba(239,68,68,.04)',  border: 'rgba(239,68,68,.15)', color: '#ef4444' },
 ];
 
 function mediaan(arr: number[]): number {
@@ -72,10 +71,10 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
     const [activeQ, setActiveQ] = useState<Quadrant | null>(null);
 
     const W = 520, H = 400, PAD = 50;
-    const innerW = W - PAD;
-    const innerH = H - PAD;
+    /* Het vlak waar alles in valt; de vier vakken delen het precies in vieren. */
+    const VLAK = { x: PAD, y: 10, b: W - PAD - 10, h: H - PAD - 10 };
 
-    const { enriched, grensPop, grensMarge, maxPop, heeftEchteData, zonderKostprijs } = useMemo(() => {
+    const { enriched, grensPop, grensMarge, maxPop, maxMarge, heeftEchteData, zonderKostprijs } = useMemo(() => {
         const alles = gerechten.map((g) => ({
             ...g,
             pop: popularity?.[String(g.id)] ?? 0,
@@ -93,6 +92,7 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
             grensPop: gPop,
             grensMarge: gMarge,
             maxPop: Math.max(1, ...basis.map((d) => d.pop)),
+            maxMarge: Math.max(1, ...basis.map((d) => d.margin)),
             heeftEchteData: !!popularity && basis.some((d) => d.pop > 0),
             zonderKostprijs: alles.length - basis.length,
         };
@@ -101,24 +101,27 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
     const qCounts: Record<Quadrant, number> = { stars: 0, puzzle: 0, plow: 0, dogs: 0 };
     enriched.forEach((d) => { qCounts[d.quadrant]++; });
 
-    /* Schaalt op je hoogste telling; met vaste 100 zouden een paar
-       offertes allemaal tegen de linkerrand kleven. */
-    const dotX = (pop: number) => PAD + (pop / maxPop) * innerW;
-    const dotY = (m: number) => H - PAD - (Math.max(0, Math.min(100, m)) / 100) * innerH;
+    /* De grens (de mediaan) ligt altijd in het midden, dus een stip staat
+       altijd in het vak van zijn eigen kleur en nooit buiten de rand. */
+    const dotX = (pop: number) => VLAK.x + plekInHelft(pop, grensPop, maxPop) * VLAK.b;
+    const dotY = (m: number) => VLAK.y + (1 - plekInHelft(m, grensMarge, maxMarge)) * VLAK.h;
+    /* Het naamkaartje blijft binnen beeld, ook bij een stip tegen de rand. */
+    const tipX = (pop: number) => Math.min(W - 72, Math.max(72, dotX(pop)));
+    const tipY = (m: number) => Math.max(2, dotY(m) - 46);
+    const vak = (q: Quadrant) => ({ x: VLAK.x + (q === 'stars' || q === 'plow' ? VLAK.b / 2 : 0), y: VLAK.y + (q === 'plow' || q === 'dogs' ? VLAK.h / 2 : 0) });
 
     return (
         <div>
             <svg width={W} height={H} style={{ display: 'block', margin: '0 auto', maxWidth: '100%' }} viewBox={`0 0 ${W} ${H}`}>
                 {/* Quadrant backgrounds */}
                 {QUADRANTS.map((q) => {
-                    const x = q.id === 'stars' || q.id === 'plow' ? W / 2 + PAD / 2 : PAD / 2;
-                    const y = q.id === 'stars' || q.id === 'puzzle' ? PAD / 2 : H / 2 + PAD / 4;
+                    const { x, y } = vak(q.id);
                     const isActive = activeQ === q.id;
                     return (
                         <rect
                             key={q.id}
                             x={x} y={y}
-                            width={innerW / 2} height={innerH / 2}
+                            width={VLAK.b / 2} height={VLAK.h / 2}
                             rx={8}
                             fill={isActive ? q.border : q.bg}
                             stroke={q.border}
@@ -132,21 +135,16 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
                 {/* Axes */}
                 <line x1={PAD} y1={H - PAD} x2={W - 10} y2={H - PAD} stroke="var(--border)" strokeWidth={1} />
                 <line x1={PAD} y1={10} x2={PAD} y2={H - PAD} stroke="var(--border)" strokeWidth={1} />
-                <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--muted)" fontSize={10}>Populariteit →</text>
-                <text x={12} y={H / 2} textAnchor="middle" fill="var(--muted)" fontSize={10} transform={`rotate(-90,12,${H / 2})`}>Marge % →</text>
-
-                {/* Midlines */}
-                <line x1={W / 2} y1={PAD - 10} x2={W / 2} y2={H - PAD} stroke="var(--border)" strokeWidth={1} strokeDasharray="4 4" />
-                <line x1={PAD} y1={H / 2 - 10} x2={W - 10} y2={H / 2 - 10} stroke="var(--border)" strokeWidth={1} strokeDasharray="4 4" />
+                <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--muted)" fontSize={10}>Hoe vaak gekozen →</text>
+                <text x={12} y={H / 2} textAnchor="middle" fill="var(--muted)" fontSize={10} transform={`rotate(-90,12,${H / 2})`}>Wat je overhoudt →</text>
 
                 {/* Quadrant labels */}
                 {QUADRANTS.map((q) => {
-                    const x = q.id === 'stars' || q.id === 'plow' ? W / 2 + PAD / 2 : PAD / 2;
-                    const y = q.id === 'stars' || q.id === 'puzzle' ? PAD / 2 : H / 2 + PAD / 4;
+                    const { x, y } = vak(q.id);
                     return (
                         <text
                             key={q.id + 'l'}
-                            x={x + innerW / 4}
+                            x={x + VLAK.b / 4}
                             y={y + 20}
                             textAnchor="middle"
                             fill="var(--muted)"
@@ -177,9 +175,9 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
                             />
                             {isHov && (
                                 <g style={{ pointerEvents: 'none' }}>
-                                    <rect x={dotX(d.pop) - 70} y={dotY(d.margin) - 42} width={140} height={34} rx={6} fill="rgba(0,0,0,.85)" stroke="var(--border)" />
-                                    <text x={dotX(d.pop)} y={dotY(d.margin) - 28} textAnchor="middle" fill="#fff" fontSize={11} fontWeight={500}>{d.naam}</text>
-                                    <text x={dotX(d.pop)} y={dotY(d.margin) - 16} textAnchor="middle" fill="var(--muted)" fontSize={10}>{formatPercent(d.margin, 0)} · {fmtEuro(Number(d.verkoopprijs ?? d.prijs ?? 0))} · {d.pop}×</text>
+                                    <rect x={tipX(d.pop) - 70} y={tipY(d.margin)} width={140} height={34} rx={6} fill="rgba(0,0,0,.85)" stroke="var(--border)" />
+                                    <text x={tipX(d.pop)} y={tipY(d.margin) + 14} textAnchor="middle" fill="#fff" fontSize={11} fontWeight={500}>{d.naam}</text>
+                                    <text x={tipX(d.pop)} y={tipY(d.margin) + 26} textAnchor="middle" fill="var(--muted)" fontSize={10}>{formatPercent(d.margin, 0)} · {fmtEuro(Number(d.verkoopprijs ?? d.prijs ?? 0))} · {d.pop}×</text>
                                 </g>
                             )}
                         </g>
@@ -188,7 +186,7 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
             </svg>
 
             {/* Quadrant cards below */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginTop: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, marginTop: 16 }}>
                 {QUADRANTS.map((q) => (
                     <button
                         key={q.id}
@@ -214,8 +212,8 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
                 ) : (
                     <>
                         {heeftEchteData
-                            ? `Populariteit = hoe vaak een gerecht op een eventmenu of offerte staat. De grens tussen populair en niet ligt op de mediaan van je eigen gerechten (${grensPop}×), die tussen hoge en lage marge op ${formatPercent(grensMarge, 0)}.`
-                            : `Nog geen gerecht op een eventmenu of offerte, dus de populariteit staat overal op nul. De margegrens ligt op de mediaan (${formatPercent(grensMarge, 0)}).`}
+                            ? `Populariteit = hoe vaak een gerecht op een eventmenu of offerte staat. De grens ligt op het midden van je eigen gerechten: ${grensPop}× gekozen en ${formatPercent(grensMarge, 0)} marge.`
+                            : `Nog geen gerecht op een eventmenu of offerte, dus de populariteit staat overal op nul. De grens voor de marge ligt op het midden van je eigen gerechten (${formatPercent(grensMarge, 0)}).`}
                         {zonderKostprijs > 0 && (
                             <> {zonderKostprijs} van de {enriched.length + zonderKostprijs} gerechten {zonderKostprijs === 1 ? 'staat' : 'staan'} hier niet in: daarvan is de kostprijs nog onbekend.</>
                         )}

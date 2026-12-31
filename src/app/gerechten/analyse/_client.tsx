@@ -67,7 +67,7 @@ export default function AnalyseClient({ initialView, gerechten, componentCount, 
             <div style={{ marginTop: 20 }}>
                 {view === 'performance' ? (
                     <div>
-                        <MREyebrow style={{ marginBottom: 16 }}>BCG Matrix — Populariteit vs. Marge</MREyebrow>
+                        <MREyebrow style={{ marginBottom: 16 }}>Hoe vaak gekozen en wat je eraan overhoudt</MREyebrow>
                         <BcgMatrix gerechten={gerechten} popularity={populariteit} />
                     </div>
                 ) : (

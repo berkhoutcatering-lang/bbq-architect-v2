@@ -291,6 +291,20 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
 .ik-prijs b { font-size: 16px; color: var(--text); }
 .ik-kies { flex: none; display: flex; align-items: center; gap: 8px; }
 .ik-kies select { width: 200px; min-height: 40px; }
+.ik-nieuw { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-solid); }
+.ik-nieuw > select { flex: 1 1 200px; min-width: 0; width: auto; min-height: 44px; }
+.ik-nieuw > input { flex: 2 1 260px; min-width: 0; width: auto; min-height: 44px; }
+.ik-gevonden { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.ik-gevonden > span { flex: 1 1 240px; }
+.ik-web + .ik-web { border-top: 1px solid var(--border); }
+.ik-webkop { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ik-links { display: grid; gap: 2px; padding: 0 20px 14px; }
+.ik-links > div { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.ik-links > div > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ik-links > div > span > span { font-size: 12.5px; color: var(--muted); }
+.ik-links a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.ik-links b { font-variant-numeric: tabular-nums; }
+.ik-links > .btn { justify-self: start; margin-top: 8px; }
 .ik-maanden { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 4px 0 18px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-solid); }
 .ik-maanden > div { display: grid; justify-items: center; gap: 3px; font-size: 12.5px; color: var(--muted); }
 .ik-maanden b { color: var(--text); font-variant-numeric: tabular-nums; }

@@ -8,18 +8,22 @@ import type { Tabblad } from './_lib/tabs';
 import PrijzenTab from './_components/PrijzenTab';
 import LeveranciersTab from './_components/LeveranciersTab';
 import MargeTab from './_components/MargeTab';
+import WebTab, { type WebGegevens } from './_components/WebTab';
 
 export interface Gegevens {
     voorstellen: Voorstel[]; zonder: Zonder[]; klopt: number; producten: InkoopProduct[]; onthouden: boolean; maanden: string[];
     uitgaven: { rijen: LeverancierRij[]; maandtotaal: number[]; zonderBedrag: number; zonderDatum: number }; wijzigingen: Prijswijziging[]; marges: Marges;
+    /** Alleen geladen op het tabblad Webprijzen; null = laden mislukte. */
+    web?: WebGegevens | null;
 }
 
 const UITLEG: Uitleg = {
-    intro: 'Alles op dit scherm komt uit je eigen bonnen en de prijzen bij je producten.',
+    intro: 'Wat je inkoopt, wat je overhoudt en wat anderen vragen.',
     punten: [
         { lead: 'Prijzen uit bonnen.', text: 'Het kantoor zoekt bij elke bonregel het product en rekent om naar jouw eenheid. Er verandert pas iets als jij de prijs overneemt.' },
         { lead: 'Per leverancier.', text: 'Wat je per maand uitgaf, zonder btw, en welke prijzen veranderden.' },
         { lead: 'Marge.', text: 'Wat je per product overhoudt, zonder btw. Producten zonder inkoopprijs tellen niet mee.' },
+        { lead: 'Webprijzen.', text: 'Wat andere winkels voor hetzelfde vragen, elke week gelezen van de link die jij geeft.' },
     ],
 };
 
@@ -34,11 +38,13 @@ export default function CijfersScherm({ tab, gegevens: g }: { tab: Tabblad; gege
                 { id: 'prijzen', label: 'Uit bonnen', href: '/inkoop/cijfers', aantal: g?.voorstellen.length, let: true },
                 { id: 'leveranciers', label: 'Leveranciers', href: '/inkoop/cijfers?tab=leveranciers' },
                 { id: 'marge', label: 'Marge', href: '/inkoop/cijfers?tab=marge' },
+                { id: 'web', label: 'Webprijzen', href: '/inkoop/cijfers?tab=web' },
             ]} />
             {!g ? <Melding icoon={<AlertTriangle size={15} />}>De bonnen of producten konden niet helemaal geladen worden. Daarom staan hier geen cijfers. Probeer het zo nog eens.</Melding>
                 : tab === 'prijzen' ? <PrijzenTab voorstellen={g.voorstellen} zonder={g.zonder} klopt={g.klopt} producten={g.producten} onthouden={g.onthouden} />
                 : tab === 'leveranciers' ? <LeveranciersTab maanden={g.maanden} uitgaven={g.uitgaven} wijzigingen={g.wijzigingen} />
-                : <MargeTab marges={g.marges} />}
+                : tab === 'marge' ? <MargeTab marges={g.marges} />
+                : <WebTab web={g.web ?? null} producten={g.producten} />}
         </Werkblad>
     );
 }

@@ -720,10 +720,10 @@ function BCGDrawer({ onClose, bcgAnalysis, bcgStats }: { onClose: () => void; bc
           <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 20 }}>
             {[
               { label: 'Geanalyseerd', value: bcgStats.totaal, color: 'var(--text)' },
-              { label: '⭐ Stars', value: bcgStats.stars, color: '#4ade80' },
-              { label: '🧩 Puzzles', value: bcgStats.puzzles, color: '#60a5fa' },
-              { label: '🐴 Plowhorses', value: bcgStats.plowhorses, color: '#fbbf24' },
-              { label: '🐕 Dogs', value: bcgStats.dogs, color: '#f87171' },
+              { label: '⭐ Sterren', value: bcgStats.stars, color: '#4ade80' },
+              { label: '🧩 Puzzels', value: bcgStats.puzzles, color: '#60a5fa' },
+              { label: '🐴 Werkpaarden', value: bcgStats.plowhorses, color: '#fbbf24' },
+              { label: '🐕 Blijven liggen', value: bcgStats.dogs, color: '#f87171' },
             ].map((s) => (
               <div key={s.label} style={{ padding: 12, borderRadius: 10, background: 'var(--card)', border: '1px solid var(--card-solid)' }}>
                 <div style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 700, marginBottom: 4 }}>{s.label}</div>

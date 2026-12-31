@@ -8,7 +8,9 @@ export const dagTerug = (nu: Date, n: number) => new Date(nu.getTime() - n * 86_
 export interface Prijsbron { bier: string; winkel: string; prijs_cents: number; gezien_op: string }
 
 /** Eén prijs uit wat andere winkels vragen: Mister Hop is de leidraad, anders het midden van minstens twee winkels. */
-export function marktprijs(r: { winkel: string; prijs_cents: number }[]): number | null {
+export function marktprijs(alle: { winkel: string; prijs_cents: number; gezien_op?: string }[]): number | null {
+    /* De prijsscanner leest elke week: van elke winkel telt alleen de laatst gelezen prijs. */
+    const r = [...new Map([...alle].sort((a, b) => (a.gezien_op ?? '').localeCompare(b.gezien_op ?? '')).map((x) => [x.winkel, x])).values()];
     const hop = r.find((x) => /mister ?hop/i.test(x.winkel))?.prijs_cents;
     if (hop) return hop;
     const s = r.map((x) => x.prijs_cents).sort((a, b) => a - b);

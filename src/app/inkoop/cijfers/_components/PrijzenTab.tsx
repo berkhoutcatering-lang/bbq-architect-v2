@@ -86,7 +86,7 @@ export default function PrijzenTab({ voorstellen, zonder, klopt, producten, onth
                     {rijen.length > 0 && (
                         <div className="ik-balk">
                             <span>{gekozen.length} van {rijen.length} aangevinkt</span>
-                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVink((v) => ({ ...v, ...Object.fromEntries(rijen.map((r) => [r.sleutel, gekozen.length === 0])) }))}>{gekozen.length === 0 ? 'Alles aan' : 'Alles uit'}</button>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setVink((v) => ({ ...v, ...Object.fromEntries(rijen.map((r) => [r.sleutel, gekozen.length === 0])) }))}>{gekozen.length === 0 ? 'Alles aan' : 'Alles uit'}</Button>
                             <Button onClick={overnemen} disabled={bezig || gekozen.length === 0}>{bezig ? 'Bezig…' : gekozen.length === 1 ? 'Neem 1 prijs over' : `Neem ${gekozen.length} prijzen over`}</Button>
                         </div>
                     )}
@@ -111,7 +111,7 @@ export default function PrijzenTab({ voorstellen, zonder, klopt, producten, onth
                                             {producten.map((p) => <option key={p.id} value={p.id}>{p.naam}</option>)}
                                         </select>
                                     )}
-                                    {onthouden && <button type="button" className="btn btn-ghost btn-sm" disabled={bezig} onClick={() => geen(z)}>Geen winkelproduct</button>}
+                                    {onthouden && <Button type="button" variant="ghost" size="sm" disabled={bezig} onClick={() => geen(z)}>Geen winkelproduct</Button>}
                                 </span>
                             </div>
                         ))}

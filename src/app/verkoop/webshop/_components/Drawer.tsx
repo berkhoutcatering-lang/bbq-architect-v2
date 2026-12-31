@@ -33,7 +33,7 @@ export default function Drawer({ eyebrow, title, subtitle, onClose, footer, widt
                     <div className="mr-drawer-header-info">
                         {eyebrow && <div className="ws-eyebrow" style={{ marginBottom: 6 }}>{eyebrow}</div>}
                         <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 300, fontSize: 24, lineHeight: 1.15, margin: 0, paddingRight: 40 }}>{title}</h2>
-                        {subtitle && <div className="ws-onderschrift" style={{ marginTop: 4 }}>{subtitle}</div>}
+                        {subtitle && <div className="ws-onderschrift" style={{ marginTop: 4, paddingRight: 40 }}>{subtitle}</div>}
                     </div>
                     <button type="button" className="mr-drawer-close" onClick={onClose} aria-label="Sluiten"><X size={16} /></button>
                 </div>

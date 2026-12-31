@@ -13,10 +13,10 @@ import { getGang } from './GerechtKaart';
 import { formatPercent } from '@/lib/format';
 
 export const QUADRANT_CONFIG: Record<Quadrant, { label: string; icon: string; color: string; bg: string; border: string; advies: string }> = {
-  star:      { label: 'Stars',      icon: '\u2B50', color: '#4ade80', bg: 'rgba(74,222,128,.08)',  border: 'rgba(74,222,128,.25)',  advies: 'Behoud en promoot' },
-  puzzle:    { label: 'Puzzles',    icon: '\uD83E\uDDE9', color: '#60a5fa', bg: 'rgba(96,165,250,.08)',  border: 'rgba(96,165,250,.25)',  advies: 'Verhoog zichtbaarheid \u2014 overweeg promotie' },
-  plowhorse: { label: 'Plowhorses', icon: '\uD83D\uDC0E', color: '#fbbf24', bg: 'rgba(251,191,36,.08)',  border: 'rgba(251,191,36,.25)',  advies: 'Verhoog prijs of verlaag kosten' },
-  dog:       { label: 'Dogs',       icon: '\uD83D\uDC15', color: '#f87171', bg: 'rgba(248,113,113,.08)', border: 'rgba(248,113,113,.25)', advies: 'Overweeg verwijdering of herontwerp' },
+  star:      { label: 'Sterren',    icon: '\u2B50', color: '#4ade80', bg: 'rgba(74,222,128,.08)',  border: 'rgba(74,222,128,.25)',  advies: 'Behoud en promoot' },
+  puzzle:    { label: 'Puzzels',    icon: '\uD83E\uDDE9', color: '#60a5fa', bg: 'rgba(96,165,250,.08)',  border: 'rgba(96,165,250,.25)',  advies: 'Verhoog zichtbaarheid \u2014 overweeg promotie' },
+  plowhorse: { label: 'Werkpaarden', icon: '\uD83D\uDC0E', color: '#fbbf24', bg: 'rgba(251,191,36,.08)',  border: 'rgba(251,191,36,.25)',  advies: 'Verhoog prijs of verlaag kosten' },
+  dog:       { label: 'Blijven liggen', icon: '\uD83D\uDC15', color: '#f87171', bg: 'rgba(248,113,113,.08)', border: 'rgba(248,113,113,.25)', advies: 'Overweeg verwijdering of herontwerp' },
 };
 
 function CustomTooltip({ active, payload }: any) {
@@ -59,8 +59,8 @@ export function BCGMatrix({ dishes, medianPop, medianMargin }: { dishes: DishAna
       <MetallicCard className="p-6" hover={false}>
         <div style={{ textAlign: 'center', padding: '40px 20px', color: 'color-mix(in srgb, var(--text) 60%, transparent)' }}>
           <div style={{ fontSize: 32, marginBottom: 12 }}>📊</div>
-          <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Onvoldoende data voor matrix</div>
-          <div style={{ fontSize: 12 }}>Voeg ingredient_costs toe aan gerechten en koppel ze aan events of offertes</div>
+          <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Nog te weinig gegevens</div>
+          <div style={{ fontSize: 12 }}>Geef je gerechten een kostprijs en zet ze op een event of offerte</div>
         </div>
       </MetallicCard>
     );
@@ -72,9 +72,9 @@ export function BCGMatrix({ dishes, medianPop, medianMargin }: { dishes: DishAna
   return (
     <MetallicCard className="p-4 md:p-6" hover={false}>
       <div style={{ marginBottom: 16 }}>
-        <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text)', marginBottom: 4 }}>Menu Engineering Matrix</h3>
+        <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text)', marginBottom: 4 }}>Welke gerechten leveren op?</h3>
         <p style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 65%, transparent)' }}>
-          BCG-analyse: {dishes.length} gerechten op populariteit vs. winstgevendheid
+          {dishes.length} gerechten: hoe vaak ingezet en wat je eraan overhoudt
         </p>
       </div>
 
@@ -107,13 +107,13 @@ export function BCGMatrix({ dishes, medianPop, medianMargin }: { dishes: DishAna
               x={medianPop}
               stroke="rgba(255,255,255,.15)"
               strokeDasharray="6 4"
-              label={{ value: 'Mediaan pop.', position: 'insideTopRight', style: { fill: 'rgba(255,255,255,.2)', fontSize: 10 } }}
+              label={{ value: 'Midden', position: 'insideTopRight', style: { fill: 'rgba(255,255,255,.2)', fontSize: 10 } }}
             />
             <ReferenceLine
               y={medianMargin}
               stroke="rgba(255,255,255,.15)"
               strokeDasharray="6 4"
-              label={{ value: 'Mediaan marge', position: 'insideTopRight', style: { fill: 'rgba(255,255,255,.2)', fontSize: 10 } }}
+              label={{ value: 'Midden', position: 'insideTopRight', style: { fill: 'rgba(255,255,255,.2)', fontSize: 10 } }}
             />
             <Tooltip content={<CustomTooltip />} cursor={{ strokeDasharray: '3 3', stroke: 'rgba(255,255,255,.1)' }} />
             <Scatter data={dishes} isAnimationActive={true}>
@@ -124,10 +124,10 @@ export function BCGMatrix({ dishes, medianPop, medianMargin }: { dishes: DishAna
           </ScatterChart>
         </ResponsiveContainer>
 
-        <div style={{ position: 'absolute', top: 8, left: 50, fontSize: 12, color: 'rgba(96,165,250,.9)', fontWeight: 700 }}>🧩 Puzzles</div>
-        <div style={{ position: 'absolute', top: 8, right: 30, fontSize: 12, color: 'rgba(74,222,128,.9)', fontWeight: 700 }}>{'\u2B50'} Stars</div>
-        <div style={{ position: 'absolute', bottom: 28, left: 50, fontSize: 12, color: 'rgba(248,113,113,.9)', fontWeight: 700 }}>🐕 Dogs</div>
-        <div style={{ position: 'absolute', bottom: 28, right: 30, fontSize: 12, color: 'rgba(251,191,36,.9)', fontWeight: 700 }}>🐎 Plowhorses</div>
+        <div style={{ position: 'absolute', top: 8, left: 50, fontSize: 12, color: 'rgba(96,165,250,.9)', fontWeight: 700 }}>🧩 Puzzels</div>
+        <div style={{ position: 'absolute', top: 8, right: 30, fontSize: 12, color: 'rgba(74,222,128,.9)', fontWeight: 700 }}>{'\u2B50'} Sterren</div>
+        <div style={{ position: 'absolute', bottom: 28, left: 50, fontSize: 12, color: 'rgba(248,113,113,.9)', fontWeight: 700 }}>🐕 Blijven liggen</div>
+        <div style={{ position: 'absolute', bottom: 28, right: 30, fontSize: 12, color: 'rgba(251,191,36,.9)', fontWeight: 700 }}>🐎 Werkpaarden</div>
       </div>
 
       <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 8, flexWrap: 'wrap' }}>
