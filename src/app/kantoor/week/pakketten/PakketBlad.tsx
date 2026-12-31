@@ -1,0 +1,222 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
+import { useOrg } from '@/lib/OrgContext';
+import { useAuth } from '@/lib/AuthContext';
+import { formatEur } from '@/lib/format';
+import { vandaagISO } from '@/lib/websiteBijsturing';
+import { bereken, datum, herhaal, leesOpzet, maat, nieuw, plus, type Bron, type Pakket } from '@/lib/kantoor/pakketten/pakket';
+import { leesPakketVoorraad } from './actions';
+import s from './pakket.module.css';
+
+function bewaar(naam: string, tekst: string) {
+    const url = URL.createObjectURL(new Blob([tekst], { type: naam.endsWith('.json') ? 'application/json' : 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = naam;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function Aantal({ naam, waarde, zet }: { naam: string; waarde: string; zet: (v: string) => void }) {
+    return <label>{naam}<input inputMode="numeric" maxLength={7} placeholder="…" value={waarde} onChange={e => zet(e.target.value)} /></label>;
+}
+
+export default function PakketBlad() {
+    const { user, loading } = useAuth();
+    const { orgId, loading: wacht } = useOrg();
+    return <Werkblad>
+        <WerkbladKop titel="Pakket samenstellen" terug={{ href: '/kantoor/week', label: 'De week' }}
+            zin="Eén afhaalactie voor keuken, winkel, website, nieuwsbrief en sociale media." />
+        {loading || wacht ? <p>Winkel ophalen…</p> : user && orgId
+            ? <Editor key={user.id + orgId} orgId={orgId} gebruiker={user.id} />
+            : <p>Log in en kies je organisatie om te beginnen.</p>}
+    </Werkblad>;
+}
+
+function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
+    const [p, wijzig] = useState(() => nieuw(vandaagISO()));
+    const [bron, zetBron] = useState<Bron | null>(null);
+    const [nu, klok] = useState(() => new Date());
+    const [bezig, laden] = useState(true);
+    const [fout, meld] = useState('');
+    const [toon, aantalTonen] = useState(6);
+    const [zoek, zoekOp] = useState('');
+    const verzoek = useRef(0);
+    const bestand = useRef<HTMLInputElement>(null);
+    const ververs = useCallback(async () => {
+        const nr = ++verzoek.current;
+        laden(true);
+        zetBron(null);
+        meld('');
+        try {
+            const r = await leesPakketVoorraad(orgId);
+            if (nr !== verzoek.current) return;
+            if ('error' in r) meld(r.error);
+            else if (orgId !== r.organisatie || gebruiker !== r.gebruiker) meld('De actieve winkel is gewijzigd. Log opnieuw in.');
+            else { klok(new Date()); zetBron(r.data); }
+        } catch { if (nr === verzoek.current) meld('Geen verbinding met de winkel. Ververs de voorraad.'); }
+        finally { if (nr === verzoek.current) laden(false); }
+    }, [orgId, gebruiker]);
+    useEffect(() => {
+        void ververs();
+        const tik = () => klok(new Date());
+        const id = window.setInterval(tik, 10000);
+        document.addEventListener('visibilitychange', tik);
+        return () => { verzoek.current++; clearInterval(id); document.removeEventListener('visibilitychange', tik); };
+    }, [ververs]);
+
+    const zet = (deel: Partial<Pakket>) => wijzig(v => ({ ...v, ...deel }));
+    const vak = (i: number, deel: Partial<Pakket['afhalen'][number]>) =>
+        zet({ afhalen: p.afhalen.map((a, j) => i === j ? { ...a, ...deel } : a) });
+    const rij = (i: number, deel: Partial<Pakket['regels'][number]>) =>
+        zet({ regels: p.regels.map((r,j) => i === j ? { ...r, ...deel } : r) });
+    const uit = bron && bereken(p, bron, nu);
+    const concept = uit?.concept;
+    const opties = bron?.producten.filter(x => !p.regels.some(r => r.id === x.id)
+        && x.naam.toLowerCase().includes(zoek.trim().toLowerCase())) ?? [];
+
+    async function openen(file: File) {
+        try {
+            const opzet = file.size <= 60000 && leesOpzet(await file.text());
+            if (!opzet) { meld('Kies een opgeslagen pakketopzet van Hop & Bites.'); return; }
+            if ((p.titel || p.regels.length || p.prijs || p.zin || p.keuken || p.afhalen.some(a => a.aantal)) && !window.confirm('Huidige invoer vervangen door deze opzet?')) return;
+            wijzig(opzet);
+            zoekOp('');
+            void ververs();
+        } catch { meld('Het bestand kon niet worden geopend.'); }
+    }
+
+    return <div className={s.blad}>
+        <div className={s.balk}>
+            <strong>Intern concept</strong><a className={s.spring} href="#pakket-resultaat">Naar jouw actie ↓</a>
+            <span>Er wordt niets gereserveerd, geboekt, gepubliceerd of verstuurd.</span>
+            <div className={s.knoppen}>
+                <input ref={bestand} type="file" accept=".json" hidden onChange={e => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void openen(f);
+                }} />
+                <button type="button" className="btn btn-ghost" onClick={() => bestand.current?.click()}>Opzet openen</button>
+                <button type="button" className="btn btn-ghost" onClick={() => bewaar('Pakket-opzet.json', JSON.stringify(p, null, 2))}>Opzet bewaren</button>
+            </div>
+        </div>
+        <div className={s.links} id="pakket-invoer">
+            <section>
+                <h2>1. Wat zit erin?</h2>
+                <div className={s.naam}>
+                    <label>Naam van het pakket<input maxLength={80} placeholder="Bijv. Broodjes van de smoker voor twee" value={p.titel} onChange={e => zet({ titel: e.target.value })} /></label>
+                    <label>Prijs incl. btw (€)<input inputMode="decimal" maxLength={7} placeholder="24,95" value={p.prijs} onChange={e => zet({ prijs: e.target.value })} /></label>
+                </div>
+                <label>Jouw zin voor de klant
+                    <textarea rows={2} placeholder="Wat maakt deze combinatie lekker?" maxLength={160} value={p.zin} onChange={e => zet({ zin: e.target.value })} />
+                </label>
+                <p>Kies uit de actieve, alcoholvrije winkelproducten. Reserveringen zijn al afgetrokken. Houd per product apart wat in de winkel moet blijven.</p>
+                {p.regels.map((r, i) => {
+                    const product = bron?.producten.find(o => o.id === r.id);
+                    const stand = uit?.onderdelen.find(o => o.id === r.id);
+                    const eenheid = r.eenheid === 'gram' ? 'g' : 'st.';
+                    return <div className={s.product} key={r.id + i}>
+                        <div className={s.kop}><strong>{product?.naam ?? (bezig ? 'Ophalen…' : 'Product niet gevonden')}</strong>
+                            <button type="button" className="btn btn-ghost" aria-label={'Verwijder ' + (product?.naam ?? 'regel ' + (i + 1))}
+                                onClick={() => zet({ regels: p.regels.filter((_, j) => j !== i) })}>Verwijder</button>
+                        </div>
+                        <div className={s.twee}>
+                            <Aantal naam={'Per pakket (' + eenheid + ')'} waarde={r.per} zet={per => rij(i, { per })} />
+                            <Aantal naam={'Apart houden (' + eenheid + ')'} waarde={r.apart} zet={apart => rij(i, { apart })} />
+                        </div>
+                        <details><summary>Naam voor de klant{r.klantnaam && ' · ' + r.klantnaam}</summary>
+                            <label>Klantnaam<input maxLength={80} placeholder={product?.naam} value={r.klantnaam ?? ''} onChange={e => rij(i, { klantnaam:e.target.value })} /></label>
+                        </details>
+                        {product && !uit?.verlopen && <small>{product.vrij == null ? 'Telling ontbreekt' : maat(product.vrij, product.eenheid) + ' vrij'}
+                            {stand && ' · ruimte voor ' + stand.sets + ' pakketten'}</small>}
+                    </div>;
+                })}
+                {uit?.verlopen && <button className="btn btn-ghost" type="button" onClick={ververs}>Voorraad verlopen · ververs</button>}
+                {bron && !uit?.verlopen && p.regels.length < 20 && <>
+                    <label>Product zoeken<input type="search" value={zoek} placeholder="Zoek op naam" onChange={e => { zoekOp(e.target.value); aantalTonen(6); }} /></label>
+                    <div className={s.keuzes}>
+                        {opties.slice(0, toon).map(o => <button key={o.id} type="button" disabled={o.vrij == null} onClick={() => {
+                            zet({ regels: [...p.regels, { id: o.id, eenheid: o.eenheid, per: o.eenheid === 'stuk' ? '1' : '', apart: '0' }] });
+                            zoekOp(''); aantalTonen(6);
+                        }}><span>+ {o.naam}</span><small>{o.vrij == null ? 'Geen telling' : maat(o.vrij, o.eenheid) + ' vrij'}</small></button>)}
+                    </div>
+                    {opties.length > toon && <button className="btn btn-ghost" type="button" onClick={() => aantalTonen(n => n + 12)}>Meer producten tonen</button>}
+                    <small>{!opties.length ? 'Geen andere producten gevonden.' : opties.length > toon ? 'Typ verder om te zoeken in ' + opties.length + ' producten.' : 'Gebruik hele grammen en stuks.'}</small>
+                </>}
+            </section>
+            <section>
+                <h2>2. Hoeveel kun je maken?</h2>
+                <Aantal naam="Maximaal inpakken met de beschikbare tijd en dozen" waarde={p.keuken} zet={keuken => zet({ keuken })} />
+                <div className={s.twee}>
+                    <label>Reserveren tot<input type="date" min={plus(vandaagISO(nu), 1)} value={p.sluit} onChange={e => zet({ sluit: e.target.value })} /></label>
+                    <label>Uiterlijk om<input type="time" value={p.tijd} onChange={e => zet({ tijd: e.target.value })} /></label>
+                </div>
+                <p>Controleer de voorgestelde tijden en zorg dat de winkel vóór de sluiting open is. Vul het aantal beschikbare afhaalplekken in pakketten in.</p>
+                {p.afhalen.map((a,i) => <div key={i} className={s.product}>
+                    <div className={s.kop}><strong>{datum(a.dag)}</strong>
+                        {p.afhalen.length > 1 && <button type="button" className="btn btn-ghost" aria-label={'Verwijder afhaalmoment ' + (i+1)} onClick={() => zet({ afhalen: p.afhalen.filter((_,j) => j !== i) })}>Verwijder</button>}
+                    </div>
+                    <div className={s.twee}>
+                        <label>Afhaaldag<input type="date" value={a.dag} onChange={e => vak(i, { dag: e.target.value })} /></label>
+                        <Aantal naam="Pakketten" waarde={a.aantal} zet={aantal => vak(i, { aantal })} />
+                        <label>Vanaf<input type="time" value={a.van} onChange={e => vak(i, { van: e.target.value })} /></label>
+                        <label>Tot<input type="time" value={a.tot} onChange={e => vak(i, { tot: e.target.value })} /></label>
+                    </div>
+                </div>)}
+                {p.afhalen.length < 2 && <button type="button" className="btn btn-ghost" onClick={() => zet({ afhalen: [...p.afhalen, { dag: plus(p.afhalen[0].dag, 1), van: '10:00', tot: '14:00', aantal: '' }] })}>Tweede afhaaldag toevoegen</button>}
+            </section>
+        </div>
+        <div className={s.rechts} id="pakket-resultaat">
+            <section aria-label="Pakketcontrole">
+                <div className={s.kop}><h2>3. Jouw actie</h2><a className={s.spring} href="#pakket-invoer">Terug naar invoer ↑</a>
+                    <button className="btn btn-ghost" type="button" disabled={bezig} onClick={ververs}>{bezig ? 'Ophalen…' : 'Voorraad verversen'}</button>
+                </div>
+                {fout && <p role="alert">{fout}</p>}
+                {bron && uit && <>
+                    <small>Stand van {new Date(bron.gelezen).toLocaleTimeString('nl-NL', { timeZone: 'Europe/Amsterdam' })} · vijf minuten geldig</small>
+                    {!uit.verlopen && <div className={s.cijfers}>
+                        <div><small>Voorraad</small><b>{uit.voorraad ?? '—'}</b></div>
+                        <div><small>Haalbaar</small><b>{uit.grens ?? '—'}</b></div>
+                        <div><small>Gepland</small><b>{Number.isFinite(uit.totaal) ? uit.totaal : '—'}</b></div>
+                    </div>}
+                    <div role="status">
+                        {!uit.verlopen && uit.beperkt.length > 0 && <p>Beperkt door {uit.beperkt.join(' en ')}.</p>}
+                        {uit.fouten.length > 0 && <p className={s.melding}>{uit.fouten[0]}</p>}
+                        {concept && <strong>Bij uitverkoop {formatEur(uit.totaal * uit.prijs / 100)} omzet incl. btw</strong>}
+                    </div>
+                </>}
+            </section>
+            {concept && <section>
+                <h2>Concepten</h2>
+                <p>{concept.controle}</p>
+                <details open><summary>Keuken per afhaalmoment</summary><div>Raming · geen bestellingen</div><p>{concept.keukenplan}</p></details>
+                <details><summary>Website · weekaanbod</summary>
+                    {concept.web ? <small>Voorstel van {datum(concept.web.van)} t/m {datum(concept.web.tot)} · koppel eerst een zichtbaar websiteartikel</small>
+                        : <div role="alert">Kort de tekst in met {concept.tekst.length - 400} tekens voor de website.</div>}
+                    <p><strong>{p.titel}</strong></p><p>{concept.tekst}</p>
+                </details>
+                <details><summary>Winkelkaart</summary><p>{concept.kaart}</p></details>
+                <details><summary>Nieuwsbrief · specials</summary><p>{concept.mail}</p><small>Verzending staat uit. Afmeldlink en afzendergegevens ontbreken nog.</small></details>
+                <details><summary>Instagram en Facebook</summary><p>{concept.post}</p><small>Fototip · Zet één portie vooraan en laat de hele doos erachter zien.</small></details>
+                <button type="button" className="btn btn-brand" onClick={() => {
+                    const tijd = new Date();
+                    klok(tijd);
+                    const actueel = bron && bereken(p, bron, tijd).concept;
+                    if (actueel) bewaar('Pakket-' + p.sluit + '-intern.txt', actueel.dossier);
+                }}>Concepten downloaden</button>
+            </section>}
+            <section>
+                <h2>Volgende ronde</h2>
+                <p>Bewaar je opzet als bestand om later verder te werken. Bij doorschuiven blijven de inhoud en prijs staan. Controleer de winkelbuffer en vul de aantallen opnieuw in.</p>
+                <div className={s.knoppen}>{([7,14,28] as const).map(d =>
+                    <button type="button" className="btn btn-ghost" key={d} onClick={() => {
+                        if ((p.keuken || p.afhalen.some(a => a.aantal)) && !window.confirm('Datums doorschuiven en geplande aantallen wissen?')) return;
+                        wijzig(herhaal(p, d));
+                        void ververs();
+                    }}>+ {d === 7 ? '1 week' : (d/7) + ' weken'}</button>)}</div>
+            </section>
+        </div>
+    </div>;
+}

@@ -233,7 +233,9 @@ export default function WeekBeeld({ week, fout, planning, los = [], mist, vandaa
     const bestel = week?.blad?.voorstellen ?? [];
     return (
         <Werkblad>
-            <WerkbladKop plek="Kantoor" titel="De week klaarzetten" zin={niet.length && open === 0 ? 'Niet alles kon gelezen worden.' : weekzin(vandaag, open)} />
+            <WerkbladKop plek="Kantoor" titel="De week klaarzetten"
+                actie={<Link className="btn btn-ghost" href="/kantoor/week/pakketten">Pakket samenstellen</Link>}
+                zin={niet.length && open === 0 ? 'Niet alles kon gelezen worden.' : weekzin(vandaag, open)} />
             {fout && !week && <Melding>De week kon niet gelezen worden. Ververs de pagina om het nog eens te proberen.</Melding>}
             {niet.length > 0 && <Melding>Niet te lezen: {niet.join(', ')}. Er kan dus iets ontbreken.</Melding>}
             <div className={s.week}>
