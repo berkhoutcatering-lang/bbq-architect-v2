@@ -11,3 +11,13 @@ export function plekInHelft(waarde: number, grens: number, max: number): number 
     if (waarde >= grens) return 0.5 + RAND + (max > grens ? Math.min(1, (waarde - grens) / (max - grens)) : 0) * helft;
     return RAND + (grens > 0 ? Math.max(0, waarde) / grens : 0) * helft;
 }
+
+/**
+ * Hetzelfde voor een as waarop minder beter is, van boven (0) naar beneden (1):
+ * tot en met de grens valt in de bovenste helft, daarboven in de onderste.
+ */
+export function plekOnderGrens(waarde: number, grens: number, max: number): number {
+    const helft = 0.5 - 2 * RAND;
+    if (waarde <= grens) return RAND + (grens > 0 ? Math.max(0, waarde) / grens : 0) * helft;
+    return 0.5 + RAND + (max > grens ? Math.min(1, (waarde - grens) / (max - grens)) : 0) * helft;
+}

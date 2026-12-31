@@ -44,6 +44,8 @@ export interface Prijswijziging { sleutel: string; naam: string; leverancier: st
 export function prijswijzigingen(artikelen: Artikel[], sinds: string): Prijswijziging[] {
     const uit: Prijswijziging[] = [];
     for (const a of artikelen) {
+        /* Twee onbekende leveranciers zijn niet per se dezelfde. */
+        if (a.leverancier === null) continue;
         const goed = a.momenten.flatMap((m) => ('reden' in m.prijs ? [] : [{ ...m, prijs: m.prijs }]));
         const nu = goed[0];
         if (!nu || nu.datum < sinds) continue;

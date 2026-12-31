@@ -21,6 +21,7 @@ import { EanSchema, eanFoutMelding } from '@/lib/winkel/toonbankVelden';
 import { bezetMelding, eanBijAnderProduct, supabaseEanOpslag } from '@/lib/winkel/eanKoppelen';
 import { evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { controleerEtiket } from '@/lib/winkel/opGewicht';
+import { datumNL, urgentie } from '@/lib/winkel/afdelingen';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
 
@@ -470,6 +471,13 @@ export async function boekStukAf(input: unknown): Promise<ActionResult<{ status:
     if (!parsed.success) return { error: eersteFout(parsed.error) };
     const s = await ingelogdMetOrg();
     if (!s) return NIET_INGELOGD;
+    /* Over de datum gaat nooit naar de keuken, ook niet vanaf een scherm dat al even openstaat. */
+    if (parsed.data.wat === 'naar_keuken') {
+        const { data, error } = await s.supabase.from('winkel_stuks').select('tht').eq('organization_id', s.orgId).in('id', parsed.data.stukIds);
+        if (error) return { error: 'De datums waren nu niet te lezen. Er is niets afgeboekt.' };
+        const vandaag = datumNL(new Date());
+        if ((data ?? []).some((x) => urgentie(x.tht as string, vandaag) === 'over')) return { error: 'De datum is voorbij. Dit kan alleen nog weg.' };
+    }
     let bestond = true;
     for (const id of parsed.data.stukIds) {
         const { data, error } = await s.supabase.rpc('winkel_stuk_afboeken', { p_org: s.orgId, p_stuk_id: id, p_wat: parsed.data.wat, p_notitie: parsed.data.notitie });

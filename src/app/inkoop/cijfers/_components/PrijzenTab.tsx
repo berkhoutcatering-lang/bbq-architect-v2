@@ -9,6 +9,7 @@ import { FilterChips, Label, Leeg, Lijst, Melding, Werkbalk } from '@/components
 import { margeVan } from '@/lib/kantoor/ontvangst/prijsrekenaar';
 import { naarProduct, vooraf, voorstelVan, type InkoopProduct, type Voorstel, type Zonder } from '@/lib/inkoop/bonregels';
 import { geenWinkelproduct, neemInkoopprijzenOver } from '../actions';
+import ProductKeuze from './ProductKeuze';
 import { bedrag, dag, pct, perTekst } from './tekst';
 
 type Filter = 'nieuw' | 'anders' | 'kiezen';
@@ -106,10 +107,7 @@ export default function PrijzenTab({ voorstellen, zonder, klopt, producten, onth
                                 </span>
                                 <span className="ik-kies">
                                     {'reden' in z.prijs && !z.prijs.doos ? <Label toon="stil">Zelf invullen bij het product</Label> : (
-                                        <select className="form-select" aria-label={`Product bij ${z.regel}`} value="" onChange={(e) => kies(z, e.target.value)}>
-                                            <option value="">Kies product…</option>
-                                            {producten.map((p) => <option key={p.id} value={p.id}>{p.naam}</option>)}
-                                        </select>
+                                        <ProductKeuze producten={producten} label={`Product bij ${z.regel}`} onKies={(id) => kies(z, id)} />
                                     )}
                                     {onthouden && <Button type="button" variant="ghost" size="sm" disabled={bezig} onClick={() => geen(z)}>Geen winkelproduct</Button>}
                                 </span>

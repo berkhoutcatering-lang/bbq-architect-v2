@@ -14,13 +14,13 @@ import type { KettingDag } from '@/lib/onderhoud/kosten';
 import type { Melding } from '@/lib/onderhoud/server';
 import '@/styles/onderhoud.css';
 
-const TOON: Record<Kleur | 'grijs', 'goed' | 'let' | 'fout' | 'stil'> = { groen: 'goed', oranje: 'let', rood: 'fout', grijs: 'stil' };
+const TOON: Record<Kleur, 'goed' | 'let' | 'fout' | 'stil'> = { groen: 'goed', oranje: 'let', rood: 'fout', grijs: 'stil' };
 const tijd = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const dagKort = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
 const dagMaand = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short' });
 const euro = (n: number) => (n === 0 ? '—' : n < 0.01 ? '< € 0,01' : `€ ${n.toFixed(2).replace('.', ',')}`);
 
-function Stip({ kleur }: { kleur: Kleur | 'grijs' }) {
+function Stip({ kleur }: { kleur: Kleur }) {
     return <span className={`oh-stip oh-${kleur}`} aria-label={kleur} />;
 }
 

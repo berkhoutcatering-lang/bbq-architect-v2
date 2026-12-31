@@ -9,6 +9,7 @@ import { FilterChips, Label, Leeg, Lijst, Melding, Werkbalk } from '@/components
 import type { InkoopProduct } from '@/lib/inkoop/bonregels';
 import type { WebRij } from '@/lib/prijsscan/webprijzen';
 import { leesOpnieuw, proefLink, stopLink, volgLink } from '../webActions';
+import ProductKeuze from './ProductKeuze';
 import { bedrag, dag } from './tekst';
 
 export interface WebGegevens { rijen: WebRij[]; kanStoppen: boolean }
@@ -121,10 +122,7 @@ function NieuweLink({ producten }: { producten: InkoopProduct[] }) {
     });
     return (
         <form className="ik-nieuw" onSubmit={(e) => { e.preventDefault(); if (productId && url && !bezig) lees(); }}>
-            <select className="kf-input" aria-label="Product" value={productId} onChange={(e) => { setProductId(e.target.value); setGevonden(null); }}>
-                <option value="">Kies product…</option>
-                {producten.map((p) => <option key={p.id} value={p.id}>{p.naam}</option>)}
-            </select>
+            <ProductKeuze producten={producten} gekozen={productId} label="Product" onKies={(id) => { setProductId(id); setGevonden(null); }} />
             <input className="kf-input" type="url" inputMode="url" aria-label="Link" placeholder="Plak de link van de productpagina" value={url} onChange={(e) => { setUrl(e.target.value); setGevonden(null); }} />
             {!gevonden && <Button type="submit" loading={bezig} disabled={bezig || !productId || !url.trim()}>Lees de prijs</Button>}
             {gevonden && (

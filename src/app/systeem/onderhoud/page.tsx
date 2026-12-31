@@ -48,13 +48,14 @@ export default async function OnderhoudPagina() {
                         { lead: 'Groen', text: 'de laatste run lukte en hij liep op tijd.' },
                         { lead: 'Oranje', text: 'één run gemist, of nog geen logregel.' },
                         { lead: 'Rood', text: 'mislukt of vaker gemist. Je krijgt een uitleg in gewone taal en kunt een reparatie laten klaarzetten.' },
+                        { lead: 'Grijs', text: 'nog niet gelopen, omdat hij nog niet aan de beurt was.' },
                         { lead: 'Kosten', text: `per ketting per dag. Kost alles samen op één dag € ${NOODREM_EUR}, dan stopt het kantoor en vraagt het of het door mag.` },
                     ],
                 }}
             />
             <OnderhoudScherm
                 cijfers={<Cijfers>
-                        <Cijfer kop="Taken" waarde={`${t.groen} groen`} sub={`${t.oranje} oranje · ${t.rood} rood`} let={t.rood > 0} />
+                        <Cijfer kop="Taken" waarde={`${t.groen} groen`} sub={`${t.oranje} oranje · ${t.rood} rood${t.grijs ? ` · ${t.grijs} nog niet gelopen` : ''}`} let={t.rood > 0} />
                         <Cijfer kop="Koppelingen" waarde={`${koppel.koppelingen.filter((k) => k.kleur === 'groen').length} van ${koppel.koppelingen.length}`} sub={koppel.op ? 'werken' : 'nog niet gecontroleerd'} let={koppel.koppelingen.some((k) => k.kleur === 'rood')} />
                         <Cijfer kop="AI vandaag" waarde={`€ ${kosten.vandaagEur.toFixed(2).replace('.', ',')}`} sub={`noodrem bij € ${NOODREM_EUR}`} let={kosten.vandaagEur >= NOODREM_EUR} />
                     </Cijfers>}

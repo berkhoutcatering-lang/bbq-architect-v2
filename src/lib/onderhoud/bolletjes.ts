@@ -1,18 +1,19 @@
 /**
- * Logboeklezer: per geplande taak één bolletje — groen, oranje of rood.
+ * Logboeklezer: per geplande taak één bolletje: groen, oranje, rood of grijs.
  *
  *   groen   de laatste run lukte en hij liep op tijd
  *   oranje  één geplande run gemist, nog geen logregel sinds het logboek begon,
  *           of wel gelopen maar zonder resultaat (geen adres, 0 verwerkt)
  *   rood    de laatste run mislukte, twee of meer runs gemist,
- *           of nog nooit gelopen terwijl het logboek al een dag draait
+ *           of nog nooit gelopen terwijl hij wel aan de beurt was
+ *   grijs   nieuw: sinds deze versie live staat nog niet aan de beurt geweest
  *
  * Zuiver: krijgt de taken, de runs en de klok; geen database. Software, geen AI.
  */
 import { runsTussen } from './rooster';
 import type { GeplandeTaak } from './taken';
 
-export type Kleur = 'groen' | 'oranje' | 'rood';
+export type Kleur = 'groen' | 'oranje' | 'rood' | 'grijs';
 
 export interface Run { taak: string; gestart: string; gelukt: boolean; melding: string | null }
 
@@ -35,7 +36,7 @@ export const INLOOP_MS = 26 * 60 * 60_000;
 
 const tijd = (iso: string) => new Date(iso).getTime();
 
-export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: Date | null): Bolletje {
+export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: Date | null, gebouwdOp: Date | null = null): Bolletje {
     const eigen = runs.filter((r) => r.taak === t.taak).sort((a, b) => tijd(b.gestart) - tijd(a.gestart));
     const laatste = eigen[0] ?? null;
     const laatsteGelukt = eigen.find((r) => r.gelukt) ?? null;
@@ -47,6 +48,9 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
     const gemist = vanaf && peil > vanaf ? runsTussen(t.rooster, vanaf, peil, 3).length : 0;
 
     if (!laatste) {
+        /* Een nieuwe taak bestaat pas sinds deze versie. Daarvoor kon hij niets missen. */
+        const bestaatSinds = logboekSinds && gebouwdOp && gebouwdOp > logboekSinds ? gebouwdOp : logboekSinds;
+        if (bestaatSinds && (peil <= bestaatSinds || runsTussen(t.rooster, bestaatSinds, peil, 1).length === 0)) return { ...basis, kleur: 'grijs', reden: gemist ? 'Nog niet gelopen in deze versie.' : 'Nog niet aan de beurt geweest.', fout: null };
         const lang = logboekSinds && nu.getTime() - logboekSinds.getTime() > INLOOP_MS;
         if (lang && gemist > 0) return { ...basis, kleur: 'rood', reden: 'Nog nooit gelopen sinds het logboek begon.', fout: null };
         return { ...basis, kleur: 'oranje', reden: 'Nog geen logregel.', fout: null };
@@ -60,10 +64,10 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
     return { ...basis, kleur: 'groen', reden: 'Laatste run gelukt, op tijd.', fout: null };
 }
 
-const VOLGORDE: Record<Kleur, number> = { rood: 0, oranje: 1, groen: 2 };
+const VOLGORDE: Record<Kleur, number> = { rood: 0, oranje: 1, grijs: 2, groen: 3 };
 
 /** Alle bolletjes, rood bovenaan. Taken uit pg_cron die daar (nog) niet bestaan, vallen weg. */
-export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; logboekSinds: Date | null; pgCronJobs?: Set<string> }): Bolletje[] {
+export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; logboekSinds: Date | null; gebouwdOp?: Date | null; pgCronJobs?: Set<string> }): Bolletje[] {
     const bekend = new Set(o.taken.map((t) => t.taak));
     /* Een taak die wel logt maar (nog) niet in dit rooster staat, bijvoorbeeld van
        een andere branch: alleen op de laatste run beoordelen. */
@@ -78,11 +82,12 @@ export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; log
     });
     return [...o.taken
         .filter((t) => t.bron !== 'pg_cron' || !o.pgCronJobs || o.pgCronJobs.has(t.taak))
-        .map((t) => bolletje(t, o.runs, o.nu, o.logboekSinds)), ...onbekend]
+        .map((t) => bolletje(t, o.runs, o.nu, o.logboekSinds, o.gebouwdOp)), ...onbekend]
         .sort((a, b) => VOLGORDE[a.kleur] - VOLGORDE[b.kleur] || a.taak.localeCompare(b.taak));
 }
 
 /** Telling per kleur, voor een kop of een pushmelding. */
 export function telling(b: Bolletje[]): Record<Kleur, number> {
-    return { groen: b.filter((x) => x.kleur === 'groen').length, oranje: b.filter((x) => x.kleur === 'oranje').length, rood: b.filter((x) => x.kleur === 'rood').length };
+    const aantal = (k: Kleur) => b.filter((x) => x.kleur === k).length;
+    return { groen: aantal('groen'), oranje: aantal('oranje'), rood: aantal('rood'), grijs: aantal('grijs') };
 }

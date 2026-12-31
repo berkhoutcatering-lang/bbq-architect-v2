@@ -101,7 +101,7 @@ function MRGridCard({ gerecht, gangen, onClick, density, photoMode }: {
     const h = compact ? 230 : 260;
     const photoH = compact ? 100 : 120;
     const margin = getMargin(gerecht);
-    const tone = marginTone(margin);
+    const tone = marginTone(margin ?? 0);
     const status: GerechtStatus = getGerechtStatus(gerecht);
     const price = Number(gerecht.verkoopprijs ?? gerecht.prijs ?? 0);
     /* Componenten-rollup wint boven de handmatige kostprijs — anders toont een
@@ -131,7 +131,7 @@ function MRGridCard({ gerecht, gangen, onClick, density, photoMode }: {
                     {price > 0 ? (
                         <>
                             <span className="mr-grid-card-price">{fmtEuro(price)}</span>
-                            <span className="mr-grid-card-margin" style={{ color: tone.color }}>{margin}%</span>
+                            <span className="mr-grid-card-margin" style={{ color: tone.color }}>{margin === null ? 'geen kostprijs' : `${margin}%`}</span>
                         </>
                     ) : (
                         <>
@@ -184,7 +184,7 @@ export function MRListView({ gerechten, gangen, onSelect, density = 'comfortable
                 case 'comps':  va = (a.ingredienten?.length ?? 0); vb = (b.ingredienten?.length ?? 0); break;
                 case 'cost':   va = effectieveKostprijsPP(a); vb = effectieveKostprijsPP(b); break;
                 case 'price':  va = Number(a.verkoopprijs ?? a.prijs ?? 0); vb = Number(b.verkoopprijs ?? b.prijs ?? 0); break;
-                case 'margin': va = getMargin(a); vb = getMargin(b); break;
+                case 'margin': va = getMargin(a) ?? -Infinity; vb = getMargin(b) ?? -Infinity; if (va === vb) return 0; break;
                 default: return 0;
             }
             if (typeof va === 'string') return va.localeCompare(vb) * dir;
@@ -223,7 +223,7 @@ export function MRListView({ gerechten, gangen, onSelect, density = 'comfortable
             </div>
             {sorted.map((g) => {
                 const margin = getMargin(g);
-                const tone = marginTone(margin);
+                const tone = marginTone(margin ?? 0);
                 const status = getGerechtStatus(g);
                 const price = Number(g.verkoopprijs ?? g.prijs ?? 0);
                 const cost = effectieveKostprijsPP(g);
@@ -249,7 +249,7 @@ export function MRListView({ gerechten, gangen, onSelect, density = 'comfortable
                         {/* Zonder eigen verkoopprijs is een per-gerecht marge betekenisloos
                             bij een vast menu — dan tonen we het kostprijs-aandeel als signaal. */}
                         <div style={{ width: 80, display: 'flex', alignItems: 'center', gap: 6 }}>
-                            {price > 0 ? (
+                            {margin !== null ? (
                                 <>
                                     <MRMarginRing pct={margin} size={compact ? 28 : 34} />
                                     <span style={{ fontSize: 12, fontWeight: 600, color: tone.color, fontVariantNumeric: 'tabular-nums' }}>{margin}%</span>
@@ -288,6 +288,7 @@ function MRGalleryCard({ gerecht, gangen, onClick, h, photoMode }: {
 }) {
     const [hover, setHover] = useState(false);
     const margin = getMargin(gerecht);
+    const kost = effectieveKostprijsPP(gerecht);
     const price = Number(gerecht.verkoopprijs ?? gerecht.prijs ?? 0);
     const status = getGerechtStatus(gerecht);
     const gangLabel = getGangLabel(getGangKey(gerecht, gangen), gangen);
@@ -312,8 +313,8 @@ function MRGalleryCard({ gerecht, gangen, onClick, h, photoMode }: {
                         {gangLabel}{gerecht.beschrijving ? ' · ' + gerecht.beschrijving : ''}
                     </div>
                     <div style={{ display: 'flex', gap: 12, marginTop: 8, fontSize: 13 }}>
-                        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtEuro(price)}</span>
-                        <span style={{ color: margin > 70 ? '#86efac' : '#fbbf24', fontWeight: 600 }}>{margin}% marge</span>
+                        {price > 0 && <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtEuro(price)}</span>}
+                        {margin !== null ? <span style={{ color: margin > 70 ? '#86efac' : '#fbbf24', fontWeight: 600 }}>{margin}% marge</span> : <span>{kost > 0 ? `kost ${fmtEuro(kost)} per gast` : 'geen kostprijs'}</span>}
                     </div>
                 </div>
             </div>

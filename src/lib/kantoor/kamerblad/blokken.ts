@@ -134,7 +134,8 @@ export function bierBlokken(paspoorten: readonly PaspoortRij[]): Blok[] {
 
 const KLEUR = { groen: ['Werkt', 'goed'], oranje: ['Let op', 'let'], rood: ['Werkt niet', 'fout'], grijs: ['Niet gekoppeld', undefined] } as const;
 export function onderhoudBlokken(b: { koppelingen: readonly Koppeling[]; op: string | null; bolletjes: readonly Bolletje[]; maandEur: number; maand: string }): Blok[] {
-    const slecht = b.bolletjes.filter((x) => x.kleur !== 'groen');
+    const nieuw = b.bolletjes.filter((x) => x.kleur === 'grijs').length;
+    const loopt = b.bolletjes.filter((x) => x.kleur !== 'grijs'), slecht = loopt.filter((x) => x.kleur !== 'groen');
     return [
         {
             kop: 'Koppelingen', leeg: 'De koppelingen zijn nog niet nagekeken.', rechts: b.op ? `Nagekeken op ${klein(langeDag(amsterdamDag(new Date(b.op))))}` : undefined,
@@ -143,7 +144,7 @@ export function onderhoudBlokken(b: { koppelingen: readonly Koppeling[]; op: str
         {
             kop: 'Achter de schermen',
             rijen: [
-                { id: 'taken', titel: 'Vaste taken', sub: slecht.length ? `${b.bolletjes.length - slecht.length} van ${b.bolletjes.length} lopen goed` : `Alle ${b.bolletjes.length} lopen op tijd`, rechts: slecht.length ? `${slecht.length} nakijken` : 'Werkt', toon: slecht.some((x) => x.kleur === 'rood') ? 'fout' : slecht.length ? 'let' : 'goed', href: '/systeem/onderhoud' },
+                { id: 'taken', titel: 'Vaste taken', sub: `${slecht.length ? `${loopt.length - slecht.length} van ${loopt.length} lopen goed` : `Alle ${loopt.length} lopen op tijd`}${nieuw ? `, ${nieuw} nog niet gelopen` : ''}`, rechts: slecht.length ? `${slecht.length} nakijken` : 'Werkt', toon: slecht.some((x) => x.kleur === 'rood') ? 'fout' : slecht.length ? 'let' : 'goed', href: '/systeem/onderhoud' },
                 ...slecht.slice(0, 4).map((x) => ({ id: `taak-${x.taak}`, titel: x.wat, sub: gewoon(x.reden), href: '/systeem/onderhoud' })),
                 { id: 'kosten', titel: 'Kosten van de AI', sub: `In ${b.maand} tot nu toe`, rechts: formatEur(b.maandEur), href: '/instellingen/ai-usage' },
                 { id: 'voorbeeld', titel: 'Rondkijken met verzonnen gegevens', sub: 'Zo ziet het kantoor eruit als er veel gebeurt', href: '/kantoor?voorbeeld=1' },

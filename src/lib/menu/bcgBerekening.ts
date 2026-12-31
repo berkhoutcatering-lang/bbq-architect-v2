@@ -20,8 +20,8 @@ export interface DishAnalysis {
   gang_slug: string;
   popularity: number;
   foodcostPP: number;
-  margePct: number;
-  revenue: number;
+  /** Alleen als het gerecht een eigen verkoopprijs heeft. */
+  eigenMargePct: number | null;
   quadrant: Quadrant;
 }
 

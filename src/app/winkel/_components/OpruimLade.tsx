@@ -51,7 +51,7 @@ export default function OpruimLade({ groepen, onClose }: { groepen: Groep[]; onC
             }>
             <div style={{ display: 'grid', gap: 12 }}>
                 <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: 'var(--muted)' }}>
-                    Een leeg vakje slaat het product over. Wat er nog ligt blijft in de lijst staan: dat gooi je weg of stuur je naar de keuken.
+                    Een leeg vakje slaat het product over. Wat er nog ligt blijft in de lijst staan: dat gooi je daarna weg.
                 </p>
                 {leeg > 0 && <Button variant="ghost" style={{ justifySelf: 'start' }} disabled={klaar !== null} onClick={() => setLigt((l) => ({ ...Object.fromEntries(rijen.map((r) => [r.product_id, '0'])), ...Object.fromEntries(Object.entries(l).filter(([, v]) => v.trim())) }))}>Van {leeg === rijen.length ? 'alles' : `de andere ${leeg}`} ligt er niets meer</Button>}
                 <div>

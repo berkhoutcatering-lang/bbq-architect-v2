@@ -213,7 +213,8 @@ export function letOpBij(cents: number, p: InkoopProduct): string[] {
 export function voorstelVan(los: Pick<Voorstel, 'sleutel' | 'leverancier' | 'regel' | 'bonId' | 'datum'>, p: InkoopProduct, uit: { cents: number; hoe: string }, zekerheid: Voorstel['zekerheid']): Voorstel {
     return {
         ...los, productId: p.id, product: p.naam, type: p.type, eenheid: p.eenheid, prijsPer: p.prijs_per, cents: uit.cents, huidigCents: p.inkoop_excl_cents,
-        verkoopCents: p.winkelprijs_incl_cents, btwPct: p.btw_pct, zekerheid, hoe: uit.hoe, letOp: letOpBij(uit.cents, p),
+        verkoopCents: p.winkelprijs_incl_cents, btwPct: p.btw_pct, zekerheid, hoe: uit.hoe,
+        letOp: [...(los.leverancier ? [] : ['leverancier onbekend, kijk op de bon']), ...letOpBij(uit.cents, p)],
     };
 }
 

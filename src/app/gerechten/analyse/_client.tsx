@@ -42,7 +42,7 @@ export default function AnalyseClient({ initialView, gerechten, componentCount, 
 
     return (
         <div className="mr-content" style={{ padding: '24px 32px 80px', maxWidth: 1500, width: '100%', margin: '0 auto' }}>
-            <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Analyse" zin="Wat wordt gekozen en wat verdient." /></div>
+            <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Analyse" zin="Wat er gekozen wordt en wat het per gast kost." /></div>
 
             {/* Sub-tabs */}
             <div className="mr-analyse-tabs" role="tablist" aria-label="Analyse weergave">
@@ -67,7 +67,7 @@ export default function AnalyseClient({ initialView, gerechten, componentCount, 
             <div style={{ marginTop: 20 }}>
                 {view === 'performance' ? (
                     <div>
-                        <MREyebrow style={{ marginBottom: 16 }}>Hoe vaak gekozen en wat je eraan overhoudt</MREyebrow>
+                        <MREyebrow style={{ marginBottom: 16 }}>Hoe vaak gekozen en wat het per gast kost</MREyebrow>
                         <BcgMatrix gerechten={gerechten} popularity={populariteit} />
                     </div>
                 ) : (

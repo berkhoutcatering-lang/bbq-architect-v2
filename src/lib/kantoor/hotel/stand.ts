@@ -47,7 +47,7 @@ export interface KetenRij {
     plan?: { review?: { goed?: boolean; punten?: string[] } } | null;
 }
 
-export interface BolletjeRij { taak: string; kleur: 'groen' | 'oranje' | 'rood'; reden: string; laatsteRun: string | null }
+export interface BolletjeRij { taak: string; kleur: 'groen' | 'oranje' | 'rood' | 'grijs'; reden: string; laatsteRun: string | null }
 
 export interface Bronnen {
     nu: Date;
@@ -174,7 +174,8 @@ const stuks = (n: number, een: string, meer: string) => `${n} ${n === 1 ? een : 
 
 function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, BolletjeRij>, taken: string[]): PoppetjeStand {
     /* Een storing staat één keer in het gebouw: bij Onderhoud. Hier staat alleen waarom hij stilstaat. */
-    const bol = taken.map((t) => bolOp.get(t)).filter((x): x is BolletjeRij => Boolean(x));
+    /* Een taak die nog niet aan de beurt was (grijs) zegt nog niets over dit poppetje. */
+    const bol = taken.map((t) => bolOp.get(t)).filter((x): x is BolletjeRij => Boolean(x) && x!.kleur !== 'grijs');
     const rood = bol.find((x) => x.kleur === 'rood');
     if (rood) return { id, status: 'vrij', zin: STILSTAND, wanneer: rood.laatsteRun, kostenCents: 0 };
 
@@ -352,7 +353,7 @@ export function bouwStand(b: Bronnen): HotelStand {
         return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents: agents.map(net), reviewer: net(reviewer), bord, lopend, tel, oudeFout: samen.some((x) => x.oud), ...(storing ? { storing } : {}) };
     });
 
-    const telBol = { groen: 0, oranje: 0, rood: 0 };
+    const telBol = { groen: 0, oranje: 0, rood: 0, grijs: 0 };
     for (const x of b.bolletjes) telBol[x.kleur]++;
     const afgekeurd = new Map<string, number>();
     for (const o of ops) if (o.status === 'vast') afgekeurd.set(o.wie, (afgekeurd.get(o.wie) ?? 0) + 1);

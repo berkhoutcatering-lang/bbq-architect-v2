@@ -24,10 +24,8 @@ export interface MenuMarginResult {
     targetPct: number;
 }
 
-/** Referentie-menuprijs p.p. als een gerecht (nog) geen eigen verkoopprijs heeft.
- *  Bij een vast menu verkoop je geen losse gerechten; deze basis (Sam's €38,50)
- *  is de eerlijke noemer voor een per-gerecht marge-signaal — nooit een verzonnen
- *  kostprijs×factor. Analyse-schermen (BCG/Health) + lijst-tegels gebruiken dit. */
+/** Menuprijs p.p. om te laten zien welk DEEL van het menu een gerecht kost
+ *  (costSharePct). Nooit de noemer voor een marge: elk gerecht komt dan op 90%+. */
 export const MENU_PRICE_REF = 38.5;
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -53,6 +51,13 @@ export function computeMenuMargin(
         onTarget: margePct != null && margePct >= targetPct,
         targetPct,
     };
+}
+
+/** Marge van één gerecht in hele procenten. Null zonder eigen verkoopprijs of
+ *  zonder kostprijs: dan bestaat hij niet, en "0%" of "98%" zou onzin zijn. */
+export function eigenMarge(kostprijsPP: number, verkoopprijs: number | string | null | undefined): number | null {
+    const prijs = Number(verkoopprijs ?? 0);
+    return kostprijsPP > 0 && prijs > 0 ? Math.round((1 - kostprijsPP / prijs) * 100) : null;
 }
 
 /** Aandeel van één gerecht-kostprijs in de menu-prijs (%). null zonder menu-prijs. */

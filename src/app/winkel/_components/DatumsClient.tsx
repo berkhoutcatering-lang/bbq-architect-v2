@@ -3,8 +3,9 @@
 /**
  * De datums op Leveringen: alle gestickerde stuks die nog in de winkel liggen, vroegste THT
  * eerst, per product en datum gebundeld. Per bundel (of per stuk): naar de
- * keuken (afwijking keuken_verbruik) of weggooien (derving_tht). Wat verder
- * weg ligt, staat onder "Later" ingeklapt.
+ * keuken (afwijking keuken_verbruik) of weggooien (derving_tht). Is de datum
+ * voorbij, dan kan alleen weggooien. Wat verder weg ligt, staat onder "Later"
+ * ingeklapt.
  */
 import { Fragment, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -60,6 +61,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
         const waarde = g.stuks.reduce((s, x) => s + x.prijs_cents, 0);
         /* Met meer dan één stuk klapt de regel open: dan kun je ze ook los afboeken. */
         const perStuk = g.stuks.length > 1;
+        const magKeuken = g.urgentie !== 'over';
         return (
             <Fragment key={sleutel}>
                 <Rij
@@ -69,7 +71,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
                     sub={<span style={loopt}>THT {datumKort(g.tht)} · {hoeveel} · {euro(waarde)}{g.afdeling ? ` · ${g.afdeling}` : ''}</span>}
                     rechts={
                         <span style={{ display: 'contents' }} onClick={(e) => e.stopPropagation()}>
-                            <Button variant="ghost" size="sm" icon={<ChefHat size={14} />} disabled={bezig} onClick={() => afboeken(ids, 'naar_keuken', g.naam)}>Naar de keuken</Button>
+                            {magKeuken && <Button variant="ghost" size="sm" icon={<ChefHat size={14} />} disabled={bezig} onClick={() => afboeken(ids, 'naar_keuken', g.naam)}>Naar de keuken</Button>}
                             <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} style={weg} disabled={bezig} onClick={() => afboeken(ids, 'afgeschreven', g.naam)}>Weggooien</Button>
                         </span>
                     }
@@ -79,7 +81,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
                         {g.stuks.map((s) => (
                             <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--muted)' }}>
                                 <span style={{ flex: 1, minWidth: 0 }}>{s.gewicht_g == null ? 'pakje' : `${formatNumber(s.gewicht_g)} g`} · {euro(s.prijs_cents)}</span>
-                                <Button variant="ghost" size="sm" disabled={bezig} onClick={() => afboeken([s.id], 'naar_keuken', g.naam)}>keuken</Button>
+                                {magKeuken && <Button variant="ghost" size="sm" disabled={bezig} onClick={() => afboeken([s.id], 'naar_keuken', g.naam)}>keuken</Button>}
                                 <Button variant="ghost" size="sm" style={weg} disabled={bezig} onClick={() => afboeken([s.id], 'afgeschreven', g.naam)}>weg</Button>
                             </div>
                         ))}

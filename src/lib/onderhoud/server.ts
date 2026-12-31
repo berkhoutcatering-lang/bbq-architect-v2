@@ -62,8 +62,11 @@ export async function leesLogboek(svc: SupabaseClient, nu = new Date()): Promise
     return { runs, logboekSinds: sindsRij ? new Date(sindsRij.gestart_at) : null, pgCronJobs: new Set(pgRijen.map((p) => p.jobname).filter((n) => !viaCronRuns.has(n))) };
 }
 
+/** Wanneer deze versie gebouwd is (next.config.mjs). */
+const gebouwdOp = (): Date | null => { const d = new Date(process.env.BA_GEBOUWD_OP ?? ''); return Number.isNaN(d.getTime()) ? null : d; };
+
 export function maakBolletjes(l: Logboek, nu = new Date()): Bolletje[] {
-    return bolletjes({ taken: alleTaken(), runs: l.runs, nu, logboekSinds: l.logboekSinds, pgCronJobs: l.pgCronJobs });
+    return bolletjes({ gebouwdOp: gebouwdOp(), taken: alleTaken(), runs: l.runs, nu, logboekSinds: l.logboekSinds, pgCronJobs: l.pgCronJobs });
 }
 
 /** De laatste uitslag van de Koppelingwachter, uit zijn eigen logregel. */

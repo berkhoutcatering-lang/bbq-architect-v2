@@ -25,7 +25,7 @@ export default async function InkoopcijfersPagina({ searchParams }: { searchPara
     const artikelen = artikelenUit(d.bonnen, d.leveranciers);
     return <CijfersScherm tab={tab} gegevens={{
         ...maakVoorstellen(artikelen, d.producten, d.koppelingen), producten: d.producten, onthouden: d.onthouden, maanden,
-        uitgaven: perLeverancier(d.bonnen, d.leveranciers, maanden), wijzigingen: prijswijzigingen(artikelen, `${maanden[3]}-01`), marges: marges(d.producten),
+        eigenNaam: d.eigenNaam, uitgaven: perLeverancier(d.bonnen, d.leveranciers, maanden), wijzigingen: prijswijzigingen(artikelen, `${maanden[3]}-01`), marges: marges(d.producten),
         web: bronnen && !bronnen.fout ? { rijen: webRijen(d.producten, bronnen.rijen, vandaag), kanStoppen: bronnen.kanStoppen } : null,
     }} />;
 }

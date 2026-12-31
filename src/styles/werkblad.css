@@ -290,9 +290,18 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
 .ik-prijs { flex: none; display: grid; justify-items: end; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ik-prijs b { font-size: 16px; color: var(--text); }
 .ik-kies { flex: none; display: flex; align-items: center; gap: 8px; }
-.ik-kies select { width: 200px; min-height: 40px; }
+.ik-kies .ik-zoek { width: 240px; }
+.ik-zoek { position: relative; min-width: 0; }
+.ik-zoek input { min-height: 44px; }
+.ik-zoek ul { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; max-height: 280px; overflow-y: auto; list-style: none; border: 1px solid var(--border); border-radius: 12px; background: var(--card-solid); box-shadow: var(--vd-gloed); }
+/* In een lijst duwt de keuze de rij open: de lijst zelf knipt alles af wat eruit steekt. */
+.ik-kies .ik-zoek ul { position: static; margin-top: 4px; }
+.ik-zoek li { display: flex; justify-content: space-between; gap: 12px; min-height: 44px; padding: 10px; align-items: center; border-radius: 8px; font-size: 14px; cursor: pointer; }
+.ik-zoek li > span:last-child { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ik-zoek li:hover, .ik-zoek li[aria-selected='true'] { background: color-mix(in srgb, var(--brand) 13%, transparent); }
+.ik-zoek .ik-zoek-voet { color: var(--muted); font-size: 13px; cursor: default; background: none; }
 .ik-nieuw { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-solid); }
-.ik-nieuw > select { flex: 1 1 200px; min-width: 0; width: auto; min-height: 44px; }
+.ik-nieuw > .ik-zoek { flex: 1 1 240px; }
 .ik-nieuw > input { flex: 2 1 260px; min-width: 0; width: auto; min-height: 44px; }
 .ik-gevonden { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .ik-gevonden > span { flex: 1 1 240px; }
@@ -312,7 +321,7 @@ a.wb-rij:hover, button.wb-rij:hover, .wb-rij.wb-klikbaar:hover { background: col
 .ik-staafbak > span { width: 100%; border-radius: 6px 6px 0 0; background: var(--brand); }
 @media (max-width: 640px) {
     .ik-kies { width: 100%; flex-wrap: wrap; }
-    .ik-kies select { flex: 1; min-width: 0; width: auto; min-height: 44px; }
+    .ik-kies .ik-zoek { flex: 1 1 200px; width: auto; }
     .ik-rij:has(.ik-kies) { flex-direction: column; align-items: stretch; }
     .ik-maanden b { font-size: 11.5px; }
 }

@@ -12,7 +12,7 @@ import '@/styles/menu-hub.css';
 import WebTab, { type WebGegevens } from './_components/WebTab';
 
 export interface Gegevens {
-    voorstellen: Voorstel[]; zonder: Zonder[]; klopt: number; producten: InkoopProduct[]; onthouden: boolean; maanden: string[];
+    voorstellen: Voorstel[]; zonder: Zonder[]; klopt: number; /** Bonnen met je eigen bedrijf als leverancier. */ eigenNaam: number; producten: InkoopProduct[]; onthouden: boolean; maanden: string[];
     uitgaven: { rijen: LeverancierRij[]; maandtotaal: number[]; zonderBedrag: number; zonderDatum: number }; wijzigingen: Prijswijziging[]; marges: Marges;
     /** Alleen geladen op het tabblad Webprijzen; null = laden mislukte. */
     web?: WebGegevens | null;
@@ -43,7 +43,7 @@ export default function CijfersScherm({ tab, gegevens: g }: { tab: Tabblad; gege
             ]} />
             {!g ? <Melding icoon={<AlertTriangle size={15} />}>De bonnen of producten konden niet helemaal geladen worden. Daarom staan hier geen cijfers. Probeer het zo nog eens.</Melding>
                 : tab === 'prijzen' ? <PrijzenTab voorstellen={g.voorstellen} zonder={g.zonder} klopt={g.klopt} producten={g.producten} onthouden={g.onthouden} />
-                : tab === 'leveranciers' ? <LeveranciersTab maanden={g.maanden} uitgaven={g.uitgaven} wijzigingen={g.wijzigingen} />
+                : tab === 'leveranciers' ? <LeveranciersTab eigenNaam={g.eigenNaam} maanden={g.maanden} uitgaven={g.uitgaven} wijzigingen={g.wijzigingen} />
                 : tab === 'marge' ? <MargeTab marges={g.marges} />
                 : <WebTab web={g.web ?? null} producten={g.producten} />}
         </Werkblad>

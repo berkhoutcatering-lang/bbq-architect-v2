@@ -6,7 +6,7 @@ import { Cijfer, Cijfers, Label, Leeg, Lijst, Melding, Rij, Werkbalk } from '@/c
 import type { Gegevens } from '../CijfersScherm';
 import { bedrag, dag, maandnaam } from './tekst';
 
-export default function LeveranciersTab({ maanden, uitgaven, wijzigingen }: Pick<Gegevens, 'maanden' | 'uitgaven' | 'wijzigingen'>) {
+export default function LeveranciersTab({ eigenNaam, maanden, uitgaven, wijzigingen }: Pick<Gegevens, 'eigenNaam' | 'maanden' | 'uitgaven' | 'wijzigingen'>) {
     const [zoek, setZoek] = useState('');
     const q = zoek.trim().toLowerCase();
     const rijen = uitgaven.rijen.filter((r) => !q || r.naam.toLowerCase().includes(q));
@@ -23,6 +23,7 @@ export default function LeveranciersTab({ maanden, uitgaven, wijzigingen }: Pick
             {(uitgaven.zonderBedrag > 0 || uitgaven.zonderDatum > 0) && (
                 <Melding>{[uitgaven.zonderBedrag && `${uitgaven.zonderBedrag} ${uitgaven.zonderBedrag === 1 ? 'bon heeft' : 'bonnen hebben'} geen bedrag zonder btw`, uitgaven.zonderDatum && `${uitgaven.zonderDatum} ${uitgaven.zonderDatum === 1 ? 'bon heeft' : 'bonnen hebben'} geen datum`].filter(Boolean).join(' en ')}. Die tellen hier niet mee.</Melding>
             )}
+            {eigenNaam > 0 && <Melding>Op {eigenNaam} {eigenNaam === 1 ? 'bon staat' : 'bonnen staat'} je eigen bedrijf als leverancier. Het bedrag telt mee onder “Leverancier onbekend”.</Melding>}
             <div className="ik-maanden" aria-label="Uitgaven per maand">
                 {maanden.map((m, i) => (
                     <div key={m}>
