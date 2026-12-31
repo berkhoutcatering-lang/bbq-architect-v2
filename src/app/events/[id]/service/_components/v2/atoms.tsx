@@ -102,6 +102,10 @@ export function SBTableGrid({ items, tableZones, allergieen, onSet, big }: {
         document.addEventListener('keydown', onKey);
         return () => { document.removeEventListener('pointerdown', onDoc); document.removeEventListener('keydown', onKey); };
     }, []);
+    /* Bij de onderste tafels opende het venster achter de grote knop: schuif het in beeld. */
+    useEffect(() => {
+        if (open !== null) wrapRef.current?.querySelector('.sb-pop')?.scrollIntoView({ block: 'nearest' });
+    }, [open]);
 
     return (
         <div className={`sb-tgrid ${big ? 'sb-tgrid-big' : ''}`} ref={wrapRef}>
