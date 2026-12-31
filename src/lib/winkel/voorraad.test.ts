@@ -44,6 +44,23 @@ describe('beschikbaar = aanwezig − gereserveerd', () => {
 describe('pakketten te maken — het kleinste over de slots', () => {
     const producten = [p('p-bier', 17), p('p-worst', 10), p('p-amandel', 1000), p('p-cracker', 8), p('p-doos', 12), p('p-mrhop', 0)];
 
+    it('houdt een tekort van één gram zichtbaar, ook na reservering', () => {
+        const groot = [
+            slot('1', 'doos', 'Doos', 1, 'doos'),
+            slot('2', 'doos', 'Vlees', 2500, 'vlees', { eenheid: 'gram' }),
+        ];
+        const stock = [p('doos', 1), p('vlees', 2500, 1)];
+        expect(pakkettenTeMaken('doos', groot, stock)).toBe(0);
+        expect(beperkendProduct('doos', groot, stock)?.id).toBe('vlees');
+    });
+
+    it('telt gelijke producten samen en deelt exact op duizendsten', () => {
+        const dubbel = [slot('1', 'duo', 'A', 0.1, 'x'), slot('2', 'duo', 'B', 0.2, 'x')];
+        expect(pakkettenTeMaken('duo', dubbel, [p('x', 0.6)])).toBe(2);
+        expect(pakkettenTeMaken('duo', dubbel, [p('x', 0.599)])).toBe(1);
+        expect(pakkettenTeMaken('duo', dubbel, [p('x', 0.299)])).toBe(0);
+    });
+
     it('17 bier = 3 Bierpakketten € 35 (bier beperkt)', () => {
         expect(pakkettenTeMaken('bier-35', slots, producten)).toBe(3);
         expect(beperkendProduct('bier-35', slots, producten)?.id).toBe('p-bier');

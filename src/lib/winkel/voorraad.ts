@@ -94,7 +94,7 @@ export function pakkettenTeMaken(artikelId: string, slots: Slot[], producten: Pi
         const p = producten.find((x) => x.id === productId);
         const b = p ? beschikbaar(p) : null;
         if (b == null) continue;
-        const n = Math.max(0, Math.floor(rond(b / perStuk)));
+        const n = Math.max(0, helePakketten(b, perStuk));
         kleinste = kleinste == null ? n : Math.min(kleinste, n);
     }
     return kleinste;
@@ -107,7 +107,7 @@ export function beperkendProduct<P extends Pick<Product, 'id' | 'naam' | 'voorra
         const p = producten.find((x) => x.id === productId);
         const b = p ? beschikbaar(p) : null;
         if (!p || b == null) continue;
-        const n = Math.floor(rond(b / perStuk));
+        const n = helePakketten(b, perStuk);
         if (beste == null || n < beste.n) beste = { p, n };
     }
     return beste?.p ?? null;
@@ -230,6 +230,12 @@ function tekortenUitDetails(details: string | null | undefined): { naam: string;
     } catch {
         return [];
     }
+}
+
+/** Rond hoeveelheden af in duizendsten, nooit het aantal complete pakketten omhoog. */
+function helePakketten(vrij: number, perStuk: number): number {
+    const nodig = Math.round(perStuk * 1000);
+    return nodig > 0 ? Math.floor(Math.round(vrij * 1000) / nodig) : 0;
 }
 
 function rond(n: number): number {
