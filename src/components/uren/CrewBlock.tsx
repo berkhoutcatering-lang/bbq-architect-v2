@@ -65,6 +65,7 @@ export default function CrewBlock({ personeel, activeLogsByPersoneelId, events, 
         </label>
         <select
           className="input"
+          aria-label="Event"
           value={eventId}
           onChange={function (e) { setEventId(e.target.value ? parseInt(e.target.value, 10) : ''); }}
           style={{ width: '100%', minHeight: 36 }}

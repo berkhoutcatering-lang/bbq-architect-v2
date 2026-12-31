@@ -21,6 +21,8 @@ describe('zelfde leverancier', () => {
     it('houdt namen die alleen lijken apart', () => {
         expect(zelfde('Proefhandel Noord', 'Proefhandel Zuid')).toBe(false);
         expect(zelfde('Proefhandel', 'Proefhandel Ierland')).toBe(false);
+        expect(zelfde('Slagerij De Proef', 'Slagerij Proef')).toBe(false);
+        expect(zelfde('Het Proefhuis', 'Proefhuis')).toBe(false);
         expect(naamSleutels('B.V.')).toEqual([]);
     });
     it('hangt een bon zonder nummer onder de kaart met dezelfde naam, en dubbele kaarten onder de laagste', () => {

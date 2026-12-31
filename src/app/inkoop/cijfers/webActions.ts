@@ -7,7 +7,7 @@ import { toonbankLid } from '@/app/verkoop/toonbank/_lib/lid';
 import { sleutel } from '@/lib/kantoor/drankketen';
 import { geldigeLink, winkelnaam } from '@/lib/prijsscan/lezen';
 import { leesLink } from '@/lib/prijsscan/ophalen';
-import { laadBronnen, schrijfPrijs } from '@/lib/prijsscan/server';
+import { AL_VANDAAG, laadBronnen, schrijfPrijs } from '@/lib/prijsscan/server';
 import { vreemdVerschil, webRijen } from '@/lib/prijsscan/webprijzen';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { vandaagAmsterdam } from '@/lib/toonbank/overzicht';
@@ -42,7 +42,7 @@ export async function volgLink(input: unknown): Promise<Uitslag<{ ok: true }>> {
     if (!u) return { error: 'Dit is geen gewone https-link.' };
     /* De server leest zelf nog eens: wat er bewaard wordt, stond echt op de pagina. */
     const r = await leesLink(u.href, k.data.cents);
-    if (r.ok === false || r.cents !== k.data.cents) return { error: 'De pagina gaf nu een andere prijs. Lees hem opnieuw.' };
+    if (r.ok === false ? !r.keuzes.includes(k.data.cents) : r.cents !== k.data.cents) return { error: 'De pagina gaf nu een andere prijs. Lees hem opnieuw.' };
     const vandaag = vandaagAmsterdam(new Date()), svc = createServiceSupabase();
     const bestaand = await laadBronnen(p.supabase, p.orgId, vandaag);
     if (bestaand.fout) return { error: 'De prijzen waren nu niet te lezen. Er is niets bewaard.' };
@@ -52,8 +52,8 @@ export async function volgLink(input: unknown): Promise<Uitslag<{ ok: true }>> {
         const { error } = await svc.from('winkel_prijsbronnen').update({ gestopt: false }).eq('organization_id', p.orgId).eq('bier', bier).eq('url', u.href);
         if (error) return { error: 'Bewaren lukte niet.' };
     }
-    const fout = await schrijfPrijs(svc, p.orgId, { bier, winkel: winkelnaam(u), url: u.href, prijs_cents: r.cents, inhoud_cl: null, gezien_op: vandaag });
-    if (fout) return { error: 'Bewaren lukte niet.' };
+    const fout = await schrijfPrijs(svc, p.orgId, { bier, winkel: winkelnaam(u), url: u.href, prijs_cents: k.data.cents, inhoud_cl: null, gezien_op: vandaag });
+    if (fout) return { error: fout === AL_VANDAAG ? `Niet bewaard: ${AL_VANDAAG}.` : 'Bewaren lukte niet.' };
     revalidatePath('/inkoop/cijfers');
     return { data: { ok: true } };
 }
@@ -66,15 +66,15 @@ export async function leesOpnieuw(input: unknown): Promise<Uitslag<{ gelezen: nu
     if (p.fout !== null) return { error: p.fout };
     const vandaag = vandaagAmsterdam(new Date()), b = await laadBronnen(p.supabase, p.orgId, vandaag);
     if (b.fout) return { error: 'De prijzen waren nu niet te lezen.' };
-    const bier = sleutel(p.naam), rij = webRijen([{ id: k.data.productId, naam: p.naam, winkelprijs_incl_cents: null, eenheid: 'stuk' }], b.rijen, vandaag)[0];
-    const links = (rij?.links ?? []).filter((l) => l.gezienOp !== vandaag).slice(0, 10), svc = createServiceSupabase();
+    const bier = sleutel(p.naam), rij = webRijen([{ id: k.data.productId, naam: p.naam, winkelprijs_incl_cents: null, eenheid: 'stuk', prijs_per: 1 }], b.rijen, vandaag)[0];
+    const links = (rij?.links ?? []).slice(0, 10), svc = createServiceSupabase();
     const uitslagen = await Promise.all(links.map(async (l) => {
         const r = await leesLink(l.url, l.cents);
         if (r.ok === false) return { winkel: l.winkel, reden: r.reden };
         if (vreemdVerschil(l.cents, r.cents)) return { winkel: l.winkel, reden: 'de prijs wijkt te veel af van vorige keer' };
         const inhoud_cl = b.rijen.find((x) => x.bier === bier && x.url === l.url)?.inhoud_cl ?? null;
         const fout = await schrijfPrijs(svc, p.orgId, { bier, winkel: l.winkel, url: l.url, prijs_cents: r.cents, inhoud_cl, gezien_op: vandaag });
-        return fout ? { winkel: l.winkel, reden: 'bewaren lukte niet' } : null;
+        return fout ? { winkel: l.winkel, reden: fout === AL_VANDAAG ? AL_VANDAAG : 'bewaren lukte niet' } : null;
     }));
     const nietGelukt = uitslagen.filter((x) => x !== null);
     revalidatePath('/inkoop/cijfers');

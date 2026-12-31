@@ -18,6 +18,8 @@ import { OmzetBlok, PlanningBlok, PrioBlok, SpeedyBlok, Tellers } from '@/compon
 import BestellijstLive from '@/components/bestellingen/BestellijstLive';
 import { inBeeld } from '@/lib/bestellingen/bestellijst';
 import { useBestellijst } from '@/lib/bestellingen/useBestellijst';
+import { useOrg } from '@/lib/OrgContext';
+import { NAKIJK_HREF } from '@/lib/today/bonnenOpen';
 import { zonderAfhalen } from '@/lib/today/vandaagBlokken';
 import SouschefChat, { BRIEFING_VRAAG, type SouschefChatHandvat } from '@/components/dashboard/today/SouschefChat';
 import '@/styles/blokken.css';
@@ -31,6 +33,7 @@ const datumVoluit = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterd
 
 export default function VandaagScherm() {
     const v = useVandaag();
+    const { isAdmin } = useOrg();
     const bestel = useBestellijst();
     const chat = useRef<SouschefChatHandvat>(null);
     const [wizardOpen, setWizardOpen] = useState(false);
@@ -49,7 +52,7 @@ export default function VandaagScherm() {
                         <h1 className="vd-titel">{datum.charAt(0).toUpperCase() + datum.slice(1)}</h1>
                         <Tellers items={[
                             { naam: 'Mail', waarde: v.mail ? String(v.mail.totaal) : null, href: '/mailbox' },
-                            { naam: 'Bonnen te boeken', waarde: v.bonnenOpen === null ? null : String(v.bonnenOpen), href: '/bonnen' },
+                            { naam: 'Bonnen na te kijken', waarde: v.bonnenOpen === null ? null : String(v.bonnenOpen), href: isAdmin ? NAKIJK_HREF : '/bonnen' },
                             { naam: 'Open facturen', waarde: v.facturen ? formatEurInt(v.facturen.openCents / 100) : null, href: '/facturen', let: (v.facturen?.teLaat ?? 0) > 0 },
                         ]} />
                     </div>
@@ -64,7 +67,7 @@ export default function VandaagScherm() {
                 <div className="vd-raster">
                     <div className="vd-links">
                         <div className="vd-blok"><BestellijstLive stand={bestel} vorm="licht" /></div>
-                        <OmzetBlok omzet={v.omzet} geladen={v.geladen} />
+                        <OmzetBlok omzet={v.omzet} geladen={v.geladen} openKassadag={v.openKassadag} />
                         <div className="vd-twee">
                             <PrioBlok taken={prio.taken} meer={prio.meer} geladen={v.geladen} />
                             <PlanningBlok dagen={v.planning && zonderAfhalen(v.planning, v.vandaag)} vandaag={v.vandaag} geladen={v.geladen} />

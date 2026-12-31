@@ -13,8 +13,12 @@ it('elke kamer op de voordeur heeft inhoud: een eigen scherm of blokken', () => 
 
 describe('factuur', () => {
     it('zegt eerlijk wat er niet gelezen is', () => {
-        const [b] = factuurBlokken([{ id: 1, winkel: ' ', datum: null, totaal_bedrag: null, processed_at: null, created_at: '' }], 1);
+        const [b] = factuurBlokken([{ id: 1, winkel: ' ', datum: null, totaal_bedrag: null, rgs_code: null, ai_classify_status: null, voorbelasting_bevestigd: null, created_at: '' }], 1);
         expect(b).toMatchObject({ rechts: '1 nog nakijken', rijen: [{ titel: 'Afzender onbekend', sub: 'Geen datum gelezen, geen bedrag gelezen', rechts: 'Nog nakijken', toon: 'let' }] });
+    });
+    it('nagekeken is wat het nakijkscherm nagekeken noemt', () => {
+        const [b] = factuurBlokken([{ id: 1, winkel: 'Proef', datum: '2027-01-05', totaal_bedrag: 10, rgs_code: 'WKprInh', ai_classify_status: 'manual', voorbelasting_bevestigd: true, created_at: '' }], 0);
+        expect(b).toMatchObject({ rechts: undefined, rijen: [{ rechts: 'Nagekeken', toon: 'goed' }] });
     });
 });
 

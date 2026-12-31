@@ -5,6 +5,7 @@
  * blijft 1-op-1 met courses.status zodat persistentie simpel is.
  */
 
+import { allergieWat } from '../../_lib/allergie';
 import type { Course, CourseStatus, CourseStep, AllergyEntry } from '../../_types/service';
 import type { TableZoneInfo } from '@/lib/floorPlanZones';
 
@@ -133,8 +134,8 @@ export function berekenNu(course: Course, checks: CourseChecks, allergieen: Alle
     const volgende = course.steps.find(s => !checks.stappen[String(s.n)]);
     const streng = [...new Set(
         allergieen
-            .filter(a => a.severity === 'critical' && a.table > 0)
-            .map(a => `T${a.table} ${(a.note || a.allergens.join('+') || '').toLowerCase()}`.trim()),
+            .filter(a => a.severity === 'critical')
+            .map(a => `${a.table > 0 ? `T${a.table}` : 'Tafel onbekend:'} ${allergieWat(a).toLowerCase()}`),
     )];
     return {
         miseMis: miseMis.map(m => ({ item: m.item, qty: m.qty })),

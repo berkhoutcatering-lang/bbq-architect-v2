@@ -15,7 +15,7 @@ import {
 import type { ServiceEvent, Course, AllergyEntry } from '../../_types/service';
 import type { TableZoneInfo } from '@/lib/floorPlanZones';
 import type { ServiceZone } from '@/types/database.types';
-import { SBPhoto, SBDot, SBStatusPill, SBTableGrid, SBMiniMap, type MiniMapTafel } from './atoms';
+import { SBPhoto, SBDot, SBStatusPill, SBTableGrid, SBAllergieLijst, SBMiniMap, type MiniMapTafel } from './atoms';
 import {
     sbActie, sbTijd, gangTijdMin, tafelStatusVan, berekenNu,
     type CourseChecks, type TafelStatus,
@@ -176,6 +176,7 @@ export function SBFocusCard({ event, course, index, checks, tableZones, onSetTaf
             </button>
 
             <div className="sb-focus-body">
+                <SBAllergieLijst allergieen={event.allergyTable} />
                 <div className="sb-focus-kop-rij">
                     <span className="sb-focus-sublabel">Per tafel</span>
                     <button className="sb-focus-kk" onClick={() => onOpenKookkaart(course.id)}>
@@ -212,8 +213,8 @@ export function SBFocusCard({ event, course, index, checks, tableZones, onSetTaf
                         <div className={`sb-nu-item ${nu.strengeAllergieen.length ? 'is-crit' : ''}`}>
                             <OctagonAlert size={15} />
                             <span className="sb-nu-txt">
-                                <strong>{nu.strengeAllergieen.length ? nu.strengeAllergieen.join(' · ') : 'Geen strenge allergieën'}</strong>
-                                <span>{nu.strengeAllergieen.length ? 'streng — apart gereedschap' : 'deze avond'}</span>
+                                <strong>{nu.strengeAllergieen.length ? nu.strengeAllergieen.join(' · ') : event.allergieGelezen === false ? 'Allergieën niet gelezen' : 'Geen strenge allergieën'}</strong>
+                                <span>{nu.strengeAllergieen.length ? 'streng — apart gereedschap' : event.allergieGelezen === false ? 'vraag het na' : 'deze avond'}</span>
                             </span>
                         </div>
                     </div>

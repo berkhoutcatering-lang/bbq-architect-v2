@@ -87,6 +87,8 @@ export function useSupabase<T extends { id: number | string }>(
     update: (id: number | string, row: Partial<T>) => Promise<T | null>;
     remove: (id: number | string) => Promise<void>;
     setData: React.Dispatch<React.SetStateAction<T[]>>;
+    /** Echt opgehaald sinds dit scherm openging. Onwaar = een bewaarde stand of nog niets: tonen mag, beweren niet. */
+    vers: boolean;
 } {
     const skipInitialFetch = options?.skipInitialFetch ?? false;
     const columns = options?.columns ?? '*';
@@ -120,6 +122,7 @@ export function useSupabase<T extends { id: number | string }>(
         return !(key && tableCache.has(key)) && !vanToestel;
     });
     const [error, setError] = useState<string | null>(null);
+    const [vers, setVers] = useState<boolean>(skipInitialFetch && !!defaultVal);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const activeOffline = useActiveOfflineState();
     const offlineMode = activeOffline !== null && isOfflineEnabledTable(table);
@@ -139,6 +142,7 @@ export function useSupabase<T extends { id: number | string }>(
                 .then(function (rows) {
                     oudRef.current = false;
                     if (orgId) isVers(cacheKey(table, orgId, columns));
+                    setVers(true);
                     setData(rows);
                     setLoading(false);
                 })
@@ -191,6 +195,7 @@ export function useSupabase<T extends { id: number | string }>(
                     isVers(sleutel);
                     syncedRef.current = true;
                     hasRowsRef.current = true;
+                    setVers(true);
                     setData(res.data as unknown as T[]);
                 }
                 setLoading(false);
@@ -209,7 +214,8 @@ export function useSupabase<T extends { id: number | string }>(
         if (!key || offlineMode || !syncedRef.current) return;
         const prev = tableCache.get(key);
         tableCache.set(key, { rows: data as unknown[], at: prev?.at ?? Date.now() });
-        if (BEWAAR_TABELLEN.has(table)) bewaarRustig(orgId, key, data);
+        /* Met het tijdstip van het ophalen: jouw ene wijziging maakt de rest van de lijst niet nieuwer. */
+        if (BEWAAR_TABELLEN.has(table)) bewaarRustig(orgId, key, data, prev?.at);
     }, [data, key, offlineMode, table, orgId]);
 
     // Debounced refetch — coalesces rapid-fire realtime events (e.g. bulk inserts)
@@ -430,7 +436,7 @@ export function useSupabase<T extends { id: number | string }>(
         });
     }, [table, orgId, offlineMode, activeOffline, nogOud]);
 
-    return { data, loading, error, refetch: fetchData, insert, update, remove, setData };
+    return { data, loading, error, refetch: fetchData, insert, update, remove, setData, vers };
 }
 
 /* ── Instellingen: één rij per bedrijf, gedeeld ─────────────────────────

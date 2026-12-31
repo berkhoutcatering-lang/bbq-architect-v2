@@ -23,7 +23,7 @@ import { laadModi, modusVan, type Modus } from '../schaduw';
 import { KEURMEESTER_MODEL } from '../studio/keten/keurmeester';
 import { bewaarFoto, ETIKET, maakFoto, zoekFoto, type Etiketrij } from './foto';
 import { KENNER_SYSTEEM, kennerVraag, keurKenner } from './feiten';
-import { DAGEN_PRIJS, dagTerug, type Prijsbron } from './markt';
+import { dagTerug, leesBronnen, type Prijsbron } from './markt';
 import { keur, magOpSite, watWacht, type Controle, type Keurartikel, type Keurproduct } from './keuring';
 
 /** Hooguit zoveel AI per maand voor deze ketting. */
@@ -54,7 +54,7 @@ async function laad(sb: SupabaseClient, orgId: string, nu: Date): Promise<Stand>
     const [slots, etiketten, prijzen, keuringen] = await Promise.all(ids.length ? [
         sb.from('winkel_artikel_slots').select('standaard_product_id, hoeveelheid, per, artikel:winkel_artikelen!inner(id, slug, prijs_cents, btw_pct, alcohol, actief, publiek, kanalen, toonbank_favoriet, verkoop_per)').eq('organization_id', orgId).in('standaard_product_id', ids).limit(1000),
         sb.from('studio_etiketten').select(ETIKET).eq('organization_id', orgId).in('product_id', ids),
-        sb.from('winkel_prijsbronnen').select('bier, winkel, prijs_cents, gezien_op').eq('organization_id', orgId).gte('gezien_op', dagTerug(nu, DAGEN_PRIJS).slice(0, 10)).limit(1000),
+        leesBronnen(sb, orgId, nu),
         sb.from('kantoor_keuringen').select('product_id, controle, reden, pogingen').eq('organization_id', orgId).in('product_id', ids).in('controle', ['opzoeken', 'foto_zoeken']),
     ] : [leeg, leeg, leeg, leeg]);
     /* Het losse artikel: precies één stuk van dit product, liefst met hetzelfde adres. Een pakket waar het bier in zit telt niet. */

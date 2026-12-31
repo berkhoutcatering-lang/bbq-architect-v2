@@ -122,7 +122,7 @@ export default function MepTopBar({ events, selectedEventId, onEventChange, prog
           style={{ display: 'flex', alignItems: 'center', gap: 7, height: 38, padding: '0 13px', borderRadius: 10, background: bevestig ? 'rgba(239,68,68,.16)' : 'rgba(138,115,71,.07)', border: `1px solid ${bevestig ? 'rgba(239,68,68,.5)' : 'rgba(138,115,71,.16)'}`, color: bevestig ? '#f8a3a3' : '#a59e91', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', opacity: resetting ? 0.6 : 1 }}
         >
           <RotateCcw size={14} color={bevestig ? '#f8a3a3' : '#a59e91'} strokeWidth={2} />
-          <span>{resetting ? 'Resetten…' : bevestig ? 'Zeker?' : 'Reset'}</span>
+          <span>{resetting ? 'Bezig…' : bevestig ? 'Zeker?' : 'Opnieuw beginnen'}</span>
         </button>
       </div>
     </header>

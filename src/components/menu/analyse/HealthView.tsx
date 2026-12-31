@@ -12,13 +12,15 @@ import { MREyebrow } from '@/components/menu/atoms';
 import Link from 'next/link';
 import { fmtEuro } from '@/components/menu/helpers';
 import { median } from '@/lib/menu/bcgBerekening';
-import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
 
 interface Props {
     gerechten: Gerecht[];
-    componentCount?: number;
+    /** Wat elk gerecht per gast kost (kostenPerGerecht); 0 = onbekend. */
+    kosten: Record<string, number>;
+    /** Null = niet te tellen. */
+    componentCount?: number | null;
     /** Componenten die nog op opbrengst 1,000 staan (de standaardwaarde). */
-    componentenZonderVerlies?: number;
+    componentenZonderVerlies?: number | null;
 }
 
 /* ── Donut chart (SVG) ────────────────────────────────────── */
@@ -109,11 +111,9 @@ function MRBarChart({ items, maxVal }: { items: BarItem[]; maxVal: number }) {
 }
 
 /* ── Health View (main) ───────────────────────────────────── */
-export function HealthView({ gerechten, componentCount = 0, componentenZonderVerlies = 0 }: Props) {
+export function HealthView({ gerechten, kosten: kostPer, componentCount = 0, componentenZonderVerlies = 0 }: Props) {
     const stats = useMemo(() => {
         const allergenCount: Record<string, number> = {};
-        let totalKostprijs = 0;
-        let totalVerkoopprijs = 0;
         let withFoto = 0;
         let withBeschrijving = 0;
         let withAllergens = 0;
@@ -121,8 +121,6 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
 
         gerechten.forEach((g) => {
             (g.allergenen ?? []).forEach((a) => { allergenCount[a] = (allergenCount[a] ?? 0) + 1; });
-            totalKostprijs += Number(g.kostprijs_pp ?? 0);
-            totalVerkoopprijs += Number(g.verkoopprijs ?? g.prijs ?? 0);
             if (g.foto_url) withFoto++;
             if (g.beschrijving && g.beschrijving.trim().length > 0) withBeschrijving++;
             if ((g.allergenen?.length ?? 0) > 0) withAllergens++;
@@ -130,9 +128,10 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
         });
 
         /* Alleen meten wat te meten valt; het aantal zonder kostprijs staat er los naast. */
-        const meetbaar = gerechten.filter(function (g) { return effectieveKostprijsPP(g) > 0; });
+        const kost = (g: Gerecht) => kostPer[String(g.id)] ?? 0;
+        const meetbaar = gerechten.filter((g) => kost(g) > 0);
         const zonderKostprijs = gerechten.length - meetbaar.length;
-        const kosten = meetbaar.map((g) => effectieveKostprijsPP(g));
+        const kosten = meetbaar.map(kost);
         const tussen = (van: number, tot: number) => kosten.filter((k) => k >= van && k < tot).length;
 
         return {
@@ -157,7 +156,7 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
                 kostprijs:     gerechten.length > 0 ? Math.round((meetbaar.length / gerechten.length) * 100) : 0,
             },
         };
-    }, [gerechten]);
+    }, [gerechten, kostPer]);
 
     const allergenDonut: DonutSeg[] = Object.entries(stats.allergenCount).map(([k, v], i) => ({
         label: k, value: v,
@@ -176,7 +175,7 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
 
     const kpiTiles = [
         { label: 'Gerechten', value: gerechten.length, Icon: ChefHat, color: 'var(--brand)' },
-        { label: 'Componenten', value: componentCount, Icon: UtensilsCrossed, color: 'var(--brand-gold, #eab750)' },
+        { label: 'Componenten', value: componentCount ?? 'onbekend', Icon: UtensilsCrossed, color: 'var(--brand-gold, #eab750)' },
         { label: 'Unieke allergenen', value: Object.keys(stats.allergenCount).length, Icon: AlertTriangle, color: 'var(--amber, #f59e0b)' },
     ];
 
@@ -232,7 +231,11 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
                         maar staat standaard op 1,0. Zolang die blijft staan rekent
                         de app alsof je van een kilo bavette een kilo op het bord
                         krijgt, en leest je marge structureel te gunstig. */}
-                    {componentCount === 0 ? (
+                    {componentCount === null || componentenZonderVerlies === null ? (
+                        <p style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55 }}>
+                            De componenten konden niet geteld worden, dus dit is nu onbekend. Ververs het scherm.
+                        </p>
+                    ) : componentCount === 0 ? (
                         <p style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55 }}>
                             Nog geen componenten. Zodra je bouwstenen aanmaakt kun je per stuk
                             vastleggen hoeveel je van je inkoop overhoudt.

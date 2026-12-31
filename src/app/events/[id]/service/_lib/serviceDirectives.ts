@@ -13,7 +13,7 @@
    ═══════════════════════════════════════════════════════════════════ */
 
 import type { ServiceEvent, ServiceAIDirective } from '../_types/service';
-import { ALLERGENS } from '../_types/service';
+import { allergieOpErnst, allergieWaar, allergieWat } from './allergie';
 
 export function buildServiceDirectives(event: ServiceEvent | null): ServiceAIDirective[] {
     if (!event) return [];
@@ -27,12 +27,12 @@ export function buildServiceDirectives(event: ServiceEvent | null): ServiceAIDir
         c.status === 'active' || c.status === 'queued' || c.status === 'ready'
     );
     if (activeOrQueued.length > 0 && event.allergyTable.length > 0) {
-        for (const entry of event.allergyTable.slice(0, 3)) {
-            const labels = entry.allergens.map(a => ALLERGENS[a]?.label ?? a).join(', ');
+        /* Iedereen: een grens hier liet de vierde gast wegvallen. */
+        for (const entry of allergieOpErnst(event.allergyTable)) {
             directives.push({
                 severity: 'critical',
-                title: `Tafel ${entry.table}: ${entry.name}`,
-                body: `${labels} — ${entry.note}`,
+                title: `${allergieWaar(entry)}: ${entry.name}`,
+                body: allergieWat(entry),
             });
         }
     }

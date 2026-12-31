@@ -23,13 +23,14 @@
 import { useMemo, useState } from 'react';
 import type { Gerecht } from '@/types';
 import { fmtEuro } from '@/components/menu/helpers';
-import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
 import { deelIn } from '@/lib/menu/bcgAnalysis';
 import type { Quadrant } from '@/lib/menu/bcgBerekening';
 import { plekInHelft, plekOnderGrens } from './plek';
 
 interface Props {
     gerechten: Gerecht[];
+    /** Wat elk gerecht per gast kost (kostenPerGerecht); 0 = onbekend. */
+    kosten: Record<string, number>;
     /* Hoe vaak een gerecht op een eventmenu of offerte staat, per gerecht-id. */
     popularity?: Record<string | number, number>;
 }
@@ -50,7 +51,7 @@ const QUADRANTS: QuadDef[] = [
     { id: 'dog',    label: 'Blijven liggen', emoji: '🐕', bg: 'rgba(239,68,68,.04)',  border: 'rgba(239,68,68,.15)', color: '#ef4444' },
 ];
 
-export function BcgMatrix({ gerechten, popularity }: Props) {
+export function BcgMatrix({ gerechten, kosten, popularity }: Props) {
     const [hovered, setHovered] = useState<string | number | null>(null);
     const [activeQ, setActiveQ] = useState<Quadrant | null>(null);
 
@@ -61,7 +62,7 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
     const { enriched, grensPop, grensKost, maxPop, maxKost, heeftEchteData, zonderKostprijs } = useMemo(() => {
         /* Zonder kostprijs valt een gerecht niet te beoordelen: overslaan, met de telling erbij. */
         const basis = gerechten.flatMap((g) => {
-            const foodcostPP = effectieveKostprijsPP(g);
+            const foodcostPP = kosten[String(g.id)] ?? 0;
             return foodcostPP > 0 ? [{ ...g, foodcostPP, popularity: popularity?.[String(g.id)] ?? 0 }] : [];
         });
         const uit = deelIn(basis);
@@ -74,7 +75,7 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
             heeftEchteData: !!popularity && basis.some((d) => d.popularity > 0),
             zonderKostprijs: gerechten.length - basis.length,
         };
-    }, [gerechten, popularity]);
+    }, [gerechten, kosten, popularity]);
 
     const qCounts: Record<Quadrant, number> = { star: 0, puzzle: 0, plowhorse: 0, dog: 0 };
     enriched.forEach((d) => { qCounts[d.quadrant]++; });

@@ -33,3 +33,8 @@ export function afTeBoeken(rijen: readonly OpruimRij[], ligt: Readonly<Record<st
     }
     return uit;
 }
+
+export function schoonZin(u: { afgeboekt: number; alWeg: number }): string {
+    const weg = `${u.afgeboekt} ${u.afgeboekt === 1 ? 'pakje' : 'pakjes'} van de lijst.`;
+    return u.alWeg ? `${weg} ${u.alWeg} ${u.alWeg === 1 ? 'was' : 'waren'} er intussen al af.` : weg;
+}

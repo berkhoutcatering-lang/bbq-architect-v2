@@ -41,10 +41,11 @@ export async function GET() {
     ]);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (wacht.error) return NextResponse.json({ error: 'De prijswijzigingen zijn nu niet te lezen.' }, { status: 500 });
+    /* Alleen de telling lukte niet: de lijst zelf is goed. Onbekend is geen nul, dus dan staat er niets. */
+    if (wacht.error) console.error('[leveranciers] prijswijzigingen tellen:', wacht.error.message);
     const per = new Map<number, number>();
     for (const m of wacht.data) if (m.leverancier_id !== null) per.set(m.leverancier_id, (per.get(m.leverancier_id) ?? 0) + 1);
-    return NextResponse.json({ data: (data ?? []).map((l) => ({ ...l, pendingMutations: per.get(l.id) ?? 0 })) });
+    return NextResponse.json({ data: (data ?? []).map((l) => ({ ...l, pendingMutations: wacht.error ? null : per.get(l.id) ?? 0 })) });
 }
 
 const ALLOWED_METHODS = ['extension', 'email_in', 'csv', 'manual'];

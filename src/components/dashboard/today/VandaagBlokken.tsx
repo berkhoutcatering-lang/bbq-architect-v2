@@ -1,5 +1,6 @@
 'use client';
 
+import { openKassadagZin, type OpenKassadag } from '@/lib/toonbank/verkoopdag';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import Button from '@/components/Button';
@@ -29,7 +30,7 @@ function Klein({ kop, deel }: { kop: string; deel: OmzetDeel | null }) {
 }
 
 /** Omzet van vandaag groot, daarnaast gisteren, de week en de maand, en zeven dagen als staafjes. */
-export function OmzetBlok({ omzet, geladen }: { omzet: OmzetOverzicht | null; geladen: boolean }) {
+export function OmzetBlok({ omzet, geladen, openKassadag }: { omzet: OmzetOverzicht | null; geladen: boolean; openKassadag?: OpenKassadag | null }) {
     const hoogste = Math.max(1, ...(omzet?.dagen ?? []).map((d) => d.cents));
     const v = omzet?.vandaag ?? null;
     return (
@@ -56,6 +57,7 @@ export function OmzetBlok({ omzet, geladen }: { omzet: OmzetOverzicht | null; ge
                     </div>
                 ))}
             </div>
+            {openKassadag && <p className="vd-sub" role="status" style={{ gridColumn: '1 / -1', margin: 0, color: 'var(--status-warning-text)' }}>{openKassadagZin(openKassadag)}</p>}
             <Link href="/verkoop/toonbank" className="vd-omzet-link" aria-label="Naar de kassabonnen"><ChevronRight size={16} aria-hidden="true" /></Link>
         </section>
     );

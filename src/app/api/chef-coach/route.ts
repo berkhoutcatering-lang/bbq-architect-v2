@@ -87,6 +87,7 @@ interface ChefContext {
     miseRemaining?: { label: string; critical?: boolean }[];
     coursesProgress?: { num: number; title: string; status: string; servedPortions?: number; totalPortions?: number }[];
     smoker?: { item: string; temp: number; target: number; etaMinutes: number };
+    allergieGelezen?: boolean;
     allergies?: { person: string; issue: string; severity: string; table?: number; allergens?: string[] }[];
     currentView?: string;          // hub | board | detail | wrapup
     userQuestion?: string;          // optioneel — als gebruiker actief vraagt
@@ -150,10 +151,13 @@ export async function POST(req: NextRequest) {
             lines.push(`  temp ${ctx.smoker.temp}°C → target ${ctx.smoker.target}°C · ETA ${ctx.smoker.etaMinutes}m`);
         }
 
+        if (ctx.allergieGelezen === false) {
+            lines.push(`\nALLERGIEËN: NIET GELEZEN. Zeg nooit dat er geen allergieën zijn; laat het navragen voor het serveren.`);
+        }
         if (ctx.allergies && ctx.allergies.length > 0) {
             lines.push(`\nALLERGIE-TABEL (per gast):`);
             ctx.allergies.forEach(a => {
-                const t = a.table !== undefined ? `T${a.table} ` : '';
+                const t = a.table ? `T${a.table} ` : '(tafel onbekend) ';
                 const al = a.allergens && a.allergens.length > 0 ? ` [${a.allergens.join(',')}]` : '';
                 lines.push(`  ${t}${a.person}: ${a.issue}${al} (${a.severity})`);
             });

@@ -66,11 +66,12 @@ export function ColorControl({ label, value, source, onChange, onReset }: ColorC
                     value={value}
                     onChange={e => onChange(e.target.value)}
                     className="mke-color-input"
+                    aria-label={label}
                 />
                 <span className="mke-hex">{value.toUpperCase()}</span>
                 <CascadeBadge source={source} />
                 {source !== 'default' && onReset && (
-                    <button className="mke-reset" onClick={onReset} title="Reset naar vorige laag" type="button">
+                    <button className="mke-reset" onClick={onReset} title="Terug naar de vorige kleur" type="button">
                         <RotateCcw size={12} />
                     </button>
                 )}

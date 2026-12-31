@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase-server', () => ({
         },
     }),
 }));
-import { boekStukAf } from './actions';
+import { boekStukAf, telPakjesSchoon } from './actions';
 
 const dag = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -40,5 +40,20 @@ describe('pakje afboeken', () => {
         staat.tht = dag(2);
         await boekStukAf({ stukIds: [ID], wat: 'naar_keuken' });
         expect(staat.rpc).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('schoon tellen', () => {
+    beforeEach(() => { staat.rpc.mockReset(); });
+    it('boekt in één keer, zonder derving per pakje, en geeft terug wat je opnieuw telt', async () => {
+        staat.rpc.mockResolvedValue({ data: { afgeboekt: 1, al_weg: 0, opnieuw_tellen: [{ id: 'p', naam: 'Proefworst' }] }, error: null });
+        expect(await telPakjesSchoon({ stukIds: [ID] })).toEqual({ data: { afgeboekt: 1, alWeg: 0, opnieuwTellen: [{ id: 'p', naam: 'Proefworst' }] } });
+        expect(staat.rpc.mock.calls.map((c) => c[0])).toEqual(['winkel_stuks_schoon_tellen']);
+    });
+    it('zegt het als de databasefunctie er nog niet is, en boekt dan niets langs een omweg', async () => {
+        staat.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'niet gevonden' } });
+        const r = await telPakjesSchoon({ stukIds: [ID] });
+        expect('error' in r && r.error).toContain('Er is niets afgeboekt');
+        expect(staat.rpc).toHaveBeenCalledTimes(1);
     });
 });

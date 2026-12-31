@@ -56,11 +56,24 @@ export async function prijsRonde(sb: SupabaseClient, vandaag: string, o: { max?:
     return uit;
 }
 
-/** Eén gelezen prijs erbij. Bestaat die van vandaag al, dan gebeurt er niets. Geeft een fout terug of null. */
+/** Deze zin gaat door naar het scherm: er is dan niets veranderd. */
+export const AL_VANDAAG = 'vandaag is er al een andere prijs bewaard; die verbeteren kan pas na een aanpassing in de database';
+
+/** Eén gelezen prijs erbij. Staat er vandaag al een andere, dan wordt die verbeterd. Geeft een fout terug of null. */
 export async function schrijfPrijs(sb: SupabaseClient, org: string, r: Omit<BronRij, 'gestopt'>): Promise<string | null> {
-    const { error } = await sb.from('winkel_prijsbronnen').upsert(
+    const { data, error } = await sb.from('winkel_prijsbronnen').upsert(
         { organization_id: org, bier: r.bier, winkel: r.winkel, url: r.url, prijs_cents: r.prijs_cents, inhoud_cl: r.inhoud_cl, gezien_op: r.gezien_op },
         { onConflict: 'organization_id,bier,url,gezien_op', ignoreDuplicates: true },
-    );
-    return error?.message ?? null;
+    ).select('id');
+    if (error) return error.message;
+    if (data?.length) return null;
+    /* Er stond vandaag al een prijs. Is het dezelfde, dan is het klaar. */
+    const van = () => sb.from('winkel_prijsbronnen');
+    const er = await van().select('id, prijs_cents').eq('organization_id', org).eq('bier', r.bier).eq('url', r.url).eq('gezien_op', r.gezien_op).maybeSingle();
+    if (er.error || !er.data) return er.error?.message ?? 'de prijs van vandaag was niet terug te vinden';
+    if (er.data.prijs_cents === r.prijs_cents) return null;
+    const nieuw = await van().update({ prijs_cents: r.prijs_cents }).eq('id', er.data.id).eq('organization_id', org).select('id');
+    /* 42501: de database staat het wijzigen van een prijs nog niet toe. */
+    if (nieuw.error) return nieuw.error.code === '42501' ? AL_VANDAAG : nieuw.error.message;
+    return nieuw.data?.length ? null : AL_VANDAAG;
 }

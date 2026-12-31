@@ -40,6 +40,7 @@ const SEGMENT_LABELS: Record<string, string> = {
     componenten: 'Componenten',
     ingredienten: 'Ingrediënten',
     'allergen-queue': 'Allergenen',
+    'field': 'Onderweg',
     insights: 'Insights',
     'menu-analyse': 'Menu-analyse',
     'ai-pitmaster': 'AI Pitmaster',

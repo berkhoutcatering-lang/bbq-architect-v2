@@ -44,6 +44,7 @@ interface EventRow {
     id: number;
     name: string | null;
     client_naam: string | null;
+    client_tel: string | null;
     date: string | null;
     guests: number | null;
     location: string | null;
@@ -80,7 +81,7 @@ export default function LogistiekFieldPage() {
             setLoading(true);
             const { data: evs } = await supabase
                 .from('events')
-                .select('id, name, client_naam, date, guests, location, organization_id, status')
+                .select('id, name, client_naam, client_tel, date, guests, location, organization_id, status')
                 .eq('organization_id', orgId)
                 .gte('date', todayStr())
                 .neq('status', 'completed')
@@ -154,6 +155,7 @@ export default function LogistiekFieldPage() {
     const allDone = totalAll > 0 && totalDone === totalAll;
 
     const selectedEvent = useMemo(() => events.find(e => e.id === selectedId) ?? null, [events, selectedId]);
+    const telefoon = (selectedEvent?.client_tel ?? '').replace(/[^\d+]/g, '');
 
     const toggleItem = useCallback(async (id: string) => {
         const cur = items.find(i => i.id === id);
@@ -260,7 +262,7 @@ export default function LogistiekFieldPage() {
                     <div className="flex items-center gap-2 px-3.5 py-2 rounded-lg mb-2 text-[12px] font-semibold"
                         style={{ background: 'rgba(245,158,11,.08)', border: '1px solid rgba(245,158,11,.2)', color: '#f59e0b' }}>
                         <WifiOff size={14} />
-                        Offline · {queueCount} wijziging{queueCount === 1 ? '' : 'en'} wacht op sync
+                        Geen verbinding · {queueCount} wijziging{queueCount === 1 ? ' wacht' : 'en wachten'} op versturen
                         <span className="ml-auto px-2 py-0.5 rounded text-[10px] font-bold"
                             style={{ background: 'rgba(245,158,11,.15)' }}>{queueCount}</span>
                     </div>
@@ -307,7 +309,7 @@ export default function LogistiekFieldPage() {
                         const datum = e.date ? new Date(e.date + 'T00:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : '';
                         return (
                             <button key={e.id} onClick={() => setSelectedId(e.id)}
-                                className="px-3.5 py-2 rounded-lg text-[12px] font-semibold whitespace-nowrap"
+                                className="shrink-0 px-3.5 py-2 rounded-lg text-[12px] font-semibold whitespace-nowrap"
                                 style={{
                                     minHeight: 48,
                                     background: active ? 'var(--brand)' : '#28241f',
@@ -399,27 +401,28 @@ export default function LogistiekFieldPage() {
                     <div className="rounded-2xl px-6 py-12 text-center" style={{ background: '#1d1a16', border: '1px solid rgba(138,115,71,.12)' }}>
                         <div className="text-[15px] font-bold mb-1">Geen checklist voor dit event</div>
                         <div className="text-[12px]" style={{ color: '#888' }}>
-                            Vraag eerst een AI-voorstel via /logistiek, of voeg items handmatig toe in event-hub.
+                            Laat er een voorstellen bij Logistiek, of zet de spullen zelf bij het event.
                         </div>
                     </div>
                 )}
             </div>
 
             {/* Sticky bottom — Bel klant / Maps */}
-            <div className="sticky bottom-0 z-20 px-4 py-2.5 flex gap-2.5 backdrop-blur-md"
-                style={{ background: 'rgba(11,10,9,.95)', borderTop: '1px solid rgba(138,115,71,.12)' }}>
-                <a href="tel:+31612345678"
+            <div className="sticky z-20 px-4 py-2.5 flex gap-2.5 backdrop-blur-md"
+                style={{ bottom: 'var(--dok, 0px)', background: 'rgba(11,10,9,.95)', borderTop: '1px solid rgba(138,115,71,.12)' }}>
+                {/* Zonder nummer of adres geen knop die ergens anders heen gaat. */}
+                <a href={telefoon ? `tel:${telefoon}` : undefined} aria-disabled={!telefoon}
                     className="flex-1 rounded-2xl font-bold text-[14px] flex items-center justify-center gap-2"
-                    style={{ minHeight: 56, background: 'rgba(40,36,31,.8)', border: '1px solid rgba(138,115,71,.12)', color: '#f9f1e2' }}>
-                    <PhoneIcon size={18} /> Bel klant
+                    style={{ minHeight: 56, background: 'rgba(40,36,31,.8)', border: '1px solid rgba(138,115,71,.12)', color: '#f9f1e2', opacity: telefoon ? 1 : 0.6 }}>
+                    <PhoneIcon size={18} /> {telefoon ? 'Bel klant' : 'Geen telefoonnummer'}
                 </a>
-                <a href={selectedEvent?.location ? `https://maps.google.com/?q=${encodeURIComponent(selectedEvent.location)}` : '#'}
+                <a href={selectedEvent?.location ? `https://maps.google.com/?q=${encodeURIComponent(selectedEvent.location)}` : undefined} aria-disabled={!selectedEvent?.location}
                     target="_blank" rel="noreferrer noopener"
                     className="flex-1 rounded-2xl font-bold text-[14px] flex items-center justify-center gap-2"
-                    style={{ minHeight: 56, background: 'rgba(40,36,31,.8)', border: '1px solid rgba(138,115,71,.12)', color: '#f9f1e2' }}>
-                    <MapIcon size={18} /> Open in Maps
+                    style={{ minHeight: 56, background: 'rgba(40,36,31,.8)', border: '1px solid rgba(138,115,71,.12)', color: '#f9f1e2', opacity: selectedEvent?.location ? 1 : 0.6 }}>
+                    <MapIcon size={18} /> {selectedEvent?.location ? 'Open in Maps' : 'Geen adres'}
                 </a>
-                <Link href={selectedEvent ? `/events/${selectedEvent.id}/logistiek` : '/logistiek'}
+                <Link href={selectedEvent ? `/events/${selectedEvent.id}/logistiek` : '/logistiek'} aria-label="Logistiek van dit event"
                     className="rounded-2xl font-bold text-[14px] flex items-center justify-center gap-2 px-4"
                     style={{ minHeight: 56, background: 'rgba(40,36,31,.8)', border: '1px solid rgba(138,115,71,.12)', color: '#f9f1e2' }}>
                     <Smartphone size={18} />

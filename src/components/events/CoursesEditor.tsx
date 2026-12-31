@@ -298,7 +298,7 @@ export default function CoursesEditor({ eventId, eventGuests, onSaved }: Props) 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <span style={{ fontSize: 12, color: 'var(--muted)' }}>Aantal tafels:</span>
                     <input
-                        type="number" min={1} max={40}
+                        type="number" min={1} max={40} aria-label="Aantal tafels"
                         value={tableCount}
                         onChange={e => changeTableCount(parseInt(e.target.value) || 1)}
                         style={{ width: 64, padding: '6px 8px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }}
@@ -334,7 +334,7 @@ export default function CoursesEditor({ eventId, eventGuests, onSaved }: Props) 
                 return (
                     <div key={idx} style={{ border: '1px solid var(--border)', borderRadius: 10, background: 'color-mix(in oklch, var(--bg), var(--card-solid) 55%)', overflow: 'hidden' }}>
                         {/* Header — altijd zichtbaar */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12, cursor: 'pointer' }}
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: 12, cursor: 'pointer' }}
                             onClick={() => setOpenIdx(isOpen ? null : idx)}>
                             <GripVertical size={14} style={{ color: 'var(--muted)' }} />
                             <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 700, minWidth: 40 }}>#{c.num}</span>
@@ -344,30 +344,30 @@ export default function CoursesEditor({ eventId, eventGuests, onSaved }: Props) 
                                 onChange={e => setCourse(idx, { title: e.target.value })}
                                 onClick={e => e.stopPropagation()}
                                 placeholder="Gang-naam"
-                                style={{ flex: 1, padding: '6px 10px', fontSize: 13, fontWeight: 600, background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }}
+                                style={{ flex: '1 1 150px', minWidth: 0, padding: '6px 10px', fontSize: 13, fontWeight: 600, background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }}
                             />
                             <span style={{ fontSize: 11, color: 'var(--muted)' }}>{c.mise.length} mise · {c.items.reduce((s, i) => s + i.count, 0)}p</span>
-                            <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); moveCourse(idx, -1); }} disabled={idx === 0}><ChevronUp size={12} /></button>
-                            <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); moveCourse(idx, 1); }} disabled={idx === courses.length - 1}><ChevronDown size={12} /></button>
-                            <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); removeCourse(idx); }} style={{ color: 'var(--red)' }}><Trash2 size={12} /></button>
+                            <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); moveCourse(idx, -1); }} disabled={idx === 0} aria-label={`Gang ${c.num} omhoog`}><ChevronUp size={12} /></button>
+                            <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); moveCourse(idx, 1); }} disabled={idx === courses.length - 1} aria-label={`Gang ${c.num} omlaag`}><ChevronDown size={12} /></button>
+                            <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); removeCourse(idx); }} aria-label={`Gang ${c.num} weghalen`} style={{ color: 'var(--red)' }}><Trash2 size={12} /></button>
                         </div>
 
                         {/* Detail — uitklapbaar */}
                         {isOpen && (
                             <div style={{ padding: 14, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                                <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr 1fr 120px', gap: 8, alignItems: 'end' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8, alignItems: 'end' }}>
                                     <div>
                                         <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Emoji</label>
                                         <input value={c.emoji} onChange={e => setCourse(idx, { emoji: e.target.value })} maxLength={4}
                                             style={{ width: '100%', padding: '6px 10px', fontSize: 16, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', textAlign: 'center' }} />
                                     </div>
                                     <div>
-                                        <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Prep-tijd (min)</label>
+                                        <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Voorbereiding (min)</label>
                                         <input type="number" value={c.prep_time_minutes ?? ''} onChange={e => setCourse(idx, { prep_time_minutes: e.target.value === '' ? null : parseInt(e.target.value) })}
                                             style={{ width: '100%', padding: '6px 10px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
                                     </div>
                                     <div>
-                                        <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Serveer-offset (min na start)</label>
+                                        <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Serveren (min na start)</label>
                                         <input type="number" value={c.serve_offset_minutes ?? ''} onChange={e => setCourse(idx, { serve_offset_minutes: e.target.value === '' ? null : parseInt(e.target.value) })}
                                             style={{ width: '100%', padding: '6px 10px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
                                     </div>
@@ -395,12 +395,12 @@ export default function CoursesEditor({ eventId, eventGuests, onSaved }: Props) 
                                     </div>
                                     {c.mise.length === 0 && <div style={{ fontSize: 11, color: 'var(--muted)', padding: '8px 0', fontStyle: 'italic' }}>Nog geen mise-items.</div>}
                                     {c.mise.map((m, mIdx) => (
-                                        <div key={mIdx} style={{ display: 'grid', gridTemplateColumns: '1fr 140px 32px', gap: 6, marginBottom: 4 }}>
+                                        <div key={mIdx} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 110px) auto', gap: 6, marginBottom: 4 }}>
                                             <input value={m.item} onChange={e => setMise(idx, mIdx, { item: e.target.value })} placeholder="Pulled pork"
                                                 style={{ padding: '6px 10px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
                                             <input value={m.qty} onChange={e => setMise(idx, mIdx, { qty: e.target.value })} placeholder="8 kg"
                                                 style={{ padding: '6px 10px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
-                                            <button className="btn btn-ghost btn-sm" onClick={() => removeMise(idx, mIdx)} style={{ color: 'var(--red)' }}><X size={12} /></button>
+                                            <button className="btn btn-ghost btn-sm" onClick={() => removeMise(idx, mIdx)} aria-label={`${m.item || 'Dit item'} weghalen`} style={{ color: 'var(--red)' }}><X size={12} /></button>
                                         </div>
                                     ))}
                                 </div>

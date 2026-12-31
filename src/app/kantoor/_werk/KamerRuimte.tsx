@@ -12,13 +12,13 @@ import { usePlanning } from '@/lib/planning/usePlanning';
 import { plusDagen } from '@/lib/today/vandaagBlokken';
 import RuimteBeeld from '../_voordeur/RuimteBeeld';
 import KamerBlad from './KamerBlad';
-import { useOphalen } from './useBlad';
+import { ALLEEN_EIGENAAR, useOphalen } from './useBlad';
 
 export interface KamerProps { taken: HalTaak[] | null; /** De stand van de teams; null = nog niet bekend. */ kamers: KamerStand[] | null; mist: string[]; opties: ZichtbaarheidOpties; vandaag: string }
 
 export function BladRuimte({ id, taken, kamers, mist, opties, vandaag }: KamerProps & { id: Bladkamer }) {
-    const { data, fout } = useOphalen<{ blokken: Blok[] }>(`/api/kantoor/ruimte/${id}`);
-    return <RuimteBeeld ruimte={ruimte(id)!} taken={taken} kamers={kamers} mist={mist} opties={opties} werkdag={soortDag(vandaag) === 'werk'}><KamerBlad blokken={data?.blokken ?? null} fout={fout} /></RuimteBeeld>;
+    const { data, fout, geenToegang } = useOphalen<{ blokken: Blok[] }>(`/api/kantoor/ruimte/${id}`);
+    return <RuimteBeeld ruimte={ruimte(id)!} taken={taken} kamers={kamers} mist={mist} opties={opties} werkdag={soortDag(vandaag) === 'werk'}>{geenToegang ? <p role="status">{ALLEEN_EIGENAAR}</p> : <KamerBlad blokken={data?.blokken ?? null} fout={fout} />}</RuimteBeeld>;
 }
 
 /** Vandaag en de twee dagen erna; de rest staat in de planning zelf. */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dbEventToServiceEvent } from './serviceData';
+import { dbEventToServiceEvent, werkBordBij } from './serviceData';
 import type { DbEvent, DbCourse, DbEventAllergy } from '@/types';
 
 const baseEvent: DbEvent = {
@@ -118,6 +118,33 @@ describe('dbEventToServiceEvent', () => {
         const r = dbEventToServiceEvent(baseEvent, [baseCourse], allergies);
         expect(r!.allergyTable.map(a => a.name)).toEqual(['Anna', 'Lars']);
         expect(r!.allergyTable[1].allergens).toEqual(['N']);
+    });
+
+    it('zet allergieën op een bord dat al openstond, zonder de voortgang kwijt te raken', () => {
+        const noten = [{ id: 'g1', naam: 'Soep', allergenen: ['N'] }];
+        const allergie: DbEventAllergy = { id: 1, event_id: 9, table_num: 1, seat_num: 1, name: 'Proefgast', allergens: ['N'], note: '', severity: 'critical', organization_id: null, created_at: '' };
+        const bord = werkBordBij(null, dbEventToServiceEvent(baseEvent, [baseCourse], [], noten)!, new Set());
+        expect(bord.allergyTable).toEqual([]);
+        bord.courses[0].status = 'active';
+        bord.courses[0].items[1].served = true;
+
+        const vers = dbEventToServiceEvent({ ...baseEvent, guests: 90 }, [{ ...baseCourse, items: [{ table: 1, count: 8 }, { table: 2, count: 12 }] }], [allergie], noten)!;
+        const na = werkBordBij(bord, vers, new Set([bord.courses[0].id]));
+        expect(na.guests).toBe(90);
+        expect(na.allergyTable.map((a) => a.name)).toEqual(['Proefgast']);
+        expect(na.courses[0].items[0].special).toContain('Proefgast');
+        expect(na.courses[0].status).toBe('active');
+        expect(na.courses[0].items[1]).toMatchObject({ served: true, count: 12 });
+        /* Niet aangeraakt: dan wint wat er in de database staat (een andere tablet). */
+        expect(werkBordBij(bord, vers, new Set()).courses[0].status).toBe('queued');
+    });
+
+    it('laat een eigen notitie de allergie niet verdringen, en bewaart alleen de notitie', () => {
+        const allergie: DbEventAllergy = { id: 1, event_id: 9, table_num: 1, seat_num: 1, name: 'Proefgast', allergens: ['N'], note: '', severity: 'critical', organization_id: null, created_at: '' };
+        const r = dbEventToServiceEvent(baseEvent, [{ ...baseCourse, items: [{ table: 1, count: 8, special: 'Kinderstoel' }] }], [allergie], [{ id: 'g1', naam: 'Soep', allergenen: ['N'] }])!;
+        expect(r.courses[0].items[0].special).toContain('Proefgast');
+        expect(r.courses[0].items[0].special).toContain('Kinderstoel');
+        expect(r.courses[0].items[0].eigen).toBe('Kinderstoel');
     });
 
     it('filtert allergieën van andere events', () => {

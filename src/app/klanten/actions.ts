@@ -14,6 +14,7 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { veiligBijwerken } from '@/lib/bewerken';
 
 const KlantSchema = z.object({
     id: z.union([z.string().uuid(), z.coerce.number().int()]).optional(),
@@ -43,7 +44,8 @@ interface ActionResult<T = unknown> {
     fields?: Record<string, string[]>;
 }
 
-export async function upsertKlant(input: unknown): Promise<ActionResult<{ id: number | string }>> {
+/** `basis` = de rij waarmee het formulier openging: alleen jouw wijzigingen gaan mee (lib/bewerken). */
+export async function upsertKlant(input: unknown, basis?: Record<string, unknown> | null): Promise<ActionResult<{ id: number | string }>> {
     const parsed = KlantSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -70,6 +72,12 @@ export async function upsertKlant(input: unknown): Promise<ActionResult<{ id: nu
         .maybeSingle();
     if (!mem?.organization_id) return { error: 'geen actieve organisatie gevonden' };
 
+    if (id && basis) {
+        const r = await veiligBijwerken(supabase, 'klanten', id, rest, basis);
+        if (r.ok === false) return { error: r.error };
+        revalidatePath('/klanten');
+        return { data: { id } };
+    }
     if (id) {
         const { data, error } = await supabase
             .from('klanten')

@@ -6,6 +6,9 @@ import { Cijfer, Cijfers, Label, Leeg, Lijst, Melding, Rij, Werkbalk } from '@/c
 import type { Gegevens } from '../CijfersScherm';
 import { bedrag, dag, maandnaam } from './tekst';
 
+/** Op de bon staan euro's, hier rekenen we in centen. */
+const geld = (euro: number) => bedrag(Math.round(euro * 100));
+
 export default function LeveranciersTab({ eigenNaam, maanden, uitgaven, wijzigingen }: Pick<Gegevens, 'eigenNaam' | 'maanden' | 'uitgaven' | 'wijzigingen'>) {
     const [zoek, setZoek] = useState('');
     const q = zoek.trim().toLowerCase();
@@ -22,6 +25,17 @@ export default function LeveranciersTab({ eigenNaam, maanden, uitgaven, wijzigin
             </Cijfers>
             {(uitgaven.zonderBedrag > 0 || uitgaven.zonderDatum > 0) && (
                 <Melding>{[uitgaven.zonderBedrag && `${uitgaven.zonderBedrag} ${uitgaven.zonderBedrag === 1 ? 'bon heeft' : 'bonnen hebben'} geen bedrag zonder btw`, uitgaven.zonderDatum && `${uitgaven.zonderDatum} ${uitgaven.zonderDatum === 1 ? 'bon heeft' : 'bonnen hebben'} geen datum`].filter(Boolean).join(' en ')}. Die tellen hier niet mee.</Melding>
+            )}
+            {uitgaven.nakijken.length > 0 && (
+                <details style={{ marginBottom: 12 }}>
+                    <summary style={{ minHeight: 44, padding: '12px 4px', cursor: 'pointer' }}>{uitgaven.nakijken.length === 1 ? 'Van 1 bon klopt het bedrag niet' : `Van ${uitgaven.nakijken.length} bonnen klopt het bedrag niet`}. Kijk ze na voor je op deze cijfers rekent.</summary>
+                    <Lijst voet="Hier verandert niets vanzelf. Je past het bedrag aan op de bon.">
+                        {uitgaven.nakijken.map((b) => (
+                            <Rij key={b.bonId} href={`/archief?bon=${b.bonId}`} titel={b.naam}
+                                sub={<span className="block whitespace-normal">{dag(b.datum)}: {b.wat === 'geen-netto' ? `geen bedrag zonder btw gelezen${b.totaal === null ? '' : `, totaal ${geld(b.totaal)}`}. Telt niet mee.` : `${geld(b.netto!)} en ${geld(b.btw!)} btw is samen niet ${geld(b.totaal!)}. Telt mee voor ${geld(b.netto!)}.`}</span>} />
+                        ))}
+                    </Lijst>
+                </details>
             )}
             {eigenNaam > 0 && <Melding>Op {eigenNaam} {eigenNaam === 1 ? 'bon staat' : 'bonnen staat'} je eigen bedrijf als leverancier. Het bedrag telt mee onder “Leverancier onbekend”.</Melding>}
             <div className="ik-maanden" aria-label="Uitgaven per maand">

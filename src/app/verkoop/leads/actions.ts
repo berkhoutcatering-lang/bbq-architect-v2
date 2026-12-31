@@ -16,6 +16,7 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { veiligBijwerken } from '@/lib/bewerken';
 
 const LEAD_STATUSES = ['nieuw', 'in_gesprek', 'offerte', 'gewonnen', 'verloren'] as const;
 
@@ -53,7 +54,8 @@ async function getActiveOrgId(
 
 const orNull = (s?: string | null) => (s && String(s).length > 0 ? s : null);
 
-export async function upsertLead(input: unknown): Promise<ActionResult<{ id: number }>> {
+/** `basis` = de aanvraag waarmee de lade openging: alleen jouw wijzigingen gaan mee (lib/bewerken). */
+export async function upsertLead(input: unknown, basis?: Record<string, unknown> | null): Promise<ActionResult<{ id: number }>> {
   const parsed = LeadSchema.safeParse(input);
   if (!parsed.success) {
     return { error: 'validation', fields: parsed.error.flatten().fieldErrors as Record<string, string[]> };
@@ -76,9 +78,16 @@ export async function upsertLead(input: unknown): Promise<ActionResult<{ id: num
     bericht: orNull(d.bericht),
     client_naam: orNull(d.client_naam) || d.naam,
     ...(d.status ? { status: d.status } : {}),
-    follow_up_at: orNull(d.follow_up_at),
+    /* Niet meegestuurd is niet gewist: de lade kent dit veld niet. */
+    ...(d.follow_up_at === undefined ? {} : { follow_up_at: orNull(d.follow_up_at) }),
   };
 
+  if (d.id && basis) {
+    const r = await veiligBijwerken(supabase, 'leads', d.id, row, basis);
+    if (r.ok === false) return { error: r.error };
+    revalidatePath('/verkoop/leads');
+    return { data: { id: d.id } };
+  }
   if (d.id) {
     const { data, error } = await supabase.from('leads').update(row).eq('id', d.id).select('id').single();
     if (error) return { error: error.message };

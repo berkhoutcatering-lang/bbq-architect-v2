@@ -11,7 +11,7 @@ const DOEL = 0.4;
 const LAAG = 0.35;
 type Filter = 'alle' | 'laag';
 
-export default function MargeTab({ marges }: { marges: Marges }) {
+export default function MargeTab({ marges, naarPrijzen }: { marges: Marges; naarPrijzen: () => void }) {
     const [filter, setFilter] = useState<Filter>('alle');
     const [zoek, setZoek] = useState('');
     const q = zoek.trim().toLowerCase();
@@ -23,7 +23,7 @@ export default function MargeTab({ marges }: { marges: Marges }) {
             <Cijfers>
                 <Cijfer kop="Middelste marge" waarde={midden === null ? null : pct(midden)} sub={`je richt op ${pct(DOEL)}, zonder btw`} />
                 <Cijfer kop={`Onder ${pct(LAAG)}`} waarde={laag.length} sub={`van ${marges.rijen.length} producten`} let={laag.length > 0} aan={filter === 'laag'} onClick={() => setFilter(filter === 'laag' ? 'alle' : 'laag')} />
-                <Cijfer kop="Inkoop onbekend" waarde={marges.zonderInkoop} sub="deze tellen niet mee" href="/inkoop/cijfers" />
+                <Cijfer kop="Inkoop onbekend" waarde={marges.zonderInkoop} sub="deze tellen niet mee" onClick={naarPrijzen} />
                 <Cijfer kop="Geen verkoopprijs" waarde={marges.zonderVerkoop} sub="wel een inkoopprijs" />
             </Cijfers>
             <Werkbalk zoek={zoek} onZoek={setZoek} zoekTekst="Zoek product">

@@ -4,7 +4,6 @@ import React from 'react';
 import { Check } from 'lucide-react';
 
 import { formatEur, formatPercent } from '@/lib/format';
-import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
 import { costSharePct, eigenMarge } from '@/lib/menuMargin';
 
 export const GANGEN = [
@@ -57,7 +56,7 @@ export function scoreColor(pct: number): string {
   return '#f87171';
 }
 
-export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onViewDetails, selectionMode, isSelected, onToggleSelect, menuPrice = 38.5 }: {
+export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onViewDetails, selectionMode, isSelected, onToggleSelect, kost, menuPrice = 38.5 }: {
   gerecht: GerechtData;
   onMoveToMap: (g: GerechtData) => void;
   geselecteerd: boolean;
@@ -66,10 +65,11 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
   isSelected: (id: number) => boolean;
   onToggleSelect: (id: number) => void;
   menuPrice?: number;
+  /** Wat het per gast kost (kostenPerGerecht); 0 = onbekend. */
+  kost: number;
 }) {
   const gang = getGang(gerecht.gang_slug);
   /* Bij een vast menu heeft een gerecht geen eigen marge: dan staat er welk deel van de menuprijs het kost. */
-  const kost = effectieveKostprijsPP(gerecht);
   const marge = eigenMarge(kost, gerecht.verkoopprijs);
   const deel = costSharePct(kost, menuPrice);
 

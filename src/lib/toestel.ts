@@ -73,11 +73,11 @@ export function bewaarStand(orgId: string | null | undefined, sleutel: string, w
 
 /** Hetzelfde, maar pas als het scherm even niets te doen heeft. Per sleutel telt alleen de laatste. */
 const wachtrij = new Map<string, () => void>();
-export function bewaarRustig(orgId: string | null | undefined, sleutel: string, waarde: unknown): void {
+export function bewaarRustig(orgId: string | null | undefined, sleutel: string, waarde: unknown, at: number = Date.now()): void {
     if (typeof window === 'undefined' || !eigenaar || !orgId) return;
-    const wie = eigenaar, nu = Date.now(), leeg = wachtrij.size === 0;
+    const wie = eigenaar, leeg = wachtrij.size === 0;
     /* Intussen uitgelogd of iemand anders: dan niet meer bewaren. */
-    wachtrij.set(`${orgId}:${sleutel}`, () => { if (eigenaar === wie) bewaarStand(orgId, sleutel, waarde, doos(), nu); });
+    wachtrij.set(`${orgId}:${sleutel}`, () => { if (eigenaar === wie) bewaarStand(orgId, sleutel, waarde, doos(), at); });
     if (!leeg) return;
     const schrijf = () => { const werk = [...wachtrij.values()]; wachtrij.clear(); werk.forEach((f) => f()); };
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(schrijf, { timeout: 2_000 });

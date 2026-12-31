@@ -8,7 +8,8 @@
 import type { Bon } from './bonregels';
 
 const RECHTSVORM = new Set(['bv', 'nv', 'vof', 'cv', 'inc', 'ltd', 'limited', 'llc', 'pbc', 'gmbh', 'bvba']);
-const LOS = new Set(['en', 'and', 'de', 'het', 'the']);
+/* Alleen het woord dat ook als "&" geschreven wordt. Een lidwoord hoort bij de naam: "Slagerij De Proef" is een ander dan "Slagerij Proef". */
+const LOS = new Set(['en', 'and']);
 
 /** Twee sleutels per naam: de letters achter elkaar, en de woorden op alfabet ("Slagerij / Proef" = "Proef (Slagerij)"). */
 export function naamSleutels(naam: string | null | undefined): string[] {

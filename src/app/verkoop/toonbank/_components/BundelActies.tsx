@@ -27,6 +27,7 @@ export default function BundelActies({ ids }: { ids: number[] }) {
                 if ('error' in r) { toast(`${gedaan} afgehandeld, daarna ging het mis: ${r.error}`, 'error'); return; }
                 gedaan += r.data.afgehandeld;
                 setKlaar(gedaan);
+                if (r.data.fout) { toast(`${gedaan} afgehandeld, daarna ging het mis: ${r.data.fout}`, 'error'); return; }
             }
             toast(gedaan === ids.length ? `${gedaan} bonnen afgehandeld.` : `${gedaan} van ${ids.length} bonnen afgehandeld. De rest was intussen veranderd.`, gedaan === ids.length ? 'success' : 'warning');
         } catch {

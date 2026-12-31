@@ -624,7 +624,7 @@
 .stand-van {
   position: fixed;
   left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  bottom: max(calc(84px + env(safe-area-inset-bottom, 0px)), calc(12px + var(--dok, 0px)));
   z-index: 90;
   width: max-content;
   max-width: calc(100vw - 32px);
@@ -639,4 +639,4 @@
   pointer-events: none;
 }
 .stand-van[data-mislukt] { border-color: var(--amber); border-radius: 12px; }
-@media (min-width: 768px) { .stand-van { bottom: 20px; } }
+@media (min-width: 768px) { .stand-van { bottom: calc(20px + var(--dok, 0px)); } }

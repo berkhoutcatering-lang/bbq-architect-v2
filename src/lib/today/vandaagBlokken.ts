@@ -6,6 +6,7 @@
  * Europe/Amsterdam.
  */
 import { formatEurInt } from '@/lib/format';
+import { dagVanBon } from '@/lib/toonbank/verkoopdag';
 import { voegTakenSamen, type Taak } from './taken-samenvoegen';
 import type { MailTelling } from './vandaagCijfers';
 
@@ -35,8 +36,11 @@ export function maandagVan(dag: string): string {
 
 /* ── Omzet ─────────────────────────────────────────────────────────────── */
 
-/** Een kassabon van de Toonbank. */
-export interface KassaBon { bedrijfsdag: string; status: string; soort: string | null; omzet_incl_cents: number | null }
+/** Een kassabon van de Toonbank. `bedrijfsdag` = de kassadag; `gebeurd_at` = wanneer er echt is afgerekend. */
+export interface KassaBon { bedrijfsdag: string; status: string; soort: string | null; omzet_incl_cents: number | null; gebeurd_at?: string | null }
+export const KASSABON_KOLOMMEN = 'bedrijfsdag, status, soort, omzet_incl_cents, gebeurd_at';
+/** PostgREST-filter: op of na deze dag geboekt of verkocht. Een oude kassadag kan nog openstaan. */
+export const kassabonVanaf = (dag: string) => `bedrijfsdag.gte.${dag},gebeurd_at.gte."${dag}T00:00:00Z"`;
 /**
  * Een webshop-bestelling. Wat online vooraf betaald is, telt op die dag. Wat bij het
  * ophalen is afgerekend, telt op de dag van afrekenen: de kassabon zet dat bedrag
@@ -50,7 +54,7 @@ export const onlineVanaf = (iso: string) => `betaald_at.gte."${iso}",rest_betaal
 export interface OmzetDeel { cents: number; bonnen: number; onlineCents: number }
 export interface OmzetOverzicht {
     vandaag: OmzetDeel; gisteren: OmzetDeel; week: OmzetDeel; maand: OmzetDeel;
-    /** De laatste zeven dagen, de oudste eerst, vandaag als laatste. */
+    /** De laatste zeven dagen, de oudste eerst, vandaag als laatste; op de dag dat er echt verkocht is. */
     dagen: { dag: string; cents: number }[];
 }
 
@@ -81,26 +85,33 @@ export function onlinePerDag(online: readonly OnlineBetaling[]): { dag: string; 
  * telt (geannuleerd telt niet, een tegenbon gaat eraf), plus wat er in de
  * webshop vooraf online betaald is en wat er van een bestelling bij het
  * ophalen is afgerekend (zelfde regel als de btw-aangifte).
+ *
+ * Vandaag, gisteren en de losse dagen tellen op de echte verkoopdag. Week en maand
+ * tellen op de kassadag, net als de btw; die kunnen dus iets verschillen als een
+ * kassadag te lang openstond.
  */
 export function omzetOverzicht(bonnen: readonly KassaBon[], online: readonly OnlineBetaling[], vandaag: string): OmzetOverzicht {
-    const perDag = new Map<string, OmzetDeel>();
-    const dagVan = (dag: string) => {
-        let d = perDag.get(dag);
-        if (!d) { d = { cents: 0, bonnen: 0, onlineCents: 0 }; perDag.set(dag, d); }
+    type PerDag = Map<string, OmzetDeel>;
+    const perKassadag: PerDag = new Map(), perVerkoopdag: PerDag = new Map();
+    const dagVan = (in_: PerDag, dag: string) => {
+        let d = in_.get(dag);
+        if (!d) { d = { cents: 0, bonnen: 0, onlineCents: 0 }; in_.set(dag, d); }
         return d;
     };
     for (const b of bonnen) {
         if (b.status === 'geannuleerd') continue;
-        const d = dagVan(b.bedrijfsdag);
-        d.cents += Number(b.omzet_incl_cents ?? 0);
-        if (b.soort !== 'tegenbon') d.bonnen += 1;
+        for (const d of [dagVan(perKassadag, b.bedrijfsdag), dagVan(perVerkoopdag, dagVanBon(b))]) {
+            d.cents += Number(b.omzet_incl_cents ?? 0);
+            if (b.soort !== 'tegenbon') d.bonnen += 1;
+        }
     }
     for (const o of onlinePerDag(online)) {
-        const d = dagVan(o.dag);
-        d.cents += o.cents;
-        if (o.vooraf) d.onlineCents += o.cents;
+        for (const d of [dagVan(perKassadag, o.dag), dagVan(perVerkoopdag, o.dag)]) {
+            d.cents += o.cents;
+            if (o.vooraf) d.onlineCents += o.cents;
+        }
     }
-    const som = (van: string, tot: string): OmzetDeel => {
+    const som = (perDag: PerDag, van: string, tot: string): OmzetDeel => {
         const uit: OmzetDeel = { cents: 0, bonnen: 0, onlineCents: 0 };
         for (const [dag, d] of perDag) {
             if (dag < van || dag > tot) continue;
@@ -110,13 +121,13 @@ export function omzetOverzicht(bonnen: readonly KassaBon[], online: readonly Onl
     };
     const gisteren = plusDagen(vandaag, -1);
     return {
-        vandaag: som(vandaag, vandaag),
-        gisteren: som(gisteren, gisteren),
-        week: som(maandagVan(vandaag), vandaag),
-        maand: som(`${vandaag.slice(0, 7)}-01`, vandaag),
+        vandaag: som(perVerkoopdag, vandaag, vandaag),
+        gisteren: som(perVerkoopdag, gisteren, gisteren),
+        week: som(perKassadag, maandagVan(vandaag), vandaag),
+        maand: som(perKassadag, `${vandaag.slice(0, 7)}-01`, vandaag),
         dagen: [-6, -5, -4, -3, -2, -1, 0].map((n) => {
             const dag = plusDagen(vandaag, n);
-            return { dag, cents: perDag.get(dag)?.cents ?? 0 };
+            return { dag, cents: perVerkoopdag.get(dag)?.cents ?? 0 };
         }),
     };
 }

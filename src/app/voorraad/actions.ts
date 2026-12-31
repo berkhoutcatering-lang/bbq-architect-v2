@@ -14,6 +14,7 @@
 
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
+import { veiligBijwerken } from '@/lib/bewerken';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { setPreferredSupplierProduct } from '@/lib/dal/supplierBinding';
 import { applyStockDelta } from '@/lib/dal/stockMutation';
@@ -71,7 +72,9 @@ interface ActionResult<T = unknown> {
 
 /* ─── upsertInventory ─────────────────────────────────────────── */
 
-export async function upsertInventory(input: unknown): Promise<ActionResult<{ id: number }>> {
+/** `basis` = de rij waarmee het formulier openging: alleen jouw wijzigingen gaan mee (lib/bewerken). Zo zet
+ *  een naam aanpassen een intussen getelde voorraad niet terug. */
+export async function upsertInventory(input: unknown, basis?: Record<string, unknown> | null): Promise<ActionResult<{ id: number }>> {
     const parsed = InventoryItemSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -111,6 +114,13 @@ export async function upsertInventory(input: unknown): Promise<ActionResult<{ id
         if (existing && existing.length > 0) {
             return { error: `"${existing[0].naam}" bestaat al in voorraad — bewerk dat item i.p.v. nieuw aan te maken` };
         }
+    }
+
+    if (id && basis) {
+        const r = await veiligBijwerken(supabase, 'inventory', id, rest, basis);
+        if (r.ok === false) return { error: r.error };
+        revalidatePath('/voorraad');
+        return { data: { id: Number(id) } };
     }
 
     if (id) {

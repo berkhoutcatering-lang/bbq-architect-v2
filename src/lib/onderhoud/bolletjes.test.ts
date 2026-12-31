@@ -82,7 +82,7 @@ describe('elke gelogde taak heeft een bolletje', () => {
 describe('taken uit het rooster', () => {
     it('twee roosters voor één taak (zomer- en wintertijd) zijn één taak, zonder toevoeging in de naam', () => {
         const t = alleTaken([{ path: '/api/cron/kantoor-lijst?klok=zomer', schedule: '0 5 * * *' }, { path: '/api/cron/kantoor-lijst', schedule: '0 6 * * *' }]).filter((x) => x.taak.startsWith('kantoor-lijst'));
-        expect(t).toEqual([{ taak: 'kantoor-lijst', rooster: '0 6 * * *', bron: 'cron_runs', wat: 'Ochtendlijst klaarzetten' }]);
+        expect(t).toEqual([{ taak: 'kantoor-lijst', rooster: '0 6 * * *', ookRooster: '0 5 * * *', uurNL: 7, bron: 'cron_runs', wat: 'Ochtendlijst klaarzetten' }]);
         expect(taakVanPad('/api/cron/kantoor-lijst?klok=zomer')).toBe('kantoor-lijst');
     });
     it('elke taak in het echte rooster heeft een naam in gewone taal', () => {

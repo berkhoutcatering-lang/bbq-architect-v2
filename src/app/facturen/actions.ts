@@ -16,6 +16,8 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { veiligBijwerken } from '@/lib/bewerken';
+import { isDubbelNummer, prefixVan, vrijNummer, vrijOf } from '@/lib/vrijNummer';
 import {
     FactuurSchema,
     FACTUUR_STATUSES,
@@ -41,7 +43,12 @@ interface ActionResult<T = unknown> {
 
 /* ─── upsertFactuur ─────────────────────────────────────────── */
 
-export async function upsertFactuur(input: unknown): Promise<ActionResult<{ id: number | string; statusChanged: boolean }>> {
+/**
+ * `basis` = de rij waarmee het formulier openging. Daarmee gaan alleen jouw wijzigingen naar de database en
+ * springt een intussen betaalde factuur niet terug (lib/bewerken).
+ * Een nieuwe factuur met een nummer dat al bestaat, krijgt het volgende vrije nummer; dat staat in `nummer`.
+ */
+export async function upsertFactuur(input: unknown, basis?: Record<string, unknown> | null): Promise<ActionResult<{ id: number | string; statusChanged: boolean; nummer?: string }>> {
     const parsed = FactuurSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -70,28 +77,47 @@ export async function upsertFactuur(input: unknown): Promise<ActionResult<{ id: 
     if (id) {
         /* Detect of de status verandert — voor de UI om de inventory-cascade
            trigger te kunnen aanroepen na succes. */
-        const { data: oldFactuur } = await supabase
-            .from('facturen').select('status').eq('id', id).maybeSingle();
-        const oldStatus = oldFactuur?.status ?? null;
+        const { data: oldFactuur, error: leesFout } = await supabase
+            .from('facturen').select('*').eq('id', id).maybeSingle();
+        if (leesFout) return { error: leesFout.message };
+        if (!oldFactuur) return { error: 'Deze factuur bestaat niet meer.' };
+        const wilNummer = basis ? rest.nummer !== basis.nummer : rest.nummer !== oldFactuur.nummer;
+        if (wilNummer) {
+            const { data: bezet, error: nummerFout } = await supabase.from('facturen').select('id')
+                .eq('organization_id', mem.organization_id).eq('nummer', rest.nummer).neq('id', id).limit(1);
+            if (nummerFout) return { error: 'Het factuurnummer is nu niet te controleren. Er is niets opgeslagen.' };
+            if ((bezet ?? []).length > 0) return { error: 'validation', fields: { nummer: ['Dit factuurnummer bestaat al.'] } };
+        }
 
-        const { data, error } = await supabase
-            .from('facturen').update(rest).eq('id', id)
-            .select('id, status').single();
-        if (error) return { error: error.message };
+        /* Zonder basis (een oud scherm dat nog openstaat) geldt de rij van nu: dan is er niets te vergelijken. */
+        const r = await veiligBijwerken(supabase, 'facturen', id, rest, basis ?? oldFactuur, ['status']);
+        if (r.ok === false) return { error: r.error };
 
-        const statusChanged = oldStatus !== data.status && (data.status === 'verzonden' || data.status === 'betaald');
+        const status = r.huidig.status as string;
+        const statusChanged = oldFactuur.status !== status && (status === 'verzonden' || status === 'betaald');
         revalidatePath('/facturen');
         revalidatePath('/financien');
-        return { data: { id: data.id, statusChanged } };
+        return { data: { id, statusChanged } };
     }
 
-    const { data, error } = await supabase
-        .from('facturen').insert({ ...rest, organization_id: mem.organization_id }).select('id').single();
-    if (error) return { error: error.message };
-
-    revalidatePath('/facturen');
-    revalidatePath('/financien');
-    return { data: { id: data.id, statusChanged: false } };
+    /* Het nummer op het scherm kan al vergeven zijn. Dan het volgende vrije, vers uit de database. */
+    let nummer = rest.nummer;
+    try {
+        nummer = await vrijOf(supabase, 'facturen', mem.organization_id, nummer);
+        for (let poging = 0; ; poging++) {
+            const { data, error } = await supabase
+                .from('facturen').insert({ ...rest, nummer, organization_id: mem.organization_id }).select('id').single();
+            if (!error) {
+                revalidatePath('/facturen');
+                revalidatePath('/financien');
+                return { data: { id: data.id, statusChanged: false, nummer } };
+            }
+            if (!isDubbelNummer(error) || poging >= 3) return { error: error.message };
+            nummer = await vrijNummer(supabase, 'facturen', mem.organization_id, prefixVan(nummer));
+        }
+    } catch (e) {
+        return { error: e instanceof Error ? e.message : 'De factuur is niet opgeslagen.' };
+    }
 }
 
 /* ─── deleteFactuur ─────────────────────────────────────────── */

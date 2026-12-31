@@ -35,8 +35,17 @@ export const SPEELRUIMTE_MS = 20 * 60_000;
 export const INLOOP_MS = 26 * 60 * 60_000;
 
 const tijd = (iso: string) => new Date(iso).getTime();
+const uurNL = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', hour: '2-digit', hourCycle: 'h23' });
 
-export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: Date | null, gebouwdOp: Date | null = null): Bolletje {
+/** De momenten waarop de taak echt iets moest doen. Met twee roosters (zomer- en wintertijd) telt alleen het moment op het goede uur in Nederland. */
+function gepland(t: GeplandeTaak, van: Date, tot: Date, max: number): Date[] {
+    if (t.uurNL === undefined) return runsTussen(t.rooster, van, tot, max);
+    return [t.rooster, ...(t.ookRooster ? [t.ookRooster] : [])].flatMap((r) => runsTussen(r, van, tot, 400))
+        .filter((d) => Number(uurNL.format(d)) === t.uurNL).sort((a, b) => b.getTime() - a.getTime()).slice(0, max);
+}
+
+/** `gezienOp`: sinds wanneer het onderhoud deze taak kent. Zonder die datum is hij nieuw in deze versie. */
+export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: Date | null, gebouwdOp: Date | null = null, gezienOp: Date | null = null): Bolletje {
     const eigen = runs.filter((r) => r.taak === t.taak).sort((a, b) => tijd(b.gestart) - tijd(a.gestart));
     const laatste = eigen[0] ?? null;
     const laatsteGelukt = eigen.find((r) => r.gelukt) ?? null;
@@ -45,12 +54,13 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
     /* Wat had er moeten lopen sinds de laatste run (of sinds het logboek begon), met speelruimte? */
     const peil = new Date(nu.getTime() - SPEELRUIMTE_MS);
     const vanaf = laatste ? new Date(tijd(laatste.gestart)) : logboekSinds;
-    const gemist = vanaf && peil > vanaf ? runsTussen(t.rooster, vanaf, peil, 3).length : 0;
+    const gemist = vanaf && peil > vanaf ? gepland(t, vanaf, peil, 3).length : 0;
 
     if (!laatste) {
-        /* Een nieuwe taak bestaat pas sinds deze versie. Daarvoor kon hij niets missen. */
-        const bestaatSinds = logboekSinds && gebouwdOp && gebouwdOp > logboekSinds ? gebouwdOp : logboekSinds;
-        if (bestaatSinds && (peil <= bestaatSinds || runsTussen(t.rooster, bestaatSinds, peil, 1).length === 0)) return { ...basis, kleur: 'grijs', reden: gemist ? 'Nog niet gelopen in deze versie.' : 'Nog niet aan de beurt geweest.', fout: null };
+        /* Een nieuwe taak kon niets missen voordat hij bestond. Kende het onderhoud hem al, dan maakt een nieuwe versie hem niet opnieuw nieuw. */
+        const begin = gezienOp ?? gebouwdOp;
+        const bestaatSinds = logboekSinds && begin && begin > logboekSinds ? begin : logboekSinds;
+        if (bestaatSinds && (peil <= bestaatSinds || gepland(t, bestaatSinds, peil, 1).length === 0)) return { ...basis, kleur: 'grijs', reden: gemist ? 'Nog niet gelopen in deze versie.' : 'Nog niet aan de beurt geweest.', fout: null };
         const lang = logboekSinds && nu.getTime() - logboekSinds.getTime() > INLOOP_MS;
         if (lang && gemist > 0) return { ...basis, kleur: 'rood', reden: 'Nog nooit gelopen sinds het logboek begon.', fout: null };
         return { ...basis, kleur: 'oranje', reden: 'Nog geen logregel.', fout: null };
@@ -67,7 +77,7 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
 const VOLGORDE: Record<Kleur, number> = { rood: 0, oranje: 1, grijs: 2, groen: 3 };
 
 /** Alle bolletjes, rood bovenaan. Taken uit pg_cron die daar (nog) niet bestaan, vallen weg. */
-export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; logboekSinds: Date | null; gebouwdOp?: Date | null; pgCronJobs?: Set<string> }): Bolletje[] {
+export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; logboekSinds: Date | null; gebouwdOp?: Date | null; gezien?: ReadonlyMap<string, Date>; pgCronJobs?: Set<string>; /** Het logboek van de database was niet te lezen: dan weten we van die taken niets. */ pgOnleesbaar?: boolean }): Bolletje[] {
     const bekend = new Set(o.taken.map((t) => t.taak));
     /* Een taak die wel logt maar (nog) niet in dit rooster staat, bijvoorbeeld van
        een andere branch: alleen op de laatste run beoordelen. */
@@ -81,8 +91,10 @@ export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; log
         };
     });
     return [...o.taken
-        .filter((t) => t.bron !== 'pg_cron' || !o.pgCronJobs || o.pgCronJobs.has(t.taak))
-        .map((t) => bolletje(t, o.runs, o.nu, o.logboekSinds, o.gebouwdOp)), ...onbekend]
+        .filter((t) => t.bron !== 'pg_cron' || o.pgOnleesbaar || !o.pgCronJobs || o.pgCronJobs.has(t.taak))
+        .map((t): Bolletje => t.bron === 'pg_cron' && o.pgOnleesbaar
+            ? { taak: t.taak, wat: t.wat, kleur: 'oranje', reden: 'Het logboek van deze taak was niet te lezen.', laatsteRun: null, laatsteGelukt: null, fout: null }
+            : bolletje(t, o.runs, o.nu, o.logboekSinds, o.gebouwdOp, o.gezien?.get(t.taak))), ...onbekend]
         .sort((a, b) => VOLGORDE[a.kleur] - VOLGORDE[b.kleur] || a.taak.localeCompare(b.taak));
 }
 

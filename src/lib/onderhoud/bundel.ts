@@ -25,3 +25,21 @@ export function bundel<T extends Bundelbaar>(rijen: T[]): Gebundeld<T>[] {
     }
     return [...uit.values()];
 }
+
+/** Wat er sinds de melding goed ging: per taak de laatste gelukte keer, en de laatste controle van de koppelingen. */
+export interface Herstel {
+    gelukt: ReadonlyMap<string, string>;
+    koppelingen: readonly { naam: string; wie?: string | null; kleur: string }[];
+    koppelingenOp: string | null;
+}
+
+/** Is deze storing voorbij? Alleen als dezelfde taak ná de melding goed liep, of dezelfde koppeling daarna groen was. */
+export function hersteld(m: Bundelbaar, h: Herstel): boolean {
+    const sinds = Date.parse(m.created_at);
+    if (m.soort === 'fout') {
+        const goed = h.gelukt.get(m.taak.split('?')[0]);
+        return goed !== undefined && Date.parse(goed) > sinds;
+    }
+    if (m.soort !== 'koppeling' || !h.koppelingenOp || Date.parse(h.koppelingenOp) <= sinds) return false;
+    return h.koppelingen.some((k) => k.kleur === 'groen' && stam(m) === `koppeling:${k.naam}:${k.wie ?? ''}`);
+}

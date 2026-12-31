@@ -29,40 +29,39 @@ type MeldingMetLink = Melding & { reparatieLink: string | null };
 export default function OnderhoudScherm({ cijfers, meldingen, bolletjes, koppelingen, koppelingenOp, kosten }: {
     /** De cijfers komen van de server en staan onder de tafel. */
     cijfers: ReactNode;
-    meldingen: MeldingMetLink[];
-    bolletjes: Bolletje[];
-    koppelingen: Koppeling[];
+    /** `null` hier en hieronder: niet te lezen, en dat is iets anders dan niets. */
+    meldingen: MeldingMetLink[] | null;
+    bolletjes: Bolletje[] | null;
+    koppelingen: Koppeling[] | null;
     koppelingenOp: string | null;
-    kosten: { dagen: string[]; kettingen: string[]; rijen: KettingDag[] };
+    kosten: { dagen: string[]; kettingen: string[]; rijen: KettingDag[] } | null;
 }) {
     const router = useRouter();
     const [bezig, setBezig] = useState<string | null>(null);
+    const [fout, setFout] = useState<string | null>(null);
 
-    async function kies(id: string, actie: string, extra: Record<string, unknown> = {}) {
-        setBezig(id);
+    async function stuur(wat: string, adres: string, inhoud: Record<string, unknown>, mislukt: string) {
+        setBezig(wat); setFout(null);
         try {
-            await fetch('/api/onderhoud/melding', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, actie, ...extra }) });
+            const r = await fetch(adres, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(inhoud) });
+            const uit = (await r.json().catch(() => null)) as { ok?: boolean; fouten?: string[] } | null;
+            if (!r.ok || uit?.ok === false) setFout(uit?.fouten?.length ? `Het nakijken is niet helemaal gelukt: ${uit.fouten.join('; ')}.` : mislukt);
             router.refresh();
+        } catch {
+            setFout(mislukt);
         } finally {
             setBezig(null);
         }
     }
+    const kies = (id: string, actie: string, extra: Record<string, unknown> = {}) => stuur(id, '/api/onderhoud/melding', { id, actie, ...extra }, 'Je keuze is niet bewaard. Probeer het nog eens.');
+    const draaiNu = (wat: 'koppelingen' | 'onderhoud') => stuur(wat, '/api/onderhoud/nu', { wat }, 'Het nakijken is niet gelukt. Probeer het zo nog eens.');
 
-    async function draaiNu(wat: 'koppelingen' | 'onderhoud') {
-        setBezig(wat);
-        try {
-            await fetch('/api/onderhoud/nu', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wat }) });
-            router.refresh();
-        } finally {
-            setBezig(null);
-        }
-    }
-
-    const bedrag = (k: string, d: string) => kosten.rijen.find((r) => r.ketting === k && r.dag === d)?.eur ?? 0;
+    const bedrag = (k: string, d: string) => (kosten?.rijen ?? []).find((r) => r.ketting === k && r.dag === d)?.eur ?? 0;
 
     return (
         <div className="oh">
-            {meldingen.length === 0 ? <Tafel taken={[]} /> : <Lijst kop="Op jouw tafel">
+            {fout && <p role="alert" className="oh-fout">{fout}</p>}
+            {meldingen === null ? <Lijst kop="Op jouw tafel"><Leeg titel="De meldingen zijn nu niet te lezen" tekst="Er kan dus iets stuk zijn dat je hier niet ziet. Vernieuw de pagina om het nog eens te proberen." /></Lijst> : meldingen.length === 0 ? <Tafel taken={[]} /> : <Lijst kop="Op jouw tafel">
                 {meldingen.map((m) => (
                     <div key={m.id} className="oh-melding">
                         <Rij
@@ -91,7 +90,7 @@ export default function OnderhoudScherm({ cijfers, meldingen, bolletjes, koppeli
             {cijfers}
 
             <Lijst kop="Geplande taken" rechts={<Button size="sm" variant="ghost" disabled={bezig !== null} onClick={() => draaiNu('onderhoud')}>{bezig === 'onderhoud' ? 'Bezig…' : 'Nu nakijken'}</Button>}>
-                {bolletjes.map((b) => (
+                {bolletjes === null ? <Leeg titel="Het logboek is nu niet te lezen" tekst="Of alles vannacht liep, is dus niet te zeggen." /> : bolletjes.map((b) => (
                     <Rij
                         key={b.taak}
                         voor={<Stip kleur={b.kleur} />}
@@ -102,14 +101,14 @@ export default function OnderhoudScherm({ cijfers, meldingen, bolletjes, koppeli
                 ))}
             </Lijst>
 
-            <Lijst kop="Koppelingen" rechts={<span className="oh-kop-rechts"><span className="oh-tijd">{koppelingenOp ? tijd.format(new Date(koppelingenOp)) : 'nog niet gecontroleerd'}</span><Button size="sm" variant="ghost" disabled={bezig !== null} onClick={() => draaiNu('koppelingen')}>{bezig === 'koppelingen' ? 'Bezig…' : 'Nu controleren'}</Button></span>}>
-                {koppelingen.length === 0 ? <Leeg titel="Nog geen controle" tekst="De Koppelingwachter draait elke ochtend om 06:20." /> : koppelingen.map((k, i) => (
+            <Lijst kop="Koppelingen" rechts={<span className="oh-kop-rechts"><span className="oh-tijd">{koppelingenOp ? tijd.format(new Date(koppelingenOp)) : koppelingen ? 'nog niet gecontroleerd' : ''}</span><Button size="sm" variant="ghost" disabled={bezig !== null} onClick={() => draaiNu('koppelingen')}>{bezig === 'koppelingen' ? 'Bezig…' : 'Nu controleren'}</Button></span>}>
+                {koppelingen === null ? <Leeg titel="De koppelingen zijn nu niet te lezen" tekst="Of alles werkt, is dus niet te zeggen." /> : koppelingen.length === 0 ? <Leeg titel="Nog geen controle" tekst="De Koppelingwachter draait elke ochtend om 06:20." /> : koppelingen.map((k, i) => (
                     <Rij key={`${k.naam}-${i}`} voor={<Stip kleur={k.kleur} />} titel={<>{k.naam}{k.wie && <span className="oh-tijd"> · {k.wie}</span>}</>} sub={k.zin} />
                 ))}
             </Lijst>
 
             <Lijst kop="AI-kosten per ketting per dag">
-                {kosten.kettingen.length === 0 ? <Leeg titel="Geen AI-kosten" tekst="De afgelopen 7 dagen is er niets geboekt." /> : (
+                {kosten === null ? <Leeg titel="De kosten zijn nu niet te lezen" tekst="Er kan dus wel iets uitgegeven zijn." /> : kosten.kettingen.length === 0 ? <Leeg titel="Geen AI-kosten" tekst="De afgelopen 7 dagen is er niets geboekt." /> : (
                     <div className="oh-tabel-rol">
                         <table className="oh-tabel">
                             <thead>

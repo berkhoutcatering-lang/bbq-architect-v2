@@ -9,16 +9,30 @@ import { leverancierSleutel, type Artikel, type Bon, type InkoopProduct } from '
 
 export interface LeverancierRij { sleutel: string; naam: string; maanden: number[]; cents: number; bonnen: number; zonderBedrag: number }
 
+/** Een bon waarvan de bedragen niet kunnen kloppen. Alleen melden: het kantoor past nooit zelf een bon aan. */
+export interface BonNakijken { bonId: number; datum: string; naam: string; netto: number | null; btw: number | null; totaal: number | null; wat: 'geen-netto' | 'telt-niet-op' }
+export interface Uitgaven { rijen: LeverancierRij[]; maandtotaal: number[]; zonderBedrag: number; zonderDatum: number; /** Nieuwste eerst. */ nakijken: BonNakijken[] }
+/** Afronden per btw-soort scheelt hooguit een paar cent. */
+const SPELING = 0.055;
+
+function watKloptNiet(b: Bon): BonNakijken['wat'] | null {
+    /* Nul zonder btw terwijl er wel iets betaald is: dan is het bedrag niet gelezen. */
+    if (b.netto === null || (b.netto === 0 && (b.totaal ?? 0) !== 0)) return 'geen-netto';
+    if (b.totaal === null || b.btw === null || b.btw === undefined) return null;
+    return Math.abs(b.netto + b.btw - b.totaal) > SPELING ? 'telt-niet-op' : null;
+}
+
 /** De laatste `aantal` maanden tot en met die van vandaag, oudste eerst: "2026-12". */
 export function maandenTot(vandaag: string, aantal: number): string[] {
     const j = Number(vandaag.slice(0, 4)), m = Number(vandaag.slice(5, 7)) - 1;
     return Array.from({ length: aantal }, (_, i) => new Date(Date.UTC(j, m - (aantal - 1 - i), 1)).toISOString().slice(0, 7));
 }
 
-export function perLeverancier(bonnen: Bon[], leveranciers: Map<number, string>, maanden: string[]): { rijen: LeverancierRij[]; maandtotaal: number[]; zonderBedrag: number; zonderDatum: number } {
+export function perLeverancier(bonnen: Bon[], leveranciers: Map<number, string>, maanden: string[]): Uitgaven {
     const plek = new Map(maanden.map((m, i) => [m, i]));
     const uit = new Map<string, LeverancierRij>();
     const maandtotaal = maanden.map(() => 0);
+    const nakijken: BonNakijken[] = [];
     let zonderBedrag = 0, zonderDatum = 0;
     for (const b of bonnen) {
         if (!b.datum) { zonderDatum++; continue; }
@@ -27,13 +41,15 @@ export function perLeverancier(bonnen: Bon[], leveranciers: Map<number, string>,
         const sleutel = leverancierSleutel(b.leverancier_id, b.winkel);
         const rij = uit.get(sleutel) ?? { sleutel, naam: (b.leverancier_id !== null ? leveranciers.get(b.leverancier_id) : null) ?? b.winkel ?? 'Leverancier onbekend', maanden: maanden.map(() => 0), cents: 0, bonnen: 0, zonderBedrag: 0 };
         rij.bonnen++;
-        if (b.netto === null) { rij.zonderBedrag++; zonderBedrag++; } else {
-            const c = Math.round(b.netto * 100);
+        const wat = watKloptNiet(b);
+        if (wat) nakijken.push({ bonId: b.id, datum: b.datum, naam: rij.naam, netto: b.netto, btw: b.btw ?? null, totaal: b.totaal, wat });
+        if (wat === 'geen-netto') { rij.zonderBedrag++; zonderBedrag++; } else {
+            const c = Math.round(b.netto! * 100);
             rij.maanden[i] += c; rij.cents += c; maandtotaal[i] += c;
         }
         uit.set(sleutel, rij);
     }
-    return { rijen: [...uit.values()].sort((a, b) => b.cents - a.cents || a.naam.localeCompare(b.naam, 'nl')), maandtotaal, zonderBedrag, zonderDatum };
+    return { rijen: [...uit.values()].sort((a, b) => b.cents - a.cents || a.naam.localeCompare(b.naam, 'nl')), maandtotaal, zonderBedrag, zonderDatum, nakijken: nakijken.sort((a, b) => b.datum.localeCompare(a.datum) || b.bonId - a.bonId) };
 }
 
 /* ── Prijzen die veranderden ── */

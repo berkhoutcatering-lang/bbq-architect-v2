@@ -53,3 +53,15 @@ it('winkelprijs: Mister Hop, anders het midden van minstens twee', () => {
     expect(marktprijs([p('A', 400), p('B', 460)])).toBe(430);
     expect(marktprijs([p('A', 400)])).toBe(null);
 });
+
+describe('winkelprijzen lezen', () => {
+    it('laat een link die jij stopte helemaal weg, ook wat er eerder gelezen is', async () => {
+        const { leesBronnen } = await import('./markt');
+        const rij = (url: string, gezien_op: string, gestopt: boolean) => ({ bier: 'proefbier', winkel: url, url, prijs_cents: 300, gezien_op, gestopt });
+        const rijen = [rij('a', '2026-12-20', false), rij('a', '2026-12-27', true), rij('b', '2026-12-27', false)];
+        const q: Record<string, unknown> = {}; for (const k of ['select', 'eq', 'gte', 'in', 'order']) q[k] = () => q;
+        q.range = async (a: number) => ({ data: a ? [] : rijen, error: null });
+        const uit = await leesBronnen({ from: () => q } as never, 'org', new Date('2026-12-31'));
+        expect(uit.data.map((r) => r.winkel)).toEqual(['b']);
+    });
+});

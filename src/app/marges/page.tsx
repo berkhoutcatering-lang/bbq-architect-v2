@@ -4,19 +4,20 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase';
 import { useConfirm } from '@/components/ConfirmDialog';
 import EmptyState from '@/components/EmptyState';
-import { CheckSquare, CheckCheck, Trash2, Loader2, Search, ArrowRight, Sparkles, Plus, X, BarChart3, LayoutGrid, Wand2, UtensilsCrossed } from 'lucide-react';
+import { AlertTriangle, CheckSquare, CheckCheck, Trash2, Loader2, Search, ArrowRight, Sparkles, Plus, X, BarChart3, LayoutGrid, Wand2, UtensilsCrossed } from 'lucide-react';
 import { RequireTier } from '@/components/PaywallPrompt';
 
 import GerechtKaart, { GANGEN, type GerechtData, type GangConfig, getGang } from './GerechtKaart';
 import GerechtDetailsModal from './GerechtDetailsModal';
 import { MapStation, GangPickerModal } from './MapStation';
 import { BCGMatrix, QuadrantCards } from './BCGMatrix';
-import { besteGerecht, bouwAnalyse } from '@/lib/menu/bcgAnalysis';
+import { laadAnalyse } from '@/lib/menu/laadAnalyse';
+import { besteGerecht, bouwAnalyse, kostenPerGerecht } from '@/lib/menu/bcgAnalysis';
 import { median, type Quadrant } from '@/lib/menu/bcgBerekening';
-import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
 import MargesBackground from './_components/MargesBackground';
 import Link from 'next/link';
-import { WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
+import Button from '@/components/Button';
+import { Melding, WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
 import { formatEur } from '@/lib/format';
 import WinnerSpotlight from './_components/WinnerSpotlight';
 
@@ -24,8 +25,9 @@ export default function MenuEngineering() {
   const showConfirm = useConfirm();
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [gerechten, setGerechten] = useState<GerechtData[]>([]);
-  const [gangen, setGangen] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  /* Een mislukte lezing is geen lege menukaart: dan staan er geen cijfers. */
+  const [fout, setFout] = useState(false);
   const [search, setSearch] = useState('');
   const [gangFilter, setGangFilter] = useState('alle');
   const [view, setView] = useState('kaarten');
@@ -34,7 +36,6 @@ export default function MenuEngineering() {
   const [eventsData, setEventsData] = useState<any[]>([]);
   const [offertesData, setOffertesData] = useState<any[]>([]);
   const [inventoryData, setInventoryData] = useState<any[]>([]);
-  const [fullGerechten, setFullGerechten] = useState<any[]>([]);
 
   const [mapData, setMapData] = useState<Record<string, GerechtData[]>>({});
 
@@ -92,39 +93,25 @@ export default function MenuEngineering() {
     });
   }
 
+  const laad = useCallback(async function () {
+    const bron = await laadAnalyse(supabase, 'id,naam,gang_slug,beschrijving,tags,allergenen,kostprijs_pp,total_cost_cents,actief,ingredienten,ingredient_costs,bereidingswijze,verkoopprijs,marge_pct,pijnpunten,toppunten,foto_prompt');
+    setFout(bron.fout);
+    if (!bron.fout) {
+      setMapData(Object.fromEntries(GANGEN.map(function (g) { return [g.slug, []]; })));
+      setGerechten(bron.gerechten);
+      setEventsData(bron.events);
+      setOffertesData(bron.offertes);
+      setInventoryData(bron.voorraad);
+    }
+    setLoading(false);
+  }, []);
+
   useEffect(function () {
-    if (!supabase) { setLoading(false); return; }
-    Promise.all([
-      supabase.from('gangen').select('*').order('volgorde'),
-      supabase.from('gerechten').select('id,naam,gang_slug,beschrijving,tags,allergenen,kostprijs_pp,total_cost_cents,actief,ingredienten,bereidingswijze,verkoopprijs,marge_pct,pijnpunten,toppunten,foto_prompt').order('volgorde'),
-      supabase.from('events').select('id,menu'),
-      supabase.from('offertes').select('id,menu_selectie,basis_prijs_pp,aantal_gasten'),
-      supabase.from('inventory').select('id,naam,unit,purchase_price,yield_factor,last_price_eur,last_price_at'),
-      supabase.from('gerechten').select('id,naam,gang_slug,ingredient_costs,kostprijs_pp,total_cost_cents,verkoopprijs'),
-    ]).then(function (results: any[]) {
-      const gangenData = results[0].data || [];
-      const gerechtenData = results[1].data || [];
-
-      setGangen(gangenData);
-
-      const initMap: Record<string, GerechtData[]> = {};
-      GANGEN.forEach(function (g) { initMap[g.slug] = []; });
-      setMapData(initMap);
-
-      setGerechten(gerechtenData);
-
-      // BCG Matrix data
-      setEventsData(results[2].data || []);
-      setOffertesData(results[3].data || []);
-      setInventoryData(results[4].data || []);
-      setFullGerechten(results[5].data || []);
-
-      setLoading(false);
-    });
+    laad();
     return function () {
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     };
-  }, []);
+  }, [laad]);
 
   const filtered = useMemo(function () {
     const q = search.toLowerCase();
@@ -273,10 +260,11 @@ export default function MenuEngineering() {
       : 38.5;
   }, [offertesData]);
 
+  const kostPer = useMemo(function () { return kostenPerGerecht(gerechten, inventoryData); }, [gerechten, inventoryData]);
   const stats = useMemo(function () {
-    const kosten = gerechten.map(function (g) { return effectieveKostprijsPP(g); }).filter(function (k) { return k > 0; });
+    const kosten = gerechten.map(function (g) { return kostPer[String(g.id)] ?? 0; }).filter(function (k) { return k > 0; });
     return { totaal: gerechten.length, metKostprijs: kosten.length, middenKost: kosten.length > 0 ? median(kosten) : null };
-  }, [gerechten]);
+  }, [gerechten, kostPer]);
 
   const gangOptions = useMemo(function () {
     const slugs = Array.from(new Set(gerechten.map(function (g) { return g.gang_slug; }).filter(Boolean)));
@@ -284,7 +272,7 @@ export default function MenuEngineering() {
     return result;
   }, [gerechten]);
 
-  const analyse = useMemo(function () { return bouwAnalyse(fullGerechten, eventsData, offertesData, inventoryData); }, [fullGerechten, eventsData, offertesData, inventoryData]);
+  const analyse = useMemo(function () { return bouwAnalyse(gerechten, eventsData, offertesData, inventoryData); }, [gerechten, eventsData, offertesData, inventoryData]);
   const inVak = (q: Quadrant) => analyse.gerechten.filter((d) => d.quadrant === q).length;
   const beste = useMemo(function () {
     const actief = new Set(gerechten.filter(function (g) { return g.actief; }).map(function (g) { return g.id; }));
@@ -296,6 +284,17 @@ export default function MenuEngineering() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200, color: 'color-mix(in srgb, var(--text) 65%, transparent)', fontSize: 14 }}>
         <Loader2 size={16} className="animate-spin" style={{ marginRight: 8 }} /> Menu laden...
       </div>
+    );
+  }
+
+  if (fout) {
+    return (
+      <RequireTier feature="menu_engineering">
+        <div className="main-content"><div className="wb vd wb-breed">
+          <WerkbladKop titel="Marges" />
+          <Melding icoon={<AlertTriangle size={15} />} actie={<Button size="sm" onClick={laad}>Opnieuw proberen</Button>}>De gerechten, offertes of voorraad konden niet geladen worden. Daarom staan hier geen cijfers.</Melding>
+        </div></div>
+      </RequireTier>
     );
   }
 
@@ -497,6 +496,7 @@ export default function MenuEngineering() {
                 isSelected={(id: number) => selectedIds.includes(id)}
                 onToggleSelect={toggleSelect}
                 menuPrice={avgVerkoopprijs}
+                kost={kostPer[String(g.id)] ?? 0}
               />
             );
           })}
@@ -557,7 +557,7 @@ export default function MenuEngineering() {
                 {GANGEN.map(function (gang) {
                   const lijst = mapData[gang.slug] || [];
                   return (
-                    <MapStation key={gang.slug} gang={gang} gerechten={lijst} onRemove={removeFromMap} onPublish={publishGang} onDrop={(gerechthId: string) => {
+                    <MapStation key={gang.slug} gang={gang} gerechten={lijst} kosten={kostPer} onRemove={removeFromMap} onPublish={publishGang} onDrop={(gerechthId: string) => {
                       const g = gerechten.find(x => String(x.id) === String(gerechthId));
                       if (g) placeInMap(g, gang.slug);
                     }} />

@@ -11,6 +11,7 @@ import {
     Check, CircleCheck, Info, OctagonAlert, TriangleAlert, Map as MapIcon,
 } from 'lucide-react';
 import type { CourseItem, CourseStatus, AllergyEntry } from '../../_types/service';
+import { allergieOpErnst, allergieWaar, allergieWat } from '../../_lib/allergie';
 import type { TableZoneInfo } from '@/lib/floorPlanZones';
 import type { ServiceZone } from '@/types/database.types';
 import { SB_STATUS, SB_TSTATUS, tafelStatusVan, type TafelStatus } from './helpers';
@@ -55,12 +56,27 @@ export function SBStatusPill({ status }: { status: CourseStatus }) {
 /* ── Allergie-tag: icoon + label, nooit alleen kleur ─────────── */
 export function SBAllergieTag({ a, klein }: { a: AllergyEntry; klein?: boolean }) {
     const streng = a.severity === 'critical';
-    const wat = a.note || a.allergens.join(' + ') || 'allergie';
+    const wat = allergieWat(a);
     return (
         <span className={`sb-allerg ${streng ? 'sb-allerg-streng' : ''} ${klein ? 'sb-allerg-klein' : ''}`}>
             {streng ? <OctagonAlert size={klein ? 11 : 13} /> : <Info size={klein ? 11 : 13} />}
             {wat}
         </span>
+    );
+}
+
+/* ── Alle allergieën van de avond. Altijd in beeld, ook zonder tafelnummer of als er bij die tafel niets te serveren staat ── */
+export function SBAllergieLijst({ allergieen }: { allergieen: AllergyEntry[] }) {
+    if (allergieen.length === 0) return null;
+    return (
+        <section className="sb-allergie-lijst" aria-label="Alle allergieën">
+            <h3>{allergieen.length === 1 ? '1 gast met een allergie' : `${allergieen.length} gasten met een allergie`}</h3>
+            <ul>
+                {allergieOpErnst(allergieen).map((a, i) => (
+                    <li key={i}><span><strong>{allergieWaar(a)}</strong> {a.name}</span><SBAllergieTag a={a} /></li>
+                ))}
+            </ul>
+        </section>
     );
 }
 

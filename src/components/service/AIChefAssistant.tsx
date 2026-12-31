@@ -39,6 +39,8 @@ export interface ChefContext {
     /* Smoker */
     smoker?: { item: string; temp: number; target: number; etaMinutes: number };
     /* Allergie-detail per tafel — Rook moet weten wélke tafel wat heeft */
+    /** Onwaar = nog niet gelezen; een lege lijst betekent dan niet "geen". */
+    allergieGelezen?: boolean;
     allergies?: { person: string; issue: string; severity: string; table?: number; allergens?: string[] }[];
     /* View-context: hub / board / detail / wrapup */
     currentView?: string;
@@ -431,6 +433,7 @@ export default function AIChefAssistant({
                 <button
                     onClick={() => { if (chatInput.trim()) { fetchDirective(chatInput); setChatInput(''); } }}
                     disabled={!chatInput.trim() || loading}
+                    aria-label="Versturen"
                     style={{
                         padding: '10px 14px', borderRadius: 8,
                         background: chatInput.trim() && !loading ? `linear-gradient(180deg, ${c.accent}, ${c.accent}99)` : 'var(--muted-light)',

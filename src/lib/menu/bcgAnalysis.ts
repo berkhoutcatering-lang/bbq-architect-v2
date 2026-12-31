@@ -32,9 +32,13 @@ export function deelIn<T extends { popularity: number; foodcostPP: number }>(ger
 
 /* De rijen komen rauw uit de database, met jsonb in wisselende vormen. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+/** Wat een gerecht per gast kost, in euro; 0 = onbekend. Marges en Analyse gebruiken allebei deze. */
+export const kostPerGast = (g: any, voorraad: any[]): number => effectieveKostprijsPP(g, calcDishFoodcost(g, voorraad));
+export const kostenPerGerecht = (gerechten: any[], voorraad: any[]): Record<string, number> => Object.fromEntries(gerechten.map((g) => [String(g.id), kostPerGast(g, voorraad)]));
+
 export function bouwAnalyse(gerechten: any[], events: any[], offertes: any[], voorraad: any[]): Grenzen & { gerechten: DishAnalysis[] } {
     return deelIn(gerechten.flatMap((g) => {
-        const kost = effectieveKostprijsPP(g, calcDishFoodcost(g, voorraad));
+        const kost = kostPerGast(g, voorraad);
         if (kost <= 0) return [];
         return [{
             id: g.id as number, naam: g.naam as string, gang_slug: (g.gang_slug as string) || 'anders', popularity: countDishPopularity(g.naam, g.id, events, offertes),

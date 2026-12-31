@@ -27,7 +27,10 @@ import Button from '@/components/Button';
 import { Werkblad, WerkbladKop, Tafel, Cijfers, Cijfer, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type LabelToon, type MeerItem } from '@/components/werkblad/Werkblad';
 import FollowUpPrompt, { type FollowUpAction } from '@/components/FollowUpPrompt';
 import SyncCascade, { type CascadeStep } from '@/components/SyncCascade';
-import { runAcceptanceWorkflow } from '@/lib/acceptance-workflow';
+import { autoCreateFactuur, runAcceptanceWorkflow } from '@/lib/acceptance-workflow';
+import { useBasis } from '@/hooks/useBasis';
+import { veiligBijwerken } from '@/lib/bewerken';
+import { isDubbelNummer, vrijOf } from '@/lib/vrijNummer';
 import { mapOfferteToEventStatus, isOfferteAccepted } from '@/lib/statuses';
 import { calcOfferteMarge } from '@/lib/costCalculations';
 import { Link as LinkIcon, Plus, Trash2, Save, UtensilsCrossed, Mail, FileText, Copy, FileDown, Sparkles, Palette, ChefHat, Gauge, Fuel, List as ListIcon, UserRound, ChevronDown, ChevronRight, Check, Info, CircleDollarSign, Receipt, Search } from 'lucide-react';
@@ -68,6 +71,8 @@ function OffDropdown({ trigger, children }: { trigger: (open: boolean, toggle: (
 
 /* Catering-BTW is in NL altijd 0 / 9 / 21 (0 = B2B reverse-charge, 9 = voeding,
    21 = service/alcohol). Compacte custom picker — native <select> mis-paint. */
+const kopie = (o: Offerte): Record<string, any> => JSON.parse(JSON.stringify(o));
+
 const BTW_OPTIONS = [0, 9, 21];
 function OffBtwSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
     const [open, setOpen] = useState(false);
@@ -178,6 +183,7 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
     const showConfirm = useConfirm();
     const [editing, setEditing] = useState<string | number | null>(null);
     const [form, setForm] = useState<Record<string, any> | null>(null);
+    const basis = useBasis(editing, offertes, form, kopie, setForm);
     const [showWizard, setShowWizard] = useState(false);
     const [showAiWizard, setShowAiWizard] = useState(false);
     const [showCanvas, setShowCanvas] = useState(false);
@@ -392,7 +398,7 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
         newOfferte();
     }
 
-    function editOfferte(o: Offerte) { setPriceModeByRow({}); setMoneyDraftByCell({}); setEditing(o.id); setForm(JSON.parse(JSON.stringify(o))); }
+    function editOfferte(o: Offerte) { setPriceModeByRow({}); setMoneyDraftByCell({}); setEditing(o.id); setForm(kopie(o)); }
     function setField(key: string, val: any) { setForm(Object.assign({}, form, { [key]: val })); }
     function setItems(items: Array<Record<string, any>>) {
         setField('items', recalculateDiscountLines(items));
@@ -602,6 +608,14 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
         return validateAll({ client_naam: form!.client_naam, datum: form!.datum, items: form!.items });
     }
 
+    /** Alleen wat jij veranderde. Heeft de klant intussen getekend, dan blijft dat staan en hoor je het. */
+    async function bewaarWijziging(rest: Record<string, any>): Promise<boolean> {
+        const r = await veiligBijwerken(supabase, 'offertes', editing as number, rest, (basis.current ?? {}) as unknown as Record<string, unknown>, ['status']);
+        if (r.ok === false) { showToast(r.error, 'error'); return false; }
+        loadOffertes();
+        return true;
+    }
+
     async function saveOfferte() {
         if (!validateOfferte()) return;
 
@@ -610,8 +624,15 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
             let quoteId: number | string | null = null;
 
             if (editing === 'new') {
-                const insertedRow: any = await insert(formToSave);
-                showToast('Offerte aangemaakt', 'success');
+                /* Het nummer komt van de lijst op het scherm; die kan van gisteren zijn. */
+                const gewenst = String(formToSave.nummer || '');
+                if (orgId && gewenst) formToSave.nummer = await vrijOf(supabase, 'offertes', orgId, gewenst);
+                const insertedRow: any = await insert(formToSave).catch(async function (e) {
+                    if (!orgId || !isDubbelNummer(e)) throw e;
+                    formToSave.nummer = await vrijOf(supabase, 'offertes', orgId, formToSave.nummer);
+                    return insert(formToSave);
+                });
+                showToast(formToSave.nummer !== gewenst ? `Nummer ${gewenst} bestond al. De offerte heet nu ${formToSave.nummer}.` : 'Offerte aangemaakt', 'success');
 
                 quoteId = insertedRow && insertedRow.id ? insertedRow.id : null;
                 if (!quoteId) {
@@ -622,7 +643,7 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
                 }
             } else {
                 const { id, created_at, ...rest } = formToSave;
-                await update(editing as number, rest);
+                if (!await bewaarWijziging(rest)) return;
                 showToast('Offerte bijgewerkt', 'success');
                 quoteId = editing as number;
             }
@@ -631,7 +652,7 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
             const eventId = quoteId ? await syncQuoteToEvent(quoteId, formToSave) : null;
 
             // Trigger acceptance workflow if status warrants it
-            await triggerWorkflowIfAccepted(eventId, formToSave);
+            await triggerWorkflowIfAccepted(eventId, Object.assign({ organization_id: orgId }, formToSave, { id: quoteId ? Number(quoteId) : undefined }));
 
             setEditing(null); setForm(null);
         } catch (err) {
@@ -698,28 +719,24 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
         });
     }
 
+    /* Volgorde: eerst de offerte, dan de factuur, dan de rest. Zo staat er nooit een factuur bij een offerte die niet
+       is bijgewerkt, en een tweede keer drukken maakt geen tweede factuur (gekoppeld aan de offerte). */
     async function convertToFactuur() {
-        const betaaltermijn = (settings && settings.betaaltermijn) || 14;
-        const factuurNum = nextNummer((settings && settings.factuur_prefix) || 'F2026-', facturen.data.map((f) => f.nummer));
-        const factuurData = {
-            nummer: factuurNum,
-            status: 'concept' as const,
-            client_naam: form!.client_naam,
-            client_adres: form!.client_adres,
-            datum: today(),
-            vervaldatum: addDays(today(), betaaltermijn),
-            items: recalculateDiscountLines(form!.items || [])
-        };
-        await facturen.insert(factuurData);
-        const { id, created_at, ...rest } = Object.assign({}, form, { status: 'geaccepteerd' as const });
-        await update(editing as number, rest);
-        showToast('Factuur aangemaakt vanuit offerte', 'success');
-        const eventId = await syncQuoteToEvent(editing as number, Object.assign({}, form, { status: 'geaccepteerd' }));
-        // Trigger remaining workflow tasks (prep, inkoop, haccp) — factuur already created manually
-        if (eventId) {
-            await triggerWorkflowIfAccepted(eventId, Object.assign({}, form, { status: 'geaccepteerd' }));
+        const offerte = Object.assign({ organization_id: orgId }, form, { status: 'geaccepteerd' as const, items: recalculateDiscountLines(form!.items || []) });
+        try {
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { id, created_at, ...rest } = offerte as Record<string, any>;
+            if (!await bewaarWijziging(rest)) return;
+            const factuur = await autoCreateFactuur(supabase, { offerteId: editing as number, offerteData: offerte, settings, facturenNummers: facturen.data.map((f) => f.nummer) });
+            facturen.refetch();
+            if (!factuur.success) { showToast(factuur.message + '. De offerte is wel bewaard; druk nog eens op Factuur maken.', 'error'); return; }
+            showToast(factuur.message === 'Factuur bestond al' ? 'Bij deze offerte bestaat al een factuur' : factuur.message, 'success');
+            const eventId = await syncQuoteToEvent(editing as number, offerte);
+            if (eventId) await triggerWorkflowIfAccepted(eventId, offerte);
+            setEditing(null); setForm(null);
+        } catch (err) {
+            showToast('Niet alles is gelukt: ' + ((err as Error).message || 'onbekende fout') + '. Kijk bij Facturen of de factuur er staat.', 'error');
         }
-        setEditing(null); setForm(null);
     }
 
     function addItem() { setItems((form!.items || []).concat([{ desc: '', qty: 1, prijs: 0, btw: settings?.default_btw ?? 21 }])); }
@@ -855,6 +872,9 @@ export default function Offertes({ begin }: { begin?: BeginGegevens | null } = {
             if (res.success && !res.fallback && form?.id && form?.status !== 'verzonden') {
                 const hadEerdere = (offertes || []).some(function (o) { return o.status === 'verzonden' && o.id !== form.id; });
                 await update(form.id, { status: 'verzonden' });
+                /* Het formulier blijft open: neem de nieuwe status mee, anders lijkt Opslaan straks een botsing. */
+                if (basis.current) basis.current = { ...basis.current, status: 'verzonden' };
+                setForm(function (f) { return f ? { ...f, status: 'verzonden' } : f; });
                 if (!hadEerdere && orgId) { logActivationEvent(orgId, 'first_quote_sent', { offerte_id: form.id }); }
             }
         }

@@ -25,10 +25,13 @@ import StickyActionBar from '@/components/StickyActionBar';
 import RelatedEntityPills from '@/components/RelatedEntityPills';
 import type { Factuur } from '@/types';
 import { FACTUUR_KEUZES } from '@/lib/factuurStatus';
+import { useBasis } from '@/hooks/useBasis';
 import { upsertFactuur, deleteFactuur as deleteFactuurAction, markFactuurStatus } from './actions';
 import { Bell, Code, CreditCard, FileSpreadsheet, FileText, Link2, Mail, Plus, Receipt, Save, Search, Trash2 } from 'lucide-react';
 
 const STATUS_TOON: Record<string, LabelToon> = { concept: 'info', verzonden: 'let', betaald: 'goed', vervallen: 'fout' };
+
+const kopie = (f: Factuur): Record<string, any> => JSON.parse(JSON.stringify(f));
 
 function hoofdletter(s: string) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
@@ -76,6 +79,8 @@ export default function Facturen() {
             },
         },
     );
+
+    const basis = useBasis(editing, facturen, form, kopie, setForm);
 
     /* ?focus=<id> deep-link — opent de factuur-edit zodra de data geladen is.
        Voedt de ecosysteem-pills vanuit offerte/event/klant ("→ Factuur F2026-X").
@@ -128,7 +133,7 @@ export default function Facturen() {
                 const { id: _id, created_at: _ca, ...rest } = form!;
                 return { id: editing as number, ...rest };
             })();
-        const result = await upsertFactuur(payload);
+        const result = await upsertFactuur(payload, isNew ? null : basis.current as unknown as Record<string, unknown> | null);
         if (result.error) {
             if (result.fields && Object.keys(result.fields).length > 0) {
                 setServerFieldErrors(result.fields);
@@ -147,7 +152,8 @@ export default function Facturen() {
         }
 
         await refetch();
-        showToast(isNew ? 'Factuur aangemaakt' : 'Factuur bijgewerkt', 'success');
+        const anderNummer = isNew && result.data?.nummer && result.data.nummer !== form!.nummer ? result.data.nummer : null;
+        showToast(anderNummer ? `Nummer ${form!.nummer} bestond al. De factuur heet nu ${anderNummer}.` : isNew ? 'Factuur aangemaakt' : 'Factuur bijgewerkt', 'success');
         if (isNew) {
             setFollowUpTitle('Factuur aangemaakt!');
             setFollowUpActions([

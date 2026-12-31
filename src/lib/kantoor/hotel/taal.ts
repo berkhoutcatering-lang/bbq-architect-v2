@@ -4,6 +4,9 @@
  */
 import type { Status } from './stand';
 
+/** In plaats van "alles klaar" of "rustig", als dat niet te zeggen is. */
+export const NIET_ALLES = 'Niet alles was te lezen', STAAT_STIL = 'Staat deels stil';
+
 export const STATUS_WOORD: Record<Status, string> = {
     bezig: 'Aan het werk', klaar: 'Klaar', vast: 'Loopt vast', wacht_op_jou: 'Wacht op jou', proef: 'Oefende mee', vrij: 'Rustig',
 };

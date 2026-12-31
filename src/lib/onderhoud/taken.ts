@@ -24,7 +24,14 @@ export interface GeplandeTaak {
     bron: Bron;
     /** Korte uitleg in gewone taal, voor het scherm. */
     wat: string;
+    /** Tweede rooster van dezelfde taak (zomer- en wintertijd). Alleen het moment dat op `uurNL` valt, doet echt iets. */
+    ookRooster?: string;
+    uurNL?: number;
 }
+
+/** Zo laat in Nederland zet de ochtendlijst zichzelf klaar; de aanroep op de andere kloktijd doet niets. */
+export const LIJST_UUR = 7;
+const UUR_NL: Record<string, number> = { 'kantoor-lijst': LIJST_UUR };
 
 const WAT: Record<string, string> = {
     'anonymize-floor-plan-guests': 'Gastnamen op plattegronden anoniem maken',
@@ -70,7 +77,11 @@ export function alleTaken(crons: { path: string; schedule: string }[] = vercel.c
     const per = new Map<string, GeplandeTaak>();
     for (const c of crons) {
         const taak = taakVanPad(c.path);
-        per.set(taak, { taak, rooster: c.schedule, bron: 'cron_runs', wat: WAT[taak] ?? taak });
+        const eerder = per.get(taak);
+        per.set(taak, {
+            taak, rooster: c.schedule, bron: 'cron_runs', wat: WAT[taak] ?? taak,
+            ...(eerder && { ookRooster: eerder.rooster }), ...(UUR_NL[taak] !== undefined && { uurNL: UUR_NL[taak] }),
+        });
     }
     return [...per.values(), ...DATABASE_TAKEN];
 }

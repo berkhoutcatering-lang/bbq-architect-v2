@@ -14,7 +14,7 @@ import type { Herinnering } from '@/lib/mail/herinnering';
 import { geldendeBonnen, isOud } from './bonnen';
 import { kantoorTaken, vragenLater, type KantoorTaak } from './lijst';
 import { nachtzin, type Nacht } from './nacht';
-import { alsTitel, gewoon } from './taal';
+import { NIET_ALLES, STAAT_STIL, alsTitel, gewoon } from './taal';
 import { GEBOUWD, KAMERS, KETTINGEN, receptVan, type Kamer } from './register';
 
 /** proef: werk dat in schaduw meeliep. Er is niets mee te doen, dus het wacht niet op jou. */
@@ -78,7 +78,7 @@ export interface Bronnen {
 }
 
 /** oud: een fout van langer dan een dag geleden. Hij blijft staan, maar het lampje gaat er niet meer om aan. */
-export interface PoppetjeStand { id: string; status: Status; zin: string | null; wanneer: string | null; kostenCents: number; oud?: true }
+export interface PoppetjeStand { id: string; status: Status; zin: string | null; wanneer: string | null; kostenCents: number; oud?: true; /** Zijn vaste taak loopt nu niet: er komt niets nieuws bij. */ stil?: true }
 export interface BordRegel { id: string; onderwerp: string; wie: string; status: Status; wanneer: string; oud?: true; /** Waar je dit afhandelt of terugziet. */ href?: string; /** Het mailadres van een onbekende afzender. */ mail?: string }
 
 export interface KamerStand {
@@ -99,6 +99,10 @@ export interface KamerStand {
     oudeFout?: boolean;
     /** Alleen bij Onderhoud: wat er nu stuk is, in één zin. */
     storing?: string;
+    /** Iemand in dit team staat stil door een storing: dan is niet alles klaar. */
+    stil?: true;
+    /** Een bron van deze kamer was niet te lezen: dan zegt "klaar" of "rustig" niets. */
+    onbekend?: true;
 }
 
 export interface Penthouse {
@@ -119,6 +123,8 @@ export interface HotelStand {
     taken: KantoorTaak[];
     /** Wat niet gelezen kon worden; dan is het lijstje misschien niet compleet. */
     mist: string[];
+    /** De versie voor een medewerker: wat op de eigenaar wacht staat er niet in (zie voorMedewerker). */
+    medewerker?: true;
     /** Eén regel over vannacht; null als er niets te melden is. */
     nacht: string | null;
     kelder: {
@@ -170,6 +176,16 @@ const VAKJES_VAN: Record<string, string[]> = {
 };
 
 const STILSTAND = 'Staat stil door een storing. Zie Onderhoud.';
+const HAPERT = 'Draait niet zoals het hoort. Zie Onderhoud.';
+const ONBEKEND = 'Niet te lezen of dit liep.';
+
+/** Welke kamers iets missen als een bron (de namen uit bronnen.ts) niet te lezen is. `alle` = elk team kan er werk in hebben. */
+export const MIST_RAAKT: Record<string, readonly string[] | 'alle'> = {
+    'het werk van het team': 'alle', vragen: 'alle',
+    'de vaste taken': ['onderhoud', ...KAMERS.filter((k) => k.agents.some((a) => a.taken.length)).map((k) => k.slug)],
+    'de koppelingen': ['onderhoud'], leveringen: ['ontvangst'], facturen: ['factuur-prijs', 'ontvangst', 'secretariaat'],
+    'de paspoorten': ['bierkenner'], 'de foto’s': ['studio'], 'de voorstellen': ['etalage'], betalingsherinneringen: [],
+};
 const stuks = (n: number, een: string, meer: string) => `${n} ${n === 1 ? een : meer}`;
 
 function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, BolletjeRij>, taken: string[]): PoppetjeStand {
@@ -177,7 +193,8 @@ function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, Bolle
     /* Een taak die nog niet aan de beurt was (grijs) zegt nog niets over dit poppetje. */
     const bol = taken.map((t) => bolOp.get(t)).filter((x): x is BolletjeRij => Boolean(x) && x!.kleur !== 'grijs');
     const rood = bol.find((x) => x.kleur === 'rood');
-    if (rood) return { id, status: 'vrij', zin: STILSTAND, wanneer: rood.laatsteRun, kostenCents: 0 };
+    if (taken.length && b.mist?.includes('de vaste taken')) return { ...leeg(id), zin: ONBEKEND };
+    if (rood) return { id, status: 'vrij', zin: STILSTAND, wanneer: rood.laatsteRun, kostenCents: 0, stil: true };
 
     if (kamer.slug === 'ontvangst') {
         if (b.teUitpakken > 0) {
@@ -214,7 +231,7 @@ function afgeleid(kamer: Kamer, id: string, b: Bronnen, bolOp: Map<string, Bolle
     }
 
     if (bol.length && bol.every((x) => x.kleur === 'groen')) return { id, status: 'klaar', zin: gewoon(bol[0].reden), wanneer: bol[0].laatsteRun, kostenCents: 0 };
-    if (bol.length) return { id, status: 'vrij', zin: 'Draait niet zoals het hoort. Zie Onderhoud.', wanneer: bol[0].laatsteRun, kostenCents: 0 };
+    if (bol.length) return { id, status: 'vrij', zin: HAPERT, wanneer: bol[0].laatsteRun, kostenCents: 0 };
     return leeg(id);
 }
 
@@ -240,8 +257,12 @@ function storingzin(taken: number, kapot: readonly string[]): string | null {
     return delen.length ? delen.join(', ') : null;
 }
 
+/** Deze lampjes beweren dat er niets meer hoeft. */
+const rust = (s: Status): boolean => s === 'klaar' || s === 'vrij' || s === 'proef';
+
 /** Wat er op de kaart van een kamer staat. Het getal telt alleen wat bij het woord hoort. */
-export function kamerzin(k: Pick<KamerStand, 'lampje' | 'tel' | 'oudeFout'>): string {
+export function kamerzin(k: Pick<KamerStand, 'lampje' | 'tel' | 'oudeFout' | 'stil' | 'onbekend'>): string {
+    if (rust(k.lampje) && (k.onbekend || k.stil)) return k.onbekend ? NIET_ALLES : STAAT_STIL;
     const n = k.lampje === 'klaar' || k.lampje === 'vrij' ? 0 : k.tel[k.lampje];
     /* Met een oude fout is niet alles klaar. */
     const woord = STAND_ZIN[k.oudeFout && k.lampje === 'klaar' ? 'vrij' : k.lampje];
@@ -341,16 +362,20 @@ export function bouwStand(b: Bronnen): HotelStand {
         const storing = kamer.slug === 'onderhoud' && open ? storingzin(storingen.length, b.kapot ?? []) : null;
         const samen: { status: Status; oud?: true }[] = open ? [...agents, reviewer, ...alle, ...(storing ? [{ status: 'vast' as const }] : [])] : [];
         const status = zwaarste(samen.filter((x) => !x.oud).map((x) => x.status));
+        const stil = open && [...agents, reviewer].some((p) => p.stil);
+        const onbekend = open && (b.mist ?? []).some((m) => { const r = MIST_RAAKT[m]; return r === 'alle' || !!r?.includes(kamer.slug); });
+        /* "Alles is klaar" alleen als dat ook te zien is. */
+        const rustig = tel.wacht_op_jou + tel.bezig + tel.vast === 0;
         const manager: PoppetjeStand = {
             id: 'manager',
             status: !open ? 'vrij' : lopend > 0 ? 'bezig' : status === 'vast' ? 'vast' : bord.length ? 'klaar' : 'vrij',
-            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : storing ?? werkzin(tel),
+            zin: !open ? (gebouwd ? 'Gebouwd, staat uit.' : 'Deze kamer gaat later open.') : storing ?? (rustig && onbekend ? NIET_ALLES : rustig && stil ? STAAT_STIL : werkzin(tel)),
             wanneer: bord[0]?.wanneer ?? null,
             kostenCents: 0,
         };
         const net = (p: PoppetjeStand): PoppetjeStand => (p.zin === null ? p : { ...p, zin: alsTitel(p.zin) });
         bord = bord.map((r) => ({ ...r, onderwerp: alsTitel(r.onderwerp) }));
-        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents: agents.map(net), reviewer: net(reviewer), bord, lopend, tel, oudeFout: samen.some((x) => x.oud), ...(storing ? { storing } : {}) };
+        return { slug: kamer.slug, open, gebouwd, lampje: status, manager, agents: agents.map(net), reviewer: net(reviewer), bord, lopend, tel, oudeFout: samen.some((x) => x.oud), ...(storing ? { storing } : {}), ...(stil ? { stil } : {}), ...(onbekend ? { onbekend } : {}) };
     });
 
     const telBol = { groen: 0, oranje: 0, rood: 0, grijs: 0 };
@@ -377,8 +402,29 @@ export function bouwStand(b: Bronnen): HotelStand {
     };
 }
 
+const OP_EIGENAAR = 'Wacht op de eigenaar';
+/** Zinnen zonder namen, nummers of bedragen; al het andere gaat niet mee naar een medewerker. */
+const MAG_MEE = new Set([STILSTAND, HAPERT, ONBEKEND]);
+const poppetjeVoorMedewerker = (p: PoppetjeStand): PoppetjeStand => (p.status === 'wacht_op_jou'
+    ? { ...p, status: 'bezig', zin: OP_EIGENAAR, kostenCents: 0 } : { ...p, zin: p.zin !== null && MAG_MEE.has(p.zin) ? p.zin : null, kostenCents: 0 });
+
 /**
- * Wat een medewerker ziet: de kamers en wat de teams doen. Wat op de eigenaar
- * wacht (facturen, herinneringen, keuzes), de kosten en het nachtrapport niet.
+ * Wat een medewerker ziet: de kamers, de lampjes en hoeveel werk er loopt. Wat op de
+ * eigenaar wacht (facturen, herinneringen, keuzes), de kosten en het nachtrapport niet.
+ * Namen van leveranciers, factuurnummers, mailadressen en links gaan er hier uit, op de
+ * server: wat niet op het scherm hoort, mag ook niet naar de browser.
  */
-export const voorMedewerker = (s: HotelStand): HotelStand => ({ ...s, taken: [], nacht: null, penthouse: { keuzes: [], wachtendOpJou: 0, facturen: 0, later: 0 }, kelder: { ...s.kelder, vandaagEur: null, veertienEur: 0, perKetting: [] } });
+export const voorMedewerker = (s: HotelStand): HotelStand => ({
+    ...s, medewerker: true, taken: [], nacht: null, penthouse: { keuzes: [], wachtendOpJou: 0, facturen: 0, later: 0 },
+    kelder: { ...s.kelder, vandaagEur: null, veertienEur: 0, perKetting: [] },
+    kamers: s.kamers.map((k) => ({
+        ...k,
+        /* De zin van de manager telt alleen; hij noemt nooit een onderwerp. */
+        manager: { ...k.manager, zin: k.manager.zin?.replace(/op jou\b/g, 'op de eigenaar') ?? null, kostenCents: 0 },
+        agents: k.agents.map(poppetjeVoorMedewerker), reviewer: poppetjeVoorMedewerker(k.reviewer),
+        bord: k.bord.map((r) => ({
+            id: r.id, wie: r.wie, wanneer: r.wanneer, ...(r.oud ? { oud: r.oud } : {}),
+            ...(r.status === 'wacht_op_jou' ? { status: 'bezig' as const, onderwerp: `Opdracht: ${OP_EIGENAAR.toLowerCase()}` } : { status: r.status, onderwerp: 'Opdracht' }),
+        })),
+    })),
+});

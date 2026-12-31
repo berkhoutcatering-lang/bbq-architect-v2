@@ -8,6 +8,7 @@
  * moet (op zondag en maandag de randzaken) en het gebouw zelf. Alleen beeld: alles komt als eigenschap binnen,
  * zodat het proefscherm hem zonder database kan tonen.
  */
+import { NIET_VOOR_JOU } from '@/lib/kantoor/gebouw';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -48,6 +49,8 @@ export interface VoordeurProps {
     cellen: Cel[];
     /** Wat niet gelezen kon worden. */
     mist: string[];
+    /** Een medewerker krijgt niet te zien wat op de eigenaar wacht; dan ook niet zeggen dat er niets ligt. */
+    medewerker?: boolean;
     /** Rechtsboven: zoeken, nieuws en je eigen menu. */
     acties?: ReactNode;
     /** Maandag: de week klaarzetten. */
@@ -63,7 +66,7 @@ export interface VoordeurProps {
 const WEEKDAG = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 const datum = (dag: string) => { const t = WEEKDAG.format(new Date(`${dag}T12:00:00Z`)); return t.charAt(0).toUpperCase() + t.slice(1); };
 
-export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestellingen, nu, alvast, rand, totaal, planning, feiten, deuren, cellen, mist, acties, week, telling, klusKlaar, vraag }: VoordeurProps) {
+export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestellingen, nu, alvast, rand, totaal, planning, feiten, deuren, cellen, mist, medewerker, acties, week, telling, klusKlaar, vraag }: VoordeurProps) {
     const soort = soortDag(vandaag);
     const laadt = nu === null || rand === null;
     const wacht = nu ?? alvast ?? [];
@@ -98,7 +101,7 @@ export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestel
                 <div className={s.welkom}>
                     <p className={s.datum}>{datum(vandaag)}, {klok}</p>
                     <h1>{groet(Number(klok.slice(0, 2)))}{voornaam ? `, ${voornaam}` : ''}</h1>
-                    <p className={s.zin}>{laadt ? '\u00a0' : halzin({ soort, vandaag, lijst, nu: nu!.length, totaal, rand: randen.length, onzeker: mist.length > 0, week: telling })}</p>
+                    <p className={s.zin}>{laadt ? '\u00a0' : halzin({ soort, vandaag, lijst, nu: nu!.length, totaal, rand: randen.length, onzeker: mist.length > 0 || !!medewerker, week: telling })}</p>
                     {nacht && <p className={s.nacht}>{nacht}</p>}
                 </div>
                 {vraag && (
@@ -136,7 +139,7 @@ export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestel
                 {soort !== 'werk' && (
                     <section className={`${s.lijstje} ${s.randen}`} aria-labelledby="hal-rand">
                         <h2 id="hal-rand">Randzaken{randen.length > 0 && <b>{randen.length}</b>}</h2>
-                        {laadt ? <p className={s.leeg}>Laden…</p> : <Randlijst taken={randen} hoogstens={5} leeg={mist.length ? 'Niets gevonden.' : 'Er ligt niets.'} />}
+                        {laadt ? <p className={s.leeg}>Laden…</p> : <Randlijst taken={randen} hoogstens={5} leeg={mist.length ? 'Niets gevonden.' : medewerker ? NIET_VOOR_JOU : 'Er ligt niets.'} />}
                         {soort === 'zondag' && <Link href="/kantoor/week" className={s.verder}>Zet de week alvast klaar<ChevronRight aria-hidden /></Link>}
                         <Link href="/kantoor/planning" className={s.verder}>Bekijk de week die komt<ChevronRight aria-hidden /></Link>
                     </section>

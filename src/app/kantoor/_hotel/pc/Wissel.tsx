@@ -26,5 +26,5 @@ export default function Wissel({ stand, voorbeeld }: { stand: HotelStand; voorbe
     if (pc && isAdmin && voordeur === false) return <KantoorPcLive voorbeeld={voorbeeld ? stand : undefined} />;
     if (isAdmin && !voorbeeld) return <KantoorLive begin={stand} />;
     const vandaag = amsterdamDag(new Date(stand.bijgewerkt)), soort = soortDag(vandaag), taken = halTaken(stand.taken, []);
-    return <KantoorScherm cellen={cellen({ soort, vandaag, ...taken, kamers: stand.kamers, planning: null, aiVandaagEur: stand.kelder.vandaagEur })} nu={taken.nu} rand={taken.rand} werkdag={soort === 'werk'} mist={stand.mist} voorbeeld={voorbeeld} />;
+    return <KantoorScherm cellen={cellen({ soort, vandaag, ...taken, kamers: stand.kamers, planning: null, aiVandaagEur: stand.kelder.vandaagEur })} nu={taken.nu} rand={taken.rand} werkdag={soort === 'werk'} mist={stand.mist} voorbeeld={voorbeeld} medewerker={stand.medewerker} />;
 }

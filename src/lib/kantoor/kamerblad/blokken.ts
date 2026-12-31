@@ -2,6 +2,7 @@
  * Wat een kamer laat zien: een paar blokken met regels. Puur; de rijen komen
  * van buiten. Weten we iets niet, dan staat dat er; er wordt niets verzonnen.
  */
+import { bonOpen, type BonStand } from '@/lib/today/bonnenOpen';
 import { formatEur } from '@/lib/format';
 import { ALLEEN_JIJ, PRODUCT_VAKJES, VAKJES, type Vakjes } from '@/lib/kantoor/paspoort/vakjes';
 import { gewoon } from '@/lib/kantoor/hotel/taal';
@@ -27,14 +28,14 @@ const meer = (n: number, href: string) => (n > HOOGSTENS ? { tekst: `Nog ${n - H
 
 /* ── Factuur & prijs ───────────────────────────────────────────────────── */
 
-export interface BonRij { id: number; winkel: string | null; datum: string | null; totaal_bedrag: number | string | null; processed_at: string | null; created_at: string }
+export interface BonRij extends BonStand { winkel: string | null; totaal_bedrag: number | string | null; created_at: string }
 export function factuurBlokken(bonnen: readonly BonRij[], open: number): Blok[] {
     return [{
         kop: 'Laatst binnengekomen', rechts: open ? `${open} nog nakijken` : undefined, leeg: 'Er is nog geen bon of factuur binnen.', meer: { tekst: 'Alle bonnen en facturen', href: '/bonnen' },
         rijen: kort(bonnen, (b) => ({
             id: `bon-${b.id}`, titel: b.winkel?.trim() || 'Afzender onbekend', href: '/bonnen',
             sub: [b.datum ? langeDag(b.datum) : 'Geen datum gelezen', b.totaal_bedrag === null ? 'geen bedrag gelezen' : formatEur(Number(b.totaal_bedrag))].join(', '),
-            rechts: b.processed_at ? 'Geboekt' : 'Nog nakijken', toon: b.processed_at ? 'goed' : 'let',
+            rechts: bonOpen(b) ? 'Nog nakijken' : 'Nagekeken', toon: bonOpen(b) ? 'let' : 'goed',
         })),
     }];
 }

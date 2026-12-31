@@ -196,6 +196,10 @@
 .sb-allerg { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid var(--hairline-strong); color: var(--sb-2); }
 .sb-allerg-streng { background: color-mix(in srgb, var(--crit) 14%, transparent); border-color: color-mix(in srgb, var(--crit) 55%, transparent); color: var(--crit); }
 .sb-allerg-klein { font-size: 11px; padding: 2px 7px; }
+.sb-allergie-lijst { padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid color-mix(in srgb, var(--crit) 45%, transparent); background: color-mix(in srgb, var(--crit) 6%, transparent); }
+.sb-allergie-lijst h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--text); }
+.sb-allergie-lijst ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sb-allergie-lijst li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; color: var(--text); }
 
 /* ── Rechterkolom ──────────────────────────────────────────── */
 .sb-rechts { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
@@ -333,3 +337,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sbv2 *, .sbv2 *::before, .sbv2 *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Allergieën nog niet gelezen: boven alles, ook boven de kookkaart. */
+.sb-allergie-los { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 1100; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); color: var(--text); font-size: 14px; font-weight: 600; text-align: center; }
+.sb-allergie-los[data-fout] { border: 2px solid var(--red); }

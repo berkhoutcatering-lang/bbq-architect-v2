@@ -12,9 +12,9 @@ import { leesOpnieuw, proefLink, stopLink, volgLink } from '../webActions';
 import ProductKeuze from './ProductKeuze';
 import { bedrag, dag } from './tekst';
 
-export interface WebGegevens { rijen: WebRij[]; kanStoppen: boolean }
+export interface WebGegevens { rijen: WebRij[]; /** Namen van gevolgde links die nu bij geen of bij twee producten passen. */ los: string[]; kanStoppen: boolean }
 type Filter = 'alle' | 'duurder' | 'goedkoper' | 'veranderd';
-/** Onder dit verschil zit je gewoon gelijk met de rest. */
+/** Onder dit verschil zit je gewoon gelijk met het midden. */
 const GELIJK = 15;
 
 const isVeranderd = (r: WebRij) => r.links.some((l) => l.vorigeCents !== null && !l.oud);
@@ -22,7 +22,8 @@ const isVeranderd = (r: WebRij) => r.links.some((l) => l.vorigeCents !== null &&
 export default function WebTab({ web, producten }: { web: WebGegevens | null; producten: InkoopProduct[] }) {
     const [zoek, setZoek] = useState('');
     const [filter, setFilter] = useState<Filter>('alle');
-    if (!web) return <Melding icoon={<AlertTriangle size={15} />}>De webprijzen konden niet geladen worden. Probeer het zo nog eens.</Melding>;
+    const router = useRouter();
+    if (!web) return <Melding icoon={<AlertTriangle size={15} />} actie={<Button size="sm" onClick={() => router.refresh()}>Opnieuw proberen</Button>}>De webprijzen konden niet geladen worden.</Melding>;
     const groep: Record<Filter, WebRij[]> = {
         alle: web.rijen,
         duurder: web.rijen.filter((r) => r.verschil !== null && r.verschil > GELIJK),
@@ -33,15 +34,16 @@ export default function WebTab({ web, producten }: { web: WebGegevens | null; pr
     return (
         <>
             <NieuweLink producten={producten} />
+            {web.los.length > 0 && <Melding>Deze gevolgde namen horen nu bij geen enkel product, of bij twee: {web.los.slice(0, 5).join(', ')}{web.los.length > 5 ? ` en nog ${web.los.length - 5}` : ''}. Is een naam veranderd? Volg de link dan opnieuw bij het goede product.</Melding>}
             <Werkbalk zoek={zoek} onZoek={setZoek} zoekTekst="Zoek product of winkel">
                 <FilterChips<Filter> label="Welke producten" actief={filter} onKies={setFilter} opties={[
                     { id: 'alle', label: 'Alle', aantal: groep.alle.length },
-                    { id: 'duurder', label: 'Jij bent duurder', aantal: groep.duurder.length },
-                    { id: 'goedkoper', label: 'Jij bent goedkoper', aantal: groep.goedkoper.length },
+                    { id: 'duurder', label: 'Boven het midden', aantal: groep.duurder.length },
+                    { id: 'goedkoper', label: 'Onder het midden', aantal: groep.goedkoper.length },
                     { id: 'veranderd', label: 'Prijs veranderd', aantal: groep.veranderd.length },
                 ]} />
             </Werkbalk>
-            <Lijst kop="Jouw prijs naast andere winkels" voet="Elke link wordt één keer per week gelezen. Jouw eigen prijs verandert hier nooit door.">
+            <Lijst kop="Jouw prijs naast andere winkels" voet="Het midden is de middelste prijs van de winkels die jij volgt. Elke link wordt één keer per week gelezen. Jouw eigen prijs verandert hier nooit door.">
                 {rijen.length === 0 ? <Leeg icoon={<Globe size={20} />} titel={web.rijen.length ? 'Niets gevonden' : 'Je volgt nog geen prijzen'} tekst={web.rijen.length ? undefined : 'Plak hierboven een link van een andere winkel.'} /> : rijen.map((r) => <ProductRij key={r.productId} r={r} kanStoppen={web.kanStoppen} />)}
             </Lijst>
         </>
@@ -56,7 +58,7 @@ function ProductRij({ r, kanStoppen }: { r: WebRij; kanStoppen: boolean }) {
         const u = await leesOpnieuw({ productId: r.productId });
         if (u.error !== undefined) { toast(u.error, 'error'); return; }
         const { gelezen, nietGelukt } = u.data;
-        toast(nietGelukt.length ? `${gelezen} gelezen. Niet gelukt: ${nietGelukt.map((x) => `${x.winkel} (${x.reden})`).join(', ')}.` : gelezen ? `${gelezen} ${gelezen === 1 ? 'prijs' : 'prijzen'} opnieuw gelezen.` : 'Vandaag al gelezen.', nietGelukt.length ? 'warning' : 'success');
+        toast(nietGelukt.length ? `${gelezen} gelezen. Niet gelukt: ${nietGelukt.map((x) => `${x.winkel} (${x.reden})`).join(', ')}.` : `${gelezen} ${gelezen === 1 ? 'prijs' : 'prijzen'} opnieuw gelezen.`, nietGelukt.length ? 'warning' : 'success');
         router.refresh();
     });
     const stop = (url: string, winkel: string) => start(async () => {
@@ -73,15 +75,16 @@ function ProductRij({ r, kanStoppen }: { r: WebRij; kanStoppen: boolean }) {
                     <span className="wb-rij-sub">
                         {r.laag === null ? 'Geen verse prijs, ' : `${r.laag === r.hoog ? bedrag(r.laag) : `${bedrag(r.laag)} tot ${bedrag(r.hoog!)}`} bij `}{r.links.length} {r.links.length === 1 ? 'winkel' : 'winkels'}
                     </span>
+                    {r.andereMaat && r.eigenCents !== null && <span className="wb-rij-sub">Niet te vergelijken: jouw prijs is {r.andereMaat}, die van een andere winkel voor een heel pak.</span>}
                     {(v !== null && Math.abs(v) > GELIJK || isVeranderd(r)) && (
                         <span className="ik-labels">
-                            {v !== null && v > GELIJK && <Label toon="let">{bedrag(v)} duurder dan de rest</Label>}
-                            {v !== null && v < -GELIJK && <Label toon="info">{bedrag(-v)} goedkoper dan de rest</Label>}
+                            {v !== null && v > GELIJK && <Label toon="let">Jij zit {bedrag(v)} boven het midden</Label>}
+                            {v !== null && v < -GELIJK && <Label toon="info">Jij zit {bedrag(-v)} onder het midden</Label>}
                             {isVeranderd(r) && <Label toon="stil">Prijs veranderd</Label>}
                         </span>
                     )}
                 </span>
-                <span className="ik-prijs"><b>{r.eigenCents === null ? 'geen prijs' : bedrag(r.eigenCents)}</b><span>jouw prijs</span></span>
+                <span className="ik-prijs"><b>{r.eigenCents === null ? 'geen prijs' : bedrag(r.eigenCents)}</b><span>jouw prijs{r.andereMaat ? ` ${r.andereMaat}` : ''}</span></span>
             </button>
             {open && (
                 <div className="ik-links">

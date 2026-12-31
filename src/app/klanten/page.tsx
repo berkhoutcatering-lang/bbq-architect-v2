@@ -12,6 +12,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { trackOnce } from '@/lib/track';
 import { fmtNl, fmt as fmtUtil } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
+import { useBasis } from '@/hooks/useBasis';
 import { upsertKlant, deleteKlant as deleteKlantAction } from './actions';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { useFormAutosave } from '@/hooks/useFormAutosave';
@@ -26,6 +27,8 @@ import { LoadingState } from '@/components/LoadingState';
 import MetallicCard from '@/components/MetallicCard';
 import FollowUpPrompt, { type FollowUpAction } from '@/components/FollowUpPrompt';
 import type { Klant } from '@/types';
+
+const kopie = (k: Klant): Record<string, any> => JSON.parse(JSON.stringify(k));
 
 export default function KlantenPage() {
     return <Suspense fallback={<div style={{ padding: 24, color: 'var(--muted)' }}>Laden...</div>}><Klanten /></Suspense>;
@@ -120,6 +123,8 @@ function Klanten() {
         },
     );
 
+    const basis = useBasis(editing, klanten, form, kopie, setForm);
+
     function newKlant() {
         setEditing('new');
         const defaults = { naam: '', bedrijf: '', adres: '', postcode: '', plaats: '', telefoon: '', email: '', type: 'Particulier', notities: '' };
@@ -165,7 +170,7 @@ function Klanten() {
         /* eslint-disable-next-line @typescript-eslint/no-unused-vars */
         const { id: _existingId, created_at: _ca, ...rest } = form!;
         const payload = isNew ? form! : { id: editing as number, ...rest };
-        const result = await upsertKlant(payload);
+        const result = await upsertKlant(payload, isNew ? null : basis.current as unknown as Record<string, unknown> | null);
         if (result.error) {
             console.error('[klanten] upsert failed:', result.error, result.fields);
             if (result.fields && Object.keys(result.fields).length > 0) {

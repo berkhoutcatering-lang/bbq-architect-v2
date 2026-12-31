@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { ServiceEvent, Course, CourseStatus, CourseItem } from './_types/service';
 import { buildServiceDirectives } from './_lib/serviceDirectives';
+import { allergieWaar, allergieWat } from './_lib/allergie';
 import AIChefAssistant, { type ChefContext } from '@/components/service/AIChefAssistant';
 import ServiceTabBar from '@/components/service/ServiceTabBar';
 import ServiceBoardV2, { type RookDirectiveInfo } from './_components/v2';
@@ -17,7 +18,8 @@ import type { MiniMapTafel } from './_components/v2/atoms';
 import type { TafelStatus } from './_components/v2/helpers';
 import { useSupabase } from '@/lib/useSupabase';
 import { useToast } from '@/components/Toast';
-import { dbEventToServiceEvent } from '@/lib/serviceData';
+import Button from '@/components/Button';
+import { dbEventToServiceEvent, werkBordBij } from '@/lib/serviceData';
 import { computeTableZones, parseTableNumber, type TableZoneInfo } from '@/lib/floorPlanZones';
 import { generateActieplan, type ActieplanResult } from '@/lib/actieplan';
 import { useWakeLock } from '@/hooks/useWakeLock';
@@ -1021,7 +1023,7 @@ function ServiceModeWrapup({ event, onBackToBoard, rookOffset }: { event: Servic
                 ['Totaal portions', String(totalPortions)],
                 ['Geserveerd', `${servedTotal} (${completionPct}%)`],
                 ['Opruim-completion', `${clDone}/${decoratedCl.length} (${clPct}%)`],
-                ['Allergieën', event.allergyTable.map(a => `${a.name} (T${a.table}) — ${a.note}`).join('; ') || 'geen'],
+                ['Allergieën', event.allergyTable.map(a => `${a.name} (${allergieWaar(a)}): ${allergieWat(a)}`).join('; ') || (event.allergieGelezen === false ? 'niet gelezen' : 'geen')],
                 ['Team', event.staff.join(', ')],
             ],
             theme: 'striped',
@@ -1274,10 +1276,10 @@ export default function ServiceMode() {
     }, []);
 
     /* DB-bronnen: events met bijbehorende courses + allergies + gerechten. */
-    const { data: dbEvents } = useSupabase<DbEvent>('events', []);
-    const { data: dbCourses } = useSupabase<DbCourse>('courses', []);
-    const { data: dbAllergies } = useSupabase<DbEventAllergy>('event_allergies', []);
-    const { data: dbGerechten, loading: gerechtenLoading } = useSupabase<{
+    const { data: dbEvents, vers: eventsVers, error: eventsFout, refetch: haalEvents } = useSupabase<DbEvent>('events', []);
+    const { data: dbCourses, vers: coursesVers, error: coursesFout, refetch: haalCourses } = useSupabase<DbCourse>('courses', []);
+    const { data: dbAllergies, vers: allergieVers, error: allergieFout, refetch: haalAllergieen } = useSupabase<DbEventAllergy>('event_allergies', []);
+    const { data: dbGerechten, vers: gerechtenVers, error: gerechtenFout, refetch: haalGerechten } = useSupabase<{
         id: string; naam: string; allergenen?: string[];
         foto_url?: string | null; service_image?: string | null; service_tip?: string | null;
     }>('gerechten', []);
@@ -1326,16 +1328,16 @@ export default function ServiceMode() {
         return dbEventToServiceEvent(dbEvent, dbCourses, dbAllergies, dbGerechten);
     }, [dbEvent, dbCourses, dbAllergies, dbGerechten]);
 
-    /* Sync builtEvent → eventState (deep-clone zodat optimistic updates lokaal blijven).
-       Gate op gerechtenLoading: de state wordt maar één keer geseed, en zonder
-       deze gate verloor je de race met de gerechten-fetch — bord stond dan
-       zonder foto's/service-tips/allergie-flags vastgeklikt. */
+    /* Het bord loopt mee met wat er binnenkomt; gangen waar je al op tikte houden hun voortgang. */
+    const aangeraakt = useRef<Set<string>>(new Set());
+    /* De vlag per tafel komt uit de gasten én de allergenen van de gerechten: beide moeten echt gelezen zijn. */
+    const allergieGelezen = allergieVers && gerechtenVers;
+    const leesFout = eventsFout || coursesFout || allergieFout || gerechtenFout;
     useEffect(() => {
-        if (builtEvent && !eventState && !gerechtenLoading) {
-            setEventState(JSON.parse(JSON.stringify(builtEvent)));
-        }
-        /* eslint-disable-next-line react-hooks/exhaustive-deps */
-    }, [builtEvent, gerechtenLoading]);
+        if (!builtEvent) return;
+        const vers = JSON.parse(JSON.stringify({ ...builtEvent, allergieGelezen })) as ServiceEvent;
+        setEventState(nu => werkBordBij(nu, vers, aangeraakt.current));
+    }, [builtEvent, allergieGelezen]);
 
     /* Auto-enter fullscreen bij ?fullscreen=1 */
     useEffect(() => {
@@ -1355,6 +1357,8 @@ export default function ServiceMode() {
         return () => window.removeEventListener('keydown', onKey);
     }, [isFullscreenMode, exitFullscreen]);
 
+    function haalOpnieuw() { haalEvents(); haalCourses(); haalAllergieen(); haalGerechten(); }
+
     function handleExitToHub() {
         if (confirm('Service Mode afsluiten? Voortgang blijft bewaard.')) {
             exitFullscreen();
@@ -1368,6 +1372,7 @@ export default function ServiceMode() {
     }
 
     function advanceStatus(cid: string) {
+        aangeraakt.current.add(cid);
         setEventState(state => {
             if (!state) return state;
             const next = {
@@ -1394,6 +1399,7 @@ export default function ServiceMode() {
     }
 
     function toggleItem(cid: string, iid: string) {
+        aangeraakt.current.add(cid);
         setEventState(state => {
             if (!state) return state;
             return {
@@ -1428,8 +1434,8 @@ export default function ServiceMode() {
         if (!Number.isFinite(dbId)) return;
         try {
             const { supabase } = await import('@/lib/supabase');
-            const kale = items.map(({ table, count, served, ready, inProgress, started, special }) =>
-                ({ table, count, served, ready, inProgress, started, special }));
+            const kale = items.map(({ table, count, served, ready, inProgress, started, eigen }) =>
+                ({ table, count, served, ready, inProgress, started, special: eigen }));
             await supabase.from('courses').update({ items: kale }).eq('id', dbId);
         } catch { /* best-effort — service blokkeert nooit op sync */ }
     }
@@ -1444,6 +1450,7 @@ export default function ServiceMode() {
     }
 
     function advanceV2(course: Course, next: CourseStatus) {
+        aangeraakt.current.add(course.id);
         setEventState(state => {
             if (!state) return state;
             return {
@@ -1469,6 +1476,7 @@ export default function ServiceMode() {
     }
 
     function setTafelV2(course: Course, item: CourseItem, status: TafelStatus) {
+        aangeraakt.current.add(course.id);
         setEventState(state => {
             if (!state) return state;
             return {
@@ -1507,6 +1515,7 @@ export default function ServiceMode() {
                 return;
             }
         }
+        aangeraakt.current.add(courseUiId);
         setEventState(state => state ? ({
             ...state,
             courses: state.courses.map(c => c.id === courseUiId
@@ -1560,12 +1569,13 @@ export default function ServiceMode() {
             misePctDone: undefined,
             miseRemaining: current?.mise.map(m => ({ label: `${m.item} (${m.qty})`, critical: false })),
             coursesProgress,
+            allergieGelezen: eventState.allergieGelezen,
             allergies: eventState.allergyTable.map(a => ({
                 table: a.table,
                 person: a.name,
                 issue: a.note,
                 allergens: a.allergens,
-                severity: a.allergens.includes('N') || a.allergens.includes('VE') ? 'critical' : 'must',
+                severity: a.severity === 'critical' || a.allergens.includes('N') || a.allergens.includes('VE') ? 'critical' : 'must',
             })),
         };
     }, [eventState, courseId, view]);
@@ -1574,11 +1584,22 @@ export default function ServiceMode() {
     // op z-index, anders neemt hij 380px breedte in op een 375px scherm.
     const rookOffset = isPhone ? 0 : (rookDocked ? 380 : 0);
 
-    /* Loading state: dbEvents nog niet ingeladen */
-    if (!dbEvents.length && !dbEvent) {
+    /* Nog niet echt opgehaald: dan is "niet gevonden" of "geen gangen" een gok. */
+    if (!eventState && !leesFout && (!eventsVers || (dbEvent && !coursesVers))) {
         return (
             <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <div style={{ color: 'var(--muted)', fontSize: 14 }}>Laden…</div>
+            </div>
+        );
+    }
+
+    if (!eventState && leesFout && (!dbEvent || !coursesVers)) {
+        return (
+            <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
+                <div style={{ fontSize: 18, fontWeight: 600 }}>Dit event is nu niet op te halen</div>
+                <p style={{ color: 'var(--muted)', textAlign: 'center', maxWidth: 400 }}>Kijk of er internet is en probeer het opnieuw.</p>
+                <Button variant="brand" onClick={haalOpnieuw}>Opnieuw proberen</Button>
+                <Link href="/" onClick={() => exitFullscreen()} style={{ color: 'var(--muted)', fontSize: 14, padding: '12px 16px' }}>← Kantoor</Link>
             </div>
         );
     }
@@ -1636,6 +1657,16 @@ export default function ServiceMode() {
                 }}>
                     <X size={18} />
                 </button>
+            )}
+
+            {/* Een lege allergielijst betekent pas "geen" als hij echt gelezen is. */}
+            {eventState && !allergieGelezen && (
+                <div role="alert" className="sb-allergie-los" data-fout={leesFout ? true : undefined}>
+                    <span>{leesFout
+                        ? 'Allergieën zijn niet gelezen. Vraag het na voordat je serveert.'
+                        : 'Allergieën worden nog gelezen.'}</span>
+                    {leesFout && <Button size="sm" onClick={haalOpnieuw}>Opnieuw</Button>}
+                </div>
             )}
 
             {/* ── V2 (design-handoff): rail + focus-kaart + kookkaart-sheet ── */}

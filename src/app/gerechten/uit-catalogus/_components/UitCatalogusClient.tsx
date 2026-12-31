@@ -215,7 +215,7 @@ export default function UitCatalogusClient() {
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12 }}>
                     <Label style={{ margin: 0 }}>Porties</Label>
                     <input
-                        type="text" inputMode="numeric" value={porties}
+                        type="text" inputMode="numeric" aria-label="Porties" value={porties}
                         onChange={(e) => setPorties(e.target.value.replace(/[^\d]/g, ''))}
                         style={{ ...veld, width: 90, textAlign: 'center' }}
                     />

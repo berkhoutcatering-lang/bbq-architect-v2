@@ -144,7 +144,7 @@ describe('buildServiceDirectives', () => {
         expect(directives.filter(d => d.severity === 'info')).toEqual([]);
     });
 
-    it('begrenst CRITICAL-directives op 3 (allergie-tabel cap)', () => {
+    it('laat alle allergieën zien, ook van de vierde gast en verder', () => {
         const allergies: AllergyEntry[] = Array.from({ length: 7 }, (_, i) =>
             makeAllergy({ table: i + 1, name: `Gast ${i + 1}` })
         );
@@ -154,7 +154,7 @@ describe('buildServiceDirectives', () => {
         });
         const directives = buildServiceDirectives(event);
         const critical = directives.filter(d => d.severity === 'critical');
-        expect(critical.length).toBe(3);
+        expect(critical.map(d => d.title)).toEqual(allergies.map(a => `Tafel ${a.table}: ${a.name}`));
     });
 
     it('combineert alle types in juiste volgorde: critical → opportunity → info', () => {

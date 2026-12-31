@@ -54,19 +54,20 @@ export async function handelMeldingAf(input: unknown): Promise<ActionResult<Afha
 /**
  * Te controleren: gelijke meldingen samen afhandelen. De server kijkt zelf nog
  * eens of er op elke bon echt niets anders aan de hand is; de rest blijft staan.
+ * Gaat het halverwege mis, dan komt terug hoeveel er al wél klaar zijn (`fout` zegt waarom).
  */
-export async function handelBundelAf(input: unknown): Promise<ActionResult<{ afgehandeld: number }>> {
+export async function handelBundelAf(input: unknown): Promise<ActionResult<{ afgehandeld: number; fout?: string }>> {
     const parsed = z.object({ ids: z.array(z.number().int().positive()).min(1).max(50), reden: z.string().trim().min(1, 'Geef een reden.').max(500) }).safeParse(input);
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'validation' };
     const s = await alsAdmin();
     if (!s) return { error: 'Alleen een beheerder (Admin) handelt Toonbank-meldingen af.' };
-    const { data, error } = await s.supabase.from('toonbank_journaal').select('id, soort, verwerk_status, fout_code, ontvangen_at, resultaat')
+    const { data, error } = await s.supabase.from('toonbank_journaal').select('id, soort, verwerk_status, fout_code, ontvangen_at, gat_voor, resultaat')
         .eq('organization_id', s.orgId).in('id', parsed.data.ids);
     if (error) return { error: error.message };
     let afgehandeld = 0;
     for (const j of ((data ?? []) as unknown as MeldingRij[]).filter(alleenNietBinnen)) {
         const r = await s.supabase.rpc('toonbank_journaal_afhandelen', { p_org: s.orgId, p_journaal_id: j.id, p_actie: 'opgelost', p_reden: parsed.data.reden, p_door: s.user!.id });
-        if (r.error) { revalidatePath('/verkoop/toonbank', 'layout'); return { error: r.error.message }; }
+        if (r.error) { revalidatePath('/verkoop/toonbank', 'layout'); return { data: { afgehandeld, fout: r.error.message } }; }
         if ((r.data as { status?: string } | null)?.status === 'opgelost') afgehandeld++;
     }
     revalidatePath('/verkoop/toonbank', 'layout');

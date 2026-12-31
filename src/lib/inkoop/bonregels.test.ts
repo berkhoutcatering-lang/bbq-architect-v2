@@ -98,7 +98,65 @@ describe('voorstellen', () => {
     });
 });
 
+describe('twijfel op de bonregel', () => {
+    const lev = new Map([[7, 'Proefgroothandel'], [8, 'Andere Proefhandel']]);
+    const gram = (o: Partial<InkoopProduct> = {}) => p('Proefkaas', { eenheid: 'gram', prijs_per: 100, ...o });
+    const een = (x: BonRegel, product: InkoopProduct) => maakVoorstellen(artikelenUit([bon([x])], lev), [product]);
+    it('telt "2 x 500 g" als een kilo, en vinkt het nooit vooraf aan', () => {
+        expect([gramUit('Proefkaas 2 x 500 g'), gramUit('Proefkaas 500g x 2'), gramUit('Proefkaas 2 x 500 g (1 kg)'), gramUit('Proefkaas 3 x 2 x 500 g')]).toEqual([1000, 1000, 1000, null]);
+        const { voorstellen: [v] } = een(r('Proefkaas 2 x 500 g', 'stuks', 10, 1), gram());
+        expect(v.cents).toBe(100);
+        expect(v.letOp).toHaveLength(1);
+        expect(vooraf(v)).toBe(false);
+    });
+    it('laat de prijs per stuk open bij "2 x 500 g", tenzij je verkoopprijs beslist', () => {
+        const regel = r('Proefkaas 2 x 500 g', 'stuks', 10, 1);
+        expect(een(regel, p('Proefkaas 500 g'))).toMatchObject({ voorstellen: [], zonder: [{ reden: expect.stringContaining('één pak') }] });
+        const { voorstellen: [v] } = een(regel, p('Proefkaas 500 g', { winkelprijs_incl_cents: 654 }));
+        expect(v.cents).toBe(500);
+        expect(vooraf(v)).toBe(false);
+    });
+    it('gokt geen gewicht bij "500 g, 2 stuks"', () => expect(een(r('Proefkaas 500 g 2 stuks', 'stuks', 10, 1), gram()).voorstellen).toEqual([]));
+    it('rekent met wat je na korting op de regel betaalde, en laat dat nakijken', () => {
+        const regels = [r('Proefzout', 'stuks', 10, 2, 9, 15), r('Proefdip', 'stuks', 5, 1)];
+        const b = bon(regels, { netto: 20, totaal: 21.8 });
+        expect(prijsVan(b, regels[0])).toMatchObject({ cents: 750, letOp: ['met korting op deze regel'] });
+        expect(prijsVan(b, regels[1])).toMatchObject({ cents: 500 });
+        const { voorstellen } = maakVoorstellen(artikelenUit([b], lev), [p('Proefzout'), p('Proefdip')]);
+        expect(voorstellen.map((v) => [v.product, vooraf(v)])).toEqual([['Proefdip', true], ['Proefzout', false]]);
+    });
+    it('ziet een regeltotaal zonder btw niet als korting', () => {
+        const regels = [r('Proefzout', 'stuks', 10.9, 1, 9, 10)];
+        expect(prijsVan(bon(regels, { netto: 10, totaal: 10.9 }), regels[0])).toEqual({ cents: expect.closeTo(1000, 5), per: 'stuk', gramPerStuk: null, stuksPerDoos: 1 });
+    });
+    it('een retour of iets gratis verbergt de laatste goede prijs niet', () => {
+        const goed = bon([r('Proefzout', 'stuks', 5, 2)], { id: 1, datum: '2026-12-01' });
+        for (const terug of [r('Proefzout', 'stuks', 5, -1), r('Proefzout', 'stuks', -5, 1), r('Proefzout', 'stuks', 0, 1)]) {
+            expect(maakVoorstellen(artikelenUit([goed, bon([terug], { id: 2, datum: '2026-12-08' })], lev), [p('Proefzout')])).toMatchObject({ voorstellen: [{ cents: 500, bonId: 1 }], zonder: [] });
+        }
+    });
+    it('toont de nieuwere prijs van een andere leverancier, ook naast een onthouden keuze', () => {
+        const oud = bon([r('Proefzout grof', 'stuks', 5, 1)], { id: 1, datum: '2026-10-01' }), nieuw = bon([r('Proefzout', 'stuks', 6, 1)], { id: 2, datum: '2026-12-01', leverancier_id: 8 });
+        const a = artikelenUit([oud, nieuw], lev), k = a.find((x) => x.leverancierId === 7)!;
+        const keuze = [{ leverancier_sleutel: k.leverancierSleutel, regel_sleutel: k.regelSleutel, winkel_product_id: 'Proefzout' }];
+        expect(maakVoorstellen(a, [p('Proefzout')], keuze).voorstellen).toMatchObject([{ cents: 600, leverancier: 'Andere Proefhandel', bonId: 2 }]);
+    });
+    it('een nieuwere prijs met een naam die niet precies klopt wint niet, maar blijft zichtbaar', () => {
+        const oud = bon([r('Proef Rosé Zacht', 'stuks', 5, 1)], { id: 1, datum: '2026-10-01' }), nieuw = bon([r('Huis Anders Proef Rosé Zacht', 'stuks', 6, 1)], { id: 2, datum: '2026-12-01', leverancier_id: 8 });
+        const uit = maakVoorstellen(artikelenUit([oud, nieuw], lev), [p('Proef Rosé Zacht')]);
+        expect(uit.voorstellen).toMatchObject([{ cents: 500, bonId: 1 }]);
+        expect(vooraf(uit.voorstellen[0])).toBe(false);
+        expect(uit.zonder).toMatchObject([{ bonId: 2, product: 'Proef Rosé Zacht' }]);
+    });
+});
+
 describe('cijfers', () => {
+    it('meldt bonnen die niet optellen of geen bedrag zonder btw hebben, en verandert niets', () => {
+        const b = (id: number, o: Partial<Bon>) => bon([], { id, netto: 100, btw: 9, totaal: 109, ...o });
+        const u = perLeverancier([b(1, {}), b(2, { btw: 8.96 }), b(3, { totaal: 120 }), b(4, { netto: 0, btw: 0, totaal: 50 }), b(5, { netto: null }), b(6, { btw: null, totaal: 121 }), b(7, { totaal: 120, datum: '2020-01-01' })], new Map(), ['2026-12']);
+        expect(u.nakijken).toMatchObject([{ bonId: 5, wat: 'geen-netto' }, { bonId: 4, wat: 'geen-netto' }, { bonId: 3, wat: 'telt-niet-op' }]);
+        expect(u).toMatchObject({ zonderBedrag: 2, maandtotaal: [40000] });
+    });
     it('telt per maand, over het jaar heen, en laat onbekend geen nul zijn', () => {
         const m = maandenTot('2027-01-15', 3);
         expect(m).toEqual(['2026-11', '2026-12', '2027-01']);
