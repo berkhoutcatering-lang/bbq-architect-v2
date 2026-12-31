@@ -26,6 +26,7 @@ import NummersLade from './_components/NummersLade';
 import MargeAlertBanner from '@/components/voorraad/MargeAlertBanner';
 import { useBonScan } from '@/components/voorraad/useBonScan';
 import Button from '@/components/Button';
+import { useBewaard } from '@/lib/useBewaard';
 import { Werkblad, WerkbladKop, Tafel, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type MeerItem } from '@/components/werkblad/Werkblad';
 
 const GOLD = '#eab750';
@@ -79,8 +80,10 @@ export default function LeveranciersPage() {
     const showConfirm = useConfirm();
     const searchParams = useSearchParams();
     const router = useRouter();
-    const [leveranciers, setLeveranciers] = useState<Leverancier[]>([]);
-    const [loading, setLoading] = useState(true);
+    /* De lijst van de vorige keer staat er meteen; aanpassen kan zodra hij ververst is. */
+    const { begin, oud, vers, mislukt } = useBewaard<Leverancier[]>('leverancierslijst');
+    const [leveranciers, setLeveranciers] = useState<Leverancier[]>(begin?.waarde ?? []);
+    const [loading, setLoading] = useState(begin === null);
     const [wizardOpen, setWizardOpen] = useState(false);
     const [extPanelOpen, setExtPanelOpen] = useState(false);
     const [reviewOpen, setReviewOpen] = useState<{ id: number; naam: string } | null>(null);
@@ -93,18 +96,20 @@ export default function LeveranciersPage() {
     const [margeVersie, setMargeVersie] = useState(0);
 
     const load = useCallback(async () => {
-        setLoading(true);
         try {
             const r = await fetch('/api/leveranciers');
             const d = await r.json();
             if (!r.ok) throw new Error(d?.error || 'kon leveranciers niet laden');
-            setLeveranciers((d.data ?? []) as Leverancier[]);
+            const lijst = (d.data ?? []) as Leverancier[];
+            setLeveranciers(lijst);
+            vers(lijst);
         } catch (e) {
+            mislukt();
             showToast((e as Error).message, 'error');
         } finally {
             setLoading(false);
         }
-    }, [showToast]);
+    }, [showToast, vers, mislukt]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -230,16 +235,16 @@ export default function LeveranciersPage() {
                         {leveranciers.length > 0 && gefilterd.length === 0 && (
                             <Leeg icoon={<Search size={20} />} titel="Geen leveranciers gevonden" tekst="Pas je zoekwoord of het filter aan." />
                         )}
-                        {gefilterd.map(lev => (
+                        <div className="contents" inert={oud}>{gefilterd.map(lev => (
                             <LeverancierCard
-                                key={lev.id}
+                                key={`${lev.id}-${oud}`}
                                 lev={lev}
                                 onArchive={() => archive(lev.id, lev.naam)}
                                 onRefresh={load}
                                 onReview={() => setReviewOpen({ id: lev.id, naam: lev.naam })}
                                 onNummers={() => setNummersOpen({ id: lev.id, naam: lev.naam })}
                             />
-                        ))}
+                        ))}</div>
                     </Lijst>
                 </div>
 

@@ -626,6 +626,7 @@
   left: 50%;
   bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   z-index: 90;
+  width: max-content;
   max-width: calc(100vw - 32px);
   margin: 0;
   padding: 8px 14px;
