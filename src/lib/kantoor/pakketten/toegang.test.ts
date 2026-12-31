@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { leesPakketVoorraad } from '@/app/kantoor/week/pakketten/actions';
+import { leesActieBron, leesPakketVoorraad } from '@/app/kantoor/week/pakketten/actions';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { laadKeukenDagen } from './keuken';
+import { laadBuffers } from './buffer';
+import { laadKassaverkoop } from './verkoop';
 import { laadBron } from './laden';
 
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabase: vi.fn() }));
@@ -37,4 +40,27 @@ it('leest via het actieve lidmaatschap en de gebruikersclient', async () => {
     expect(db.from).toHaveBeenCalledWith('organization_members');
     expect(db.eq.mock.calls).toEqual([['user_id','maker'], ['status','active'], ['organization_id',winkel]]);
     expect(laadBron).toHaveBeenCalledWith(db, winkel);
+});
+
+vi.mock('./keuken', () => ({ laadKeukenDagen:vi.fn() }));
+vi.mock('./buffer', () => ({ laadBuffers:vi.fn() }));
+vi.mock('./verkoop', () => ({ laadKassaverkoop:vi.fn() }));
+
+it('houdt de extra bronnen achter dezelfde sessie- en winkelcontrole', async () => {
+    bron(true,false);
+    expect(await leesActieBron(winkel)).toHaveProperty('error');
+    expect(laadKeukenDagen).not.toHaveBeenCalled();
+    expect(laadKassaverkoop).not.toHaveBeenCalled();
+    expect(laadBuffers).not.toHaveBeenCalled();
+    const db = bron();
+    vi.mocked(laadBron).mockResolvedValue({ producten:[{id:'p',naam:'Kaas',eenheid:'gram',vrij:900}], gelezen:123 });
+    vi.mocked(laadKeukenDagen).mockResolvedValue(null);
+    vi.mocked(laadKassaverkoop).mockResolvedValue({p:2,verborgen:15});
+    vi.mocked(laadBuffers).mockResolvedValue({p:50,verborgen:400});
+    const r = await leesActieBron(winkel);
+    expect(r).toMatchObject({ organisatie:winkel, gebruiker:'maker', data:{ taken:null,kassa:{p:2},buffers:{p:50} } });
+    expect(JSON.stringify(r)).not.toContain('verborgen');
+    expect(laadKeukenDagen).toHaveBeenCalledWith(db,winkel,[expect.any(String),expect.any(String)]);
+    expect(laadKassaverkoop).toHaveBeenCalledWith(db,winkel,expect.any(Date));
+    expect(laadBuffers).toHaveBeenCalledWith(db,winkel,expect.any(Date));
 });

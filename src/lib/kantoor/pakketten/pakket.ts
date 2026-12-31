@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { formatEur } from '@/lib/format';
 import { vandaagISO, type BijsturingContract } from '@/lib/websiteBijsturing';
 
-export interface Product { id: string; naam: string; eenheid: 'gram' | 'stuk'; vrij: number | null }
+export interface Product { id: string; naam: string; eenheid: 'gram' | 'stuk'; vrij: number | null; prijsPer?: number | null; winkelCent?: number | null }
 export interface Bron { producten: Product[]; gelezen: number }
 
 const kort = z.string().max(80).regex(/^[^\r\n]*$/);
@@ -69,7 +69,7 @@ export function herhaal(p: Pakket, periode: 7 | 14 | 28 | 'maand'): Pakket {
         afhalen: p.afhalen.map(a => ({ ...a, dag: plus(a.dag, dagen), aantal: '' })) };
 }
 export function getal(s: string) { return /^\d{1,7}$/.test(s) ? Number(s) : NaN; }
-function euro(s: string) {
+export function euro(s: string) {
     if (!/^\d{1,4}([.,]\d{1,2})?$/.test(s)) return NaN;
     const [heel, fractie = ''] = s.split(/[.,]/);
     return Number(heel) * 100 + Number(fractie.padEnd(2, '0'));

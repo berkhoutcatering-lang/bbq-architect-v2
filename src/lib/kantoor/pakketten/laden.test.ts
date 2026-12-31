@@ -27,7 +27,7 @@ function client(fout = '') {
             expect(new Headers(opts?.headers).get('prefer')).toContain('count=exact');
             const i = Number(q.get('offset'));
             if (i > 1 || fout === 'netwerk') throw Error('Onverwacht verzoek');
-            const inhoud = rpc ? vrij : producten;
+            const inhoud = rpc ? vrij : producten.map(p => ({ ...p, prijs_per:1, winkelprijs_incl_cents:125 }));
             const regels = fout === 'afgekapt' && i ? [] : [inhoud[fout === 'dubbel' ? 0 : i]];
             const n = fout === 'veranderd' && i ? 3 : 2;
             return Response.json(regels, { headers:fout === 'onbekend' ? {} : { 'content-range':i + '-' + i + '/' + n } });
@@ -37,7 +37,7 @@ function client(fout = '') {
 describe('vrije voorraad in de juiste organisatie', () => {
     it('telt alleen hele eenheden en geeft onbekende voorraad niet vrij', async () => {
         const r = await laadBron(client(), 'onze-winkel');
-        expect(r.producten).toEqual([{ ...producten[0], vrij:19 }, { ...producten[1], vrij:null }]);
+        expect(r.producten).toEqual([{ ...producten[0], vrij:19, prijsPer:1, winkelCent:125 }, { ...producten[1], vrij:null, prijsPer:1, winkelCent:125 }]);
     });
     it('rondt ook heel kleine tekorten nooit weg', () => {
         expect(heleEenheden('0.9996')).toBe(0);

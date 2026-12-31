@@ -8,7 +8,10 @@ import { useAuth } from '@/lib/AuthContext';
 import { formatEur } from '@/lib/format';
 import { vandaagISO } from '@/lib/websiteBijsturing';
 import { bereken, datum, herhaal, leesOpzet, maandafstand, maat, nieuw, plus, type Bron, type Pakket } from '@/lib/kantoor/pakketten/pakket';
-import { leesPakketVoorraad } from './actions';
+import { leesActieBron, leesPakketVoorraad } from './actions';
+import { leegPlan, type ActieBron } from '@/lib/kantoor/pakketten/advies';
+import ActieKiezer from './ActieKiezer';
+import a from './actie.module.css';
 import s from './pakket.module.css';
 
 function bewaar(naam: string, tekst: string) {
@@ -57,7 +60,11 @@ export default function PakketBlad() {
 
 function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
     const [p, wijzig] = useState(() => nieuw(vandaagISO()));
-    const [bron, zetBron] = useState<Bron | null>(null);
+    const [bron, zetBron] = useState<Bron | ActieBron | null>(null);
+    const [advies, kiesAdvies] = useState(false);
+    const [plan, zetPlan] = useState(leegPlan);
+    const [overgenomen, markeer] = useState<Pakket | null>(null);
+    const dag = useRef('');
     const [nu, klok] = useState(() => new Date());
     const [bezig, laden] = useState(true);
     const [fout, meld] = useState('');
@@ -65,27 +72,35 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
     const [zoek, zoekOp] = useState('');
     const verzoek = useRef(0);
     const bestand = useRef<HTMLInputElement>(null);
-    const ververs = useCallback(async () => {
+    const haal = useCallback(async (metAdvies: boolean) => {
         const nr = ++verzoek.current;
         laden(true);
         zetBron(null);
         meld('');
         try {
-            const r = await leesPakketVoorraad(orgId);
+            const r = metAdvies ? await leesActieBron(orgId) : await leesPakketVoorraad(orgId);
             if (nr !== verzoek.current) return;
             if ('error' in r) meld(r.error);
             else if (orgId !== r.organisatie || gebruiker !== r.gebruiker) meld('De actieve winkel is gewijzigd. Log opnieuw in.');
-            else { klok(new Date()); zetBron(r.data); }
+            else {
+                if ('vandaag' in r.data && typeof r.data.vandaag === 'string') {
+                    if (dag.current && dag.current !== r.data.vandaag) zetPlan(leegPlan());
+                    dag.current = r.data.vandaag;
+                }
+                klok(new Date());
+                zetBron(r.data);
+            }
         } catch { if (nr === verzoek.current) meld('Geen verbinding met de winkel. Ververs de voorraad.'); }
         finally { if (nr === verzoek.current) laden(false); }
     }, [orgId, gebruiker]);
+    const ververs = () => haal(false);
     useEffect(() => {
-        void ververs();
+        void haal(false);
         const tik = () => klok(new Date());
         const id = window.setInterval(tik, 10000);
         document.addEventListener('visibilitychange', tik);
         return () => { verzoek.current++; clearInterval(id); document.removeEventListener('visibilitychange', tik); };
-    }, [ververs]);
+    }, [haal]);
 
     const zet = (deel: Partial<Pakket>) => wijzig(v => ({ ...v, ...deel }));
     const vak = (i: number, deel: Partial<Pakket['afhalen'][number]>) =>
@@ -109,7 +124,33 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
         } catch { meld('Het bestand kon niet worden geopend.'); }
     }
 
-    return <div className={s.blad}>
+    const tabs = <div className={a.tabs} aria-label="Manier van samenstellen">
+        <Button type="button" aria-pressed={advies} variant={advies ? 'brand' : 'ghost'} onClick={()=>{
+            if (!advies) { kiesAdvies(true); void haal(true); }
+        }}>Stel een actie voor</Button>
+        <Button type="button" aria-pressed={!advies} variant={!advies ? 'brand' : 'ghost'} onClick={()=>{
+            if (advies) { kiesAdvies(false); void ververs(); }
+        }}>Zelf samenstellen</Button>
+    </div>;
+    if (advies) return <>{tabs}
+        {bron && 'vandaag' in bron ? <ActieKiezer bron={bron} nu={nu} eigen={p} plan={plan} wijzig={zetPlan}
+            vernieuw={()=>void haal(true)} opslaan={bewaar} gebruik={pakket=>{
+                if ((p.titel || p.regels.length || p.prijs || p.zin || p.keuken || p.afhalen.some(v=>v.aantal))
+                    && !window.confirm('Huidige invoer vervangen door deze actie, met de getoonde afhaaldagen en winkelbuffers?')) return;
+                wijzig(pakket);
+                markeer(pakket);
+                klok(new Date());
+                kiesAdvies(false);
+                zoekOp('');
+                requestAnimationFrame(()=>document.getElementById('pakket-resultaat')?.scrollIntoView({block:'start'}));
+            }}/> : <div className={a.leeg} role="status">{bezig ? 'Voorraad, verkopen en keukentaken ophalen…' : fout}
+            {!bezig && <Button type="button" variant="ghost" onClick={()=>void haal(true)}>Opnieuw proberen</Button>}</div>}
+    </>;
+    return <>{tabs}
+    {overgenomen && <div className={a.melding} role="status">{overgenomen === p
+        ? 'Voorstel overgenomen. Controleer de winkeluren, prijs en voorraad vóór gebruik.'
+        : 'Je hebt het pakket aangepast. Kijk opnieuw naar de werktijd, afzet en bijdrage.'}</div>}
+    <div className={s.blad}>
         <div className={s.balk}>
             <strong>Intern concept</strong><a className={s.spring} href="#pakket-resultaat">Naar jouw actie ↓</a>
             <span>Er wordt niets gereserveerd, geboekt, gepubliceerd of verstuurd.</span>
@@ -240,5 +281,5 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                     }}>+ {d === 'maand' ? '1 maand' : d === 7 ? '1 week' : (d/7) + ' weken'}</Button>)}</div>
             </section>
         </div>
-    </div>;
+    </div></>;
 }
