@@ -85,7 +85,8 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
            werd een ster, ook wat we niet kunnen beoordelen. De gedeelde
            bibliotheek slaat ze daarom over; hier ook, met de telling erbij. */
         const basis = alles.filter((d) => d.margin > 0);
-        const gPop = mediaan(basis.map((d) => d.pop));
+        /* Nul keer gekozen is nooit "populair", ook niet als dat het midden is. */
+        const gPop = Math.max(1, mediaan(basis.map((d) => d.pop)));
         const gMarge = mediaan(basis.map((d) => d.margin));
         return {
             enriched: basis.map((d) => ({ ...d, quadrant: getQuadrant(d.pop, d.margin, gPop, gMarge) })),
@@ -112,7 +113,7 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
 
     return (
         <div>
-            <svg width={W} height={H} style={{ display: 'block', margin: '0 auto', maxWidth: '100%' }} viewBox={`0 0 ${W} ${H}`}>
+            <svg width={W} style={{ display: 'block', margin: '0 auto', maxWidth: '100%', height: 'auto' }} viewBox={`0 0 ${W} ${H}`}>
                 {/* Quadrant backgrounds */}
                 {QUADRANTS.map((q) => {
                     const { x, y } = vak(q.id);
@@ -213,7 +214,7 @@ export function BcgMatrix({ gerechten, popularity }: Props) {
                     <>
                         {heeftEchteData
                             ? `Populariteit = hoe vaak een gerecht op een eventmenu of offerte staat. De grens ligt op het midden van je eigen gerechten: ${grensPop}× gekozen en ${formatPercent(grensMarge, 0)} marge.`
-                            : `Nog geen gerecht op een eventmenu of offerte, dus de populariteit staat overal op nul. De grens voor de marge ligt op het midden van je eigen gerechten (${formatPercent(grensMarge, 0)}).`}
+                            : `Nog geen gerecht op een eventmenu of offerte, dus alles staat links. De grens voor de marge ligt op het midden van je eigen gerechten (${formatPercent(grensMarge, 0)}).`}
                         {zonderKostprijs > 0 && (
                             <> {zonderKostprijs} van de {enriched.length + zonderKostprijs} gerechten {zonderKostprijs === 1 ? 'staat' : 'staan'} hier niet in: daarvan is de kostprijs nog onbekend.</>
                         )}

@@ -8,6 +8,7 @@ import type { Tabblad } from './_lib/tabs';
 import PrijzenTab from './_components/PrijzenTab';
 import LeveranciersTab from './_components/LeveranciersTab';
 import MargeTab from './_components/MargeTab';
+import '@/styles/menu-hub.css';
 import WebTab, { type WebGegevens } from './_components/WebTab';
 
 export interface Gegevens {

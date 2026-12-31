@@ -344,7 +344,8 @@ export default function MenuEngineering() {
 
     if (dishes.length === 0) return { dishes: [], medianPop: 0, medianMargin: 0 };
 
-    const medPop = median(dishes.map(function (d) { return d.popularity; }));
+    /* Nul keer gekozen is nooit "populair", ook niet als dat het midden is. */
+    const medPop = Math.max(1, median(dishes.map(function (d) { return d.popularity; })));
     const medMargin = median(dishes.map(function (d) { return d.margePct; }));
 
     // Classify into quadrants
