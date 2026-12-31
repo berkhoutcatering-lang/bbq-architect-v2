@@ -56,6 +56,9 @@ const OPSLAG_FOUT: Record<string, string> = {
     WK009: 'Een onderdeel van een pakket is op.',
 };
 
+/** Postgres: de waarde valt buiten de vaste lijst (check constraint). */
+const BRON_ONBEKEND = '23514';
+
 type Sb = ReturnType<typeof createServiceSupabase>;
 
 /** Het verborgen artikel voor regels op maat; bestaat het niet, dan wordt het aangemaakt. Staat het uit, dan weer aan. */
@@ -169,7 +172,12 @@ export async function voerBestellingIn(input: unknown): Promise<ActionResult<Ing
             if (lead && !bezet) extra.lead_id = inv.leadId;
             else if (bezet) meldingen.push(`De aanvraag hangt al aan bestelling ${bezet.nummer}; deze bestelling is er niet aan gekoppeld.`);
         }
-        const { error: eErr } = await sb.from('winkel_orders').update(extra).eq('id', o.id);
+        let { error: eErr } = await sb.from('winkel_orders').update(extra).eq('id', o.id);
+        if (eErr?.code === BRON_ONBEKEND && inv.bron === 'whatsapp') {
+            /* De migratie die 'whatsapp' toelaat staat nog niet op deze database: dan "anders", met WhatsApp in de opmerking. */
+            const opmerking = [o.opmerking, 'Besteld via WhatsApp'].filter(Boolean).join('\n');
+            ({ error: eErr } = await sb.from('winkel_orders').update({ ...extra, bron: 'anders', opmerking }).eq('id', o.id));
+        }
         if (eErr) return { error: `Bestelling ${o.nummer} staat erin, maar de details opslaan mislukte: ${eErr.message}` };
 
         const opgeslagen = await store.laadRegels(o.id);

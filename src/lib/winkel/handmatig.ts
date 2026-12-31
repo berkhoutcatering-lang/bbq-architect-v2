@@ -49,13 +49,14 @@ export const OP_MAAT_ARTIKEL = {
     kanalen: ['event'],
 } as const;
 
-export const BRONNEN = ['mail', 'telefoon', 'balie', 'anders'] as const;
+export const BRONNEN = ['balie', 'whatsapp', 'telefoon', 'mail', 'anders'] as const;
 export type Bron = (typeof BRONNEN)[number];
 export const BRON_LABEL: Record<Bron | 'website', string> = {
     website: 'Website',
     mail: 'Mail',
     telefoon: 'Telefoon',
-    balie: 'Balie',
+    whatsapp: 'WhatsApp',
+    balie: 'Briefje toonbank',
     anders: 'Anders',
 };
 

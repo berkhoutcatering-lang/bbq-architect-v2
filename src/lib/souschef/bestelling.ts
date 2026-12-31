@@ -1,23 +1,27 @@
 // Een bestelling die de souschef voorstelt (uit een briefje, foto, WhatsApp of zin) → Bestelling invoeren.
-// Bijna alles is een regel op maat: eigen naam, toelichting, "prijs volgt". Een catalogusartikel
-// alleen als het briefje er duidelijk één noemt; zijn prijs komt dan uit de database, nooit uit het voorstel.
+// Een regel begint op maat, met de producten waar hij op lijkt (keuzes.ts). Mathijs kiest op het kaartje;
+// de prijs van dat product komt dan uit de database, nooit uit het voorstel. Kiest hij niets, dan "prijs volgt".
 // Een regel op maat mag een prijs dragen die Mathijs zelf in het gesprek afsprak; die staat op het kaartje.
 import { z } from 'zod';
 import { formatEur } from '@/lib/format';
-import { ALLERGEEN_KEUZES, BRONNEN, letOpPunten, type Invoer, type InvoerRegel } from '@/lib/winkel/handmatig';
+import { ALLERGEEN_KEUZES, BRON_LABEL, BRONNEN, letOpPunten, type Invoer, type InvoerRegel } from '@/lib/winkel/handmatig';
 import { prijsUitGewicht } from '@/lib/winkel/opGewicht';
 import type { VoorstelKaart } from './kaarten';
+import { keuzesVoor } from './keuzes';
 import { dagNaam, dagenTussen, isDatum, weekdag } from './tijd';
 
-const Datum = z.string().refine(isDatum, 'Datum als JJJJ-MM-DD');
+/** Leeg mag: dan staat de dag rood op het kaartje en kan het niet in het systeem tot hij is ingevuld. */
+const Ophaaldag = z.preprocess((d) => (d === '' || d === undefined ? null : d), z.string().refine(isDatum, 'Datum als JJJJ-MM-DD').nullable());
 const Tijd = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Tijd als uu:mm');
 const Slug = z.string().trim().min(1).max(80).nullable();
 const Omschrijving = z.string().trim().min(1).max(120);
 const Toelichting = z.string().trim().max(2000).default('');
+/** Producten uit het systeem waar deze regel op lijkt; onbekende slugs vallen later weg. */
+const LijktOp = z.array(z.string().trim().min(1).max(80)).max(5).default([]);
 
 export const BestelRegelSchema = z.discriminatedUnion('soort', [
-    z.object({ soort: z.literal('stuk'), slug: Slug, omschrijving: Omschrijving, aantal: z.number().int().min(1).max(999) }),
-    z.object({ soort: z.literal('gewicht'), slug: Slug, omschrijving: Omschrijving, gram: z.number().int().min(1).max(50_000) }),
+    z.object({ soort: z.literal('stuk'), slug: Slug, omschrijving: Omschrijving, aantal: z.number().int().min(1).max(999), toelichting: Toelichting, lijktOp: LijktOp }),
+    z.object({ soort: z.literal('gewicht'), slug: Slug, omschrijving: Omschrijving, gram: z.number().int().min(1).max(50_000), toelichting: Toelichting, lijktOp: LijktOp }),
     z.object({
         soort: z.literal('op-maat'),
         naam: Omschrijving,
@@ -27,6 +31,7 @@ export const BestelRegelSchema = z.discriminatedUnion('soort', [
         stukCenten: z.number().int().min(0).max(10_000_000).nullable().default(null),
         /** 9, of 21 voor drank met alcohol, servies en verhuur. */
         btwPct: z.union([z.literal(9), z.literal(21)]).default(9),
+        lijktOp: LijktOp,
     }),
 ]);
 
@@ -46,7 +51,9 @@ const GEEN_WENSEN = { vegetarisch: 0, veganistisch: 0, glutenvrij: 0, allergenen
 export const BestelVoorstelSchema = z.object({
     naam: z.string().trim().min(1).max(120),
     telefoon: z.string().trim().max(40).default(''),
-    ophaaldag: Datum,
+    /** Alleen uit een mail: dan hangt de bestelling aan de juiste klant. Er gaat nooit iets naartoe. */
+    email: z.union([z.literal(''), z.string().trim().email().max(200)]).default(''),
+    ophaaldag: Ophaaldag,
     tijd: Tijd.nullable().default(null),
     wens: z.string().trim().max(2000).default(''),
     bron: z.enum(BRONNEN).default('anders'),
@@ -67,6 +74,8 @@ export interface ArtikelInfo {
     kiloprijs_cents: number | null;
     btw_pct: number;
     minimum: number;
+    /** "per persoon", "per 100 gram". */
+    eenheid?: string;
 }
 
 const euro = (centen: number) => formatEur(centen / 100).replace(/\s/g, ' ');
@@ -85,6 +94,9 @@ function zoek(r: Regel, artikelen: ArtikelInfo[]): ArtikelInfo | null {
     return r.soort !== 'op-maat' && r.slug ? artikelen.find((a) => a.slug === r.slug) ?? null : null;
 }
 
+/** Wat de klant bij de regel wil, vóór wat er over het wegen staat. */
+const metNoot = (noot: string, wegen: string) => (noot ? `${noot.replace(/[.\s]+$/, '')}. ${wegen}` : wegen);
+
 /** "€ 23,50" of "prijs volgt". */
 const prijsTekst = (stukCenten: number | null) => (stukCenten == null ? 'prijs volgt' : `à ${euro(stukCenten)}`);
 
@@ -102,16 +114,17 @@ function regelUit(r: Regel, artikelen: ArtikelInfo[]): { regel: InvoerRegel; mel
         ({ regel: { soort: 'op-maat' as const, naam, aantal, toelichting, stukCenten: null, btwPct: btw(a?.btw_pct ?? 9) === 21 ? 21 : 9 } as InvoerRegel, melding });
     if (!a) {
         return r.soort === 'stuk'
-            ? opMaat(r.omschrijving, r.aantal, '', null)
-            : opMaat(`${r.omschrijving}, ± ${kilo(r.gram)}`, 1, 'Afrekenen na wegen.', null);
+            ? opMaat(r.omschrijving, r.aantal, r.toelichting, null)
+            : opMaat(`${r.omschrijving}, ± ${kilo(r.gram)}`, 1, metNoot(r.toelichting, 'Afrekenen na wegen.'), null);
     }
     if (!a.actief) return opMaat(a.naam, r.soort === 'stuk' ? r.aantal : 1, r.soort === 'gewicht' ? `± ${kilo(r.gram)}` : '', `${a.naam} staat uit in de webshop; gaat erin op maat, prijs volgt.`);
     if (r.soort === 'stuk') {
         if (a.verkoop_per === 'kg') return opMaat(a.naam, r.aantal, 'Gaat op gewicht: prijs na wegen.', `${a.naam} gaat op gewicht; gaat erin op maat, prijs volgt.`);
-        return { regel: { soort: 'artikel', slug: a.slug, aantal: r.aantal, stukCenten: null, toelichting: '' }, melding: null };
+        return { regel: { soort: 'artikel', slug: a.slug, aantal: r.aantal, stukCenten: null, toelichting: r.toelichting }, melding: null };
     }
     if (a.verkoop_per !== 'kg') return opMaat(`${a.naam}, ± ${kilo(r.gram)}`, 1, '', `${a.naam} gaat per stuk; gaat erin op maat, prijs volgt.`);
-    return { regel: gewichtRegel(a, r.gram), melding: null };
+    const g = gewichtRegel(a, r.gram);
+    return { regel: { ...g, toelichting: metNoot(r.toelichting, g.toelichting) }, melding: null };
 }
 
 export function naarInvoer(v: BestelVoorstel, artikelen: ArtikelInfo[], sleutel: string): { ok: true; invoer: Invoer; meldingen: string[] } {
@@ -122,9 +135,10 @@ export function naarInvoer(v: BestelVoorstel, artikelen: ArtikelInfo[], sleutel:
         meldingen: uit.map((u) => u.melding).filter((m): m is string => !!m),
         invoer: {
             sleutel,
-            klant: { naam: v.naam, email: '', telefoon: v.telefoon },
+            klant: { naam: v.naam, email: v.email, telefoon: v.telefoon },
             bron: v.bron,
-            datum: v.ophaaldag,
+            /* Leeg komt nooit in het systeem: waarschuwingen() houdt het tegen, en InvoerSchema ook. */
+            datum: v.ophaaldag ?? '',
             tijd: v.tijd,
             regels: uit.map((u) => u.regel),
             wensen: { ...v.wensen, allergenen: [...v.wensen.allergenen], overig: [...v.wensen.overig] },
@@ -136,10 +150,13 @@ export function naarInvoer(v: BestelVoorstel, artikelen: ArtikelInfo[], sleutel:
     };
 }
 
+export const DAG_ONTBREEKT = 'De ophaaldag ontbreekt.';
+
 export function waarschuwingen(v: BestelVoorstel, artikelen: ArtikelInfo[], vandaag: string): { tekst: string; blokkeert: boolean }[] {
     const uit: { tekst: string; blokkeert: boolean }[] = [];
-    const vooruit = dagenTussen(vandaag, v.ophaaldag);
-    if (vooruit < 0) uit.push({ tekst: 'Die ophaaldag is al geweest.', blokkeert: true });
+    const vooruit = v.ophaaldag ? dagenTussen(vandaag, v.ophaaldag) : null;
+    if (vooruit === null) uit.push({ tekst: DAG_ONTBREEKT, blokkeert: true });
+    else if (vooruit < 0) uit.push({ tekst: 'Die ophaaldag is al geweest.', blokkeert: true });
     for (const r of v.regels) {
         const a = zoek(r, artikelen);
         if (a && a.actief && r.soort === 'stuk' && a.verkoop_per !== 'kg' && a.minimum > 1 && r.aantal < a.minimum) uit.push({ tekst: `${a.naam}: minimaal ${a.minimum}.`, blokkeert: false });
@@ -147,7 +164,7 @@ export function waarschuwingen(v: BestelVoorstel, artikelen: ArtikelInfo[], vand
     for (const m of naarInvoer(v, artikelen, '00000000-0000-4000-8000-000000000000').meldingen) uit.push({ tekst: m, blokkeert: false });
     const veg = v.wensen.vegetarisch + v.wensen.veganistisch;
     if (veg > 0 && veg > v.regels.reduce((s, r) => s + (r.soort === 'gewicht' ? 1 : r.aantal), 0)) uit.push({ tekst: 'Meer vegetariërs dan er besteld is.', blokkeert: true });
-    if (vooruit >= 0) {
+    if (v.ophaaldag && vooruit !== null && vooruit >= 0) {
         if (weekdag(v.ophaaldag) < 3) uit.push({ tekst: 'Ophalen kan wo t/m za.', blokkeert: false });
         if (vooruit < 1) uit.push({ tekst: 'In de winkel minstens 1 dag van tevoren bestellen.', blokkeert: false });
     }
@@ -160,10 +177,14 @@ export function waarschuwingen(v: BestelVoorstel, artikelen: ArtikelInfo[], vand
 export function regelTekst(r: Regel, artikelen: ArtikelInfo[]): string {
     const a = zoek(r, artikelen);
     const { regel } = regelUit(r, artikelen);
-    if (regel.soort === 'artikel') return `${regel.aantal} × ${a?.naam ?? regel.slug}`;
+    if (regel.soort === 'artikel') {
+        const wat = `${regel.aantal} × ${a?.naam ?? regel.slug}${regel.toelichting ? ` — ${regel.toelichting}` : ''}`;
+        return a?.prijs_cents == null ? wat : `${wat} · à ${euro(a.prijs_cents)}, samen ${euro(a.prijs_cents * regel.aantal)}`;
+    }
     if (r.soort === 'gewicht' && a && a.actief && a.verkoop_per === 'kg') {
-        if (a.kiloprijs_cents == null) return `${a.naam}, ± ${kilo(r.gram)} · prijs volgt na wegen`;
-        return `${a.naam}, ± ${kilo(r.gram)} · ${euro(a.kiloprijs_cents)}/kg · ± ${euro(prijsUitGewicht(r.gram, a.kiloprijs_cents))}, afrekenen na wegen`;
+        const noot = r.toelichting ? ` — ${r.toelichting}` : '';
+        if (a.kiloprijs_cents == null) return `${a.naam}, ± ${kilo(r.gram)}${noot} · prijs volgt na wegen`;
+        return `${a.naam}, ± ${kilo(r.gram)}${noot} · ${euro(a.kiloprijs_cents)}/kg · ± ${euro(prijsUitGewicht(r.gram, a.kiloprijs_cents))}, afrekenen na wegen`;
     }
     const toelichting = regel.toelichting ? ` — ${regel.toelichting}` : '';
     return `${regel.aantal} × ${regel.naam}${toelichting} · ${prijsTekst(regel.stukCenten)}`;
@@ -177,14 +198,20 @@ function dieetTekst(w: BestelVoorstel['wensen']): string {
     ].filter(Boolean).join(' · ');
 }
 
+/** Een regel waar nog gekozen moet worden zegt nog niets over de prijs: dat staat in de keuze eronder. */
+const zonderVolgt = (t: string) => t.replace(/ · prijs volgt$/, '');
+
 export function kaartVanBestelling(v: BestelVoorstel, artikelen: ArtikelInfo[], vandaag: string, voorstelId: string): VoorstelKaart {
+    const keuzes = keuzesVoor(v.regels, artikelen);
     const w = waarschuwingen(v, artikelen, vandaag);
     const dieet = dieetTekst(v.wensen);
     const regels = [
         { label: 'Naam', waarde: v.naam },
-        { label: 'Ophalen', waarde: dagNaam(v.ophaaldag, vandaag) + (v.tijd ? `, ${v.tijd}` : '') },
-        ...v.regels.map((r) => ({ label: 'Product', waarde: regelTekst(r, artikelen) })),
+        ...(v.ophaaldag ? [{ label: 'Ophalen', waarde: dagNaam(v.ophaaldag, vandaag) + (v.tijd ? `, ${v.tijd}` : '') }] : []),
+        { label: 'Binnen via', waarde: BRON_LABEL[v.bron] },
+        ...v.regels.map((r, i) => ({ label: 'Product', waarde: keuzes.some((k) => k.regel === i) ? zonderVolgt(regelTekst(r, artikelen)) : regelTekst(r, artikelen) })),
         ...(v.telefoon ? [{ label: 'Telefoon', waarde: v.telefoon }] : []),
+        ...(v.email ? [{ label: 'E-mail', waarde: v.email }] : []),
         ...letOpPunten(v.wensen).map((p) => ({ label: 'Let op', waarde: p })),
         ...(dieet ? [{ label: 'Dieet', waarde: dieet }] : []),
         ...(v.wens ? [{ label: 'Opmerking', waarde: v.wens }] : []),
@@ -195,8 +222,11 @@ export function kaartVanBestelling(v: BestelVoorstel, artikelen: ArtikelInfo[], 
         type: 'bestelling',
         titel: `Bestelling ${v.naam}`,
         regels,
-        waarschuwingen: w.map((x) => x.tekst),
-        kanBevestigen: !w.some((x) => x.blokkeert),
+        /* De dag heeft zijn eigen rode vak op het kaartje. */
+        waarschuwingen: w.map((x) => x.tekst).filter((t) => t !== DAG_ONTBREEKT),
+        kanBevestigen: !w.some((x) => x.blokkeert && x.tekst !== DAG_ONTBREEKT),
+        dagOntbreekt: !v.ophaaldag,
+        keuzes,
         velden: v,
     };
 }

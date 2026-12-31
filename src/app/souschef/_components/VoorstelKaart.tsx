@@ -2,6 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KaartWeergave } from '@/lib/souschef/weergave';
 import type { VoorstelKaart as Voorstel } from '@/lib/souschef/kaarten';
+import { pasKeuzesToe, type Gekozen, type Keuze } from '@/lib/souschef/keuzes';
+import { weekdag } from '@/lib/souschef/tijd';
+import { prijsUitGewicht } from '@/lib/winkel/opGewicht';
+import { BRON_LABEL, BRONNEN } from '@/lib/winkel/handmatig';
+import { formatEur } from '@/lib/format';
 import type { Uitslag } from '@/lib/souschef/uitvoeren';
 import { bevestigVoorstel } from '../acties';
 import s from './souschef.module.css';
@@ -16,12 +21,18 @@ type Props = {
     /** Uitslag van "Alles klopt", van buiten dit kaartje: bezig, of wat de server zei. */
     extern?: 'bezig' | Uitslag;
     onStaat?: (id: string, staat: KaartStaat) => void;
+    /** Ja, uitgevoerd op de server; het proefscherm geeft een nep mee. */
+    bevestig?: (invoer: { id: string; velden?: unknown }) => Promise<Uitslag>;
+    /** Boven het kaartje, in plaats van "Klopt dit?". */
+    kop?: string;
+    /** Extra knoppen naast Ja, bv. "Geen bestelling". */
+    extra?: React.ReactNode;
 };
 type Velden = Record<string, unknown>;
 
 /** Welke velden je bij Aanpassen kunt wijzigen, met hun naam en soort vakje. */
-const BEWERK: Record<Voorstel['type'], [sleutel: string, label: string, soort: 'tekst' | 'datum' | 'tijd' | 'getal' | 'lang' | 'moment'][]> = {
-    bestelling: [['naam', 'Naam', 'tekst'], ['telefoon', 'Telefoon', 'tekst'], ['ophaaldag', 'Ophaaldag', 'datum'], ['tijd', 'Tijd', 'tijd'], ['wens', 'Opmerking', 'lang']],
+const BEWERK: Record<Voorstel['type'], [sleutel: string, label: string, soort: 'tekst' | 'datum' | 'tijd' | 'getal' | 'lang' | 'moment' | 'bron'][]> = {
+    bestelling: [['naam', 'Naam', 'tekst'], ['telefoon', 'Telefoon', 'tekst'], ['ophaaldag', 'Ophaaldag', 'datum'], ['tijd', 'Tijd', 'tijd'], ['bron', 'Binnen via', 'bron'], ['wens', 'Opmerking', 'lang']],
     klus: [['naam', 'Wat', 'tekst'], ['datum', 'Datum', 'datum'], ['start_tijd', 'Begint', 'tijd'], ['eind_tijd', 'Eindigt', 'tijd'], ['adres', 'Waar', 'tekst'], ['klant', 'Klant', 'tekst'], ['gasten', 'Gasten', 'getal'], ['notitie', 'Notitie', 'lang']],
     notitie: [['tekst', 'Tekst', 'lang'], ['moment', 'Herinnering', 'moment']],
     scherm: [['code', 'Code', 'tekst'], ['naam', 'Naam van het scherm', 'tekst']],
@@ -44,14 +55,59 @@ function leesCenten(t: string): number | null | undefined {
 const JA: Record<Voorstel['type'], string> = { bestelling: 'Ja, zet erin', klus: 'Ja, zet erin', notitie: 'Ja, noteer', scherm: 'Ja, koppel', mailbon: 'Ja, zet in kistje', productfoto: 'Ja, zet erbij' };
 const MOMENTEN: [string, string][] = [['geen', 'Geen'], ['vanavond', 'Vanavond'], ['morgenochtend', 'Morgenochtend']];
 
+/** "8 × € 8,25 = € 66,00", zodra er een product gekozen is. */
+function bedragTekst(r: Regel | undefined, o: Keuze['opties'][number]): string {
+    const euro = (c: number) => formatEur(c / 100);
+    if (o.perKg) return `Ongeveer ${euro(prijsUitGewicht(r?.gram ?? 0, o.centen))}, afrekenen na wegen.`;
+    const n = r?.aantal ?? 1;
+    return `${n} × ${euro(o.centen)} = ${euro(n * o.centen)}.${n < o.minimum ? ` Let op: vanaf ${o.minimum}.` : ''}`;
+}
+
+/** "Staat in het systeem. Is het deze?" Eén tik per product; de prijs staat erbij. */
+function KiesProduct({ keuze, regel, gekozen, kies, vast }: { keuze: Keuze; regel: Regel | undefined; gekozen: string | null | undefined; kies: (slug: string | null) => void; vast: boolean }) {
+    const optie = keuze.opties.find((o) => o.slug === gekozen);
+    return (
+        <div className={s.kies} role="group" aria-label={`Welk product is ${keuze.tekst}`} data-open={gekozen === undefined || undefined}>
+            <p className={s.kiesVraag}>Is ‘{keuze.tekst}’ {keuze.opties.length > 1 ? 'een van deze' : 'deze'}?</p>
+            {keuze.opties.map((o) => (
+                <Button key={o.slug} variant="ghost" type="button" className={s.optie} disabled={vast} aria-pressed={gekozen === o.slug} onClick={() => kies(o.slug)}>
+                    <span className={s.optieRij}><span>{o.naam}</span> <span className={s.optiePrijs}>{o.prijs}</span></span>
+                </Button>
+            ))}
+            <Button variant="ghost" type="button" className={s.optie} disabled={vast} aria-pressed={gekozen === null} onClick={() => kies(null)}>
+                <span className={s.optieRij}><span>Nee, op maat</span> <span className={s.optiePrijs}>prijs volgt</span></span>
+            </Button>
+            {optie && <div className={s.melding}>{bedragTekst(regel, optie)}</div>}
+        </div>
+    );
+}
+
 /** "Klopt dit?" — er gebeurt pas iets na Ja. */
-export default function VoorstelKaart({ kaart, extern, onStaat }: Props) {
+export default function VoorstelKaart({ kaart, extern, onStaat, bevestig = bevestigVoorstel, kop = 'Klopt dit?', extra }: Props) {
     const [status, setStatus] = useState(kaart.status);
     const [uitslag, setUitslag] = useState<string | undefined>(kaart.uitslag);
     /* Bij een eerder mislukte poging staat de fout in uitslag. */
     const [fout, setFout] = useState<string | null>(kaart.status === 'mislukt' ? kaart.uitslag ?? null : null);
     const [bezig, setBezig] = useState(false);
     const [velden, setVelden] = useState<Velden | null>(null);
+
+    /* Los van Aanpassen: de gekozen producten en de dag die op het briefje ontbrak. */
+    const [gekozen, setGekozen] = useState<Gekozen>({});
+    const [dag, setDag] = useState('');
+    const rauw = velden ?? (kaart.velden as Velden);
+    const rauweRegels = (rauw?.regels as Regel[] | undefined) ?? [];
+    const keuzes = kaart.type === 'bestelling' ? kaart.keuzes ?? [] : [];
+    /* Zelf een prijs ingevuld bij Aanpassen: dan is er niets meer te kiezen. */
+    const kiesbaar = keuzes.filter((k) => !(rauweRegels[k.regel]?.soort === 'op-maat' && rauweRegels[k.regel]?.stukCenten != null));
+    const nogKiezen = kiesbaar.some((k) => gekozen[k.regel] === undefined);
+    const dagMist = kaart.type === 'bestelling' && !!kaart.dagOntbreekt && !dag && !rauw?.ophaaldag;
+    const geraakt = velden !== null || dag !== '' || Object.keys(gekozen).length > 0;
+    /** Wat er naar de server gaat: zijn aanpassingen, met de dag en de gekozen producten erin. */
+    const samen = (): Velden => ({
+        ...rauw,
+        ...(dag && !rauw?.ophaaldag ? { ophaaldag: dag } : {}),
+        ...(kiesbaar.length ? { regels: pasKeuzesToe(rauweRegels, Object.fromEntries(kiesbaar.map((k) => [k.regel, gekozen[k.regel] ?? null]))) } : {}),
+    });
 
     const zet = (k: string, v: unknown) => setVelden((o) => ({ ...(o ?? {}), [k]: v }));
     const zetRegel = (i: number, k: keyof Regel, v: Regel[keyof Regel]) => setVelden((o) => {
@@ -77,8 +133,8 @@ export default function VoorstelKaart({ kaart, extern, onStaat }: Props) {
 
     const id = kaart.voorstelId;
     useEffect(() => {
-        onStaat?.(id, status === 'uitgevoerd' ? 'klaar' : velden ? 'bewerken' : 'open');
-    }, [onStaat, id, status, velden]);
+        onStaat?.(id, status === 'uitgevoerd' ? 'klaar' : geraakt ? 'bewerken' : 'open');
+    }, [onStaat, id, status, geraakt]);
 
     const loopt = useRef(false);
     async function ja() {
@@ -86,7 +142,7 @@ export default function VoorstelKaart({ kaart, extern, onStaat }: Props) {
         loopt.current = true;
         setBezig(true);
         setFout(null);
-        const uit = await bevestigVoorstel({ id: kaart.voorstelId, ...(velden ? { velden } : {}) });
+        const uit = await bevestig({ id: kaart.voorstelId, ...(geraakt ? { velden: samen() } : {}) }).catch((): Uitslag => ({ ok: false, fout: 'Geen verbinding. Probeer het opnieuw.' }));
         setBezig(false);
         loopt.current = false;
         if (uit.ok === false) { setStatus((oud) => (oud === 'uitgevoerd' ? oud : 'mislukt')); setFout(uit.fout); return; }
@@ -107,10 +163,10 @@ export default function VoorstelKaart({ kaart, extern, onStaat }: Props) {
     }
 
     /* Na Aanpassen mag Ja weer: de server controleert alles opnieuw. Een regel zonder product gaat op maat. */
-    const kan = (kaart.kanBevestigen || velden !== null) && !prijsFout && !bezig;
+    const kan = (kaart.kanBevestigen || velden !== null) && !prijsFout && !bezig && !nogKiezen && !dagMist;
     return (
         <div className={s.kaart}>
-            <div className={s.kaartKop} style={{ marginTop: 0 }}>Klopt dit?</div>
+            <div className={s.kaartKop} style={{ marginTop: 0 }}>{kop}</div>
             <div className={s.kaartTitel}>{kaart.titel}</div>
             {velden ? (
                 <div>
@@ -124,6 +180,8 @@ export default function VoorstelKaart({ kaart, extern, onStaat }: Props) {
                                         {MOMENTEN.map(([w, l]) => <option key={w} value={w}>{l}</option>)}
                                     </select>
                                 )
+                                : soort === 'bron'
+                                ? <select value={String(velden[k] ?? 'anders')} onChange={(e) => zet(k, e.target.value)}>{BRONNEN.map((b) => <option key={b} value={b}>{BRON_LABEL[b]}</option>)}</select>
                                 : soort === 'lang'
                                 ? <textarea rows={2} value={String(velden[k] ?? '')} onChange={(e) => zet(k, e.target.value)} />
                                 : <input
@@ -179,12 +237,22 @@ export default function VoorstelKaart({ kaart, extern, onStaat }: Props) {
                     {kaart.regels.map((r, i) => <span key={i} style={{ display: 'contents' }}><span className={s.label}>{r.label}</span><span className={s.waarde}>{r.waarde}</span></span>)}
                 </div>
             )}
+            {kaart.dagOntbreekt && !rauw?.ophaaldag && !velden && (
+                <label className={s.dagMist} data-mist={dagMist || undefined}>
+                    <b>{dagMist ? 'De ophaaldag ontbreekt' : 'Ophalen op'}</b>
+                    <input type="date" value={dag} onChange={(e) => setDag(e.target.value)} disabled={bezig} />
+                    {dag && weekdag(dag) < 3 && <span>Ophalen kan wo t/m za.</span>}
+                </label>
+            )}
+            {kiesbaar.map((k) => <KiesProduct key={k.regel} keuze={k} regel={rauweRegels[k.regel]} gekozen={gekozen[k.regel]} vast={bezig} kies={(slug) => setGekozen((o) => ({ ...o, [k.regel]: slug }))} />)}
             {kaart.waarschuwingen.map((w, i) => <div key={i} className={s.waarschuwing}>{w}</div>)}
             <div className={s.knoppen}>
                 <Button variant="ghost" type="button" className={`${s.knop} ${s.knopHoofd}`} disabled={!kan} onClick={ja}>{bezig ? 'Bezig…' : JA[kaart.type]}</Button>
-                {!velden && BEWERK[kaart.type].length > 0 && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden(structuredClone(kaart.velden) as Velden)}>Aanpassen</Button>}
+                {!velden && BEWERK[kaart.type].length > 0 && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => setVelden({ ...structuredClone(kaart.velden) as Velden, ...(dag ? { ophaaldag: dag } : {}) })}>Aanpassen</Button>}
                 {velden && <Button variant="ghost" type="button" className={s.knop} disabled={bezig} onClick={() => { setVelden(null); setPrijzen({}); }}>Terug</Button>}
+                {extra}
             </div>
+            {!bezig && (dagMist || nogKiezen) && <div className={s.melding}>{[dagMist ? 'vul de dag in' : '', nogKiezen ? 'kies het product' : ''].filter(Boolean).join(' en ').replace(/^./, (c) => c.toUpperCase())}. Daarna kan het erin.</div>}
             {bezig && kaart.type === 'mailbon' && <div className={s.melding}>Ik haal de bijlage uit de mail en lees hem. Dat duurt even.</div>}
             {fout && <div className={`${s.melding} ${s.fout}`}>{fout}</div>}
             {status === 'bezig' && !bezig && !fout && <div className={s.melding}>Dit wordt al uitgevoerd.</div>}

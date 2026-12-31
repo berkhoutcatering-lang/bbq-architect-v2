@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { InvoerSchema } from '@/lib/winkel/handmatig';
-import { BestelVoorstelSchema, gewichtRegel, kaartVanBestelling, naarInvoer, waarschuwingen, type ArtikelInfo, type BestelVoorstel } from './bestelling';
+import { BestelVoorstelSchema, DAG_ONTBREEKT, gewichtRegel, kaartVanBestelling, naarInvoer, waarschuwingen, type ArtikelInfo, type BestelVoorstel } from './bestelling';
 
 const uuid = '11111111-2222-4333-8444-555555555555';
 const rollade: ArtikelInfo = { slug: 'rollade', naam: 'Rollade', actief: true, prijs_cents: null, verkoop_per: 'kg', kiloprijs_cents: 1895, btw_pct: 9, minimum: 1 };
@@ -100,10 +100,35 @@ describe('waarschuwingen', () => {
     });
 });
 
+describe('de dag ontbreekt', () => {
+    const v = BestelVoorstelSchema.parse({ naam: 'Jansen', ophaaldag: null, regels: [stuk(2)] });
+    it('null, leeg en weggelaten zijn alle drie "ontbreekt"; onzin blijft een fout', () => {
+        for (const ophaaldag of [null, '', undefined]) expect(BestelVoorstelSchema.parse({ ...basis, ophaaldag, regels: [stuk(2)] }).ophaaldag).toBeNull();
+        expect(BestelVoorstelSchema.safeParse({ ...basis, ophaaldag: '2026-02-31', regels: [stuk(2)] }).success).toBe(false);
+    });
+    it('het kaartje meldt het apart, en de server houdt hem tegen', () => {
+        const k = kaartVanBestelling(v, [plank], '2026-12-03', uuid);
+        expect(k).toMatchObject({ dagOntbreekt: true, kanBevestigen: true, waarschuwingen: [] });
+        expect(k.regels.some((r) => r.label === 'Ophalen')).toBe(false);
+        expect(waarschuwingen(v, [plank], '2026-12-03')).toContainEqual({ tekst: DAG_ONTBREEKT, blokkeert: true });
+    });
+    it('ook als iemand die controle overslaat komt hij er niet in', () => {
+        expect(InvoerSchema.safeParse(naarInvoer(v, [plank], uuid).invoer).success).toBe(false);
+    });
+});
+
+describe('herkomst en e-mail', () => {
+    it('WhatsApp en het e-mailadres gaan mee naar de order', () => {
+        const v = BestelVoorstelSchema.parse({ ...basis, bron: 'whatsapp', email: 'test@voorbeeld.nl', regels: [stuk(2)] });
+        expect(InvoerSchema.parse(naarInvoer(v, [plank], uuid).invoer)).toMatchObject({ bron: 'whatsapp', klant: { email: 'test@voorbeeld.nl' } });
+        expect(kaartVanBestelling(v, [plank], '2026-12-03', uuid).regels).toContainEqual({ label: 'Binnen via', waarde: 'WhatsApp' });
+    });
+});
+
 describe('kaartVanBestelling', () => {
     it('Ja kan ook bij een regel zonder product: die gaat op maat', () => {
         const v = BestelVoorstelSchema.parse({ ...basis, regels: [{ soort: 'gewicht', slug: null, omschrijving: 'rollade', gram: 1500 }] });
-        const k = kaartVanBestelling(v, [rollade], '2026-12-03', uuid);
+        const k = kaartVanBestelling(v, [], '2026-12-03', uuid);
         expect(k.kanBevestigen).toBe(true);
         expect(k.regels).toContainEqual({ label: 'Product', waarde: '1 × rollade, ± 1,5 kg — Afrekenen na wegen. · prijs volgt' });
     });
@@ -114,7 +139,8 @@ describe('kaartVanBestelling', () => {
         expect(k.regels).toEqual([
             { label: 'Naam', waarde: 'Jansen' },
             { label: 'Ophalen', waarde: 'zaterdag 5 december, 10:00' },
-            { label: 'Product', waarde: '2 × Borrelplank Charcuterie' },
+            { label: 'Binnen via', waarde: 'Anders' },
+            { label: 'Product', waarde: '2 × Borrelplank Charcuterie · à € 12,50, samen € 25,00' },
             { label: 'Product', waarde: 'Rollade, ± 1,5 kg · € 18,95/kg · ± € 28,43, afrekenen na wegen' },
         ]);
     });
