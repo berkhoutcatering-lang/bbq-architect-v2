@@ -6,7 +6,7 @@ import Button from '@/components/Button';
 import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { useOrg } from '@/lib/OrgContext';
 import { useAuth } from '@/lib/AuthContext';
-import { geldig, leesNieuwsbrief, oefenlijst, planProef, toetsProef, uitsluiting, voorbeeld, type Brief, type Ronde } from '@/lib/mailvoorkeur/proef';
+import { bewaarBrief, openBrief, geldig, leesNieuwsbrief, oefenlijst, planProef, toetsProef, uitsluiting, voorbeeld, type Brief, type Ronde } from '@/lib/mailvoorkeur/proef';
 import Dossiers from './Dossiers';
 import s from './mail.module.css';
 
@@ -46,15 +46,27 @@ function Proef({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
         zetLijst(oefenlijst());
         zetStoring(false);
     }
+    function bewaar() {
+        const tekst = bewaarBrief(brief);
+        if (!tekst) return;
+        const url = URL.createObjectURL(new Blob([tekst], { type:'text/plain;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'Weekendmail-concept.txt';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
     async function open(f: File) {
         lees(true);
         zetRonde(null);
         toon(null);
         try {
-            const b = f.size <= 100000 && /\.txt$/i.test(f.name) && leesNieuwsbrief(await f.text());
-            if (!b) return meld('Dit bestand past niet. Kies het tekstbestand met de vier concepten. Je mail is ongewijzigd.');
+            const tekst = f.size <= 100000 && /\.txt$/i.test(f.name) ? await f.text() : '';
+            const eigen = openBrief(tekst);
+            const b = eigen ?? leesNieuwsbrief(tekst);
+            if (!b) return meld('Dit bestand past niet. Kies je opgeslagen mail of het tekstbestand met de vier concepten. Je mail is ongewijzigd.');
             wijzig(b);
-            meld('Nieuwsbrief uit je pakket overgenomen');
+            meld(eigen ? 'Je opgeslagen mail is geopend' : 'Nieuwsbrief uit je pakket overgenomen');
         } catch { meld('Lezen is mislukt. Je mail is ongewijzigd.'); }
         finally { lees(false); }
     }
@@ -70,8 +82,8 @@ function Proef({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 <p>Begin met het voorbeeld of laad de vier concepten van je pakket. Alleen de nieuwsbrief komt mee.</p>
                 <div className={s.knoppen}>
                     <Button type="button" variant="ghost" loading={inlezen} icon={<FileUp size={17} />}
-                        onClick={() => bestand.current?.click()}>Pakket inlezen</Button>
-                    <input type="file" hidden ref={bestand} accept=".txt" aria-label="Concepten van je pakket"
+                        onClick={() => bestand.current?.click()}>Pakket of mail openen</Button>
+                    <input type="file" hidden ref={bestand} accept=".txt" aria-label="Concepten van je pakket of opgeslagen mail"
                         onChange={e => {
                             const f = e.target.files?.[0];
                             e.target.value = '';
@@ -89,7 +101,8 @@ function Proef({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 </label>
                 <p className={s.voet}>Je ontvangt deze mail omdat je koos voor aanbiedingen van Hop &amp; Bites.<br />
                     <strong>Afmelden voor aanbiedingen</strong> · voorbeeld</p>
-                <p>Wijzigingen blijven in dit scherm. Als je de tekst aanpast, moet je de proef opnieuw klaarzetten.</p>
+                <Button type="button" variant="ghost" onClick={bewaar} disabled={!geldig(brief) || inlezen}>Concept bewaren</Button>
+                <p>Je bewaart alleen de tekst als bestand. Zet de proef na elke wijziging opnieuw klaar.</p>
             </section>
             <section className={s.kaart}>
                 <div className={s.kop}><ListChecks size={21} aria-hidden="true" /><h2>2. Voor het versturen</h2></div>

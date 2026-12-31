@@ -14,10 +14,13 @@ export const voorbeeld: Brief = {
 /** Neem uitsluitend het afgebakende maildeel uit een export van de pakketbouwer over. */
 export function leesNieuwsbrief(bron: string): Brief | null {
     if (bron.length > 50000 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(bron)) return null;
-    const delen = bron.replace(/\r\n/g,'\n').trim().split(/\n\n─{10,32}\n\n/);
-    const mail = delen.length === 5 && delen[0].startsWith('Intern concept.') && delen[1].startsWith('Website · ') &&
-        delen[2].startsWith('Winkelkaart\n') && delen[3].startsWith('Nieuwsbrief · specials\n') &&
-        delen[4].startsWith('Sociale media\n') ? delen[3].slice('Nieuwsbrief · specials\n'.length) : null;
+    const delen = bron.replace(/\r\n/g,'\n').trim().split('\n\n──────────\n\n');
+    const [controle, keuken, web, kaart, deel, social] = delen;
+    if (delen.length !== 6 || !controle.startsWith('Intern concept.') ||
+        !keuken.startsWith('Keukenraming · geen bestellingen\n') || !web.startsWith('Website · ') ||
+        !kaart.startsWith('Winkelkaart\n') || !deel.startsWith('Nieuwsbrief · specials\n') ||
+        !social.startsWith('Sociale media\n')) return null;
+    const mail = deel.slice('Nieuwsbrief · specials\n'.length);
     if (!mail || !mail.startsWith('Onderwerp · ') || (bron.match(/Nieuwsbrief · specials/g) ?? []).length !== 1) return null;
     const knip = mail.indexOf('\n\n');
     if (knip < 0) return null;
@@ -29,6 +32,24 @@ export function leesNieuwsbrief(bron: string): Brief | null {
 export function geldig(b: Brief) {
     return !!b.onderwerp.trim() && !/[\r\n]/.test(b.onderwerp) && b.onderwerp.length <= 135 &&
         !!b.tekst.trim() && b.tekst.length <= 4000;
+}
+
+const kop = 'Hop & Bites · Weekendmail · Concept 1\nDoel · aanbiedingen\nOnderwerp · ';
+
+/** Alleen de brief gaat mee. Heropenen vereist altijd een nieuwe proef. */
+export function bewaarBrief(b: Brief) {
+    if (!geldig(b)) return null;
+    return kop + b.onderwerp + '\n\n' + b.tekst;
+}
+
+export function openBrief(bron: string): Brief | null {
+    if (bron.length > 50000 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(bron)) return null;
+    const tekst = bron.replace(/\r\n/g,'\n');
+    if (!tekst.startsWith(kop) || tekst.indexOf(kop,kop.length) !== -1) return null;
+    const knip = tekst.indexOf('\n\n',kop.length);
+    if (knip < 0) return null;
+    const b = {onderwerp:tekst.slice(kop.length,knip), tekst:tekst.slice(knip+2)};
+    return geldig(b) ? b : null;
 }
 
 type Status = 'ja'|'wacht'|'afgemeld'|'geen';
