@@ -86,6 +86,20 @@ export async function laadLeveringstand(sb: SupabaseClient): Promise<{ echt: boo
     return { echt, boektZelf: (l) => echt && Boolean(nu) && l.periode === nu && l.ketting === 'echt' && l.dossier === 'echt' };
 }
 
+/**
+ * Tellijsten zonder het proefwerk. Een telling bij een gelezen factuur (dossier) of een lijst die je zelf
+ * maakte blijft altijd staan; een lijst van een ketting alleen als die ketting echt draait. Een leesfout gooit.
+ * `sb` met de serversleutel: kantoor_ketens is niet voor de browser.
+ */
+export async function zonderProeflijsten<T extends { ketting_id: string | null; dossier_id: string | null }>(sb: SupabaseClient, orgId: string, lijsten: T[]): Promise<T[]> {
+    const vanKetting = [...new Set(lijsten.flatMap((l) => (l.ketting_id && !l.dossier_id ? [l.ketting_id] : [])))];
+    if (!vanKetting.length) return lijsten;
+    const [modi, { data, error }] = await Promise.all([laadModi(sb), sb.from('kantoor_ketens').select('id, soort, modus').eq('organization_id', orgId).in('id', vanKetting)]);
+    if (error) throw new Error(`kettingen lezen: ${error.message}`);
+    const echt = new Set(((data ?? []) as { id: string; soort: string; modus: string }[]).filter((k) => standVan(modi, k) === 'echt').map((k) => k.id));
+    return lijsten.filter((l) => !l.ketting_id || l.dossier_id || echt.has(l.ketting_id));
+}
+
 /** Dezelfde regel als filter op kantoor_ketens. */
 export function alleenEcht<Q>(vraag: Q, modi: Modi): Q {
     const echt = [...modi].filter(([, m]) => m === 'echt').map(([s]) => s);

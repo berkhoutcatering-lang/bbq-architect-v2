@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nepSupabase } from '../nepSupabase.test-helper';
-import { laadBronnen } from './bronnen';
+import { kapotteKoppelingen, laadBronnen } from './bronnen';
 import { bouwStand } from './stand';
 
 const NU = new Date('2026-12-22T19:00:00Z');
@@ -25,10 +25,35 @@ function kapot(client: Awaited<Parameters<typeof laadBronnen>[0]>, tabel: string
 describe('een bron die niet leest', () => {
     const { client } = nepSupabase({ kantoor_kettingsoorten: [{ soort: 'drank', modus: 'schaduw' }] });
     it('alles gelezen: er ontbreekt niets', async () => expect((await laadBronnen(client, 'org', NU)).mist).toEqual([]));
-    it.each([['kantoor_ketens', 'vragen'], ['kantoor_keuzes', 'vragen'], ['kantoor_ketens', 'facturen'], ['voorraad_invoer', 'leveringen'], ['kantoor_kettingsoorten', 'vragen']])('%s stuk: het scherm hoort dat %s ontbreken', async (tabel, wat) => {
+    it.each([['kantoor_ketens', 'vragen'], ['kantoor_keuzes', 'vragen'], ['kantoor_ketens', 'facturen'], ['voorraad_invoer', 'leveringen'], ['kantoor_kettingsoorten', 'vragen'], ['kantoor_opdrachten', 'het werk van het team'], ['cron_runs', 'de vaste taken'], ['cron_runs', 'de koppelingen'], ['kantoor_concepten', 'de voorstellen'], ['product_paspoort', 'de paspoorten'], ['studio_fotos', 'de foto’s']])('%s stuk: het scherm hoort dat %s ontbreken', async (tabel, wat) => {
         const b = await laadBronnen(kapot(client, tabel), 'org', NU);
         expect(b.mist).toContain(wat);
         expect(bouwStand(b).mist).toEqual(b.mist);
+    });
+    it('kosten niet te lezen: geen bedrag, ook geen nul', async () => {
+        expect(bouwStand(await laadBronnen(kapot(client, 'ai_usage'), 'org', NU)).kelder.vandaagEur).toBeNull();
+        expect(bouwStand(await laadBronnen(client, 'org', NU)).kelder.vandaagEur).toBe(0);
+    });
+});
+
+describe('kapotte koppelingen', () => {
+    const wacht = (...koppelingen: object[]) => [{ taak: 'koppelingwachter', gelukt: true, gestart_at: '2026-12-22T05:00:00Z', uitslag: { koppelingen } }];
+    const k = (naam: string, kleur: string, wie?: string) => ({ naam, kleur, zin: 'x', ...(wie ? { wie } : {}) });
+    const lees = async (cron_runs: Record<string, unknown>[], extra: Record<string, Record<string, unknown>[]> = {}) => kapotteKoppelingen(nepSupabase({ cron_runs, ...extra }).client, 'org');
+    it('alleen rood telt; oranje en grijs niet', async () => {
+        expect(await lees(wacht(k('Gemini', 'rood'), k('Elings', 'oranje'), k('Metricool', 'grijs')))).toEqual(['Gemini']);
+        expect(await lees([])).toEqual([]);
+    });
+    it('de kassa en de Gmail van een ander bedrijf tellen hier niet mee', async () => {
+        const rood = wacht(k('myPOS', 'rood'), k('Gmail', 'rood', 'ander@voorbeeld.test'));
+        const van = (organization_id: string) => ({ toonbank_pinbetalingen: [{ id: 'p', organization_id }], google_koppelingen: [{ email: 'ander@voorbeeld.test', organization_id }] });
+        expect(await lees(rood, van('ander'))).toEqual([]);
+        expect(await lees(rood, van('org'))).toEqual(['myPOS', 'Gmail']);
+    });
+    it('van uitslag tot het gebouw: Onderhoud staat rood', async () => {
+        const { k: kamerOnderhoud } = await kamer({ cron_runs: wacht(k('Gemini', 'rood')) }, 'schaduw', 'onderhoud');
+        expect(kamerOnderhoud).toMatchObject({ lampje: 'vast' });
+        expect(kamerOnderhoud.storing).toContain('Gemini werkt niet');
     });
 });
 

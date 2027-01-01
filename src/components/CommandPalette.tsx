@@ -43,7 +43,7 @@ const EXTRA_PAGINAS: Array<Omit<SearchResult, 'accent' | 'type'> & { hub: string
     { id: 'p_marges', title: 'Marges & analyse', subtitle: 'Keuken · BCG en foodcost', href: '/marges', icon: Sparkles, hub: 'gerechten' },
     { id: 'p_pitmaster', title: 'AI Pitmaster', subtitle: 'Keuken · AI chat', href: '/ai-chat', icon: Bot, hub: 'gerechten' },
     { id: 'p_los_label', title: 'Los label printen', subtitle: 'Inkoop & Voorraad · sticker op een doos of bak', href: '/labels/los', icon: Settings, hub: 'voorraad' },
-    { id: 'p_kantoor', title: 'Kantoor (het hotel)', subtitle: 'Systeem · wie doet wat, wat er van jou nodig is', href: '/kantoor', icon: Building2, hub: 'systeem' },
+    { id: 'p_kantoor', title: 'Kantoor', subtitle: 'Systeem · wie doet wat, wat er van jou nodig is', href: '/kantoor', icon: Building2, hub: 'systeem' },
     { id: 'p_kantoor_planning', title: 'Planning (kantoor)', subtitle: 'Vandaag, twee dagen, week of periode', href: '/kantoor/planning', icon: Building2, hub: 'systeem' },
     { id: 'p_vandaag', title: 'Penthouse (Vandaag)', subtitle: 'Omzet, prio en de souschef', href: '/vandaag', icon: Building2, hub: 'systeem' },
     { id: 'p_kantoor_besluiten', title: 'Besluiten (kantoor)', subtitle: 'Systeem · facturen en vragen die op jou wachten', href: '/kantoor/besluiten', icon: Building2, hub: 'systeem' },

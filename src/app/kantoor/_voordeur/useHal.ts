@@ -2,9 +2,7 @@
 
 /** Alles wat op je wacht, verdeeld in "kan niet wachten" en randzaken. Gedeeld door de voordeur, de randzaken en de kamers. Alleen lezen. */
 import { useMemo } from 'react';
-import type { Bestellijst } from '@/lib/bestellingen/bestellijst';
-import { inBeeld } from '@/lib/bestellingen/bestellijst';
-import type { KamerStand } from '@/lib/kantoor/hotel/stand';
+import type { HotelStand, KamerStand } from '@/lib/kantoor/hotel/stand';
 import { useBtwTaak } from '@/lib/kantoor/cijfers/useBtwTaak';
 import { useAanvraagTaak } from '@/lib/kantoor/klant/useAanvraagTaak';
 import { halTaken, isHerinnering, type HalTaak } from '@/lib/kantoor/voordeur';
@@ -13,11 +11,11 @@ import type { Vandaag } from '@/lib/today/useVandaag';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { useStand } from '../_hotel/useStand';
 
-export interface Hal { nu: HalTaak[] | null; rand: HalTaak[] | null; klokNu: Date; kamers: KamerStand[] | null; voornaam: string | null; mist: string[] }
+export interface Hal { nu: HalTaak[] | null; rand: HalTaak[] | null; klokNu: Date; kamers: KamerStand[] | null; aiVandaagEur: number | null; voornaam: string | null; /** Wat het kantoor vannacht deed. */ nacht: string | null; mist: string[] }
 
-export function useHal(v: Pick<Vandaag, 'facturen' | 'mail' | 'geladen'>, bestellijst: Bestellijst | null): Hal {
-    const { taken, nu, bezig, mist } = useMijnTaken(v, 100, useMemo(() => inBeeld(bestellijst), [bestellijst]));
-    const { data, fout } = useStand();
+export function useHal(v: Pick<Vandaag, 'facturen' | 'mail' | 'geladen'>, begin?: HotelStand): Hal {
+    const { taken, nu, bezig, mist } = useMijnTaken(v, 100);
+    const { data, fout } = useStand(undefined, begin);
     const vandaag = amsterdamDag(nu), btw = useBtwTaak(vandaag), aanvraag = useAanvraagTaak(vandaag);
     const klaar = v.geladen && !bezig && (data !== null || fout) && btw.klaar && aanvraag.klaar;
     const verdeeld = useMemo(() => {
@@ -27,7 +25,7 @@ export function useHal(v: Pick<Vandaag, 'facturen' | 'mail' | 'geladen'>, bestel
         return { nu: [...haast.filter(isHerinnering), ...eigen.filter((t) => !t.rand), ...haast.filter((t) => !isHerinnering(t))], rand: [...eigen.filter((t) => t.rand), ...rand] };
     }, [klaar, data, taken, btw.taak, aanvraag.taak]);
     return {
-        nu: verdeeld?.nu ?? null, rand: verdeeld?.rand ?? null, klokNu: nu, kamers: data?.stand.kamers ?? null, voornaam: data?.voornaam ?? null,
+        nu: verdeeld?.nu ?? null, rand: verdeeld?.rand ?? null, klokNu: nu, kamers: data?.stand.kamers ?? null, aiVandaagEur: data?.stand.kelder.vandaagEur ?? null, voornaam: data?.voornaam ?? null, nacht: data?.stand.nacht ?? null,
         /* Een mislukte verversing laat de oude stand staan; ook dan kan er iets nieuws ontbreken. */
         mist: klaar ? [...new Set([...(fout ? ['het kantoor'] : []), ...(data?.stand.mist ?? []), ...(btw.fout ? ['de btw'] : []), ...(aanvraag.fout ? ['de aanvragen'] : []), ...mist])] : [],
     };

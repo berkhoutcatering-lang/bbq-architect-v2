@@ -6,6 +6,6 @@ import Randzaken from '../_voordeur/Randzaken';
 
 /** /kantoor/randzaken — wat het kantoor bewaart voor zondag. Alleen lezen; elke regel gaat naar het scherm waar je hem afhandelt. */
 export default function RandzakenPagina() {
-    const { rand, mist } = useHal(useVandaag(), null);
+    const { rand, mist } = useHal(useVandaag());
     return <Randzaken rand={rand} mist={mist} />;
 }

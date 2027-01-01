@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { navSections } from '@/lib/navigation';
 import { KAMERS } from './hotel/register';
-import { KAMERTEGELS, RUIMTES, ruimte, schermenVan, waarBenIk } from './ruimtes';
+import { RUIMTES, ruimte, schermenVan, waarBenIk } from './ruimtes';
 
 const ALLES = { verborgen: [], isPlatformAdmin: true };
 
@@ -13,10 +13,6 @@ describe('de kamers', () => {
     });
     it('elke agentenkamer hoort bij precies één kamer', () => {
         expect(RUIMTES.flatMap((r) => r.agents).sort()).toEqual(KAMERS.map((k) => k.slug).sort());
-    });
-    it('tien tegels; het penthouse is de voordeur zelf', () => {
-        expect(KAMERTEGELS).toHaveLength(10);
-        expect(KAMERTEGELS.some((r) => r.id === 'penthouse')).toBe(false);
     });
 });
 

@@ -600,6 +600,8 @@
 }
 :root:has(.vb-dok) :is(.mr-bulk-bar, .mr-ai-fab-mobile) { bottom: calc(20px + var(--dok)); }
 /* Het gesprek vult de hoogte en schuift met de pagina mee. */
+/* Het beginscherm: de kortste kolom loopt mee (position: sticky); dat kan alleen met clip. */
+.wr-app #main-content:has([data-voordeur]) { overflow: clip; }
 .wr-app #main-content:has([data-gesprek]) { display: flex; overflow: clip; padding: 0; }
 
 /* Eén rand op de telefoon: #main-content geeft al 16 px, dus een pagina met een eigen .main-content telt die niet dubbel. */
@@ -610,3 +612,10 @@
 }
 /* Een icoon in een krappe knop blijft heel. */
 .btn > svg { flex-shrink: 0; }
+
+/* ── Binnenlopen in een kamer van het kantoor ────────────────────────── */
+::view-transition-group(.binnenlopen) { animation-duration: 280ms; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+::view-transition-old(.binnenlopen), ::view-transition-new(.binnenlopen) { width: 100%; height: 100%; object-fit: cover; animation-duration: 280ms; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

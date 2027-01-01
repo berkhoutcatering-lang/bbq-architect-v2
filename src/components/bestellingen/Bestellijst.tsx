@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { Check, ChevronDown, Clock, ShoppingBag, TriangleAlert } from 'lucide-react';
 import Button from '@/components/Button';
 import { formatEur } from '@/lib/format';
-import type { Bestellijst as Lijst, Bestelling } from '@/lib/bestellingen/bestellijst';
+import { kort, type Bestellijst as Lijst, type Bestelling } from '@/lib/bestellingen/bestellijst';
 import { dagNaam } from '@/lib/planning/planning';
 import { welkeStapNodig, type OphaalKeuze } from '@/lib/winkel/ophalen';
 import s from './bestellijst.module.css';
@@ -107,6 +107,8 @@ function Nakijken({ b, punten, bezig, ja, dicht }: { b: Bestelling; punten: stri
 function Rij({ b, acties, eerder, vandaag }: { b: Bestelling; acties: BestelActies; eerder?: boolean; vandaag: string }) {
     const [bezig, setBezig] = useState(false);
     const [mee, setMee] = useState(false);
+    const [alles, setAlles] = useState(false);
+    const { tekst, rest } = kort(b.regels), id = useId();
     const [nakijken, setNakijken] = useState<string[] | null>(null);
     const zet = async (klaar: boolean, nagekeken = false) => { setBezig(true); try { setNakijken(await acties.zetKlaar(b, klaar, nagekeken)); } finally { setBezig(false); } };
     /* Een order met regels op twee dagen, een zending of een kassabestelling geef je niet hier mee. */
@@ -115,7 +117,7 @@ function Rij({ b, acties, eerder, vandaag }: { b: Bestelling; acties: BestelActi
         <li className={s.rij} data-weg={b.opgehaald || undefined} data-klaar={b.staatKlaar || undefined}>
             <Tijd b={b} zet={acties.zetTijd} />
             <Link href={b.href} className={s.tekst}>
-                <b className={s.wat}>{b.regels.map((r) => r.tekst).join(', ')}</b>
+                {rest > 0 && alles ? <ul id={id} className={s.wat}>{b.regels.map((r) => <li key={r.id}>{r.tekst}</li>)}</ul> : <b className={s.wat}>{tekst}</b>}
                 <span className={s.wie}>
                     <span>{b.naam}{eerder && <> · {dagNaam(b.dag, vandaag)}</>}{b.meerDagen && ' · ook op een andere dag'}</span>
                     <span className={s.geld} data-open={b.geldOpen || undefined}>{b.geld}</span>
@@ -126,6 +128,11 @@ function Rij({ b, acties, eerder, vandaag }: { b: Bestelling; acties: BestelActi
                     ? <span className={s.letop}><TriangleAlert aria-hidden />{b.opmerking}</span>
                     : <span className={`${s.klein} ${s.opmerking}`}>{b.opmerking}</span>)}
             </Link>
+            {rest > 0 && (
+                <Button variant="ghost" className={s.nog} aria-expanded={alles} aria-controls={alles ? id : undefined} aria-label={alles ? `Minder tonen van ${b.naam}` : `En nog ${rest} producten van ${b.naam} tonen`} onClick={() => setAlles(!alles)}>
+                    {alles ? 'Minder' : `en nog ${rest}`}<ChevronDown aria-hidden data-open={alles || undefined} />
+                </Button>
+            )}
             <span className={s.knoppen}>
                 {b.opgehaald ? <span className={s.stand}><Check aria-hidden />Opgehaald</span>
                     : b.viaKassa ? <span className={s.stand}>Via de kassa</span>

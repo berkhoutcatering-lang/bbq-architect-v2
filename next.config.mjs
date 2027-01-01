@@ -86,6 +86,8 @@ const nextConfig = {
    * bij: de app importeert op ~349 andere plekken direct uit 'lucide-react'.
    */
   experimental: {
+    /* Binnenlopen in een kamer van het kantoor (components/kantoor/Overgang.tsx). Schermen zonder dat onderdeel merken hier niets van. */
+    viewTransition: true,
     optimizePackageImports: [
       'lucide-react',
       'recharts',

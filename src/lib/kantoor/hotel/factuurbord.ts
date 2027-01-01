@@ -4,14 +4,17 @@
  */
 import type { Factuurkaart } from '../dossier/kaart';
 import type { OpdrachtRij } from './stand';
+import { heeftMail } from './taal';
 
 export interface Bordkaart extends Factuurkaart { sinds: string; telling: 'open' | 'geteld' | 'geboekt' | null; /** Leveringen staan op echt: na het tellen hoort er geboekt te worden. */ echt?: boolean; verschillen: number; /** Het voorstel voor het schap wacht op zijn ja. */ schap?: boolean; /** Na zijn ja bleef er een product liggen: er mist nog iets wat hij moet invullen. */ schapRest?: boolean; /** Er staan nummers op die bij deze leverancier nog leeg zijn. */ nieuweNummers?: boolean }
 
 export function factuurbord(kaarten: Bordkaart[]): OpdrachtRij[] {
     const rijen = kaarten.flatMap((k) => {
-        const onderwerp = [k.leverancier ?? (k.afzender || 'Factuur'), k.factuurnummer].filter(Boolean).join(' ');
+        /* Geen leverancier bekend: dan de naam van de afzender, en nooit zijn mailadres als titel. */
+        const mail = !k.leverancier && heeftMail(k.afzender) ? k.afzender : undefined;
+        const onderwerp = [k.leverancier ?? (mail ? 'Onbekende afzender' : k.afzender || 'Factuur'), k.factuurnummer].filter(Boolean).join(' ');
         const rij = (kamer: string, wie: string, status: OpdrachtRij['status'], fout: string | null = null): OpdrachtRij =>
-            ({ id: `${k.id}:${kamer}:${wie}`, keten_id: k.id, kamer, wie, onderwerp, status, kosten_cents: null, fout, created_at: k.sinds });
+            ({ id: `${k.id}:${kamer}:${wie}`, keten_id: k.id, kamer, wie, onderwerp, status, kosten_cents: null, fout, created_at: k.sinds, ...(mail ? { mail } : {}) });
         if (k.stand === 'dubbel') return [rij('secretariaat', 'manager', 'klaar')];
 
         const vraag = k.vraag === 'dubbel' || (k.vraag === 'leverancier' && k.vraagtekst) ? 'Stond deze factuur er al?' : k.vraag === 'leverancier' ? 'Van welke leverancier is deze factuur?' : k.nieuweNummers ? 'Horen deze nummers bij deze leverancier?' : null;

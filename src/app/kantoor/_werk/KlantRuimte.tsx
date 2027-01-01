@@ -14,7 +14,7 @@ import AanvraagBlad, { type KlantActies } from './AanvraagBlad';
 import type { KamerProps } from './KamerRuimte';
 import { useOphalen } from './useBlad';
 
-export default function KlantRuimte({ taken, mist, opties, vandaag }: KamerProps) {
+export default function KlantRuimte({ taken, kamers, mist, opties, vandaag }: KamerProps) {
     const router = useRouter();
     const toast = useToast();
     const { data, fout } = useOphalen<KlantStand>('/api/kantoor/ruimte/klant');
@@ -37,7 +37,7 @@ export default function KlantRuimte({ taken, mist, opties, vandaag }: KamerProps
         },
     };
     return (
-        <RuimteBeeld ruimte={ruimte('klant')!} taken={taken && bestellingenSamen(taken.filter((t) => t.id !== 'aanvragen'))} mist={[...new Set([...mist, ...(data?.mist ?? [])])]} opties={opties} werkdag={soortDag(vandaag) === 'werk'}>
+        <RuimteBeeld ruimte={ruimte('klant')!} taken={taken && bestellingenSamen(taken)} kamers={kamers} mist={[...new Set([...mist, ...(data?.mist ?? [])])]} opties={opties} werkdag={soortDag(vandaag) === 'werk'}>
             <AanvraagBlad klant={data} fout={fout} acties={acties} />
         </RuimteBeeld>
     );
