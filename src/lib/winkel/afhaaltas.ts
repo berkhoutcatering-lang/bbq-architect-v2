@@ -22,6 +22,7 @@
  *   - een regel zonder dag krijgt de eerste dag van de aanvraag;
  *   - wat er niet vrij is, wordt geweigerd met de naam en zonder aantal.
  */
+import { maal, som } from './voorraadGetal';
 import { z } from 'zod';
 import { BTW_TARIEVEN, bouwHandmatig, OP_MAAT_SLUG, PRIJS_VOLGT_NAAM, type HandmatigeBronnen, type HandmatigeRegel, type InvoerRegel } from './handmatig';
 import { dagInWoorden, type Artikel } from './rekenen';
@@ -91,18 +92,17 @@ export function siteFactor(a: Pick<Artikel, 'website_factor'>): number {
 
 /** Hoeveel onderdeel er bij één eenheid op de site hoort. Een kiloartikel telt zijn onderdeel per gram: 0,1 kilo = 100 gram. */
 export function voorraadFactor(a: Pick<Artikel, 'website_factor' | 'verkoop_per'>): number {
-    return siteFactor(a) * (a.verkoop_per === 'kg' ? 1000 : 1);
+    return maal(siteFactor(a), a.verkoop_per === 'kg' ? 1000 : 1);
 }
 
 const euro = (c: number) => (c / 100).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
-const getal = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 3 });
-const rond = (n: number) => Math.round(n * 1000) / 1000;
+const getal = (n: number) => n.toLocaleString('nl-NL', { maximumSignificantDigits: 17 });
 
 /** De eenheid op de orderregel, zoals de site hem verkocht. */
 function siteEenheid(art: Artikel): string {
     const f = siteFactor(art);
     if (f === 1) return art.eenheid;
-    if (art.verkoop_per === 'kg') return `per ${getal(f * 1000)} gram`;
+    if (art.verkoop_per === 'kg') return `per ${getal(maal(f, 1000))} gram`;
     return `per ${getal(f)} × ${art.eenheid.replace(/^per\s+/i, '')}`;
 }
 
@@ -181,7 +181,7 @@ export function planAfhaaltas(a: Afhaaltas, bron: HandmatigeBronnen): AfhaaltasU
         const eenheid = siteEenheid(art!);
         /* De schermen en de kassa tonen alleen naam en aantal: "3× Oude kaas" zegt dan niet dat het 300 gram is. */
         const naam = art!.verkoop_per === 'kg' ? `${r.naam} (${eenheid})` : r.naam;
-        return { ...r, naam, datum, eenheid, componenten: r.componenten.map((c) => ({ ...c, hoeveelheid: rond(c.hoeveelheid * f) })) };
+        return { ...r, naam, datum, eenheid, componenten: r.componenten.map((c) => ({ ...c, hoeveelheid: maal(c.hoeveelheid, f) })) };
     });
     return { ok: true, plan: { regels, subtotaalCenten: uit.plan.subtotaalCenten, btwCenten: uit.plan.btwCenten, eersteDag, nakijken: [...new Set(nakijken)] } };
 }
@@ -205,7 +205,7 @@ export function afhaaltasTekort(
     for (const r of regels) {
         for (const c of r.componenten) {
             if (!c.product_id || !stand.has(c.product_id)) continue;
-            nodig.set(c.product_id, (nodig.get(c.product_id) ?? 0) + Number(c.hoeveelheid));
+            nodig.set(c.product_id, som(nodig.get(c.product_id) ?? 0, Number(c.hoeveelheid)));
         }
     }
     const zinnen: string[] = [];
@@ -216,7 +216,7 @@ export function afhaaltasTekort(
             if (!c.product_id) continue;
             if (stand.has(c.product_id)) {
                 const v = stand.get(c.product_id)!;
-                if (v < (nodig.get(c.product_id) ?? 0) - 1e-9) {
+                if (v < (nodig.get(c.product_id) ?? 0)) {
                     if (v <= 0) op = true;
                     else teWeinig = true;
                 }

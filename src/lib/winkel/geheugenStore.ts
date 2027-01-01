@@ -6,6 +6,7 @@
  * database onder vergrendeling doet staat in de migratie en is apart getest
  * in de end-to-end-doorloop.
  */
+import { som } from './voorraadGetal';
 import type { Artikel, Instellingen, MomentRij, Product, Slot } from './rekenen';
 import { vandaagISO } from './rekenen';
 import { regelBoekingen } from './voorraad';
@@ -149,7 +150,7 @@ export function maakGeheugenStore(g: Omit<Geheugen, 'nu'> & { nu?: Date }): Gehe
        niet zijn ingepakt — ingepakt is al van de voorraad af (W3). */
     const bezetProduct = (productId: string, zonder: number | null) => {
         const regelIds = new Set(orders.filter((o) => o.id !== zonder && telt(o)).flatMap((o) => o.regels.filter((r) => !r.klaargezet_at).map((r) => r.id)));
-        return componenten.filter((c) => c.product_id === productId && regelIds.has(c.order_regel_id)).reduce((s, c) => s + c.hoeveelheid, 0);
+        return componenten.filter((c) => c.product_id === productId && regelIds.has(c.order_regel_id)).reduce((s, c) => som(s, c.hoeveelheid), 0);
     };
 
     function controleer(regels: OrderRegelRij[], nieuweComponenten: { product_id: string | null; hoeveelheid: number }[], zonder: number | null): OpslagUitkomst<true> {
@@ -161,10 +162,10 @@ export function maakGeheugenStore(g: Omit<Geheugen, 'nu'> & { nu?: Date }): Gehe
             if (m.capaciteit != null && bezetMoment(id, zonder) + nodig > m.capaciteit) return { ok: false, code: 'WK001' };
         }
         const perProduct = new Map<string, number>();
-        for (const c of nieuweComponenten) if (c.product_id) perProduct.set(c.product_id, (perProduct.get(c.product_id) ?? 0) + c.hoeveelheid);
+        for (const c of nieuweComponenten) if (c.product_id) perProduct.set(c.product_id, som(perProduct.get(c.product_id) ?? 0, c.hoeveelheid));
         for (const [id, nodig] of perProduct) {
             const p = producten.find((x) => x.id === id);
-            if (p && p.voorraad != null && bezetProduct(id, zonder) + nodig > p.voorraad) return { ok: false, code: 'WK009', detail: p.naam };
+            if (p && p.voorraad != null && som(bezetProduct(id, zonder), nodig) > p.voorraad) return { ok: false, code: 'WK009', detail: p.naam };
         }
         const perArtikel = new Map<string, number>();
         for (const r of regels) {
@@ -202,17 +203,17 @@ export function maakGeheugenStore(g: Omit<Geheugen, 'nu'> & { nu?: Date }): Gehe
         if (!o || !r) return { ok: false, code: 'onbekend' };
         if (ingepakt && o.status !== 'betaald') return { ok: false, code: 'WV006' };
         const alGeboekt = new Map<string, number>();
-        for (const m of mutaties) if (m.order_regel_id === regelId) alGeboekt.set(m.product_id, (alGeboekt.get(m.product_id) ?? 0) + m.hoeveelheid);
+        for (const m of mutaties) if (m.order_regel_id === regelId) alGeboekt.set(m.product_id, som(alGeboekt.get(m.product_id) ?? 0, m.hoeveelheid));
         const boekingen = regelBoekingen(componenten.filter((c) => c.order_regel_id === regelId), { ingepakt, betaald: o.status === 'betaald' }, alGeboekt,
             (id) => producten.find((p) => p.id === id)?.voorraad != null);
         /* Alles of niets, net als de transactie. */
         for (const b of boekingen) {
             const p = producten.find((x) => x.id === b.product_id);
-            if (!p || p.voorraad == null || p.voorraad + b.hoeveelheid < 0) return { ok: false, code: 'WV001' };
+            if (!p || p.voorraad == null || som(p.voorraad, b.hoeveelheid) < 0) return { ok: false, code: 'WV001' };
         }
         for (const b of boekingen) {
             const p = producten.find((x) => x.id === b.product_id)!;
-            p.voorraad = Math.round((p.voorraad! + b.hoeveelheid) * 1000) / 1000;
+            p.voorraad = som(p.voorraad!, b.hoeveelheid);
             mutaties.push({ ...b, order_regel_id: regelId });
         }
         const was = r.klaargezet_at;

@@ -262,3 +262,18 @@ describe('slug van de website (website_slug, §6.5)', () => {
         expect(uit.ok && uit.plan.regels[0]!.componenten[0]!.hoeveelheid).toBe(2000);
     });
 });
+
+it('bewaart de voorraad per website-eenheid en weigert ook een klein tekort', () => {
+    const kaas = artikel({ id: 'a-kaas', slug: 'kaas', naam: 'Kaas', prijs_cents: 500, website_factor: 2 });
+    const bron: HandmatigeBronnen = {
+        artikelen: [kaas],
+        producten: [product('p-kaas', 'Kaas', 'gram')],
+        slots: [slot('s1', 'a-kaas', 'p-kaas', 100.0002, 'gram')],
+    };
+    const uit = planAfhaaltas(tas({ regels: [{ slug: 'kaas', aantal: 1, datum: '2026-12-09' }] }), bron);
+    expect(uit.ok).toBe(true);
+    if (uit.ok === false) return;
+    expect(uit.plan.regels[0]!.componenten[0]!.hoeveelheid).toBe(200.0004);
+    expect(afhaaltasTekort(uit.plan.regels, [vrij('p-kaas', 200)])).toHaveLength(1);
+    expect(afhaaltasTekort(uit.plan.regels, [vrij('p-kaas', 200.0004)])).toEqual([]);
+});
