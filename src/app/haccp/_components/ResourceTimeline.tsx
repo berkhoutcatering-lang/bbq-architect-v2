@@ -3,7 +3,7 @@
 import { Package, Thermometer, Flame, UtensilsCrossed, RefreshCw, type LucideIcon } from 'lucide-react';
 
 import styles from '../haccp.module.css';
-import { CHECK_TYPES, type HaccpCheck, type HaccpCheckType, type HaccpDish } from '../_data';
+import { CHECK_TYPES, typeInfo, type HaccpCheck, type HaccpCheckType, type HaccpDish } from '../_data';
 
 const CHECK_ICONS: Record<HaccpCheckType, LucideIcon> = {
     ontvangst: Package,
@@ -16,13 +16,12 @@ const CHECK_ICONS: Record<HaccpCheckType, LucideIcon> = {
 interface Props {
     checks: HaccpCheck[];
     dishes: HaccpDish[];
-    servingH?: number;
+    servingH: number;
 }
 
-export default function ResourceTimeline({ checks, dishes, servingH = 17 }: Props) {
-    const enabled = checks.filter((c) => c.enabled !== false);
+export default function ResourceTimeline({ checks, dishes, servingH }: Props) {
+    const enabled = checks.filter((c) => c.enabled !== false && c.time);
     const allH = enabled.map((c) => c.hour).concat([servingH]);
-    if (allH.length === 0) allH.push(servingH);
 
     const minH = Math.max(0, Math.floor(Math.min(...allH)) - 1);
     const maxH = Math.min(24, Math.ceil(Math.max(...allH)) + 1);
@@ -61,15 +60,6 @@ export default function ResourceTimeline({ checks, dishes, servingH = 17 }: Prop
                     <div key={dish.id} className={styles.tlRow}>
                         <div className={styles.tlLblCol}>
                             <div style={{ fontSize: 12, fontWeight: 600 }}>{dish.name}</div>
-                            <div
-                                style={{
-                                    fontSize: 9,
-                                    color: 'var(--muted)',
-                                    marginTop: 1,
-                                }}
-                            >
-                                {dish.sub}
-                            </div>
                         </div>
                         <div className={styles.tlTrack}>
                             {hours.map((h) => (
@@ -80,21 +70,12 @@ export default function ResourceTimeline({ checks, dishes, servingH = 17 }: Prop
                                 />
                             ))}
                             <div
-                                className={styles.tlPrep}
-                                style={{
-                                    left: `${pct(dish.prepStart)}%`,
-                                    width: `${(dish.cookH / SPAN) * 100}%`,
-                                    background:
-                                        CHECK_TYPES[dChecks[0]?.type]?.color ?? 'var(--muted)',
-                                }}
-                            />
-                            <div
                                 className={styles.tlServeMark}
                                 style={{ left: `${pct(servingH)}%` }}
                             />
                             {dChecks.map((c) => {
-                                const ct = CHECK_TYPES[c.type];
-                                const Icon = CHECK_ICONS[c.type];
+                                const ct = typeInfo(c.type);
+                                const Icon = CHECK_ICONS[ct.soort ?? 'bewaring'];
                                 return (
                                     <div
                                         key={c.id}

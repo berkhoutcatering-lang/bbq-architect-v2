@@ -4,8 +4,9 @@ import { useState } from 'react';
 import {
     AlertTriangle,
     CheckCircle2,
-    ChevronRight,
+    CircleDashed,
     ClipboardCheck,
+    ClipboardList,
     ShieldCheck,
     Download,
     ArrowLeft,
@@ -14,20 +15,19 @@ import {
 } from 'lucide-react';
 
 import Button from '@/components/Button';
+import { Leeg } from '@/components/werkblad/Werkblad';
+import { klusRegel, maakDossier, type ArchiefDossier } from '@/lib/haccp/metingen';
 import { downloadNvwaHaccpPdf } from '@/lib/haccpPdf';
+import { useOrg } from '@/lib/OrgContext';
 import styles from '../haccp.module.css';
-import {
-    HACCP_EVENT,
-    HACCP_PAST_DOSSIERS,
-    type HaccpCheck,
-    type HaccpEvent,
-    type HaccpLogEntry,
-} from '../_data';
+import type { HaccpCheck, HaccpEvent, HaccpLogEntry } from '../_data';
+import ArchiefLijst from './ArchiefLijst';
 import { Pill, StatTile, TypeBadge } from './atoms';
 import TrendView from './TrendView';
 
 interface Props {
-    event: HaccpEvent;
+    /** null als het archief is geopend zonder eerst een klus te kiezen. */
+    event: HaccpEvent | null;
     checks: HaccpCheck[];
     logEntries: Record<string, HaccpLogEntry>;
     archiveMode: boolean;
@@ -45,9 +45,12 @@ export default function DossierView({
     onArchiveTabChange,
     onBack,
 }: Props) {
-    const [showArchive, setShowArchive] = useState(archiveMode);
+    const [gekozen, setGekozen] = useState<ArchiefDossier | null>(null);
 
-    if (showArchive) {
+    if (archiveMode && gekozen) {
+        return <Dossier {...gekozen} alleenMetingen onBack={() => setGekozen(null)} />;
+    }
+    if (archiveMode) {
         return (
             <div style={{ maxWidth: 1100, margin: '0 auto' }}>
                 <div
@@ -138,89 +141,45 @@ export default function DossierView({
                 </div>
 
                 {archiveTab === 'trends' && <TrendView />}
-                {archiveTab === 'archive' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        {HACCP_PAST_DOSSIERS.map((d) => (
-                            <div
-                                key={d.id}
-                                className="metal"
-                                role="button"
-                                tabIndex={0}
-                                style={{ cursor: 'pointer' }}
-                                onClick={() => setShowArchive(false)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        setShowArchive(false);
-                                    }
-                                }}
-                            >
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 14,
-                                        padding: 14,
-                                    }}
-                                >
-                                    <div
-                                        style={{
-                                            width: 40,
-                                            height: 40,
-                                            borderRadius: 10,
-                                            background:
-                                                d.anomalies > 0
-                                                    ? 'rgba(245,158,11,.12)'
-                                                    : 'rgba(34,197,94,.12)',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            flexShrink: 0,
-                                        }}
-                                    >
-                                        {d.anomalies > 0 ? (
-                                            <AlertTriangle size={18} color="var(--amber)" />
-                                        ) : (
-                                            <CheckCircle2 size={18} color="var(--green)" />
-                                        )}
-                                    </div>
-                                    <div style={{ flex: 1 }}>
-                                        <div style={{ fontSize: 14, fontWeight: 600 }}>{d.title}</div>
-                                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                            {d.date} · {d.guests} gasten · {d.total} checks
-                                        </div>
-                                    </div>
-                                    <div style={{ textAlign: 'right' }}>
-                                        <Pill variant={d.anomalies > 0 ? 'optie' : 'ok'}>
-                                            {d.anomalies > 0
-                                                ? `${d.anomalies} afwijking`
-                                                : 'Compleet'}
-                                        </Pill>
-                                    </div>
-                                    <ChevronRight size={16} color="var(--muted)" />
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
+                {archiveTab === 'archive' && <ArchiefLijst onOpen={setGekozen} />}
             </div>
         );
     }
+    return <Dossier event={event} checks={checks} logEntries={logEntries} />;
+}
 
-    const enabled = checks.filter((c) => c.enabled);
-    const okCount = enabled.filter((c) => logEntries[c.id]?.status === 'ok').length;
-    const anomCount = enabled.filter(
-        (c) => logEntries[c.id]?.status === 'afwijking',
-    ).length;
-    const anomalyChecks = enabled.filter(
-        (c) => logEntries[c.id]?.status === 'afwijking',
-    );
-    const compliancePct =
-        enabled.length > 0 ? Math.round((okCount / enabled.length) * 100) : 0;
+function Dossier({
+    event,
+    checks,
+    logEntries,
+    alleenMetingen = false,
+    onBack,
+}: {
+    event: HaccpEvent | null;
+    checks: HaccpCheck[];
+    logEntries: Record<string, HaccpLogEntry>;
+    /** Uit het archief: alleen de metingen zijn bekend, niet wat er gepland was. */
+    alleenMetingen?: boolean;
+    onBack?: () => void;
+}) {
+    const { organization } = useOrg();
+    const { regels, ingevuld, nietIngevuld, afwijkingen } = maakDossier(checks, logEntries);
+
+    if (!event || ingevuld === 0) {
+        return (
+            <Leeg
+                icoon={<ClipboardList size={26} />}
+                titel="Er is nog niets gemeten"
+                tekst="Vul bij Loggen minstens één controle in, dan verschijnt hier het dossier."
+            />
+        );
+    }
+
+    const download = () => downloadNvwaHaccpPdf({ event, checks, logEntries, orgName: organization?.name || undefined, alleenMetingen });
 
     return (
         <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-            {anomCount > 0 && (
+            {afwijkingen > 0 && (
                 <div
                     className={`${styles.anomalyBanner} ${styles.fadeUp}`}
                     style={{ marginBottom: 20 }}
@@ -235,9 +194,9 @@ export default function DossierView({
                                     color: 'var(--amber)',
                                 }}
                             >
-                                {anomCount} afwijking{anomCount > 1 ? 'en' : ''} gedetecteerd
+                                {afwijkingen} afwijking{afwijkingen > 1 ? 'en' : ''}
                             </div>
-                            {anomalyChecks.map((c) => (
+                            {regels.filter((r) => r.entry?.status === 'afwijking').map(({ check: c, entry }) => (
                                 <div
                                     key={c.id}
                                     style={{
@@ -246,7 +205,7 @@ export default function DossierView({
                                         marginTop: 3,
                                     }}
                                 >
-                                    <strong>{c.label}:</strong> {logEntries[c.id]?.anomaly}
+                                    <strong>{c.label}:</strong> {entry?.anomaly ?? `${entry?.val}${c.target ? `, norm ${c.target}` : ''}`}
                                 </div>
                             ))}
                         </div>
@@ -264,8 +223,7 @@ export default function DossierView({
                         }}
                     >
                         <ShieldCheck size={10} />
-                        Data-integriteit: registratie is niet aangepast — anomaly genoteerd
-                        achteraf
+                        De gemeten waarden staan er zoals ze zijn ingevoerd.
                     </div>
                 </div>
             )}
@@ -297,12 +255,11 @@ export default function DossierView({
                     <div
                         style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}
                     >
-                        {event.guests} gasten · {event.servingTime} ·{' '}
-                        {event.dayLabel || HACCP_EVENT.dayLabel}
+                        {klusRegel(event, event.dayLabel)}
                     </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
-                    {archiveMode && (
+                    {onBack && (
                         <Button
                             variant="ghost"
                             icon={<ArrowLeft size={13} />}
@@ -314,7 +271,7 @@ export default function DossierView({
                     <Button
                         variant="ghost"
                         icon={<Download size={13} />}
-                        onClick={() => downloadNvwaHaccpPdf({ event, checks, logEntries })}
+                        onClick={download}
                     >
                         PDF exporteren
                     </Button>
@@ -330,33 +287,31 @@ export default function DossierView({
                 }}
             >
                 <StatTile
-                    label="Totaal checks"
-                    value={enabled.length}
+                    label={alleenMetingen ? 'Metingen' : 'Controles'}
+                    value={regels.length}
                     icon={<ClipboardCheck size={16} color="var(--brand-gold)" />}
                 />
-                <StatTile
-                    label="Goedgekeurd"
-                    value={okCount}
-                    tone="ok"
-                    icon={<CheckCircle2 size={16} color="var(--green)" />}
-                />
+                {!alleenMetingen && (
+                    <StatTile
+                        label="Ingevuld"
+                        value={ingevuld}
+                        icon={<CheckCircle2 size={16} color="var(--muted)" />}
+                    />
+                )}
                 <StatTile
                     label="Afwijkingen"
-                    value={anomCount}
-                    tone={anomCount > 0 ? 'warn' : 'ok'}
-                    icon={
-                        <AlertTriangle
-                            size={16}
-                            color={anomCount > 0 ? 'var(--amber)' : 'var(--green)'}
-                        />
-                    }
+                    value={afwijkingen}
+                    tone={afwijkingen > 0 ? 'warn' : undefined}
+                    icon={<AlertTriangle size={16} color={afwijkingen > 0 ? 'var(--amber)' : 'var(--muted)'} />}
                 />
-                <StatTile
-                    label="Compliance"
-                    value={`${compliancePct}%`}
-                    tone={anomCount === 0 ? 'ok' : 'warn'}
-                    icon={<ShieldCheck size={16} color="var(--brand-gold)" />}
-                />
+                {!alleenMetingen && (
+                    <StatTile
+                        label="Niet ingevuld"
+                        value={nietIngevuld}
+                        tone={nietIngevuld > 0 ? 'warn' : undefined}
+                        icon={<CircleDashed size={16} color={nietIngevuld > 0 ? 'var(--amber)' : 'var(--muted)'} />}
+                    />
+                )}
             </div>
 
             <div className="metal" style={{ marginBottom: 24 }}>
@@ -372,27 +327,26 @@ export default function DossierView({
                         Registratie-overzicht
                     </span>
                     <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-                        100% mens-bevestigd
+                        {alleenMetingen ? 'Alleen metingen, geen overgeslagen controles' : `${ingevuld} van ${regels.length} ingevuld`}
                     </span>
                 </div>
                 <div className="tbl-wrap">
-                    <table className={styles.dossierTable} style={{ minWidth: 860 }}>
+                    <table className={styles.dossierTable} style={{ minWidth: alleenMetingen ? 640 : 860 }}>
                         <thead>
                             <tr>
                                 <th style={{ width: 28 }}>#</th>
                                 <th style={{ minWidth: 130 }}>Check</th>
                                 <th style={{ width: 90 }}>Type</th>
-                                <th style={{ width: 100 }}>Norm</th>
-                                <th style={{ width: 56 }}>Plan</th>
-                                <th style={{ width: 56 }}>Log</th>
+                                {!alleenMetingen && <th style={{ width: 100 }}>Norm</th>}
+                                {!alleenMetingen && <th style={{ width: 56 }}>Gepland</th>}
+                                <th style={{ width: 56 }}>Gemeten</th>
                                 <th style={{ width: 80 }}>Waarde</th>
                                 <th style={{ width: 110 }}>Status</th>
                                 <th style={{ width: 90 }}>Door</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {enabled.map((c, i) => {
-                                const entry = logEntries[c.id];
+                            {regels.map(({ check: c, entry }, i) => {
                                 return (
                                     <tr
                                         key={c.id}
@@ -409,17 +363,21 @@ export default function DossierView({
                                         <td>
                                             <TypeBadge type={c.type} />
                                         </td>
-                                        <td
-                                            style={{
-                                                fontFamily: 'var(--font-mono)',
-                                                fontSize: 11,
-                                            }}
-                                        >
-                                            {c.target}
-                                        </td>
-                                        <td style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                            {c.time}
-                                        </td>
+                                        {!alleenMetingen && (
+                                            <td
+                                                style={{
+                                                    fontFamily: 'var(--font-mono)',
+                                                    fontSize: 11,
+                                                }}
+                                            >
+                                                {c.target}
+                                            </td>
+                                        )}
+                                        {!alleenMetingen && (
+                                            <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                                {c.time || '—'}
+                                            </td>
+                                        )}
                                         <td style={{ fontVariantNumeric: 'tabular-nums' }}>
                                             {entry?.at || '—'}
                                         </td>
@@ -431,7 +389,7 @@ export default function DossierView({
                                         >
                                             {entry?.val || '—'}
                                         </td>
-                                        <td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
                                             {entry?.status === 'ok' && (
                                                 <Pill
                                                     variant="ok"
@@ -448,9 +406,8 @@ export default function DossierView({
                                                     Afwijking
                                                 </Pill>
                                             )}
-                                            {!entry && (
-                                                <Pill variant="draft">Openstaand</Pill>
-                                            )}
+                                            {entry?.status === 'genoteerd' && <Pill variant="draft">Genoteerd</Pill>}
+                                            {!entry && <Pill variant="optie">Niet ingevuld</Pill>}
                                         </td>
                                         <td style={{ fontSize: 12, color: 'var(--muted)' }}>
                                             {entry?.by || '—'}
@@ -482,12 +439,14 @@ export default function DossierView({
                     }}
                 >
                     <ShieldCheck size={12} />
-                    Alle registraties zijn mens-bevestigd · geen AI-derived rijen · NVWA-compliant
+                    {alleenMetingen
+                        ? 'Elke meting is door een ingelogde gebruiker bevestigd. Controles die zijn overgeslagen staan hier niet bij.'
+                        : 'Elke meting is door een ingelogde gebruiker bevestigd.'}
                 </div>
                 <Button
                     variant="brand"
                     icon={<Download size={13} />}
-                    onClick={() => downloadNvwaHaccpPdf({ event, checks, logEntries })}
+                    onClick={download}
                 >
                     NVWA-rapport downloaden
                 </Button>

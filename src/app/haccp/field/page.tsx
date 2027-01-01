@@ -62,6 +62,7 @@ export default function HaccpFieldPage() {
       .from('haccp_records')
       .select('id,wat,temp,tijd,datum')
       .eq('organization_id', orgId)
+      .not('confirmed_by_user_id', 'is', null)
       .order('created_at', { ascending: false })
       .limit(5)
       .then(function (res) {

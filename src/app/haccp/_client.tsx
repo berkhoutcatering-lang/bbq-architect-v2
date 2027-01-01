@@ -1,158 +1,95 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useAuth } from '@/lib/AuthContext';
 import { Sparkles, Smartphone } from 'lucide-react';
 import Link from 'next/link';
 import Button from '@/components/Button';
 import { Werkblad, WerkbladKop, Melding } from '@/components/werkblad/Werkblad';
 
 import {
-    HACCP_AI_CHECKS,
-    HACCP_EVENT,
-    HACCP_LOG_ENTRIES,
     type CitationMode,
     type HaccpCheck,
-    type HaccpCheckType,
+    type HaccpDish,
     type HaccpEvent,
     type HaccpLogEntry,
 } from './_data';
 import { HStepBar } from './_components/atoms';
-import InstapView from './_components/InstapView';
+import InstapView, { type InstapGegevens } from './_components/InstapView';
 import AiGenerateView from './_components/AiGenerateView';
 import CustomizeView from './_components/CustomizeView';
 import LogView from './_components/LogView';
 import CorrectiveActionView from './_components/CorrectiveActionView';
 import DossierView from './_components/DossierView';
-import TrendView from './_components/TrendView';
 import HACCPChat from './_components/HACCPChat';
+import { entryVan, leesWaarde, maakDossier, metingenBijPlan, planBruikbaar, vraagtTemperatuur, type HaccpMeting } from '@/lib/haccp/metingen';
+
+/** Reden waarom er geen controlelijst komt, in woorden die op het scherm mogen. */
+class GeenLijst extends Error {}
 
 /**
- * /haccp — main shell met live backend-wiring.
+ * /haccp — de vijf stappen: Kies → AI Plan → Aanpassen → Loggen → Dossier.
  *
- * Vijf-stap flow: Kies → AI Plan → Aanpassen → Loggen → Dossier.
+ * Op dit scherm staat alleen wat echt is: de klus en gerechten uit de database,
+ * controles van de AI en metingen die de server heeft bewaard. Lukt iets niet,
+ * dan staat dat er; er is geen voorbeeldlijst om op terug te vallen.
  *
- * Hybride werking:
- *   - Probeert altijd eerst de live API (Anthropic streaming, RLS-protected
- *     log/template/plan POSTs).
- *   - Faalt de API (geen migration toegepast, geen API-key, etc.)? → fall
- *     back op demo-data uit _data.ts met "demo modus" badge.
- *
- * Pillar #1: event → AI-checklist <8s via streaming SSE.
- * Pillar #2: Citations API levert per check een src+ref.
- * Pillar #3: log-POST gaat naar /api/haccp/log-check met confirmed_by_user_id.
- * Pillar #4: /haccp/field ongewijzigd.
- * Pillar #5: één step bar, geen tabs.
+ * Metingen gaan naar /api/haccp/log-check met de ingelogde gebruiker erbij.
  */
-export default function HACCPClient() {
-    const { user } = useAuth();
+export default function HACCPClient({ instapGegevens }: { instapGegevens?: InstapGegevens }) {
     const [step, setStep] = useState(0);
     const [completed, setCompleted] = useState<number[]>([]);
     const [event, setEvent] = useState<HaccpEvent | null>(null);
+    const [dishes, setDishes] = useState<HaccpDish[]>([]);
     const [checks, setChecks] = useState<HaccpCheck[]>([]);
-    const [revealed, setRevealed] = useState(0);
     const [generating, setGenerating] = useState(false);
+    const [fout, setFout] = useState<string | null>(null);
     const [logEntries, setLogEntries] = useState<Record<string, HaccpLogEntry>>({});
     const [chatOpen, setChatOpen] = useState(false);
     const [archiveMode, setArchiveMode] = useState(false);
     const [archiveTab, setArchiveTab] = useState<'archive' | 'trends'>('archive');     // v3
     const [correctiveOpen, setCorrectiveOpen] = useState(false);                       // v3: stap 4.5
-    const [mode, setMode] = useState<'live' | 'demo'>('live');
     const [errorBanner, setErrorBanner] = useState<string | null>(null);
     const abortRef = useRef<AbortController | null>(null);
     const citeMode: CitationMode = 'tooltip';
+    const mode = 'live';
 
-    /* Demo-only fallback: simulate streaming reveal at 450ms per check */
-    useEffect(() => {
-        if (mode !== 'demo') return;
-        if (step === 1 && generating && revealed < checks.length) {
-            const t = window.setTimeout(() => setRevealed((r) => r + 1), 450);
-            return () => window.clearTimeout(t);
-        }
-        if (step === 1 && generating && revealed >= checks.length && checks.length > 0) {
-            const t = window.setTimeout(() => setGenerating(false), 600);
-            return () => window.clearTimeout(t);
-        }
-        return undefined;
-    }, [step, generating, revealed, checks.length, mode]);
+    useEffect(() => () => abortRef.current?.abort(), []);
 
-    /* ───── Live AI streaming via /api/haccp/generate ───── */
-    async function attemptLiveGenerate(targetEvent: HaccpEvent) {
-        // event.id moet een numerieke string zijn voor live mode. Demo events
-        // hebben string-IDs als 'evt-2026-0047' — die zijn altijd demo.
-        const numericEventId = /^\d+$/.test(String(targetEvent.id))
-            ? parseInt(String(targetEvent.id), 10)
-            : null;
-
-        // Bouw dishes-payload uit event of fallback op demo gerechten.
-        const dishes = [
-            // V1: gebruik demo-gerechten als context. V2: load via supabase.from('gerechten').
-            { id: 'd1', name: 'Pulled Pork', sub: 'Low & slow', risk: 'hoog' as const },
-            { id: 'd2', name: 'Smoked Brisket', sub: '12u rook', risk: 'hoog' as const },
-            { id: 'd3', name: 'Coleslaw', risk: 'laag' as const },
-            { id: 'd4', name: 'Cornbread', risk: 'middel' as const },
-            { id: 'd5', name: 'BBQ Saus Trio', risk: 'laag' as const },
-        ];
-
-        const payload = {
-            eventTitle: targetEvent.title,
-            servingTime: targetEvent.servingTime || targetEvent.time || '17:00',
-            dishes,
-        };
-
-        // Probeer eerst bestaand plan op te halen (Pillar #1: 0 AI-call hergebruik)
-        if (numericEventId !== null) {
-            try {
-                const planRes = await fetch(`/api/haccp/event-plan?eventId=${numericEventId}`);
-                if (planRes.ok) {
-                    const { plan } = await planRes.json();
-                    if (plan?.plan_items?.length) {
-                        const restored: HaccpCheck[] = plan.plan_items.map(
-                            (p: HaccpCheck, idx: number) => ({
-                                ...p,
-                                id: p.id || `c${idx + 1}`,
-                                enabled: true,
-                            }),
-                        );
-                        setChecks(restored);
-                        setRevealed(restored.length);
-                        setGenerating(false);
-                        setMode('live');
-                        setErrorBanner(null);
-                        return; // gebruik cached plan
-                    }
-                }
-            } catch {
-                /* fall through to streaming */
+    /** Haalt de gerechten, het plan en de eerdere metingen op. Zonder plan maakt de AI er een. */
+    async function laadKlus(klus: HaccpEvent, signal: AbortSignal) {
+        let gerechten: HaccpDish[] = [{ id: klus.id, name: klus.title }];
+        let metingen: HaccpMeting[] = [];
+        if (!klus.isDish) {
+            const res = await fetch(`/api/haccp/event-plan?eventId=${klus.id}`, { signal });
+            if (!res.ok) throw new GeenLijst('De gegevens van deze klus zijn niet opgehaald.');
+            const d = await res.json();
+            signal.throwIfAborted();
+            gerechten = d.gerechten ?? [];
+            metingen = d.metingen ?? [];
+            if (planBruikbaar(d.plan?.plan_items)) {
+                const bewaard: HaccpCheck[] = d.plan.plan_items.map((p: HaccpCheck, i: number) => ({ ...p, id: p.id || `c${i + 1}`, enabled: true }));
+                setDishes(gerechten);
+                setChecks(bewaard);
+                setLogEntries(metingenBijPlan(bewaard, metingen, klus.date));
+                return;
             }
         }
-
-        // Stream nieuwe checklist via SSE
-        const controller = new AbortController();
-        abortRef.current = controller;
-        const collected: HaccpCheck[] = [];
-        let res: Response;
-        try {
-            res = await fetch('/api/haccp/generate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-                signal: controller.signal,
-            });
-        } catch (e) {
-            throw new Error((e as Error).message || 'network error');
+        if (gerechten.length === 0) {
+            throw new GeenLijst('Er staan nog geen gerechten op deze klus, dus er valt niets te controleren. Zet ze eerst op de klus.');
         }
-        if (!res.ok || !res.body) {
-            const status = res.status;
-            let errText = '';
-            try {
-                errText = (await res.json())?.error ?? '';
-            } catch {
-                /* ignore */
-            }
-            throw new Error(`API ${status}${errText ? `: ${errText}` : ''}`);
-        }
+        setDishes(gerechten);
 
+        const res = await fetch('/api/haccp/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ eventTitle: klus.title, servingTime: klus.servingTime, dishes: gerechten }),
+            signal,
+        });
+        if (res.status === 429) throw new GeenLijst('Er zijn net te veel lijsten achter elkaar gemaakt. Wacht een paar minuten.');
+        if (!res.ok || !res.body) throw new Error(`API ${res.status}`);
+
+        const nieuw: HaccpCheck[] = [];
+        let compleet = false;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -164,97 +101,64 @@ export default function HACCPClient() {
             buffer = messages.pop() || '';
             for (const m of messages) {
                 if (!m.startsWith('data: ')) continue;
-                let parsed: { type: string; check?: Record<string, unknown>; message?: string };
-                try {
-                    parsed = JSON.parse(m.slice(6));
-                } catch {
-                    continue;
-                }
+                const parsed = JSON.parse(m.slice(6)) as { type: string; check?: Record<string, unknown>; message?: string };
+                if (parsed.type === 'error') throw new Error(parsed.message ?? 'AI error');
+                if (parsed.type === 'done') compleet = true;
                 if (parsed.type === 'check' && parsed.check) {
-                    const c = parsed.check;
-                    const servingH = targetEvent.servingHour ?? 17;
-                    const hOffset = typeof c.hour_offset_from_serving === 'number' ? c.hour_offset_from_serving : 0;
-                    const targetHour = Math.max(0, Math.min(23.99, servingH + hOffset));
-                    const hh = Math.floor(targetHour);
-                    const mm = Math.round((targetHour - hh) * 60);
-                    const newCheck: HaccpCheck = {
-                        id: `c${collected.length + 1}`,
-                        dishIds: Array.isArray(c.dish_ids) ? (c.dish_ids as string[]) : [],
-                        type: (c.type as HaccpCheckType) ?? 'kern',
-                        label: String(c.label ?? ''),
-                        target: String(c.target ?? ''),
-                        time: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
-                        hour: targetHour,
-                        risk: (c.risk as 'hoog' | 'middel' | 'laag') ?? 'middel',
-                        enabled: true,
-                        cite: c.cite as HaccpCheck['cite'],
-                    };
-                    collected.push(newCheck);
-                    setChecks([...collected]);
-                    setRevealed(collected.length);
-                } else if (parsed.type === 'done') {
-                    setGenerating(false);
-                    setMode('live');
-                    setErrorBanner(null);
-                    // Optioneel: save event plan voor volgende keer (0 AI-call)
-                    if (numericEventId !== null && collected.length > 0) {
-                        fetch('/api/haccp/event-plan', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                eventId: numericEventId,
-                                planItems: collected,
-                                servingHour: targetEvent.servingHour ?? 17,
-                            }),
-                        }).catch(() => {
-                            /* non-blocking */
-                        });
-                    }
-                } else if (parsed.type === 'error') {
-                    throw new Error(parsed.message ?? 'AI error');
+                    nieuw.push(checkVanAi(parsed.check, nieuw.length, klus.servingHour));
+                    signal.throwIfAborted();
+                    setChecks([...nieuw]);
                 }
             }
         }
+        /* Halverwege afgebroken is geen lijst: dan zou een ontbrekende controle
+           eruitzien alsof hij niet nodig was. */
+        if (!compleet || nieuw.length === 0) throw new Error('onvolledige lijst');
+        signal.throwIfAborted();
+        setLogEntries(metingenBijPlan(nieuw, metingen, klus.date));
+
+        if (!klus.isDish) {
+            fetch('/api/haccp/event-plan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    eventId: Number(klus.id),
+                    planItems: nieuw,
+                    servingHour: klus.servingHour === null ? null : Math.floor(klus.servingHour),
+                }),
+            }).catch(() => {
+                /* Niet erg: de volgende keer maakt de AI de lijst opnieuw. */
+            });
+        }
     }
 
-    const handleEventSelect = (
-        evt: HaccpEvent | { id: string; title: string; isDish: true },
-    ) => {
-        const fullEvent: HaccpEvent =
-            'date' in evt
-                ? evt
-                : {
-                      id: evt.id,
-                      title: evt.title,
-                      date: '',
-                      servingTime: HACCP_EVENT.servingTime,
-                      servingHour: HACCP_EVENT.servingHour,
-                      guests: HACCP_EVENT.guests,
-                      type: 'Los gerecht',
-                      status: 'bevestigd',
-                      isDish: true,
-                  };
-        setEvent(fullEvent);
+    const handleEventSelect = (klus: HaccpEvent) => {
+        abortRef.current?.abort();
+        const controller = new AbortController();
+        abortRef.current = controller;
+
+        setEvent(klus);
+        setDishes([]);
         setChecks([]);
-        setRevealed(0);
+        setLogEntries({});
+        setCorrectiveOpen(false);
+        setFout(null);
+        setErrorBanner(null);
         setGenerating(true);
         setCompleted([0]);
         setStep(1);
-        setErrorBanner(null);
 
-        // Probeer live API; fall back op demo data bij fout.
-        attemptLiveGenerate(fullEvent).catch((err: Error) => {
-            console.warn('[haccp] live generate failed, fallback naar demo:', err.message);
-            setMode('demo');
-            setErrorBanner(
-                err.message.includes('401') || err.message.includes('unauthorized')
-                    ? 'Niet ingelogd — demo-modus actief'
-                    : err.message.includes('migration') || err.message.includes('does not exist') || err.message.includes('relation')
-                      ? 'Database-migratie nog niet toegepast — demo-modus'
-                      : `Demo-modus (API: ${err.message})`,
-            );
-            setChecks(HACCP_AI_CHECKS.map((c) => ({ ...c, enabled: true })));
-        });
+        laadKlus(klus, controller.signal)
+            .catch((err: Error) => {
+                if (controller.signal.aborted) return;
+                console.warn('[haccp] geen controlelijst:', err.message);
+                setChecks([]);
+                setErrorBanner('Geen controlelijst');
+                setFout(err instanceof GeenLijst ? err.message : 'De AI kon geen lijst maken.');
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setGenerating(false);
+            });
     };
 
     const handleToggle = (id: string) => {
@@ -277,64 +181,44 @@ export default function HACCPClient() {
         );
     };
 
-    const handleLog = (checkId: string, value: string, photoUrl?: string) => {
-        // Pillar #3: optimistic UI, real POST onder de motorkap.
-        const now = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-        /* Stond hardgecodeerd op 'Mathijs B.' — bij elke gebruiker, in elke
-           tenant. Een HACCP-registratie is een NVWA-document; wie de meting deed
-           is juist de kern ervan. */
-        const wieLogt = (user?.user_metadata?.name as string | undefined) || user?.email || 'Onbekend';
-        const optimisticEntry: HaccpLogEntry = { at: now, val: value, status: 'ok', by: wieLogt };
-        setLogEntries((prev) => ({ ...prev, [checkId]: optimisticEntry }));
-
-        if (mode === 'demo' || !event) return;
+    /** Pas op het scherm als de server de meting bewaard heeft. Geeft anders een foutmelding terug. */
+    const handleLog = async (checkId: string, value: string, photoUrl?: string): Promise<string | null> => {
         const check = checks.find((c) => c.id === checkId);
-        if (!check) return;
+        if (!check || !event) return 'Deze controle is niet meer gevonden.';
+        const { temp: gelezen, tekst } = leesWaarde(value);
+        const temp = vraagtTemperatuur(check.target) ? gelezen : null;
+        if (temp === null && vraagtTemperatuur(check.target)) return 'Vul een temperatuur in, bijvoorbeeld 4,2.';
+        if (temp !== null && (temp < -30 || temp > 200)) return 'Deze temperatuur kan niet kloppen.';
 
-        const numericEventId = /^\d+$/.test(String(event.id))
-            ? parseInt(String(event.id), 10)
-            : null;
-        const tempNumeric = parseFloat(value.replace(',', '.').replace(/[^\d.-]/g, ''));
-        if (!Number.isFinite(tempNumeric)) return;
-
-        fetch('/api/haccp/log-check', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                planItemId: check.id,
-                eventId: numericEventId,
-                gerechtId: null,
-                photoUrl: photoUrl ?? null,                                            // v3 SOTA: foto-evidence
-                dishLabel: check.label,
-                checkType: check.type,
-                temp: tempNumeric,
-                /* Geen `chef` meesturen: de server kent de ingelogde gebruiker en
-                   vult die in (log-check/route.ts valt terug op user.email). De
-                   client hoort geen identiteit te beweren op een NVWA-record. */
-            }),
-        })
-            .then(async (r) => {
-                if (!r.ok) throw new Error(`API ${r.status}`);
-                return r.json();
-            })
-            .then((data: { recordId: number; anomaly: { isAnomaly: boolean; zScore: number } | null }) => {
-                if (data.anomaly?.isAnomaly) {
-                    setLogEntries((prev) => ({
-                        ...prev,
-                        [checkId]: {
-                            ...optimisticEntry,
-                            status: 'afwijking',
-                            anomaly: `Z-score ${data.anomaly?.zScore.toFixed(1)}σ — sensor check?`,
-                        },
-                    }));
-                }
-            })
-            .catch((err: Error) => {
-                console.warn('[haccp] log-check API failed, demo-mode log:', err.message);
+        const klus = abortRef.current;
+        try {
+            const res = await fetch('/api/haccp/log-check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    planItemId: check.id,
+                    eventId: event.isDish ? null : Number(event.id),
+                    gerechtId: event.isDish ? event.id : null,
+                    photoUrl: photoUrl ?? null,
+                    dishLabel: check.label,
+                    checkType: check.type,
+                    temp,
+                    norm: check.target,
+                    notitie: temp === null ? tekst : null,
+                    /* Geen `chef` meesturen: de server kent de ingelogde gebruiker.
+                       De client hoort geen identiteit te beweren op een NVWA-record. */
+                }),
             });
+            if (!res.ok) throw new Error(`API ${res.status}`);
+            const { meting } = (await res.json()) as { meting: HaccpMeting };
+            /* Intussen een andere klus gekozen? Dan hoort deze meting daar niet bij. */
+            if (abortRef.current === klus) setLogEntries((prev) => ({ ...prev, [checkId]: entryVan(meting, event.date) }));
+            return null;
+        } catch (err) {
+            console.warn('[haccp] meting niet bewaard:', (err as Error).message);
+            return 'Niet opgeslagen. Probeer het opnieuw.';
+        }
     };
-
-    const handleDemoLog = () => setLogEntries(HACCP_LOG_ENTRIES);
 
     const proceedTo = (next: number) => {
         setCompleted((c) => (c.includes(next - 1) ? c : [...c, next - 1]));
@@ -348,6 +232,7 @@ export default function HACCPClient() {
         case 0:
             page = (
                 <InstapView
+                    gegevens={instapGegevens}
                     onSelectEvent={handleEventSelect}
                     onOpenDossier={() => {
                         setArchiveMode(true);
@@ -360,9 +245,11 @@ export default function HACCPClient() {
             page = event ? (
                 <AiGenerateView
                     event={event}
+                    dishes={dishes}
                     checks={checks}
-                    revealed={revealed}
                     generating={generating}
+                    fout={fout}
+                    onRetry={() => handleEventSelect(event)}
                     citeMode={citeMode}
                     onProceed={() => proceedTo(2)}
                 />
@@ -372,6 +259,7 @@ export default function HACCPClient() {
             page = event ? (
                 <CustomizeView
                     event={event}
+                    dishes={dishes}
                     checks={checks}
                     onToggle={handleToggle}
                     onTime={handleTime}
@@ -400,18 +288,12 @@ export default function HACCPClient() {
                 page = event ? (
                     <LogView
                         event={event}
+                        dishes={dishes}
                         checks={checks}
                         logEntries={logEntries}
                         onLog={handleLog}
                         onComplete={() => {
-                            handleDemoLog();
-                            // Met demo-data heeft check c9 een 'afwijking' → open corrective
-                            // In live mode kijkt naar werkelijke logEntries
-                            const futureEntries = mode === 'demo' ? HACCP_LOG_ENTRIES : logEntries;
-                            const hasDeviation = checks
-                                .filter((c) => c.enabled)
-                                .some((c) => futureEntries[c.id]?.status === 'afwijking');
-                            if (hasDeviation) {
+                            if (maakDossier(checks, logEntries).afwijkingen > 0) {
                                 setCorrectiveOpen(true);
                             } else {
                                 proceedTo(4);
@@ -425,15 +307,9 @@ export default function HACCPClient() {
         case 4:
             page = (
                 <DossierView
-                    event={event ?? HACCP_EVENT}
-                    checks={
-                        checks.length
-                            ? checks
-                            : HACCP_AI_CHECKS.map((c) => ({ ...c, enabled: true }))
-                    }
-                    logEntries={
-                        Object.keys(logEntries).length ? logEntries : HACCP_LOG_ENTRIES
-                    }
+                    event={event}
+                    checks={checks}
+                    logEntries={logEntries}
                     archiveMode={archiveMode}
                     archiveTab={archiveTab}
                     onArchiveTabChange={setArchiveTab}
@@ -473,4 +349,22 @@ export default function HACCPClient() {
             />
         </Werkblad>
     );
+}
+
+/** Een controle zoals de AI hem voorstelt. Zonder begintijd van de klus blijft het tijdstip leeg. */
+function checkVanAi(c: Record<string, unknown>, volgnummer: number, servingHour: number | null): HaccpCheck {
+    const verschil = typeof c.hour_offset_from_serving === 'number' ? c.hour_offset_from_serving : 0;
+    const minuten = servingHour === null ? null : Math.max(0, Math.min(1439, Math.round((servingHour + verschil) * 60)));
+    return {
+        id: `c${volgnummer + 1}`,
+        dishIds: Array.isArray(c.dish_ids) ? c.dish_ids.map(String) : [],
+        type: String(c.type ?? ''),
+        label: String(c.label ?? ''),
+        target: String(c.target ?? ''),
+        time: minuten === null ? '' : `${String(Math.floor(minuten / 60)).padStart(2, '0')}:${String(minuten % 60).padStart(2, '0')}`,
+        hour: minuten === null ? verschil : minuten / 60,
+        risk: c.risk === 'hoog' || c.risk === 'laag' ? c.risk : 'middel',
+        enabled: true,
+        cite: c.cite as HaccpCheck['cite'],
+    };
 }
