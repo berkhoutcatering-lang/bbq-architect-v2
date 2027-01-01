@@ -5,6 +5,8 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { logAiUsageServer } from '@/lib/aiUsageServer';
 import { estimateAiCostCentsPure as estimateAiCostCents } from '@/lib/aiCostEstimate';
 import { enforceAiCap } from '@/lib/aiCostCap';
+import { allergieRegels, type RookAllergie } from './allergieRegels';
+import { tijdRegels } from './tijdRegels';
 
 export const runtime = 'nodejs';
 export const maxDuration = 20;
@@ -79,6 +81,8 @@ interface ChefContext {
     activeCourseId?: string;
     activeCourseTitle?: string;
     activeCourseStart?: string;    // HH:MM
+    klusVandaag?: boolean;
+    startBekend?: boolean;
     activeCourseStatus?: string;   // 'prep' | 'active' | etc
     activeCourseDescription?: string;
     minsUntilNextCourse?: number;
@@ -87,7 +91,8 @@ interface ChefContext {
     miseRemaining?: { label: string; critical?: boolean }[];
     coursesProgress?: { num: number; title: string; status: string; servedPortions?: number; totalPortions?: number }[];
     smoker?: { item: string; temp: number; target: number; etaMinutes: number };
-    allergies?: { person: string; issue: string; severity: string; table?: number; allergens?: string[] }[];
+    allergieGelezen?: boolean;
+    allergies?: RookAllergie[];
     currentView?: string;          // hub | board | detail | wrapup
     userQuestion?: string;          // optioneel — als gebruiker actief vraagt
 }
@@ -117,7 +122,7 @@ export async function POST(req: NextRequest) {
         /* Bouw concrete context op zodat Rook weet wát hij ziet en op welke
            informatie hij moet acteren. Lege velden worden genegeerd. */
         const lines: string[] = [];
-        lines.push(`NU: ${ctx.now}`);
+        lines.push(`NU: ${ctx.now}`, ...tijdRegels(ctx));
         if (ctx.currentView) lines.push(`VIEW: ${ctx.currentView}  (hub=event-keuze, board=kanban, detail=gang-instructies, wrapup=opruim/feedback)`);
         if (ctx.eventTitle) lines.push(`EVENT: ${ctx.eventTitle}${ctx.eventVenue ? ` · ${ctx.eventVenue}` : ''}${ctx.eventGuests ? ` · ${ctx.eventGuests} gasten` : ''}`);
 
@@ -150,14 +155,7 @@ export async function POST(req: NextRequest) {
             lines.push(`  temp ${ctx.smoker.temp}°C → target ${ctx.smoker.target}°C · ETA ${ctx.smoker.etaMinutes}m`);
         }
 
-        if (ctx.allergies && ctx.allergies.length > 0) {
-            lines.push(`\nALLERGIE-TABEL (per gast):`);
-            ctx.allergies.forEach(a => {
-                const t = a.table !== undefined ? `T${a.table} ` : '';
-                const al = a.allergens && a.allergens.length > 0 ? ` [${a.allergens.join(',')}]` : '';
-                lines.push(`  ${t}${a.person}: ${a.issue}${al} (${a.severity})`);
-            });
-        }
+        lines.push(...allergieRegels(ctx));
 
         const userMessage = `LIVE EVENT-CONTEXT:
 ${lines.join('\n')}
@@ -204,7 +202,7 @@ Geef je directive als JSON.`;
             const m = text.match(/\{[\s\S]*\}/);
             if (m) try { parsed = JSON.parse(m[0]); } catch { /* */ }
         }
-        if (!parsed) parsed = { directive: 'Alles loopt — kom terug over een paar minuten.', severity: 'normal' };
+        if (!parsed) parsed = { directive: 'Ik kon geen antwoord maken. Vraag het nog eens.', severity: 'normal' };
 
         return NextResponse.json({
             success: true,

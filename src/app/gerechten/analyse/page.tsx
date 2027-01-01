@@ -8,7 +8,9 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import AnalyseClient from './_client';
 import type { Gerecht } from '@/types';
+import { kostenPerGerecht } from '@/lib/menu/bcgAnalysis';
 import { countDishPopularity } from '@/lib/menu/bcgBerekening';
+import { laadAnalyse } from '@/lib/menu/laadAnalyse';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,53 +31,22 @@ export default async function AnalysePage({
 
     const supabase = await createServerSupabase();
 
-    /* Prefetch gerechten. Component-count probeert eerst de echte tabel,
-       valt graceful terug op 0 als de tabel niet bestaat (verschillende
-       migratie-states tussen dev/prod). */
-    const gerechtenRes = await supabase.from('gerechten').select('*').order('volgorde').limit(1000);
-    const gerechten: Gerecht[] = gerechtenRes.data ?? [];
+    const telling = () => supabase.from('components').select('id', { count: 'exact', head: true });
+    /* componentenZonderVerlies: componenten die nog op opbrengst 1,000 staan, de standaardwaarde uit de
+       migratie. Voor een fles saus klopt dat, voor bavette bijna zeker niet, en zolang het veld leeg blijft
+       rekent de hele menukaart alsof er geen snijverlies is. We tellen alleen; wat 100% terecht is, beoordeelt de kok. */
+    const [bron, componenten, zonderVerlies] = await Promise.all([laadAnalyse<Gerecht>(supabase, '*'), telling(), telling().eq('yield_factor', 1)]);
+    if (bron.fout) return <AnalyseClient initialView={view} fout gerechten={[]} kosten={{}} componentCount={null} />;
 
-    /* Populariteit werd tot nu toe verzonnen uit een hash van het gerecht-id
-       (zie BcgMatrix). Hier halen we op waar hij écht uit blijkt: hoe vaak een
-       gerecht in een eventmenu of op een offerte staat. Precies dezelfde bron
-       die /marges gebruikt — daarom spraken de twee analyses elkaar tegen. */
-    const [eventsRes, offertesRes] = await Promise.all([
-        supabase.from('events').select('menu').limit(1000),
-        supabase.from('offertes').select('menu_selectie').limit(1000),
-    ]);
-
-    const events = eventsRes.data ?? [];
-    const offertes = offertesRes.data ?? [];
-    const populariteit: Record<string, number> = {};
-    for (const g of gerechten) {
-        populariteit[String(g.id)] = countDishPopularity(
-            g.naam, g.id as unknown as number, events, offertes,
-        );
-    }
-
-    let componentCount = 0;
-    /* Componenten die nog op opbrengst 1,000 staan: de standaardwaarde uit de
-       migratie. Voor een fles saus klopt dat, voor bavette bijna zeker niet —
-       en zolang het veld leeg blijft rekent de hele menukaart alsof er geen
-       snijverlies is. We tellen alleen; wat 100% terecht is, beoordeelt Sam. */
-    let componentenZonderVerlies = 0;
-    try {
-        const compRes = await supabase.from('components').select('id', { count: 'exact', head: true });
-        componentCount = compRes.count ?? 0;
-        const zonder = await supabase
-            .from('components')
-            .select('id', { count: 'exact', head: true })
-            .eq('yield_factor', 1);
-        componentenZonderVerlies = zonder.count ?? 0;
-    } catch {
-        /* Tabel of kolom bestaat niet — beide tellers vallen terug op 0. */
-    }
+    /* Populariteit: hoe vaak een gerecht in een eventmenu of op een offerte staat. Zelfde bron als /marges. */
+    const populariteit = Object.fromEntries(bron.gerechten.map((g) => [String(g.id), countDishPopularity(g.naam, g.id as unknown as number, bron.events, bron.offertes)]));
 
     return <AnalyseClient
             initialView={view}
-            gerechten={gerechten}
-            componentCount={componentCount}
-            componentenZonderVerlies={componentenZonderVerlies}
+            gerechten={bron.gerechten}
+            kosten={kostenPerGerecht(bron.gerechten, bron.voorraad)}
+            componentCount={componenten.error ? null : componenten.count}
+            componentenZonderVerlies={zonderVerlies.error ? null : zonderVerlies.count}
             populariteit={populariteit}
         />;
 }

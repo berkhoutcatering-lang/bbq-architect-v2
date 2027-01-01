@@ -13,6 +13,7 @@ import type { PlanningDag } from '@/lib/planning/planning';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { volgendeWerkdag, type Dagsoort } from './dagsoort';
 import type { KamerStand } from './hotel/stand';
+import { NIET_ALLES, STAAT_STIL } from './hotel/taal';
 import { RUIMTES, ruimteHref, schermenVan, type Ruimte } from './ruimtes';
 import { bestellingenSamen, dagwoord, telPlanning, type HalTaak } from './voordeur';
 
@@ -52,13 +53,14 @@ function rustzin(r: Ruimte, b: GebouwBron, open: readonly KamerStand[]): string 
     if (r.id === 'onderhoud') {
         const oud = [...new Set((b.kamers ?? []).filter((k) => k.open && k.oudeFout).map((k) => kamerVanTeam(k.slug)?.naam))];
         if (oud.length) return oud.length === 1 ? `Oude fout bij ${oud[0]}` : `Oude fouten in ${oud.length} kamers`;
+        if (open.some((k) => k.onbekend)) return NIET_ALLES;
         if (b.aiVandaagEur !== null) return `AI vandaag ${formatEur(b.aiVandaagEur)}`;
     }
     if (!b.kamers) return '';
     if (!open.length) return 'Hier werk je zelf';
     const heeft = (s: KamerStand['lampje']) => open.some((k) => k.lampje === s);
     /* Op zondag en maandag staat elke vraag van het team al als taak in de lijst, vaak in het penthouse; hier niet nog eens meetellen. */
-    return heeft('wacht_op_jou') ? (b.soort === 'werk' ? 'Kan wachten tot zondag' : 'Wacht op een antwoord') : heeft('bezig') ? 'Aan het werk' : heeft('proef') ? 'Oefende mee' : heeft('klaar') && !open.some((k) => k.oudeFout) ? 'Alles klaar' : 'Rustig';
+    return heeft('wacht_op_jou') ? (b.soort === 'werk' ? 'Kan wachten tot zondag' : 'Wacht op een antwoord') : heeft('bezig') ? 'Aan het werk' : open.some((k) => k.onbekend) ? NIET_ALLES : open.some((k) => k.stil) ? STAAT_STIL : heeft('proef') ? 'Oefende mee' : heeft('klaar') && !open.some((k) => k.oudeFout) ? 'Alles klaar' : 'Rustig';
 }
 
 /** Is hier vandaag gewerkt? Alleen wat een team echt vastlegde telt; iemand zonder werk heeft geen tijdstip van vandaag. */
@@ -96,13 +98,16 @@ export function cellen(b: GebouwBron, opties?: ZichtbaarheidOpties): Cel[] {
 
 const opsomming = (l: readonly string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} en ${l.at(-1)}` : l[0]);
 
+/** Wat op de eigenaar wacht krijgt een medewerker niet te zien; dan ook niet zeggen dat er niets ligt. */
+export const NIET_VOOR_JOU = 'Wat op de eigenaar wacht, staat hier niet.';
+
 /** Eén zin over het hele gebouw. `mist`: er kon iets niet gelezen worden, dan zegt hij nooit dat er niets is. */
-export function gebouwzin(c: readonly Cel[], mist: boolean): string {
+export function gebouwzin(c: readonly Cel[], mist: boolean, medewerker = false): string {
     /* Een kamer die uit staat weet dat al tijdens het laden; de rest nog niet. */
     if (c.every((x) => !x.beeld.zin || x.beeld.uit)) return '';
     const jij = c.filter((x) => x.beeld.lamp === 'voor_jou'), vast = c.filter((x) => x.beeld.vast && !x.beeld.storing), kapot = c.filter((x) => x.beeld.storing);
     const n = jij.reduce((t, x) => t + x.beeld.getal, 0);
-    const eerst = n ? `${n === 1 ? 'Er ligt 1 ding' : `Er liggen ${n} dingen`} voor je klaar, in ${jij.length === 1 ? jij[0].kamer.naam : `${jij.length} kamers`}.` : mist ? 'Niet alles was te lezen.' : 'Er ligt niets voor je klaar.';
+    const eerst = n ? `${n === 1 ? 'Er ligt 1 ding' : `Er liggen ${n} dingen`} voor je klaar, in ${jij.length === 1 ? jij[0].kamer.naam : `${jij.length} kamers`}.` : mist ? 'Niet alles was te lezen.' : medewerker ? NIET_VOOR_JOU : 'Er ligt niets voor je klaar.';
     const mis = [vast.length ? `${opsomming(vast.map((x) => x.kamer.naam))} ${vast.length === 1 ? 'loopt' : 'lopen'} vast.` : '', ...kapot.map((x) => `${x.kamer.naam}: ${x.beeld.storing}.`)].filter(Boolean);
     return [eerst, ...(mis.length ? mis : mist ? [] : ['Er loopt niets vast.'])].join(' ');
 }

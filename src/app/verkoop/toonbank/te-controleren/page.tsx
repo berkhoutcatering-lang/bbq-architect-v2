@@ -1,6 +1,8 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Werkblad, WerkbladKop, Blok, Label, Leeg, Lijst, Melding, Rij } from '@/components/werkblad/Werkblad';
 import { controleLabel, meldingSamenvatting, minutenTerug, SOORT_LABEL } from '@/lib/toonbank/overzicht';
+import { bundelMeldingen, bundelTekst, niets, teControlerenZin } from '@/lib/toonbank/meldingen';
+import BundelActies from '../_components/BundelActies';
 import MeldingActies from '../_components/MeldingActies';
 import ToonbankTabs from '../_components/ToonbankTabs';
 import { toonbankLid } from '../_lib/lid';
@@ -65,8 +67,8 @@ export default async function TeControlerenPagina() {
     }
 
     const grens = minutenTerug(new Date(), WACHT_MINUTEN);
-    const [{ data: open, error }, { data: klaar }, { data: apparaten }] = await Promise.all([
-        supabase.from('toonbank_journaal').select(KOLOMMEN)
+    const [{ data: open, error, count }, { data: klaar }, { data: apparaten }] = await Promise.all([
+        supabase.from('toonbank_journaal').select(KOLOMMEN, { count: 'exact' })
             .eq('organization_id', orgId)
             .or(`verwerk_status.in.(fout,conflict),and(verwerk_status.eq.wacht,ontvangen_at.lt.${grens})`)
             .order('ontvangen_at', { ascending: true })
@@ -80,6 +82,7 @@ export default async function TeControlerenPagina() {
     const code = new Map((apparaten ?? []).map((a) => [a.id as string, a.code as string]));
     const rijen = (open ?? []) as unknown as JournaalRij[];
 
+    const { bundel, los } = bundelMeldingen(rijen);
     const afgehandeld = (klaar ?? []) as unknown as JournaalRij[];
 
     return (
@@ -87,7 +90,7 @@ export default async function TeControlerenPagina() {
             <WerkbladKop
                 titel="Toonbank"
                 zin={[
-                    rijen.length > 0 ? `${rijen.length} ${rijen.length === 1 ? 'melding' : 'meldingen'} te controleren.` : null,
+                    error ? 'Nu niet te lezen of er iets te controleren is.' : teControlerenZin(rijen.length, count),
                     isAdmin ? null : 'Alleen een beheerder (Admin) kan meldingen afhandelen.',
                 ].filter(Boolean).join(' ') || undefined}
                 uitleg={{
@@ -98,17 +101,37 @@ export default async function TeControlerenPagina() {
                     ],
                 }}
             />
-            <ToonbankTabs actief="controleren" teControleren={rijen.length} />
+            <ToonbankTabs actief="controleren" teControleren={error ? undefined : Math.max(rijen.length, count ?? 0)} />
 
             {error && <Melding icoon={<AlertTriangle size={15} />}>Het journaal kon niet geladen worden: {error.message}</Melding>}
 
             {rijen.length === 0 ? (
                 <div className="wb-lijst">
-                    <Leeg icoon={<CheckCircle2 size={20} />} titel="Niets te controleren" tekst="Alles van de Toonbank is verwerkt." />
+                    <Leeg icoon={error ? <AlertTriangle size={20} /> : <CheckCircle2 size={20} />} {...niets(!error)} />
                 </div>
             ) : (
                 <div className="vd-raster">
-                    {rijen.map((j) => {
+                    {bundel && (
+                        <Blok breed={12}>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1" style={{ flexBasis: 260 }}>
+                                    <Label toon="let">{controleLabel('prijscode_niet_binnen')}</Label>
+                                    <p className="text-[14.5px] font-semibold text-[var(--text)] mt-2">{bundel.ids.length} bonnen, samen {bundel.pakjes} {bundel.pakjes === 1 ? 'pakje' : 'pakjes'}</p>
+                                    <p className="text-[13px] leading-relaxed text-[var(--muted)]">
+                                        {bundelTekst(bundel)} Van {wanneer(bundel.van)} tot {wanneer(bundel.tot)}.
+                                    </p>
+                                    <details className="mt-2">
+                                        <summary className="text-[13px] text-[var(--text)] cursor-pointer py-1.5">Welke producten ({bundel.producten.length})</summary>
+                                        <ul className="mt-1 text-[13px] text-[var(--muted)] list-disc pl-5 sm:columns-2">
+                                            {bundel.producten.map((p) => <li key={p.naam}>{p.naam}: {p.keer} keer</li>)}
+                                        </ul>
+                                    </details>
+                                </div>
+                                {isAdmin && <BundelActies ids={bundel.ids} />}
+                            </div>
+                        </Blok>
+                    )}
+                    {los.map((j) => {
                         const controles = j.resultaat?.controles ?? [];
                         return (
                             <Blok key={j.id} breed={12}>

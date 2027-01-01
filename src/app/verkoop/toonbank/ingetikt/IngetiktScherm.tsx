@@ -6,11 +6,12 @@
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Gift, Keyboard } from 'lucide-react';
+import { AlertTriangle, Gift, Keyboard, PackagePlus, ScanLine } from 'lucide-react';
 import { Blok, Cijfer, Cijfers, FilterChips, Label, Leeg, Lijst, Melding, Rij, Werkbalk, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { euro } from '@/lib/toonbank/overzicht';
 import { PERIODES, aandeelTekst, type Ingetikt, type IngetiktBedrag, type IngetiktWeek, type PeriodeId } from '@/lib/toonbank/ingetikt';
 import { GROEP_TEKST, type ErvoorCijfers, type Teller } from '@/lib/toonbank/ingetiktErvoor';
+import type { TeScannen } from '@/lib/toonbank/ingetiktLaden';
 import ToonbankTabs from '../_components/ToonbankTabs';
 
 /** Vanaf zo vaak staat een bedrag in de lijst; de rest staat er als één regel onder. */
@@ -79,6 +80,29 @@ function BedragRij({ b }: { b: IngetiktBedrag }) {
     );
 }
 
+/** Wat het intikken echt minder maakt: een product dat je kunt scannen hoef je niet in te tikken. */
+function Doen({ zonderCode, metCode, nietOpKassa, zonder }: TeScannen & { zonder: number | null }) {
+    if (!zonderCode && !nietOpKassa && !zonder) return null;
+    return (
+        <div style={{ margin: '16px 0' }}>
+            <Lijst kop="Zo hoef je minder in te tikken">
+                {zonderCode > 0 && (
+                    <Rij href="/voorraad/winkel/codes" voor={<ScanLine size={17} />} titel="Streepjescodes koppelen"
+                        sub={<span className="block whitespace-normal">{keerTekst(zonderCode, 'product', 'producten')} op de kassa kun je nog niet scannen, {metCode} al wel.</span>} rechts={<Label toon="let">{zonderCode} te doen</Label>} />
+                )}
+                {nietOpKassa > 0 && (
+                    <Rij href="/voorraad/winkel" voor={<PackagePlus size={17} />} titel="Producten op de kassa zetten"
+                        sub={<span className="block whitespace-normal">{keerTekst(nietOpKassa, 'los product heeft', 'losse producten hebben')} geen knop met prijs op de kassa.</span>} rechts={<Label toon="stil">{nietOpKassa}</Label>} />
+                )}
+                {zonder !== null && zonder > 0 && (
+                    <Rij voor={<Keyboard size={17} />} titel="Vaste bedragen zonder artikel"
+                        sub={<span className="block whitespace-normal">{keerTekst(zonder, 'bedrag komt', 'bedragen komen')} vaak terug, maar geen artikel heeft die prijs. Kijk hieronder bij Geen artikel.</span>} />
+                )}
+            </Lijst>
+        </div>
+    );
+}
+
 function TellerRijen({ rijen }: { rijen: Teller[] }) {
     return rijen.slice(0, 10).map((t) => (
         <Rij key={t.wat} titel={<span className="tabular-nums">{t.wat}</span>} sub={`Laatst ${moment(t.laatst)}`} rechts={<span className="wb-bedrag">{t.keer} keer</span>} />
@@ -124,7 +148,7 @@ function Ervoor({ aan, cijfers: c }: { aan: boolean; cijfers: ErvoorCijfers | nu
     );
 }
 
-export default function IngetiktScherm({ cijfers, periode, laatsteBon, wachtend, teControleren, ervoor = null }: {
+export default function IngetiktScherm({ cijfers, periode, laatsteBon, wachtend, teControleren, scannen = null, ervoor = null }: {
     /** Null als de kassabonnen niet (helemaal) te laden waren. */
     cijfers: Ingetikt | null;
     periode: PeriodeId;
@@ -132,6 +156,8 @@ export default function IngetiktScherm({ cijfers, periode, laatsteBon, wachtend,
     /** Bonnen die nog verwerkt moeten worden; null = niet bekend. */
     wachtend: number | null;
     teControleren?: number | null;
+    /** Producten die nog niet te scannen zijn; null = niet bekend. */
+    scannen?: TeScannen | null;
     /** Stap K1; null als de database het nog niet kent. */
     ervoor?: { aan: boolean; cijfers: ErvoorCijfers | null } | null;
 }) {
@@ -195,6 +221,8 @@ export default function IngetiktScherm({ cijfers, periode, laatsteBon, wachtend,
                         <Cijfer kop="Keer ingetikt" waarde={c.regels_ingetikt.toLocaleString('nl-NL')} sub={`van ${keerTekst(c.regels, 'verkoopregel', 'verkoopregels')}`} />
                         <Cijfer kop="Bonnen" waarde={c.bonnen_ingetikt.toLocaleString('nl-NL')} sub={`van ${keerTekst(c.bonnen, 'bon', 'bonnen')} met een ingetikt bedrag`} />
                     </Cijfers>
+
+                    {scannen && <Doen {...scannen} zonder={artikelenBekend ? zonder.length : null} />}
 
                     <div className="vd-raster">
                         <Blok kop="Per week" breed={4} className="vd-telefoon-2">

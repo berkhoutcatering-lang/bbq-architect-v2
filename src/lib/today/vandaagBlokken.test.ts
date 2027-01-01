@@ -48,6 +48,13 @@ describe('omzetOverzicht', () => {
         expect(o.week).toEqual({ cents: 17_700, bonnen: 0, onlineCents: 5_500 });
     });
 
+    it('een bon van vandaag onder een kassadag die nog openstond, telt per dag bij vandaag en in week en maand op de kassadag', () => {
+        /* Vandaag is vrijdag 1 januari; de kassa staat nog open onder donderdag 31 december. */
+        const o = omzetOverzicht([bon('2026-12-31', 3_000, { gebeurd_at: '2026-12-31T12:00:00Z' }), bon('2026-12-31', 7_000, { gebeurd_at: '2027-01-01T12:00:00Z' })], [], '2027-01-01');
+        expect([o.vandaag.cents, o.vandaag.bonnen, o.gisteren.cents]).toEqual([7_000, 1, 3_000]);
+        expect(o.dagen.slice(-2)).toEqual([{ dag: '2026-12-31', cents: 3_000 }, { dag: '2027-01-01', cents: 7_000 }]);
+        expect([o.week.cents, o.maand.cents]).toEqual([10_000, 0]);
+    });
     it('geeft de laatste zeven dagen, ook de dagen zonder omzet', () => {
         const o = omzetOverzicht(bonnen, [], vandaag);
         expect(o.dagen.map((d) => d.dag)).toEqual(['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);

@@ -18,6 +18,7 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { veiligBijwerken } from '@/lib/bewerken';
 import { MaterieelSchema } from '@/lib/schemas/materieel';
 
 /* Geen `export type { MaterieelInput }` — een 'use server' module mag alleen
@@ -30,7 +31,8 @@ interface ActionResult<T = unknown> {
     fields?: Record<string, string[]>;
 }
 
-export async function upsertMaterieel(input: unknown): Promise<ActionResult<{ id: number }>> {
+/** `basis` = de rij waarmee het formulier openging: alleen jouw wijzigingen gaan mee (lib/bewerken). */
+export async function upsertMaterieel(input: unknown, basis?: Record<string, unknown> | null): Promise<ActionResult<{ id: number }>> {
     const parsed = MaterieelSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -56,6 +58,12 @@ export async function upsertMaterieel(input: unknown): Promise<ActionResult<{ id
         .maybeSingle();
     if (!mem?.organization_id) return { error: 'geen actieve organisatie gevonden' };
 
+    if (id && basis) {
+        const r = await veiligBijwerken(supabase, 'materieel', id, rest, basis);
+        if (r.ok === false) return { error: r.error };
+        revalidatePath('/materieel');
+        return { data: { id: Number(id) } };
+    }
     if (id) {
         const { data, error } = await supabase
             .from('materieel')

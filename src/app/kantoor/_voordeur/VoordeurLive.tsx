@@ -29,7 +29,7 @@ const Changelog = dynamic(() => import('@/components/Changelog'), { ssr: false }
 export default function VoordeurLive() {
     const router = useRouter();
     const deuren = useDeuren();
-    const { v, hal, opties, vandaag, soort, week, planning, nu, rand, mist, cellen, klusKlaar } = useKantoor();
+    const { v, hal, opties, vandaag, soort, week, planning, nu, alvast, rand, mist, cellen, klusKlaar } = useKantoor();
     const bestel = useBestellijst(true);
     const beeld = useMemo(() => inBeeld(bestel.lijst), [bestel.lijst]);
     /* De korte dagstart van maandag. Wat niet te lezen was, staat er zo; nooit als nul. */
@@ -47,8 +47,8 @@ export default function VoordeurLive() {
             <PersonaQuiz /><OnboardingRand />
             <Voordeur
                 vandaag={vandaag} klok={amsterdamKlok(hal.klokNu)} voornaam={hal.voornaam} nacht={hal.nacht} lijst={bestel.fout ? null : bestel.lijst}
-                bestellingen={<BestellijstLive stand={bestel} vorm="donker" />} nu={nu && naastDeLijst(nu, beeld)} rand={rand} totaal={bestellingenSamen(nu ?? []).length} planning={planning} feiten={feiten} deuren={deuren}
-                cellen={cellen} mist={mist} vraag={vraag}
+                bestellingen={<BestellijstLive stand={bestel} vorm="donker" />} nu={nu && naastDeLijst(nu, beeld)} alvast={naastDeLijst(alvast, beeld)} rand={rand} totaal={bestellingenSamen(nu ?? []).length} planning={planning} feiten={feiten} deuren={deuren}
+                cellen={cellen} mist={mist} medewerker={hal.medewerker} vraag={vraag}
                 telling={telling} week={<WeekKaart week={klaarzetten.data} fout={klaarzetten.fout} />} klusKlaar={klusKlaar}
                 acties={<><Changelog /><ZoekKnop /><GebruikerMenu /></>}
             />

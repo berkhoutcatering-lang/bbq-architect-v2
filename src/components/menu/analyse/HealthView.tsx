@@ -10,15 +10,17 @@ import { AlertTriangle, ChefHat, UtensilsCrossed } from 'lucide-react';
 import type { Gerecht } from '@/types';
 import { MREyebrow } from '@/components/menu/atoms';
 import Link from 'next/link';
-import { getMargin } from '@/components/menu/helpers';
-import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
-import { formatPercent } from '@/lib/format';
+import { fmtEuro } from '@/components/menu/helpers';
+import { median } from '@/lib/menu/bcgBerekening';
 
 interface Props {
     gerechten: Gerecht[];
-    componentCount?: number;
+    /** Wat elk gerecht per gast kost (kostenPerGerecht); 0 = onbekend. */
+    kosten: Record<string, number>;
+    /** Null = niet te tellen. */
+    componentCount?: number | null;
     /** Componenten die nog op opbrengst 1,000 staan (de standaardwaarde). */
-    componentenZonderVerlies?: number;
+    componentenZonderVerlies?: number | null;
 }
 
 /* ── Donut chart (SVG) ────────────────────────────────────── */
@@ -73,7 +75,7 @@ function MRDonut({ data, size = 160 }: { data: DonutSeg[]; size?: number }) {
                 );
             })}
             <circle cx={cx} cy={cy} r={r * 0.55} fill="var(--bg)" />
-            <text x={cx} y={cy - 4} textAnchor="middle" fill="var(--text)" fontSize={20} fontWeight={600} fontFamily="var(--font-display)">{total}</text>
+            <text x={cx} y={cy - 4} textAnchor="middle" fill="var(--text)" fontSize={20} fontWeight={600} fontFamily="var(--font-display)">{data.reduce((som, d) => som + d.value, 0)}</text>
             <text x={cx} y={cy + 12} textAnchor="middle" fill="var(--muted)" fontSize={10}>totaal</text>
         </svg>
     );
@@ -109,11 +111,9 @@ function MRBarChart({ items, maxVal }: { items: BarItem[]; maxVal: number }) {
 }
 
 /* ── Health View (main) ───────────────────────────────────── */
-export function HealthView({ gerechten, componentCount = 0, componentenZonderVerlies = 0 }: Props) {
+export function HealthView({ gerechten, kosten: kostPer, componentCount = 0, componentenZonderVerlies = 0 }: Props) {
     const stats = useMemo(() => {
         const allergenCount: Record<string, number> = {};
-        let totalKostprijs = 0;
-        let totalVerkoopprijs = 0;
         let withFoto = 0;
         let withBeschrijving = 0;
         let withAllergens = 0;
@@ -121,35 +121,32 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
 
         gerechten.forEach((g) => {
             (g.allergenen ?? []).forEach((a) => { allergenCount[a] = (allergenCount[a] ?? 0) + 1; });
-            totalKostprijs += Number(g.kostprijs_pp ?? 0);
-            totalVerkoopprijs += Number(g.verkoopprijs ?? g.prijs ?? 0);
             if (g.foto_url) withFoto++;
             if (g.beschrijving && g.beschrijving.trim().length > 0) withBeschrijving++;
             if ((g.allergenen?.length ?? 0) > 0) withAllergens++;
             if ((g.ingredienten?.length ?? 0) > 0) withIngredienten++;
         });
 
-        /* Gerechten zonder kostprijs gaven marge 0 en belandden in de rode bak.
-           Dan leest "13 gerechten onder de 50%" terwijl de waarheid is: van 13
-           gerechten weten we het niet. Alleen meten wat te meten valt, en het
-           aantal onbekende er los naast zetten. */
-        const meetbaar = gerechten.filter(function (g) { return effectieveKostprijsPP(g) > 0; });
+        /* Alleen meten wat te meten valt; het aantal zonder kostprijs staat er los naast. */
+        const kost = (g: Gerecht) => kostPer[String(g.id)] ?? 0;
+        const meetbaar = gerechten.filter((g) => kost(g) > 0);
         const zonderKostprijs = gerechten.length - meetbaar.length;
-        const margins = meetbaar.map(function (g) { return getMargin(g); });
-        const buckets = {
-            lt50:    margins.filter((m) => m < 50).length,
-            r50_65:  margins.filter((m) => m >= 50 && m < 65).length,
-            r65_75:  margins.filter((m) => m >= 65 && m < 75).length,
-            r75_85:  margins.filter((m) => m >= 75 && m < 85).length,
-            gte85:   margins.filter((m) => m >= 85).length,
-        };
+        const kosten = meetbaar.map(kost);
+        const tussen = (van: number, tot: number) => kosten.filter((k) => k >= van && k < tot).length;
 
         return {
             allergenCount,
             zonderKostprijs,
             meetbaar: meetbaar.length,
-            avgMargin: margins.length > 0 ? Math.round(margins.reduce((s, m) => s + m, 0) / margins.length) : null,
-            buckets,
+            middenKost: kosten.length > 0 ? median(kosten) : null,
+            /* Bij een vast menu heeft een gerecht geen eigen marge; wat het per gast kost wel. */
+            kostVakken: [
+                { label: 'Tot € 1', value: tussen(0, 1) },
+                { label: '€ 1 tot € 2', value: tussen(1, 2) },
+                { label: '€ 2 tot € 4', value: tussen(2, 4) },
+                { label: '€ 4 tot € 8', value: tussen(4, 8) },
+                { label: '€ 8 of meer', value: tussen(8, Infinity) },
+            ],
             completeness: {
                 foto:          gerechten.length > 0 ? Math.round((withFoto / gerechten.length) * 100) : 0,
                 beschrijving:  gerechten.length > 0 ? Math.round((withBeschrijving / gerechten.length) * 100) : 0,
@@ -159,21 +156,14 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
                 kostprijs:     gerechten.length > 0 ? Math.round((meetbaar.length / gerechten.length) * 100) : 0,
             },
         };
-    }, [gerechten]);
+    }, [gerechten, kostPer]);
 
     const allergenDonut: DonutSeg[] = Object.entries(stats.allergenCount).map(([k, v], i) => ({
         label: k, value: v,
         color: ['#fbbf24', '#f87171', '#60a5fa', '#a78bfa', '#4ade80', '#f472b6', '#fb923c', '#38bdf8'][i % 8],
     }));
 
-    const bucketBars: BarItem[] = [
-        { label: '< 50%',   value: stats.buckets.lt50,   color: '#ef4444' },
-        { label: '50-65%',  value: stats.buckets.r50_65, color: '#f59e0b' },
-        { label: '65-75%',  value: stats.buckets.r65_75, color: '#eab750' },
-        { label: '75-85%',  value: stats.buckets.r75_85, color: '#22c55e' },
-        { label: '> 85%',   value: stats.buckets.gte85,  color: '#10b981' },
-    ];
-    const bucketMax = Math.max(...bucketBars.map((b) => b.value), 1);
+    const bucketMax = Math.max(...stats.kostVakken.map((b) => b.value), 1);
 
     const completenessRows = [
         { label: 'Kostprijs bekend',        pct: stats.completeness.kostprijs },
@@ -185,14 +175,14 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
 
     const kpiTiles = [
         { label: 'Gerechten', value: gerechten.length, Icon: ChefHat, color: 'var(--brand)' },
-        { label: 'Componenten', value: componentCount, Icon: UtensilsCrossed, color: 'var(--brand-gold, #eab750)' },
+        { label: 'Componenten', value: componentCount ?? 'onbekend', Icon: UtensilsCrossed, color: 'var(--brand-gold, #eab750)' },
         { label: 'Unieke allergenen', value: Object.keys(stats.allergenCount).length, Icon: AlertTriangle, color: 'var(--amber, #f59e0b)' },
     ];
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {/* KPI strip */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 14 }}>
                 {kpiTiles.map((k, i) => {
                     const I = k.Icon;
                     return (
@@ -207,18 +197,18 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
                 })}
             </div>
 
-            {/* Two-column: marge-verdeling + allergen donut */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            {/* Two-column: kosten per gast + allergen donut */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 16 }}>
                 <div className="mr-analyse-card">
-                    <MREyebrow style={{ marginBottom: 14 }}>Marge-verdeling</MREyebrow>
-                    <MRBarChart items={bucketBars} maxVal={bucketMax} />
+                    <MREyebrow style={{ marginBottom: 14 }}>Kosten per gast</MREyebrow>
+                    <MRBarChart items={stats.kostVakken} maxVal={bucketMax} />
                     <div style={{ marginTop: 12, fontSize: 11, color: 'var(--muted)', lineHeight: 1.5 }}>
-                        {stats.avgMargin == null ? (
-                            <>Nog geen enkele kostprijs bekend, dus er valt geen marge te berekenen.</>
+                        {stats.middenKost == null ? (
+                            <>Nog geen enkele kostprijs bekend, dus er valt nog niets te vergelijken.</>
                         ) : (
                             <>
-                                Gemiddelde marge: <strong style={{ color: 'var(--text)' }}>{formatPercent(stats.avgMargin, 0)}</strong>
-                                {' '}over {stats.meetbaar} van de {gerechten.length} gerechten.
+                                Middelste kostprijs: <strong style={{ color: 'var(--text)' }}>{fmtEuro(stats.middenKost)}</strong>
+                                {' '}per gast, van {stats.meetbaar} van de {gerechten.length} gerechten.
                             </>
                         )}
                         {stats.zonderKostprijs > 0 && (
@@ -241,7 +231,11 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
                         maar staat standaard op 1,0. Zolang die blijft staan rekent
                         de app alsof je van een kilo bavette een kilo op het bord
                         krijgt, en leest je marge structureel te gunstig. */}
-                    {componentCount === 0 ? (
+                    {componentCount === null || componentenZonderVerlies === null ? (
+                        <p style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55 }}>
+                            De componenten konden niet geteld worden, dus dit is nu onbekend. Ververs het scherm.
+                        </p>
+                    ) : componentCount === 0 ? (
                         <p style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55 }}>
                             Nog geen componenten. Zodra je bouwstenen aanmaakt kun je per stuk
                             vastleggen hoeveel je van je inkoop overhoudt.
@@ -277,7 +271,7 @@ export function HealthView({ gerechten, componentCount = 0, componentenZonderVer
                     <MREyebrow style={{ marginBottom: 14 }}>Allergenen overzicht</MREyebrow>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                         <MRDonut
-                            data={allergenDonut.length > 0 ? allergenDonut : [{ label: 'Geen', value: 1, color: 'var(--muted)' }]}
+                            data={allergenDonut.length > 0 ? allergenDonut : []}
                             size={140}
                         />
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

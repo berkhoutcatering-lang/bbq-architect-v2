@@ -8,6 +8,7 @@
  * alleen hun SQLSTATE-codes naar OpslagUitkomst.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { alles, type Antwoord } from '@/lib/alles';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import type { Artikel, MomentRij, Product, Slot } from './rekenen';
 import { vandaagISO } from './rekenen';
@@ -68,6 +69,9 @@ function naarStand(j: unknown): VoorraadStand {
 
 export function maakSupabaseStore(client?: SupabaseClient): WinkelStore {
     const sb = client ?? createServiceSupabase();
+    /* Alle pakjes met een prijscode: dat zijn er al gauw meer dan de duizend die één vraag teruggeeft. */
+    const leesPakjes = (orgId: string) => alles<{ winkel_product_id: string; status: string }>((a, b) => sb.from('winkel_stuks')
+        .select('winkel_product_id, status').eq('organization_id', orgId).eq('bron', 'prijscode').order('id').range(a, b));
 
     return {
         async laadTenant(slug) {
@@ -294,10 +298,9 @@ export function maakSupabaseStore(client?: SupabaseClient): WinkelStore {
             return ((data ?? []) as Record<string, unknown>[]).map(naarVrijProduct);
         },
         async laadPakjes(orgId) {
-            const { data, error } = await sb.from('winkel_stuks')
-                .select('winkel_product_id, status').eq('organization_id', orgId).eq('bron', 'prijscode').limit(20000);
+            const { data, error } = await leesPakjes(orgId);
             if (error) throw new Error(`winkel_stuks lezen faalde: ${error.code ?? ''} ${error.message}`);
-            return pakjesPerProduct((data ?? []) as { winkel_product_id: string; status: string }[]);
+            return pakjesPerProduct(data);
         },
         async laadBeschikbaarheid(orgId) {
             const { data: inst, error: e0 } = await sb.from('winkel_instellingen').select('beschikbaar_grens').eq('organization_id', orgId).maybeSingle();
@@ -314,9 +317,9 @@ export function maakSupabaseStore(client?: SupabaseClient): WinkelStore {
             /* Voor "bijna op" (Voorraad aan, V3): vrij per product, het eigen minimum en de slots. */
             const [{ data: vrij, error: e3 }, { data: drempels, error: e4 }, { data: slots, error: e5 }, { data: stuks, error: e6 }] = await Promise.all([
                 sb.rpc('winkel_vrij_producten', { p_org: orgId }),
-                sb.from('winkel_producten').select('id, drempel').eq('organization_id', orgId),
-                sb.from('winkel_artikel_slots').select(SLOT_KOLOMMEN).eq('organization_id', orgId),
-                sb.from('winkel_stuks').select('winkel_product_id, status').eq('organization_id', orgId).eq('bron', 'prijscode').limit(20000),
+                alles<{ id: string; drempel: unknown }>((a, b) => sb.from('winkel_producten').select('id, drempel').eq('organization_id', orgId).order('id').range(a, b)),
+                alles<Slot>((a, b) => sb.from('winkel_artikel_slots').select(SLOT_KOLOMMEN).eq('organization_id', orgId).order('id').range(a, b) as unknown as Antwoord<Slot>),
+                leesPakjes(orgId),
             ]);
             if (e6) throw new Error(`winkel_stuks lezen faalde: ${e6.code ?? ''} ${e6.message}`);
             if (e3) throw new Error(`winkel_vrij_producten faalde: ${e3.code ?? ''} ${e3.message}`);
@@ -328,9 +331,9 @@ export function maakSupabaseStore(client?: SupabaseClient): WinkelStore {
                 grens: Number.isFinite(grens) ? grens : BESCHIKBAAR_GRENS,
                 artikelen: ((artikelen ?? []) as Record<string, unknown>[]).map(naarVrijArtikel),
                 producten: ((vrij ?? []) as Record<string, unknown>[]).map(naarVrijProduct),
-                drempels: Object.fromEntries(((drempels ?? []) as { id: string; drempel: unknown }[]).map((d) => [d.id, d.drempel == null ? null : Number(d.drempel)])),
-                slots: (slots ?? []).map((x) => ({ ...x, hoeveelheid: Number(x.hoeveelheid), alternatieven: x.alternatieven ?? [] })) as Slot[],
-                pakjes: pakjesPerProduct((stuks ?? []) as { winkel_product_id: string; status: string }[]),
+                drempels: Object.fromEntries(drempels.map((d) => [d.id, d.drempel == null ? null : Number(d.drempel)])),
+                slots: slots.map((x) => ({ ...x, hoeveelheid: Number(x.hoeveelheid), alternatieven: x.alternatieven ?? [] })),
+                pakjes: pakjesPerProduct(stuks),
             };
         },
         async maakMoment(m) {

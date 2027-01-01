@@ -8,13 +8,15 @@
  */
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { useBewaard } from '@/lib/useBewaard';
 import { BRONNEN } from '@/lib/winkel/handmatig';
 import { seintjeVenster, type ZelfIngevoerdeRij } from './bestelling-taken';
 
 /** `gelezen`: null = nog bezig, false = het lukte niet. */
 export function useBestellingSeintje(nu: Date): { rijen: ZelfIngevoerdeRij[]; gelezen: boolean | null } {
-    const [rijen, setRijen] = useState<ZelfIngevoerdeRij[]>([]);
-    const [gelezen, setGelezen] = useState<boolean | null>(null);
+    const { begin, vers, mislukt } = useBewaard<ZelfIngevoerdeRij[]>('seintje');
+    const [rijen, setRijen] = useState<ZelfIngevoerdeRij[]>(begin?.waarde ?? []);
+    const [gelezen, setGelezen] = useState<boolean | null>(begin ? true : null);
     const { van, tot } = seintjeVenster(nu);
 
     useEffect(() => {
@@ -34,14 +36,19 @@ export function useBestellingSeintje(nu: Date): { rijen: ZelfIngevoerdeRij[]; ge
         ]).then(([zelf, site]) => {
             if (!levend) return;
             const fout = zelf.error ?? site.error;
-            if (!fout) setRijen([...(zelf.data ?? []), ...(site.data ?? [])] as unknown as ZelfIngevoerdeRij[]);
+            if (fout) mislukt();
+            else {
+                const nieuw = [...(zelf.data ?? []), ...(site.data ?? [])] as unknown as ZelfIngevoerdeRij[];
+                setRijen(nieuw);
+                vers(nieuw);
+            }
             setGelezen(!fout);
         });
         lees();
         const t = window.setInterval(lees, 5 * 60_000);
         window.addEventListener('focus', lees);
         return () => { levend = false; window.clearInterval(t); window.removeEventListener('focus', lees); };
-    }, [van, tot]);
+    }, [van, tot, vers, mislukt]);
 
     return { rijen, gelezen };
 }

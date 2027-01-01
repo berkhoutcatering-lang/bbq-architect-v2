@@ -53,6 +53,12 @@ describe('kamerbeeld: één lampje, drie standen', () => {
         expect(zie('onderhoud').zin).toBe(`AI vandaag ${formatEur(0.42)}`);
         expect(zie('onderhoud', { aiVandaagEur: null, kamers: [kamer('onderhoud', 'klaar')] }).zin).toBe('Alles klaar');
     });
+    it('staat een team stil of was iets niet te lezen, dan is niet alles klaar', () => {
+        expect(zie('ontvangst', { kamers: [kamer('ontvangst', 'klaar', { stil: true })] }).zin).toBe('Staat deels stil');
+        expect(zie('ontvangst', { kamers: [kamer('ontvangst', 'klaar', { onbekend: true })] }).zin).toBe('Niet alles was te lezen');
+        expect(zie('onderhoud', { kamers: [kamer('onderhoud', 'vrij', { onbekend: true })] }).zin).toBe('Niet alles was te lezen');
+        expect(zie('ontvangst', { kamers: [kamer('ontvangst', 'bezig', { stil: true })] }).zin).toBe('Aan het werk');
+    });
     it('anders zegt hij wat het team doet, in gewone taal', () => {
         expect(zie('factuur').zin).toBe('Oefende mee');
         expect(zie('ontvangst').zin).toBe('Alles klaar');
@@ -105,6 +111,8 @@ describe('het hele gebouw', () => {
         expect(gebouwzin(cellen({ ...basis, nu, rand }), false)).toBe('Er ligt 1 ding voor je klaar, in Ontvangst. Er loopt niets vast.');
         expect(gebouwzin(cellen({ ...basis, kamers: [kamer('ontvangst', 'vast')] }), false)).toBe('Er ligt niets voor je klaar. Ontvangst loopt vast.');
         expect(gebouwzin(cellen(basis), true)).toBe('Niet alles was te lezen.');
+        /* Een medewerker krijgt niet te horen dat er niets ligt: dat is hem niet verteld. */
+        expect(gebouwzin(cellen(basis), false, true)).toBe('Wat op de eigenaar wacht, staat hier niet. Er loopt niets vast.');
     });
     it('is er iets stuk, dan staat er bij Onderhoud wat; het gebouw zegt dan niet dat er niets vastloopt', () => {
         const met = (storing: string, b: Partial<GebouwBron> = {}) => cellen({ ...basis, kamers: [kamer('onderhoud', 'vast', { storing })], ...b });

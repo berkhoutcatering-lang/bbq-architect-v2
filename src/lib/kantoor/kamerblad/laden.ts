@@ -12,6 +12,7 @@ import {
 import { zonderProeflijsten } from '@/lib/kantoor/schaduw';
 import { laadKlussen } from '@/lib/kantoor/week/laden';
 import { klusVoorstellen, lopendeKlussen } from '@/lib/kantoor/week/week';
+import { BON_STAND_KOLOMMEN, telBonnenOpen, type BonStand } from '@/lib/today/bonnenOpen';
 import { amsterdamDag } from '@/lib/today/vandaagBlokken';
 import { naarContract, type BijsturingRij } from '@/lib/websiteBijsturing';
 import { bierBlokken, etalageBlokken, factuurBlokken, keukenBlokken, onderhoudBlokken, ontvangstBlokken, type Bladkamer, type Blok, type BonRij, type InvoerRij, type PaspoortRij } from './blokken';
@@ -63,12 +64,12 @@ export async function laadKlant(sb: SupabaseClient, orgId: string, nu: Date): Pr
 /* ── De andere kamers ──────────────────────────────────────────────────── */
 
 async function factuur(sb: SupabaseClient, orgId: string): Promise<Blok[]> {
-    const [laatste, open] = await Promise.all([
-        sb.from('bonnen').select('id, winkel, datum, totaal_bedrag, processed_at, created_at').eq('organization_id', orgId).order('created_at', { ascending: false }).limit(6),
-        sb.from('bonnen').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).is('processed_at', null),
+    const [laatste, stand] = await Promise.all([
+        sb.from('bonnen').select(`winkel, totaal_bedrag, created_at, ${BON_STAND_KOLOMMEN}`).eq('organization_id', orgId).order('created_at', { ascending: false }).limit(6),
+        alles<BonStand>((a, b) => sb.from('bonnen').select(BON_STAND_KOLOMMEN).eq('organization_id', orgId).order('id').range(a, b) as unknown as Rijen<BonStand>),
     ]);
-    if (open.error) throw new Error(open.error.message);
-    return factuurBlokken(eis<BonRij>(laatste), open.count ?? 0);
+    if (stand.error) throw new Error(stand.error.message);
+    return factuurBlokken(eis<BonRij>(laatste), telBonnenOpen(stand.data));
 }
 
 async function ontvangst(sb: SupabaseClient, svc: SupabaseClient, orgId: string, nu: Date): Promise<Blok[]> {
@@ -119,6 +120,7 @@ async function onderhoud(svc: SupabaseClient, orgId: string, nu: Date): Promise<
         alles<{ cost_eur_cents: number | null }>((a, b) => svc.from('ai_usage').select('cost_eur_cents').eq('organization_id', orgId).gte('created_at', `${maandBegin}T00:00:00Z`).order('id').range(a, b) as unknown as Rijen<{ cost_eur_cents: number | null }>),
     ]);
     if (kosten.error) throw new Error(kosten.error.message);
+    if (koppel.gelezen === false) throw new Error('de koppelingen waren niet te lezen');
     return onderhoudBlokken({
         koppelingen: koppel.koppelingen, op: koppel.op, bolletjes: maakBolletjes(logboek, nu),
         maandEur: kosten.data.reduce((s, k) => s + Number(k.cost_eur_cents ?? 0), 0) / 100,

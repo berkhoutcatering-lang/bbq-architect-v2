@@ -82,6 +82,10 @@
             "schedule": "58 4 * * *"
         },
         {
+            "path": "/api/cron/prijzen-lezen",
+            "schedule": "20 4 * * *"
+        },
+        {
             "path": "/api/cron/kantoor-lijst?klok=zomer",
             "schedule": "0 5 * * *"
         },

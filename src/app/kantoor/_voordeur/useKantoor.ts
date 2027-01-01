@@ -33,7 +33,7 @@ export function useKantoor(begin?: HotelStand) {
     };
     const nu = hal.nu && week ? [...besteltaken(planning?.find((d) => d.dag === vandaag), (r) => na(rondeKlaar(r.ronde!))), ...hal.nu] : null;
     return {
-        v, hal, opties, vandaag, soort, week, planning, nu, rand: hal.rand,
+        alvast: hal.nu ?? hal.alvast, v, hal, opties, vandaag, soort, week, planning, nu, rand: hal.rand,
         mist: [...new Set([...hal.mist, ...(week?.mist ?? [])])],
         cellen: cellen({ soort, vandaag, nu, rand: hal.rand, kamers: hal.kamers, planning, aiVandaagEur: hal.aiVandaagEur }, opties),
         klusKlaar: (r: PlanningRegel) => na(zetKlusKlaar({ id: r.klusId, klaar: true })),

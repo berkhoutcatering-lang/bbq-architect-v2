@@ -7,6 +7,7 @@
  * een vlag in `ontbreekt`, nooit een 500. Rekenen doet ./afdelingen.ts.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { alles, type Antwoord } from '@/lib/alles';
 import { fotoUrl } from '@/lib/toonbank/vragen';
 import { WINKEL_RUIMTE } from './plekken';
 import type { Afdeling, BonRegelRij, PlaatsingRij, StukRij, WinkelProductRij } from './afdelingen';
@@ -50,6 +51,10 @@ export interface WinkelOverzicht {
     ontbreekt: { plekken: boolean; stuks: boolean; verkoop: boolean };
 }
 
+/** Alle rijen, ook boven de duizend: anders tellen verkoop en voorraad stil te laag. */
+type Rij = Record<string, unknown>;
+const lees = (vraag: (van: number, tot: number) => unknown) => alles<Rij>((van, tot) => vraag(van, tot) as Antwoord<Rij>);
+
 const NOG_NIET = new Set(['42703', '42P01', 'PGRST200', 'PGRST204', 'PGRST205']);
 
 export async function laadWinkelOverzicht(supabase: SupabaseClient, nu: Date = new Date()): Promise<WinkelOverzicht> {
@@ -58,19 +63,19 @@ export async function laadWinkelOverzicht(supabase: SupabaseClient, nu: Date = n
 
     const [plekken, plaatsingen, producten, artikelen, slots, regels, stuks, partijen, leveranciers] = await Promise.all([
         supabase.from('opslag_locaties').select('id, code, naam, soort, parent_id, volgorde').order('volgorde'),
-        supabase.from('winkel_plaatsingen').select('id, product_id, locatie_id, rol').eq('rol', 'verkoop'),
-        supabase.from('winkel_producten').select('id, naam, type, actief, eenheid, voorraad, tht, foto, foto_url, binnen_per_sticker, leverancier_id, winkelprijs_incl_cents, ean, prijscode_nr').order('naam'),
-        supabase.from('winkel_artikelen').select('id, naam, prijs_cents, kanalen, actief, verkoop_per, kiloprijs_cents, sticker_plu').order('naam'),
-        supabase.from('winkel_artikel_slots').select('artikel_id, standaard_product_id'),
-        supabase.from('toonbank_bon_regels')
+        lees((a, b) => supabase.from('winkel_plaatsingen').select('id, product_id, locatie_id, rol').eq('rol', 'verkoop').order('id').range(a, b)),
+        lees((a, b) => supabase.from('winkel_producten').select('id, naam, type, actief, eenheid, voorraad, tht, foto, foto_url, binnen_per_sticker, leverancier_id, winkelprijs_incl_cents, ean, prijscode_nr').order('naam').order('id').range(a, b)),
+        lees((a, b) => supabase.from('winkel_artikelen').select('id, naam, prijs_cents, kanalen, actief, verkoop_per, kiloprijs_cents, sticker_plu').order('naam').order('id').range(a, b)),
+        lees((a, b) => supabase.from('winkel_artikel_slots').select('artikel_id, standaard_product_id').order('id').range(a, b)),
+        lees((a, b) => supabase.from('toonbank_bon_regels')
             .select('aantal, bedrag_cents, onderdelen, toonbank_bonnen!inner(gebeurd_at, status)')
             .eq('soort', 'verkoop')
             .eq('toonbank_bonnen.status', 'afgerond')
             .gte('toonbank_bonnen.gebeurd_at', vanaf)
-            .limit(20000),
-        supabase.from('winkel_stuks').select('id, winkel_product_id, code, tht, status, gewicht_g, prijs_cents, partij_id').eq('status', 'op_voorraad').order('tht').limit(5000),
-        supabase.from('winkel_partijen').select('id, winkel_product_id, leverancier_id, geleverd_op, productiedatum, tht, bron, afgesloten_at, leveranciers(naam)')
-            .is('afgesloten_at', null).order('tht').limit(500),
+            .order('id').range(a, b)),
+        lees((a, b) => supabase.from('winkel_stuks').select('id, winkel_product_id, code, tht, status, gewicht_g, prijs_cents, partij_id').eq('status', 'op_voorraad').order('tht').order('id').range(a, b)),
+        lees((a, b) => supabase.from('winkel_partijen').select('id, winkel_product_id, leverancier_id, geleverd_op, productiedatum, tht, bron, afgesloten_at, leveranciers(naam)')
+            .is('afgesloten_at', null).order('tht').order('id').range(a, b)),
         supabase.from('leveranciers').select('id, naam').is('archived_at', null).order('naam'),
     ]);
 
@@ -91,7 +96,7 @@ export async function laadWinkelOverzicht(supabase: SupabaseClient, nu: Date = n
 
     /* Eén-slot-artikelen: het product waar ze bij horen. */
     const slotsPer = new Map<string, (string | null)[]>();
-    for (const s of (slots.data ?? []) as { artikel_id: string; standaard_product_id: string | null }[]) {
+    for (const s of slots.data as unknown as { artikel_id: string; standaard_product_id: string | null }[]) {
         const l = slotsPer.get(s.artikel_id);
         if (l) l.push(s.standaard_product_id); else slotsPer.set(s.artikel_id, [s.standaard_product_id]);
     }

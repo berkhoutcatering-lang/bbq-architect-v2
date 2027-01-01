@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { AlertTriangle, CalendarCheck } from 'lucide-react';
 import { Werkblad, WerkbladKop, Blok, Label, Leeg, Melding, type LabelToon } from '@/components/werkblad/Werkblad';
-import { euro, isAantal, verschilLabel } from '@/lib/toonbank/overzicht';
+import { dagstatenZin, euro, isAantal, openVerschil, verschilLabel } from '@/lib/toonbank/overzicht';
 import DagstaatActies from '../_components/DagstaatActies';
 import ToonbankTabs from '../_components/ToonbankTabs';
 import { toonbankLid } from '../_lib/lid';
@@ -93,14 +93,11 @@ export default async function DagstatenPagina() {
     const code = new Map((apparaten ?? []).map((a) => [a.id as string, a.code as string]));
     const lijst = (data ?? []) as unknown as DagstaatRij[];
 
-    const heeftVerschil = (d: DagstaatRij) => (d.verschillen ?? []).length > 0 && d.status !== 'goedgekeurd';
-    const metVerschil = lijst.filter(heeftVerschil).length;
-
     return (
         <Werkblad>
             <WerkbladKop
                 titel="Toonbank"
-                zin={lijst.length === 0 ? undefined : `${lijst.length} afgesloten ${lijst.length === 1 ? 'dag' : 'dagen'}${metVerschil > 0 ? ` · ${metVerschil} met een verschil dat nog goedgekeurd moet worden` : ' · geen open verschillen'}`}
+                zin={dagstatenZin(lijst)}
                 uitleg={{
                     intro: 'Elke afgesloten dag van een tablet, nagerekend uit de bonnen.',
                     punten: [
@@ -115,7 +112,7 @@ export default async function DagstatenPagina() {
 
             {lijst.length === 0 ? (
                 <div className="wb-lijst">
-                    <Leeg icoon={<CalendarCheck size={20} />} titel="Nog geen dagstaten" tekst="Die komen binnen als een tablet de dag afsluit." />
+                    <Leeg icoon={<CalendarCheck size={20} />} titel={error ? 'Nu niet te lezen' : 'Nog geen dagstaten'} tekst={error ? 'Ververs de pagina of probeer het straks nog eens.' : 'Die komen binnen als een tablet de dag afsluit.'} />
                 </div>
             ) : (
                 <div className="vd-raster">
@@ -123,7 +120,7 @@ export default async function DagstatenPagina() {
                         const st: { tekst: string; toon: LabelToon } = STATUS[d.status] ?? { tekst: d.status, toon: 'stil' };
                         const ba = d.nagerekend?.omzet ?? [];
                         const tarieven = [...new Set([...d.omzet.map((o) => o.pct), ...ba.map((o) => o.pct)])].sort((a, b) => b - a);
-                        const verschil = heeftVerschil(d);
+                        const { bonnen: verschil, geld } = openVerschil(d);
                         return (
                             <Blok key={d.id} breed={12}>
                                 <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
@@ -133,7 +130,8 @@ export default async function DagstatenPagina() {
                                                 {dag(d.bedrijfsdag)} · tablet {code.get(d.apparaat_id) ?? '?'} · dagstaat {d.dagstaatnummer}
                                             </p>
                                             <Label toon={st.toon}>{st.tekst}</Label>
-                                            {verschil && <Label toon="let">Verschil</Label>}
+                                            {verschil && <Label toon="let">Tablet en bonnen verschillen</Label>}
+                                            {geld && <Label toon="let">Pin of contant klopt niet</Label>}
                                         </div>
                                         <p className="text-[12.5px] text-[var(--muted)] mt-1">
                                             {tijd(d.geopend_at)}–{tijd(d.gesloten_at)} · {d.aantal_bonnen} bonnen, {d.aantal_tegenbonnen} tegenbonnen, {d.aantal_geannuleerd} geannuleerd

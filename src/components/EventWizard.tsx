@@ -15,6 +15,7 @@ import { useToast } from './Toast';
 import { fmt, today, addDays, genNummer, nextNummer, calcLineTotals } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
+import { vrijOf } from '@/lib/vrijNummer';
 import { autoCreatePrepTasks } from '@/lib/syncEngine';
 import { useAutoSave } from '@/hooks/useAutoSave';
 
@@ -131,7 +132,7 @@ export default function EventWizard({ isOpen, onClose, onComplete }: EventWizard
     setSaving(true);
     try {
       // 1. Create offerte
-      const nummer = nextNummer(settings?.offerte_prefix || 'OFF-2026-', (offertes || []).map((o: any) => o.nummer));
+      const nummer = await vrijOf(supabase!, 'offertes', orgId, nextNummer(settings?.offerte_prefix || 'OFF-2026-', (offertes || []).map((o: any) => o.nummer)));
       const offerteData = {
         organization_id: orgId,
         nummer,

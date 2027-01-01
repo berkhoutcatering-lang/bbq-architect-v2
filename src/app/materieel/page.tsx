@@ -3,6 +3,7 @@
 import { useState, useMemo, useRef } from 'react';
 import { useSupabase } from '@/lib/useSupabase';
 import { supabase } from '@/lib/supabase';
+import { useBasis } from '@/hooks/useBasis';
 import { upsertMaterieel, deleteMaterieel as deleteMaterieelAction } from './actions';
 import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
@@ -28,6 +29,8 @@ interface NewLogEntry {
     actie: string;
     notitie: string;
 }
+
+const kopie = (m: any): any => JSON.parse(JSON.stringify({ ...m, fotos: m.fotos || [] }));
 
 export default function Materieel() {
     /* `insert/update/remove` worden niet meer gebruikt — mutaties lopen via
@@ -81,12 +84,14 @@ export default function Materieel() {
         return ['Alles', ...bekend, ...rest];
     }, [counts.byType]);
 
+    const basis = useBasis(editing, materieel, form, kopie, setForm);
+
     function newItem() {
         setEditing('new');
         setForm({ naam: '', type: 'BBQ', status: 'ok', aanschaf_datum: '', notitie: '', locatie: '', fotos: [], logboek: [] });
     }
 
-    function editItem(m: any) { setEditing(m.id); setForm(JSON.parse(JSON.stringify({ ...m, fotos: m.fotos || [] }))); }
+    function editItem(m: any) { setEditing(m.id); setForm(kopie(m)); }
     function setField(key: string, val: any) { setForm(Object.assign({}, form, { [key]: val })); }
 
     async function saveItem() {
@@ -95,7 +100,7 @@ export default function Materieel() {
         /* eslint-disable-next-line @typescript-eslint/no-unused-vars */
         const { id: _existingId, created_at: _ca, ...rest } = form;
         const payload = isNew ? form : { id: editing as number, ...rest };
-        const result = await upsertMaterieel(payload);
+        const result = await upsertMaterieel(payload, isNew ? null : basis.current as unknown as Record<string, unknown> | null);
         if (result.error) {
             const fieldMsg = result.fields
                 ? ' (' + Object.entries(result.fields).map(([k, v]) => `${k}: ${(v as string[]).join(', ')}`).join('; ') + ')'

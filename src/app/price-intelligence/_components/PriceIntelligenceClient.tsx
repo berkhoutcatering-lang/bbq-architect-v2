@@ -576,7 +576,7 @@ function FolderInvoices() {
                         <div style={{ width: 64, height: 64, margin: '0 auto 16px', borderRadius: 16, background: `${GOLD}18`, border: `1px solid ${GOLD}4D`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <CloudUpload size={28} style={{ color: GOLD }} />
                         </div>
-                        <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 22, fontWeight: 300, marginBottom: 8 }}>Upload één of meerdere facturen</div>
+                        <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 22, fontWeight: 300, marginBottom: 8 }}>Voeg een of meer facturen toe</div>
                         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
                             Sleep meerdere tegelijk erin — worden sequentieel verwerkt.<br />
                             PDF, JPG of PNG · AI leest binnen 15 seconden per factuur.
@@ -1448,7 +1448,7 @@ function FolderReceipts() {
                         <div style={{ width: 56, height: 56, margin: '0 auto 14px', borderRadius: 14, background: `${GOLD}18`, border: `1px solid ${GOLD}4D`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <Receipt size={24} style={{ color: GOLD }} />
                         </div>
-                        <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 20, fontWeight: 300, marginBottom: 6 }}>Upload kassabon</div>
+                        <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: 20, fontWeight: 300, marginBottom: 6 }}>Voeg een kassabon toe</div>
                         <div style={{ marginBottom: 10 }}><ModelToggle value={aiModel} onChange={setAiModel} /></div>
                         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 18 }}>Fotografeer met je telefoon of upload een bestaande foto.</div>
                         <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>

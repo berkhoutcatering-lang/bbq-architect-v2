@@ -28,13 +28,14 @@ const bier = (id: string, naam: string, klaar: string[], concept: string[]) => {
     const vakjes: Vakjes = { ...leegPaspoort(), ...Object.fromEntries(concept.map((k) => [k, { status: 'concept' as const }])), ...Object.fromEntries(klaar.map((k) => [k, { status: 'klaar' as const }])) };
     return { product_id: id, naam, vakjes, updated_at: '' };
 };
+const NOG_OPEN = { rgs_code: null, ai_classify_status: null, voorbelasting_bevestigd: null };
 const FEITEN = ['alcohol', 'stijl', 'inhoud_cl', 'smaakprofiel', 'smaaktekst', 'combinatie', 'cijfervoorstel'];
 
 export function proefBlokken(kamer: string, vandaag: string, leeg: boolean): Blok[] | null {
     const d = (n: number) => plusDagen(vandaag, n), tijd = (n: number) => `${d(n)}T09:00:00Z`;
     if (kamer === 'factuur') return factuurBlokken(leeg ? [] : [
-        { id: 1, winkel: 'Vleesgroothandel Proef', datum: d(-1), totaal_bedrag: 412.35, processed_at: null, created_at: tijd(-1) }, { id: 2, winkel: 'Groothandel Voorbeeld', datum: d(-3), totaal_bedrag: 88.1, processed_at: tijd(-2), created_at: tijd(-3) },
-        { id: 3, winkel: null, datum: null, totaal_bedrag: null, processed_at: null, created_at: tijd(-4) }], leeg ? 0 : 2);
+        { id: 1, winkel: 'Vleesgroothandel Proef', datum: d(-1), totaal_bedrag: 412.35, ...NOG_OPEN, created_at: tijd(-1) }, { id: 2, winkel: 'Groothandel Voorbeeld', datum: d(-3), totaal_bedrag: 88.1, rgs_code: 'WKprInh', ai_classify_status: 'manual', voorbelasting_bevestigd: true, created_at: tijd(-3) },
+        { id: 3, winkel: null, datum: null, totaal_bedrag: null, ...NOG_OPEN, created_at: tijd(-4) }], leeg ? 0 : 2);
     if (kamer === 'ontvangst') return ontvangstBlokken(leeg ? [] : [{ id: 'o1', naam: 'Vleesgroothandel Proef', sent_at: tijd(-1), regels: 4 }], leeg ? [] : [
         { id: 'i1', status: 'concept', leverancier_naam: 'Kaasmakerij Test', datum: null, geboekt_at: null, created_at: tijd(0) }, { id: 'i2', status: 'geboekt', leverancier_naam: 'Groothandel Voorbeeld', datum: null, geboekt_at: tijd(-3), created_at: tijd(-3) }]);
     if (kamer === 'keuken') return keukenBlokken(leeg ? [] : [{ id: 1, dag: d(-1), tekst: '4 borrelplanken voor Familie Voorbeeld', klaar: false }, { id: 2, dag: d(1), tekst: '18 kilo procureur roken voor De Linde', klaar: false }, { id: 3, dag: d(1), tekst: 'Marinade maken', klaar: true }], leeg ? 0 : 2, vandaag);

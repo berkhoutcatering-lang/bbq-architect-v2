@@ -10,6 +10,7 @@ import {
 import MetallicCard from '@/components/MetallicCard';
 import KlantAutocomplete from '@/components/KlantAutocomplete';
 import TranscriptExtractButton, { type ExtractedFields } from '@/components/klantgesprek/TranscriptExtractButton';
+import { vrijOf } from '@/lib/vrijNummer';
 import { useSupabase, useSettings } from '@/lib/useSupabase';
 import { useToast } from '@/components/Toast';
 import { fmt, today, addDays, genNummer, nextNummer } from '@/lib/utils';
@@ -212,7 +213,7 @@ export default function KlantGesprek() {
       }
 
       // 2. Offerte aanmaken
-      const nummer = nextNummer(settings?.offerte_prefix || 'OFF-2026-', (offertes || []).map((o: any) => o.nummer));
+      const nummer = await vrijOf(supabase!, 'offertes', orgId, nextNummer(settings?.offerte_prefix || 'OFF-2026-', (offertes || []).map((o: any) => o.nummer)));
       const geldigDagen = settings?.offerte_geldig || 30;
       const dieetTekst = gastenDieet.length > 0 ? 'Dieetwensen:\n' + gastenDieet.map(function (g) {
         const parts = [];
@@ -251,6 +252,8 @@ export default function KlantGesprek() {
       };
 
       const offRes = await supabase!.from('offertes').insert(offerteData).select();
+      /* Zonder offerte ook geen event: anders lijkt het gelukt terwijl de offerte er niet is. */
+      if (offRes.error) throw offRes.error;
       const offerteId = offRes.data?.[0]?.id || null;
 
       // 3. Event aanmaken
@@ -371,12 +374,12 @@ export default function KlantGesprek() {
                 if (!event.naam) setEvent(function (p) { return Object.assign({}, p, { naam: k.naam || '' }); });
               }}
             />
-            <div><label style={labelStyle}>Bedrijf</label><input value={klant.bedrijf} onChange={function (e) { setKlant(function (p) { return Object.assign({}, p, { bedrijf: e.target.value }); }); }} style={inputStyle} placeholder="Optioneel" /></div>
+            <div><label style={labelStyle}>Bedrijf</label><input aria-label="Bedrijf" value={klant.bedrijf} onChange={function (e) { setKlant(function (p) { return Object.assign({}, p, { bedrijf: e.target.value }); }); }} style={inputStyle} placeholder="Optioneel" /></div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div><label style={labelStyle}>Telefoon</label><input value={klant.telefoon} onChange={function (e) { setKlant(function (p) { return Object.assign({}, p, { telefoon: e.target.value }); }); }} style={inputStyle} type="tel" /></div>
-              <div><label style={labelStyle}>Email</label><input value={klant.email} onChange={function (e) { setKlant(function (p) { return Object.assign({}, p, { email: e.target.value }); }); }} style={inputStyle} type="email" /></div>
+              <div><label style={labelStyle}>Telefoon</label><input aria-label="Telefoon" value={klant.telefoon} onChange={function (e) { setKlant(function (p) { return Object.assign({}, p, { telefoon: e.target.value }); }); }} style={inputStyle} type="tel" /></div>
+              <div><label style={labelStyle}>Email</label><input aria-label="Email" value={klant.email} onChange={function (e) { setKlant(function (p) { return Object.assign({}, p, { email: e.target.value }); }); }} style={inputStyle} type="email" /></div>
             </div>
-            <div><label style={labelStyle}>Adres</label><input value={klant.adres} onChange={function (e) { setKlant(function (p) { return Object.assign({}, p, { adres: e.target.value }); }); }} style={inputStyle} /></div>
+            <div><label style={labelStyle}>Adres</label><input aria-label="Adres" value={klant.adres} onChange={function (e) { setKlant(function (p) { return Object.assign({}, p, { adres: e.target.value }); }); }} style={inputStyle} /></div>
             <div><label style={labelStyle}>Type klant</label>
               <PillSelect options={['Particulier', 'Zakelijk', 'Festival']} value={klant.type} onChange={function (v) { setKlant(function (p) { return Object.assign({}, p, { type: v }); }); }} color="var(--color-accent-gold)" />
             </div>
@@ -392,18 +395,18 @@ export default function KlantGesprek() {
             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--muted)' }}>Eventdetails</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div><label style={labelStyle}>Event naam</label><input value={event.naam} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { naam: e.target.value }); }); }} style={inputStyle} placeholder={klant.naam || 'bijv. Bruiloft De Vries'} /></div>
+            <div><label style={labelStyle}>Event naam</label><input aria-label="Event naam" value={event.naam} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { naam: e.target.value }); }); }} style={inputStyle} placeholder={klant.naam || 'bijv. Bruiloft De Vries'} /></div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div><label style={labelStyle}>Datum</label><input type="date" value={event.datum} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { datum: e.target.value }); }); }} style={inputStyle} /></div>
-              <div><label style={labelStyle}>Locatie</label><input value={event.locatie} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { locatie: e.target.value }); }); }} style={inputStyle} placeholder="Adres of naam" /></div>
+              <div><label style={labelStyle}>Datum</label><input aria-label="Datum" type="date" value={event.datum} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { datum: e.target.value }); }); }} style={inputStyle} /></div>
+              <div><label style={labelStyle}>Locatie</label><input aria-label="Locatie" value={event.locatie} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { locatie: e.target.value }); }); }} style={inputStyle} placeholder="Adres of naam" /></div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div><label style={labelStyle}>Aantal gasten</label><input type="number" value={event.gasten} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { gasten: parseInt(e.target.value) || 0 }); }); }} style={Object.assign({}, inputStyle, { fontSize: 20, fontWeight: 300, textAlign: 'center' as const })} /></div>
-              <div><label style={labelStyle}>Waarvan vega</label><input type="number" value={event.vegaGasten} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { vegaGasten: parseInt(e.target.value) || 0 }); }); }} style={Object.assign({}, inputStyle, { fontSize: 20, fontWeight: 300, textAlign: 'center' as const })} /></div>
+              <div><label style={labelStyle}>Aantal gasten</label><input aria-label="Aantal gasten" type="number" value={event.gasten} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { gasten: parseInt(e.target.value) || 0 }); }); }} style={Object.assign({}, inputStyle, { fontSize: 20, fontWeight: 300, textAlign: 'center' as const })} /></div>
+              <div><label style={labelStyle}>Waarvan vega</label><input aria-label="Waarvan vega" type="number" value={event.vegaGasten} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { vegaGasten: parseInt(e.target.value) || 0 }); }); }} style={Object.assign({}, inputStyle, { fontSize: 20, fontWeight: 300, textAlign: 'center' as const })} /></div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div><label style={labelStyle}>Starttijd</label><input type="time" value={event.startTijd} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { startTijd: e.target.value }); }); }} style={inputStyle} /></div>
-              <div><label style={labelStyle}>Eindtijd</label><input type="time" value={event.eindTijd} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { eindTijd: e.target.value }); }); }} style={inputStyle} /></div>
+              <div><label style={labelStyle}>Starttijd</label><input aria-label="Starttijd" type="time" value={event.startTijd} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { startTijd: e.target.value }); }); }} style={inputStyle} /></div>
+              <div><label style={labelStyle}>Eindtijd</label><input aria-label="Eindtijd" type="time" value={event.eindTijd} onChange={function (e) { setEvent(function (p) { return Object.assign({}, p, { eindTijd: e.target.value }); }); }} style={inputStyle} /></div>
             </div>
             <div><label style={labelStyle}>Binnen of buiten?</label>
               <PillSelect options={['Buiten', 'Binnen', 'Combinatie']} value={event.binnenBuiten} onChange={function (v) { setEvent(function (p) { return Object.assign({}, p, { binnenBuiten: v }); }); }} color="var(--brand)" />
@@ -614,8 +617,8 @@ export default function KlantGesprek() {
               )}
 
               <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div><label style={labelStyle}>Overige opmerkingen dieet/allergie</label><textarea rows={2} value={menuExtra.dieet_opmerkingen || ''} onChange={function (e) { setMenuExtra(function (p) { return Object.assign({}, p, { dieet_opmerkingen: e.target.value }); }); }} style={Object.assign({}, inputStyle, { resize: 'vertical' as const })} placeholder="Vrij tekstveld — wordt niet meegenomen in dieetberekening" /></div>
-                <div><label style={labelStyle}>Speciale wensen</label><input value={menuExtra.speciale_wensen} onChange={function (e) { setMenuExtra(function (p) { return Object.assign({}, p, { speciale_wensen: e.target.value }); }); }} style={inputStyle} placeholder="bijv. alleen lokaal vlees, halal" /></div>
+                <div><label style={labelStyle}>Overige opmerkingen dieet/allergie</label><textarea aria-label="Overige opmerkingen dieet/allergie" rows={2} value={menuExtra.dieet_opmerkingen || ''} onChange={function (e) { setMenuExtra(function (p) { return Object.assign({}, p, { dieet_opmerkingen: e.target.value }); }); }} style={Object.assign({}, inputStyle, { resize: 'vertical' as const })} placeholder="Vrij tekstveld — wordt niet meegenomen in dieetberekening" /></div>
+                <div><label style={labelStyle}>Speciale wensen</label><input aria-label="Speciale wensen" value={menuExtra.speciale_wensen} onChange={function (e) { setMenuExtra(function (p) { return Object.assign({}, p, { speciale_wensen: e.target.value }); }); }} style={inputStyle} placeholder="bijv. alleen lokaal vlees, halal" /></div>
               </div>
             </div>
           </div>
@@ -633,7 +636,7 @@ export default function KlantGesprek() {
             <div>
               <label style={labelStyle}>Prijs per persoon</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <input type="number" step="0.50" value={budget.ppp} onChange={function (e) { setBudget(function (p) { return Object.assign({}, p, { ppp: parseFloat(e.target.value) || 0 }); }); }} style={Object.assign({}, inputStyle, { fontSize: 20, fontWeight: 300, textAlign: 'center' as const, maxWidth: 120 })} />
+                <input type="number" aria-label="Prijs per persoon" step="0.50" value={budget.ppp} onChange={function (e) { setBudget(function (p) { return Object.assign({}, p, { ppp: parseFloat(e.target.value) || 0 }); }); }} style={Object.assign({}, inputStyle, { fontSize: 20, fontWeight: 300, textAlign: 'center' as const, maxWidth: 120 })} />
                 <div style={{ flex: 1, textAlign: 'right' }}>
                   <div style={{ fontSize: 12, color: 'var(--muted)' }}>Geschat totaal</div>
                   <div style={{ fontSize: 22, fontWeight: 300, color: 'var(--color-accent-gold)' }}>{fmt(totaalBedrag)}</div>
@@ -677,8 +680,8 @@ export default function KlantGesprek() {
             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--muted)' }}>Notities & opvolging</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div><label style={labelStyle}>Gespreknotities</label><textarea rows={5} value={notities.tekst} onChange={function (e) { setNotities(function (p) { return Object.assign({}, p, { tekst: e.target.value }); }); }} style={Object.assign({}, inputStyle, { resize: 'vertical' as const })} placeholder="Wat is er besproken? Eerste indruk, sfeer, bijzonderheden..." /></div>
-            <div><label style={labelStyle}>Locatie-aantekeningen</label><textarea rows={2} value={notities.locatieNotes} onChange={function (e) { setNotities(function (p) { return Object.assign({}, p, { locatieNotes: e.target.value }); }); }} style={Object.assign({}, inputStyle, { resize: 'vertical' as const })} placeholder="Stroom aanwezig? Ondergrond? Overkapping?" /></div>
+            <div><label style={labelStyle}>Gespreknotities</label><textarea aria-label="Gespreknotities" rows={5} value={notities.tekst} onChange={function (e) { setNotities(function (p) { return Object.assign({}, p, { tekst: e.target.value }); }); }} style={Object.assign({}, inputStyle, { resize: 'vertical' as const })} placeholder="Wat is er besproken? Eerste indruk, sfeer, bijzonderheden..." /></div>
+            <div><label style={labelStyle}>Locatie-aantekeningen</label><textarea aria-label="Locatie-aantekeningen" rows={2} value={notities.locatieNotes} onChange={function (e) { setNotities(function (p) { return Object.assign({}, p, { locatieNotes: e.target.value }); }); }} style={Object.assign({}, inputStyle, { resize: 'vertical' as const })} placeholder="Stroom aanwezig? Ondergrond? Overkapping?" /></div>
             <div>
               <label style={labelStyle}>Heeft de klant al andere offertes?</label>
               <PillSelect options={['Nee', 'Ja', 'Weet niet']} value={notities.concurrentie} onChange={function (v) { setNotities(function (p) { return Object.assign({}, p, { concurrentie: v }); }); }} color="var(--indigo)" />
@@ -686,7 +689,7 @@ export default function KlantGesprek() {
                 <input value={notities.concurrentieDetail} onChange={function (e) { setNotities(function (p) { return Object.assign({}, p, { concurrentieDetail: e.target.value }); }); }} style={Object.assign({}, inputStyle, { marginTop: 8 })} placeholder="Van wie? Welk bedrag?" />
               )}
             </div>
-            <div><label style={labelStyle}>Follow-up datum</label><input type="date" value={notities.followUp} onChange={function (e) { setNotities(function (p) { return Object.assign({}, p, { followUp: e.target.value }); }); }} style={inputStyle} /></div>
+            <div><label style={labelStyle}>Follow-up datum</label><input aria-label="Follow-up datum" type="date" value={notities.followUp} onChange={function (e) { setNotities(function (p) { return Object.assign({}, p, { followUp: e.target.value }); }); }} style={inputStyle} /></div>
           </div>
         </MetallicCard>
       )}

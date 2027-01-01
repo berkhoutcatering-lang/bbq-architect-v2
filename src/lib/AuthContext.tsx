@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { clearDataCache } from '@/lib/dataCache';
+import { wisToestel, zetEigenaar } from '@/lib/toestel';
 import type { User, Session } from '@supabase/supabase-js';
 
 interface AuthContextValue {
@@ -29,6 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Get initial session
     supabase.auth.getSession().then(function ({ data: { session: s } }) {
+      /* Vóór het eerste scherm: van wie de bewaarde stand op dit toestel mag zijn. */
+      zetEigenaar(s?.user?.id ?? null);
       setSession(s);
       setUser(s?.user ?? null);
       setLoading(false);
@@ -48,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
        — daarmee is de lus gebroken. */
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       function (_event, s) {
+        zetEigenaar(s?.user?.id ?? null);
         setSession(function (vorige) {
           return vorige?.access_token === s?.access_token ? vorige : s;
         });
@@ -78,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return;
     await supabase.auth.signOut();
     clearDataCache();
+    wisToestel();
     setUser(null);
     setSession(null);
     window.location.href = '/login';

@@ -276,8 +276,17 @@ export interface TabOptie<T extends string = string> {
 }
 
 export function Tabs<T extends string>({ opties, actief, onKies, label = 'Onderdelen' }: { opties: TabOptie<T>[]; actief: T; onKies?: (id: T) => void; label?: string }) {
+    /* Op de telefoon past niet elke balk: schuif het gekozen tabblad helemaal in beeld. */
+    const balk = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const b = balk.current, t = b?.querySelector<HTMLElement>('[aria-selected="true"]');
+        if (!b || !t) return;
+        const over = t.getBoundingClientRect().right - b.getBoundingClientRect().right, onder = t.getBoundingClientRect().left - b.getBoundingClientRect().left;
+        if (over > 0) b.scrollLeft += over + 8;
+        else if (onder < 0) b.scrollLeft += onder - 8;
+    }, [actief]);
     return (
-        <div className="wb-tabs" role="tablist" aria-label={label}>
+        <div ref={balk} className="wb-tabs" role="tablist" aria-label={label}>
             {opties.map((o) => {
                 const binnen = (
                     <>

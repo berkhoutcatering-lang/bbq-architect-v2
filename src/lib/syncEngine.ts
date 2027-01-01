@@ -1,9 +1,9 @@
 'use client';
 // ─── BBQ Sync Engine ──────────────────────────────────────────────────────────
-// Cross-module synchronisatie: Offerte → Event → PrepTasks → Factuur
+// Cross-module synchronisatie: Offerte → Event → PrepTasks
 
 import { supabase } from '@/lib/supabase';
-import type { Offerte, DbEvent, Factuur } from '@/types';
+import type { Offerte, DbEvent } from '@/types';
 
 function today(): string {
     return new Date().toISOString().slice(0, 10);
@@ -102,62 +102,4 @@ export async function autoCreatePrepTasks(eventId: number, eventDate: string, cl
         console.error('[SyncEngine] PrepTasks insert error:', insertRes.error);
         return;
     }
-}
-
-// ── 3: Offerte → Factuur (auto-verzonden bij acceptatie) ─────────────────────
-export async function autoCreateFactuurDraft(offerte: Offerte & { event_id: number }): Promise<Factuur | null> {
-    if (!supabase || !offerte.event_id) return null;
-
-    const existing = await supabase.from('facturen').select('id').eq('event_id', offerte.event_id).limit(1);
-    if (existing.data && existing.data.length > 0) return null;
-
-    // Gebruik MAX nummer i.p.v. count om duplicaten te voorkomen
-    const year = new Date().getFullYear();
-    const prefix = 'F' + year + '-';
-    const latest = await supabase.from('facturen')
-        .select('nummer')
-        .like('nummer', prefix + '%')
-        .order('nummer', { ascending: false })
-        .limit(1);
-    let nextNum = 1;
-    if (latest.data && latest.data.length > 0) {
-        const lastNr = (latest.data[0] as any).nummer || '';
-        const numPart = parseInt(lastNr.replace(prefix, ''), 10);
-        if (!isNaN(numPart)) nextNum = numPart + 1;
-    }
-    const nr = prefix + String(nextNum).padStart(3, '0');
-
-    const factuurPayload = {
-        nummer: nr,
-        event_id: offerte.event_id,
-        offerte_id: offerte.id,
-        client_naam: offerte.client_naam || '',
-        status: 'verzonden',
-        datum: today(),
-        vervaldatum: addDays(today(), 14),
-        items: offerte.items || [],
-        korting: offerte.korting || 0,
-        notitie: 'Automatisch aangemaakt en verzonden op basis van geaccepteerde offerte ' + (offerte.nummer || offerte.id),
-    };
-
-    const res = await supabase.from('facturen').insert(factuurPayload).select().single();
-    return res.data as Factuur | null;
-}
-
-// ── 4: Volledige offerte acceptatie flow ──────────────────────────────────────
-export async function acceptOfferte(offerte: Offerte): Promise<{ event: DbEvent | null; created: boolean; factuur: Factuur | null } | null> {
-    if (!supabase) return null;
-
-    await supabase.from('offertes').update({ status: 'geaccepteerd' }).eq('id', offerte.id);
-
-    const result = await syncOffertaToEvent({ ...offerte, status: 'geaccepteerd' } as Offerte);
-    if (!result) return null;
-    const { event, created } = result;
-
-    let factuur: Factuur | null = null;
-    if (event) {
-        factuur = await autoCreateFactuurDraft({ ...offerte, event_id: event.id } as Offerte & { event_id: number });
-    }
-
-    return { event, created, factuur };
 }

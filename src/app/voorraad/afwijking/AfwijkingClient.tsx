@@ -68,6 +68,7 @@ export default function AfwijkingClient({ items, recent, maand }: { items: Afwij
             if ('error' in r) { toast(r.error, 'error'); return; }
             const waarde = r.data.waardeCents == null ? '' : ` · ${formatEur(Math.abs(r.data.waardeCents) / 100)}`;
             toast(`${getal(aantal)} ${gekozen.eenheid} ${gekozen.naam} — ${REDEN_LABEL[reden]}${waarde}`, 'success');
+            if (r.data.letOp) toast(r.data.letOp, 'warning');
             setGekozen(null);
             router.refresh();
         } finally { setBezig(null); }

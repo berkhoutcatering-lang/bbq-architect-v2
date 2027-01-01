@@ -49,9 +49,13 @@ const toonbankAan = toonbankUpstream() !== null;
 const nextConfig = {
   /* Met een Toonbank-adres wijst de tegel "Winkel-kassa" naar /toonbank,
      tenzij NEXT_PUBLIC_TOONBANK_URL zelf al gezet is. */
-  ...(toonbankAan && !process.env.NEXT_PUBLIC_TOONBANK_URL
-    ? { env: { NEXT_PUBLIC_TOONBANK_URL: '/toonbank' } }
-    : {}),
+  env: {
+    /* De bewaarde stand op het toestel hoort bij één versie van de app (lib/toestel.ts). */
+    /* Een nieuwe vaste taak kan vóór dit moment niets gemist hebben (lib/onderhoud/bolletjes.ts). */
+    BA_GEBOUWD_OP: new Date().toISOString(),
+    NEXT_PUBLIC_BA_VERSIE: (process.env.VERCEL_GIT_COMMIT_SHA || 'lokaal').slice(0, 12),
+    ...(toonbankAan && !process.env.NEXT_PUBLIC_TOONBANK_URL ? { NEXT_PUBLIC_TOONBANK_URL: '/toonbank' } : {}),
+  },
 
   /**
    * Server-only CJS packages die Turbopack niet schoon kan bundelen.

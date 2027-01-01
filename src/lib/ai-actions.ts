@@ -6,6 +6,7 @@ import { isOpenstaand, isVerstuurd } from '@/lib/factuurStatus';
 import { haalJaaromzet } from '@/lib/haalJaaromzet';
 import { jaaromzetTekst, OMZET_ONBEKEND } from '@/lib/jaaromzet';
 import { isKantoorNotitie } from '@/lib/kantoor/week/week';
+import { vrijOf } from '@/lib/vrijNummer';
 
 // Converteer AI ingredienten data naar text[] array voor Supabase
 function normalizeIngredientenArray(raw: unknown): string[] {
@@ -782,6 +783,10 @@ export async function executeAction(action: { type: string; data: Record<string,
         // heeft geproduceerd. Null bij Operator (geen persisted conversation).
         if (aiConversationId && (def.table === 'gerechten' || def.table === 'events' || def.table === 'offertes' || def.table === 'recepten')) {
             insertData.ai_conversation_id = aiConversationId;
+        }
+        /* Het nummer komt uit het gesprek; het kan intussen vergeven zijn. */
+        if (orgId && (def.table === 'facturen' || def.table === 'offertes') && typeof insertData.nummer === 'string' && insertData.nummer) {
+            insertData.nummer = await vrijOf(supabase, def.table, orgId, insertData.nummer);
         }
         const res = await supabase.from(def.table!).insert(insertData).select().single();
         if (res.error) throw res.error;

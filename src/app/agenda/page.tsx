@@ -139,14 +139,14 @@ function MonthNav({ view, setView, monthLabel, onPrev, onNext, onToday, filterCa
 }
 
 const navBtnStyle = (): React.CSSProperties => ({
-    width: 32, height: 32, borderRadius: 8, background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)',
+    width: 36, height: 36, borderRadius: 8, background: 'color-mix(in srgb, var(--text) 4%, transparent)', border: '1px solid var(--border)',
     color: 'var(--text)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
 });
 
 /* Uniforme pill-style voor MonthNav-knoppen (Vandaag, Filter). Optionele accent-color
    tint de border + tekst zodat de "Vandaag"-knop herkenbaar blijft als dag-anchor. */
 const navPillStyle = (accent?: string): React.CSSProperties => ({
-    padding: '7px 12px', borderRadius: 8,
+    padding: '7px 12px', minHeight: 36, borderRadius: 8,
     background: accent ? `${accent}0f` : 'rgba(255,255,255,.04)',
     border: `1px solid ${accent ? `${accent}40` : 'var(--border)'}`,
     color: accent || 'var(--muted)',
@@ -155,7 +155,7 @@ const navPillStyle = (accent?: string): React.CSSProperties => ({
 });
 
 const viewTabStyle = (active: boolean): React.CSSProperties => ({
-    padding: '6px 14px', borderRadius: 7,
+    padding: '6px 14px', minHeight: 36, borderRadius: 7,
     background: active ? `${BRAND}1f` : 'transparent',
     border: 'none', color: active ? BRAND : 'var(--muted)',
     fontSize: 11, fontWeight: 600, cursor: 'pointer',
