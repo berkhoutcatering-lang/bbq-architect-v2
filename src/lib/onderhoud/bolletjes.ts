@@ -39,6 +39,7 @@ const uurNL = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', h
 
 /** De momenten waarop de taak echt iets moest doen. Met twee roosters (zomer- en wintertijd) telt alleen het moment op het goede uur in Nederland. */
 function gepland(t: GeplandeTaak, van: Date, tot: Date, max: number): Date[] {
+    if (t.opAanroep) return [];
     if (t.uurNL === undefined) return runsTussen(t.rooster, van, tot, max);
     return [t.rooster, ...(t.ookRooster ? [t.ookRooster] : [])].flatMap((r) => runsTussen(r, van, tot, 400))
         .filter((d) => Number(uurNL.format(d)) === t.uurNL).sort((a, b) => b.getTime() - a.getTime()).slice(0, max);
@@ -71,7 +72,7 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
     if (gemist >= 2) return { ...basis, kleur: 'rood', reden: `${gemist === 3 ? '3 of meer' : gemist} geplande runs gemist.`, fout: null };
     if (gemist === 1) return { ...basis, kleur: 'oranje', reden: 'Eén geplande run gemist.', fout: null };
     if (laatste.melding) return { ...basis, kleur: 'oranje', reden: laatste.melding, fout: null };
-    return { ...basis, kleur: 'groen', reden: 'Laatste run gelukt, op tijd.', fout: null };
+    return { ...basis, kleur: 'groen', reden: t.opAanroep ? 'Laatste aanroep gelukt. Geen vast rooster.' : 'Laatste run gelukt, op tijd.', fout: null };
 }
 
 const VOLGORDE: Record<Kleur, number> = { rood: 0, oranje: 1, grijs: 2, groen: 3 };
@@ -91,6 +92,7 @@ export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; log
         };
     });
     return [...o.taken
+        .filter((t) => !t.opAanroep || o.runs.some((r) => r.taak === t.taak))
         .filter((t) => t.bron !== 'pg_cron' || o.pgOnleesbaar || !o.pgCronJobs || o.pgCronJobs.has(t.taak))
         .map((t): Bolletje => t.bron === 'pg_cron' && o.pgOnleesbaar
             ? { taak: t.taak, wat: t.wat, kleur: 'oranje', reden: 'Het logboek van deze taak was niet te lezen.', laatsteRun: null, laatsteGelukt: null, fout: null }

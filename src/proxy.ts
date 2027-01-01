@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { ONBOARDING_COOKIE, onboardingAlKlaar, TELLER_COOKIE } from './lib/opstartCache';
 
-const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/q/', '/aanvraag/', '/arrangement/', '/bestellen/', '/invite', '/contact', '/api/contact', '/api/invite/lookup', '/api/accept-offerte', '/api/public-offerte', '/api/public-lead-form', '/api/public-arrangement', '/api/public-bestelling', '/api/public-winkel', '/api/kassa/', '/api/public-bijsturing', '/api/public-wachtlijst', '/api/email/klant-inbound', '/api/billing/webhook', '/api/email/inbound', '/api/extension/', '/api/toonbank/', '/api/cron/', '/api/telegram/', '/api/scherm/', '/scherm', '/toonbank', '/welkom', '/pricing', '/legal'];
+const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/q/', '/aanvraag/', '/arrangement/', '/bestellen/', '/invite', '/contact', '/api/contact', '/api/invite/lookup', '/api/accept-offerte', '/api/public-offerte', '/api/public-lead-form', '/api/public-arrangement', '/api/public-bestelling', '/api/public-winkel', '/api/kassa/', '/api/public-bijsturing', '/api/public-wachtlijst', '/api/public-mailvoorkeur', '/api/email/klant-inbound', '/api/billing/webhook', '/api/email/inbound', '/api/extension/', '/api/toonbank/', '/api/cron/', '/api/telegram/', '/api/scherm/', '/scherm', '/toonbank', '/welkom', '/pricing', '/legal'];
 
 /* Iemand die alleen telt (kantoor) is geen lid. Hij heeft één plek, en aan de API heeft hij alleen
    het aannemen van een uitnodiging nodig. Dit is de wegwijzer, niet het slot: dat zit in de
