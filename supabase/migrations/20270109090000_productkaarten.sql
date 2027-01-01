@@ -1,6 +1,6 @@
 -- ════════════════════════════════════════════════════════════════════════════
 --  Productkaarten: ingekocht product met allergenen → receptuur → etiket.
---  NOG NIET LIVE. Alleen draaien na apart akkoord van Mathijs.
+--  LIVE sinds 1 januari 2027, na apart akkoord van Mathijs.
 --  Draai dit bestand in één transactie: alles of niets. Ook de wachttijd (lock_timeout) werkt alleen dan.
 --  Alleen toevoegen: drie nieuwe tabellen en twee functies. Bestaande tabellen en gegevens blijven zoals ze zijn.
 --  De code werkt ook zonder deze migratie: dan zegt het scherm dat de database nog niet klaar is.
