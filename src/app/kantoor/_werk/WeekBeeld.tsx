@@ -19,6 +19,8 @@ import { STAPPEN_MIST, langeDag, nogVoorbereiden, stapSleutel, uiterlijkBeginnen
 import { opdrachtTakenHref, type PlanningDag, type PlanningRegel } from '@/lib/planning/planning';
 import { hoeveelheidKort } from '@/lib/winkel/voorraad';
 import type { VoorbereidTaak } from '../week/actions';
+import { telWerk } from '@/lib/kantoor/week/ruimte';
+import WeekRuimte from './WeekRuimte';
 import s from './werk.module.css';
 
 /** Elke knop geeft null als het gelukt is, anders wat er misging. */
@@ -231,11 +233,18 @@ export default function WeekBeeld({ week, fout, planning, los = [], mist, vandaa
     const open = week ? week.stappen.filter((x) => x.open).length : null;
     const stap = (id: string) => week?.stappen.find((x) => x.id === id);
     const bestel = week?.blad?.voorstellen ?? [];
+    const werk = telWerk((planning ?? []).filter(d => d.dag >= vandaag), week?.klussen ?? [],
+        (week?.voorstellen ?? []).flatMap(v => v.stappen?.length
+            ? v.stappen.map(t => ({ dag: gekozenDag(v, kies, t.nr), minuten: t.minuten }))
+            : [{ dag: gekozenDag(v, kies), minuten: null }]));
+    const onvolledig = fout || !week || week.vandaag !== vandaag || !planning || niet.length > 0;
     return (
         <Werkblad>
             <WerkbladKop plek="Kantoor" titel="De week klaarzetten" zin={niet.length && open === 0 ? 'Niet alles kon gelezen worden.' : weekzin(vandaag, open)} />
             {fout && !week && <Melding>De week kon niet gelezen worden. Ververs de pagina om het nog eens te proberen.</Melding>}
             {niet.length > 0 && <Melding>Niet te lezen: {niet.join(', ')}. Er kan dus iets ontbreken.</Melding>}
+            {week && planning && <WeekRuimte key={JSON.stringify([werk, los.length, onvolledig])}
+                dagen={werk} onvolledig={onvolledig} los={los.length} />}
             <div className={s.week}>
                 <section className={s.bordvak} aria-label="De week in dagen">
                     {los.length > 0 && <div className={s.los}><Lijst kop="Staat op geen enkele dag" rechts={los.length}>{los.map((r) => <Rij key={r.id} titel={r.titel} sub={<span className={s.heel}>{r.detail}</span>} href={r.href ?? undefined} pijl={Boolean(r.href)} />)}</Lijst></div>}

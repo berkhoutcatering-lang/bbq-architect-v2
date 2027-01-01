@@ -122,3 +122,13 @@
 .planken > * { break-inside: avoid; margin-bottom: 16px; }
 .regels { display: grid; gap: 10px; margin: 0; padding: 14px 20px 18px 38px; line-height: 1.45; }
 .regels li::marker { color: var(--brand); }
+
+/* Rekenproef bij het weekbord. */
+.ruimte { min-width: 0; border: 1px solid var(--border); border-radius: 14px; padding: 4px 16px; margin-bottom: 16px; color: var(--text); background: var(--card-solid); }
+.ruimte summary { padding: 12px 0; cursor: pointer; font-weight: 650; }
+.ruimte p { margin: 6px 0 12px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.ruimte :is(section, details) { border-top: 1px solid var(--border); }
+.ruimte section { padding: 12px 0; }
+.ruimte div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.ruimte .veld { display: grid; min-width: 0; align-content: end; gap: 4px; }
+.ruimte .veld :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
