@@ -1,0 +1,36 @@
+.tabs, .kop, .verdeling, .regel, .melding, .leeg { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.tabs { margin:0 0 16px; }
+.tabs button { min-height:44px; }
+.kop { grid-column:1 / -1; justify-content:space-between; }
+.kop strong { font-size:clamp(20px,3vw,26px); letter-spacing:-.02em; }
+.kop p { font-size:14px; }
+.leeg, .melding { padding:16px; border-radius:12px; background:var(--status-warning-bg); color:var(--status-warning-text); margin-bottom:16px; }
+.werk { grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); }
+.werk .uitkomst { border-color:color-mix(in srgb,var(--brand) 60%,var(--border)); background:color-mix(in srgb,var(--brand) 5%,var(--card-solid)); }
+.werk .uitkomst h2 { font-size:clamp(24px,3vw,30px); letter-spacing:-.02em; text-wrap:balance; }
+.boven, .label { font-weight:700; font-size:12px; line-height:1.4; letter-spacing:.09em; text-transform:uppercase; }
+.label { color:var(--text); border:1px solid var(--border); padding:3px 8px; border-radius:7px; }
+.cijfers, .drie { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.cijfers div { display:grid; gap:2px; }
+.cijfers b { font-size:clamp(20px,3vw,26px); font-variant-numeric:tabular-nums; }
+.strook { height:8px; border-radius:5px; background:var(--muted); overflow:hidden; }
+.strook div { height:100%; background:var(--brand); }
+.verdeling { justify-content:space-between; font-size:14px; margin-top:-7px; }
+.drie { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; }
+.optie, .buffer { display:grid; min-width:0; gap:9px; border-top:1px solid var(--border); padding-top:14px; }
+.optie[data-beste] { padding:14px; border:1px solid var(--brand); border-radius:12px; }
+.optie strong { font-size:17px; }
+.optie p { font-size:14px; }
+.buffer { grid-template-columns:minmax(0,1fr) minmax(82px,.46fr); align-items:center; }
+.buffer small { display:block; }
+.werk .eigen { display:flex; align-items:center; gap:9px; }
+.werk .eigen input[type=checkbox] { width:20px; min-height:20px; height:20px; flex:none; }
+@media (max-width:880px) {
+    .werk { grid-template-columns:minmax(0,1fr); }
+    .tabs button { white-space:normal; padding:9px 12px; }
+}
+@media (max-width:480px) {
+    .werk .optie[data-beste] { padding:10px; }
+    .drie { gap:6px; }
+    .werk .drie label, .optie label { font-size:13px; }
+}
