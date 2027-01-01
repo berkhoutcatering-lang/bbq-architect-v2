@@ -44,7 +44,7 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
     /* Wat had er moeten lopen sinds de laatste run (of sinds het logboek begon), met speelruimte? */
     const peil = new Date(nu.getTime() - SPEELRUIMTE_MS);
     const vanaf = laatste ? new Date(tijd(laatste.gestart)) : logboekSinds;
-    const gemist = vanaf && peil > vanaf ? runsTussen(t.rooster, vanaf, peil, 3).length : 0;
+    const gemist = !t.opAanroep && vanaf && peil > vanaf ? runsTussen(t.rooster, vanaf, peil, 3).length : 0;
 
     if (!laatste) {
         const lang = logboekSinds && nu.getTime() - logboekSinds.getTime() > INLOOP_MS;
@@ -57,7 +57,7 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
     if (gemist >= 2) return { ...basis, kleur: 'rood', reden: `${gemist === 3 ? '3 of meer' : gemist} geplande runs gemist.`, fout: null };
     if (gemist === 1) return { ...basis, kleur: 'oranje', reden: 'Eén geplande run gemist.', fout: null };
     if (laatste.melding) return { ...basis, kleur: 'oranje', reden: laatste.melding, fout: null };
-    return { ...basis, kleur: 'groen', reden: 'Laatste run gelukt, op tijd.', fout: null };
+    return { ...basis, kleur: 'groen', reden: t.opAanroep ? 'Laatste aanroep gelukt. Geen vast rooster.' : 'Laatste run gelukt, op tijd.', fout: null };
 }
 
 const VOLGORDE: Record<Kleur, number> = { rood: 0, oranje: 1, groen: 2 };
@@ -77,6 +77,7 @@ export function bolletjes(o: { taken: GeplandeTaak[]; runs: Run[]; nu: Date; log
         };
     });
     return [...o.taken
+        .filter((t) => !t.opAanroep || o.runs.some((r) => r.taak === t.taak))
         .filter((t) => t.bron !== 'pg_cron' || !o.pgCronJobs || o.pgCronJobs.has(t.taak))
         .map((t) => bolletje(t, o.runs, o.nu, o.logboekSinds)), ...onbekend]
         .sort((a, b) => VOLGORDE[a.kleur] - VOLGORDE[b.kleur] || a.taak.localeCompare(b.taak));
