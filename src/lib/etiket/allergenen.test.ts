@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allergenenInTekst, allergenenTekst, leesLeverancierstekst, markeer, nietAangevinkt, nietInTekst, sporenTekst, zonderOpmaak } from './allergenen';
+import { allergenenInTekst, allergenenTekst, herkendeWoorden, leesLeverancierstekst, markeer, nietAangevinkt, nietInTekst, sporenTekst, voorgesteld, zonderOpmaak } from './allergenen';
 
 describe('allergenenTekst', () => {
     it('zet de graansoort achter gluten', () => {
@@ -26,6 +26,31 @@ describe('woorden herkennen', () => {
     it('los "eiwit" zegt niets over ei', () => {
         expect(allergenenInTekst('gehydrolyseerd eiwit')).toEqual([]);
     });
+});
+
+describe('zelf voorstellen', () => {
+    const SALADE = 'gekookte aardappelen, 20% SCHARRELEIEREN, olie (raap), voedingszuur (melkzuur), scharreleigeel, tarwezetmeel, zout, mosterdzaad, aroma (soja), emulgator (E450)';
+    it('haalt de allergenen uit een lijst zonder regel "Bevat:", met de reden erbij', () => {
+        expect(voorgesteld(SALADE, [], [])).toEqual(['tarwe', 'ei', 'soja', 'mosterd']);
+        expect(herkendeWoorden(SALADE)).toEqual([
+            { allergeen: 'tarwe', woorden: ['tarwezetmeel'] }, { allergeen: 'ei', woorden: ['scharreleieren', 'scharreleigeel'] },
+            { allergeen: 'soja', woorden: ['soja'] }, { allergeen: 'mosterd', woorden: ['mosterdzaad'] },
+        ]);
+    });
+    it('wat je uitzet blijft uit, en dan waarschuwt de controle', () => {
+        const v = voorgesteld(SALADE, [], ['soja']);
+        expect(v).toEqual(['tarwe', 'ei', 'mosterd']);
+        expect(nietAangevinkt(SALADE, v)).toEqual(['soja']);
+    });
+    it('de regel "Bevat:" blijft staan en krijgt de graansoort erbij', () => {
+        expect(voorgesteld('tarwebloem, gluten', ['gluten', 'melk'], [])).toEqual(['gluten', 'tarwe', 'melk']);
+        expect(voorgesteld('gluten', ['tarwe'], [])).toEqual(['tarwe']);
+    });
+    it.each([
+        ['scharreleieren', 'ei'], ['boereneieren', 'ei'], ['eidooier', 'ei'], ['eiersalade', 'ei'], ['kippeneiwit', 'ei'], ['kruidenboter', 'melk'], ['mozzarella', 'melk'],
+        ['panko', 'gluten'], ['moutextract', 'gluten'], ['ketjap', 'soja'], ['arachideolie', 'pinda'], ['trassi', 'schaaldieren'], ['selder', 'selderij'], ['surimi', 'vis'],
+    ])('kent %s', (woord, a) => expect(allergenenInTekst(woord)).toEqual([a]));
+    it.each(['oesterzwammen', 'melkvrij', 'tarwevrije', 'eikenhout', 'eigen', 'boterhamworst', 'bloemkool', 'vleeskaas', 'zonnebloemolie', 'eiwit'])('trapt niet in %s', (w) => expect(allergenenInTekst(w)).toEqual([]));
 });
 
 describe('markeer', () => {

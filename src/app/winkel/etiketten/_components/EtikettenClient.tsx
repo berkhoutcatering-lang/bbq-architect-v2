@@ -72,7 +72,7 @@ export default function EtikettenClient({ data, openProductId = null, startTab =
                 uitleg={{
                     intro: 'Van wat je inkoopt naar wat er op je etiket staat.',
                     punten: [
-                        { lead: 'Ingekocht.', text: 'Elk product krijgt één keer een kaart met de ingrediënten en allergenen van de verpakking. Jij bevestigt die.' },
+                        { lead: 'Ingekocht.', text: 'Elk product krijgt één keer een kaart met de ingrediënten en allergenen van de verpakking. De app herkent de allergenen in de tekst, jij keurt goed.' },
                         { lead: 'Zelfgemaakt.', text: 'Een rub of saus die je zelf maakt, met de producten die erin gaan.' },
                         { lead: 'Etiketten.', text: 'Per winkelproduct kies je wat erin zit, of dat je het zo inkoopt. Mist er iets, dan staat dat erbij en komt er niets op het etiket.' },
                         { lead: 'Andere saus?', text: 'Pas je een kaart of recept aan, dan verandert het etiket mee. Een etiket dat je zelf invulde blijft staan. Stickers die al geplakt zijn houden hun tekst.' },
@@ -84,7 +84,7 @@ export default function EtikettenClient({ data, openProductId = null, startTab =
                 <Tafel taken={[
                     fout.length > 0 && { titel: `Op ${telt(fout.length, 'etiket mist', 'etiketten missen')} een allergeen`, sub: fout.slice(0, 3).map((r) => `${r.product.naam}: ${r.ontbreekt.join(', ')}`).join(' · '), onClick: () => { naar('etiketten'); setFilter('doen'); } },
                     klaar.length > 0 && { titel: `${telt(klaar.length, 'etiket is', 'etiketten zijn')} klaar om erop te zetten`, sub: klaar.slice(0, 3).map((r) => r.product.naam).join(', '), onClick: () => { naar('etiketten'); setFilter('doen'); } },
-                    nakijken.length > 0 && { titel: `${telt(nakijken.length, 'product wacht', 'producten wachten')} op jouw bevestiging`, sub: nakijken.slice(0, 3).map((k) => k.naam).join(', '), onClick: () => naar('ingekocht') },
+                    nakijken.length > 0 && { titel: `${telt(nakijken.length, 'product wacht', 'producten wachten')} op jouw goedkeuring`, sub: nakijken.slice(0, 3).map((k) => k.naam).join(', '), onClick: () => naar('ingekocht') },
                     leeg.length > 0 && { titel: `${telt(leeg.length, 'sticker', 'stickers')} zonder ingrediënten en allergenen`, sub: 'Kies per product wat erin zit, of dat je het zo inkoopt.', onClick: () => { naar('etiketten'); setFilter('doen'); } },
                 ]} />
             )}
@@ -124,7 +124,7 @@ export default function EtikettenClient({ data, openProductId = null, startTab =
                         <Rij key={k.id} titel={k.naam} onClick={() => setLade({ soort: 'kaart', begin: k })}
                             sub={[allergenenTekst(k.bevat).join(', ') || (k.bevestigd ? 'geen allergenen' : 'allergenen nog niet nagekeken'), k.leverancier].filter(Boolean).join(' · ')}
                             midden={gebruikt.get(k.id) ? `in ${telt(gebruikt.get(k.id)!, 'recept', 'recepten')}` : null}
-                            rechts={<Label toon={k.bevestigd ? 'goed' : 'let'}>{k.bevestigd ? 'Bevestigd' : 'Nakijken'}</Label>} />
+                            rechts={<Label toon={k.bevestigd ? 'goed' : 'let'}>{k.bevestigd ? 'Goedgekeurd' : 'Nakijken'}</Label>} />
                     ))}
                 </Lijst>
             ) : <Leeg icoon={<Tags size={22} />} titel={zoek.trim() ? 'Niets gevonden' : 'Nog geen producten'} tekst={zoek.trim() ? undefined : 'Begin bij een winkelproduct en kies wat erin zit. De producten die je kiest komen hier te staan.'} />)}

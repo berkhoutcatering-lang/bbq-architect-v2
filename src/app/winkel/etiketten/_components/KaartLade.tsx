@@ -2,19 +2,22 @@
 
 /**
  * De productkaart: wat er op de verpakking van een ingekocht product staat.
- * Je plakt de tekst van de site of typt hem over; de app leest de regels
- * "Bevat" en "Kan bevatten", maar jij drukt op Bevestigen.
+ * Je plakt de tekst van de site of typt hem over; de app herkent de allergenen
+ * en zet ze klaar, met het woord erbij. Jij keurt goed.
  */
 import { useState, useTransition, type ReactNode } from 'react';
 import { ClipboardPaste, ExternalLink, TriangleAlert } from 'lucide-react';
 import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import Drawer from '@/app/verkoop/webshop/_components/Drawer';
-import { ALLERGENEN, SOORTEN, leesLeverancierstekst, nietAangevinkt, ordenAllergenen, zonderOpmaak, type Allergeen } from '@/lib/etiket/allergenen';
+import { ALLERGENEN, SOORTEN, leesLeverancierstekst, nietAangevinkt, herkendeWoorden, ordenAllergenen, voorgesteld, zonderOpmaak, type Allergeen } from '@/lib/etiket/allergenen';
 import { BRONNEN, type BronSoort, type Kaart } from '@/lib/etiket/gegevens';
 import { kortEtiketnaam } from '@/lib/etiket/inkoop';
+import { berekenEtiket } from '@/lib/etiket/berekenen';
+import { MAX_INGREDIENTEN_TEKENS } from '@/lib/winkel/opGewicht';
 import { bewaarKaart } from '../actions';
 import { meldGevolg } from './melden';
+import StickerTekst from './StickerTekst';
 
 export type KaartBegin = Partial<Kaart> & { naam: string };
 
@@ -49,7 +52,13 @@ function Vinken({ gekozen, onKies, naam }: { gekozen: string[]; onKies: (w: stri
     );
 }
 
-export default function KaartLade({ begin, onClose, onBewaard }: { begin: KaartBegin; onClose: () => void; onBewaard: (id: string, kaart: { naam: string; etiketnaam: string }) => void }) {
+export default function KaartLade({ begin, heel, onClose, onBewaard }: {
+    begin: KaartBegin;
+    /** Dit ingekochte product ís het winkelproduct: goedkeuren zet het meteen op dat etiket. */
+    heel?: { ingredienten: string[]; allergenen: string[] };
+    onClose: () => void;
+    onBewaard: (id: string, kaart: { naam: string; etiketnaam: string }, goedgekeurd: boolean) => void;
+}) {
     const toast = useToast();
     const [bezig, start] = useTransition();
     const [naam, setNaam] = useState(begin.naam);
@@ -57,7 +66,9 @@ export default function KaartLade({ begin, onClose, onBewaard }: { begin: KaartB
     /* Zolang je de etiketnaam niet zelf typt, loopt hij mee met de productnaam. */
     const [eigenNaam, setEigenNaam] = useState(begin.etiketnaam != null);
     const [ingredienten, setIngredienten] = useState(begin.ingredienten ?? '');
-    const [bevat, setBevat] = useState(begin.bevat ?? []);
+    /* Wat jij (of de regel "Bevat:") aanzet en wat jij uitzet; de rest herkent de app in de tekst. */
+    const [aan, setAan] = useState<readonly string[]>(begin.bevat ?? []);
+    const [uit, setUit] = useState<readonly string[]>(() => (begin.bevestigd ? nietAangevinkt(`${begin.etiketnaam ?? ''} ${begin.ingredienten ?? ''}`, begin.bevat ?? []) : []));
     const [kan, setKan] = useState(begin.kan_bevatten ?? []);
     const [bron, setBron] = useState<BronSoort | null>(begin.bron_soort ?? null);
     const [url, setUrl] = useState(begin.bron_url ?? '');
@@ -65,18 +76,26 @@ export default function KaartLade({ begin, onClose, onBewaard }: { begin: KaartB
     const [gelezen, setGelezen] = useState<string | null>(null);
     const [toch, setToch] = useState(false);
     const puur = bron === 'puur';
-    const vergeten = nietAangevinkt(`${etiketnaam} ${puur ? '' : ingredienten}`, bevat);
+    const tekst = `${etiketnaam}, ${puur ? '' : ingredienten}`;
+    const bevat = voorgesteld(tekst, aan, uit);
+    const herkend = herkendeWoorden(tekst);
+    const vergeten = nietAangevinkt(tekst, bevat);
+    const setBevat = (w: string[]) => { setAan(w); setUit(herkend.map((h) => h.allergeen).filter((a) => !w.includes(a))); };
+    const voorbeeld = heel ? berekenEtiket([{ naam, gram: null, kaart_id: 'dit', component_id: null }], {
+        kaarten: new Map([['dit', { id: 'dit', naam, etiketnaam: etiketnaam || naam, ingredienten: puur ? null : ingredienten, bevat, kan_bevatten: kan.filter((w) => !bevat.includes(w)), bevestigd: true }]]), recepturen: new Map(),
+    }) : null;
 
-    function lees(tekst: string) {
-        setPlak(tekst);
-        if (tekst.trim().length < 3) { setGelezen(null); return; }
-        const g = leesLeverancierstekst(tekst);
+    function lees(ruw: string) {
+        setPlak(ruw);
+        if (ruw.trim().length < 3) { setGelezen(null); return; }
+        const g = leesLeverancierstekst(ruw);
         if (g.ingredienten) setIngredienten(zonderOpmaak(g.ingredienten));
-        if (g.allergenenGevonden) { setBevat(g.bevat); setKan(g.kanBevatten); }
+        if (g.allergenenGevonden) { setAan(g.bevat); setKan(g.kanBevatten); }
+        setUit([]);
         setToch(false);
         setGelezen([
             g.ingredienten ? 'Ingrediënten overgenomen.' : 'Geen ingrediënten gevonden in deze tekst.',
-            g.allergenenGevonden ? 'Allergenen overgenomen. Kijk ze hieronder na.' : 'Er staat geen allergenenregel in deze tekst. Dat is niet hetzelfde als geen allergenen: kijk op de verpakking.',
+            g.allergenenGevonden ? 'Allergenen overgenomen. Kijk ze hieronder na.' : 'De allergenen zijn uit de ingrediënten gehaald. Of er sporen in kunnen zitten staat niet in deze tekst: kijk dat na op de verpakking.',
             g.onbekend.length ? `Niet herkend: ${g.onbekend.join(', ')}.` : '',
         ].filter(Boolean).join(' '));
     }
@@ -89,22 +108,22 @@ export default function KaartLade({ begin, onClose, onBewaard }: { begin: KaartB
                 ingredienten: puur ? null : ingredienten, bevat, kan_bevatten: kan, bron_soort: bron, bron_url: url.trim() || null, bevestig, toch,
             }).catch(() => ({ error: 'Geen verbinding. Er is niets bewaard.' }));
             if ('error' in r) { toast(r.error, 'error'); return; }
-            toast(bevestig ? `${etiketnaam} is bevestigd.` : `${etiketnaam} is bewaard, nog niet bevestigd.`, 'success');
+            if (!heel) toast(bevestig ? `${etiketnaam} is goedgekeurd.` : `${etiketnaam} is bewaard, nog niet goedgekeurd.`, 'success');
             meldGevolg(toast, r.data);
-            onBewaard(r.data.id, { naam, etiketnaam });
+            onBewaard(r.data.id, { naam, etiketnaam }, bevestig);
         });
     }
 
     const link = begin.bron_url && url === begin.bron_url ? begin.bron_url : /^https:\/\/\S+$/.test(url) ? url : null;
     return (
         <Drawer
-            eyebrow="Productkaart" title={begin.id ? naam : 'Nieuw product'} onClose={onClose}
+            eyebrow="Productkaart" title={begin.id || heel ? naam : 'Nieuw product'} onClose={onClose}
             subtitle={[begin.leverancier, begin.artikelnummer && `nr. ${begin.artikelnummer}`].filter(Boolean).join(' · ') || undefined}
             footer={
                 <div className="et-voet">
                     <Button type="button" variant="ghost" disabled={bezig} onClick={() => bewaar(false)}>Later nakijken</Button>
                     <Button type="button" loading={bezig} disabled={!bron || (vergeten.length > 0 && !toch)} onClick={() => bewaar(true)}>
-                        {bevat.length ? 'Bevestigen' : 'Bevestigen: geen allergenen'}
+                        {heel ? (bevat.length ? 'Goedkeuren en op etiket' : 'Geen allergenen, op etiket') : bevat.length ? 'Goedkeuren' : 'Goedkeuren: geen allergenen'}
                     </Button>
                 </div>
             }
@@ -153,6 +172,11 @@ export default function KaartLade({ begin, onClose, onBewaard }: { begin: KaartB
             <div className="et-blok">
                 <span className="kf-eyebrow">Bevat</span>
                 <Vinken naam="Bevat" gekozen={bevat} onKies={(w) => { setBevat(w); setToch(false); }} />
+                {herkend.length > 0 ? (
+                    <ul className="et-herkomst" aria-label="Herkend in de tekst">
+                        {herkend.map((h) => <li key={h.allergeen}><b>{h.allergeen}</b> <span>herkend aan {h.woorden.join(', ')}</span></li>)}
+                    </ul>
+                ) : !puur && ingredienten.trim() && <p className="et-stil">Geen allergenen herkend in de tekst. Vergelijk het met de verpakking voordat je goedkeurt.</p>}
                 {vergeten.length > 0 && (
                     <div className="kf-banner kf-banner-warn" role="alert">
                         <TriangleAlert size={16} aria-hidden="true" />
@@ -170,7 +194,20 @@ export default function KaartLade({ begin, onClose, onBewaard }: { begin: KaartB
                 <span className="kf-eyebrow">Kan sporen bevatten van</span>
                 <Vinken naam="Kan sporen bevatten van" gekozen={kan} onKies={setKan} />
             </div>
-            {!bron && <p className="et-stil" style={{ marginTop: 16 }}>Kies bovenaan waar je het gelezen hebt. Dan kun je bevestigen.</p>}
+            {voorbeeld && (ingredienten.trim() || puur) && (
+                <div className="et-blok">
+                    <span className="kf-eyebrow">Zo komt het op het etiket</span>
+                    <StickerTekst {...voorbeeld.etiket} />
+                    {voorbeeld.teLang && <p className="et-stil" style={{ color: 'var(--status-warning-text)' }}>De hele lijst is {voorbeeld.tekens} tekens, op de sticker passen er {MAX_INGREDIENTEN_TEKENS}. Alleen de allergenen komen erop.</p>}
+                </div>
+            )}
+            {heel && (heel.ingredienten.length > 0 || heel.allergenen.length > 0) && (
+                <div className="et-blok">
+                    <span className="kf-eyebrow">Staat er nu op, wordt vervangen</span>
+                    <StickerTekst {...heel} />
+                </div>
+            )}
+            {!bron && <p className="et-stil" style={{ marginTop: 16 }}>Kies bovenaan waar je het gelezen hebt. Dan kun je goedkeuren.</p>}
         </Drawer>
     );
 }

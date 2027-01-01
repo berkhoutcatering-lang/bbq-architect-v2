@@ -14,7 +14,7 @@ export const STAND: Record<EtiketStand, { label: string; toon: LabelToon }> = {
 export function mistZin(m: Mist): string {
     const waar = m.via ? ` (in ${m.via.toLowerCase()})` : '';
     if (m.waarom === 'geen_product') return `${m.naam}${waar}: kies welk product je gebruikt`;
-    if (m.waarom === 'niet_bevestigd') return `${m.naam}${waar}: nog niet bevestigd`;
+    if (m.waarom === 'niet_bevestigd') return `${m.naam}${waar}: nog niet goedgekeurd`;
     if (m.waarom === 'kring') return `${m.naam}${waar}: dit recept zit in zichzelf`;
     return `${m.naam}${waar}: het recept is nog leeg`;
 }

@@ -19,6 +19,7 @@ import { artikelSleutel } from '@/lib/etiket/inkoop';
 import { bewaarReceptuur, zoekInkoop, type InkoopUitslag } from '../actions';
 import KaartLade, { type KaartBegin } from './KaartLade';
 import { meldGevolg } from './melden';
+import StickerTekst from './StickerTekst';
 import { STAND, mistZin } from './stand';
 
 interface Regel extends Onderdeel { sleutel: number; gramTekst: string }
@@ -26,18 +27,6 @@ interface Regel extends Onderdeel { sleutel: number; gramTekst: string }
 /** Vaste sleutels, zodat een regel zijn invoer houdt als je hem verschuift. */
 let teller = 0;
 const maak = (o: Onderdeel): Regel => ({ ...o, sleutel: teller++, gramTekst: o.gram == null ? '' : String(o.gram).replace('.', ',') });
-
-const metSterren = (tekst: string) => tekst.split(/(\*[^*]+\*)/).map((d, i) => (d.startsWith('*') ? <strong key={i}>{d.slice(1, -1)}</strong> : d));
-
-export function StickerTekst({ ingredienten, allergenen }: { ingredienten: string[]; allergenen: string[] }) {
-    return (
-        <div className="et-sticker">
-            {ingredienten.length > 0 ? <p>{metSterren(ingredienten.join(', '))}</p>
-                : allergenen.length > 0 ? <p>{allergenen[0] === 'geen' ? 'Geen allergenen' : <>Bevat: <strong>{allergenen.join(', ')}</strong></>}</p>
-                : <p className="et-stil">Er staat nog niets op.</p>}
-        </div>
-    );
-}
 
 export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKlaar }: {
     data: EtiketData;
@@ -57,7 +46,7 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
     const [alleVoor, setAlleVoor] = useState<string | null>(null);
     /** Voor welke regel kies je een product? null = een nieuwe regel. */
     const [kiesVoor, setKiesVoor] = useState<number | null>(null);
-    const [kaart, setKaart] = useState<{ begin: KaartBegin; regel: number | null } | null>(null);
+    const [kaart, setKaart] = useState<{ begin: KaartBegin; regel: number | null; heel?: boolean } | null>(null);
     const zoekRef = useRef<HTMLInputElement>(null);
 
     const bronnen = useMemo(() => bronnenVan(data), [data]);
@@ -100,22 +89,22 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
         setKiesVoor(r.sleutel); setZoek(r.naam); zoekRef.current?.focus();
     }
     const nieuwBegin = (b: KaartBegin) => setKaart({ begin: b, regel: kiesVoor });
-    /* Kant-en-klaar ingekocht: één kaart is het hele product. Heb je die al, dan pakken we die. */
+    /* Kant-en-klaar ingekocht: één kaart is het hele product. Heb je die al en is hij goedgekeurd, dan pakken we die. */
     function koopZoIn() {
         const naam = product!.naam.trim().toLowerCase();
         const al = data.kaarten.find((k) => k.naam.trim().toLowerCase() === naam);
-        if (al) kies({ naam: al.etiketnaam, kaart_id: al.id, component_id: null }, null);
-        else setKaart({ begin: { naam: product!.naam }, regel: null });
+        if (al?.bevestigd) kies({ naam: al.etiketnaam, kaart_id: al.id, component_id: null }, null);
+        else setKaart({ begin: al ?? { naam: product!.naam }, regel: null, heel: true });
     }
     const schuif = (i: number, naar: number) => setRegels((l) => { const n = [...l]; const [r] = n.splice(i, 1); n.splice(naar, 0, r!); return n; });
 
-    function bewaar(zet: boolean) {
+    function bewaar(zet: boolean, lijst: Onderdeel[] = onderdelen) {
         start(async () => {
-            const r = await bewaarReceptuur({ product_id: product?.id ?? null, component_id: bouwsteen?.id ?? null, regels: onderdelen, zet })
+            const r = await bewaarReceptuur({ product_id: product?.id ?? null, component_id: bouwsteen?.id ?? null, regels: lijst, zet })
                 .catch(() => ({ error: 'Geen verbinding. Kijk of het bewaard is voordat je het opnieuw doet.' }));
             if ('error' in r) { toast(r.error, 'error'); return; }
             if (r.data.melding) toast(r.data.melding, 'error');
-            else toast(r.data.gezet ? 'Bewaard, en het etiket is bijgewerkt.' : 'Bewaard.', 'success');
+            else toast(r.data.gezet ? 'Goedgekeurd, en het staat op het etiket.' : 'Bewaard.', 'success');
             meldGevolg(toast, r.data);
             onKlaar();
         });
@@ -134,7 +123,7 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
         }
         const k = r.kaart_id ? data.kaarten.find((x) => x.id === r.kaart_id) : null;
         if (!k) return { tekst: 'Kies welk product je gebruikt', mist: true };
-        return { tekst: k.bevestigd ? [k.naam, k.leverancier].filter(Boolean).join(' · ') : 'Nog niet bevestigd. Tik om na te kijken.', mist: !k.bevestigd };
+        return { tekst: k.bevestigd ? [k.naam, k.leverancier].filter(Boolean).join(' · ') : 'Nog niet goedgekeurd. Tik om na te kijken.', mist: !k.bevestigd };
     };
     const heeftNu = product && (product.ingredienten.length > 0 || product.allergenen.length > 0);
     const alleGram = regels.length > 1 && regels.every((r) => r.gram != null);
@@ -203,7 +192,7 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
                     {term && (
                         <div className="et-treffers">
                             {kaarten.length > 0 && <h4>Jouw producten</h4>}
-                            {kaarten.map((k) => <Rij key={k.id} titel={<>{k.naam}</>} sub={<>{k.bevestigd ? 'Bevestigd' : 'Nog niet bevestigd'}{k.leverancier ? ` · ${k.leverancier}` : ''}</>} onClick={() => kies({ naam: k.etiketnaam, kaart_id: k.id, component_id: null })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />)}
+                            {kaarten.map((k) => <Rij key={k.id} titel={<>{k.naam}</>} sub={<>{k.bevestigd ? 'Goedgekeurd' : 'Nog niet goedgekeurd'}{k.leverancier ? ` · ${k.leverancier}` : ''}</>} onClick={() => kies({ naam: k.etiketnaam, kaart_id: k.id, component_id: null })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />)}
                             {zelf.length > 0 && <h4>Zelfgemaakt</h4>}
                             {zelf.map((b) => <Rij key={b.id} titel={<>{b.naam}</>} onClick={() => kies({ naam: b.naam, kaart_id: null, component_id: b.id })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />)}
                             {ingekocht.length > 0 && <h4>Uit je bouwstenen, nog geen kaart</h4>}
@@ -259,9 +248,17 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
                 )}
             </Drawer>
             {kaart && (
-                <KaartLade begin={kaart.begin} onClose={() => setKaart(null)} onBewaard={(id, k) => {
+                <KaartLade begin={kaart.begin} heel={kaart.heel && product ? product : undefined} onClose={() => setKaart(null)} onBewaard={(id, k, goedgekeurd) => {
                     const voor = kaart.regel;
                     setKaart(null);
+                    if (kaart.heel) {
+                        /* Eén keer goedkeuren is genoeg: de koppeling en het etiket gaan meteen mee. Lukt dat niet, dan staat de regel er nog. */
+                        const regel: Onderdeel = { naam: k.etiketnaam, gram: null, kaart_id: id, component_id: null };
+                        setRegels([maak(regel)]);
+                        router.refresh();
+                        bewaar(goedgekeurd, [regel]);
+                        return;
+                    }
                     kies({ naam: k.etiketnaam, kaart_id: id, component_id: null }, voor);
                     router.refresh();
                 }} />

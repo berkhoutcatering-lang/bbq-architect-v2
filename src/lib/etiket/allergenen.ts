@@ -2,8 +2,8 @@
  * De wettelijke allergenen, in de woorden die op een etiket staan.
  *
  * Alles hier is vaste code: geen AI, geen gokwerk. De eigenaar plakt de tekst
- * van de leverancier en vinkt zelf aan; deze regels lezen de regel "Bevat:",
- * zetten de woorden vet en waarschuwen als de tekst en de vinkjes verschillen.
+ * van de leverancier; deze regels herkennen de allergenen daarin en zetten ze
+ * alvast klaar, met het woord erbij waar het op staat. Hij keurt goed.
  *
  * Een graansoort (tarwe) hoort bij gluten en een notensoort (amandel) bij
  * noten: staat de soort erbij, dan hoeft het groepswoord niet apart.
@@ -57,7 +57,7 @@ export function sporenTekst(woorden: Iterable<string>): string | null {
 /* ── Woorden herkennen in ingrediënten ───────────────────────────────────── */
 
 /** Woorden die op een allergeen lijken en het niet zijn. */
-const GEEN = /^(kokosmelk|amandelmelk|sojamelk|havermelk|rijstmelk|melkzuur|melkzuurbacteri[eë]n|melkdistel|cacaoboter|pindaboter|sheaboter|botersla|boterhamwortel|nootmuskaat|muskaatnoot|kokosnoot|kokosnootmelk|kokosnootroom|kokosroom|boekweit|boekweitmeel|zoethoutwortel|visgraat|hoofdkaas|leverkaas|glutenvrij|glutenvrije|lactosevrij|lactosevrije)$/;
+const GEEN = /^(kokosmelk|amandelmelk|sojamelk|havermelk|rijstmelk|melkzuur|melkzuurbacteri[eë]n|melkdistel|cacaoboter|pindaboter|sheaboter|botersla|boterhamwortel|nootmuskaat|muskaatnoot|oesterzwam|oesterzwammen|vleeskaas|kokosnoot|kokosnootmelk|kokosnootroom|kokosroom|boekweit|boekweitmeel|zoethoutwortel|visgraat|hoofdkaas|leverkaas|glutenvrij|glutenvrije|lactosevrij|lactosevrije|\p{L}+vrije?)$/u;
 
 /** Per allergeen de woorden die het noemen. `soort` = de graan- of notensoort als het woord die noemt. */
 const HERKEN: { woord: string; past: RegExp }[] = [
@@ -67,14 +67,14 @@ const HERKEN: { woord: string; past: RegExp }[] = [
     { woord: 'haver', past: /haver/ },
     { woord: 'spelt', past: /^spelt/ },
     { woord: 'kamut', past: /kamut/ },
-    { woord: 'gluten', past: /^gluten|paneermeel/ },
-    { woord: 'schaaldieren', past: /schaaldier|garna[al]|kreeft|^krab|langoustine|scampi/ },
-    { woord: 'ei', past: /^(ei|eieren|eigeel|eigeelpoeder|eipoeder|kippenei|kippeneieren|scharreleigeel|scharrelei|heelei|heeleipoeder|eiwitpoeder|mayonaise)$/ },
-    { woord: 'vis', past: /^vis($|sen|saus|meel|eiwit|poeder|olie|gelatine)|zalm|ansjovis|tonijn|makreel|haring|kabeljauw|forel/ },
-    { woord: 'pinda', past: /pinda|aardnoot/ },
-    { woord: 'soja', past: /soja|^tofu|^miso$|edamame|tempeh/ },
-    { woord: 'melk', past: /melk|^room$|slagroom|roomboter|^boter$|boterolie|botervet|yoghurt|kaas|lactose|^wei$|weipoeder|wei-?eiwit|case[iï]n|kwark/ },
-    { woord: 'amandel', past: /amandel/ },
+    { woord: 'gluten', past: /^gluten|paneermeel|^panko$|^bloem$|^mout(extract|azijn)?$|broodkruim/ },
+    { woord: 'schaaldieren', past: /schaaldier|garna[al]|kreeft|^krab|langoustine|scampi|^trassi$|^kroepoek$/ },
+    { woord: 'ei', past: /^(eiwitpoeder|(kippen|scharrel|boeren|kwartel)eiwit(poeder)?|mayonaise|(kippen|scharrel|boeren|kwartel|heel|hele|uitloop)?-?(ei|eier|eieren)(geel|dooiers?|product(en)?|salade)?-?(poeder)?)$/ },
+    { woord: 'vis', past: /^vis($|sen|saus|meel|eiwit|poeder|olie|gelatine)|zalm|ansjovis|tonijn|makreel|haring|kabeljauw|forel|surimi|sardine|koolvis|^heek$|pangasius|tilapia|^paling$/ },
+    { woord: 'pinda', past: /pinda|aardnoot|aardnoten|arachide/ },
+    { woord: 'soja', past: /soja|^tofu|^tahoe$|^miso$|edamame|tempeh|ketjap/ },
+    { woord: 'melk', past: /melk|^room$|slagroom|roomboter|^(kruiden|knoflook)?boter$|^ghee$|mozzarella|parmezaan|parmigiano|padano|pecorino|ricotta|mascarpone|cheddar|gorgonzola|^(brie|feta)$|boterolie|botervet|yoghurt|kaas|lactose|^wei$|weipoeder|wei-?eiwit|case[iï]n|kwark/ },
+    { woord: 'amandel', past: /amandel|marsepein/ },
     { woord: 'hazelnoot', past: /hazelno/ },
     { woord: 'walnoot', past: /walno/ },
     { woord: 'cashewnoot', past: /cashew/ },
@@ -83,12 +83,12 @@ const HERKEN: { woord: string; past: RegExp }[] = [
     { woord: 'pistachenoot', past: /pistach/ },
     { woord: 'macadamianoot', past: /macadamia/ },
     { woord: 'noten', past: /^noten/ },
-    { woord: 'selderij', past: /selderij|selderie/ },
+    { woord: 'selderij', past: /selder/ },
     { woord: 'mosterd', past: /mosterd/ },
-    { woord: 'sesam', past: /sesam|tahin/ },
+    { woord: 'sesam', past: /sesam|^tahin/ },
     { woord: 'sulfiet', past: /sulfiet|zwaveldioxide|^e22[0-8]$/ },
     { woord: 'lupine', past: /lupine/ },
-    { woord: 'weekdieren', past: /weekdier|mossel|oester|inktvis|sint-jakobs|^slak/ },
+    { woord: 'weekdieren', past: /weekdier|mossel|oester|inktvis|sint-jakobs|^slak|^octopus$|calamari|^kokkel/ },
 ];
 
 /** Welk allergeen noemt dit ene woord? null = geen, of we weten het niet. */
@@ -113,6 +113,26 @@ export function allergenenInTekst(tekst: string): string[] {
         if (a) uit.add(a);
     }
     return ordenAllergenen(uit);
+}
+
+/** Per allergeen de woorden waarop het herkend is, zodat hij kan zien waarom: ei → scharreleieren, eigeel. */
+export function herkendeWoorden(tekst: string): { allergeen: string; woorden: string[] }[] {
+    const per = new Map<string, Set<string>>();
+    for (const m of zonderOpmaak(tekst).matchAll(WOORD)) {
+        const a = allergeenInWoord(m[0]);
+        if (a) per.set(a, (per.get(a) ?? new Set()).add(m[0].toLowerCase()));
+    }
+    return ordenAllergenen(per.keys()).map((a) => ({ allergeen: a, woorden: [...per.get(a)!] }));
+}
+
+/**
+ * Wat er klaarstaat om goed te keuren: wat hij aanvinkte of de regel "Bevat:"
+ * zegt, plus wat de tekst zelf noemt. Wat hij bewust uitzette blijft uit.
+ * Noemt de tekst de soort (tarwe), dan komt die naast het groepswoord (gluten).
+ */
+export function voorgesteld(tekst: string, aan: readonly string[], uit: readonly string[]): string[] {
+    const erbij = allergenenInTekst(tekst).filter((w) => !uit.includes(w) && !(w in SOORTEN && gedektDoor(w, aan)));
+    return ordenAllergenen([...aan, ...erbij]);
 }
 
 /** Dekt deze set het woord? 'gluten' dekt 'tarwe' en andersom: het is dezelfde groep. */
