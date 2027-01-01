@@ -35,3 +35,18 @@
     .cijfers { font-size: 12px; }
     .kaart { padding: 12px; }
 }
+.planning { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 20px; margin-top: 16px; }
+.planning > * { min-width: 0; }
+.planning p:first-child { margin-top: 0; }
+.wanneer { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 10px; margin-bottom: 12px; }
+.wanneer label { margin-top: 0; min-width: 0; }
+.wanneer input { min-height: 46px; }
+.order { border-left: 3px solid var(--brand); padding: 4px 14px; margin: 20px 0; }
+.order p { margin: 4px 0; }
+.planning .vink { color: var(--text); align-items: flex-start; }
+.planning .vink input { flex-shrink: 0; margin-top: 2px; }
+.planning .resultaat { margin-bottom: 12px; }
+.voorbeeld { border: 1px solid var(--border); border-radius: 14px; align-self: start; padding: clamp(16px,2.4vw,32px); }
+.voorbeeld span { font-size: 12px; font-weight: 600; color: var(--brand); letter-spacing: 1px; text-transform: uppercase; }
+.voorbeeld h3 { font: 600 24px/1.2 Georgia,serif; margin: 12px 0 20px; }
+.voorbeeld > div { white-space: pre-wrap; line-height: 1.6; font-size: 15px; }

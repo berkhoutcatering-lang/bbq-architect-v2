@@ -8,6 +8,7 @@ import { useOrg } from '@/lib/OrgContext';
 import { useAuth } from '@/lib/AuthContext';
 import { bewaarBrief, openBrief, geldig, leesNieuwsbrief, oefenlijst, planProef, toetsProef, uitsluiting, voorbeeld, type Brief, type Ronde } from '@/lib/mailvoorkeur/proef';
 import Dossiers from './Dossiers';
+import Tijdplan from './Planning';
 import s from './mail.module.css';
 
 export default function Mailkamer() {
@@ -107,7 +108,7 @@ function Proef({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
             <section className={s.kaart}>
                 <div className={s.kop}><ListChecks size={21} aria-hidden="true" /><h2>2. Voor het versturen</h2></div>
                 <div className={s.cijfers}>
-                    <div><b>{ronde?.ids.length ?? '–'}</b>Ingepland</div>
+                    <div><b>{ronde?.ids.length ?? '–'}</b>Geselecteerd</div>
                     <div><b>{aantal}</b>Nu geschikt</div>
                     <div><b>{uitslag ? uitslag.ids.length : '–'}</b>Na controle</div>
                 </div>
@@ -151,6 +152,7 @@ function Proef({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 {(ronde || afgemeld || klacht || storing) && <Button type="button" variant="ghost" onClick={herstel}>Herstel oefenlijst</Button>}
             </section>
         </div>
+        {ronde && <Tijdplan ronde={ronde} brief={brief} lijst={lijst} controle={uitslag && !uitslag.fout ? uitslag.ids : null} bereikbaar={!storing} />}
         <Dossiers orgId={orgId} gebruiker={gebruiker} />
     </div>;
 }
