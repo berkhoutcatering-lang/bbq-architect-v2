@@ -3,7 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { alles, laadAangifteBronnen } from '@/lib/btwAangifteBronnen';
 import { kassabonVragen } from '@/lib/factuurBijKassabon';
 import { computeBtwAangifte } from '@/lib/financeAnalytics';
-import { ONLINE_KOLOMMEN, amsterdamDag, omzetOverzicht, omzetStart, onlineVanaf, plusDagen, type KassaBon, type OmzetOverzicht, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
+import { KASSABON_KOLOMMEN, ONLINE_KOLOMMEN, amsterdamDag, kassabonVanaf, omzetOverzicht, omzetStart, onlineVanaf, plusDagen, type KassaBon, type OmzetOverzicht, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
+import { laadOpenKassadag, type OpenKassadag } from '@/lib/toonbank/verkoopdag';
 import { btwKwartaal, btwStand, type BtwStand } from './btw';
 import { rapportWeek, weekrapport, type FactuurRij, type VerkoopRegel, type Weekrapport } from './rapport';
 
@@ -11,6 +12,8 @@ export interface CijferStand {
     vandaag: string;
     /** null = niet te lezen. */
     week: Weekrapport | null; btw: BtwStand | null;
+    /** Staat er nog een kassadag van eerder open? null = nee, of niet te lezen (dan staat hij bij `mist`). */
+    openKassadag?: OpenKassadag | null;
     mist: string[];
 }
 
@@ -21,8 +24,8 @@ const goed = <T,>(r: { data: T[]; error: { message: string } | null }): T[] => {
 export async function laadOmzetStand(sb: SupabaseClient, orgId: string, nu: Date): Promise<OmzetOverzicht> {
     const vandaag = amsterdamDag(nu), start = omzetStart(vandaag);
     const [bonnen, online] = await Promise.all([
-        alles<KassaBon>((a, b) => sb.from('toonbank_bonnen').select('bedrijfsdag, status, soort, omzet_incl_cents').eq('organization_id', orgId)
-            .gte('bedrijfsdag', start).lte('bedrijfsdag', vandaag).order('id').range(a, b) as unknown as Rijen<KassaBon>),
+        alles<KassaBon>((a, b) => sb.from('toonbank_bonnen').select(KASSABON_KOLOMMEN).eq('organization_id', orgId)
+            .or(kassabonVanaf(start)).lte('bedrijfsdag', vandaag).order('id').range(a, b) as unknown as Rijen<KassaBon>),
         alles<OnlineBetaling>((a, b) => sb.from('winkel_orders').select(ONLINE_KOLOMMEN).eq('organization_id', orgId)
             .or(onlineVanaf(`${plusDagen(start, -1)}T00:00:00Z`)).order('id').range(a, b) as unknown as Rijen<OnlineBetaling>),
     ]);
@@ -32,7 +35,7 @@ export async function laadOmzetStand(sb: SupabaseClient, orgId: string, nu: Date
 export async function laadWeekrapport(sb: SupabaseClient, orgId: string, nu: Date): Promise<Weekrapport> {
     const vandaag = amsterdamDag(nu), { van, tot } = rapportWeek(vandaag), start = plusDagen(van, -7);
     const [bonnen, online, regels, facturen] = await Promise.all([
-        alles<KassaBon>((a, b) => sb.from('toonbank_bonnen').select('bedrijfsdag, status, soort, omzet_incl_cents').eq('organization_id', orgId)
+        alles<KassaBon>((a, b) => sb.from('toonbank_bonnen').select(KASSABON_KOLOMMEN).eq('organization_id', orgId)
             .gte('bedrijfsdag', start).lte('bedrijfsdag', tot).order('id').range(a, b) as unknown as Rijen<KassaBon>),
         /* Ook wat bij het ophalen is afgerekend; wat buiten de week valt, telt de rekenregel zelf niet mee. */
         alles<OnlineBetaling>((a, b) => sb.from('winkel_orders').select(ONLINE_KOLOMMEN).eq('organization_id', orgId)
@@ -67,6 +70,8 @@ export async function laadCijfers(sb: SupabaseClient, orgId: string, nu: Date): 
         mist.push(naam);
         return null;
     });
-    const [week, btw] = await Promise.all([veilig('de omzet', laadWeekrapport(sb, orgId, nu)), veilig('de btw', laadBtwStand(sb, orgId, vandaag))]);
-    return { vandaag, week, btw, mist };
+    const [week, btw, openKassadag] = await Promise.all([
+        veilig('de omzet', laadWeekrapport(sb, orgId, nu)), veilig('de btw', laadBtwStand(sb, orgId, vandaag)), veilig('de kassadagen', laadOpenKassadag(sb, orgId, nu)),
+    ]);
+    return { vandaag, week, btw, openKassadag, mist };
 }

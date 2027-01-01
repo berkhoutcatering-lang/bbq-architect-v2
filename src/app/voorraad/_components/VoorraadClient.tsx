@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSupabase } from '@/lib/useSupabase';
 import { useToast } from '@/components/Toast';
@@ -227,6 +227,7 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
     const [scannerOpen, setScannerOpen] = useState(false);
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [editing, setEditing] = useState<number | 'new' | null>(null);
+    const editBasis = useRef<InventoryItem | null>(null);
     const [editForm, setEditForm] = useState<any>(null);
     const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
     const [addOpen, setAddOpen] = useState(false);
@@ -300,6 +301,7 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
 
     function openEditItem(item: InventoryItem) {
         setEditForm(JSON.parse(JSON.stringify(item)));
+        editBasis.current = item;
         setEditing(item.id);
     }
 
@@ -313,7 +315,7 @@ export default function VoorraadClient({ initial }: { initial?: VoorraadInitial 
                 const { id: _id, created_at: _ca, ...rest } = editForm;
                 return { id: editing as number, ...rest };
             })();
-        const result = await upsertInventory(payload);
+        const result = await upsertInventory(payload, isNew ? null : editBasis.current as unknown as Record<string, unknown> | null);
         if (result.error) {
             const fieldMsg = result.fields
                 ? ' (' + Object.entries(result.fields).map(([k, v]) => `${k}: ${(v as string[]).join(', ')}`).join('; ') + ')'

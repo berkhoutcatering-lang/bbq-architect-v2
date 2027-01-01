@@ -53,6 +53,8 @@ describe('de pinbewaker', () => {
         expect(oordeel('mislukt', 'Rejected', 'mislukt', 'Rejected', 'mislukt').kleur).toBe('rood');
     });
     it('een fout zonder antwoord van myPOS (sleutels, terminal bezet) telt wel mee', () => {
+        expect(oordeelMypos(rij('mislukt', 'mislukt', 'mislukt').map((r) => ({ ...r, mypos_reden: '401: geweigerd' })), nu).zin).toMatch(/laat myPOS de koppeling/);
+        expect(oordeelMypos(rij('mislukt', 'mislukt', 'mislukt'), nu).zin).not.toMatch(/laat myPOS/);
         expect(oordeelMypos(rij('mislukt', 'mislukt', 'mislukt').map((r) => ({ ...r, mypos_status: null })), nu).kleur).toBe('rood');
     });
     it('ouder dan zeven dagen telt niet: grijs in plaats van elke dag opnieuw rood', () => {

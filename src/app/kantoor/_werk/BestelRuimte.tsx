@@ -7,16 +7,16 @@ import { soortDag } from '@/lib/kantoor/dagsoort';
 import type { Bestelblad as Blad } from '@/lib/kantoor/bestellen/blad';
 import { ruimte } from '@/lib/kantoor/ruimtes';
 import { besteltaken, type HalTaak } from '@/lib/kantoor/voordeur';
-import type { ZichtbaarheidOpties } from '@/lib/navigation';
 import { AFGEVINKT, bereik, bouwPlanning, type PlanningRegel } from '@/lib/planning/planning';
 import { usePlanning } from '@/lib/planning/usePlanning';
 import RuimteBeeld from '../_voordeur/RuimteBeeld';
 import { bestellingIsBesteld, bestellingIsBinnen, haalBestellingWeg, leveringHoortErbij, tochNietBesteld, zetBestellingKlaar, zetLeverancierBestelgegevens, zoekBestelgegevens } from '../bestellen/actions';
 import { rondeKlaar } from '../week/actions';
 import Bestelblad, { type BestelActies } from './Bestelblad';
+import type { KamerProps } from './KamerRuimte';
 import { useOphalen } from './useBlad';
 
-export default function BestelRuimte({ taken, mist, opties, vandaag }: { taken: HalTaak[] | null; mist: string[]; opties: ZichtbaarheidOpties; vandaag: string }) {
+export default function BestelRuimte({ taken, kamers, mist, opties, vandaag }: KamerProps) {
     const toast = useToast();
     const { data, fout, ververs } = useOphalen<Blad>('/api/kantoor/bestelblad');
     const [beurt, setBeurt] = useState(0);
@@ -51,7 +51,7 @@ export default function BestelRuimte({ taken, mist, opties, vandaag }: { taken: 
             .map((r): HalTaak => ({ id: r.id, titel: r.titel, onder: 'Gedaan', waar: 'Bestellen', plaatje: 'steekwagen', actie: 'Toch niet', href: null, opKlik: () => zet(r, false), ruimte: 'bestellen', rand: null, tijd: '' })),
     ];
     return (
-        <RuimteBeeld ruimte={ruimte('bestellen')!} taken={taken && plan ? [...rondes, ...taken] : null} mist={[...new Set([...mist, ...(plan?.mist.includes('leveranciers') ? ['leveranciers'] : [])])]} opties={opties} werkdag={soortDag(vandaag) === 'werk'}>
+        <RuimteBeeld ruimte={ruimte('bestellen')!} taken={taken && plan ? [...rondes, ...taken] : null} kamers={kamers} mist={[...new Set([...mist, ...(plan?.mist.includes('leveranciers') ? ['leveranciers'] : [])])]} opties={opties} werkdag={soortDag(vandaag) === 'werk'}>
             <Bestelblad blad={data} fout={fout} vandaag={vandaag} bewaar={(g) => doe(() => zetLeverancierBestelgegevens(g))} acties={acties} />
         </RuimteBeeld>
     );

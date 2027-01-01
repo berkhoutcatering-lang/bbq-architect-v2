@@ -68,6 +68,8 @@ import MenuMenukaartCanvas, { type MenuTemplateLite, type CanvasSaveResult } fro
 import type { Gerecht, Gang } from '@/types';
 import './editor.css';
 
+const EDITOR_LETTERS = 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700;800&family=Oswald:wght@300;400;500;600&family=Inter:wght@300;400;500;600;700&display=swap';
+
 const ZOOM_STEPS = [50, 75, 100, 125] as const;
 type ZoomStep = typeof ZOOM_STEPS[number];
 
@@ -370,6 +372,9 @@ export default function MenukaartEditor({
 
     return (
         <div className="mke">
+            {/* Geen `precedence`: dan wacht de pagina er niet op en blijft de editor werken als dit niet laadt. */}
+            {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+            <link rel="stylesheet" href={EDITOR_LETTERS} />
             <div className="mke-shell">
                 <Header
                     offerId={offerId}
@@ -794,7 +799,7 @@ function PropertiesPanel({
         <>
             <Section icon={<Palette size={15} />} title="Kleuren" summary={colorSummary} defaultOpen>
                 <ColorControl
-                    label="Primary accent"
+                    label="Hoofdkleur"
                     value={flat.accent ?? template.defaults.accent}
                     source={src('accent')}
                     onChange={v => onChange('accent', v)}

@@ -3,7 +3,8 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 
-import { formatEur } from '@/lib/format';
+import { formatEur, formatPercent } from '@/lib/format';
+import { costSharePct, eigenMarge } from '@/lib/menuMargin';
 
 export const GANGEN = [
   { slug: 'bite', label: 'Bites', icon: '🍢', kleur: '#a78bfa' },
@@ -31,6 +32,7 @@ export interface GerechtData {
   tags?: string[];
   allergenen?: string[];
   kostprijs_pp?: number;
+  total_cost_cents?: number | null;
   verkoopprijs?: number;
   actief?: boolean;
   ingredienten?: string;
@@ -54,7 +56,7 @@ export function scoreColor(pct: number): string {
   return '#f87171';
 }
 
-export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onViewDetails, selectionMode, isSelected, onToggleSelect, menuPrice = 38.5 }: {
+export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onViewDetails, selectionMode, isSelected, onToggleSelect, kost, menuPrice = 38.5 }: {
   gerecht: GerechtData;
   onMoveToMap: (g: GerechtData) => void;
   geselecteerd: boolean;
@@ -63,14 +65,13 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
   isSelected: (id: number) => boolean;
   onToggleSelect: (id: number) => void;
   menuPrice?: number;
+  /** Wat het per gast kost (kostenPerGerecht); 0 = onbekend. */
+  kost: number;
 }) {
   const gang = getGang(gerecht.gang_slug);
-  // Bijdrage aan de menu-marge: kostprijs afgezet tegen de ECHTE menu-prijs p.p.
-  // (geen hardcoded €45 meer — die komt uit de offertes/menu-prijs).
-  const refPrice = menuPrice > 0 ? menuPrice : 38.5;
-  const marge = gerecht.kostprijs_pp
-    ? Math.round((1 - gerecht.kostprijs_pp / refPrice) * 100)
-    : null;
+  /* Bij een vast menu heeft een gerecht geen eigen marge: dan staat er welk deel van de menuprijs het kost. */
+  const marge = eigenMarge(kost, gerecht.verkoopprijs);
+  const deel = costSharePct(kost, menuPrice);
 
   const selected = selectionMode && isSelected(gerecht.id);
 
@@ -109,7 +110,7 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
         </div>
       )}
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 10 }}>
         <span style={{ fontSize: 12, color: gang.kleur, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6 }}>
           {gang.icon} {gang.label}
         </span>
@@ -125,18 +126,14 @@ export default function GerechtKaart({ gerecht, onMoveToMap, geselecteerd, onVie
         </div>
       )}
 
-      {gerecht.kostprijs_pp && gerecht.kostprijs_pp > 0 && (
+      {kost > 0 && (
         <div style={{ marginBottom: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'color-mix(in srgb, var(--text) 65%, transparent)', marginBottom: 4 }}>
-            <span>kostprijs p.p.</span>
-            <span style={{ color: marge ? scoreColor(marge) : 'rgba(255,255,255,.5)', fontWeight: 700 }}>
-              {marge ? marge + '% marge' : '—'}
-            </span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', whiteSpace: 'nowrap', justifyContent: 'space-between', gap: '2px 8px', fontSize: 12, color: 'color-mix(in srgb, var(--text) 75%, transparent)' }}>
+            <span>{formatEur(kost)} per gast</span>
+            {marge !== null
+              ? <span style={{ color: scoreColor(marge), fontWeight: 700 }}>{marge}% marge</span>
+              : deel !== null && <span>{formatPercent(deel)} van menu</span>}
           </div>
-          <div style={{ height: 3, background: 'color-mix(in srgb, var(--text) 8%, transparent)', borderRadius: 2, overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: (marge || 0) + '%', background: scoreColor(marge || 0), borderRadius: 2, transition: 'width .4s' }} />
-          </div>
-          <div style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 75%, transparent)', marginTop: 4 }}>{formatEur(Number(gerecht.kostprijs_pp))} / persoon</div>
         </div>
       )}
 

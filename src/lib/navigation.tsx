@@ -298,6 +298,7 @@ export const navSections: NavSection[] = [
             { label: "Partijen", icon: <Tag size={16} />, href: "/voorraad/partijen", description: "Wat je zelf maakt en invriest, met sticker en houdbaarheid" },
             { label: "Ontvangst", icon: <PackagePlus size={16} />, href: "/voorraad/ontvangst", description: "Leveringen binnenboeken" },
             { label: "Inkoop", icon: <ShoppingCart size={16} />, href: "/inkoop", description: "Bestellijsten en bestelvoorstellen" },
+            { label: "Inkoopcijfers", icon: <BarChart3 size={16} />, href: "/inkoop/cijfers", description: "Inkoopprijzen uit je bonnen, uitgaven per leverancier en marge per product" },
             { label: "Leveranciers", icon: <Store size={16} />, href: "/leveranciers", description: "Beheer waar je producten vandaan komen" },
             { label: "Bonnen", icon: <ScanLine size={16} />, href: "/bonnen", description: "Sleep foto's, PDFs, screenshots of UBL-XML naar binnen — wij lezen ze uit" },
             { label: "Bonnenkistje", icon: <Archive size={16} />, href: "/archief", description: "Doorzoekbaar boekhoud-archief — vind elke bon over 7 jaar heen tot op het woord" },
@@ -346,7 +347,7 @@ export const navSections: NavSection[] = [
         vast: true,
         ook: ["/systeem", "/sectie", "/berichten", "/faq", "/template-editor", "/kantoor"],
         children: [
-            { label: "Kantoor", icon: <Building2 size={16} />, href: "/kantoor", description: "Het agentenkantoor als hotel: wie wat doet, wat er loopt en wat er van jou nodig is" },
+            { label: "Kantoor", icon: <Building2 size={16} />, href: "/kantoor", description: "Het hele gebouw: wie wat doet, wat er loopt en wat er van jou nodig is" },
             { label: "Instellingen", icon: <Settings size={16} />, href: "/instellingen", description: "Bedrijfsprofiel en voorkeuren" },
             { label: "Gebruikers", icon: <Users size={16} />, href: "/gebruikers", description: "Team-beheer en rollen" },
             { label: "Koppelingen", icon: <Plug size={16} />, href: "/instellingen/integraties", description: "Moneybird, Mollie, Google Calendar" },

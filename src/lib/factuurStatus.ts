@@ -33,6 +33,10 @@ export function isVervallen(f: FactuurLike, vandaagIso: string): boolean {
     return isOpenstaand(f) && !!f.vervaldatum && f.vervaldatum < vandaagIso;
 }
 
+/** Het rode getal bij Facturen: te laat betaald. Een concept telt niet mee, die heeft de klant nog niet. */
+export const aantalTeLaat = (facturen: readonly FactuurLike[], vandaagIso: string): number =>
+    facturen.filter((f) => isVervallen(f, vandaagIso)).length;
+
 /** Nog niet verstuurd — staat klaar om te versturen. */
 export function isConcept(f: FactuurLike): boolean {
     return (f.status || '').toLowerCase() === 'concept';

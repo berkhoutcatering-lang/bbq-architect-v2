@@ -4,6 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import { dedupe } from '@/lib/requestDedupe';
 import { VERS_MS, tableCache, settingsCache, cacheKey } from '@/lib/dataCache';
+import { BEWAAR_TABELLEN, LIVE_TABELLEN, bewaarRustig, bleefOud, isVers, leesStand, toontOud } from '@/lib/toestel';
+import { useToast } from '@/components/Toast';
 import {
   getActiveOfflineEvent,
   readLocal,
@@ -85,6 +87,8 @@ export function useSupabase<T extends { id: number | string }>(
     update: (id: number | string, row: Partial<T>) => Promise<T | null>;
     remove: (id: number | string) => Promise<void>;
     setData: React.Dispatch<React.SetStateAction<T[]>>;
+    /** Echt opgehaald sinds dit scherm openging. Onwaar = een bewaarde stand of nog niets: tonen mag, beweren niet. */
+    vers: boolean;
 } {
     const skipInitialFetch = options?.skipInitialFetch ?? false;
     const columns = options?.columns ?? '*';
@@ -92,19 +96,33 @@ export function useSupabase<T extends { id: number | string }>(
     const key = orgId ? cacheKey(table, orgId, columns) : null;
     /* Volgorde van voorrang bij de eerste weergave: servergegevens (vers,
        meegegeven met skipInitialFetch) → geheugen van een vorige pagina →
-       de meegegeven standaardwaarde. */
+       de laatst bekende stand op dit toestel → de meegegeven standaardwaarde. */
+    const [vanToestel] = useState(function () {
+        if (skipInitialFetch || !key || !orgId || tableCache.has(key) || !BEWAAR_TABELLEN.has(table)) return null;
+        const b = leesStand<T[]>(orgId, key);
+        return b && Array.isArray(b.waarde) ? b : null;
+    });
+    /* Zolang dit waar is staat er iets ouds op het scherm: tonen mag, wijzigen nog niet. */
+    const oudRef = useRef<boolean>(vanToestel !== null);
+    const toastRef = useRef(useToast());
+    useEffect(function () {
+        if (!vanToestel || !key || !oudRef.current) return;
+        toontOud(key, vanToestel.at);
+        return function () { isVers(key); };
+    }, [vanToestel, key]);
     const [data, setData] = useState<T[]>(function () {
         if (skipInitialFetch && defaultVal) return defaultVal;
         const hit = key ? tableCache.get(key) : undefined;
-        return hit ? (hit.rows as T[]) : (defaultVal || []);
+        return hit ? (hit.rows as T[]) : vanToestel ? vanToestel.waarde : (defaultVal || []);
     });
     /* Laden alleen als er nog níets te tonen is: geen servergegevens en niets
        in het geheugen. Anders tonen we wat er is en verversen we stil. */
     const [loading, setLoading] = useState(function () {
         if (skipInitialFetch) return false;
-        return !(key && tableCache.has(key));
+        return !(key && tableCache.has(key)) && !vanToestel;
     });
     const [error, setError] = useState<string | null>(null);
+    const [vers, setVers] = useState<boolean>(skipInitialFetch && !!defaultVal);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const activeOffline = useActiveOfflineState();
     const offlineMode = activeOffline !== null && isOfflineEnabledTable(table);
@@ -122,6 +140,9 @@ export function useSupabase<T extends { id: number | string }>(
             setError(null);
             readLocal<T>(table as OfflineTable, eventScoped ? activeOffline.eventId : undefined)
                 .then(function (rows) {
+                    oudRef.current = false;
+                    if (orgId) isVers(cacheKey(table, orgId, columns));
+                    setVers(true);
                     setData(rows);
                     setLoading(false);
                 })
@@ -154,6 +175,7 @@ export function useSupabase<T extends { id: number | string }>(
                     const msg = res.error.message || res.error.code || 'onbekende fout';
                     console.warn('[DB] Fetch warning on ' + table + ':', msg);
                     setError(msg);
+                    bleefOud(cacheKey(table, orgId, columns));
                     /* Bewaar bestaande data (b.v. server-prefetched of vorige
                        fetch) zodat de page niet plots leeg wordt — consumer
                        kan via `error` tonen "live-refresh mislukt" zonder de
@@ -166,9 +188,14 @@ export function useSupabase<T extends { id: number | string }>(
                    GenericStringError[]. De echte vorm bewaakt de consumer via
                    het type-argument van useSupabase<T>. */
                 if (res.data) {
-                    tableCache.set(cacheKey(table, orgId, columns), { rows: res.data as unknown[], at: Date.now() });
+                    const sleutel = cacheKey(table, orgId, columns);
+                    tableCache.set(sleutel, { rows: res.data as unknown[], at: Date.now() });
+                    if (BEWAAR_TABELLEN.has(table)) bewaarRustig(orgId, sleutel, res.data);
+                    oudRef.current = false;
+                    isVers(sleutel);
                     syncedRef.current = true;
                     hasRowsRef.current = true;
+                    setVers(true);
                     setData(res.data as unknown as T[]);
                 }
                 setLoading(false);
@@ -187,7 +214,9 @@ export function useSupabase<T extends { id: number | string }>(
         if (!key || offlineMode || !syncedRef.current) return;
         const prev = tableCache.get(key);
         tableCache.set(key, { rows: data as unknown[], at: prev?.at ?? Date.now() });
-    }, [data, key, offlineMode]);
+        /* Met het tijdstip van het ophalen: jouw ene wijziging maakt de rest van de lijst niet nieuwer. */
+        if (BEWAAR_TABELLEN.has(table)) bewaarRustig(orgId, key, data, prev?.at);
+    }, [data, key, offlineMode, table, orgId]);
 
     // Debounced refetch — coalesces rapid-fire realtime events (e.g. bulk inserts)
     const debouncedFetch = useCallback(function () {
@@ -215,6 +244,8 @@ export function useSupabase<T extends { id: number | string }>(
     useEffect(function () {
         if (!supabase || !orgId) return;
         if (offlineMode) return;
+        /* Alleen waar de database een seintje van geeft; de rest kost werk en levert nooit iets op. */
+        if (!LIVE_TABELLEN.has(table)) return;
         const key = table + ':' + orgId;
         let entry = channelRegistry.get(key);
 
@@ -254,6 +285,14 @@ export function useSupabase<T extends { id: number | string }>(
             }
         };
     }, [table, orgId, debouncedFetch, offlineMode]);
+
+    /* Een wijziging rekent vaak verder op wat er staat. Is dat nog de stand van de vorige keer, dan eerst verversen. */
+    const nogOud = useCallback(function (): Error | null {
+        if (!oudRef.current) return null;
+        const zin = 'De gegevens worden nog bijgewerkt. Probeer het zo nog eens.';
+        toastRef.current(zin, 'warning');
+        return new Error(zin);
+    }, []);
 
     const insert = useCallback(function (row: Partial<T>): Promise<T | null> {
         if (!supabase || !orgId) return Promise.resolve(null);
@@ -295,10 +334,12 @@ export function useSupabase<T extends { id: number | string }>(
             mutatieRef.current = true; setData(function (prev) { return prev.map(function (item) { return item.id === tempId ? res.data as T : item; }); });
             return res.data as T;
         });
-    }, [table, orgId, offlineMode, activeOffline, columns]);
+    }, [table, orgId, offlineMode, activeOffline]);
 
     const update = useCallback(function (id: number | string, row: Partial<T>): Promise<T | null> {
         if (!supabase || !orgId) return Promise.resolve(null);
+        const wacht = nogOud();
+        if (wacht) return Promise.reject(wacht);
         let previousRow: T | undefined;
         let merged: T | undefined;
         // Optimistic: apply update immediately
@@ -351,10 +392,12 @@ export function useSupabase<T extends { id: number | string }>(
             }
             return res.data as T;
         });
-    }, [table, orgId, offlineMode, activeOffline, columns]);
+    }, [table, orgId, offlineMode, activeOffline, nogOud]);
 
     const remove = useCallback(function (id: number | string): Promise<void> {
         if (!supabase || !orgId) return Promise.resolve();
+        const wacht = nogOud();
+        if (wacht) return Promise.reject(wacht);
         let removedRow: T | undefined;
         // Optimistic: remove immediately
         mutatieRef.current = true; setData(function (prev) {
@@ -391,9 +434,9 @@ export function useSupabase<T extends { id: number | string }>(
                 throw res.error;
             }
         });
-    }, [table, orgId, offlineMode, activeOffline, columns]);
+    }, [table, orgId, offlineMode, activeOffline, nogOud]);
 
-    return { data, loading, error, refetch: fetchData, insert, update, remove, setData };
+    return { data, loading, error, refetch: fetchData, insert, update, remove, setData, vers };
 }
 
 /* ── Instellingen: één rij per bedrijf, gedeeld ─────────────────────────

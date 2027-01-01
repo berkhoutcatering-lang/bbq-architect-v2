@@ -9,6 +9,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
+import { stam } from '@/lib/onderhoud/bundel';
 import { onderhoudGebruiker } from '@/lib/onderhoud/toegang';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +26,15 @@ export async function POST(req: NextRequest) {
     else if (b.actie === 'door' && typeof b.totEur === 'number' && b.totEur > 0 && b.totEur <= 100) wijziging = { status: 'door', door_tot_eur: b.totEur };
     else return NextResponse.json({ error: 'Onbekende actie' }, { status: 400 });
 
-    const { error } = await createServiceSupabase().from('onderhoud_meldingen').update({ ...wijziging, updated_at: nu }).eq('id', b.id);
+    const svc = createServiceSupabase();
+    /* Dezelfde storing van eerdere ochtenden gaat mee: op het scherm is dat één kaart. */
+    let ids = [b.id];
+    const { data: deze } = await svc.from('onderhoud_meldingen').select('id, soort, sleutel, taak').eq('id', b.id).maybeSingle();
+    if (deze) {
+        const { data: zelfde } = await svc.from('onderhoud_meldingen').select('id, soort, sleutel, taak').eq('soort', deze.soort).eq('taak', deze.taak).in('status', ['nieuw', 'bekeken', 'bouwen']);
+        ids = [...new Set([b.id, ...(zelfde ?? []).filter((m) => stam(m) === stam(deze)).map((m) => m.id as string)])];
+    }
+    const { error } = await svc.from('onderhoud_meldingen').update({ ...wijziging, updated_at: nu }).in('id', ids);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
 }

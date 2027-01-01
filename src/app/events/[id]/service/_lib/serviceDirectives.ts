@@ -13,7 +13,7 @@
    ═══════════════════════════════════════════════════════════════════ */
 
 import type { ServiceEvent, ServiceAIDirective } from '../_types/service';
-import { ALLERGENS } from '../_types/service';
+import { allergieOpErnst, allergieWaar, allergieWat } from './allergie';
 
 export function buildServiceDirectives(event: ServiceEvent | null): ServiceAIDirective[] {
     if (!event) return [];
@@ -27,12 +27,12 @@ export function buildServiceDirectives(event: ServiceEvent | null): ServiceAIDir
         c.status === 'active' || c.status === 'queued' || c.status === 'ready'
     );
     if (activeOrQueued.length > 0 && event.allergyTable.length > 0) {
-        for (const entry of event.allergyTable.slice(0, 3)) {
-            const labels = entry.allergens.map(a => ALLERGENS[a]?.label ?? a).join(', ');
+        /* Iedereen: een grens hier liet de vierde gast wegvallen. */
+        for (const entry of allergieOpErnst(event.allergyTable)) {
             directives.push({
                 severity: 'critical',
-                title: `Tafel ${entry.table}: ${entry.name}`,
-                body: `${labels} — ${entry.note}`,
+                title: `${allergieWaar(entry)}: ${entry.name}`,
+                body: allergieWat(entry),
             });
         }
     }
@@ -50,18 +50,22 @@ export function buildServiceDirectives(event: ServiceEvent | null): ServiceAIDir
         });
     }
 
-    /* INFO — service-status. Alleen als er nog actieve/queued courses zijn. */
-    const queuedCount = event.courses.filter(c => c.status === 'queued').length;
-    const activeCount = event.courses.filter(c => c.status === 'active').length;
-    if (queuedCount > 0 || activeCount > 0) {
+    /* INFO — service-status. "Klaar" staat er alleen als een gang ook echt klaar gemeld is. */
+    const tel = (st: string) => event.courses.filter(c => c.status === st).length;
+    const queuedCount = tel('queued'), activeCount = tel('active'), readyCount = tel('ready');
+    if (queuedCount > 0 || activeCount > 0 || readyCount > 0) {
         const total = event.courses.length;
-        const served = event.courses.filter(c => c.status === 'served').length;
+        const served = tel('served');
+        const gang = (n: number) => `${n} gang${n === 1 ? '' : 'en'}`;
+        const stukken = [
+            activeCount > 0 && `${gang(activeCount)} in bereiding`,
+            readyCount > 0 && `${gang(readyCount)} klaar om te serveren`,
+            queuedCount > 0 && `${activeCount + readyCount > 0 ? queuedCount : gang(queuedCount)} wachtend`,
+        ].filter(Boolean);
         directives.push({
             severity: 'info',
             title: `Service ${served}/${total}`,
-            body: activeCount > 0
-                ? `${activeCount} gang${activeCount === 1 ? '' : 'en'} in bereiding, ${queuedCount} wachtend.`
-                : `${queuedCount} gang${queuedCount === 1 ? '' : 'en'} klaar voor de volgende ronde.`,
+            body: queuedCount === total ? 'nog niet begonnen.' : `${stukken.join(', ')}.`,
         });
     }
 

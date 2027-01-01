@@ -1,11 +1,12 @@
-import { notFound, redirect } from 'next/navigation';
+/** /kantoor/ruimte/[kamer] — een kamer van het gebouw, met alles wat erbij hoort. ?voorbeeld=1 toont verzonnen gegevens. */
+import { notFound } from 'next/navigation';
 import { ruimte } from '@/lib/kantoor/ruimtes';
-import RuimteLive from './RuimteLive';
+import { hotelStand } from '../../_hotel/toegang';
+import RuimteLive, { RuimteVoorbeeld } from './RuimteLive';
 
-/** /kantoor/ruimte/[kamer] — een kamer van de voordeur. De agents zelf staan op /kantoor/kamer/[slug]. */
-export default async function RuimtePagina({ params }: { params: Promise<{ kamer: string }> }) {
+export default async function RuimtePagina({ params, searchParams }: { params: Promise<{ kamer: string }>; searchParams: Promise<{ voorbeeld?: string }> }) {
     const r = ruimte((await params).kamer);
     if (!r) notFound();
-    if (r.id === 'penthouse') redirect('/');
+    if ((await searchParams).voorbeeld === '1') return <RuimteVoorbeeld id={r.id} stand={await hotelStand(`/kantoor/ruimte/${r.id}?voorbeeld=1`, true)} />;
     return <RuimteLive id={r.id} />;
 }

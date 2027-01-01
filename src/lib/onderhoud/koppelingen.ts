@@ -49,7 +49,7 @@ export function oordeelGmail(t: { ok: true; email: string | null } | { ok: false
     return { kleur: 'rood', zin: 'Gmail is niet (meer) gekoppeld.' };
 }
 
-interface Pinrij { stand: string; mypos_status: string | null; created_at: string }
+interface Pinrij { stand: string; mypos_status: string | null; created_at: string; mypos_reden?: string | null }
 const pinGrens = (nu: Date) => new Date(nu.getTime() - 7 * 86_400_000);
 /**
  * Zuiver: de pinbetalingen via de koppeling, nieuwste eerst. Afgebroken telt niet: dat deed iemand zelf. Een geweigerde kaart
@@ -62,7 +62,9 @@ export function oordeelMypos(rijen: Pinrij[], nu = new Date()): Pick<Koppeling, 
     const mis = opRij === -1 ? af.length : opRij;
     if (mis >= 3) {
         const goed = opRij === -1 ? null : new Date(af[opRij].created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
-        return { kleur: 'rood', zin: `De laatste ${mis}${opRij === -1 ? ' of meer' : ''} pinbetalingen via de kassa mislukten${goed ? `; de laatste gelukte was op ${goed}` : ''}. Je tikt het bedrag nu zelf in op de myPOS.` };
+        /* 401 of 403: de kassa komt er wel in, maar mag geen betaling sturen. Dat zet alleen myPOS recht. */
+        const geweigerd = /^40[13]\b/.test(af[0].mypos_reden ?? '') ? ' myPOS weigert de opdrachten van de kassa: laat myPOS de koppeling van je winkel nakijken.' : '';
+        return { kleur: 'rood', zin: `De laatste ${mis}${opRij === -1 ? ' of meer' : ''} pinbetalingen via de kassa mislukten${goed ? `; de laatste gelukte was op ${goed}` : ''}. Je tikt het bedrag nu zelf in op de myPOS.${geweigerd}` };
     }
     return mis > 0 ? { kleur: 'oranje', zin: `De laatste ${mis === 1 ? 'pinbetaling' : `${mis} pinbetalingen`} via de kassa mislukte${mis === 1 ? '' : 'n'}.` } : { kleur: 'groen', zin: 'De laatste pinbetaling via de kassa lukte.' };
 }
@@ -103,7 +105,7 @@ export async function controleerKoppelingen(svc: SupabaseClient, haal: Haal = fe
     uit.push({ naam: 'Elings', ...oordeelElings(e.status, heeft) });
 
     /* myPOS: alleen kijken naar wat er al gebeurde. */
-    const { data: pin, error: pinFout } = await svc.from('toonbank_pinbetalingen').select('stand, mypos_status, created_at').gte('created_at', pinGrens(new Date()).toISOString()).order('created_at', { ascending: false }).limit(200);
+    const { data: pin, error: pinFout } = await svc.from('toonbank_pinbetalingen').select('stand, mypos_status, mypos_reden, created_at').gte('created_at', pinGrens(new Date()).toISOString()).order('created_at', { ascending: false }).limit(200);
     if (!pinFout) uit.push({ naam: 'myPOS', ...oordeelMypos((pin ?? []) as Pinrij[]) });
 
     /* Metricool: nog te koppelen (chat 6). */

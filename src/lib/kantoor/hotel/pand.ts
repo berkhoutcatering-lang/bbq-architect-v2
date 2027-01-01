@@ -4,8 +4,6 @@
  * Coördinaten in beeldpixels: x naar rechts, y naar beneden; een plek is
  * waar de voeten van een poppetje staan.
  */
-export const PAND = { breed: 1254, hoog: 1254, beeld: '/beeld/pand.webp' } as const;
-
 export interface Plek { x: number; y: number }
 
 export interface PandKamer {
@@ -33,32 +31,4 @@ export const PAND_KAMERS: PandKamer[] = [
     { slug: 'onderhoud', vak: { x: 330, y: 1048, w: 575, h: 205 }, naam: { x: 617, y: 1072 }, zit: [{ x: 441, y: 1228 }, { x: 792, y: 1224 }], vloer: { x: 615, y: 1232 } },
 ];
 
-/** Zeshoek om de kamer (zoals op de tekening), voor het uitsnijden. */
-export function zeshoek(k: PandKamer): string {
-    const { x, y, w, h } = k.vak;
-    return [[x, y + 0.3 * h], [x + w / 2, y], [x + w, y + 0.3 * h], [x + w, y + 0.86 * h], [x + w / 2, y + h], [x, y + 0.86 * h]].map((p) => p.join(',')).join(' ');
-}
-
 export const pandKamer = (slug: string) => PAND_KAMERS.find((k) => k.slug === slug) ?? null;
-
-/** Vloerplekken, als deel van de kamerbreedte: verspreid, twee rijen diep. */
-const RONDOM: [number, number][] = [[-0.3, -4], [0.3, -4], [-0.1, 6], [0.12, -34], [-0.2, -38], [0.21, 8], [0, -60], [-0.33, -64], [0.33, -64]];
-
-export interface Bezetting { manager: Plek; reviewer: Plek; agents: { plek: Plek; zit: boolean }[] }
-
-/**
- * Wie staat waar: agents eerst op de stoelen, de rest op de vloer;
- * de manager links op de vloer, de reviewer rechts. Steeds dezelfde plek.
- */
-export function bezetting(k: PandKamer, agents: number): Bezetting {
-    const vloer = RONDOM.map(([fx, dy]) => ({ x: Math.round(k.vloer.x + fx * k.vak.w), y: k.vloer.y + dy }));
-    const manager = vloer[0];
-    const reviewer = vloer[1];
-    const vrij = vloer.slice(2);
-    const uit: Bezetting['agents'] = [];
-    for (let i = 0; i < agents; i++) {
-        if (i < k.zit.length) uit.push({ plek: k.zit[i], zit: true });
-        else uit.push({ plek: vrij[(i - k.zit.length) % vrij.length], zit: false });
-    }
-    return { manager, reviewer, agents: uit };
-}

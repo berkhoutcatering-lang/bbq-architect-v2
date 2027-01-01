@@ -581,7 +581,7 @@ export default function MultiFormatDropZone(props: DropZoneProps) {
                     />
                     <DzButton
                         icon={<Upload size={18} />}
-                        label="Upload"
+                        label="Bestand kiezen"
                         onClick={e => {
                             e.stopPropagation();
                             fileInput.current?.click();

@@ -5,7 +5,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import type { Gerecht, Gang } from '@/types';
-import { MENU_PRICE_REF } from '@/lib/menuMargin';
+import { eigenMarge } from '@/lib/menuMargin';
 import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
 
 import { formatEur } from '@/lib/format';
@@ -110,22 +110,11 @@ export function marginTone(margin: number): { color: string; cssVar: string } {
     return { color: '#f59e0b', cssVar: '#f59e0b' };
 }
 
-/* ── Compute margin uit Gerecht ─────────────────────────────────
-   Eigen verkoopprijs als die er is; anders tegen de menu-prijs (menu-niveau,
-   niet een verzonnen prijs). Zo is de marge overal consistent en nooit deel-
-   door-nul. Zie src/lib/menuMargin.ts. */
-export function getMargin(
-    gerecht: Pick<Gerecht, 'kostprijs_pp' | 'verkoopprijs' | 'prijs'> & { total_cost_cents?: number | null },
-    menuPriceRef: number = MENU_PRICE_REF,
-): number {
-    /* Eén kostprijs-waarheid: componenten-rollup wint, dan handmatige kostprijs_pp.
-       Was `kostprijs_pp` rauw → 0% marge op gerechten die hun kosten uit componenten
-       halen (zie lib/gerecht-kosten.ts). */
-    const cost = effectieveKostprijsPP(gerecht);
-    const own = Number(gerecht.verkoopprijs ?? gerecht.prijs ?? 0);
-    const price = own > 0 ? own : (menuPriceRef > 0 ? menuPriceRef : 0);
-    if (cost <= 0 || price <= 0) return 0;
-    return Math.round((1 - cost / price) * 100);
+/* ── Marge van een gerecht ──────────────────────────────────────
+   Alleen met een eigen verkoopprijs. Bij een vast menu bestaat hij niet: dan
+   null, nooit een percentage tegen de hele menuprijs. Zie lib/menuMargin. */
+export function getMargin(gerecht: Pick<Gerecht, 'kostprijs_pp' | 'verkoopprijs' | 'prijs'> & { total_cost_cents?: number | null }): number | null {
+    return eigenMarge(effectieveKostprijsPP(gerecht), gerecht.verkoopprijs ?? gerecht.prijs);
 }
 
 /* ── Round-robin interleave per gang voor visuele variatie ────

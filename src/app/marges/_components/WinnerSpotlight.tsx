@@ -9,7 +9,8 @@ interface Props {
   beschrijving?: string;
   glyph?: string;
   categorie?: string;
-  margePct: number;
+  /** Alleen met een eigen verkoopprijs. */
+  margePct?: number | null;
   kostprijsPp?: number;
   popularity?: number;
   href?: string;
@@ -61,7 +62,7 @@ export default function WinnerSpotlight({
           }}
         >
           <Trophy size={12} color="#22c55e" fill="currentColor" />
-          <span>Top-marge gerecht · winner</span>
+          <span>Beste gerecht</span>
         </div>
         <h2
           style={{
@@ -99,12 +100,12 @@ export default function WinnerSpotlight({
           }}
         >
           {categorie && <Stat label="Categorie" value={categorie} />}
-          <Stat label="Marge" value={`${Math.round(margePct)}%`} tone="green" />
           {kostprijsPp !== undefined && kostprijsPp > 0 && (
-            <Stat label="Kostprijs" value={`${formatEur(kostprijsPp)}`} sub="p.p." />
+            <Stat label="Kostprijs" value={`${formatEur(kostprijsPp)}`} sub="per gast" />
           )}
+          {margePct != null && <Stat label="Marge" value={`${Math.round(margePct)}%`} tone="green" />}
           {popularity !== undefined && popularity > 0 && (
-            <Stat label="Populair" value={`${popularity}×`} sub="ingezet" />
+            <Stat label="Gekozen" value={`${popularity}×`} sub="op menu of offerte" />
           )}
         </div>
 
@@ -122,7 +123,7 @@ export default function WinnerSpotlight({
               textTransform: 'uppercase',
             }}
           >
-            Bekijk in /gerechten <ArrowUpRight size={12} />
+            Bekijk bij Gerechten <ArrowUpRight size={12} />
           </div>
         )}
       </div>

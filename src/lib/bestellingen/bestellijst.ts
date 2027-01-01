@@ -161,6 +161,12 @@ export function bouwBestellijst(orders: readonly BestelOrderRij[], vandaag: stri
     return { eerder, dagen: zichtbaar, later: zichtbaar.filter((d) => !d.open).reduce((n, d) => n + d.bestellingen.length, 0) };
 }
 
+/** Vanaf vier producten staan de eerste twee er; de rest zit achter "en nog 3". Een product met een dieet of allergie in de naam verdwijnt daar nooit achter. */
+export function kort(regels: readonly { tekst: string }[]): { tekst: string; rest: number } {
+    const toon = regels.length > 3 ? regels.filter((r, i) => i < 2 || TEKST_LETOP.test(r.tekst)) : regels;
+    return { tekst: toon.map((r) => r.tekst).join(', '), rest: regels.length - toon.length };
+}
+
 /** Wat er in één zin aan de hand is: "5 bestellingen vandaag, 3 nog klaarzetten". */
 export function bestelzin(l: Bestellijst): string {
     const v = l.dagen[0]?.bestellingen ?? [];

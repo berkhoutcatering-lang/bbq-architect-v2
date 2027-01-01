@@ -127,7 +127,7 @@ function NumberInput({ label, value, onChange, min, max, step, suffix }: { label
     <div style={{ marginBottom: 6 }}>
       <label style={{ fontSize: 10, fontWeight: 600, color: 'var(--muted)', display: 'block', marginBottom: 2 }}>{label}</label>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <input type="number" value={value} min={min} max={max} step={step || 1}
+        <input type="number" aria-label={label} value={value} min={min} max={max} step={step || 1}
           onChange={function (e) { let v = Number(e.target.value); if (min !== undefined && v < min) v = min; if (max !== undefined && v > max) v = max; onChange(v); }}
           style={{ flex: 1, padding: '3px 6px', borderRadius: 4, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontSize: 11 }} />
         {suffix && <span style={{ fontSize: 9, color: 'var(--muted)' }}>{suffix}</span>}

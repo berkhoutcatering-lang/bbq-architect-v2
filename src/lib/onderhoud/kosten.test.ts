@@ -7,7 +7,7 @@ async function controleerKoppelNoodremDummy(uitgegeven: number) {
     const rijen = [{ ketting: 'drank', created_at: '2026-12-20T09:00:00Z', cost_eur_cents: Math.round(uitgegeven * 100), metadata: { kosten_eur: uitgegeven } }];
     const keten = (data: unknown) => {
         const q: Record<string, unknown> = {};
-        for (const f of ['select', 'gte', 'limit', 'eq']) q[f] = () => q;
+        for (const f of ['select', 'gte', 'limit', 'eq', 'order', 'range']) q[f] = () => q;
         q.maybeSingle = async () => ({ data: null, error: null });
         q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(ok);
         q.upsert = async () => ({ error: null });

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Sparkles, ShieldCheck, Activity, Cpu, Database } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Sparkles, ShieldCheck, Activity, Cpu, Database } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, RadialBarChart, RadialBar } from 'recharts';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
@@ -10,7 +10,10 @@ import { TIER_LIMITS, type Tier } from '@/lib/featureFlags';
 
 import { formatEur, formatPercent } from '@/lib/format';
 
+import Button from '@/components/Button';
 import HubHeader from '@/components/chassis/HubHeader';
+import { Melding } from '@/components/werkblad/Werkblad';
+import { laadGebruik, type UsageRow } from './_lib/laden';
 /**
  * /instellingen/ai-usage
  *
@@ -18,19 +21,6 @@ import HubHeader from '@/components/chassis/HubHeader';
  * Toont kosten per maand × action_type, cache-hit-ratio, tier-cap-progress,
  * en de laatste 50 calls met metadata-preview.
  */
-
-interface UsageRow {
-    id: number;
-    action_type: string;
-    model: string | null;
-    tokens_input: number;
-    tokens_output: number;
-    tokens_cache_read: number;
-    tokens_cache_creation: number;
-    cost_eur_cents: number;
-    metadata: Record<string, unknown> | null;
-    created_at: string;
-}
 
 interface MonthlyBucket {
     month: string;
@@ -69,29 +59,22 @@ export default function AiUsagePage() {
     const { orgId, organization } = useOrg();
     const [rows, setRows] = useState<UsageRow[]>([]);
     const [loading, setLoading] = useState(true);
+    const [fout, setFout] = useState(false);
+    const [ronde, setRonde] = useState(0);
     const [tier, setTier] = useState<Tier>('starter');
 
     useEffect(function () {
         if (!orgId || !supabase) return;
-        Promise.all([
-            supabase
-                .from('ai_usage')
-                // Expliciete kolommen = matcht UsageRow exact, scheelt payload (org_id e.d. niet nodig client-side)
-                .select('id, action_type, model, tokens_input, tokens_output, tokens_cache_read, tokens_cache_creation, cost_eur_cents, metadata, created_at')
-                .eq('organization_id', orgId)
-                .order('created_at', { ascending: false })
-                .limit(500),
-            supabase
-                .from('organizations')
-                .select('plan')
-                .eq('id', orgId)
-                .maybeSingle(),
-        ]).then(function ([usageRes, orgRes]) {
-            setRows((usageRes.data as UsageRow[]) || []);
-            if (orgRes.data?.plan) setTier(orgRes.data.plan as Tier);
+        let weg = false;
+        laadGebruik(supabase, orgId).then(function (uit) {
+            if (weg) return;
+            setFout(uit.fout);
+            setRows(uit.rijen);
+            if (uit.plan) setTier(uit.plan as Tier);
             setLoading(false);
         });
-    }, [orgId]);
+        return function () { weg = true; };
+    }, [orgId, ronde]);
 
     const stats = useMemo(function () {
         const monthlyMap = new Map<string, MonthlyBucket>();
@@ -176,6 +159,8 @@ export default function AiUsagePage() {
 
             {loading ? (
                 <p className="text-[13px] text-[var(--muted)]">Laden…</p>
+            ) : fout ? (
+                <div className="wb vd"><Melding icoon={<AlertTriangle size={15} />} actie={<Button size="sm" onClick={function () { setLoading(true); setRonde(ronde + 1); }}>Opnieuw proberen</Button>}>Het AI-gebruik kon niet helemaal geladen worden. Daarom staan hier geen bedragen.</Melding></div>
             ) : (
                 <div className="flex flex-col gap-6">
                     {/* KPI cards */}

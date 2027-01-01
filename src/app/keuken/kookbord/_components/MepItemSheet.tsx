@@ -145,7 +145,7 @@ export default function MepItemSheet({ open, item, guests, gerecht, onClose, onS
                         </span>
                       ))}
                     </div>
-                  ) : <span style={{ fontSize: 14, color: '#7f796f' }}>Geen allergenen — veilig voor alle gasten.</span>}
+                  ) : <span style={{ fontSize: 14, color: '#7f796f' }}>Geen allergenen ingevuld. Vraag het na voordat je het serveert.</span>}
                 </div>
 
                 <div>

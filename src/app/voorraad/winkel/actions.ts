@@ -16,6 +16,8 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { voorraadFout } from '@/lib/winkel/voorraad';
+import { keukenDatum } from '@/lib/winkel/keukenDatum';
+import { datumNL } from '@/lib/winkel/afdelingen';
 import { evalueerKeukenMeldingen, evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { verversNaAfloop } from '@/lib/website/verversSignaal';
 import { EanSchema, eanFoutMelding } from '@/lib/winkel/toonbankVelden';
@@ -137,7 +139,7 @@ export async function ontvangWinkelProduct(input: unknown): Promise<{ data: Muta
 
 /* ── Overboeken tussen makerij en winkel ─────────────────────────────────── */
 
-export async function boekOver(input: unknown): Promise<ActionResult<MutatieUitkomst & { keukenVoorraad: number }>> {
+export async function boekOver(input: unknown): Promise<ActionResult<MutatieUitkomst & { keukenVoorraad: number; letOp: string | null }>> {
     const parsed = z.object({
         productId: z.string().uuid(),
         inventoryId: z.number().int().positive('Kies het keukenproduct'),
@@ -151,6 +153,8 @@ export async function boekOver(input: unknown): Promise<ActionResult<MutatieUitk
     const s = await ingelogdMetOrg();
     if (!s) return { error: 'unauthorized' };
     const d = parsed.data;
+    const datum = d.richting === 'naar_keuken' ? await keukenDatum(s.supabase, s.orgId, d.productId, datumNL(new Date())) : { mag: true as const, letOp: null };
+    if (datum.mag === false) return { error: datum.error };
     const { data, error } = await s.supabase.rpc('voorraad_overboeken', {
         p_org: s.orgId, p_inventory_id: d.inventoryId, p_product_id: d.productId, p_hoeveelheid: d.hoeveelheid,
         p_richting: d.richting, p_notitie: d.notitie, p_idempotency_key: d.sleutel,
@@ -161,7 +165,7 @@ export async function boekOver(input: unknown): Promise<ActionResult<MutatieUitk
     verversNaAfloop();
     ververs();
     revalidatePath('/voorraad');
-    return { data: { ...uitkomst(data), keukenVoorraad: Number((data as { keuken_voorraad?: number }).keuken_voorraad ?? 0) } };
+    return { data: { ...uitkomst(data), keukenVoorraad: Number((data as { keuken_voorraad?: number }).keuken_voorraad ?? 0), letOp: datum.letOp } };
 }
 
 /* ── Afwijking (W5) ───────────────────────────────────────────────────────── */
@@ -175,7 +179,7 @@ const AfwijkingReden = z.enum(['eigen_gebruik', 'proeven', 'derving_breuk', 'der
  * plek, inkoopwaarde en wie vult de database in. Manko is hier niet te kiezen:
  * dat ontstaat alleen bij een telling.
  */
-export async function legAfwijkingVast(input: unknown): Promise<ActionResult<{ voorraad: number; waardeCents: number | null }>> {
+export async function legAfwijkingVast(input: unknown): Promise<ActionResult<{ voorraad: number; waardeCents: number | null; letOp?: string | null }>> {
     const parsed = z.object({
         bron: z.enum(['winkel', 'keuken']),
         id: z.union([z.string().uuid(), z.number().int().positive()]),
@@ -191,6 +195,8 @@ export async function legAfwijkingVast(input: unknown): Promise<ActionResult<{ v
 
     if (d.bron === 'winkel') {
         if (typeof d.id !== 'string') return { error: 'validation' };
+        const datum = d.reden === 'keuken_verbruik' ? await keukenDatum(s.supabase, s.orgId, d.id, datumNL(new Date())) : { mag: true as const, letOp: null };
+        if (datum.mag === false) return { error: datum.error };
         const { data, error } = await s.supabase.rpc('winkel_muteer_voorraad', {
             p_org: s.orgId, p_product_id: d.id, p_type: 'afwijking', p_hoeveelheid: -d.hoeveelheid,
             p_reden: d.reden, p_notitie: d.notitie, p_idempotency_key: d.sleutel,
@@ -200,7 +206,7 @@ export async function legAfwijkingVast(input: unknown): Promise<ActionResult<{ v
         verversNaAfloop();
         ververs();
         const j = data as { voorraad: number; mutatie: { waarde_cents: number | null } };
-        return { data: { voorraad: Number(j.voorraad), waardeCents: j.mutatie.waarde_cents } };
+        return { data: { voorraad: Number(j.voorraad), waardeCents: j.mutatie.waarde_cents, letOp: datum.letOp } };
     }
 
     if (typeof d.id !== 'number') return { error: 'validation' };

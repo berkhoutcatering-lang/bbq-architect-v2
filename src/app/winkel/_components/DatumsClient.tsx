@@ -3,8 +3,9 @@
 /**
  * De datums op Leveringen: alle gestickerde stuks die nog in de winkel liggen, vroegste THT
  * eerst, per product en datum gebundeld. Per bundel (of per stuk): naar de
- * keuken (afwijking keuken_verbruik) of weggooien (derving_tht). Wat verder
- * weg ligt, staat onder "Later" ingeklapt.
+ * keuken (afwijking keuken_verbruik) of weggooien (derving_tht). Is de datum
+ * voorbij, dan kan alleen weggooien. Wat verder weg ligt, staat onder "Later"
+ * ingeklapt.
  */
 import { Fragment, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -15,6 +16,7 @@ import { useToast } from '@/components/Toast';
 import { formatEur, formatNumber } from '@/lib/format';
 import type { DatumGroep, Urgentie } from '@/lib/winkel/afdelingen';
 import { boekStukAf } from '../actions';
+import OpruimLade from './OpruimLade';
 
 const euro = (cents: number) => formatEur(cents / 100);
 const datumKort = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
@@ -25,6 +27,9 @@ const weg: React.CSSProperties = { color: 'var(--status-danger-text)' };
 const gewoon: React.CSSProperties = { textTransform: 'none', letterSpacing: 0 };
 const loopt: React.CSSProperties = { whiteSpace: 'normal' };
 
+/** Vanaf zoveel stuks over de datum kun je ze in één keer schoon tellen. */
+const OPRUIMEN_VANAF = 5;
+
 export type Groep = DatumGroep & { naam: string; afdeling: string | null };
 
 export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
@@ -33,6 +38,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
     const [bezig, start] = useTransition();
     const [toonLater, setToonLater] = useState(false);
     const [open, setOpen] = useState<string | null>(null);
+    const [opruimen, setOpruimen] = useState(false);
 
     const urgent = groepen.filter((g) => g.urgentie !== 'later');
     const later = groepen.filter((g) => g.urgentie === 'later');
@@ -55,6 +61,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
         const waarde = g.stuks.reduce((s, x) => s + x.prijs_cents, 0);
         /* Met meer dan één stuk klapt de regel open: dan kun je ze ook los afboeken. */
         const perStuk = g.stuks.length > 1;
+        const magKeuken = g.urgentie !== 'over';
         return (
             <Fragment key={sleutel}>
                 <Rij
@@ -64,7 +71,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
                     sub={<span style={loopt}>THT {datumKort(g.tht)} · {hoeveel} · {euro(waarde)}{g.afdeling ? ` · ${g.afdeling}` : ''}</span>}
                     rechts={
                         <span style={{ display: 'contents' }} onClick={(e) => e.stopPropagation()}>
-                            <Button variant="ghost" size="sm" icon={<ChefHat size={14} />} disabled={bezig} onClick={() => afboeken(ids, 'naar_keuken', g.naam)}>Naar de keuken</Button>
+                            {magKeuken && <Button variant="ghost" size="sm" icon={<ChefHat size={14} />} disabled={bezig} onClick={() => afboeken(ids, 'naar_keuken', g.naam)}>Naar de keuken</Button>}
                             <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} style={weg} disabled={bezig} onClick={() => afboeken(ids, 'afgeschreven', g.naam)}>Weggooien</Button>
                         </span>
                     }
@@ -74,7 +81,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
                         {g.stuks.map((s) => (
                             <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--muted)' }}>
                                 <span style={{ flex: 1, minWidth: 0 }}>{s.gewicht_g == null ? 'pakje' : `${formatNumber(s.gewicht_g)} g`} · {euro(s.prijs_cents)}</span>
-                                <Button variant="ghost" size="sm" disabled={bezig} onClick={() => afboeken([s.id], 'naar_keuken', g.naam)}>keuken</Button>
+                                {magKeuken && <Button variant="ghost" size="sm" disabled={bezig} onClick={() => afboeken([s.id], 'naar_keuken', g.naam)}>keuken</Button>}
                                 <Button variant="ghost" size="sm" style={weg} disabled={bezig} onClick={() => afboeken([s.id], 'afgeschreven', g.naam)}>weg</Button>
                             </div>
                         ))}
@@ -100,7 +107,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
                     if (!hier.length) return null;
                     const n = stuksIn(hier);
                     return (
-                        <Lijst key={u} kop={LABEL[u]} rechts={<span style={gewoon}><Label toon={TOON[u]}>{n} {n === 1 ? 'stuk' : 'stuks'}</Label></span>}>
+                        <Lijst key={u} kop={LABEL[u]} rechts={<span style={{ ...gewoon, display: 'inline-flex', alignItems: 'center', gap: 8 }}><Label toon={TOON[u]}>{n} {n === 1 ? 'stuk' : 'stuks'}</Label>{u === 'over' && n >= OPRUIMEN_VANAF && <Button size="sm" onClick={() => setOpruimen(true)}>Schoon tellen</Button>}</span>}>
                             {hier.map(rij)}
                         </Lijst>
                     );
@@ -114,6 +121,7 @@ export default function DatumLijst({ groepen }: { groepen: Groep[] }) {
                 </div>
             )}
             {later.length > 0 && toonLater && <Lijst kop={LABEL.later}>{later.map(rij)}</Lijst>}
+            {opruimen && <OpruimLade groepen={groepen} onClose={() => setOpruimen(false)} />}
         </>
     );
 }

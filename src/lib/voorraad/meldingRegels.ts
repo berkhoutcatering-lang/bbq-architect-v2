@@ -221,7 +221,7 @@ export function thtMeldingen(producten: Pick<WinkelProduct, 'id' | 'naam'>[], st
             uit.push({
                 bron: 'winkel', item_id: pid, soort: 'tht_verlopen',
                 titel: `${r.over.length} × ${n} over de datum`,
-                tekst: `De THT is voorbij (${kort(r.over.sort()[0]!)}). Haal ${r.over.length === 1 ? 'het' : 'ze'} uit de winkel: naar de keuken of weg.`,
+                tekst: `De THT is voorbij (${kort(r.over.sort()[0]!)}). Haal ${r.over.length === 1 ? 'het' : 'ze'} uit de winkel en gooi ${r.over.length === 1 ? 'het' : 'ze'} weg.`,
                 link: '/winkel/leveringen', metadata: { stuks: r.over.length, tht: r.over[0] },
             });
         }

@@ -54,6 +54,15 @@ describe('betalingsherinneringen', () => {
         const uit = herinneringen([mail('3', 'Betalingsherinnering', { van_email: 'noreply@pakket.test', van_naam: 'Brouwer A' }), mail('4', 'Aanmaning', { van_email: 'noreply@pakket.test', van_naam: 'Bakker B' }), mail('5', 'Aanmaning', { van_email: null, van_naam: null }), mail('6', 'Aanmaning', { van_email: null, van_naam: null })]);
         expect(uit.map((h) => [h.van, h.aantal])).toEqual([['onbekende afzender', 1], ['onbekende afzender', 1], ['Bakker B', 1], ['Brouwer A', 1]]);
     });
+    it('meer mails van één afzender: één lopende zin, ook als een bedrag niet gelezen is', () => {
+        const onder = (...p: Partial<HerinneringMail>[]) => herinneringen(p.map((x, i) => mail(String(9 - i), 'Aanmaning', x)))[0].onder.replace(/\s/g, ' ').split(' · ')[0];
+        const met = { stukje: 'Er staat nog € 12,50 open.' }, bijlage = { heeft_bijlage: true };
+        expect(onder(bijlage, met)).toBe('Kijk in de mail of de bijlage voor de bedragen');
+        expect(onder(met, {})).toBe('Kijk in de mail voor de bedragen');
+        expect(onder({ factuur_bedrag_cents: 5000 }, bijlage)).toBe('€ 50,00, kijk in de mail of de bijlage voor de rest');
+        expect(onder({ factuur_bedrag_cents: 5000 }, { factuur_bedrag_cents: 100 }, { factuur_bedrag_cents: 200 })).toBe('€ 50,00, € 1,00 en € 2,00');
+        expect(onder(met, met)).toBe('Het bedrag staat in de mail');
+    });
     it('één regel per afzender, nieuwste eerst, bedragen nooit opgeteld', () => {
         const uit = herinneringen([mail('3', 'Betalingsherinnering A', { factuur_bedrag_cents: 12740 }), mail('9', 'Aanmaning B', { factuur_bedrag_cents: 5000 }), mail('10', 'Betalingsherinnering', { van_email: 'x@anders.test', van_naam: null })]);
         expect(uit.map((h) => [h.mailId, h.aantal])).toEqual([['10', 1], ['9', 2]]);

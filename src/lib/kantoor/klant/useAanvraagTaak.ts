@@ -4,13 +4,15 @@
 import { useEffect, useState } from 'react';
 import { useOrg } from '@/lib/OrgContext';
 import { supabase } from '@/lib/supabase';
+import { useBewaard } from '@/lib/useBewaard';
 import type { HalTaak } from '@/lib/kantoor/voordeur';
 import { AANVRAAGMAIL_KOLOMMEN, LEADS_VANAF_DAGEN, LEAD_KOLOMMEN, aanvraagTaak, type AanvraagMail, type LeadRij } from './aanvragen';
 
 export function useAanvraagTaak(vandaag: string): { taak: HalTaak | null; klaar: boolean; fout: boolean } {
     const { orgId } = useOrg();
-    const [stand, setStand] = useState<{ voor: string; taak: HalTaak | null; fout: boolean } | null>(null);
     const voor = orgId ? `${orgId}:${vandaag}` : null;
+    const { begin, vers, mislukt } = useBewaard<HalTaak | null>('aanvraagtaak');
+    const [stand, setStand] = useState<{ voor: string; taak: HalTaak | null; fout: boolean } | null>(begin && voor ? { voor, taak: begin.waarde, fout: false } : null);
     useEffect(() => {
         if (!voor || !orgId || !supabase) return;
         const sb = supabase;
@@ -23,13 +25,15 @@ export function useAanvraagTaak(vandaag: string): { taak: HalTaak | null; klaar:
             if (weg) return;
             /* Zonder Gmail-koppeling is de mail leeg; dat is geen fout. */
             const fout = !!leads.error || !!mails.error;
-            setStand((oud) => (fout && oud?.voor === voor ? { ...oud, fout } : { voor, fout, taak: fout ? null : aanvraagTaak((leads.data ?? []) as unknown as LeadRij[], (mails.data ?? []) as unknown as AanvraagMail[], vandaag) }));
+            const taak = fout ? null : aanvraagTaak((leads.data ?? []) as unknown as LeadRij[], (mails.data ?? []) as unknown as AanvraagMail[], vandaag);
+            if (fout) mislukt(); else vers(taak);
+            setStand((oud) => (fout && oud?.voor === voor ? { ...oud, fout } : { voor, fout, taak }));
         };
-        const start = () => { void kijk().catch(() => { if (!weg) setStand((oud) => (oud?.voor === voor ? { ...oud, fout: true } : { voor, taak: null, fout: true })); }); };
+        const start = () => { void kijk().catch(() => { mislukt(); if (!weg) setStand((oud) => (oud?.voor === voor ? { ...oud, fout: true } : { voor, taak: null, fout: true })); }); };
         start();
         window.addEventListener('focus', start);
         return () => { weg = true; window.removeEventListener('focus', start); };
-    }, [voor, orgId, vandaag]);
+    }, [voor, orgId, vandaag, vers, mislukt]);
     const nu = stand?.voor === voor ? stand : null;
     return { taak: nu?.taak ?? null, klaar: nu !== null, fout: nu?.fout ?? false };
 }

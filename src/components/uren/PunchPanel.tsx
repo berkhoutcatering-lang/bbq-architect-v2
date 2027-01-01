@@ -186,6 +186,7 @@ export default function PunchPanel({ me, myActiveLog, events, myYearTotalHours, 
             </label>
             <select
               className="input"
+              aria-label="Event"
               value={eventId}
               onChange={function (e) { setEventId(e.target.value ? parseInt(e.target.value, 10) : ''); }}
               style={{ minHeight: 40 }}

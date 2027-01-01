@@ -20,6 +20,7 @@ export function voorbeeldBronnen(nu = new Date()): Bronnen {
     return {
         nu,
         bron: 'voorbeeld',
+        nacht: { facturen: 4, mails: 12, eur: 0.28 },
         herinneringen: [{ mailId: 'voorbeeld', van: 'Proefgroothandel Noord', aantal: 2, titel: '2 betalingsherinneringen van Proefgroothandel Noord', onder: '€ 127,40 en het bedrag staat alleen in de bijlage · laatste mail 18 december' }],
         opdrachten: [
             op('factuur-prijs', 'manager', levering, 'klaar', 50),

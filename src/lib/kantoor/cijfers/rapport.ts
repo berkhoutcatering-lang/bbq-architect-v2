@@ -11,6 +11,7 @@ import { formatEur } from '@/lib/format';
 import { soortDag } from '@/lib/kantoor/dagsoort';
 import { maandagVan, omzetOverzicht, plusDagen, type KassaBon, type OnlineBetaling } from '@/lib/today/vandaagBlokken';
 import { isCadeaubon } from '@/lib/toonbank/ingetikt';
+import { dagVanBon } from '@/lib/toonbank/verkoopdag';
 import { calcLineTotals } from '@/lib/utils';
 
 export interface VerkoopRegel { naam: string | null; bedrag_cents: number; bedrijfsdag: string }
@@ -25,7 +26,10 @@ export interface Weekrapport {
     cents: number; onlineCents: number; bonnen: number;
     vorigeCents: number;
     perBonCents: number | null;
+    /** Op de dag dat er echt verkocht is; het weektotaal telt op de kassadag. */
     dagen: { dag: string; cents: number }[];
+    /** Waarom de dagen samen anders kunnen zijn dan het weektotaal: een kassadag stond over de weekgrens open. */
+    verschoven?: { naDeWeekCents: number; bijVorigeCents: number };
     beste: { dag: string; cents: number } | null;
     best: { naam: string; cents: number }[];
     /** `bijKassabon` = hoeveel ervan een kassabon noemen. */
@@ -55,12 +59,15 @@ export function weekrapport({ bonnen, online, regels, facturen }: RapportBron, v
     const nu = omzetOverzicht(bonnen, online, tot), { cents, onlineCents, bonnen: aantal } = nu.week;
     const dagen = nu.dagen.filter((d) => d.cents !== 0 || soortDag(d.dag) === 'werk');
     const top = [...dagen].sort((a, b) => b.cents - a.cents)[0];
+    const som = (mag: (kassadag: string, echt: string) => boolean) => bonnen.filter((b) => b.status !== 'geannuleerd' && mag(b.bedrijfsdag, dagVanBon(b))).reduce((n, b) => n + Number(b.omzet_incl_cents ?? 0), 0);
+    const inWeek = (d: string) => d >= van && d <= tot;
+    const verschoven = { naDeWeekCents: som((k, e) => inWeek(k) && !inWeek(e)), bijVorigeCents: som((k, e) => !inWeek(k) && inWeek(e)) };
     const verstuurd = facturen.filter((f) => f.datum && f.datum.slice(0, 10) >= van && f.datum.slice(0, 10) <= tot && f.status !== 'concept' && f.status !== 'geannuleerd');
     return {
         van, tot, voorlopig, cents, onlineCents, bonnen: aantal,
         vorigeCents: omzetOverzicht(bonnen, online, plusDagen(van, -1)).week.cents,
         perBonCents: aantal > 0 ? Math.round((cents - onlineCents) / aantal) : null,
-        dagen, beste: top && top.cents > 0 ? top : null,
+        dagen, ...(verschoven.naDeWeekCents || verschoven.bijVorigeCents ? { verschoven } : {}), beste: top && top.cents > 0 ? top : null,
         best: bestVerkocht(regels, van, tot),
         facturen: {
             aantal: verstuurd.length,
@@ -68,6 +75,17 @@ export function weekrapport({ bonnen, online, regels, facturen }: RapportBron, v
             bijKassabon: verstuurd.filter((f) => noemtKassabon(f as Parameters<typeof noemtKassabon>[0])).length,
         },
     };
+}
+
+/** Waarom de dagen niet precies optellen tot het weektotaal. */
+export function verschovenZin(w: Pick<Weekrapport, 'verschoven'>): string | null {
+    const v = w.verschoven;
+    if (!v) return null;
+    const bedrag = (c: number) => formatEur(c / 100);
+    return [
+        v.naDeWeekCents ? `Het weektotaal telt ${bedrag(v.naDeWeekCents)} mee die in een andere week is verkocht, omdat de kassadag toen nog openstond.` : '',
+        v.bijVorigeCents ? `Van de dagen hierboven telt ${bedrag(v.bijVorigeCents)} bij een andere week, omdat de kassadag van die week nog openstond.` : '',
+    ].filter(Boolean).join(' ');
 }
 
 export function verschilZin(cents: number, vorigeCents: number): string {

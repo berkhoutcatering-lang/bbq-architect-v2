@@ -15,6 +15,7 @@
  * voorraad is dan al goed geboekt, de melding komt bij de volgende evaluatie.
  */
 import 'server-only';
+import { alles, type Antwoord } from '@/lib/alles';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { sendServerMail } from '@/lib/serverMail';
 import type { Slot } from '@/lib/winkel/rekenen';
@@ -34,29 +35,40 @@ type Staat = Pick<Melding, 'bron' | 'item_id' | 'soort'>;
 const PRODUCT_KOLOMMEN = 'id, naam, eenheid, voorraad, drempel, actief, par_niveau, bestel_hoeveelheid, bestel_eenheid_naam';
 const SLOT_KOLOMMEN = 'id, artikel_id, volgorde, slot_type, naam, hoeveelheid, eenheid, per, standaard_product_id, wisselbaar, alternatieven';
 
+type Rij = Record<string, unknown>;
+/** Alle rijen, ook boven de duizend. */
+const lees = <T = Rij,>(vraag: (van: number, tot: number) => unknown) => alles<T>((van, tot) => vraag(van, tot) as Antwoord<T>);
+/** Een mislukte lezing is geen lege lijst: anders verdwijnen alle meldingen en lijkt alles in orde. */
+function eis<T>(naam: string, r: { data: T[]; error: { message: string } | null }): T[] {
+    if (r.error) throw new Error(`${naam} niet gelezen: ${r.error.message}`);
+    return r.data;
+}
+
 async function laadWinkel(sb: Sb, orgId: string) {
     /* Gereserveerd voor alle producten in één aanroep (winkel_vrij_producten),
        in plaats van winkel_bezetting_product per product. Dezelfde regel. */
-    const [{ data: producten }, { data: slots }, { data: artikelen }, vrij] = await Promise.all([
-        sb.from('winkel_producten').select(PRODUCT_KOLOMMEN).eq('organization_id', orgId),
-        sb.from('winkel_artikel_slots').select(SLOT_KOLOMMEN).eq('organization_id', orgId),
-        sb.from('winkel_artikelen').select('id, naam, actief').eq('organization_id', orgId),
+    const [prodR, slotR, artR, vrij] = await Promise.all([
+        lees((a, b) => sb.from('winkel_producten').select(PRODUCT_KOLOMMEN).eq('organization_id', orgId).order('id').range(a, b)),
+        lees((a, b) => sb.from('winkel_artikel_slots').select(SLOT_KOLOMMEN).eq('organization_id', orgId).order('id').range(a, b)),
+        lees<ArtikelKort>((a, b) => sb.from('winkel_artikelen').select('id, naam, actief').eq('organization_id', orgId).order('id').range(a, b)),
         maakSupabaseStore(sb).laadVrij(orgId),
     ]);
-    const bijgehouden = (producten ?? []).filter((p) => p.voorraad != null);
+    const producten = eis('winkel_producten', prodR), slots = eis('winkel_artikel_slots', slotR), artikelen = eis('winkel_artikelen', artR);
+    const bijgehouden = producten.filter((p) => p.voorraad != null);
     const bezet = new Map<string, number>(vrij.map((v) => [v.product_id, v.gereserveerd]));
 
     /* Vooruitkijken: betaald, nog niet ingepakt, per ophaaldag. */
     let vraag: Vraag[] = [];
     if (bijgehouden.length) {
-        const { data: comps } = await sb
+        const comps = eis('winkel_order_regel_componenten', await lees<{ product_id: string; hoeveelheid: number; winkel_order_regels: { klaar_op: string; aantal: number } }>((a, b) => sb
             .from('winkel_order_regel_componenten')
             .select('product_id, hoeveelheid, winkel_order_regels!inner(klaar_op, aantal, klaargezet_at, winkel_orders!inner(status))')
             .eq('organization_id', orgId)
             .in('product_id', bijgehouden.map((p) => p.id as string))
             .is('winkel_order_regels.klaargezet_at', null)
-            .eq('winkel_order_regels.winkel_orders.status', 'betaald');
-        vraag = ((comps ?? []) as unknown as { product_id: string; hoeveelheid: number; winkel_order_regels: { klaar_op: string; aantal: number } }[])
+            .eq('winkel_order_regels.winkel_orders.status', 'betaald')
+            .order('id').range(a, b)));
+        vraag = comps
             .map((c) => ({ product_id: c.product_id, klaar_op: c.winkel_order_regels.klaar_op, hoeveelheid: Number(c.hoeveelheid), pakketten: c.winkel_order_regels.aantal }));
     }
 
@@ -64,18 +76,18 @@ async function laadWinkel(sb: Sb, orgId: string) {
     let telMutaties: TelMutatie[] = [];
     if (bijgehouden.length) {
         const sinds = new Date(Date.now() - 60 * 24 * 3_600_000).toISOString();
-        const { data: muts } = await sb
+        const muts = eis('winkel_voorraad_mutaties', await lees<TelMutatie>((a, b) => sb
             .from('winkel_voorraad_mutaties')
             .select('winkel_product_id, type, hoeveelheid, created_at')
             .eq('organization_id', orgId)
             .in('type', ['tekort_correctie', 'telling'])
             .gte('created_at', sinds)
-            .order('created_at', { ascending: false })
-            .limit(2000);
-        telMutaties = ((muts ?? []) as TelMutatie[]).map((m) => ({ ...m, hoeveelheid: Number(m.hoeveelheid) }));
+            .order('created_at', { ascending: false }).order('id', { ascending: false })
+            .range(a, b)));
+        telMutaties = muts.map((m) => ({ ...m, hoeveelheid: Number(m.hoeveelheid) }));
     }
 
-    const prods: WinkelProduct[] = (producten ?? []).map((p) => ({
+    const prods: WinkelProduct[] = producten.map((p) => ({
         id: p.id as string, naam: p.naam as string, eenheid: p.eenheid as 'stuk' | 'gram', actief: !!p.actief,
         voorraad: p.voorraad == null ? null : Number(p.voorraad),
         voorraad_bezet: p.voorraad == null ? undefined : bezet.get(p.id as string) ?? 0,
@@ -84,15 +96,15 @@ async function laadWinkel(sb: Sb, orgId: string) {
         bestel_hoeveelheid: p.bestel_hoeveelheid == null ? null : Number(p.bestel_hoeveelheid),
         bestel_eenheid_naam: (p.bestel_eenheid_naam as string | null) ?? null,
     }));
-    const sl = (slots ?? []).map((s) => ({ ...s, hoeveelheid: Number(s.hoeveelheid), alternatieven: s.alternatieven ?? [] })) as Slot[];
+    const sl = slots.map((s) => ({ ...s, hoeveelheid: Number(s.hoeveelheid), alternatieven: s.alternatieven ?? [] })) as unknown as Slot[];
     /* THT per stuk (migratie 20261103120000); zonder die tabel geen THT-meldingen. */
-    const { data: stuks, error: stukFout } = await sb.from('winkel_stuks')
-        .select('winkel_product_id, tht').eq('organization_id', orgId).eq('status', 'op_voorraad').limit(5000);
-    const thtStuks: ThtStuk[] = stukFout ? [] : (stuks ?? []).map((s) => ({ product_id: s.winkel_product_id as string, tht: String(s.tht) }));
+    const { data: stuks, error: stukFout } = await lees((a, b) => sb.from('winkel_stuks')
+        .select('winkel_product_id, tht').eq('organization_id', orgId).eq('status', 'op_voorraad').order('id').range(a, b));
+    const thtStuks: ThtStuk[] = stukFout ? [] : stuks.map((s) => ({ product_id: s.winkel_product_id as string, tht: String(s.tht) }));
 
     const verkocht = await laadVerkochtZonderVoorraad(sb, orgId);
 
-    return { producten: prods, slots: sl, artikelen: (artikelen ?? []) as ArtikelKort[], vraag, telMutaties, thtStuks, thtBekend: !stukFout, ...verkocht };
+    return { producten: prods, slots: sl, artikelen, vraag, telMutaties, thtStuks, thtBekend: !stukFout, ...verkocht };
 }
 
 /**
@@ -121,20 +133,20 @@ async function laadVerkochtZonderVoorraad(sb: Sb, orgId: string): Promise<{ aanS
     if (!aanSinds) return { aanSinds: null, verkoopRegels: [], verkochtBekend: true };
     const venster = new Date(Date.now() - ZONDER_VOORRAAD_DAGEN * 24 * 3_600_000).toISOString();
     const vanaf = aanSinds > venster ? aanSinds : venster;
-    const { data, error } = await sb.from('toonbank_bon_regels')
+    const { data, error } = await lees((a, b) => sb.from('toonbank_bon_regels')
         .select('naam, aantal, bedrag_cents, artikel_id, open_prijs_groep, prijs_bron, voorraad_status, onderdelen, toonbank_bonnen!inner(gebeurd_at, status)')
         .eq('organization_id', orgId)
         .eq('soort', 'verkoop')
         .eq('toonbank_bonnen.status', 'afgerond')
         .gte('toonbank_bonnen.gebeurd_at', vanaf)
         .or('voorraad_status.eq.niet_bijgehouden,voorraad_status.eq.nvt')
-        .limit(5000);
+        .order('id').range(a, b));
     if (error) {
         console.error('[voorraad-meldingen] toonbank-regels', error.message);
         return { aanSinds, verkoopRegels: [], verkochtBekend: false };
     }
-    type Rij = { naam: string; aantal: number; bedrag_cents: number; artikel_id: string | null; open_prijs_groep: string | null; prijs_bron: string | null; voorraad_status: string | null; onderdelen: { product_id?: string }[] | null; toonbank_bonnen: { gebeurd_at: string } };
-    const verkoopRegels = ((data ?? []) as unknown as Rij[]).map((r) => ({
+    type BonRegel = { naam: string; aantal: number; bedrag_cents: number; artikel_id: string | null; open_prijs_groep: string | null; prijs_bron: string | null; voorraad_status: string | null; onderdelen: { product_id?: string }[] | null; toonbank_bonnen: { gebeurd_at: string } };
+    const verkoopRegels = (data as unknown as BonRegel[]).map((r) => ({
         gebeurd_at: String(r.toonbank_bonnen.gebeurd_at),
         naam: r.naam,
         aantal: Number(r.aantal),
@@ -155,8 +167,9 @@ async function laadInstellingen(sb: Sb, orgId: string) {
 
 /** Vergelijk met de staat, maak nieuwe meldingen, ruim de rest op. */
 async function verwerk(sb: Sb, orgId: string, gewenst: Melding[], bekeken: (m: Staat) => boolean): Promise<Melding[]> {
-    const { data: aanRaw } = await sb.from('voorraad_melding_staat').select('bron, item_id, soort').eq('organization_id', orgId);
-    const v = verschil((aanRaw ?? []) as Staat[], gewenst, bekeken);
+    const aan = eis('voorraad_melding_staat', await lees<Staat>((a, b) => sb.from('voorraad_melding_staat').select('bron, item_id, soort').eq('organization_id', orgId)
+        .order('bron').order('item_id').order('soort').range(a, b)));
+    const v = verschil(aan, gewenst, bekeken);
     const weg = v.weg;
     let nieuw = v.nieuw;
 
@@ -253,10 +266,11 @@ export async function evalueerWinkelMeldingen(orgId: string, productIds?: string
 export async function evalueerKeukenMeldingen(orgId: string, inventoryIds?: number[]): Promise<Melding[]> {
     try {
         const sb = createServiceSupabase();
-        let q = sb.from('inventory').select('id, naam, unit, current_stock, min_stock').eq('organization_id', orgId);
-        if (inventoryIds?.length) q = q.in('id', inventoryIds);
-        const { data } = await q;
-        const items: KeukenItem[] = (data ?? []).map((i) => ({
+        const data = eis('inventory', await lees((a, b) => {
+            const q = sb.from('inventory').select('id, naam, unit, current_stock, min_stock').eq('organization_id', orgId);
+            return (inventoryIds?.length ? q.in('id', inventoryIds) : q).order('id').range(a, b);
+        }));
+        const items: KeukenItem[] = data.map((i) => ({
             id: Number(i.id), naam: i.naam as string, unit: (i.unit as string | null) ?? null,
             current_stock: i.current_stock == null ? null : Number(i.current_stock),
             min_stock: i.min_stock == null ? null : Number(i.min_stock),

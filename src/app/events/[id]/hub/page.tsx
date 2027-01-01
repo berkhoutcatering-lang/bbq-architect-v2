@@ -1102,7 +1102,7 @@ export default function EventHubPage() {
                                 const done = !!prepState[c.id];
                                 const daysUntil = typeof c.dagen === 'number' && derived ? derived.daysLeft - Math.abs(c.dagen) : null;
                                 const isKeyStep = !done && daysUntil != null && daysUntil >= 0 && daysUntil <= 1;
-                                const badge = isKeyStep ? 'Key step' : (!done && isPast ? 'Achterstand' : null);
+                                const badge = isKeyStep ? 'Nu doen' : (!done && isPast ? 'Achterstand' : null);
                                 const badgeColor = isKeyStep ? 'var(--amber)' : 'var(--red)';
                                 return (
                                   <label key={c.id} className="prep-task-row" style={{ display: 'grid', gridTemplateColumns: '20px 1fr auto', gap: 10, alignItems: 'center', padding: '7px 10px', borderRadius: 8, cursor: 'pointer', background: isKeyStep ? 'rgba(245,158,11,.06)' : 'transparent', border: isKeyStep ? '1px solid rgba(245,158,11,.22)' : '1px solid transparent', transition: 'background .15s' } as CSSProperties}>
@@ -1551,7 +1551,7 @@ function EventDraaiboekCard({ event, onSave }: { event: any; onSave: (d: any[]) 
       </div>
       <div style={{ padding: 12 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr auto', gap: 6, marginBottom: 10 }}>
-          <input type="time" value={tijd} onChange={e => setTijd(e.target.value)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--card-solid)', background: 'var(--color-bg-deep)', color: 'var(--text)', fontSize: 12, outline: 'none' }} />
+          <input type="time" aria-label="Tijd" value={tijd} onChange={e => setTijd(e.target.value)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--card-solid)', background: 'var(--color-bg-deep)', color: 'var(--text)', fontSize: 12, outline: 'none' }} />
           <input value={wat} onChange={e => setWat(e.target.value)} placeholder="bv. Voorgerecht uit" style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--card-solid)', background: 'var(--color-bg-deep)', color: 'var(--text)', fontSize: 12, outline: 'none' }} />
           <button className="btn btn-primary btn-sm" onClick={add} disabled={!tijd || !wat} aria-label="Tijdslot toevoegen"><Plus size={11} /></button>
         </div>

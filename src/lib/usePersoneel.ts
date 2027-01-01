@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
 import type { Personeel } from '@/types';
@@ -10,8 +10,7 @@ export { PERSONEEL_KOLOMMEN };
 
 /**
  * Personeel-hook met UUID id (los van useSupabase die number-id verwacht).
- * Realtime via shared postgres_changes channel; geen offline-support nodig
- * — personeel-CRUD gebeurt op kantoor, niet op het event.
+ * Geen offline-support nodig: personeel-CRUD gebeurt op kantoor, niet op het event.
  */
 export function usePersoneel(): {
   data: Personeel[];
@@ -24,7 +23,6 @@ export function usePersoneel(): {
   const { orgId } = useOrg();
   const [data, setData] = useState<Personeel[]>([]);
   const [loading, setLoading] = useState(true);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchData = useCallback(function () {
     if (!supabase || !orgId) {
@@ -50,31 +48,6 @@ export function usePersoneel(): {
   useEffect(function () {
     fetchData();
   }, [fetchData]);
-
-  useEffect(function () {
-    if (!supabase || !orgId) return;
-    const channel = supabase
-      .channel('rt_personeel_' + orgId.substring(0, 8))
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'personeel',
-          filter: 'organization_id=eq.' + orgId,
-        },
-        function () {
-          if (debounceRef.current) clearTimeout(debounceRef.current);
-          debounceRef.current = setTimeout(fetchData, 300);
-        },
-      )
-      .subscribe();
-
-    return function () {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      supabase.removeChannel(channel);
-    };
-  }, [orgId, fetchData]);
 
   const insert = useCallback(function (row: Partial<Personeel>): Promise<Personeel | null> {
     if (!supabase || !orgId) return Promise.resolve(null);

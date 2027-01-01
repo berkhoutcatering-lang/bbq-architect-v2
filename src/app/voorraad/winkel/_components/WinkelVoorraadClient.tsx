@@ -356,6 +356,8 @@ function ProductDrawer({ p, data, actief, onClose }: { p: WinkelProductRij; data
             const r = await fn();
             if ('error' in r) { toast(r.error, 'error'); return; }
             toast(gelukt, 'success');
+            const letOp = (r.data as { letOp?: string | null } | null)?.letOp;
+            if (letOp) toast(letOp, 'warning');
             setKey(sleutel());
             router.refresh();
             await laadLog();

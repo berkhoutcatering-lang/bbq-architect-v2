@@ -7,13 +7,15 @@
  * Vercel-cron rekent in UTC, dus er staan twee schema's (05:00 en 06:00 UTC):
  * de taak doet alleen iets als het in Amsterdam tussen 07:00 en 08:00 is
  * (winter- en zomertijd). Met ?forceer=1 draait hij meteen (voor een test).
- * Twee keer draaien = één lijst en één melding.
+ * Twee keer draaien = één lijst en één melding. De aanroep die niets doet staat wel in het
+ * logboek, maar het onderhoud telt hem niet als gelopen (LIJST_UUR in lib/onderhoud/taken).
  *
  * Auth: CRON_SECRET header.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceSupabase } from '@/lib/supabase-server';
 import { metLogboek } from '@/lib/cron/logboek';
+import { LIJST_UUR } from '@/lib/onderhoud/taken';
 import { maakOchtendlijsten } from '@/lib/kantoor/ochtendlijst';
 import { webPushVerstuurder, type Verstuurder } from '@/lib/kantoor/pusher';
 
@@ -32,7 +34,7 @@ async function run(req: NextRequest) {
     }
     const nu = new Date();
     const forceer = req.nextUrl.searchParams.get('forceer') === '1';
-    if (!forceer && amsterdamUur(nu) !== 7) {
+    if (!forceer && amsterdamUur(nu) !== LIJST_UUR) {
         return NextResponse.json({ ok: true, overgeslagen: 'niet 07:00 in Amsterdam' });
     }
     let stuur: Verstuurder | null = null;

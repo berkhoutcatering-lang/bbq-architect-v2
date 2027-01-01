@@ -5,9 +5,11 @@ import { GANGEN, type GangConfig, type GerechtData } from './GerechtKaart';
 
 import { formatEur } from '@/lib/format';
 
-export function MapStation({ gang, gerechten, onRemove, onPublish, onDrop }: {
+export function MapStation({ gang, gerechten, kosten, onRemove, onPublish, onDrop }: {
   gang: GangConfig;
   gerechten: GerechtData[];
+  /** Wat elk gerecht per gast kost; 0 = onbekend. */
+  kosten: Record<string, number>;
   onRemove: (id: number) => void;
   onPublish: (gang: GangConfig, gerechten: GerechtData[]) => void;
   onDrop: (id: string) => void;
@@ -71,8 +73,8 @@ export function MapStation({ gang, gerechten, onRemove, onPublish, onDrop }: {
                 borderRadius: 7, fontSize: 12
               }}>
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.naam}</span>
-                {g.kostprijs_pp && g.kostprijs_pp > 0 && (
-                  <span style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 60%, transparent)', flexShrink: 0 }}>{formatEur(Number(g.kostprijs_pp))}</span>
+                {(kosten[String(g.id)] ?? 0) > 0 && (
+                  <span style={{ fontSize: 12, color: 'color-mix(in srgb, var(--text) 60%, transparent)', flexShrink: 0 }}>{formatEur(kosten[String(g.id)])}</span>
                 )}
                 <button
                   onClick={function () { onRemove(g.id); }}

@@ -17,6 +17,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { estimateAiCostEur } from '@/lib/aiCost';
+import { alles, type Antwoord } from '@/lib/alles';
 
 /** Noodrem: zoveel mag alles samen op één dag kosten. Eén getal, aan te passen. */
 export const NOODREM_EUR = 10;
@@ -124,10 +125,10 @@ export class NoodremFout extends Error {
 /** Wat alles samen vandaag (Amsterdam) al kostte. */
 export async function vandaagUitgegeven(svc: SupabaseClient, nu = new Date()): Promise<number> {
     const sinds = new Date(nu.getTime() - 26 * 3600_000).toISOString();
-    const { data, error } = await svc.from('ai_usage').select('ketting, created_at, cost_eur_cents, metadata').gte('created_at', sinds).limit(20_000);
+    const { data, error } = await alles<KostenRij>((a, b) => svc.from('ai_usage').select('ketting, created_at, cost_eur_cents, metadata').gte('created_at', sinds).order('id').range(a, b) as unknown as Antwoord<KostenRij>);
     if (error) throw new Error(`Kostenteller: ${error.message}`);
     const dag = amsterdamDag(nu);
-    return ((data ?? []) as KostenRij[]).filter((r) => amsterdamDag(r.created_at) === dag).reduce((s, r) => s + eurVan(r), 0);
+    return data.filter((r) => amsterdamDag(r.created_at) === dag).reduce((s, r) => s + eurVan(r), 0);
 }
 
 /**

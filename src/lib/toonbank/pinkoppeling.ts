@@ -151,6 +151,12 @@ export async function startPinbetaling(store: ToonbankStore, ctx: PinContext, v:
             await bewaarReden(store, ctx, v.poging_id, e);
             return mislukt('pin_koppeling_uit', 'De koppeling met myPOS werkt nu niet. Tik het bedrag met de hand in op de myPOS.', { oorzaak: e.message.slice(0, 300) });
         }
+        // De inlog lukte, maar myPOS laat de koppeling geen betaling sturen: het ligt niet aan de terminal.
+        if (e instanceof MyposFout && e.toestemming) {
+            await store.werkPinbetalingBij(ctx.orgId, v.poging_id, { stand: 'mislukt', melding: 'myPOS weigert opdrachten van deze koppeling.' });
+            await bewaarReden(store, ctx, v.poging_id, e);
+            return mislukt('pin_koppeling_uit', 'myPOS weigert opdrachten van de kassa. Tik het bedrag met de hand in op de myPOS.', { oorzaak: e.message.slice(0, 300) });
+        }
         // myPOS weigerde de betaling vooraf (4xx): er staat niets op de terminal.
         if (e instanceof MyposFout && e.status >= 400 && e.status < 500) {
             await store.werkPinbetalingBij(ctx.orgId, v.poging_id, { stand: 'mislukt', melding: 'myPOS nam de betaling niet aan.' });

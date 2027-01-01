@@ -304,11 +304,11 @@ export default function KookbordClient() {
         body: JSON.stringify({ action: 'reset' }),
       });
       const payload = await res.json().catch(() => null) as { error?: string } | null;
-      if (!res.ok) throw new Error(String(payload?.error ?? 'Reset mislukt.'));
+      if (!res.ok) throw new Error(String(payload?.error ?? 'Opnieuw beginnen is niet gelukt.'));
       await laadMepData(selectedEventId);
       setMelding('Alle MEP-items staan weer op te doen.');
     } catch (err) {
-      setMelding(err instanceof Error ? err.message : 'Reset mislukt.');
+      setMelding(err instanceof Error ? err.message : 'Opnieuw beginnen is niet gelukt.');
     } finally {
       setResetting(false);
     }

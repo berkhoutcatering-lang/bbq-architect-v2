@@ -89,7 +89,7 @@ export default function LosLabelPagina() {
             <MetallicCard className="p-5 mb-4" hover={false}>
                 <div className="field mb-4">
                     <label>Wat staat erop?</label>
-                    <input
+                    <input aria-label="Wat staat erop?"
                         value={naam}
                         onChange={(e) => setNaam(e.target.value)}
                         placeholder="Suiker"
@@ -112,9 +112,9 @@ export default function LosLabelPagina() {
                 </div>
 
                 <div className="form-grid">
-                    <div className="field"><label>Datum</label><input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} /></div>
-                    <div className="field"><label>THT (optioneel)</label><input type="date" value={tht} onChange={(e) => setTht(e.target.value)} /></div>
-                    <div className="field full"><label>Notitie (optioneel)</label><input value={notitie} onChange={(e) => setNotitie(e.target.value)} placeholder="bv. doos 2 van 3" maxLength={120} /></div>
+                    <div className="field"><label>Datum</label><input aria-label="Datum" type="date" value={datum} onChange={(e) => setDatum(e.target.value)} /></div>
+                    <div className="field"><label>THT (optioneel)</label><input aria-label="THT (optioneel)" type="date" value={tht} onChange={(e) => setTht(e.target.value)} /></div>
+                    <div className="field full"><label>Notitie (optioneel)</label><input aria-label="Notitie (optioneel)" value={notitie} onChange={(e) => setNotitie(e.target.value)} placeholder="bv. doos 2 van 3" maxLength={120} /></div>
                 </div>
 
                 <div className="flex items-center justify-between mt-5">
@@ -129,7 +129,7 @@ export default function LosLabelPagina() {
                     {actief.length > 1 && (
                         <div className="field" style={{ minWidth: 200 }}>
                             <label>Printer</label>
-                            <select value={printerId ?? ''} onChange={(e) => { setPrinterId(e.target.value || null); kiesPrinterVoorDitApparaat(e.target.value || null); }}>
+                            <select aria-label="Printer" value={printerId ?? ''} onChange={(e) => { setPrinterId(e.target.value || null); kiesPrinterVoorDitApparaat(e.target.value || null); }}>
                                 <option value="">Kies…</option>
                                 {actief.map((p) => <option key={p.id} value={p.id}>{p.naam}</option>)}
                             </select>

@@ -4,9 +4,7 @@ import type { PlanningDag, PlanningRegel } from '@/lib/planning/planning';
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import type { OmzetOverzicht } from '@/lib/today/vandaagBlokken';
 import type { KantoorTaak } from './hotel/lijst';
-import type { KamerStand } from './hotel/stand';
-import { ruimte } from './ruimtes';
-import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, isHerinnering, kamerlamp, weekTelling, type DeurBron, type HalTaak } from './voordeur';
+import { bestellingenSamen, besteltaken, bewaard, dagLijn, deurFeiten, halTaken, halzin, herinneringZin, isHerinnering, weekTelling, type DeurBron, type HalTaak } from './voordeur';
 
 const DI = '2027-01-05', ZO = '2027-01-03', MA = '2027-01-04';
 const taak = (t: Partial<Taak>): Taak => ({ id: 't', urgentie: 'vandaag', tijd: '', titel: 'Taak', detail: '', actie: 'Open', href: '/x', bron: 'aandacht', ...t });
@@ -123,16 +121,22 @@ const order = (id: number, d: string): BestelOrderRij => ({
 
 describe('halzin', () => {
     it('werkdag: bestellingen en wat niet kan wachten, geen randzaken', () => {
-        expect(halzin({ soort: 'werk', vandaag: DI, lijst: bouwBestellijst([order(1, DI)], DI), nu: 2, rand: 5, onzeker: false })).toBe('1 bestelling vandaag, 1 nog klaarzetten. 2 dingen kunnen niet wachten.');
+        expect(halzin({ soort: 'werk', vandaag: DI, lijst: bouwBestellijst([order(1, DI)], DI), nu: 2, totaal: 2, rand: 5, onzeker: false })).toBe('1 bestelling vandaag, 1 nog klaarzetten. 2 dingen kunnen niet wachten.');
+    });
+    it('ligt er naast de lijst een bestelling, dan noemt hij het totaal dat ook op /kantoor staat', () => {
+        const zin = (nu: number, totaal: number) => halzin({ soort: 'werk', vandaag: DI, lijst: bouwBestellijst([order(1, DI)], DI), nu, totaal, rand: 0, onzeker: false });
+        expect(zin(14, 15)).toBe('1 bestelling vandaag, 1 nog klaarzetten. In totaal kunnen 15 dingen niet wachten.');
+        /* Alleen de bestelling zelf: die staat al in de eerste zin. */
+        expect(zin(0, 1)).toBe('1 bestelling vandaag, 1 nog klaarzetten.');
     });
     it('zondag: de eerste dag met bestellingen, en de randzaken', () => {
         const lijst = bouwBestellijst([order(1, DI), order(2, DI)], ZO, 'zondag');
-        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, rand: 3, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. 3 randzaken liggen klaar; wat je laat liggen, staat er morgen nog.');
-        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, rand: 0, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. Verder ligt er niets.');
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, totaal: 0, rand: 3, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. 3 randzaken liggen klaar; wat je laat liggen, staat er morgen nog.');
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst, nu: 0, totaal: 0, rand: 0, onzeker: false })).toBe('Dinsdag 5 januari 2 bestellingen. Verder ligt er niets.');
     });
     it('maandag: telt alleen deze week', () => {
         const lijst = bouwBestellijst([order(1, DI), order(2, '2027-01-12')], MA, 'maandag');
-        expect(halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, rand: 1, onzeker: false })).toBe('1 bestelling deze week. 1 randzaak ligt klaar.');
+        expect(halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, totaal: 0, rand: 1, onzeker: false })).toBe('1 bestelling deze week. 1 randzaak ligt klaar.');
     });
     describe('de korte dagstart van maandag', () => {
         const taken = (n: number, klaar = 0) => Array.from({ length: n }, (_, i) => ({ id: i, tekst: 'x', minuten: null, klaar: i < klaar }));
@@ -142,7 +146,7 @@ describe('halzin', () => {
         ];
         const los = [regel({ id: 'l3', soort: 'levering' }), regel({ id: 'v3', soort: 'voorbereiding' })];
         const lijst = bouwBestellijst([order(1, DI), order(2, DI), order(3, '2027-01-12')], MA, 'maandag');
-        const zin = (mist: string[], over = {}) => halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, rand: 1, onzeker: mist.length > 0, week: weekTelling(planning, los, mist, MA), ...over });
+        const zin = (mist: string[], over = {}) => halzin({ soort: 'maandag', vandaag: MA, lijst, nu: 0, totaal: 0, rand: 1, onzeker: mist.length > 0, week: weekTelling(planning, los, mist, MA), ...over });
 
         it('telt bestellingen, opdrachten, leveringen en open taken tot en met zaterdag', () => {
             expect(weekTelling(planning, los, [], MA)).toEqual({ opdrachten: 2, leveringen: 1, taken: 6, bestellijstStuk: false, dagOnbekend: 1 });
@@ -160,32 +164,9 @@ describe('halzin', () => {
         });
     });
     it('zegt nooit dat er niets ligt als er iets niet geladen kon worden', () => {
-        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst: null, nu: 0, rand: 0, onzeker: true })).toBe('');
+        expect(halzin({ soort: 'zondag', vandaag: ZO, lijst: null, nu: 0, totaal: 0, rand: 0, onzeker: true })).toBe('');
     });
     it('bewaard', () => expect([bewaard(0), bewaard(1), bewaard(3)]).toEqual(['Geen randzaken bewaard', '1 randzaak bewaard voor zondag', '3 randzaken bewaard voor zondag']));
-});
-
-const kamer = (slug: string, lampje: KamerStand['lampje'], open = true) => ({ slug, open, lampje }) as KamerStand;
-
-describe('kamerlamp', () => {
-    const basis = { soort: 'werk' as const, vandaag: DI, nu: [], rand: [], kamers: [kamer('factuur-prijs', 'proef'), kamer('ontvangst', 'klaar'), kamer('keuken', 'vrij', false)], planning: [] };
-    const { nu, rand } = halTaken([kant({}), kant({ id: 'tel', kamer: 'ontvangst', soort: 'tellen' })], []);
-    it('op een werkdag brandt de lamp alleen voor wat vandaag moet', () => {
-        expect(kamerlamp(ruimte('ontvangst')!, { ...basis, nu, rand })).toEqual({ lamp: 'wacht', zin: '1 ding voor vandaag' });
-        expect(kamerlamp(ruimte('factuur')!, { ...basis, nu, rand })).toEqual({ lamp: 'vrij', zin: '1 voor zondag' });
-    });
-    it('op zondag brandt hij ook voor randzaken', () => {
-        expect(kamerlamp(ruimte('factuur')!, { ...basis, soort: 'zondag', vandaag: ZO, nu, rand })).toEqual({ lamp: 'wacht', zin: '1 voor jou' });
-    });
-    it('anders zegt hij wat de agents doen, of dat er nog niemand werkt', () => {
-        expect(kamerlamp(ruimte('factuur')!, basis).zin).toBe('Draait op proef');
-        expect(kamerlamp(ruimte('ontvangst')!, basis)).toEqual({ lamp: 'klaar', zin: 'Alles klaar' });
-        expect(kamerlamp(ruimte('keuken')!, basis).zin).toBe('Hier werk je zelf');
-    });
-    it('verzint niets zolang de stand niet bekend is', () => {
-        expect(kamerlamp(ruimte('factuur')!, { ...basis, kamers: null }).zin).toBe('');
-        expect(kamerlamp(ruimte('planning')!, { ...basis, planning: null }).zin).toBe('');
-    });
 });
 
 describe('bestellingen op tafel in de kamer Klant', () => {
@@ -203,4 +184,8 @@ describe('bestellingen op tafel in de kamer Klant', () => {
         expect(samen.href).toBe('/verkoop/webshop');
         expect(samen.onder).toBe('Ze staan per dag bij Webshop');
     });
+});
+
+it('telt betalingsherinneringen, niet regels: één afzender kan er meer gestuurd hebben', () => {
+    expect(herinneringZin([{ titel: '5 betalingsherinneringen van Proef' }, { titel: 'Betalingsherinnering van 2e Proef' }])).toBe('6 betalingsherinneringen');
 });

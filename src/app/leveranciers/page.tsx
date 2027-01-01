@@ -26,7 +26,8 @@ import NummersLade from './_components/NummersLade';
 import MargeAlertBanner from '@/components/voorraad/MargeAlertBanner';
 import { useBonScan } from '@/components/voorraad/useBonScan';
 import Button from '@/components/Button';
-import { Werkblad, WerkbladKop, Tafel, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, MeerMenu, type MeerItem } from '@/components/werkblad/Werkblad';
+import { useBewaard } from '@/lib/useBewaard';
+import { Werkblad, WerkbladKop, Tafel, Werkbalk, FilterChips, Lijst, Rij, Label, Leeg, Melding, MeerMenu, type MeerItem } from '@/components/werkblad/Werkblad';
 
 const GOLD = '#eab750';
 
@@ -50,7 +51,8 @@ interface Leverancier {
     /* 1 = kostprijs-leverancier, 2+ = volgorde winkelkeuze, null = doet niet mee. */
     voorkeur_rang: number | null;
     created_at: string;
-    pendingMutations?: number;
+    /** Wachtende prijswijzigingen; null = nu niet te tellen. */
+    pendingMutations?: number | null;
 }
 
 const KNOWN_PORTALS = [
@@ -79,8 +81,12 @@ export default function LeveranciersPage() {
     const showConfirm = useConfirm();
     const searchParams = useSearchParams();
     const router = useRouter();
-    const [leveranciers, setLeveranciers] = useState<Leverancier[]>([]);
-    const [loading, setLoading] = useState(true);
+    /* De lijst van de vorige keer staat er meteen; aanpassen kan zodra hij ververst is. */
+    const { begin, oud, vers, mislukt } = useBewaard<Leverancier[]>('leverancierslijst');
+    const [leveranciers, setLeveranciers] = useState<Leverancier[]>(begin?.waarde ?? []);
+    const [loading, setLoading] = useState(begin === null);
+    /* Lukte verversen niet, dan blijft de lijst te bekijken; aanpassen kan weer als hij ververst is. */
+    const [fout, setFout] = useState<string | null>(null);
     const [wizardOpen, setWizardOpen] = useState(false);
     const [extPanelOpen, setExtPanelOpen] = useState(false);
     const [reviewOpen, setReviewOpen] = useState<{ id: number; naam: string } | null>(null);
@@ -96,25 +102,20 @@ export default function LeveranciersPage() {
         setLoading(true);
         try {
             const r = await fetch('/api/leveranciers');
-            const d = await r.json();
+            const d = await r.json().catch(() => null);
             if (!r.ok) throw new Error(d?.error || 'kon leveranciers niet laden');
-            const list: Leverancier[] = d.data || [];
-            /* Fetch pending counts in parallel */
-            const counts = await Promise.all(list.map(async (lev) => {
-                try {
-                    const r = await fetch(`/api/leveranciers/${lev.id}/mutations`);
-                    if (!r.ok) return 0;
-                    const dd = await r.json();
-                    return dd.count || 0;
-                } catch { return 0; }
-            }));
-            setLeveranciers(list.map((lev, i) => ({ ...lev, pendingMutations: counts[i] })));
+            if (!Array.isArray(d?.data)) throw new Error('kon leveranciers niet laden');
+            const lijst = d.data as Leverancier[];
+            setLeveranciers(lijst);
+            setFout(null);
+            vers(lijst, lijst.every(l => l.pendingMutations !== null));
         } catch (e) {
-            showToast((e as Error).message, 'error');
+            mislukt();
+            setFout((e as Error).message);
         } finally {
             setLoading(false);
         }
-    }, [showToast]);
+    }, [vers, mislukt]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -166,9 +167,10 @@ export default function LeveranciersPage() {
         && (toon === 'alles' || (l.pendingMutations ?? 0) > 0),
     );
     const teNakijken = leveranciers.filter(l => (l.pendingMutations ?? 0) > 0);
+    const tellingOnbekend = leveranciers.some(l => l.pendingMutations === null);
     const zonderMail = leveranciers.filter(l => !l.email);
     const namen = (lijst: Leverancier[]) => `${lijst.slice(0, 3).map(l => l.naam).join(', ')}${lijst.length > 3 ? ` en nog ${lijst.length - 3}` : ''}`;
-    const eersteKeer = loading && leveranciers.length === 0;
+    const eersteKeer = (loading || fout !== null) && leveranciers.length === 0;
 
     return (
         <RequireTier feature="price_intelligence">
@@ -192,6 +194,13 @@ export default function LeveranciersPage() {
                         ],
                     }}
                 />
+
+                {fout !== null && (
+                    <Melding icoon={<AlertTriangle size={15} />} actie={<Button size="sm" loading={loading} disabled={loading} onClick={load}>Opnieuw proberen</Button>}>
+                        De leveranciers konden niet geladen worden.{leveranciers.length > 0 ? ' Je ziet de lijst van de vorige keer.' : ''}{oud ? ' Aanpassen kan weer als het laden lukt.' : ''}
+                    </Melding>
+                )}
+                {tellingOnbekend && <Melding icoon={<AlertTriangle size={15} />} actie={<Button size="sm" loading={loading} disabled={loading} onClick={load}>Opnieuw proberen</Button>}>Hoeveel nieuwe prijzen er wachten is nu onbekend. De rest van de lijst klopt.</Melding>}
 
                 <MargeAlertBanner versie={margeVersie} />
 
@@ -228,8 +237,8 @@ export default function LeveranciersPage() {
                 
                 <div>
                     <Lijst>
-                        {eersteKeer && <Leeg titel="Leveranciers laden" />}
-                        {!loading && leveranciers.length === 0 && (
+                        {eersteKeer && <Leeg titel={fout !== null && !loading ? 'Leveranciers onbekend' : 'Leveranciers laden'} />}
+                        {!eersteKeer && leveranciers.length === 0 && (
                             <Leeg
                                 icoon={<Store size={20} />}
                                 titel="Nog geen leveranciers"
@@ -240,16 +249,17 @@ export default function LeveranciersPage() {
                         {leveranciers.length > 0 && gefilterd.length === 0 && (
                             <Leeg icoon={<Search size={20} />} titel="Geen leveranciers gevonden" tekst="Pas je zoekwoord of het filter aan." />
                         )}
-                        {gefilterd.map(lev => (
+                        <div className="contents" inert={oud && fout === null}>{gefilterd.map(lev => (
                             <LeverancierCard
-                                key={lev.id}
+                                key={`${lev.id}-${oud}`}
                                 lev={lev}
+                                alleenKijken={oud}
                                 onArchive={() => archive(lev.id, lev.naam)}
                                 onRefresh={load}
                                 onReview={() => setReviewOpen({ id: lev.id, naam: lev.naam })}
                                 onNummers={() => setNummersOpen({ id: lev.id, naam: lev.naam })}
                             />
-                        ))}
+                        ))}</div>
                     </Lijst>
                 </div>
 
@@ -294,7 +304,7 @@ function safeHostname(url: string | null | undefined): string | null {
     }
 }
 
-function LeverancierCard({ lev, onArchive, onRefresh, onReview, onNummers }: { lev: Leverancier; onArchive: () => void; onRefresh: () => void; onReview: () => void; onNummers: () => void }) {
+function LeverancierCard({ lev, alleenKijken, onArchive, onRefresh, onReview, onNummers }: { lev: Leverancier; /** De lijst is nog van de vorige keer. */ alleenKijken: boolean; onArchive: () => void; onRefresh: () => void; onReview: () => void; onNummers: () => void }) {
     const showToast = useToast();
     const router = useRouter();
     /* Levertijd (fix #3): stuurt de 'bestel vóór'-datum per leverancier op /inkoop.
@@ -349,7 +359,7 @@ function LeverancierCard({ lev, onArchive, onRefresh, onReview, onNummers }: { l
     const prijslijsten = `/leveranciers/${lev.id}/prijslijsten`;
 
     const sub = [
-        `${lev.products_count} producten`,
+        lev.products_count == null ? null : `${lev.products_count} producten`,
         `laatste sync ${fmtRelative(lev.last_sync_at)}`,
         methodLabel,
         lev.scope_filter === 'food_drinks' ? 'alleen food en drinks' : lev.scope_filter === 'custom' ? 'eigen selectie' : null,
@@ -362,7 +372,7 @@ function LeverancierCard({ lev, onArchive, onRefresh, onReview, onNummers }: { l
         { label: 'Historie', icon: <History size={15} />, href: `/leveranciers/historie/${lev.id}` },
         ...(lev.portal_url ? [{ label: 'Open portal', icon: <ExternalLink size={15} />, onClick: () => { if (lev.portal_url) window.open(lev.portal_url, '_blank', 'noopener,noreferrer'); } }] : []),
         { label: 'Status verversen', icon: <RefreshCw size={15} />, onClick: onRefresh },
-        { label: 'Archiveren', icon: <Trash2 size={15} />, onClick: onArchive, gevaarlijk: true },
+        ...(alleenKijken ? [] : [{ label: 'Archiveren', icon: <Trash2 size={15} />, onClick: onArchive, gevaarlijk: true }]),
     ];
 
     return (
@@ -395,6 +405,7 @@ function LeverancierCard({ lev, onArchive, onRefresh, onReview, onNummers }: { l
                 <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     {/* Voorkeur-rang: 1 = rekent de kostprijs, 2+ = winkelkeuze in de bestellijst */}
                     <select
+                        disabled={alleenKijken}
                         value={lev.voorkeur_rang ?? ''}
                         onChange={(e) => saveRang(e.target.value)}
                         aria-label={`Voorkeur ${lev.naam}`}
@@ -420,6 +431,7 @@ function LeverancierCard({ lev, onArchive, onRefresh, onReview, onNummers }: { l
                         <Clock size={12} />
                         <input
                             type="number" min={0} max={365}
+                            disabled={alleenKijken}
                             value={leadEdit}
                             onChange={(e) => setLeadEdit(e.target.value)}
                             onBlur={saveLeadTime}

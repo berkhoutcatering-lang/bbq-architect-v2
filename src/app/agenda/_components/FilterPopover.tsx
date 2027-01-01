@@ -69,7 +69,7 @@ export default function FilterPopover({ calendars, value, onChange }: FilterPopo
                 aria-expanded={open}
                 data-agenda-filter-trigger
                 style={{
-                    padding: '7px 12px', borderRadius: 8,
+                    padding: '7px 12px', minHeight: 36, borderRadius: 8,
                     background: activeCount > 0 ? 'rgba(234,183,80,.08)' : 'rgba(255,255,255,.04)',
                     border: `1px solid ${activeCount > 0 ? 'rgba(234,183,80,.35)' : 'var(--border)'}`,
                     color: activeCount > 0 ? '#eab750' : 'var(--muted)',

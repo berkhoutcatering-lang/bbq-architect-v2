@@ -51,7 +51,7 @@ export default function LogistiekPanel({ eventId }: Props) {
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
     );
 
-    /* Load + realtime hook zodat field-page-toggles direct doorkomen. */
+    /* Laden bij openen. Afvinken vanaf een ander toestel zie je na opnieuw openen. */
     useEffect(() => {
         if (!supabase || !orgId) return;
         let cancelled = false;
@@ -71,27 +71,7 @@ export default function LogistiekPanel({ eventId }: Props) {
             }
         })();
 
-        const ch = supabase
-            .channel(`event_checklist_${eventId}`)
-            .on('postgres_changes',
-                { event: '*', schema: 'public', table: 'event_checklist_items', filter: `event_id=eq.${eventId}` },
-                () => {
-                    /* Refetch i.p.v. delta-merge — simpel, robuust, één bron van waarheid. */
-                    if (!supabase || !orgId) return;
-                    supabase
-                        .from('event_checklist_items')
-                        .select('*')
-                        .eq('event_id', eventId)
-                        .eq('organization_id', orgId)
-                        .order('category', { ascending: true })
-                        .order('sort_order', { ascending: true })
-                        .then(({ data }) => {
-                            if (!cancelled) setItems(((data ?? []) as DbChecklistItem[]).filter(c => !c.ai_pending));
-                        });
-                })
-            .subscribe();
-
-        return () => { cancelled = true; supabase?.removeChannel(ch); };
+        return () => { cancelled = true; };
     }, [eventId, orgId, showToast]);
 
     /* Group per categorie. */

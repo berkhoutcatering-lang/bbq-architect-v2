@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cadeaubonVanRegels, controleLabel, dagTotalen, euro, geldigeDatum, meldingSamenvatting, vandaagAmsterdam, verschilLabel, type BonRij } from './overzicht';
+import { cadeaubonVanRegels, controleLabel, dagstatenZin, dagTotalen, euro, geldigeDatum, meldingSamenvatting, openVerschil, vandaagAmsterdam, verschilLabel, type BonRij } from './overzicht';
 
 const bon = (o: Partial<BonRij>): BonRij => ({
     id: crypto.randomUUID(), soort: 'verkoop', status: 'afgerond', totaal_cents: 0, omzet_incl_cents: 0, btw: {}, statiegeld_cents: 0,
@@ -81,5 +81,17 @@ describe('kleine hulpjes', () => {
         expect(geldigeDatum('2027-02-30', '2027-03-06')).toBe('2027-03-06');
         expect(geldigeDatum('2027-02-28', '2027-03-06')).toBe('2027-02-28');
         expect(geldigeDatum(null, 'x')).toBe('x');
+    });
+});
+
+describe('dagstaten: de kop telt eerlijk', () => {
+    const d = (o: Partial<Parameters<typeof openVerschil>[0]> = {}) => ({ status: 'definitief', verschillen: [], pin_verschil_cents: 0, contant_verschil_cents: 0, ...o });
+    it('een pin- of contantverschil is een open verschil', () => {
+        expect(dagstatenZin([d(), d({ pin_verschil_cents: -250 }), d({ contant_verschil_cents: 100 })])).toBe('3 afgesloten dagen · 2 met een pin- of contantverschil');
+        expect(dagstatenZin([d({ verschillen: [{}], contant_verschil_cents: 5 })])).toBe('1 afgesloten dag · 1 waar tablet en bonnen verschillen · 1 met een pin- of contantverschil');
+    });
+    it('alles klopt of is goedgekeurd: geen open verschillen', () => {
+        expect(dagstatenZin([d(), d({ status: 'goedgekeurd', pin_verschil_cents: 500, verschillen: [{}] })])).toBe('2 afgesloten dagen · geen open verschillen');
+        expect(dagstatenZin([])).toBeUndefined();
     });
 });

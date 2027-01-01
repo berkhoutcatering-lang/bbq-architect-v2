@@ -17,10 +17,12 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { OPRUIM_NOTITIE } from '@/lib/winkel/opruimen';
 import { EanSchema, eanFoutMelding } from '@/lib/winkel/toonbankVelden';
 import { bezetMelding, eanBijAnderProduct, supabaseEanOpslag } from '@/lib/winkel/eanKoppelen';
 import { evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
 import { controleerEtiket } from '@/lib/winkel/opGewicht';
+import { datumNL, urgentie } from '@/lib/winkel/afdelingen';
 
 type ActionResult<T = unknown> = { data: T } | { error: string };
 
@@ -470,14 +472,54 @@ export async function boekStukAf(input: unknown): Promise<ActionResult<{ status:
     if (!parsed.success) return { error: eersteFout(parsed.error) };
     const s = await ingelogdMetOrg();
     if (!s) return NIET_INGELOGD;
+    /* Over de datum gaat nooit naar de keuken, ook niet vanaf een scherm dat al even openstaat. */
+    if (parsed.data.wat === 'naar_keuken') {
+        const { data, error } = await s.supabase.from('winkel_stuks').select('tht').eq('organization_id', s.orgId).in('id', parsed.data.stukIds);
+        if (error) return { error: 'De datums waren nu niet te lezen. Er is niets afgeboekt.' };
+        const vandaag = datumNL(new Date());
+        if ((data ?? []).some((x) => urgentie(x.tht as string, vandaag) === 'over')) return { error: 'De datum is voorbij. Dit kan alleen nog weg.' };
+    }
     let bestond = true;
+    let gedaan = 0;
     for (const id of parsed.data.stukIds) {
         const { data, error } = await s.supabase.rpc('winkel_stuk_afboeken', { p_org: s.orgId, p_stuk_id: id, p_wat: parsed.data.wat, p_notitie: parsed.data.notitie });
-        if (error) return { error: error.code === 'P0002' ? 'Dit stuk bestaat niet (meer).' : error.message };
+        if (error) {
+            const fout = error.code === 'P0002' ? 'Dit stuk bestaat niet (meer).' : error.message;
+            if (gedaan === 0) return { error: fout };
+            await evalueerWinkelMeldingen(s.orgId);
+            ververs();
+            return { error: `${gedaan} van ${parsed.data.stukIds.length} afgeboekt, daarna ging het mis: ${fout}` };
+        }
+        gedaan++;
         if (!(data as { bestond?: boolean } | null)?.bestond) bestond = false;
     }
     /* De voorraad en de THT-meldingen veranderen mee (een melding verdwijnt als de stuks weg zijn). */
     await evalueerWinkelMeldingen(s.orgId);
     ververs();
     return { data: { status: parsed.data.wat, bestond } };
+}
+
+/* ── Schoon tellen ───────────────────────────────────────────────────────── */
+
+export interface SchoonGeteld { afgeboekt: number; alWeg: number; opnieuwTellen: { id: string; naam: string }[] }
+
+/**
+ * Pakjes over de datum die er niet meer liggen, van de lijst halen. Geen derving en geen voorraadmutatie:
+ * niemand weet of ze verkocht of weggegooid zijn. Alles of niets (één databasefunctie).
+ */
+export async function telPakjesSchoon(input: unknown): Promise<ActionResult<SchoonGeteld>> {
+    const parsed = z.object({ stukIds: z.array(uuid).min(1).max(1000) }).safeParse(input);
+    if (!parsed.success) return { error: eersteFout(parsed.error) };
+    const s = await ingelogdMetOrg();
+    if (!s) return NIET_INGELOGD;
+    const { data, error } = await s.supabase.rpc('winkel_stuks_schoon_tellen', { p_org: s.orgId, p_stuk_ids: parsed.data.stukIds, p_notitie: OPRUIM_NOTITIE });
+    if (error) {
+        /* De databasefunctie staat klaar maar is nog niet gedraaid (20270108120000_pakjes_schoon_tellen). */
+        if (error.code === 'PGRST202' || error.code === '42883') return { error: 'Schoon tellen werkt nog niet: daar is eerst een kleine databasewijziging voor nodig. Er is niets afgeboekt.' };
+        return { error: error.code === 'P0002' ? 'Een pakje bestaat niet meer. Er is niets afgeboekt: open de lijst opnieuw.' : `Er is niets afgeboekt: ${error.message}` };
+    }
+    const u = data as { afgeboekt: number; al_weg: number; opnieuw_tellen: { id: string; naam: string }[] };
+    await evalueerWinkelMeldingen(s.orgId);
+    ververs();
+    return { data: { afgeboekt: Number(u.afgeboekt), alWeg: Number(u.al_weg), opnieuwTellen: u.opnieuw_tellen ?? [] } };
 }
