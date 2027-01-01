@@ -24,6 +24,7 @@ describe('vindWerkruimte', () => {
         expect(vindWerkruimte('/winkel/leveringen')?.tab?.label).toBe('Leveringen');
         expect(vindWerkruimte('/winkel/bestellijst')?.tab?.label).toBe('Bestellijst');
         expect(vindWerkruimte('/winkel/speedy')?.tab?.label).toBe('Speedy System');
+        expect(vindWerkruimte('/winkel/etiketten')?.tab?.label).toBe('Etiketten');
         expect(vindWerkruimte('/voorraad/winkel/bestellen')?.tab?.label).toBe('Assortiment');
         expect(vindWerkruimte('/voorraad')?.section.slug).toBe('voorraad');
         expect(vindWerkruimte('/voorraad')?.tab?.label).toBe('Voorraad');

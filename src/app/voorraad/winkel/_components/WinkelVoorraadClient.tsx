@@ -602,6 +602,7 @@ function ProductDrawer({ p, data, actief, onClose }: { p: WinkelProductRij; data
                             <input className="kf-input" inputMode="decimal" value={kiloprijs} onChange={(e) => setKiloprijs(e.target.value)} />
                             <span style={{ fontSize: 12, color: 'var(--muted)' }}>Een sticker die al geprint is, houdt zijn eigen prijs.{p.artikel?.sticker_plu != null ? ` Stickernummer ${p.artikel.sticker_plu}.` : ''}</span>
                         </label>
+                        <Link href={`/winkel/etiketten?product=${p.id}`} style={{ fontSize: 13, color: 'var(--brand)' }}>Ingrediënten en allergenen uit je receptuur halen</Link>
                         <EtiketVelden waarde={etiket} binnenPerSticker={p.sticker.binnen_per_sticker} onChange={setEtiket} />
                     </div>
                 )}

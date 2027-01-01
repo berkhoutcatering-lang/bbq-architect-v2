@@ -8,11 +8,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EenheidRij, PartijRij } from './afronden';
 import { JOB_KOLOMMEN } from '../labelprinter/db';
+import { laadBouwsteenAllergenen, type BouwsteenAllergenen } from '../etiket/bouwsteen';
 
 export interface PartijDetail {
     partij: PartijRij;
     eenheden: EenheidRij[];
-    component: { id: number; name: string; allergenen: string[]; bewaaradvies: string | null } | null;
+    component: { id: number; name: string; allergenen: BouwsteenAllergenen; bewaaradvies: string | null } | null;
     event: { id: number; name: string; date: string } | null;
     personeel: { id: string; naam: string } | null;
     printJobs: Array<Record<string, unknown>>;
@@ -59,10 +60,10 @@ export async function laadPartijDetail(
     if (!partij) return { ok: false, status: 404, error: 'Partij niet gevonden' };
     const p = partij as PartijRij;
 
-    const [eenhedenRes, compRes, allergRes, jobsRes, eventRes, persRes, haccpRes, ingrRes] = await Promise.all([
+    const [eenhedenRes, compRes, allergenen, jobsRes, eventRes, persRes, haccpRes, ingrRes] = await Promise.all([
         supabase.from('voorraad_eenheden').select('*').eq('partij_id', partijId).order('volgnummer', { ascending: true }),
         supabase.from('components').select('id, name, bewaaradvies').eq('id', p.component_id).maybeSingle(),
-        supabase.from('component_allergens').select('allergen_code, allergens(nl_label)').eq('component_id', p.component_id).eq('organization_id', orgId),
+        laadBouwsteenAllergenen(supabase, orgId, Number(p.component_id)),
         supabase.from('print_jobs').select(JOB_KOLOMMEN).eq('partij_id', partijId).order('created_at', { ascending: false }).limit(50),
         p.event_id ? supabase.from('events').select('id, name, date').eq('id', p.event_id).maybeSingle() : Promise.resolve({ data: null }),
         p.personeel_id ? supabase.from('personeel').select('id, naam').eq('id', p.personeel_id as string).maybeSingle() : Promise.resolve({ data: null }),
@@ -114,10 +115,6 @@ export async function laadPartijDetail(
         }
     }
     const herkomst: PartijDetail['herkomst'] = ingr.map((i) => ({ ...i, laatsteOntvangst: i.inventory_id != null ? laatsteOntvangst.get(i.inventory_id) ?? null : null }));
-
-    const allergenen = ((allergRes.data ?? []) as Array<{ allergen_code: string; allergens: { nl_label: string } | { nl_label: string }[] | null }>)
-        .map((r) => (Array.isArray(r.allergens) ? r.allergens[0]?.nl_label : r.allergens?.nl_label) ?? r.allergen_code)
-        .filter((x): x is string => !!x);
 
     const comp = compRes.data as { id: number; name: string; bewaaradvies: string | null } | null;
 
