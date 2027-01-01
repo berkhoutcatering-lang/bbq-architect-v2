@@ -123,6 +123,9 @@ export const CONTROLE_LABEL: Record<string, string> = {
     goedkeuring_ontbreekt: 'Boven vrij zonder goedkeuring',
     goedkeuring_ongeldig: 'Goedkeuring klopt niet',
     goedkeuring_nodig: 'Offline boven vrij: goedkeuren',
+    prijscode_niet_binnen: 'Pakje niet binnengemeld',
+    prijscode_code: 'Prijscode klopt niet',
+    prijscode_prijs: 'Andere prijs dan op het pakje',
     order_komt_tekort: 'Webshoporder komt tekort',
     dagstaat_verschil: 'Dagstaat wijkt af van de bonnen',
     /* Review M2 (klein 3, 5 en 10). */
@@ -227,4 +230,27 @@ export function geldigeDatum(v: string | null | undefined, terugval: string): st
     if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return terugval;
     const d = new Date(`${v}T00:00:00Z`);
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : terugval;
+}
+
+interface DagstaatVerschil { status: string; verschillen: readonly unknown[] | null; pin_verschil_cents: number | null; contant_verschil_cents: number | null }
+/**
+ * Wat er aan een dagstaat niet klopt. Twee soorten: de tablet telt anders dan de bonnen
+ * (`bonnen`), of het geld telt anders dan de Toonbank (`geld`: pin of contant).
+ * Goedgekeurd door een Admin = niet meer open.
+ */
+export function openVerschil(d: DagstaatVerschil): { bonnen: boolean; geld: boolean } {
+    if (d.status === 'goedgekeurd') return { bonnen: false, geld: false };
+    return { bonnen: (d.verschillen ?? []).length > 0, geld: Number(d.pin_verschil_cents ?? 0) !== 0 || Number(d.contant_verschil_cents ?? 0) !== 0 };
+}
+
+/** De kop van Dagstaten: "geen open verschillen" alleen als ook pin en contant kloppen. */
+export function dagstatenZin(lijst: readonly DagstaatVerschil[]): string | undefined {
+    if (!lijst.length) return undefined;
+    const open = lijst.map(openVerschil);
+    const bonnen = open.filter((v) => v.bonnen).length, geld = open.filter((v) => v.geld).length;
+    const delen = [`${lijst.length} afgesloten ${lijst.length === 1 ? 'dag' : 'dagen'}`];
+    if (bonnen) delen.push(`${bonnen} waar tablet en bonnen verschillen`);
+    if (geld) delen.push(`${geld} met een pin- of contantverschil`);
+    if (!bonnen && !geld) delen.push('geen open verschillen');
+    return delen.join(' · ');
 }

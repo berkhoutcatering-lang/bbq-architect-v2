@@ -11,6 +11,8 @@ import { ActiveResourceProvider } from '@/lib/ActiveResourceContext';
 import Breadcrumbs from '@/components/Breadcrumbs';
 import BottomNav from '@/components/BottomNav';
 import OfflineIndicator from '@/components/OfflineIndicator';
+import StandVan from '@/components/StandVan';
+import Laadtijd from '@/components/Laadtijd';
 import WerkruimteBalk from '@/components/werkruimte/WerkruimteBalk';
 import TegelschermHost from '@/components/werkruimte/TegelschermHost';
 import ErrorBoundaryLogger from '@/components/ErrorBoundaryLogger';
@@ -264,6 +266,8 @@ function AppShellInner({ children }: { children: ReactNode }) {
           {!inHal && !vragen && voordeur !== null && <FAB />}
           <OnboardingWizard />
           <OfflineIndicator />
+          <StandVan />
+          <Laadtijd />
           {!inHal && <ContextualHelp />}
         </AiStudioProvider>
       </ActiveResourceProvider>

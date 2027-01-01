@@ -2,12 +2,13 @@
 
 /** Het weekrapport en de btw. Alleen beeld; er wordt hier niets ingediend of vastgezet. */
 import Link from 'next/link';
-import { Check } from 'lucide-react';
-import { Lijst, Rij } from '@/components/werkblad/Werkblad';
+import { Check, Clock } from 'lucide-react';
+import { Lijst, Melding, Rij } from '@/components/werkblad/Werkblad';
 import { formatEur } from '@/lib/format';
 import { BTW_SCHERM, dagMaand, type BtwStand } from '@/lib/kantoor/cijfers/btw';
 import type { CijferStand } from '@/lib/kantoor/cijfers/laden';
-import { verschilZin, type Weekrapport } from '@/lib/kantoor/cijfers/rapport';
+import { verschilZin, verschovenZin, type Weekrapport } from '@/lib/kantoor/cijfers/rapport';
+import { openKassadagZin } from '@/lib/toonbank/verkoopdag';
 import s from './werk.module.css';
 
 const euro = (cents: number) => formatEur(cents / 100);
@@ -32,6 +33,7 @@ export function WeekrapportKaart({ week: w }: { week: Weekrapport }) {
                 <section><h3>Per dag</h3><Staven rijen={w.dagen.map((d) => ({ naam: dagNaam(d.dag), cents: d.cents }))} /></section>
                 {w.best.length > 0 && <section><h3>Best verkocht</h3><Staven rijen={w.best} /></section>}
             </div>
+            {verschovenZin(w) && <p className={s.klein}>{verschovenZin(w)}</p>}
             {(w.voorlopig || w.onlineCents > 0 || w.facturen.aantal > 0) && <p className={s.klein}>
                 {w.voorlopig && 'Morgen is deze week helemaal af. '}
                 {w.onlineCents > 0 && `${euro(w.onlineCents)} hiervan is vooraf online betaald. `}
@@ -67,5 +69,6 @@ export default function CijferBlad({ cijfers, fout }: { cijfers: CijferStand | n
     if (!cijfers) return <p role="status">{fout ? 'De cijfers konden niet gelezen worden. Vernieuw de pagina om het nog eens te proberen.' : 'De cijfers worden opgeteld…'}</p>;
     /* Is de btw aan de beurt, dan staat die bovenaan. */
     const week = cijfers.week && <WeekrapportKaart key="week" week={cijfers.week} />, btw = cijfers.btw && <BtwKaart key="btw" btw={cijfers.btw} />;
-    return <div className={s.zijde}>{cijfers.btw?.fase === 'klaarzetten' && cijfers.btw.dagenOver <= 14 ? [btw, week] : [week, btw]}</div>;
+    const open = cijfers.openKassadag && <Melding key="kassadag" icoon={<Clock size={15} aria-hidden />}>{openKassadagZin(cijfers.openKassadag)}</Melding>;
+    return <div className={s.zijde}>{open}{cijfers.btw?.fase === 'klaarzetten' && cijfers.btw.dagenOver <= 14 ? [btw, week] : [week, btw]}</div>;
 }

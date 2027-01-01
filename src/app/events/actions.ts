@@ -27,6 +27,7 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { veiligBijwerken } from '@/lib/bewerken';
 import { applyConsumption } from '@/lib/dal/stockMutation';
 
 /* Schema is bewust ruimhartig — legacy events kennen statussen als
@@ -45,7 +46,7 @@ const EventSchema = z.object({
   type: z.string().max(50).optional().nullable(),
   status: z.enum([
     'concept', 'pending', 'bevestigd', 'voltooid', 'geannuleerd',
-    'confirmed', 'completed', 'cancelled', // legacy
+    'optie', 'confirmed', 'completed', 'cancelled', // legacy
   ]).optional().default('concept'),
   /* Open velden voor menu, prep, notities — backend valideert deeper als nodig. */
   menu: z.unknown().optional(),
@@ -56,7 +57,8 @@ const EventSchema = z.object({
 
 export type EventInput = z.input<typeof EventSchema>;
 
-export async function upsertEvent(input: unknown): Promise<
+/** `basis` = het event waarmee het formulier openging: alleen jouw wijzigingen gaan mee (lib/bewerken). */
+export async function upsertEvent(input: unknown, basis?: Record<string, unknown> | null): Promise<
   | { data: { id: string; name: string; date: string } }
   | { error: string; fields?: Record<string, string[]> }
 > {
@@ -71,6 +73,16 @@ export async function upsertEvent(input: unknown): Promise<
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: 'Niet ingelogd' };
+
+  if (parsed.data.id && basis) {
+    const { id, ...rest } = parsed.data;
+    const r = await veiligBijwerken(supabase, 'events', id!, rest, basis);
+    if (r.ok === false) return { error: r.error };
+    revalidatePath('/agenda');
+    revalidatePath('/events');
+    revalidatePath(`/events/${id}/hub`);
+    return { data: { id: String(r.huidig.id), name: String(r.huidig.name), date: String(r.huidig.date) } };
+  }
 
   const { data, error } = await supabase
     .from('events')

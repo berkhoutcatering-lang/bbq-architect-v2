@@ -3,8 +3,8 @@
 /** Ophalen van een kantooradres, met `ververs` na een eigen wijziging. Bij een fout blijft de oude stand staan. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export function useOphalen<T>(adres: string | null): { data: T | null; fout: boolean; ververs: () => Promise<void> } {
-    const [stand, setStand] = useState<{ data: T | null; fout: boolean }>({ data: null, fout: false });
+export function useOphalen<T>(adres: string | null): { data: T | null; fout: boolean; /** Dit is alleen voor de eigenaar; opnieuw proberen helpt dan niet. */ geenToegang: boolean; ververs: () => Promise<void> } {
+    const [stand, setStand] = useState<{ data: T | null; fout: boolean; geenToegang: boolean }>({ data: null, fout: false, geenToegang: false });
     const levend = useRef(true);
     const beurt = useRef(0);
     const ververs = useCallback(async () => {
@@ -13,9 +13,10 @@ export function useOphalen<T>(adres: string | null): { data: T | null; fout: boo
         const mijn = ++beurt.current;
         try {
             const r = await fetch(adres);
+            if (r.status === 403) { if (levend.current && mijn === beurt.current) setStand({ data: null, fout: false, geenToegang: true }); return; }
             if (!r.ok) throw new Error(String(r.status));
             const data = (await r.json()) as T;
-            if (levend.current && mijn === beurt.current) setStand({ data, fout: false });
+            if (levend.current && mijn === beurt.current) setStand({ data, fout: false, geenToegang: false });
         } catch {
             if (levend.current && mijn === beurt.current) setStand((s) => ({ ...s, fout: true }));
         }
@@ -29,3 +30,5 @@ export function useOphalen<T>(adres: string | null): { data: T | null; fout: boo
     }, [ververs]);
     return { ...stand, ververs };
 }
+
+export const ALLEEN_EIGENAAR = 'Dit is alleen voor de eigenaar.';

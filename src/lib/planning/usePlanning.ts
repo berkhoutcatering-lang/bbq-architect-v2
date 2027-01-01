@@ -8,18 +8,27 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
+import { useBewaard } from '@/lib/useBewaard';
 import { alles, type Antwoord } from '@/lib/alles';
 import { KANTOORTAKEN, KLUS_KOLOMMEN, type KlusRij } from '@/lib/kantoor/week/week';
 import { amsterdamDag, plusDagen, type AfhaalRij } from '@/lib/today/vandaagBlokken';
 import { BESTELLINGEN_MIST, GAAT_DOOR, TE_VEEL_MIST, type Bereik, type PlanningRijen } from './planning';
 import { VERSTUURD_KOLOMMEN, laadVoorbereiding } from './voorbereiding';
 
-export interface PlanningStand { rijen: PlanningRijen; mist: string[]; bereik: Bereik }
+export interface PlanningStand { rijen: PlanningRijen; mist: string[]; bereik: Bereik; /** Een bewaarde stand die eerder ophoudt dan gevraagd. */ gevraagdTot?: string }
+
+/** De bewaarde rijen van gisteren dekken bijna de hele week van vandaag. Een dag die toen niet gelezen is, komt er niet in: die is niet leeg maar onbekend. */
+export function pasIn(oud: PlanningStand | undefined, { van, tot }: Bereik): PlanningStand | null {
+    if (!oud || oud.bereik.van > van || oud.bereik.tot < van) return null;
+    return { ...oud, bereik: { van, tot: oud.bereik.tot < tot ? oud.bereik.tot : tot }, gevraagdTot: tot };
+}
 
 /** `beurt` ophogen = meteen opnieuw lezen, na een eigen wijziging. */
 export function usePlanning({ van, tot }: Bereik, beurt = 0): PlanningStand | null {
     const { orgId } = useOrg();
-    const [stand, setStand] = useState<PlanningStand | null>(null);
+    const dagen = Math.round((Date.parse(tot) - Date.parse(van)) / 86_400_000);
+    const { begin, vers, mislukt } = useBewaard<PlanningStand>(`planning:${dagen}`);
+    const [stand, setStand] = useState<PlanningStand | null>(() => pasIn(begin?.waarde, { van, tot }));
 
     useEffect(() => {
         if (!orgId || !supabase) return;
@@ -49,7 +58,9 @@ export function usePlanning({ van, tot }: Bereik, beurt = 0): PlanningStand | nu
             /* De database geeft per vraag hooguit duizend regels. */
             const vol = (afhaal.data?.length ?? 0) >= 1_000 ? [TE_VEEL_MIST] : [];
             const bronnen = { [BESTELLINGEN_MIST]: afhaal, klussen, afspraken, notities, 'vlees maken': vlees, keukenklussen: keuken, leveranciers, leveringen: verstuurd, 'de voorbereiding': voorbereiding };
-            setStand({
+            /* Helemaal geen verbinding: dan blijft de bewaarde stand staan. */
+            if (Object.values(bronnen).every((r) => r.error) && mislukt()) return;
+            const nieuw: PlanningStand = {
                 bereik: { van, tot },
                 mist: Object.entries(bronnen).filter(([, r]) => r.error).map(([naam]) => naam).concat(vol),
                 rijen: {
@@ -63,15 +74,17 @@ export function usePlanning({ van, tot }: Bereik, beurt = 0): PlanningStand | nu
                     voorbereiding: voorbereiding.data,
                     bestellen: { vanaf: amsterdamDag(new Date()), leveranciers: leveranciers.data ?? [], verstuurd: (verstuurd.data ?? []) as unknown as NonNullable<PlanningRijen['bestellen']>['verstuurd'] },
                 },
-            });
+            };
+            setStand(nieuw);
+            vers(nieuw, nieuw.mist.length === 0);
         };
-        const ververs = () => { void laad().catch(() => { if (levend) setStand((s) => s ?? { bereik: { van, tot }, mist: ['de planning'], rijen: { afhaal: [], klussen: [], afspraken: [], notities: [], vlees: [] } }); }); };
+        const ververs = () => { void laad().catch(() => { if (levend) mislukt(); if (levend) setStand((s) => s ?? { bereik: { van, tot }, mist: ['de planning'], rijen: { afhaal: [], klussen: [], afspraken: [], notities: [], vlees: [] } }); }); };
         ververs();
         const t = window.setInterval(ververs, 5 * 60_000);
         window.addEventListener('focus', ververs);
         return () => { levend = false; window.clearInterval(t); window.removeEventListener('focus', ververs); };
-    }, [orgId, van, tot, beurt]);
+    }, [orgId, van, tot, beurt, vers, mislukt]);
 
     /* Na een andere periode niet even de oude dagen tonen. */
-    return stand && stand.bereik.van === van && stand.bereik.tot === tot ? stand : null;
+    return stand && stand.bereik.van === van && (stand.gevraagdTot ?? stand.bereik.tot) === tot ? stand : null;
 }

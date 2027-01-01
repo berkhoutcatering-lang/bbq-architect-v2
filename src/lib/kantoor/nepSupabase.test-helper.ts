@@ -66,6 +66,8 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
             or: (v: string) => { const w = v.split(',').map((x) => /^(\w+)\.ilike\.%(.*)%$/.exec(x)!); filters.push((r) => w.some(([, k, t]) => String(r[k] ?? '').toLowerCase().includes(t.toLowerCase()))); return q; },
             gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return q; },
             not: () => q,
+            /* Alleen { veld: [waarden] }, zoals `uitslag @> {"taken": ["x"]}`. */
+            contains: (k: string, v: Record<string, unknown[]>) => { filters.push((r) => Object.entries(v).every(([veld, w]) => { const lijst = (waarde(r, k) as Rij | null)?.[veld]; return Array.isArray(lijst) && w.every((x) => lijst.includes(x)); })); return q; },
             order: (kol: string, o?: { ascending?: boolean }) => { volgorde = { kol, op: o?.ascending !== false }; return q; },
             limit: (n: number) => { max = n; return q; },
             range: (van: number, tot: number) => { vanaf = van; max = tot - van + 1; return q; },
@@ -79,5 +81,5 @@ export function nepSupabase(start: Record<string, Rij[]> = {}, uniek: Record<str
         };
         return q;
     }
-    return { client: { from } as never, db };
+    return { client: { from, rpc: async () => ({ data: [], error: null }) } as never, db };
 }

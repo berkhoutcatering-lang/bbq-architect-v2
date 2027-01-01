@@ -274,11 +274,11 @@ export function MenuCommandPalette({
                                                         {item.data.naam}
                                                     </div>
                                                     <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                                                        {getGangLabel(getGangKey(item.data))} · {getMargin(item.data)}% marge
+                                                        {getGangLabel(getGangKey(item.data))}{getMargin(item.data) !== null && ` · ${getMargin(item.data)}% marge`}
                                                     </div>
                                                 </div>
                                                 <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-                                                    {fmtEuro(Number(item.data.verkoopprijs ?? item.data.prijs ?? 0))}
+                                                    {Number(item.data.verkoopprijs ?? item.data.prijs ?? 0) > 0 && fmtEuro(Number(item.data.verkoopprijs ?? item.data.prijs))}
                                                 </span>
                                             </>
                                         ) : item.kind === 'component' ? (

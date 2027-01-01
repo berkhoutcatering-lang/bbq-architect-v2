@@ -5,14 +5,14 @@
    die zijn weggehaald omdat ze het eerste beeld van de HELE app
    blokkeerden (nu next/font in app/layout.tsx).
 
-   Hier staan ze opnieuw, maar alleen op de editor-route: dit bestand
-   wordt enkel door MenukaartEditor.tsx geimporteerd. De preview houdt
+   MenukaartEditor.tsx haalt ze nu zelf op met een losse <link>. Als
+   @import in dit bestand viel de hele editor om zodra Google niet te
+   bereiken was (geen netwerk, of een adblocker). De preview houdt
    dus exact de lettertypen die hij had, zonder dat de rest van de app
    ervoor betaalt.
 
    Los hiervan staan de .ttf's in public/fonts/menukaart/ — die zijn
    voor het serveren van de PDF (lib/menukaart/pdf-shared.ts). */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700;800&family=Oswald:wght@300;400;500;600&family=Inter:wght@300;400;500;600;700&display=swap');
 
 /* ══════════════════════════════════════════════════════════════════
    Menukaart Editor — Scoped styles

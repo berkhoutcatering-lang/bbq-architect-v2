@@ -26,6 +26,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import RelatedEntityPills from '@/components/RelatedEntityPills';
 import Button from '@/components/Button';
 import { WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
+import { useBasis } from '@/hooks/useBasis';
 import { upsertLead, updateLeadStatus, deleteLead, saveLeadConcept } from './actions';
 import './leads.css';
 
@@ -141,6 +142,14 @@ const emptyForm = {
 };
 type FormState = typeof emptyForm;
 
+const naarForm = (lead: Lead): FormState => ({
+  id: lead.id, naam: lead.naam || '', email: lead.email || '', telefoon: lead.telefoon || '',
+  event_datum: lead.event_datum || '', gasten: lead.gasten != null ? String(lead.gasten) : '',
+  locatie: lead.locatie || '', event_type: lead.event_type || '',
+  budget_indicatie: lead.budget_indicatie || '', bericht: lead.bericht || '',
+  client_naam: lead.client_naam || '', status: (lead.status as LeadStatus) || 'nieuw',
+});
+
 export default function LeadsPage() {
   const router = useRouter();
   const showToast = useToast();
@@ -162,6 +171,7 @@ export default function LeadsPage() {
   const [overStage, setOverStage] = useState<LeadStatus | null>(null);
   const [pending, setPending] = useState<Record<number, LeadStatus>>({});
   const hasFocused = useRef(false);
+  const basis = useBasis(drawer === null || drawer === 'new' ? null : drawer.id, leads, form, naarForm, setForm);
 
   /* ?focus=<id> deeplink — opent de lead-drawer (zelfde patroon als /facturen). */
   useEffect(() => {
@@ -175,13 +185,7 @@ export default function LeadsPage() {
   }, [leads, loading]);
 
   function openLead(lead: Lead) {
-    setForm({
-      id: lead.id, naam: lead.naam || '', email: lead.email || '', telefoon: lead.telefoon || '',
-      event_datum: lead.event_datum || '', gasten: lead.gasten != null ? String(lead.gasten) : '',
-      locatie: lead.locatie || '', event_type: lead.event_type || '',
-      budget_indicatie: lead.budget_indicatie || '', bericht: lead.bericht || '',
-      client_naam: lead.client_naam || '', status: (lead.status as LeadStatus) || 'nieuw',
-    });
+    setForm(naarForm(lead));
     setConcept(lead.ai_concept || null);
     setDrawer(lead);
   }
@@ -217,7 +221,7 @@ export default function LeadsPage() {
   async function handleSave() {
     if (!form.naam.trim()) { showToast('Naam is verplicht', 'error'); return; }
     setSaving(true);
-    const res = await upsertLead({ ...form, gasten: form.gasten || undefined });
+    const res = await upsertLead({ ...form, gasten: form.gasten || undefined }, form.id ? basis.current as unknown as Record<string, unknown> | null : null);
     setSaving(false);
     if ('error' in res) { showToast(res.error === 'validation' ? 'Controleer de velden' : res.error, 'error'); return; }
     showToast(form.id ? 'Aanvraag bijgewerkt' : 'Aanvraag toegevoegd', 'success');

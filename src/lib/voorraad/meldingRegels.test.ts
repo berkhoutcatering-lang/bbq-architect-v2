@@ -155,6 +155,8 @@ describe('thtMeldingen', () => {
             { product_id: 'b', tht: '2026-11-28' },
         ], '2026-11-25');
         expect(m.map((x) => [x.item_id, x.soort, x.metadata.stuks])).toEqual([['a', 'tht_verlopen', 1], ['a', 'tht_bijna', 2]]);
+        expect(m[0]!.tekst).toMatch(/gooi het weg\.$/);
+        expect(m[0]!.tekst).not.toMatch(/keuken/);
         expect(m[1]!.titel).toContain('2 × Riblappen');
         expect(m[1]!.link).toBe('/winkel/leveringen');
     });

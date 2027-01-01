@@ -210,9 +210,9 @@ export async function POST(req: NextRequest) {
            runAcceptanceWorkflow zodat hier exact dezelfde 5 stappen lopen
            als wanneer de pitmaster zelf op "Opslaan" klikt: factuur (FK),
            prep-tasks, inkooplijst, HACCP-sjablonen, courses + mise. */
-        const { data: settingsRows } = await sb.from('settings').select('*').limit(1);
+        const { data: settingsRows } = await sb.from('settings').select('*').eq('organization_id', offerte.organization_id).limit(1);
         const settings = settingsRows && settingsRows[0] ? settingsRows[0] : null;
-        const { data: facturenAll } = await sb.from('facturen').select('nummer');
+        const { data: facturenAll } = await sb.from('facturen').select('nummer').eq('organization_id', offerte.organization_id);
         const facturenNummers = (facturenAll || []).map(f => f.nummer);
 
         /* `runAcceptanceWorkflow` verwacht `offerteId: number`. Zod

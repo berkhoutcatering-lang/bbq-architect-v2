@@ -95,26 +95,17 @@ export default function GerechtDetailsModal({ gerecht, onSave, onDelete, onClose
             <textarea rows={5} value={form.bereidingswijze} onChange={function (e: React.ChangeEvent<HTMLTextAreaElement>) { setForm(Object.assign({}, form, { bereidingswijze: e.target.value })); }} style={{ width: '100%', padding: '10px 12px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13, resize: 'vertical' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'color-mix(in srgb, var(--text) 75%, transparent)', textTransform: 'uppercase', marginBottom: 4 }}>Foodcost p.p. (€)</label>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'color-mix(in srgb, var(--text) 75%, transparent)', textTransform: 'uppercase', marginBottom: 4 }}>Kostprijs per gast (€)</label>
             <input type="number" step="0.01" value={form.kostprijs_pp} onChange={function (e: React.ChangeEvent<HTMLInputElement>) { setForm(Object.assign({}, form, { kostprijs_pp: e.target.value })); }} style={{ width: '100%', padding: '10px 12px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13 }} />
           </div>
 
-          {/* AI-INZICHTEN sectie — toont marge/pijn/top als de AI ze heeft gevuld,
+          {/* AI-INZICHTEN sectie — toont pijn- en toppunten als de AI ze heeft gevuld,
               foto-prompt knop verschijnt ALTIJD (regenereer-knop maakt nieuwe prompt voor oude gerechten zonder). */}
           {(true) && (
             <div style={{ padding: 14, borderRadius: 10, background: 'rgba(167,139,250,.06)', border: '1px solid rgba(167,139,250,.25)' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--purple, #a78bfa)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 10 }}>
                 ✨ AI-inzichten
               </div>
-
-              {gerecht.marge_pct != null && (
-                <div style={{ marginBottom: 10, fontSize: 12 }}>
-                  <span style={{ color: 'color-mix(in srgb, var(--text) 75%, transparent)' }}>Marge: </span>
-                  <strong style={{ color: gerecht.marge_pct >= 70 ? '#4ade80' : gerecht.marge_pct >= 60 ? '#fbbf24' : '#f87171' }}>
-                    {gerecht.marge_pct >= 70 ? '🟢' : gerecht.marge_pct >= 60 ? '🟠' : '🔴'} {gerecht.marge_pct}%
-                  </strong>
-                </div>
-              )}
 
               {gerecht.toppunten && gerecht.toppunten.length > 0 && (
                 <div style={{ marginBottom: 10 }}>

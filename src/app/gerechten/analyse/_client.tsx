@@ -7,27 +7,33 @@
 'use client';
 
 import { useCallback } from 'react';
-import { HeartPulse, Target } from 'lucide-react';
+import { AlertTriangle, HeartPulse, Target } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { Gerecht } from '@/types';
 import { BcgMatrix } from '@/components/menu/analyse/BcgMatrix';
 import { HealthView } from '@/components/menu/analyse/HealthView';
 import { MREyebrow } from '@/components/menu/atoms';
 
-import { WerkbladKop } from '@/components/werkblad/Werkblad';
+import Button from '@/components/Button';
+import { Melding, WerkbladKop } from '@/components/werkblad/Werkblad';
 type View = 'performance' | 'health';
 
 interface Props {
     initialView: View;
     gerechten: Gerecht[];
-    componentCount: number;
+    /** De gegevens waren niet te lezen: dan geen cijfers. */
+    fout?: boolean;
+    /** Wat elk gerecht per gast kost; 0 = onbekend. */
+    kosten: Record<string, number>;
+    /** Null = niet te tellen. */
+    componentCount: number | null;
     /** Componenten die nog op 100% opbrengst staan — zie de gezondheidsweergave. */
-    componentenZonderVerlies?: number;
+    componentenZonderVerlies?: number | null;
     /** Echte populariteit per gerecht-id, geteld uit events en offertes. */
     populariteit?: Record<string, number>;
 }
 
-export default function AnalyseClient({ initialView, gerechten, componentCount, componentenZonderVerlies, populariteit }: Props) {
+export default function AnalyseClient({ initialView, fout, gerechten, kosten, componentCount, componentenZonderVerlies, populariteit }: Props) {
     const router = useRouter();
     const pathname = usePathname();
     /* Server doet de eerste split, hier alleen UI-state. We schrijven URL
@@ -42,7 +48,7 @@ export default function AnalyseClient({ initialView, gerechten, componentCount, 
 
     return (
         <div className="mr-content" style={{ padding: '24px 32px 80px', maxWidth: 1500, width: '100%', margin: '0 auto' }}>
-            <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Analyse" zin="Wat wordt gekozen en wat verdient." /></div>
+            <div className="wb vd wb-breed wb-alleenkop"><WerkbladKop titel="Analyse" zin="Wat er gekozen wordt en wat het per gast kost." /></div>
 
             {/* Sub-tabs */}
             <div className="mr-analyse-tabs" role="tablist" aria-label="Analyse weergave">
@@ -65,13 +71,15 @@ export default function AnalyseClient({ initialView, gerechten, componentCount, 
             </div>
 
             <div style={{ marginTop: 20 }}>
-                {view === 'performance' ? (
+                {fout ? (
+                    <div className="wb vd"><Melding icoon={<AlertTriangle size={15} />} actie={<Button size="sm" onClick={() => router.refresh()}>Opnieuw proberen</Button>}>De gerechten, offertes of voorraad konden niet geladen worden. Daarom staan hier geen cijfers.</Melding></div>
+                ) : view === 'performance' ? (
                     <div>
-                        <MREyebrow style={{ marginBottom: 16 }}>BCG Matrix — Populariteit vs. Marge</MREyebrow>
-                        <BcgMatrix gerechten={gerechten} popularity={populariteit} />
+                        <MREyebrow style={{ marginBottom: 16 }}>Hoe vaak gekozen en wat het per gast kost</MREyebrow>
+                        <BcgMatrix gerechten={gerechten} kosten={kosten} popularity={populariteit} />
                     </div>
                 ) : (
-                    <HealthView gerechten={gerechten} componentCount={componentCount} componentenZonderVerlies={componentenZonderVerlies} />
+                    <HealthView gerechten={gerechten} kosten={kosten} componentCount={componentCount} componentenZonderVerlies={componentenZonderVerlies} />
                 )}
             </div>
         </div>

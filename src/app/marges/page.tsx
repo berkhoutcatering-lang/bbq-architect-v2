@@ -4,26 +4,30 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase';
 import { useConfirm } from '@/components/ConfirmDialog';
 import EmptyState from '@/components/EmptyState';
-import { CheckSquare, CheckCheck, Trash2, Loader2, Search, ArrowRight, Sparkles, Plus, X, BarChart3, LayoutGrid, Wand2, UtensilsCrossed } from 'lucide-react';
+import { AlertTriangle, CheckSquare, CheckCheck, Trash2, Loader2, Search, ArrowRight, Sparkles, Plus, X, BarChart3, LayoutGrid, Wand2, UtensilsCrossed } from 'lucide-react';
 import { RequireTier } from '@/components/PaywallPrompt';
 
 import GerechtKaart, { GANGEN, type GerechtData, type GangConfig, getGang } from './GerechtKaart';
 import GerechtDetailsModal from './GerechtDetailsModal';
 import { MapStation, GangPickerModal } from './MapStation';
-import { BCGMatrix, QuadrantCards, type DishAnalysis, calcDishFoodcost, countDishPopularity, median } from './BCGMatrix';
-import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
+import { BCGMatrix, QuadrantCards } from './BCGMatrix';
+import { laadAnalyse } from '@/lib/menu/laadAnalyse';
+import { besteGerecht, bouwAnalyse, kostenPerGerecht } from '@/lib/menu/bcgAnalysis';
+import { median, type Quadrant } from '@/lib/menu/bcgBerekening';
 import MargesBackground from './_components/MargesBackground';
 import Link from 'next/link';
-import { WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
-import { formatEurInt } from '@/lib/format';
+import Button from '@/components/Button';
+import { Melding, WerkbladKop, Tafel, Cijfers, Cijfer } from '@/components/werkblad/Werkblad';
+import { formatEur } from '@/lib/format';
 import WinnerSpotlight from './_components/WinnerSpotlight';
 
 export default function MenuEngineering() {
   const showConfirm = useConfirm();
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [gerechten, setGerechten] = useState<GerechtData[]>([]);
-  const [gangen, setGangen] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  /* Een mislukte lezing is geen lege menukaart: dan staan er geen cijfers. */
+  const [fout, setFout] = useState(false);
   const [search, setSearch] = useState('');
   const [gangFilter, setGangFilter] = useState('alle');
   const [view, setView] = useState('kaarten');
@@ -32,7 +36,6 @@ export default function MenuEngineering() {
   const [eventsData, setEventsData] = useState<any[]>([]);
   const [offertesData, setOffertesData] = useState<any[]>([]);
   const [inventoryData, setInventoryData] = useState<any[]>([]);
-  const [fullGerechten, setFullGerechten] = useState<any[]>([]);
 
   const [mapData, setMapData] = useState<Record<string, GerechtData[]>>({});
 
@@ -90,39 +93,25 @@ export default function MenuEngineering() {
     });
   }
 
+  const laad = useCallback(async function () {
+    const bron = await laadAnalyse(supabase, 'id,naam,gang_slug,beschrijving,tags,allergenen,kostprijs_pp,total_cost_cents,actief,ingredienten,ingredient_costs,bereidingswijze,verkoopprijs,marge_pct,pijnpunten,toppunten,foto_prompt');
+    setFout(bron.fout);
+    if (!bron.fout) {
+      setMapData(Object.fromEntries(GANGEN.map(function (g) { return [g.slug, []]; })));
+      setGerechten(bron.gerechten);
+      setEventsData(bron.events);
+      setOffertesData(bron.offertes);
+      setInventoryData(bron.voorraad);
+    }
+    setLoading(false);
+  }, []);
+
   useEffect(function () {
-    if (!supabase) { setLoading(false); return; }
-    Promise.all([
-      supabase.from('gangen').select('*').order('volgorde'),
-      supabase.from('gerechten').select('id,naam,gang_slug,beschrijving,tags,allergenen,kostprijs_pp,total_cost_cents,actief,ingredienten,bereidingswijze,verkoopprijs,marge_pct,pijnpunten,toppunten,foto_prompt').order('volgorde'),
-      supabase.from('events').select('id,menu'),
-      supabase.from('offertes').select('id,menu_selectie,basis_prijs_pp,aantal_gasten'),
-      supabase.from('inventory').select('id,naam,unit,purchase_price,yield_factor,last_price_eur,last_price_at'),
-      supabase.from('gerechten').select('id,naam,gang_slug,ingredient_costs,kostprijs_pp,total_cost_cents'),
-    ]).then(function (results: any[]) {
-      const gangenData = results[0].data || [];
-      const gerechtenData = results[1].data || [];
-
-      setGangen(gangenData);
-
-      const initMap: Record<string, GerechtData[]> = {};
-      GANGEN.forEach(function (g) { initMap[g.slug] = []; });
-      setMapData(initMap);
-
-      setGerechten(gerechtenData);
-
-      // BCG Matrix data
-      setEventsData(results[2].data || []);
-      setOffertesData(results[3].data || []);
-      setInventoryData(results[4].data || []);
-      setFullGerechten(results[5].data || []);
-
-      setLoading(false);
-    });
+    laad();
     return function () {
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     };
-  }, []);
+  }, [laad]);
 
   const filtered = useMemo(function () {
     const q = search.toLowerCase();
@@ -271,39 +260,11 @@ export default function MenuEngineering() {
       : 38.5;
   }, [offertesData]);
 
+  const kostPer = useMemo(function () { return kostenPerGerecht(gerechten, inventoryData); }, [gerechten, inventoryData]);
   const stats = useMemo(function () {
-    const metKostprijs = gerechten.filter(function (g) { return effectieveKostprijsPP(g) > 0; });
-    const vp = avgVerkoopprijs;
-    const gemMarge = metKostprijs.length > 0
-      ? metKostprijs.reduce(function (s, g) { return s + (1 - effectieveKostprijsPP(g) / vp); }, 0) / metKostprijs.length * 100
-      : 0;
-    return {
-      totaal: gerechten.length,
-      actief: gerechten.filter(function (g) { return g.actief; }).length,
-      gemMarge: Math.round(gemMarge),
-      metKostprijs: metKostprijs.length,
-    };
-  }, [gerechten, avgVerkoopprijs]);
-
-  /** Winner = gerecht met hoogste marge (geprefereerd actief, met kostprijs).
-   *  Fallback: meest-recent toegevoegd. */
-  const winner = useMemo(function () {
-    const candidates = gerechten.filter(function (g) {
-      return g.actief && effectieveKostprijsPP(g) > 0;
-    });
-    if (candidates.length === 0) return null;
-    const vp = avgVerkoopprijs;
-    let best = candidates[0];
-    let bestMarge = 0;
-    candidates.forEach(function (g) {
-      const marge = ((vp - effectieveKostprijsPP(g)) / vp) * 100;
-      if (marge > bestMarge) {
-        bestMarge = marge;
-        best = g;
-      }
-    });
-    return { dish: best, marge: bestMarge };
-  }, [gerechten, avgVerkoopprijs]);
+    const kosten = gerechten.map(function (g) { return kostPer[String(g.id)] ?? 0; }).filter(function (k) { return k > 0; });
+    return { totaal: gerechten.length, metKostprijs: kosten.length, middenKost: kosten.length > 0 ? median(kosten) : null };
+  }, [gerechten, kostPer]);
 
   const gangOptions = useMemo(function () {
     const slugs = Array.from(new Set(gerechten.map(function (g) { return g.gang_slug; }).filter(Boolean)));
@@ -311,74 +272,29 @@ export default function MenuEngineering() {
     return result;
   }, [gerechten]);
 
-  // ── BCG Matrix analysis ──
-  const bcgAnalysis = useMemo(function () {
-    if (fullGerechten.length === 0) return { dishes: [] as DishAnalysis[], medianPop: 0, medianMargin: 0 };
-
-    // Average selling price across offertes (for margin calc)
-    const prices = offertesData.filter(function (o: any) { return o.basis_prijs_pp && o.basis_prijs_pp > 0; }).map(function (o: any) { return o.basis_prijs_pp; });
-    const avgSellingPrice = prices.length > 0 ? prices.reduce(function (s: number, p: number) { return s + p; }, 0) / prices.length : 38.5;
-
-    const dishes: DishAnalysis[] = [];
-    fullGerechten.forEach(function (g: any) {
-      const foodcost = calcDishFoodcost(g, inventoryData);
-      /* Eén kostprijs-waarheid: componenten-rollup wint (lib/gerecht-kosten). */
-      const effectiveCost = effectieveKostprijsPP(g, foodcost);
-      if (effectiveCost <= 0) return; // skip dishes with no cost data
-
-      const pop = countDishPopularity(g.naam, g.id, eventsData, offertesData);
-      const marge = avgSellingPrice > 0 ? ((avgSellingPrice - effectiveCost) / avgSellingPrice) * 100 : 0;
-      const revenue = pop * avgSellingPrice;
-
-      dishes.push({
-        id: g.id,
-        naam: g.naam,
-        gang_slug: g.gang_slug || 'anders',
-        popularity: pop,
-        foodcostPP: effectiveCost,
-        margePct: Math.max(0, marge),
-        revenue: revenue,
-        quadrant: 'dog', // placeholder, set below
-      });
-    });
-
-    if (dishes.length === 0) return { dishes: [], medianPop: 0, medianMargin: 0 };
-
-    const medPop = median(dishes.map(function (d) { return d.popularity; }));
-    const medMargin = median(dishes.map(function (d) { return d.margePct; }));
-
-    // Classify into quadrants
-    dishes.forEach(function (d) {
-      const highPop = d.popularity >= medPop;
-      const highMargin = d.margePct >= medMargin;
-      if (highPop && highMargin) d.quadrant = 'star';
-      else if (!highPop && highMargin) d.quadrant = 'puzzle';
-      else if (highPop && !highMargin) d.quadrant = 'plowhorse';
-      else d.quadrant = 'dog';
-    });
-
-    return { dishes, medianPop: medPop, medianMargin: medMargin };
-  }, [fullGerechten, eventsData, offertesData, inventoryData]);
-
-  // BCG summary stats
-  const bcgStats = useMemo(function () {
-    const d = bcgAnalysis.dishes;
-    if (d.length === 0) return null;
-    return {
-      totaal: d.length,
-      stars: d.filter(function (x) { return x.quadrant === 'star'; }).length,
-      puzzles: d.filter(function (x) { return x.quadrant === 'puzzle'; }).length,
-      plowhorses: d.filter(function (x) { return x.quadrant === 'plowhorse'; }).length,
-      dogs: d.filter(function (x) { return x.quadrant === 'dog'; }).length,
-      avgMargin: d.reduce(function (s, x) { return s + x.margePct; }, 0) / d.length,
-    };
-  }, [bcgAnalysis]);
+  const analyse = useMemo(function () { return bouwAnalyse(gerechten, eventsData, offertesData, inventoryData); }, [gerechten, eventsData, offertesData, inventoryData]);
+  const inVak = (q: Quadrant) => analyse.gerechten.filter((d) => d.quadrant === q).length;
+  const beste = useMemo(function () {
+    const actief = new Set(gerechten.filter(function (g) { return g.actief; }).map(function (g) { return g.id; }));
+    return besteGerecht(analyse.gerechten.filter(function (d) { return actief.has(d.id); }));
+  }, [analyse, gerechten]);
 
   if (loading) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200, color: 'color-mix(in srgb, var(--text) 65%, transparent)', fontSize: 14 }}>
         <Loader2 size={16} className="animate-spin" style={{ marginRight: 8 }} /> Menu laden...
       </div>
+    );
+  }
+
+  if (fout) {
+    return (
+      <RequireTier feature="menu_engineering">
+        <div className="main-content"><div className="wb vd wb-breed">
+          <WerkbladKop titel="Marges" />
+          <Melding icoon={<AlertTriangle size={15} />} actie={<Button size="sm" onClick={laad}>Opnieuw proberen</Button>}>De gerechten, offertes of voorraad konden niet geladen worden. Daarom staan hier geen cijfers.</Melding>
+        </div></div>
+      </RequireTier>
     );
   }
 
@@ -401,41 +317,42 @@ export default function MenuEngineering() {
       <div className="wb vd wb-breed wb-alleenkop">
         <WerkbladKop
           titel="Marges"
-          zin="Welk gerecht verdient, en welk kost geld."
+          zin="Wat elk gerecht per gast kost en hoe vaak het gekozen wordt."
           actie={<Link href="/gerechten" className="btn btn-brand"><Plus size={14} /> Nieuw gerecht</Link>}
           acties={<Link href="/gerechten?view=menus" className="btn btn-ghost">Stel menu samen</Link>}
           uitleg={{
-            intro: 'Hier zie je per gerecht en per gang welke verdiener is en welke geld kost, op basis van je echte verkoop- en kostprijzen.',
+            intro: 'Bij een vast menu heeft een gerecht geen eigen prijs. Daarom staat hier wat het per gast kost, en alleen een marge als het gerecht een eigen verkoopprijs heeft.',
             punten: [
-              { lead: 'Winnaars en verliezers', text: 'laat zien wat veel oplevert en vaak gekozen wordt, en wat geen van beide doet.' },
-              { lead: 'Filter op gang of zoek', text: 'om snel een gerecht te vinden waarvan je de marge wilt aanscherpen.' },
-              { lead: 'Te lage marge?', text: 'Open het gerecht en pas de verkoopprijs of het recept aan.' },
+              { lead: 'Winnaars en verliezers', text: 'laat zien wat weinig kost en vaak gekozen wordt, en wat geen van beide doet.' },
+              { lead: 'Filter op gang of zoek', text: 'om snel een gerecht te vinden dat te duur uitvalt.' },
+              { lead: 'De marge van een heel menu', text: 'zie je bij Menu’s, onder Gerechten.' },
             ],
           }}
         />
         <Tafel taken={[
           stats.totaal > stats.metKostprijs && {
             titel: `${stats.totaal - stats.metKostprijs} ${stats.totaal - stats.metKostprijs === 1 ? 'gerecht heeft' : 'gerechten hebben'} nog geen kostprijs`,
-            sub: 'Zonder kostprijs tellen ze niet mee in de marge.',
+            sub: 'Zonder kostprijs tellen ze hier niet mee.',
             href: '/gerechten',
           },
         ]} />
         <Cijfers>
           <Cijfer kop="Gerechten" waarde={stats.totaal} sub={`${stats.metKostprijs} met kostprijs`} />
-          <Cijfer kop="Gemiddelde marge" waarde={stats.gemMarge > 0 ? `${Math.round(stats.gemMarge)}%` : null} sub={avgVerkoopprijs > 0 ? `op ${formatEurInt(avgVerkoopprijs)} gemiddelde verkoopprijs` : 'nog geen verkoopprijs bekend'} />
-          <Cijfer kop="Winnaars" waarde={bcgStats?.stars ?? null} sub="veel marge en vaak gekozen" />
-          <Cijfer kop="Verliezers" waarde={bcgStats?.dogs ?? null} sub="weinig marge en weinig gekozen" />
+          <Cijfer kop="Middelste kostprijs" waarde={stats.middenKost === null ? null : formatEur(stats.middenKost)} sub="per gast" />
+          <Cijfer kop="Winnaars" waarde={analyse.gerechten.length ? inVak('star') : null} sub="kost weinig en vaak gekozen" />
+          <Cijfer kop="Verliezers" waarde={analyse.gerechten.length ? inVak('dog') : null} sub="kost veel en weinig gekozen" />
         </Cijfers>
       </div>
 
-      {winner && (
+      {beste && (
         <WinnerSpotlight
-          naam={winner.dish.naam}
-          beschrijving={(winner.dish as any).beschrijving}
-          glyph={pickGlyphFromName(winner.dish.naam)}
-          categorie={winner.dish.gang_slug}
-          margePct={winner.marge}
-          kostprijsPp={winner.dish.kostprijs_pp || undefined}
+          naam={beste.naam}
+          beschrijving={gerechten.find((g) => g.id === beste.id)?.beschrijving}
+          glyph={pickGlyphFromName(beste.naam)}
+          categorie={getGang(beste.gang_slug).label}
+          margePct={beste.eigenMargePct}
+          kostprijsPp={beste.foodcostPP}
+          popularity={beste.popularity}
           href={`/gerechten`}
         />
       )}
@@ -579,6 +496,7 @@ export default function MenuEngineering() {
                 isSelected={(id: number) => selectedIds.includes(id)}
                 onToggleSelect={toggleSelect}
                 menuPrice={avgVerkoopprijs}
+                kost={kostPer[String(g.id)] ?? 0}
               />
             );
           })}
@@ -592,8 +510,7 @@ export default function MenuEngineering() {
       {bcgDrawerOpen && (
         <BCGDrawer
           onClose={() => setBcgDrawerOpen(false)}
-          bcgAnalysis={bcgAnalysis}
-          bcgStats={bcgStats}
+          analyse={analyse}
         />
       )}
 
@@ -608,15 +525,15 @@ export default function MenuEngineering() {
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button onClick={aiAutoSort} style={{ padding: '8px 14px', borderRadius: 8, background: 'var(--brand)', color: 'var(--op-merk)', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Sparkles size={13} /> AI auto-sort
+                  <Sparkles size={13} /> Laat AI indelen
                 </button>
-                <button onClick={() => { const m: Record<string, GerechtData[]> = {}; GANGEN.forEach(g => { m[g.slug] = []; }); setMapData(m); }} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--card-solid)', background: 'var(--card)', color: 'var(--text)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Reset</button>
+                <button onClick={() => { const m: Record<string, GerechtData[]> = {}; GANGEN.forEach(g => { m[g.slug] = []; }); setMapData(m); }} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--card-solid)', background: 'var(--card)', color: 'var(--text)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Leegmaken</button>
                 <button onClick={() => setMapDrawerOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--muted)', cursor: 'pointer', padding: 6 }}><X size={18} /></button>
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.1em', marginBottom: 10 }}>Pool · {ongemapt.length}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.1em', marginBottom: 10 }}>Nog in te delen · {ongemapt.length}</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 600, overflowY: 'auto', paddingRight: 4 }}>
                   {ongemapt.map(function (g) {
                     const gang = getGang(g.gang_slug);
@@ -640,7 +557,7 @@ export default function MenuEngineering() {
                 {GANGEN.map(function (gang) {
                   const lijst = mapData[gang.slug] || [];
                   return (
-                    <MapStation key={gang.slug} gang={gang} gerechten={lijst} onRemove={removeFromMap} onPublish={publishGang} onDrop={(gerechthId: string) => {
+                    <MapStation key={gang.slug} gang={gang} gerechten={lijst} kosten={kostPer} onRemove={removeFromMap} onPublish={publishGang} onDrop={(gerechthId: string) => {
                       const g = gerechten.find(x => String(x.id) === String(gerechthId));
                       if (g) placeInMap(g, gang.slug);
                     }} />
@@ -704,26 +621,27 @@ function pickGlyphFromName(name: string): string {
    BCG DRAWER
    ═══════════════════════════════════════════════════════════════════ */
 
-function BCGDrawer({ onClose, bcgAnalysis, bcgStats }: { onClose: () => void; bcgAnalysis: any; bcgStats: any }) {
+function BCGDrawer({ onClose, analyse }: { onClose: () => void; analyse: ReturnType<typeof bouwAnalyse> }) {
+  const inVak = (q: Quadrant) => analyse.gerechten.filter((d) => d.quadrant === q).length;
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', zIndex: 999, overflow: 'auto', padding: 24 }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 1200, margin: '0 auto', background: 'var(--bg)', borderRadius: 16, padding: 24, border: '1px solid var(--card-solid)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div>
             <h2 style={{ fontFamily: 'Outfit, sans-serif', fontSize: 22, fontWeight: 400, color: 'var(--text)', margin: 0 }}>Winnaars & Verliezers</h2>
-            <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, marginTop: 2 }}>Gerechten geclassificeerd op populariteit en marge</p>
+            <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, marginTop: 2 }}>Hoe vaak gekozen en wat het per gast kost</p>
           </div>
           <button onClick={onClose} aria-label="Sluiten" style={{ background: 'transparent', border: 'none', color: 'var(--muted)', cursor: 'pointer', padding: 6 }}><X size={18} /></button>
         </div>
 
-        {bcgStats && (
+        {analyse.gerechten.length > 0 && (
           <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 20 }}>
             {[
-              { label: 'Geanalyseerd', value: bcgStats.totaal, color: 'var(--text)' },
-              { label: '⭐ Stars', value: bcgStats.stars, color: '#4ade80' },
-              { label: '🧩 Puzzles', value: bcgStats.puzzles, color: '#60a5fa' },
-              { label: '🐴 Plowhorses', value: bcgStats.plowhorses, color: '#fbbf24' },
-              { label: '🐕 Dogs', value: bcgStats.dogs, color: '#f87171' },
+              { label: 'Meegeteld', value: analyse.gerechten.length, color: 'var(--text)' },
+              { label: '⭐ Sterren', value: inVak('star'), color: '#4ade80' },
+              { label: '🧩 Puzzels', value: inVak('puzzle'), color: '#60a5fa' },
+              { label: '🐴 Werkpaarden', value: inVak('plowhorse'), color: '#fbbf24' },
+              { label: '🐕 Blijven liggen', value: inVak('dog'), color: '#f87171' },
             ].map((s) => (
               <div key={s.label} style={{ padding: 12, borderRadius: 10, background: 'var(--card)', border: '1px solid var(--card-solid)' }}>
                 <div style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 700, marginBottom: 4 }}>{s.label}</div>
@@ -733,8 +651,8 @@ function BCGDrawer({ onClose, bcgAnalysis, bcgStats }: { onClose: () => void; bc
           </div>
         )}
 
-        <BCGMatrix dishes={bcgAnalysis.dishes} medianPop={bcgAnalysis.medianPop} medianMargin={bcgAnalysis.medianMargin} />
-        <QuadrantCards dishes={bcgAnalysis.dishes} />
+        <BCGMatrix dishes={analyse.gerechten} grensPop={analyse.grensPop} grensKost={analyse.grensKost} />
+        <QuadrantCards dishes={analyse.gerechten} />
       </div>
     </div>
   );

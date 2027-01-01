@@ -1011,6 +1011,7 @@ export default function AIStudio({
                             type="submit"
                             disabled={!input.trim() || isLoading}
                             className="send-btn"
+                            aria-label="Versturen"
                             style={{ padding: '12px 18px', fontSize: 16 }}
                         >
                             <Send size={14} />

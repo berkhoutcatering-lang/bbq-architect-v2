@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestVerkocht, rapportWeek, verschilZin, weekrapport, type VerkoopRegel } from './rapport';
+import { bestVerkocht, rapportWeek, verschilZin, verschovenZin, weekrapport, type VerkoopRegel } from './rapport';
 
 const bon = (bedrijfsdag: string, eur: number, over = {}) => ({ bedrijfsdag, status: 'afgerond', soort: 'verkoop', omzet_incl_cents: Math.round(eur * 100), ...over });
 
@@ -26,6 +26,19 @@ describe('weekrapport', () => {
     it('laat dinsdag tot en met zaterdag altijd zien, zondag en maandag alleen met omzet', () => {
         expect(weekrapport({ bonnen, online: [], regels: [], facturen: [] }, '2027-01-04').dagen.map((d) => d.dag)).toEqual(['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
         expect(weekrapport({ bonnen: [...bonnen, bon('2027-01-03', 10)], online: [], regels: [], facturen: [] }, '2027-01-04').dagen.at(-1)).toEqual({ dag: '2027-01-03', cents: 1000 });
+    });
+    it('een kassadag die te lang openstond: de dagen zijn echt, het weektotaal blijft op de kassadag', () => {
+        const over = [
+            bon('2026-12-27', 40, { gebeurd_at: '2026-12-28T10:00:00Z' }), /* maandag verkocht, kassadag van zondag ervoor */
+            bon('2026-12-29', 80, { gebeurd_at: '2026-12-29T10:00:00Z' }), bon('2026-12-29', 20, { gebeurd_at: '2026-12-30T10:00:00Z' }),
+            bon('2027-01-03', 60, { gebeurd_at: '2027-01-04T09:00:00Z' }),
+        ];
+        const r = weekrapport({ bonnen: over, online: [], regels: [], facturen: [] }, '2027-01-05');
+        expect(r.cents).toBe(16000);
+        expect(Object.fromEntries(r.dagen.map((d) => [d.dag, d.cents]))).toEqual({ '2026-12-28': 4000, '2026-12-29': 8000, '2026-12-30': 2000, '2026-12-31': 0, '2027-01-01': 0, '2027-01-02': 0 });
+        expect(r.verschoven).toEqual({ naDeWeekCents: 6000, bijVorigeCents: 4000 });
+        expect(verschovenZin(r)).toContain('60,00 mee die in een andere week is verkocht');
+        expect(verschovenZin({})).toBeNull();
     });
     it('zonder bonnen geen gemiddelde en geen beste dag', () => {
         expect(weekrapport({ bonnen: [], online: [], regels: [], facturen: [] }, '2027-01-04')).toMatchObject({ cents: 0, perBonCents: null, beste: null, best: [] });

@@ -6,15 +6,19 @@ import { bierBlokken, BLADKAMERS, etalageBlokken, factuurBlokken, isBladkamer, k
 const VANDAAG = '2026-12-28';
 
 it('elke kamer op de voordeur heeft inhoud: een eigen scherm of blokken', () => {
-    const eigen = ['bestellen', 'cijfers', 'klant', 'planning'];
+    const eigen = ['bestellen', 'bibliotheek', 'cijfers', 'klant', 'planning'];
     expect(RUIMTES.filter((r) => r.id !== 'penthouse').map((r) => r.id).sort()).toEqual([...eigen, ...BLADKAMERS].sort());
     expect(isBladkamer('penthouse')).toBe(false);
 });
 
 describe('factuur', () => {
     it('zegt eerlijk wat er niet gelezen is', () => {
-        const [b] = factuurBlokken([{ id: 1, winkel: ' ', datum: null, totaal_bedrag: null, processed_at: null, created_at: '' }], 1);
+        const [b] = factuurBlokken([{ id: 1, winkel: ' ', datum: null, totaal_bedrag: null, rgs_code: null, ai_classify_status: null, voorbelasting_bevestigd: null, created_at: '' }], 1);
         expect(b).toMatchObject({ rechts: '1 nog nakijken', rijen: [{ titel: 'Afzender onbekend', sub: 'Geen datum gelezen, geen bedrag gelezen', rechts: 'Nog nakijken', toon: 'let' }] });
+    });
+    it('nagekeken is wat het nakijkscherm nagekeken noemt', () => {
+        const [b] = factuurBlokken([{ id: 1, winkel: 'Proef', datum: '2027-01-05', totaal_bedrag: 10, rgs_code: 'WKprInh', ai_classify_status: 'manual', voorbelasting_bevestigd: true, created_at: '' }], 0);
+        expect(b).toMatchObject({ rechts: undefined, rijen: [{ rechts: 'Nagekeken', toon: 'goed' }] });
     });
 });
 
@@ -65,16 +69,23 @@ describe('bierkenner', () => {
 });
 
 describe('onderhoud', () => {
-    const bol = (kleur: 'groen' | 'rood' | 'oranje') => ({ taak: kleur, wat: `Taak ${kleur}`, kleur, reden: 'omdat', laatsteRun: null, laatsteGelukt: null, fout: null });
+    const bol = (kleur: 'groen' | 'rood' | 'oranje' | 'grijs') => ({ taak: kleur, wat: `Taak ${kleur}`, kleur, reden: 'omdat', laatsteRun: null, laatsteGelukt: null, fout: null });
     it('één rode taak maakt de regel rood en noemt hem', () => {
         const [, b] = onderhoudBlokken({ koppelingen: [], op: null, bolletjes: [bol('groen'), bol('oranje'), bol('rood')], maandEur: 1.5, maand: 'december' });
         expect(b.rijen[0]).toMatchObject({ rechts: '2 nakijken', toon: 'fout', sub: '1 van 3 lopen goed' });
-        expect(b.rijen.map((r) => r.id)).toEqual(['taken', 'taak-oranje', 'taak-rood', 'kosten']);
+        expect(b.rijen.map((r) => r.id)).toEqual(['taken', 'taak-oranje', 'taak-rood', 'kosten', 'voorbeeld']);
+        /* Niet terug naar deze kamer: de uitleg staat op het onderhoudsscherm. */
+        expect(b.rijen[1].href).toBe('/systeem/onderhoud');
+    });
+    it('een taak die nog niet aan de beurt was telt niet als nakijken en niet als goed', () => {
+        const [, b] = onderhoudBlokken({ koppelingen: [], op: null, bolletjes: [bol('groen'), bol('grijs')], maandEur: 0, maand: 'december' });
+        expect(b.rijen[0]).toMatchObject({ rechts: 'Werkt', toon: 'goed', sub: 'Alle 1 lopen op tijd, 1 nog niet gelopen' });
+        expect(b.rijen.map((r) => r.id)).toEqual(['taken', 'kosten', 'voorbeeld']);
     });
     it('alles goed blijft één regel; niet gekoppeld is geen storing', () => {
         const [k, b] = onderhoudBlokken({ koppelingen: [{ naam: 'Metricool', kleur: 'grijs', zin: 'Nog niet gekoppeld.' }], op: '2026-12-28T05:00:00Z', bolletjes: [bol('groen')], maandEur: 0, maand: 'december' });
         expect(k.rijen[0]).toMatchObject({ rechts: 'Niet gekoppeld', toon: undefined });
-        expect(b.rijen).toHaveLength(2);
+        expect(b.rijen.map((r) => r.id)).toEqual(['taken', 'kosten', 'voorbeeld']);
     });
 });
 

@@ -9,6 +9,7 @@ import { useToast } from '@/components/Toast';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { upsertEvent, deleteEvent as deleteEventAction } from '@/app/events/actions';
 import { fmt, today, addDays, nextNummer } from '@/lib/utils';
+import { vrijOf } from '@/lib/vrijNummer';
 import { mailEventBevestiging } from '@/lib/emailHelper';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import FieldError from '@/components/FieldError';
@@ -43,6 +44,9 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
   const [showInkoop, setShowInkoop] = useState(false);
   /* Onthoud de geladen server-status zodat saveEvent geen extra round-trip nodig heeft */
   const lastSavedStatusRef = useRef<string | null>(null);
+  /* Het event zoals het openging: opslaan schrijft alleen wat jij veranderde. */
+  const basisRef = useRef<Record<string, any> | null>(null);
+  const menuPerGang = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -56,10 +60,12 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
         return [];
       };
       const copy = JSON.parse(JSON.stringify(data));
+      menuPerGang.current = !!copy.menu && typeof copy.menu === 'object' && !Array.isArray(copy.menu) && Object.keys(copy.menu).length > 0;
       copy.menu = coerce(copy.menu);
       copy.team = coerce(copy.team);
       copy.draaiboek = coerce(copy.draaiboek);
       lastSavedStatusRef.current = data.status || 'pending';
+      basisRef.current = copy;
       setForm(copy);
     })();
     return () => { alive = false; };
@@ -83,7 +89,7 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
     /* P0.7 — Server Action met Zod-validatie + re-auth. Vervangt directe
        client-side Supabase update (OWASP A01 mitigatie). Schema staat
        ruimhartig open zodat legacy-velden niet weggeworpen worden. */
-    const result = await upsertEvent({ id: eventId, ...rest });
+    const result = await upsertEvent({ id: eventId, ...rest }, basisRef.current);
     setSaving(false);
     if ('error' in result) {
       const detail = result.fields ? Object.values(result.fields).flat().filter(Boolean).join(' · ') : '';
@@ -91,6 +97,7 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
       return;
     }
     lastSavedStatusRef.current = form.status || 'pending';
+    basisRef.current = form;
     showToast('Event bijgewerkt', 'success');
     if (justCompleted) drainInventoryForEvent(form);
     if (form.status === 'confirmed' && form.client_email) {
@@ -126,6 +133,8 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
 
   function toggleMenu(receptId: number) {
     if (!form) return;
+    /* Een menu per gang is geen losse lijst; hier aanvinken zou de hele menukaart vervangen. */
+    if (menuPerGang.current) { showToast('Dit event heeft een menu per gang. Pas dat aan bij Menu.', 'info'); return; }
     const current = form.menu || [];
     const idx = current.findIndex((id: any) => String(id) === String(receptId));
     if (idx >= 0) setField('menu', current.filter((id: any) => String(id) !== String(receptId)));
@@ -161,7 +170,9 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
   async function createOfferte() {
     if (!form) return;
     const geldigDagen = (settings && settings.offerte_geldig) || 30;
-    const nummer = nextNummer((settings && settings.offerte_prefix) || 'OFF-2026-', offertes.data.map((o: any) => o.nummer));
+    const vanScherm = nextNummer((settings && settings.offerte_prefix) || 'OFF-2026-', offertes.data.map((o: any) => o.nummer));
+    let nummer: string;
+    try { nummer = await vrijOf(supabase, 'offertes', form.organization_id, vanScherm); } catch (e) { showToast((e as Error).message, 'error'); return; }
     const offData = {
       nummer,
       status: 'concept' as const,
@@ -172,8 +183,8 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
       notitie: form.notitie || '',
       items: [{ desc: 'BBQ Catering - ' + form.name, qty: form.guests || 50, prijs: form.ppp || 45, btw: settings?.default_btw ?? 21 }],
     };
-    await offertes.insert(offData);
-    showToast('Offerte aangemaakt vanuit event', 'success');
+    try { await offertes.insert(offData); } catch (e) { showToast('Offerte niet aangemaakt: ' + ((e as Error).message || ''), 'error'); return; }
+    showToast('Offerte ' + nummer + ' aangemaakt vanuit event', 'success');
   }
 
   async function sendBevestiging() {
@@ -190,23 +201,23 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
     <div className="panel-body" style={{ padding: 0 }}>
       <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--brand)', textTransform: 'uppercase', marginBottom: 12 }}>Eventgegevens</h4>
       <div className="form-grid">
-        <div className="field full"><label>Event Naam</label><input name="name" value={form.name || ''} onChange={e => { setField('name', e.target.value); clearError('name'); }} style={errors.name ? { borderColor: 'var(--red)' } : {}} {...fieldProps('name', form.name)} /><FieldError message={errors.name} fieldName="name" /></div>
-        <div className="field"><label>Datum</label><input name="date" type="date" value={form.date || ''} onChange={e => { setField('date', e.target.value); clearError('date'); }} style={errors.date ? { borderColor: 'var(--red)' } : {}} {...fieldProps('date', form.date)} /><FieldError message={errors.date} fieldName="date" /></div>
-        <div className="field"><label>Starttijd</label><input type="time" value={(form.start_time || '').slice(0, 5)} onChange={e => setField('start_time', e.target.value || null)} placeholder="17:00" /></div>
-        <div className="field"><label>Eindtijd</label><input type="time" value={(form.end_time || '').slice(0, 5)} onChange={e => setField('end_time', e.target.value || null)} placeholder="23:00" /></div>
-        <div className="field full"><label>Locatie</label><input value={form.location || ''} onChange={e => setField('location', e.target.value)} /></div>
-        <div className="field"><label>Aantal Gasten</label><input name="guests" type="number" value={form.guests || 0} onChange={e => { setField('guests', parseInt(e.target.value) || 0); clearError('guests'); }} style={errors.guests ? { borderColor: 'var(--red)' } : {}} {...fieldProps('guests', form.guests)} /><FieldError message={errors.guests} fieldName="guests" /></div>
-        <div className="field"><label>Vegetarisch</label><input type="number" min={0} value={form.veg_guests ?? 0} onChange={e => setField('veg_guests', parseInt(e.target.value) || 0)} /></div>
-        <div className="field"><label>Vegan</label><input type="number" min={0} value={form.vegan_guests ?? 0} onChange={e => setField('vegan_guests', parseInt(e.target.value) || 0)} /></div>
-        <div className="field"><label>Glutenvrij</label><input type="number" min={0} value={form.gluten_free_guests ?? 0} onChange={e => setField('gluten_free_guests', parseInt(e.target.value) || 0)} /></div>
-        <div className="field"><label>Prijs per Persoon</label><input type="number" step="0.50" value={form.ppp || 0} onChange={e => setField('ppp', parseFloat(e.target.value) || 0)} /></div>
+        <div className="field full"><label>Event Naam</label><input aria-label="Event Naam" name="name" value={form.name || ''} onChange={e => { setField('name', e.target.value); clearError('name'); }} style={errors.name ? { borderColor: 'var(--red)' } : {}} {...fieldProps('name', form.name)} /><FieldError message={errors.name} fieldName="name" /></div>
+        <div className="field"><label>Datum</label><input aria-label="Datum" name="date" type="date" value={form.date || ''} onChange={e => { setField('date', e.target.value); clearError('date'); }} style={errors.date ? { borderColor: 'var(--red)' } : {}} {...fieldProps('date', form.date)} /><FieldError message={errors.date} fieldName="date" /></div>
+        <div className="field"><label>Starttijd</label><input aria-label="Starttijd" type="time" value={(form.start_time || '').slice(0, 5)} onChange={e => setField('start_time', e.target.value || null)} placeholder="17:00" /></div>
+        <div className="field"><label>Eindtijd</label><input aria-label="Eindtijd" type="time" value={(form.end_time || '').slice(0, 5)} onChange={e => setField('end_time', e.target.value || null)} placeholder="23:00" /></div>
+        <div className="field full"><label>Locatie</label><input aria-label="Locatie" value={form.location || ''} onChange={e => setField('location', e.target.value)} /></div>
+        <div className="field"><label>Aantal Gasten</label><input aria-label="Aantal Gasten" name="guests" type="number" value={form.guests || 0} onChange={e => { setField('guests', parseInt(e.target.value) || 0); clearError('guests'); }} style={errors.guests ? { borderColor: 'var(--red)' } : {}} {...fieldProps('guests', form.guests)} /><FieldError message={errors.guests} fieldName="guests" /></div>
+        <div className="field"><label>Vegetarisch</label><input aria-label="Vegetarisch" type="number" min={0} value={form.veg_guests ?? 0} onChange={e => setField('veg_guests', parseInt(e.target.value) || 0)} /></div>
+        <div className="field"><label>Vegan</label><input aria-label="Vegan" type="number" min={0} value={form.vegan_guests ?? 0} onChange={e => setField('vegan_guests', parseInt(e.target.value) || 0)} /></div>
+        <div className="field"><label>Glutenvrij</label><input aria-label="Glutenvrij" type="number" min={0} value={form.gluten_free_guests ?? 0} onChange={e => setField('gluten_free_guests', parseInt(e.target.value) || 0)} /></div>
+        <div className="field"><label>Prijs per Persoon</label><input aria-label="Prijs per Persoon" type="number" step="0.50" value={form.ppp || 0} onChange={e => setField('ppp', parseFloat(e.target.value) || 0)} /></div>
         <div className="field"><label>Type</label>
-          <select value={form.type || 'Particulier'} onChange={e => setField('type', e.target.value)}>
+          <select aria-label="Type" value={form.type || 'Particulier'} onChange={e => setField('type', e.target.value)}>
             {['Particulier', 'Zakelijk', 'Festival'].map(t => <option key={t}>{t}</option>)}
           </select>
         </div>
         <div className="field"><label>Status</label>
-          <select value={form.status || 'pending'} onChange={e => setField('status', e.target.value)}>
+          <select aria-label="Status" value={form.status || 'pending'} onChange={e => setField('status', e.target.value)}>
             <option value="optie">Optie</option>
             <option value="pending">Nieuw</option>
             <option value="confirmed">Bevestigd</option>
@@ -223,9 +234,9 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
           onChange={v => setField('client_naam', v)}
           onSelect={k => { setField('client_naam', k.naam); setField('client_adres', [k.adres, k.postcode, k.plaats].filter(Boolean).join(', ')); setField('client_tel', k.telefoon || form.client_tel); setField('client_email', k.email || form.client_email); }}
         />
-        <div className="field"><label>Adres</label><input value={form.client_adres || ''} onChange={e => setField('client_adres', e.target.value)} /></div>
-        <div className="field"><label>Telefoon</label><input value={form.client_tel || ''} onChange={e => setField('client_tel', e.target.value)} /></div>
-        <div className="field"><label>Email</label><input type="email" value={form.client_email || ''} onChange={e => setField('client_email', e.target.value)} /></div>
+        <div className="field"><label>Adres</label><input aria-label="Adres" value={form.client_adres || ''} onChange={e => setField('client_adres', e.target.value)} /></div>
+        <div className="field"><label>Telefoon</label><input aria-label="Telefoon" value={form.client_tel || ''} onChange={e => setField('client_tel', e.target.value)} /></div>
+        <div className="field"><label>Email</label><input aria-label="Email" type="email" value={form.client_email || ''} onChange={e => setField('client_email', e.target.value)} /></div>
       </div>
 
       <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--purple)', textTransform: 'uppercase', marginTop: 28, marginBottom: 12 }}>
@@ -245,7 +256,7 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
       </div>
 
       <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--brand)', textTransform: 'uppercase', marginTop: 28, marginBottom: 12 }}>Notitie</h4>
-      <div className="field full"><textarea rows={3} value={form.notitie || ''} onChange={e => setField('notitie', e.target.value)} /></div>
+      <div className="field full"><textarea aria-label="Notitie" rows={3} value={form.notitie || ''} onChange={e => setField('notitie', e.target.value)} /></div>
 
       <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--brand)', textTransform: 'uppercase', marginTop: 28, marginBottom: 12 }}>
         <Users size={14} style={{ marginRight: 6 }} />Teamplanning
@@ -289,8 +300,8 @@ export default function EventEditor({ eventId, onSaved, onDeleted }: Props) {
             <BarChart3 size={14} style={{ marginRight: 6 }} />P&amp;L — Werkelijk vs Begroot
           </h4>
           <div className="form-grid">
-            <div className="field"><label>Werkelijke kosten</label><input type="number" step="0.01" value={form.werkelijke_kosten || 0} onChange={e => setField('werkelijke_kosten', parseFloat(e.target.value) || 0)} /></div>
-            <div className="field"><label>Extra kosten (personeel etc.)</label><input type="number" step="0.01" value={form.extra_kosten || 0} onChange={e => setField('extra_kosten', parseFloat(e.target.value) || 0)} /></div>
+            <div className="field"><label>Werkelijke kosten</label><input aria-label="Werkelijke kosten" type="number" step="0.01" value={form.werkelijke_kosten || 0} onChange={e => setField('werkelijke_kosten', parseFloat(e.target.value) || 0)} /></div>
+            <div className="field"><label>Extra kosten (personeel etc.)</label><input aria-label="Extra kosten (personeel etc.)" type="number" step="0.01" value={form.extra_kosten || 0} onChange={e => setField('extra_kosten', parseFloat(e.target.value) || 0)} /></div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12, fontSize: 13, flexWrap: 'wrap', gap: 8 }}>
             <div><span style={{ color: 'var(--muted)' }}>Omzet: </span><span style={{ fontWeight: 700, color: 'var(--brand)' }}>{fmt(omzet)}</span></div>

@@ -55,3 +55,9 @@ export type ZoekSoort = 'event' | 'offerte' | 'factuur' | 'recept' | 'gerecht' |
 export function telZoekroute(van: string, naar: string, soort: ZoekSoort): void {
     stuur('/api/activity', { action: 'zoekbalk', page: schoonPad(van), metadata: { naar: schoonPad(naar), soort } });
 }
+
+/** LCP (het scherm staat er) en INP (een tik krijgt antwoord). Testbezoeken tellen niet mee. */
+export function meldLaadtijd(m: { name: string; value: number; rating?: string; navigationType?: string }): void {
+    if ((m.name !== 'LCP' && m.name !== 'INP') || isTestbezoek()) return;
+    stuur('/api/laadtijd', { naam: m.name, ms: m.value, oordeel: m.rating, soort: m.navigationType, pad: window.location.pathname });
+}

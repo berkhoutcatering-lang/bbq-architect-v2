@@ -46,6 +46,8 @@ export interface CourseItem {
     inProgress?: boolean;
     started?: string;
     special?: string;
+    /** De eigen notitie zonder de automatische allergievlag; alleen deze wordt bewaard. */
+    eigen?: string;
 }
 
 /** Gerecht zoals de KDS hem nodig heeft — opgelost uit courses.gerecht_ids
@@ -103,10 +105,16 @@ export interface ServiceEvent {
     package: string;
     status: 'live' | 'scheduled' | 'completed';
     startTime: string;
+    /** Onwaar = geen starttijd ingevuld; startTime is dan een invulling waar niets op gebaseerd mag worden. */
+    startBekend?: boolean;
+    /** De dag van de klus, JJJJ-MM-DD. */
+    dag?: string;
     staff: string[];
     hero: string;
     banner: string;
     allergyTable: AllergyEntry[];
+    /** Onwaar = de allergieën zijn (nog) niet gelezen. Een lege lijst betekent dan niet "geen". */
+    allergieGelezen?: boolean;
     courses: Course[];
 }
 

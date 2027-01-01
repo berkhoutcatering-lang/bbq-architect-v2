@@ -124,6 +124,7 @@ describe('pinbetalingStand en annuleren', () => {
         const sleutels = Object.assign(new MyposFout(401, 'Sleutels geweigerd'), { sleutels: true });
         const gevallen = [
             { naam: 'sleutels geweigerd', fout: sleutels, code: 'pin_koppeling_uit', stand: 'mislukt' },
+            { naam: 'koppeling geweigerd', fout: Object.assign(new MyposFout(401, 'inlog gelukt, maar myPOS weigert de opdracht'), { toestemming: true }), code: 'pin_koppeling_uit', stand: 'mislukt' },
             { naam: 'betaling geweigerd', fout: new MyposFout(400, 'Terminal not available'), code: 'terminal_bezet', stand: 'mislukt' },
             { naam: 'geen antwoord', fout: new MyposFout(0, 'fetch failed'), code: 'mypos_onbereikbaar', stand: 'wacht' },
         ];

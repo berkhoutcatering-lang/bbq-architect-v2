@@ -20,17 +20,20 @@ export interface DishAnalysis {
   gang_slug: string;
   popularity: number;
   foodcostPP: number;
-  margePct: number;
-  revenue: number;
+  /** Alleen als het gerecht een eigen verkoopprijs heeft. */
+  eigenMargePct: number | null;
   quadrant: Quadrant;
 }
 
 
+/** Wat de ingrediënten per gast kosten. Heeft er één geen bekende prijs, dan is het totaal onbekend (0) en niet te laag. */
 export function calcDishFoodcost(gerecht: any, inventoryData: any[]): number {
   const costs = gerecht.ingredient_costs;
   if (!costs || !Array.isArray(costs) || costs.length === 0) return 0;
+  const voorraadVan = function (it: any) { return inventoryData.find(function (i: any) { return i.naam && it.naam && i.naam.toLowerCase() === it.naam.toLowerCase(); }); };
+  if (costs.some(function (it: any) { return Number(it.qty_pp || 0) > 0 && !(Number(voorraadVan(it)?.purchase_price || 0) > 0); })) return 0;
   return costs.reduce(function (sum: number, it: any) {
-    const inv = inventoryData.find(function (i: any) { return i.naam && it.naam && i.naam.toLowerCase() === it.naam.toLowerCase(); });
+    const inv = voorraadVan(it);
     const p = inv ? (inv.purchase_price || 0) : 0;
     const y = it.yield || (inv ? inv.yield_factor : 1.0) || 1.0;
     let f = 1;

@@ -32,7 +32,6 @@ const LABELS: Record<string, string> = {
     '/kantoor/planning': 'Planning',
     '/kantoor/vandaag': 'Mijn lijstje',
     '/kantoor/besluiten': 'Besluiten',
-    '/kantoor/bibliotheek': 'Bibliotheek',
     '/administratie': 'Administratie',
     '/template-editor': 'Sjablonen',
     '/menu-templates': 'Menu-sjablonen',
@@ -41,6 +40,7 @@ const SEGMENT_LABELS: Record<string, string> = {
     componenten: 'Componenten',
     ingredienten: 'Ingrediënten',
     'allergen-queue': 'Allergenen',
+    'field': 'Onderweg',
     insights: 'Insights',
     'menu-analyse': 'Menu-analyse',
     'ai-pitmaster': 'AI Pitmaster',
@@ -59,8 +59,6 @@ const SEGMENT_LABELS: Record<string, string> = {
    "#64" zodat het als verwijzing leest en niet als woord. */
 function segmentLabel(seg: string): string | null {
     if (SEGMENT_LABELS[seg]) return SEGMENT_LABELS[seg];
-    /* /kantoor/kamer is zelf geen pagina: Kantoor › Studio zegt genoeg. */
-    if (seg === 'kamer') return null;
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg)) return null;
     if (/^\d+$/.test(seg)) return '#' + seg;
     return seg.charAt(0).toUpperCase() + seg.slice(1).replace(/-/g, ' ');

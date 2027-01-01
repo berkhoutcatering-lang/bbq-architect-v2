@@ -8029,8 +8029,10 @@ textarea:focus-visible,
 .agenda-cal-head,
 .agenda-cal-row {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  /* minmax(0, …): een lange titel in een dag maakt de kolom niet breder. */
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
+.agenda-grid > * { min-width: 0; }
 .agenda-cal-head { border-bottom: 1px solid var(--border); }
 
 @media (max-width: 767px) {
@@ -8052,24 +8054,19 @@ textarea:focus-visible,
    mobile: alles onder elkaar — kalender wint visueel. */
 .agenda-grid {
   display: grid;
-  grid-template-columns: 240px 1fr 360px;
+  grid-template-columns: 240px minmax(0, 1fr) 360px;
   gap: 18px;
   align-items: start;
 }
 @media (max-width: 1279px) {
-  .agenda-grid { grid-template-columns: 220px 1fr; }
+  .agenda-grid { grid-template-columns: 220px minmax(0, 1fr); }
   .agenda-grid > :nth-child(3) { grid-column: 1 / -1; }
 }
 @media (max-width: 767px) {
   .agenda-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
-  /* CSS Grid items hebben default min-width: auto — die expandt tot content-size.
-     De kalender heeft min-width:600 (horizontale swipe) wat anders ALLE kolommen
-     naar 600px zou trekken en horizontale page-overflow geeft. min-width:0 dwingt
-     ze om binnen 1fr te krimpen. */
-  .agenda-grid > * { min-width: 0; }
   /* Op mobiel: kalender eerst (kerntaak), dan komende events, dan legend onderaan
      omdat de filter-toggles secundair zijn op klein scherm. */
   .agenda-grid > :nth-child(1) { order: 3; }

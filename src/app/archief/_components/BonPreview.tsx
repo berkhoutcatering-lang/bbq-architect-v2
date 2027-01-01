@@ -523,7 +523,7 @@ function DetailsTab({ bon }: { bon: BonRow }) {
                           ? 'Email-in'
                           : bon.source === 'api'
                             ? 'API'
-                            : 'Upload'}
+                            : 'Bestand'}
                 </span>
             ),
         },

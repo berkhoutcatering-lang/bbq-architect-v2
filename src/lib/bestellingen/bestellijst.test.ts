@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestelzin, bouwBestellijst, geldTekst, inBeeld, venster, type BestelOrderRij, type BestelRegelRij } from './bestellijst';
+import { bestelzin, bouwBestellijst, geldTekst, inBeeld, kort, venster, type BestelOrderRij, type BestelRegelRij } from './bestellijst';
 
 const VANDAAG = '2026-12-29';
 const MORGEN = '2026-12-30';
@@ -173,5 +173,15 @@ describe('prijsNodig en bestelzin', () => {
 describe('venster', () => {
     it('een week terug, zonder einde vooruit', () => {
         expect(venster(VANDAAG)).toEqual({ van: '2026-12-22' });
+    });
+});
+
+describe('kort', () => {
+    const r = (n: number) => Array.from({ length: n }, (_, i) => ({ tekst: `P${i + 1}` }));
+    it('tot en met drie producten staat alles er; daarna twee en hoeveel er nog zijn', () => {
+        expect([1, 3, 4, 7].map((n) => kort(r(n)))).toEqual([{ tekst: 'P1', rest: 0 }, { tekst: 'P1, P2, P3', rest: 0 }, { tekst: 'P1, P2', rest: 2 }, { tekst: 'P1, P2', rest: 5 }]);
+    });
+    it('een product met een dieet in de naam verdwijnt nooit achter de knop', () => {
+        expect(kort([...r(3), { tekst: 'Glutenvrij stokbrood' }, { tekst: 'P5' }])).toEqual({ tekst: 'P1, P2, Glutenvrij stokbrood', rest: 2 });
     });
 });

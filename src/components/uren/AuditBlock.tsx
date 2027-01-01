@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollText } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useOrg } from '@/lib/OrgContext';
@@ -13,7 +13,6 @@ export default function AuditBlock() {
   const { orgId } = useOrg();
   const [entries, setEntries] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(function () {
     if (!supabase || !orgId) return;
@@ -36,27 +35,8 @@ export default function AuditBlock() {
     }
     load();
 
-    const channel = supabase
-      .channel('rt_audit_time_logs_' + orgId.substring(0, 8))
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'audit_log',
-          filter: 'organization_id=eq.' + orgId,
-        },
-        function () {
-          if (debounceRef.current) clearTimeout(debounceRef.current);
-          debounceRef.current = setTimeout(load, 300);
-        },
-      )
-      .subscribe();
-
     return function () {
       cancelled = true;
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      supabase.removeChannel(channel);
     };
   }, [orgId]);
 

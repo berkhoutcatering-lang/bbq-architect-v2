@@ -10,6 +10,7 @@
 import type { Taak } from '@/lib/today/taken-samenvoegen';
 import { KAMERS } from './register';
 import type { Bronnen } from './stand';
+import { alsTitel } from './taal';
 
 export interface KantoorTaak { id: string; kamer: string; soort: 'herinnering' | 'keuze' | 'factuur' | 'tellen' | 'levering'; titel: string; onder: string; href: string }
 
@@ -21,12 +22,12 @@ export function vragenLater(b: Pick<Bronnen, 'keuzes' | 'ketens'>): number {
 export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' | 'teUitpakken' | 'herinneringen'>): KantoorTaak[] {
     const uit: KantoorTaak[] = (b.herinneringen ?? []).map((h) => ({ id: `herinnering-${h.mailId}`, kamer: 'factuur-prijs', soort: 'herinnering', titel: h.titel, onder: h.onder, href: `/mailbox?mail=${h.mailId}` }));
     const keuzes = b.keuzes.filter((k) => !k.gekozen);
-    keuzes.forEach((k, n) => uit.push({ id: `keuze-${n}`, kamer: 'penthouse', soort: 'keuze', titel: k.vraag, onder: 'Kies A, B of C', href: '/kantoor/vandaag' }));
+    keuzes.forEach((k, n) => uit.push({ id: `keuze-${n}`, kamer: 'penthouse', soort: 'keuze', titel: alsTitel(k.vraag), onder: 'Kies A, B of C', href: '/kantoor/vandaag' }));
 
     let geteld = 0;
     for (const f of b.facturen ?? []) {
         if (f.status !== 'wacht_op_jou') continue;
-        const basis = { id: `factuur-${f.id}`, kamer: f.kamer, onder: f.onderwerp ?? 'Factuur' };
+        const basis = { id: `factuur-${f.id}`, kamer: f.kamer, onder: [f.onderwerp ?? 'Factuur', f.mail].filter(Boolean).join(' · ') };
         if (f.kamer !== 'ontvangst') uit.push({ ...basis, soort: 'factuur', titel: f.fout ?? 'Factuur nakijken', href: '/kantoor/besluiten' });
         else if (f.fout?.startsWith('Klaarzetten')) uit.push({ ...basis, soort: 'levering', titel: 'Klaarzetten om te tellen?', href: '/kantoor/besluiten' });
         /* Is alles geteld, dan telt teUitpakken hem niet mee. */
@@ -41,7 +42,7 @@ export function kantoorTaken(b: Pick<Bronnen, 'keuzes' | 'facturen' | 'ketens' |
 
     /* Meer vragen dan er op het ochtendlijstje passen (hooguit drie). */
     const rest = vragenLater(b);
-    if (rest > 0) uit.push({ id: 'meer-vragen', kamer: 'secretariaat', soort: 'keuze', titel: `Nog ${rest} ${rest === 1 ? 'vraag' : 'vragen'} van het kantoor`, onder: 'Komt op je volgende ochtendlijstje', href: '/kantoor/kamer/secretariaat' });
+    if (rest > 0) uit.push({ id: 'meer-vragen', kamer: 'secretariaat', soort: 'keuze', titel: `Nog ${rest} ${rest === 1 ? 'vraag' : 'vragen'} van het kantoor`, onder: 'Komt op je volgende ochtendlijstje', href: '/kantoor/ruimte/penthouse' });
     return uit;
 }
 

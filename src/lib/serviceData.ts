@@ -121,6 +121,7 @@ function dbCourseToCourse(c: DbCourse, gerechten: GerechtAllergenLookup[] = []):
             inProgress: !!it.inProgress,
             started: it.started,
             special: it.special,
+            eigen: it.special,
         })) : [],
     };
 }
@@ -184,6 +185,39 @@ function buildSpecialFlagsForCourse(
     return flags;
 }
 
+function samenSpecial(eigen: string | undefined, vlag: string | undefined): string | undefined {
+    if (!eigen || !vlag) return vlag || eigen || undefined;
+    return eigen.includes(vlag) ? eigen : `${vlag} · ${eigen}`;
+}
+
+/**
+ * Verse gegevens op een bord dat al open staat. Allergieën, aantallen en gerechten komen altijd uit `vers`;
+ * van gangen waar jij al op tikte (`aangeraakt`) blijft de voortgang staan.
+ *
+ * Het bord werd één keer gevuld. Kwamen de allergieën een tel later binnen dan de gerechten, dan stond er
+ * de hele avond geen enkele allergie op (nagespeeld 31 december 2026).
+ */
+export function werkBordBij(huidig: ServiceEvent | null, vers: ServiceEvent, aangeraakt: ReadonlySet<string>): ServiceEvent {
+    if (!huidig || huidig.id !== vers.id) return vers;
+    return {
+        ...vers,
+        courses: vers.courses.map((c) => {
+            const oud = aangeraakt.has(c.id) ? huidig.courses.find((x) => x.id === c.id) : undefined;
+            if (!oud) return c;
+            return {
+                ...c,
+                status: oud.status,
+                steps: oud.steps.length ? oud.steps : c.steps,
+                plating: oud.plating.length ? oud.plating : c.plating,
+                items: c.items.map((i) => {
+                    const o = oud.items.find((x) => x.id === i.id);
+                    return o ? { ...i, served: o.served, ready: o.ready, inProgress: o.inProgress, started: o.started } : i;
+                }),
+            };
+        }),
+    };
+}
+
 /**
  * Bouw een ServiceEvent uit DB rows. Returns null als er geen courses zijn —
  * caller moet dan terugvallen op mock-data of een lege state tonen.
@@ -219,7 +253,7 @@ export function dbEventToServiceEvent(
 
     return {
         id: 'evt_db_' + event.id,
-        date: dateLabel + (startTime ? ' · ' + startTime : ''),
+        date: dateLabel + (event.start_time ? ' · ' + startTime : ''),
         title: event.name,
         venue: event.location || '—',
         guests: event.guests || 0,
@@ -230,6 +264,8 @@ export function dbEventToServiceEvent(
         package: event.notitie || '—',
         status: isLive ? 'live' : (event.status === 'completed' ? 'completed' : 'scheduled'),
         startTime,
+        startBekend: !!event.start_time,
+        dag: event.date ? event.date.slice(0, 10) : undefined,
         staff: [],
         hero: heroForType(event.type),
         banner: bannerForType(event.type),
@@ -243,10 +279,8 @@ export function dbEventToServiceEvent(
                 /* Auto-allergie-flagging per tafel obv gerechten.allergenen. */
                 const flags = buildSpecialFlagsForCourse(c, eventAllergies, gerechten);
                 if (flags.size > 0) {
-                    course.items = course.items.map(it => ({
-                        ...it,
-                        special: it.special || flags.get(it.table) || undefined,
-                    }));
+                    /* Een eigen notitie ("kinderstoel") verdringt de allergie nooit: allebei tonen. */
+                    course.items = course.items.map(it => ({ ...it, special: samenSpecial(it.special, flags.get(it.table)) }));
                 }
                 return course;
             }),

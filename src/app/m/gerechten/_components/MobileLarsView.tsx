@@ -49,7 +49,7 @@ const NAV_ITEMS = [
     { key: 'haccp',    label: 'HACCP',    href: '/haccp',     icon: ShieldCheck },
     { key: 'voorraad', label: 'Voorraad', href: '/voorraad',  icon: Package },
     { key: 'prep',     label: 'Prep',     href: '/prep-counter', icon: ClipboardList },
-    { key: 'meer',     label: 'Meer',     href: '/sitemap',   icon: Menu },
+    { key: 'meer',     label: 'Meer',     href: '/hulp/sitemap',  icon: Menu },
 ] as const;
 
 /* Margin computed from cost+price; defensieve guard tegen price=0. */

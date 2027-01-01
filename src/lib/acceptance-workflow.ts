@@ -14,7 +14,8 @@
    met user-supabase) als server-side (api/accept-offerte met service-role
    supabase). Eén bron van waarheid voor de cascade-logica. */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { today, addDays, genNummer, nextNummer } from '@/lib/utils';
+import { today, addDays, nextNummer } from '@/lib/utils';
+import { isDubbelNummer, vrijNummer } from '@/lib/vrijNummer';
 import { aggregateMiseFromDishes } from '@/lib/miseAggregation';
 import { findGerechtMatch } from '@/lib/gerechtMatch';
 import { bulkScheduleEventPrep } from '@/lib/prep/bulkSchedule';
@@ -77,7 +78,7 @@ async function syncEventMenuFromOfferte(supabase: Supa, params: WorkflowParams):
 }
 
 // ── 1. Auto-create factuur ──
-async function autoCreateFactuur(supabase: Supa, params: WorkflowParams): Promise<{ success: boolean; message: string; factuurId: number | null }> {
+export async function autoCreateFactuur(supabase: Supa, params: Pick<WorkflowParams, 'offerteId' | 'offerteData' | 'settings' | 'facturenNummers'> & { eventId?: number | null }): Promise<{ success: boolean; message: string; factuurId: number | null }> {
     try {
         if (!supabase) return { success: false, message: 'Geen database verbinding', factuurId: null };
 
@@ -88,23 +89,30 @@ async function autoCreateFactuur(supabase: Supa, params: WorkflowParams): Promis
         let alreadyExists = false;
         let existingFactuurId: number | null = null;
         if (params.offerteId) {
-            const { data } = await supabase
+            const { data, error: zoekFout } = await supabase
                 .from('facturen')
-                .select('id')
+                .select('id, event_id')
                 .eq('offerte_id', params.offerteId)
                 .limit(1);
+            /* Niet gelezen is niet "er is er geen": dan liever geen factuur dan twee. */
+            if (zoekFout) return { success: false, message: 'Factuur niet gemaakt: ' + zoekFout.message, factuurId: null };
             if (data && data.length > 0) {
                 alreadyExists = true;
-                existingFactuurId = (data[0] as { id: number }).id;
+                const al = data[0] as { id: number; event_id: number | null };
+                existingFactuurId = al.id;
+                if (!al.event_id && params.eventId) await supabase.from('facturen').update({ event_id: params.eventId }).eq('id', al.id);
             }
         }
         if (!alreadyExists) {
-            const { data: existing } = await supabase
+            const { data: existing, error: zoekFout } = await supabase
                 .from('facturen')
                 .select('id, offerte_id, event_id')
                 .eq('client_naam', params.offerteData.client_naam)
+                /* Alleen losse facturen: een vaste klant met dezelfde regels heeft al een factuur van een andere offerte. */
+                .is('offerte_id', null)
                 .eq('items', JSON.stringify(params.offerteData.items))
                 .limit(1);
+            if (zoekFout) return { success: false, message: 'Factuur niet gemaakt: ' + zoekFout.message, factuurId: null };
             if (existing && existing.length > 0) {
                 alreadyExists = true;
                 existingFactuurId = (existing[0] as { id: number }).id;
@@ -128,7 +136,10 @@ async function autoCreateFactuur(supabase: Supa, params: WorkflowParams): Promis
 
         const betaaltermijn = (params.settings && params.settings.betaaltermijn) || 14;
         const prefix = (params.settings && params.settings.factuur_prefix) || 'F2026-';
-        const nummer = nextNummer(prefix, params.facturenNummers);
+        const orgId = (params.offerteData.organization_id as string | null) || null;
+        /* Vers uit de database: de lijst op het scherm kan van gisteren zijn. */
+        const volgende = () => (orgId ? vrijNummer(supabase, 'facturen', orgId, prefix) : Promise.resolve(nextNummer(prefix, params.facturenNummers)));
+        let nummer = await volgende();
 
         /* offerte_id + event_id zijn nullable in DB — werkt zowel pre- als
            post-migratie. Pre-migratie gooit Postgres een column-not-found
@@ -155,7 +166,18 @@ async function autoCreateFactuur(supabase: Supa, params: WorkflowParams): Promis
         };
         let inserted = await supabase.from('facturen').insert(insertWithFk).select('id').single();
         let { error } = inserted;
+        for (let poging = 0; error && isDubbelNummer(error) && poging < 3; poging++) {
+            nummer = await volgende();
+            inserted = await supabase.from('facturen').insert({ ...insertWithFk, nummer }).select('id').single();
+            error = inserted.error;
+        }
         let factuurId: number | null = inserted.data ? (inserted.data as { id: number }).id : null;
+
+        /* Twee keer tegelijk gedrukt: de andere was net eerder. Dan is dat de factuur. */
+        if (error?.code === '23505' && params.offerteId) {
+            const { data: al } = await supabase.from('facturen').select('id').eq('offerte_id', params.offerteId).limit(1);
+            if (al?.[0]) return { success: true, message: 'Factuur bestond al', factuurId: (al[0] as { id: number }).id };
+        }
 
         if (error && /column .* does not exist/i.test(error.message)) {
             /* Migratie 007 (offerte_id/event_id FK) of organization_id nog niet

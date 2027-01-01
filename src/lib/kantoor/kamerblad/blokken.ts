@@ -2,8 +2,10 @@
  * Wat een kamer laat zien: een paar blokken met regels. Puur; de rijen komen
  * van buiten. Weten we iets niet, dan staat dat er; er wordt niets verzonnen.
  */
+import { bonOpen, type BonStand } from '@/lib/today/bonnenOpen';
 import { formatEur } from '@/lib/format';
 import { ALLEEN_JIJ, PRODUCT_VAKJES, VAKJES, type Vakjes } from '@/lib/kantoor/paspoort/vakjes';
+import { gewoon } from '@/lib/kantoor/hotel/taal';
 import type { RuimteId } from '@/lib/kantoor/ruimtes';
 import { dagenTussen, langeDag } from '@/lib/kantoor/week/week';
 import { dagNaam, type PlanningDag } from '@/lib/planning/planning';
@@ -26,14 +28,14 @@ const meer = (n: number, href: string) => (n > HOOGSTENS ? { tekst: `Nog ${n - H
 
 /* ── Factuur & prijs ───────────────────────────────────────────────────── */
 
-export interface BonRij { id: number; winkel: string | null; datum: string | null; totaal_bedrag: number | string | null; processed_at: string | null; created_at: string }
+export interface BonRij extends BonStand { winkel: string | null; totaal_bedrag: number | string | null; created_at: string }
 export function factuurBlokken(bonnen: readonly BonRij[], open: number): Blok[] {
     return [{
         kop: 'Laatst binnengekomen', rechts: open ? `${open} nog nakijken` : undefined, leeg: 'Er is nog geen bon of factuur binnen.', meer: { tekst: 'Alle bonnen en facturen', href: '/bonnen' },
         rijen: kort(bonnen, (b) => ({
             id: `bon-${b.id}`, titel: b.winkel?.trim() || 'Afzender onbekend', href: '/bonnen',
             sub: [b.datum ? langeDag(b.datum) : 'Geen datum gelezen', b.totaal_bedrag === null ? 'geen bedrag gelezen' : formatEur(Number(b.totaal_bedrag))].join(', '),
-            rechts: b.processed_at ? 'Geboekt' : 'Nog nakijken', toon: b.processed_at ? 'goed' : 'let',
+            rechts: bonOpen(b) ? 'Nog nakijken' : 'Nagekeken', toon: bonOpen(b) ? 'let' : 'goed',
         })),
     }];
 }
@@ -133,7 +135,8 @@ export function bierBlokken(paspoorten: readonly PaspoortRij[]): Blok[] {
 
 const KLEUR = { groen: ['Werkt', 'goed'], oranje: ['Let op', 'let'], rood: ['Werkt niet', 'fout'], grijs: ['Niet gekoppeld', undefined] } as const;
 export function onderhoudBlokken(b: { koppelingen: readonly Koppeling[]; op: string | null; bolletjes: readonly Bolletje[]; maandEur: number; maand: string }): Blok[] {
-    const slecht = b.bolletjes.filter((x) => x.kleur !== 'groen');
+    const nieuw = b.bolletjes.filter((x) => x.kleur === 'grijs').length;
+    const loopt = b.bolletjes.filter((x) => x.kleur !== 'grijs'), slecht = loopt.filter((x) => x.kleur !== 'groen');
     return [
         {
             kop: 'Koppelingen', leeg: 'De koppelingen zijn nog niet nagekeken.', rechts: b.op ? `Nagekeken op ${klein(langeDag(amsterdamDag(new Date(b.op))))}` : undefined,
@@ -142,9 +145,10 @@ export function onderhoudBlokken(b: { koppelingen: readonly Koppeling[]; op: str
         {
             kop: 'Achter de schermen',
             rijen: [
-                { id: 'taken', titel: 'Vaste taken', sub: slecht.length ? `${b.bolletjes.length - slecht.length} van ${b.bolletjes.length} lopen goed` : `Alle ${b.bolletjes.length} lopen op tijd`, rechts: slecht.length ? `${slecht.length} nakijken` : 'Werkt', toon: slecht.some((x) => x.kleur === 'rood') ? 'fout' : slecht.length ? 'let' : 'goed', href: '/kantoor/kamer/onderhoud' },
-                ...slecht.slice(0, 4).map((x) => ({ id: `taak-${x.taak}`, titel: x.wat, sub: x.reden, href: '/kantoor/kamer/onderhoud' })),
+                { id: 'taken', titel: 'Vaste taken', sub: `${slecht.length ? `${loopt.length - slecht.length} van ${loopt.length} lopen goed` : `Alle ${loopt.length} lopen op tijd`}${nieuw ? `, ${nieuw} nog niet gelopen` : ''}`, rechts: slecht.length ? `${slecht.length} nakijken` : 'Werkt', toon: slecht.some((x) => x.kleur === 'rood') ? 'fout' : slecht.length ? 'let' : 'goed', href: '/systeem/onderhoud' },
+                ...slecht.slice(0, 4).map((x) => ({ id: `taak-${x.taak}`, titel: x.wat, sub: gewoon(x.reden), href: '/systeem/onderhoud' })),
                 { id: 'kosten', titel: 'Kosten van de AI', sub: `In ${b.maand} tot nu toe`, rechts: formatEur(b.maandEur), href: '/instellingen/ai-usage' },
+                { id: 'voorbeeld', titel: 'Rondkijken met verzonnen gegevens', sub: 'Zo ziet het kantoor eruit als er veel gebeurt', href: '/kantoor?voorbeeld=1' },
             ],
         },
     ];

@@ -142,31 +142,32 @@ export default function AllergiesEditor({ eventId, onSaved }: Props) {
 
             {rows.map((r, idx) => (
                 <div key={idx} style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 10, background: 'color-mix(in oklch, var(--bg), var(--card-solid) 55%)' }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '80px 80px 1fr 140px 32px', gap: 8, marginBottom: 10 }}>
-                        <div>
+                    {/* Breekt op de telefoon af: de naam en de prullenbak moeten altijd in beeld staan. */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8, marginBottom: 10 }}>
+                        <div style={{ flex: '1 1 72px' }}>
                             <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Tafel</label>
-                            <input type="number" value={r.table_num ?? ''} onChange={e => setRow(idx, { table_num: e.target.value === '' ? null : parseInt(e.target.value) })}
+                            <input aria-label="Tafel" type="number" value={r.table_num ?? ''} onChange={e => setRow(idx, { table_num: e.target.value === '' ? null : parseInt(e.target.value) })}
                                 style={{ width: '100%', padding: '6px 10px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
                         </div>
-                        <div>
+                        <div style={{ flex: '1 1 72px' }}>
                             <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Stoel</label>
-                            <input type="number" value={r.seat_num ?? ''} onChange={e => setRow(idx, { seat_num: e.target.value === '' ? null : parseInt(e.target.value) })}
+                            <input aria-label="Stoel" type="number" value={r.seat_num ?? ''} onChange={e => setRow(idx, { seat_num: e.target.value === '' ? null : parseInt(e.target.value) })}
                                 style={{ width: '100%', padding: '6px 10px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
                         </div>
-                        <div>
+                        <div style={{ flex: '6 1 180px' }}>
                             <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Naam</label>
-                            <input value={r.name} onChange={e => setRow(idx, { name: e.target.value })} placeholder="Tante Marie"
+                            <input aria-label="Naam van de gast" value={r.name} onChange={e => setRow(idx, { name: e.target.value })} placeholder="Tante Marie"
                                 style={{ width: '100%', padding: '6px 10px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
                         </div>
-                        <div>
-                            <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Severity</label>
-                            <select value={r.severity} onChange={e => setRow(idx, { severity: e.target.value as DbEventAllergy['severity'] })}
+                        <div style={{ flex: '1 1 130px' }}>
+                            <label style={{ fontSize: 10, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Hoe ernstig</label>
+                            <select aria-label="Hoe ernstig" value={r.severity} onChange={e => setRow(idx, { severity: e.target.value as DbEventAllergy['severity'] })}
                                 style={{ width: '100%', padding: '6px 10px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: SEVERITY_COLORS[r.severity], fontWeight: r.severity === 'critical' ? 700 : 500 }}>
                                 {SEVERITY_OPTIONS.map(s => <option key={s} value={s}>{SEVERITY_LABELS[s]}</option>)}
                             </select>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                            <button className="btn btn-ghost btn-sm" onClick={() => removeRow(idx)} style={{ color: 'var(--red)' }}><Trash2 size={12} /></button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => removeRow(idx)} aria-label={`${r.name || 'Deze regel'} weghalen`} style={{ color: 'var(--red)' }}><Trash2 size={12} /></button>
                         </div>
                     </div>
 
@@ -199,7 +200,7 @@ export default function AllergiesEditor({ eventId, onSaved }: Props) {
 
                     {r.severity === 'critical' && (
                         <div style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: 'rgba(239,68,68,.08)', border: '1px solid rgba(239,68,68,.25)', display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: 'var(--red)' }}>
-                            <AlertTriangle size={12} /> Critical — Rook AI escaleert deze als prioriteit-1 directive in Service Mode.
+                            <AlertTriangle size={12} /> Kritiek: op het servicescherm staat KRITIEK bij deze gast.
                         </div>
                     )}
                 </div>

@@ -81,6 +81,8 @@ export interface MyposBetaling {
 export class MyposFout extends Error {
     /** Gezet als het om de sleutels gaat (token, sessie of de rem), niet om de betaling zelf. */
     sleutels = false;
+    /** Gezet als de inlog wel lukte, maar myPOS de opdracht zelf weigert (401 of 403, ook na vernieuwen). */
+    toestemming = false;
     constructor(public readonly status: number, melding: string, public readonly detail: unknown = null) {
         super(melding);
         this.name = 'MyposFout';
@@ -245,6 +247,13 @@ export function maakMyposClient(cfg: MyposConfig, f: Fetch = fetch, nu: () => nu
             token = null;
             sessie = null;
             return roep(methode, pad, body, false);
+        }
+        if (res.status === 401 || res.status === 403) {
+            // Token en sessie zijn net gegeven, dus de sleutels kloppen. myPOS laat deze koppeling de opdracht niet doen.
+            const zei = String(j.detail ?? j.title ?? '').trim();
+            const f = new MyposFout(res.status, `inlog gelukt, maar myPOS weigert de opdracht${zei ? ` (${zei})` : ''}`, j);
+            f.toestemming = true;
+            throw f;
         }
         if (!res.ok) throw new MyposFout(res.status, String(j.detail ?? j.title ?? `myPOS antwoordde ${res.status}`), j);
         return j;

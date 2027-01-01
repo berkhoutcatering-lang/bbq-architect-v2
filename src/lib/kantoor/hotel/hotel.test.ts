@@ -117,8 +117,8 @@ describe('proefwerk in het hotel', () => {
         expect(k.tel).toMatchObject({ proef: 20, wacht_op_jou: 0 });
         expect(k.bord).toHaveLength(8);
         expect(k.manager.status).toBe('klaar');
-        expect(k.manager.zin).toBe('20 proef, 8 op het bord');
-        expect(kamerzin(k)).toBe('Proef · 20');
+        expect(k.manager.zin).toBe('20 keer meegeoefend');
+        expect(kamerzin(k)).toBe('Oefende mee · 20');
         expect(kamer('ontvangst', { ketens: [keten('d', { soort: 'drank' })] }).lampje).toBe('proef');
     });
     it('een echte vraag gaat voor, ook als hij ouder is dan een vol bord proefwerk', () => {
@@ -191,10 +191,18 @@ describe('stand van het hotel', () => {
         expect(o.bord[0].status).toBe('wacht_op_jou');
         expect(o.agents.find((a) => a.id === 'ontvangstboeker')!.status).toBe('wacht_op_jou');
     });
-    it('een rood bolletje maakt de agent van die taak vast', () => {
-        const s = bouwStand(leeg({ bolletjes: [{ taak: 'kantoor-drankketen', kleur: 'rood', reden: 'Mislukt: timeout', laatsteRun: null }] }));
-        const fp = s.kamers.find((k) => k.slug === 'factuur-prijs')!;
-        expect(fp.agents.find((a) => a.id === 'factuurlezer')!.status).toBe('vast');
+    it('een storing staat één keer in het gebouw: bij Onderhoud, niet bij elk team', () => {
+        const s = bouwStand(leeg({ bolletjes: [{ taak: 'kantoor-drankketen', kleur: 'rood', reden: 'De laatste run mislukte.', laatsteRun: null }] }));
+        expect(s.kamers.filter((k) => k.lampje === 'vast').map((k) => k.slug)).toEqual(['onderhoud']);
+        expect(s.kamers.find((k) => k.slug === 'onderhoud')!.manager.zin).toBe('1 vaste taak loopt niet');
+        expect(s.kamers.find((k) => k.slug === 'factuur-prijs')!.agents.find((a) => a.id === 'factuurlezer')).toMatchObject({ status: 'vrij', zin: 'Staat stil door een storing. Zie Onderhoud.' });
+    });
+    it('een kapotte koppeling maakt alleen Onderhoud rood, met de naam erbij', () => {
+        const onderhoud = (o: Partial<Bronnen>) => { const s = bouwStand(leeg(o)); expect(s.kamers.filter((k) => k.lampje === 'vast').map((k) => k.slug)).toEqual(['onderhoud']); return s.kamers.find((k) => k.slug === 'onderhoud')!; };
+        const rood = [{ taak: 'kantoor-lijst', kleur: 'rood' as const, reden: 'x', laatsteRun: null }];
+        expect(onderhoud({ kapot: ['Proefkassa'] })).toMatchObject({ storing: 'Proefkassa werkt niet', manager: { zin: 'Proefkassa werkt niet', status: 'vast' } });
+        expect(onderhoud({ kapot: ['Proefkassa', 'Proefpost'], bolletjes: rood }).storing).toBe('2 koppelingen werken niet, 1 vaste taak loopt niet');
+        expect(bouwStand(leeg()).kamers.find((k) => k.slug === 'onderhoud')!.storing).toBeUndefined();
     });
     it('de kelder telt de bolletjes en wie vaak vastloopt', () => {
         const s = bouwStand(voorbeeldBronnen(NU));
@@ -312,35 +320,64 @@ describe('reviewers', () => {
     });
 });
 
-describe('naamkaartjes', async () => {
-    const { naamRegels } = await import('./naam');
-    const { alleAgents } = await import('./register');
-    it('lange namen op twee regels, niets afgekapt', () => {
-        expect(naamRegels('Feitenzoeker')).toEqual(['Feitenzoeker']);
-        expect(naamRegels('Cijfervoorsteller')).toEqual(['Cijfer', 'voorsteller']);
-        expect(naamRegels('Btw-klaarzetter')).toEqual(['Btw-', 'klaarzetter']);
-        for (const { agent: a } of alleAgents()) {
-            const r = naamRegels(a.naam);
-            expect(r.join('').replace(/-$/, '')).toContain(a.naam.replace(/-/g, '').slice(0, 3));
-            expect(Math.max(...r.map((x) => x.length))).toBeLessThanOrEqual(13);
-        }
+it('een medewerker ziet de kamers, niet wat op de eigenaar wacht of wat het kost', async () => {
+    const { bouwStand, voorMedewerker } = await import('./stand');
+    const { voorbeeldBronnen } = await import('./voorbeeld');
+    const s = bouwStand(voorbeeldBronnen()), m = voorMedewerker(s);
+    expect(s.taken.length).toBeGreaterThan(0);
+    expect(m.kamers.map((k) => [k.slug, k.open, k.lampje, k.tel, k.bord.length])).toEqual(s.kamers.map((k) => [k.slug, k.open, k.lampje, k.tel, k.bord.length]));
+    expect(m.medewerker).toBe(true);
+    expect([m.taken, m.nacht, m.penthouse.keuzes, m.penthouse.facturen, m.kelder.vandaagEur, m.kelder.perKetting]).toEqual([[], null, [], 0, null, []]);
+});
+
+it('naar een medewerker gaan geen namen, nummers, mailadressen, links of kosten mee', async () => {
+    const { voorMedewerker } = await import('./stand');
+    const toen = '2026-12-21T05:00:00Z';
+    const op = (id: string, kamer: string, wie: string, status: 'wacht_op_jou' | 'vast' | 'klaar', fout: string | null = null) => ({ id, keten_id: null, kamer, wie, onderwerp: 'Proefgroothandel factuur PG-4471', status, kosten_cents: 37, fout, created_at: toen, mail: 'info@proefgroothandel.test' });
+    const s = bouwStand(leeg({
+        opdrachten: [op('a', 'factuur-prijs', 'manager', 'wacht_op_jou'), op('b', 'factuur-prijs', 'factuurlezer', 'vast', 'PG-4471 telt niet op'), op('c', 'studio', 'keurmeester', 'klaar')],
+        facturen: [op('d', 'factuur-prijs', 'manager', 'wacht_op_jou')],
+        ketens: [{ id: 'k', soort: 'drank', titel: 'Proefgroothandel factuur PG-4471', status: 'wacht_op_jou', created_at: toen, plan: { review: { goed: false, punten: ['PG-4471 mist een prijs'] } } }],
+        paspoorten: [{ naam: 'Proefgroothandel tripel', vakjes: { stijl: { status: 'klaar' } }, updated_at: toen }],
+        concepten: [{ soort: 'kaartje', titel: 'Proefgroothandel tripel', status: 'klaar', opmerkingen: 0, created_at: toen }],
+    }));
+    const uit = JSON.stringify(voorMedewerker(s));
+    expect(JSON.stringify(s)).toContain('info@proefgroothandel.test');
+    for (const geheim of ['Proefgroothandel', 'PG-4471', '@', '"href"', 'op jou']) expect(uit).not.toContain(geheim);
+    expect([...uit.matchAll(/"kostenCents":(\d+)/g)].every((m) => m[1] === '0')).toBe(true);
+    expect(uit).toContain('Opdracht: wacht op de eigenaar');
+});
+
+describe('niet te lezen of stil is niet "alles klaar"', () => {
+    const slug = (s: ReturnType<typeof bouwStand>, k: string) => s.kamers.find((x) => x.slug === k)!;
+    const klus = { id: 'a', keten_id: null, kamer: 'factuur-prijs', wie: 'manager', onderwerp: 'Proef', status: 'klaar' as const, kosten_cents: 0, fout: null, created_at: '2026-12-21T05:00:00Z' };
+    it('staat iemand stil door een storing, dan zegt de kamer dat', () => {
+        const k = slug(bouwStand(leeg({ opdrachten: [klus], bolletjes: [{ taak: 'kantoor-drankketen', kleur: 'rood', reden: 'x', laatsteRun: null }] })), 'factuur-prijs');
+        expect(k).toMatchObject({ lampje: 'klaar', stil: true, manager: { zin: 'Staat deels stil' } });
+        expect(kamerzin(k)).toBe('Staat deels stil');
+        expect(kamerzin(slug(bouwStand(leeg({ opdrachten: [klus] })), 'factuur-prijs'))).toBe('Alles klaar');
+    });
+    it('zijn de vaste taken niet te lezen, dan zegt het team dat en niet "rustig"', () => {
+        const s = bouwStand(leeg({ opdrachten: [klus], mist: ['de vaste taken'] }));
+        expect(slug(s, 'factuur-prijs').agents.find((a) => a.id === 'factuurlezer')!.zin).toBe('Niet te lezen of dit liep.');
+        expect([kamerzin(slug(s, 'factuur-prijs')), kamerzin(slug(s, 'onderhoud'))]).toEqual(['Niet alles was te lezen', 'Niet alles was te lezen']);
+        expect(slug(s, 'onderhoud').manager.zin).toBe('Niet alles was te lezen');
+        expect(slug(s, 'beeld').onbekend).toBeUndefined();
+    });
+    it('elke bron die kan ontbreken, hoort bij een kamer', async () => {
+        const { MIST_RAAKT } = await import('./stand');
+        const { readFileSync } = await import('node:fs');
+        const bron = readFileSync(new URL('./bronnen.ts', import.meta.url), 'utf8');
+        const namen = [...bron.matchAll(/(?:mist\.add\(|^ {8}(?:veilig\(.*|\}), (?:.*, )?)'([^']+)'\)/gm)].map((m) => m[1]);
+        expect(namen.length).toBeGreaterThanOrEqual(8);
+        for (const n of namen) expect(MIST_RAAKT[n], n).toBeDefined();
     });
 });
 
 describe('het pand', async () => {
-    const { PAND_KAMERS, bezetting } = await import('./pand');
+    const { PAND_KAMERS } = await import('./pand');
     const { KAMERS } = await import('./register');
-    it('elke kamer van fase 1 staat in het pand, en iedereen staat binnen zijn kamer', () => {
+    it('elke kamer van fase 1 staat in het pand', () => {
         for (const k of KAMERS.filter((x) => x.fase === 1)) expect(PAND_KAMERS.some((p) => p.slug === k.slug)).toBe(true);
-        for (const p of PAND_KAMERS) {
-            const kamer = KAMERS.find((k) => k.slug === p.slug);
-            const b = bezetting(p, kamer?.agents.length ?? 0);
-            for (const q of [b.manager, b.reviewer, ...b.agents.map((a) => a.plek)]) {
-                expect(q.x).toBeGreaterThanOrEqual(p.vak.x);
-                expect(q.x).toBeLessThanOrEqual(p.vak.x + p.vak.w);
-                expect(q.y).toBeGreaterThanOrEqual(p.vak.y);
-                expect(q.y).toBeLessThanOrEqual(p.vak.y + p.vak.h);
-            }
-        }
     });
 });

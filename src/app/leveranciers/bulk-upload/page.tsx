@@ -214,6 +214,7 @@ export default function BulkUploadPage() {
                         Koppel aan leverancier (optioneel):
                     </div>
                     <select
+                        aria-label="Leverancier"
                         value={selectedLevId ?? ''}
                         onChange={e => setSelectedLevId(e.target.value ? Number(e.target.value) : null)}
                         style={{
@@ -287,7 +288,7 @@ export default function BulkUploadPage() {
 
                         {/* Sticky action bar */}
                         <div style={{
-                            position: 'sticky', bottom: 0, marginTop: 22, padding: 16, zIndex: 5,
+                            position: 'sticky', bottom: 'var(--dok, 0px)', marginTop: 22, padding: 16, zIndex: 5,
                             background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12,
                             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                             flexWrap: 'wrap', gap: 10,

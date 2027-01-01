@@ -9,16 +9,13 @@
  *      oude taken toont is erger dan een zwart scherm. Daarom loopt er een
  *      klok mee die elke seconde de leeftijd van de data bijhoudt, los van
  *      of er een verzoek onderweg is.
- *   2. **Realtime als het kan, polling als het moet.** Supabase-realtime
- *      duwt een verversing zodra er een taak verandert; elke dertig seconden
- *      halen we sowieso op, want een gemiste realtime-boodschap mag niet
- *      betekenen dat het scherm een uur achterloopt.
+ *   2. **Elke dertig seconden ophalen.** Meeluisteren met prep_tasks leverde nooit
+ *      iets op: die tabel staat niet in de publicatie (lib/toestel.ts).
  *   3. **Om 04:00 de dag omzetten.** Dan is het een nieuwe productiedag en
  *      herlaadt het scherm zichzelf.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { supabase } from '@/lib/supabase';
 import type { Keukenscherm } from '@/lib/keukenplanner/types';
 
 /** Boven deze leeftijd klopt het beeld niet meer en zegt het scherm dat. */
@@ -60,8 +57,7 @@ export function useKeukenscherm(): SchermStand {
         }
     }, []);
 
-    /* Ophalen: meteen, elke dertig seconden, en bij elke wijziging die
-       realtime doorgeeft. */
+    /* Ophalen: meteen en elke dertig seconden. */
     useEffect(() => {
         /* De lint-regel ziet een setState in een effect en waarschuwt voor
            cascaderende renders. Dat gaat hier niet op: `haal` is async, dus
@@ -72,14 +68,8 @@ export function useKeukenscherm(): SchermStand {
         void haal();
         const timer = setInterval(() => void haal(), POLL_MS);
 
-        const kanaal = supabase
-            .channel('keukenscherm')
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'prep_tasks' }, () => void haal())
-            .subscribe();
-
         return () => {
             clearInterval(timer);
-            void supabase.removeChannel(kanaal);
         };
     }, [haal]);
 

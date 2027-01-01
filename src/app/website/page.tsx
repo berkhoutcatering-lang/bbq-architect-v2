@@ -253,7 +253,7 @@ function AfbeeldingenTab({ hero, gallery, showToast, showConfirm, S }: any) {
                 <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
                     <div className={`${S.card} p-6 flex items-center gap-3`}>
                         <div className="w-5 h-5 border-2 border-[var(--brand)] border-t-transparent rounded-full animate-spin"></div>
-                        <span className="text-[var(--text)] text-sm">Uploading...</span>
+                        <span className="text-[var(--text)] text-sm">Bezig met toevoegen…</span>
                     </div>
                 </div>
             )}
@@ -266,7 +266,7 @@ function AfbeeldingenTab({ hero, gallery, showToast, showConfirm, S }: any) {
                         <p className="text-[var(--muted)] text-sm">Homepage achtergrond afbeeldingen (4 slides)</p>
                     </div>
                     <button className={S.btn} onClick={() => heroInputRef.current?.click()}>
-                        <CloudUpload size={14} />Upload
+                        <CloudUpload size={14} />Foto toevoegen
                     </button>
                     <input ref={heroInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={e => handleHeroUpload(e.target.files)} />
                 </div>
@@ -354,7 +354,7 @@ function AfbeeldingenTab({ hero, gallery, showToast, showConfirm, S }: any) {
                         <p className="text-[var(--muted)] text-sm">Foto&apos;s op de /galerij pagina — categorie, label en volgorde instelbaar</p>
                     </div>
                     <button className={S.btn} onClick={() => galleryInputRef.current?.click()}>
-                        <CloudUpload size={14} />Upload
+                        <CloudUpload size={14} />Foto toevoegen
                     </button>
                     <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={e => handleGalleryUpload(e.target.files)} />
                 </div>

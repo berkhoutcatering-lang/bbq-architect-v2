@@ -14,6 +14,7 @@ vi.mock('@/lib/supabase-server', () => ({
 
 import { POST as fout } from '@/app/api/error-log/route';
 import { POST as bezoek } from '@/app/api/activity/route';
+import { POST as laadtijd } from '@/app/api/laadtijd/route';
 
 const vraag = (body: unknown) => new Request('http://x/api', { method: 'POST', headers: { 'user-agent': 'UA' }, body: typeof body === 'string' ? body : JSON.stringify(body) }) as NextRequest;
 
@@ -21,6 +22,16 @@ describe('foutenlogboek en klikboek', () => {
     beforeEach(() => { ingelogd = true; from.mockClear(); insert.mockReset().mockResolvedValue({ error: null }); vi.stubEnv('VERCEL_ENV', 'production'); vi.spyOn(console, 'error').mockImplementation(() => {}); });
     afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
+    it('bewaart een laadtijd zonder klantcodes, en alleen vanuit de echte app', async () => {
+        const meting = { naam: 'LCP', ms: 812.4, oordeel: 'good', soort: 'navigate', pad: '/events/12?naam=x' };
+        expect(await (await laadtijd(vraag(meting))).json()).toEqual({ bewaard: true });
+        expect(insert).toHaveBeenCalledWith({ name: 'LCP', value_ms: 812, path: '/events/ID', rating: 'good', nav_type: 'navigate' });
+        insert.mockClear();
+        vi.stubEnv('VERCEL_ENV', 'preview');
+        expect(await (await laadtijd(vraag(meting))).json()).toEqual({ bewaard: false });
+        expect((await laadtijd(vraag({ naam: 'CLS', ms: 1, pad: '/' }))).status).toBe(400);
+        expect(insert).not.toHaveBeenCalled();
+    });
     it('bewaart een fout in error_logs', async () => {
         expect((await fout(vraag({ message: 'Kapot', page: '/events', test: false }))).status).toBe(200);
         expect(from).toHaveBeenCalledWith('error_logs');

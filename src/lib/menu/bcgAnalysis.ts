@@ -1,113 +1,53 @@
 /**
- * Pure BCG-analyse helpers voor de menu-engineering-kwadrant (Pillar 5
- * Menu & Recepten-hub). Geëxtraheerd uit /marges/page.tsx zodat we hetzelfde
- * pad kunnen gebruiken vanaf /gerechten/menu-analyse zonder duplicatie.
+ * Winnaars en verliezers onder de gerechten: hoe vaak gekozen tegenover wat een
+ * gerecht per gast kost. Eén berekening voor /marges en /gerechten/analyse.
  *
- * BCG = Boston Consulting Group matrix toegepast op restaurant-gerechten
- * (Pavesic 1985):
- *   - x-as: populariteit (sales count laatste 90d)
- *   - y-as: marge%
- *   - quadrants: star, puzzle, plowhorse, dog (median splits)
+ * Waarom kosten en geen marge: een gerecht op een vast menu heeft geen eigen
+ * verkoopprijs. Zette je de kostprijs naast de hele menuprijs, dan kwam elk
+ * gerecht op 90 tot 99% uit. Een marge bestaat alleen met een eigen prijs; de
+ * marge van het menu staat in lib/menuMargin.
  *
- * Geen AI-componenten, alle waardes komen uit DB. Hard rule 1+2+3 niet
- * van toepassing — dit is pure analytics.
+ * De grens ligt op het midden (de mediaan) van je eigen gerechten.
  */
-
-import { calcDishFoodcost, countDishPopularity, median, type DishAnalysis, type Quadrant } from '@/lib/menu/bcgBerekening';
 import { effectieveKostprijsPP } from '@/lib/gerecht-kosten';
+import { calcDishFoodcost, countDishPopularity, median, type DishAnalysis, type Quadrant } from '@/lib/menu/bcgBerekening';
+import { eigenMarge } from '@/lib/menuMargin';
 
-export { type DishAnalysis, type Quadrant };
+export interface Ingedeeld { quadrant: Quadrant }
+export interface Grenzen { grensPop: number; grensKost: number }
 
-export interface BcgAnalysisResult {
-  dishes: DishAnalysis[];
-  medianPop: number;
-  medianMargin: number;
-  /** Aggregaat-statistieken per quadrant. */
-  stats: {
-    stars: number;
-    puzzles: number;
-    plowhorses: number;
-    dogs: number;
-    avgMargin: number;
-    totalRevenue: number;
-  };
+/** Zet elk gerecht in een vak. Alleen gerechten met een bekende kostprijs aanleveren. */
+export function deelIn<T extends { popularity: number; foodcostPP: number }>(gerechten: T[]): Grenzen & { gerechten: (T & Ingedeeld)[] } {
+    /* Nul keer gekozen is nooit "populair", ook niet als dat het midden is. */
+    const grensPop = Math.max(1, median(gerechten.map((d) => d.popularity)));
+    const grensKost = median(gerechten.map((d) => d.foodcostPP));
+    return {
+        grensPop, grensKost,
+        gerechten: gerechten.map((d) => {
+            const vaak = d.popularity >= grensPop, voordelig = d.foodcostPP <= grensKost;
+            return { ...d, quadrant: vaak ? (voordelig ? 'star' : 'plowhorse') : voordelig ? 'puzzle' : 'dog' };
+        }),
+    };
 }
 
-/**
- * Bouw de BCG-analyse vanuit ruwe DB-resultaten.
- *
- * @param fullGerechten Gerechten met `kostprijs_pp` of opgeloste `ingredient_costs`
- * @param eventsData Events met `aantal_gasten` voor popularity-count
- * @param offertesData Offertes met `basis_prijs_pp` voor avg selling price + popularity
- * @param inventoryData Inventory voor foodcost-derivation als fallback
- */
-export function buildBcgAnalysis(
-  fullGerechten: any[],
-  eventsData: any[],
-  offertesData: any[],
-  inventoryData: any[],
-): BcgAnalysisResult {
-  if (fullGerechten.length === 0) {
-    return { dishes: [], medianPop: 0, medianMargin: 0, stats: { stars: 0, puzzles: 0, plowhorses: 0, dogs: 0, avgMargin: 0, totalRevenue: 0 } };
-  }
+/* De rijen komen rauw uit de database, met jsonb in wisselende vormen. */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** Wat een gerecht per gast kost, in euro; 0 = onbekend. Marges en Analyse gebruiken allebei deze. */
+export const kostPerGast = (g: any, voorraad: any[]): number => effectieveKostprijsPP(g, calcDishFoodcost(g, voorraad));
+export const kostenPerGerecht = (gerechten: any[], voorraad: any[]): Record<string, number> => Object.fromEntries(gerechten.map((g) => [String(g.id), kostPerGast(g, voorraad)]));
 
-  const prices = offertesData
-    .filter((o: any) => o.basis_prijs_pp && o.basis_prijs_pp > 0)
-    .map((o: any) => o.basis_prijs_pp);
-  const avgSellingPrice = prices.length > 0
-    ? prices.reduce((s: number, p: number) => s + p, 0) / prices.length
-    : 45;
+export function bouwAnalyse(gerechten: any[], events: any[], offertes: any[], voorraad: any[]): Grenzen & { gerechten: DishAnalysis[] } {
+    return deelIn(gerechten.flatMap((g) => {
+        const kost = kostPerGast(g, voorraad);
+        if (kost <= 0) return [];
+        return [{
+            id: g.id as number, naam: g.naam as string, gang_slug: (g.gang_slug as string) || 'anders', popularity: countDishPopularity(g.naam, g.id, events, offertes),
+            foodcostPP: kost, eigenMargePct: eigenMarge(kost, g.verkoopprijs),
+        }];
+    }));
+}
 
-  const dishes: DishAnalysis[] = [];
-  fullGerechten.forEach((g: any) => {
-    const foodcost = calcDishFoodcost(g, inventoryData);
-    /* Eén kostprijs-waarheid: componenten-rollup wint (zie lib/gerecht-kosten). */
-    const effectiveCost = effectieveKostprijsPP(g, foodcost);
-    if (effectiveCost <= 0) return; // skip dishes zonder kosten-data
-
-    const pop = countDishPopularity(g.naam, g.id, eventsData, offertesData);
-    const marge = avgSellingPrice > 0 ? ((avgSellingPrice - effectiveCost) / avgSellingPrice) * 100 : 0;
-    const revenue = pop * avgSellingPrice;
-
-    dishes.push({
-      id: g.id,
-      naam: g.naam,
-      gang_slug: g.gang_slug || 'anders',
-      popularity: pop,
-      foodcostPP: effectiveCost,
-      margePct: Math.max(0, marge),
-      revenue,
-      quadrant: 'dog',
-    });
-  });
-
-  if (dishes.length === 0) {
-    return { dishes: [], medianPop: 0, medianMargin: 0, stats: { stars: 0, puzzles: 0, plowhorses: 0, dogs: 0, avgMargin: 0, totalRevenue: 0 } };
-  }
-
-  const medPop = median(dishes.map((d) => d.popularity));
-  const medMargin = median(dishes.map((d) => d.margePct));
-
-  dishes.forEach((d) => {
-    const highPop = d.popularity >= medPop;
-    const highMargin = d.margePct >= medMargin;
-    if (highPop && highMargin) d.quadrant = 'star';
-    else if (!highPop && highMargin) d.quadrant = 'puzzle';
-    else if (highPop && !highMargin) d.quadrant = 'plowhorse';
-    else d.quadrant = 'dog';
-  });
-
-  const stars = dishes.filter((x) => x.quadrant === 'star').length;
-  const puzzles = dishes.filter((x) => x.quadrant === 'puzzle').length;
-  const plowhorses = dishes.filter((x) => x.quadrant === 'plowhorse').length;
-  const dogs = dishes.filter((x) => x.quadrant === 'dog').length;
-  const avgMargin = dishes.reduce((s, x) => s + x.margePct, 0) / dishes.length;
-  const totalRevenue = dishes.reduce((s, x) => s + x.revenue, 0);
-
-  return {
-    dishes,
-    medianPop: medPop,
-    medianMargin: medMargin,
-    stats: { stars, puzzles, plowhorses, dogs, avgMargin, totalRevenue },
-  };
+/** Het gerecht om voorop te zetten: voordelig én het vaakst gekozen. Niets gekozen: niemand. */
+export function besteGerecht(gerechten: DishAnalysis[]): DishAnalysis | null {
+    return gerechten.filter((d) => d.quadrant === 'star').sort((a, b) => b.popularity - a.popularity || a.foodcostPP - b.foodcostPP)[0] ?? null;
 }

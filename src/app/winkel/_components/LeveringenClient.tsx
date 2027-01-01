@@ -59,7 +59,7 @@ export default function LeveringenClient({ openBinnen, producten, pakjeProducten
                     punten: [
                         { lead: 'Pakjes scannen', text: 'voor de pakjes van de slager met een prijscode.' },
                         { lead: 'Levering binnenmelden', text: 'voor wat je zelf weegt en stickert. Je kiest de levering daarna bij het stickeren.' },
-                        { lead: 'Bijna over de datum?', text: 'Stuur het naar de keuken of gooi het weg.' },
+                        { lead: 'Bijna over de datum?', text: 'Stuur het naar de keuken of gooi het weg. Is de datum voorbij, dan kan alleen weggooien.' },
                     ],
                 }}
             />

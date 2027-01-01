@@ -3,28 +3,28 @@
 /**
  * De voordeur van BBQ Architect: het beginscherm op pc en telefoon.
  *
- * Van boven naar beneden: wie je bent en wat er speelt, de vaste deuren, de
- * bestellingen van klanten, wat vandaag moet (op zondag en maandag de
- * randzaken) en de kamers. Alleen beeld: alles komt als eigenschap binnen,
+ * Van boven naar beneden: wie je bent en wat er speelt, de lampjes van het
+ * gebouw (telefoon), de vaste deuren, de bestellingen van klanten, wat vandaag
+ * moet (op zondag en maandag de randzaken) en het gebouw zelf. Alleen beeld: alles komt als eigenschap binnen,
  * zodat het proefscherm hem zonder database kan tonen.
  */
+import { NIET_VOOR_JOU } from '@/lib/kantoor/gebouw';
 import type { ReactNode } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
-import { Check, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import Button from '@/components/Button';
 import { DEURICOON } from '@/components/kantoor/deuricoon';
+import Gebouw, { Strook } from '@/components/kantoor/Gebouw';
 import Vraagbalk from '@/components/kantoor/Vraagbalk';
 import type { Bijlage } from '@/app/souschef/_lib/useSouschef';
 import type { Bestellijst } from '@/lib/bestellingen/bestellijst';
 import { soortDag } from '@/lib/kantoor/dagsoort';
-import type { KamerStand } from '@/lib/kantoor/hotel/stand';
-import { KAMERTEGELS, ruimteHref, schermenVan } from '@/lib/kantoor/ruimtes';
+import type { Cel } from '@/lib/kantoor/gebouw';
 import type { Deur } from '@/lib/kantoor/useVoordeur';
-import { bewaard, dagLijn, groet, halzin, isHerinnering, kamerlamp, type DagRij, type DeurId, type HalTaak, type WeekTelling } from '@/lib/kantoor/voordeur';
-import type { ZichtbaarheidOpties } from '@/lib/navigation';
+import { bewaard, dagLijn, groet, halzin, herinneringZin, isHerinnering, type DeurId, type HalTaak, type WeekTelling } from '@/lib/kantoor/voordeur';
 import type { PlanningDag, PlanningRegel } from '@/lib/planning/planning';
 import Randlijst from './Randlijst';
+import Regel from './Regel';
 import s from './voordeur.module.css';
 
 export interface VoordeurProps {
@@ -32,18 +32,25 @@ export interface VoordeurProps {
     /** "11:20" */
     klok: string;
     voornaam: string | null;
+    /** Eén regel over vannacht. */
+    nacht: string | null;
     lijst: Bestellijst | null;
     bestellingen: ReactNode;
     /** null = nog aan het laden. */
     nu: HalTaak[] | null;
+    /** Zolang `nu` nog laadt: wat er al wel gelezen is. */
+    alvast?: HalTaak[];
     rand: HalTaak[] | null;
+    /** Alles wat nu op je wacht, met de bestellingen erbij. */
+    totaal: number;
     planning: PlanningDag[] | null;
     feiten: Record<DeurId, string>;
     deuren: Deur[];
-    kamers: KamerStand[] | null;
-    opties: ZichtbaarheidOpties;
+    cellen: Cel[];
     /** Wat niet gelezen kon worden. */
     mist: string[];
+    /** Een medewerker krijgt niet te zien wat op de eigenaar wacht; dan ook niet zeggen dat er niets ligt. */
+    medewerker?: boolean;
     /** Rechtsboven: zoeken, nieuws en je eigen menu. */
     acties?: ReactNode;
     /** Maandag: de week klaarzetten. */
@@ -59,22 +66,13 @@ export interface VoordeurProps {
 const WEEKDAG = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 const datum = (dag: string) => { const t = WEEKDAG.format(new Date(`${dag}T12:00:00Z`)); return t.charAt(0).toUpperCase() + t.slice(1); };
 
-function Regel({ r }: { r: DagRij }) {
-    const tekst = <span className={s.regeltekst}><strong>{r.titel}</strong>{r.onder && <small>{r.onder}</small>}</span>;
-    const tijd = r.tijd && <time>{r.tijd}</time>;
-    return (
-        <li className={s.regel} data-klaar={r.klaar || undefined}>
-            {r.href && !r.opKlik ? <Link href={r.href}>{tijd}{tekst}{r.klaar ? <Check aria-label="klaar" /> : <ChevronRight aria-hidden />}</Link>
-                : <div>{r.href ? <Link href={r.href} className={s.regellink}>{tijd}{tekst}</Link> : <>{tijd}{tekst}</>}{r.klaar && !r.opKlik && <Check aria-label="klaar" />}{r.opKlik && <Button variant="ghost" className={s.stil} onClick={r.opKlik} aria-label={`${r.actie}: ${r.titel}`}>{r.actie}</Button>}</div>}
-        </li>
-    );
-}
-
-export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen, nu, rand, planning, feiten, deuren, kamers, opties, mist, acties, week, telling, klusKlaar, vraag }: VoordeurProps) {
+export default function Voordeur({ vandaag, klok, voornaam, nacht, lijst, bestellingen, nu, alvast, rand, totaal, planning, feiten, deuren, cellen, mist, medewerker, acties, week, telling, klusKlaar, vraag }: VoordeurProps) {
     const soort = soortDag(vandaag);
     const laadt = nu === null || rand === null;
-    const herinneringen = (nu ?? []).filter(isHerinnering);
-    const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), (nu ?? []).filter((t) => !isHerinnering(t)), klok, klusKlaar);
+    const wacht = nu ?? alvast ?? [];
+    const herinneringen = wacht.filter(isHerinnering);
+    const aanmaningen = herinneringen.map((t) => <Regel key={t.id} r={{ id: t.id, tijd: '', titel: t.titel, onder: t.onder, klaar: false, href: t.href }} />);
+    const lijn = dagLijn(planning?.find((d) => d.dag === vandaag), wacht.filter((t) => !isHerinnering(t)), klok, klusKlaar);
     const leeg = !lijn.eerder.length && !lijn.straks.length && !lijn.zonderTijd.length;
     const randen = rand ?? [];
     const dringend = soort !== 'werk' && !leeg;
@@ -90,6 +88,7 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
                 </ul>
             )}
             {lijn.zonderTijd.length > 0 && <>{lijn.eerder.length + lijn.straks.length > 0 && <h3>Zonder vaste tijd</h3>}<ul>{lijn.zonderTijd.map((r) => <Regel key={r.id} r={r} />)}</ul></>}
+            {!leeg && (laadt || !planning) && <p className={s.leeg}>De rest laadt nog…</p>}
             {leeg && <p className={s.leeg}>{laadt || !planning ? 'Laden…' : mist.length ? 'Verder niets gevonden.' : 'Niets meer te doen vandaag.'}</p>}
             {soort === 'werk' && !laadt && <Link href="/kantoor/randzaken" className={s.verder}>{bewaard(randen.length)}<ChevronRight aria-hidden /></Link>}
         </section>
@@ -102,7 +101,8 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
                 <div className={s.welkom}>
                     <p className={s.datum}>{datum(vandaag)}, {klok}</p>
                     <h1>{groet(Number(klok.slice(0, 2)))}{voornaam ? `, ${voornaam}` : ''}</h1>
-                    <p className={s.zin}>{laadt ? '\u00a0' : halzin({ soort, vandaag, lijst, nu: nu!.length, rand: randen.length, onzeker: mist.length > 0, week: telling })}</p>
+                    <p className={s.zin}>{laadt ? '\u00a0' : halzin({ soort, vandaag, lijst, nu: nu!.length, totaal, rand: randen.length, onzeker: mist.length > 0 || !!medewerker, week: telling })}</p>
+                    {nacht && <p className={s.nacht}>{nacht}</p>}
                 </div>
                 {vraag && (
                     <div className={s.vraag}>
@@ -111,6 +111,8 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
                     </div>
                 )}
             </section>
+
+            <div className={s.strook}><Strook cellen={cellen} /></div>
 
             <nav className={s.deuren} aria-label="Vaste deuren">
                 {deuren.map((d) => {
@@ -125,18 +127,19 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
 
             <div className={s.zij}>
                 {mist.length > 0 && <p className={s.mist} role="status">Niet te lezen: {mist.join(', ')}. Er kan dus iets ontbreken.</p>}
-                {herinneringen.length > 0 && (
-                    <section className={s.lijstje} aria-labelledby="hal-herinnering">
-                        <h2 id="hal-herinnering">{herinneringen.length === 1 ? 'Betalingsherinnering' : 'Betalingsherinneringen'}</h2>
-                        <ul>{herinneringen.map((t) => <Regel key={t.id} r={{ id: t.id, tijd: '', titel: t.titel, onder: t.onder, klaar: false, href: t.href }} />)}</ul>
-                    </section>
-                )}
                 <section className={s.lijstje}>{bestellingen}</section>
+                {herinneringen.length === 1 && <ul className={`${s.lijstje} ${s.herinnering}`}>{aanmaningen}</ul>}
+                {herinneringen.length > 1 && (
+                    <details className={`${s.lijstje} ${s.herinnering}`}>
+                        <summary><span><strong>{herinneringZin(herinneringen)}</strong><small>van {herinneringen.length} afzenders</small></span><ChevronDown aria-hidden /></summary>
+                        <ul>{aanmaningen}</ul>
+                    </details>
+                )}
                 {(soort === 'werk' || dringend) && dagpaneel}
                 {soort !== 'werk' && (
                     <section className={`${s.lijstje} ${s.randen}`} aria-labelledby="hal-rand">
                         <h2 id="hal-rand">Randzaken{randen.length > 0 && <b>{randen.length}</b>}</h2>
-                        {laadt ? <p className={s.leeg}>Laden…</p> : <Randlijst taken={randen} hoogstens={5} leeg={mist.length ? 'Niets gevonden.' : 'Er ligt niets.'} />}
+                        {laadt ? <p className={s.leeg}>Laden…</p> : <Randlijst taken={randen} hoogstens={5} leeg={mist.length ? 'Niets gevonden.' : medewerker ? NIET_VOOR_JOU : 'Er ligt niets.'} />}
                         {soort === 'zondag' && <Link href="/kantoor/week" className={s.verder}>Zet de week alvast klaar<ChevronRight aria-hidden /></Link>}
                         <Link href="/kantoor/planning" className={s.verder}>Bekijk de week die komt<ChevronRight aria-hidden /></Link>
                     </section>
@@ -146,23 +149,10 @@ export default function Voordeur({ vandaag, klok, voornaam, lijst, bestellingen,
             {soort === 'maandag' && week && <div className={s.week}>{week}</div>}
 
             <section className={s.kamers} aria-labelledby="hal-kamers">
-                <div className={s.kop}><h2 id="hal-kamers">Kamers</h2><Link href="/kantoor/schermen" className={s.stillink}>Alle schermen<ChevronRight aria-hidden /></Link></div>
-                <ul>
-                    {KAMERTEGELS.filter((r) => schermenVan(r, opties).length > 0).map((r, i) => {
-                        const { lamp, zin } = kamerlamp(r, { soort, vandaag, nu: nu ?? [], rand: randen, kamers, planning });
-                        return (
-                            <li key={r.id}>
-                                <Link href={ruimteHref(r.id)} className={s.kamer} data-lamp={lamp}>
-                                    <span className={s.beeld}>
-                                        <Image src={`/beeld/voordeur/${r.id}.webp`} alt="" width={720} height={480} unoptimized loading={i < 4 ? 'eager' : 'lazy'} />
-                                        {r.pop !== null && <i className={`${s.pop} ${lamp === 'wacht' ? s.roept : ''}`} style={{ '--p': r.pop, '--d': `${(r.pop * 0.37) % 2}s` } as React.CSSProperties} />}
-                                    </span>
-                                    <span className={s.onder}><strong>{r.naam}</strong><span><i className={s.lamp} />{zin || '\u00a0'}</span></span>
-                                </Link>
-                            </li>
-                        );
-                    })}
-                </ul>
+                <div className={s.loopmee}>
+                    <div className={s.kop}><h2 id="hal-kamers">Kamers</h2><Link href="/kantoor/schermen" className={s.stillink}>Alle schermen<ChevronRight aria-hidden /></Link></div>
+                    <Gebouw cellen={cellen} />
+                </div>
             </section>
         </div>
     );

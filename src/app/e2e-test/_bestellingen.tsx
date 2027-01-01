@@ -24,7 +24,7 @@ export function proefBestellingen(vandaag: string): BestelOrderRij[] {
     const morgen = plusDagen(vandaag, 1);
     return [
         order(1, 'Jansen', 18_500, [regel(1, vandaag, 'Borrelplank voor 10 personen', '11:00')], { wensen: { vegetarisch: 2, veganistisch: 0, glutenvrij: 1, allergenen: ['noten'], overig: [] } }),
-        order(2, 'De Boer', 32_250, [regel(2, vandaag, 'Koud buffet voor 15 personen', '16:00', { toelichting: 'Schalen komen maandag terug' })]),
+        order(2, 'De Boer', 32_250, ['Koud buffet voor 15 personen', 'Huzarensalade', 'Gerookte zalm', 'Stokbrood met kruidenboter', 'Witte wijn'].map((naam, i) => regel(20 + i, vandaag, naam, '16:00', { toelichting: i ? null : 'Schalen komen maandag terug' }))),
         order(3, 'Smit', 6_490, [regel(3, vandaag, 'Rollade', null, { aantal: 2 }), regel(4, vandaag, 'Rode wijn', null, { alcohol: true })]),
         order(4, 'Visser', 4_500, [regel(5, vandaag, 'Gourmetschotel', '09:30', { klaargezet_at: 'x', opgehaald_at: 'x' })], { rest_betaald_at: 'x' }),
         order(5, 'Mulder', 2_950, [regel(6, vandaag, 'Bierpakket', '14:00')], { status: 'bestelling', bron: 'toonbank', rest_cents: 0 }),

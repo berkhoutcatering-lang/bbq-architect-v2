@@ -1,13 +1,59 @@
-/* Kamerpagina: het beeld van de kamer, wat er op je tafel ligt en de schermen. Volgt het thema; alleen de kop is altijd donker. */
-.kop { position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 172px; overflow: hidden; border-radius: 15px; background: #15130f; color: #f9f1e2; }
-.decor { position: absolute; inset: 0; z-index: -1; }
-.decor img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 48%; }
-.decor::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#15130f22, #15130fe6 72%); }
-.titel { padding: 0 16px 14px; }
+/* Eén kamer: de tekening met de mensen, wat er op je tafel ligt, het team en de schermen. Kleuren van het kantoor staan in kleuren.module.css. */
+.kop { composes: kantoor from '../../../components/kantoor/kleuren.module.css'; overflow: hidden; border: 1px solid var(--hout-diep); border-radius: 15px; background: var(--paneel); color: var(--ivoor); }
+.decor { position: relative; height: clamp(210px, 58vw, 300px); overflow: hidden; }
+.decor img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 78%; image-rendering: pixelated; }
+.titel { padding: 14px 16px 16px; border-top: 3px solid var(--hout); }
 .titel h1 { margin: 0; color: inherit; font: 600 32px/1.05 Georgia, "Times New Roman", serif; letter-spacing: -0.02em; }
-.titel p { margin: 6px 0 0; max-width: 40em; color: #efe4d2; font-size: 16px; line-height: 1.4; }
+.titel p { margin: 6px 0 0; max-width: 40em; color: var(--zacht); font-size: 16px; line-height: 1.4; }
+
+/* De mensen staan op de vloer; wie jou nodig heeft staat links vooraan. */
+.vloer { position: absolute; inset: auto 6px 0; display: flex; justify-content: center; height: 56%; }
+.figuur.figuur { position: relative; flex: 0 1 84px; min-width: 44px; height: 100%; padding: 0; border: 0; border-radius: 12px; background: none; box-shadow: none; }
+.figuur.figuur:hover { background: #ffe7ab22; }
+.figuur.figuur:focus-visible { outline: 2px solid var(--goud); outline-offset: -3px; }
+.mens { position: absolute; bottom: 3%; left: 50%; height: 84%; translate: -50% 0; filter: drop-shadow(0 3px 2px #0009); }
+.teken { position: absolute; z-index: 1; top: 0; left: 50%; display: grid; place-items: center; width: 26px; height: 26px; translate: -50% 0; border-radius: 99px; background: var(--goud); color: var(--op-goud); font: 700 16px/1 var(--font-sans); box-shadow: 0 0 0 2px var(--nacht); }
+.teken svg { width: 16px; height: 16px; }
+.teken[data-toon=vast] { background: var(--vast); }
+
+.stip { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 99px; background: var(--vrij); }
+.stip[data-toon=wacht_op_jou] { background: var(--wacht); }
+.stip[data-toon=vast] { background: var(--vast); }
+.stip[data-toon=bezig] { background: var(--bezig); }
+.stip[data-toon=klaar] { background: var(--klaar); }
+.stip[data-toon=oud] { background: none; box-shadow: inset 0 0 0 2px var(--vast); }
+
+.team { composes: kantoor from '../../../components/kantoor/kleuren.module.css'; display: grid; gap: 16px; scroll-margin-top: 76px; }
+.ploeg + .ploeg { border-top: 1px solid var(--border); }
+.ploeg h3 { margin: 0; padding: 14px 20px 0; font-size: 16px; font-weight: 700; color: var(--text); }
+.mensen { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 2px; margin: 0; padding: 8px; list-style: none; }
+.persoon.persoon { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 100%; min-height: 64px; padding: 8px 12px; border: 0; background: none; box-shadow: none; text-align: left; white-space: normal; font-weight: 400; }
+.rij { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.persoon.persoon:hover { background: color-mix(in oklch, var(--brand), transparent 88%); }
+.mensen[data-uit] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.mensen[data-uit] .gezicht { filter: grayscale(0.7) brightness(0.75); }
+.mensen[data-uit] strong { color: var(--muted); font-size: 15px; }
+.persoon strong { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 16px; font-weight: 650; line-height: 1.25; }
+.persoon small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.35; }
+/* Het portret is dezelfde tekening, ingezoomd op het gezicht. */
+.gezicht { display: block; position: relative; flex: none; width: 48px; height: 48px; overflow: hidden; border: 2px solid var(--hout); border-radius: 99px; background: #3b4526; }
+.portret { position: absolute; top: 2px; left: 50%; height: 112px; translate: -52% 0; }
+.uitklap.uitklap { justify-content: flex-start; width: 100%; min-height: 48px; padding: 0 20px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand); font-size: 15px; font-weight: 650; }
+
+.kaart { composes: kantoor from '../../../components/kantoor/kleuren.module.css'; display: grid; gap: 16px; font-size: 16px; line-height: 1.45; }
+.kaart p, .kaart dl, .kaart dd, .kaart h3 { margin: 0; }
+.kaartkop { display: flex; align-items: center; gap: 14px; }
+.nu { display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: color-mix(in oklch, var(--text), transparent 94%); }
+.nu .stip { margin-top: 7px; }
+.nu small { display: block; color: var(--muted); font-size: 14px; }
+.kaart dl > div { padding: 10px 0; border-top: 1px solid var(--border); }
+.kaart dt { color: var(--muted); font-size: 14px; }
+.kaart h3 { font-size: 16px; font-weight: 700; }
+.kaart ul { margin: 0; padding-left: 20px; }
 .stapel { display: grid; gap: 16px; }
 .delen { display: grid; gap: 16px; margin-top: 16px; }
+/* In een kamer staat een titel altijd helemaal; er wordt niets afgekapt. */
+.delen :global(.wb-rij-titel), .delen :global(.wb-rij-sub) { overflow: visible; white-space: normal; }
 .schermen { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .scherm { display: flex; align-items: center; gap: 12px; height: 100%; min-height: 60px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-solid); color: var(--text); text-decoration: none; }
 .scherm:hover { border-color: var(--brand); }
@@ -24,9 +70,13 @@
 .zoek:focus-within { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
 .zoek input { flex: 1; min-width: 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--text); font: inherit; font-size: 16px; }
 @media (min-width: 768px) {
-    .decor { left: auto; width: 60%; }
-    .decor::after { background: linear-gradient(90deg, #15130f, #15130f00 60%); }
-    .titel { max-width: 62%; padding: 0 0 20px 24px; }
-    .titel h1 { font-size: 40px; }
+    .decor { height: clamp(280px, 32vw, 380px); }
+    .vloer { inset-inline: 24px; height: 58%; }
+    .figuur.figuur { flex-basis: 140px; }
+    .teken { width: 32px; height: 32px; }
+    .teken svg { width: 20px; height: 20px; }
+    .titel { display: flex; align-items: baseline; gap: 6px 20px; flex-wrap: wrap; padding: 14px 24px 18px; }
+    .titel h1 { font-size: 38px; }
+    .titel p { margin: 0; }
 }
-@media (max-width: 767px) { .jij { padding-inline: 14px; } }
+@media (max-width: 767px) { .jij, .uitklap.uitklap, .ploeg h3 { padding-inline: 14px; } .mensen { padding: 4px 2px; } }
