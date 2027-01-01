@@ -44,6 +44,12 @@ describe('Werkdag',()=>{
         expect(uitkomst({dag,naam:'Test',aantal:24,minuten:45,opbrengst:20000,inkoop:8500,extra:500,uurtarief:2400,afval:1,notitie:''}))
             .toEqual({arbeid:1800,bijdrage:9200,perTien:18.8});
     });
+    it('gebruikt enkelvoud bij één actie en meervoud bij twee',()=>{
+        const d:Dag={dag,plannen:[],producten:[p],recent:[],rondes:[],website:null,kassa:{bonnen:0,omzet:null},
+            orders:[],kanalen:{site:false,online:false,mail:false},mail:{wacht:0,onzeker:0,overgedragen:0}};
+        expect(taakvolgorde(d).map(t=>t.titel)).toContain('1 besteladvies bekijken');
+        expect(taakvolgorde({...d,producten:[p,p]}).map(t=>t.titel)).toContain('2 besteladviezen bekijken');
+    });
     it('verbergt urgente problemen nooit achter de drie gewone keuzes',()=>{
         const d:Dag={dag,plannen:[plan],producten:[{...p,vrij:-1}],recent:[],rondes:[],website:null,kassa:{bonnen:0,omzet:null},
             orders:null,kanalen:{site:false,online:false,mail:false},mail:{wacht:0,onzeker:1,overgedragen:0}};

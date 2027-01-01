@@ -61,6 +61,7 @@ function Scherm({org,kok}:{org:string;kok:string}){
     const taken=stand?taakvolgorde(stand):[];
     const spoed=taken.filter(t=>t.spoed),gewoon=taken.filter(t=>!t.spoed);
     const d=stand;
+    const ontvangen=d?.recent.filter(x=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam'}).format(new Date(x.tijd))===d.dag).reduce((a,r)=>a+r.ontvangen,0)??0;
     return <>
         <header className={s.kop}><div><small>{d?datum(d.dag):'De makerij'}</small><h1>Mijn werkdag</h1></div>
         <button disabled={laden} onClick={()=>void haal()}>{laden?'Bijwerken…':'Ververs'+(tijd?' · '+tijd:'')}</button></header>
@@ -75,9 +76,9 @@ function Scherm({org,kok}:{org:string;kok:string}){
                 {gewoon.slice(3).map(t=><a key={t.link} className={s.taak} href={t.link}>{t.titel} →</a>)}</details>}
         </section>
         <section><small>Winkel vandaag</small><h2>{euro(d.kassa.omzet)}</h2>
-            <p>{d.kassa.bonnen} verkoopbonnen · afgeronde winkelbonnen inclusief tegenbonnen</p>
+            <p>{d.kassa.bonnen} {d.kassa.bonnen===1?'verkoopbon':'verkoopbonnen'} · omzet inclusief tegenbonnen</p>
             <div className={s.rij}><a href="/verkoop/toonbank">Kassacontrole</a><a href="/kantoor/ruimte/cijfers">Weekrapport</a></div>
-            <p>{d.recent.filter(x=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam'}).format(new Date(x.tijd))===d.dag).reduce((a,r)=>a+r.ontvangen,0)} bakken vandaag ontvangen uit de laatste 25 partijen.</p>
+            <p>{ontvangen} {ontvangen===1?'bak':'bakken'} vandaag ontvangen uit de laatste 25 partijen.</p>
         </section>
         </div>
         <section><div className={s.rij}><h2>Afhalen</h2><a href="/kantoor/week/afhalen">Orders en afhaalcodes →</a></div>
@@ -89,10 +90,10 @@ function Scherm({org,kok}:{org:string;kok:string}){
         </>}</section>
         <Voorraad d={d} bewaar={bewaar} uit={laden||oud}/>
         <section><div className={s.rij}><h2>Partijen</h2><a href="/recepten/boek?eigen=1">Kookboek openen →</a></div>
-        {d.recent.length===0?<p>Geen bevestigde keukenontvangsten gevonden.</p>:<details><summary>Laatste {d.recent.length} ontvangsten</summary>
+        {d.recent.length===0?<p>Geen bevestigde keukenontvangsten gevonden.</p>:<details><summary>{d.recent.length===1?'Laatste ontvangst':'Laatste '+d.recent.length+' ontvangsten'}</summary>
             {d.recent.map(r=><div key={r.bewijs} className={s.regel}>
                 <div><b>{r.partij} · {d.producten.find(v=>v.id===r.product)?.naam??r.recept}</b>
-                <p>{r.ontvangen} stuks · houdbaarheidsdatum {r.houdbaar} · logboek {r.bewijs}</p></div>
+                <p>{maat(r.ontvangen,'stuk')} · houdbaarheidsdatum {r.houdbaar} · logboek {r.bewijs}</p></div>
                 <a href={'/voorraad/winkel?product='+r.product}>Controleer artikel</a>
                 <a href={'/kantoor/week/pakketten?product='+r.product}>Maak pakket</a></div>)}</details>}
         </section>
@@ -162,6 +163,7 @@ function Kaart({p,bewaar,uit}:{p:Artikel;bewaar:Bewaar;uit:boolean}){
         <div className={s.rij}><span>{p.leverancier??'Geen leverancier'} · {p.ean??'Geen EAN'}</span><span>{p.tht?'Datum '+p.tht:'Geen datum'} · {p.sticker?'ontvangst via sticker':'controleer de ontvangstroute'}</span></div>
         <p>{eerste?'Beginstand ontbreekt':tel(p.voorraad!)+' aanwezig'} · {tel(p.bezet)} gereserveerd {p.opLijst!==null&&'· '+tel(p.opLijst)+' op de bestellijst'}</p>
         <p>Inkoop excl. {euro(p.kost)} · verkoop incl. {euro(p.prijs)} {p.per?'per '+tel(p.per):''}. {p.verkocht!==null?tel(p.verkocht)+' bruto afgeboekt voor verkoop in 28 volle dagen.':'Geen gemeten verkoopafboekingen in 28 volle dagen.'}</p>
+        {eerste&&p.sticker!==false&&<p>{p.sticker?'Dit artikel komt binnen via de sticker. Gebruik de ontvangstroute op de artikelkaart.':'Controleer de ontvangstroute op de artikelkaart vóór de eerste telling.'}</p>}
         {(eerste&&p.sticker===false||bestel>0)&&<div className={s.rij}>
             <label>{eerste?'Geteld':'Besteladvies'} ({p.eenheid})<input inputMode="numeric" value={n} maxLength={7} onChange={e=>aantal(e.target.value)}/></label>
             {eerste&&+n>0&&<>

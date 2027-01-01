@@ -82,18 +82,19 @@ export function uitkomst(r:Ronde){
 export function taakvolgorde(d:Dag){
     const items:{titel:string;link:string;spoed:boolean}[]=[];
     const voeg=(titel:string,link:string,spoed=false)=>items.push({titel,link,spoed});
+    const aantal=(n:number,enkel:string,meer:string)=>n+' '+(n===1?enkel:meer);
     const v=d.producten.map(p=>aandacht(p,d.dag));
     const n=(sleutel:keyof ReturnType<typeof aandacht>)=>v.filter(x=>x[sleutel]).length;
-    if(d.mail.onzeker)voeg('Controleer '+d.mail.onzeker+' onzekere mailoverdrachten','/kantoor/week/mail',true);
-    if(n('tekort'))voeg('Reserveringen boven voorraad bij '+n('tekort')+' artikelen','#tekort',true);
-    if(n('datum'))voeg('Controleer '+n('datum')+' datums tot en met de komende drie dagen','#datum',true);
+    if(d.mail.onzeker)voeg('Controleer '+aantal(d.mail.onzeker,'onzekere mailoverdracht','onzekere mailoverdrachten'),'/kantoor/week/mail',true);
+    if(n('tekort'))voeg('Meer gereserveerd dan aanwezig bij '+aantal(n('tekort'),'artikel','artikelen'),'#tekort',true);
+    if(n('datum'))voeg('Controleer de datum van '+aantal(n('datum'),'artikel','artikelen')+' · t/m '+plus(d.dag,3),'#datum',true);
     if(!d.orders)voeg('Afhaallijst kon niet worden gecontroleerd','/kantoor/week/afhalen',true);
     const open=d.orders?.filter(r=>r.status==='Te ontvangen'&&r.dag<=d.dag).reduce((s,r)=>s+r.aantal,0);
-    if(open)voeg('Zet '+open+' pakketten klaar voor afhalen','/kantoor/week/afhalen',true);
-    if(n('bestel'))voeg(n('bestel')+' besteladviezen bekijken','#bestel');
+    if(open)voeg('Zet '+aantal(open,'pakket','pakketten')+' klaar voor afhalen','/kantoor/week/afhalen',true);
+    if(n('bestel'))voeg(aantal(n('bestel'),'besteladvies','besteladviezen')+' bekijken','#bestel');
     const herhalen=d.plannen.filter(p=>p.ritme!=='los' && p.pakket.sluit<=d.dag && (volgende(p,d.dag)?.sluit??'9999')<=plus(d.dag,7));
     if(herhalen.length)voeg('Nieuwe ronde voor '+herhalen[0].pakket.titel,'/kantoor/week/pakketten?plan='+herhalen[0].id);
-    if(n('ongeteld'))voeg('Eerste telling voor '+n('ongeteld')+' artikelen','#ongeteld');
-    if(n('kaart'))voeg('Controleer de producttekst van '+n('kaart')+' stukartikelen','#kaart');
+    if(n('ongeteld'))voeg('Eerste telling voor '+aantal(n('ongeteld'),'artikel','artikelen'),'#ongeteld');
+    if(n('kaart'))voeg('Controleer de etikettekst van '+aantal(n('kaart'),'stukartikel','stukartikelen'),'#kaart');
     return items;
 }
