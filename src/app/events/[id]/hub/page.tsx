@@ -26,6 +26,7 @@ import { useActiveResource } from '@/lib/ActiveResourceContext';
 import EventEditor from '@/components/events/EventEditor';
 import CoursesEditor from '@/components/events/CoursesEditor';
 import AllergiesEditor from '@/components/events/AllergiesEditor';
+import { EventHaccpCard, LaatsteMetingen } from '@/components/events/EventHaccp';
 import OfflineEventToggle from '@/components/dashboard/OfflineEventToggle';
 import EventTabs from '@/components/EventTabs';
 import AskPitmasterButton from '@/components/ask-pitmaster/AskPitmasterButton';
@@ -41,6 +42,8 @@ import { PreviewFor } from '@/components/menukaart/templates';
 import type { MenuData } from '@/lib/menukaart/menu-data';
 import MenuMenukaartCanvas, { type CanvasSaveResult } from '@/components/menu/MenuMenukaartCanvas';
 import { formatPercent } from '@/lib/format';
+import { haalKlusMetingen, rapportRegels } from '@/lib/haccp/klusMetingen';
+import type { HaccpMeting } from '@/lib/haccp/metingen';
 import HubHeader from '@/components/chassis/HubHeader';
 import KpiTegel from '@/components/chassis/KpiTegel';
 
@@ -86,7 +89,8 @@ export default function EventHubPage() {
   /* Bedrijfsadres uit Instellingen — vertrekpunt voor route en rit. */
   const bedrijfsAdres: string = (settings?.adres || '').trim();
   const [klant, setKlant] = useState<any>(null);
-  const [haccpRecords, setHaccpRecords] = useState<any[]>([]);
+  /* Alleen echte metingen; undefined = nog aan het laden, null = laden is niet gelukt. */
+  const [metingen, setMetingen] = useState<HaccpMeting[] | null | undefined>(undefined);
   const [serviceLogs, setServiceLogs] = useState<any[]>([]);
   const [reflectie, setReflectie] = useState<any>(null);
   const [inkooplijst, setInkooplijst] = useState<any>(null);
@@ -153,7 +157,6 @@ export default function EventHubPage() {
         supabase.from('gerechten').select('*'),
         ev.klant_id ? supabase.from('klanten').select('*').eq('id', ev.klant_id).limit(1) : ev.client_naam ? supabase.from('klanten').select('*').eq('naam', ev.client_naam).limit(1) : Promise.resolve({ data: null, error: null }) as any,
         supabase.from('settings').select('*').limit(1).maybeSingle(),
-        supabase.from('haccp_records').select('*').eq('event_id', eventId),
         /* service_logs.offerte_id is UUID, events.offerte_id is BIGINT —
            type-mismatch zorgde voor 12× console-error per page-load. Geen
            data-bron beschikbaar zonder schema-migratie of een UUID-koppeling.
@@ -164,7 +167,7 @@ export default function EventHubPage() {
         supabase.from('gangen').select('*').order('volgorde', { ascending: true }),
       ]);
 
-      const labels = ['offerte', 'prep_tasks', 'facturen', 'recepten', 'gerechten', 'klant', 'settings', 'haccp', 'service_logs', 'reflectie', 'inkooplijst', 'gangen'] as const;
+      const labels = ['offerte', 'prep_tasks', 'facturen', 'recepten', 'gerechten', 'klant', 'settings', 'service_logs', 'reflectie', 'inkooplijst', 'gangen'] as const;
       const failed: string[] = [];
 
       /* Helper: pak `data` uit een gefulfilled result + log eventuele
@@ -192,11 +195,10 @@ export default function EventHubPage() {
       const gerData = unwrap<Array<Record<string, unknown>>>(4);
       const klantData = unwrap<Array<Record<string, unknown>>>(5);
       const setData = unwrap<Record<string, unknown>>(6);
-      const haccpData = unwrap<Array<Record<string, unknown>>>(7);
-      const svcData = unwrap<Array<Record<string, unknown>>>(8);
-      const reflData = unwrap<Array<Record<string, unknown>>>(9);
-      const inkData = unwrap<Array<Record<string, unknown>>>(10);
-      const gangData = unwrap<Array<Record<string, unknown>>>(11);
+      const svcData = unwrap<Array<Record<string, unknown>>>(7);
+      const reflData = unwrap<Array<Record<string, unknown>>>(8);
+      const inkData = unwrap<Array<Record<string, unknown>>>(9);
+      const gangData = unwrap<Array<Record<string, unknown>>>(10);
 
       if (offerteData) setOfferte(offerteData);
       const prepArr = prepData || [];
@@ -209,7 +211,6 @@ export default function EventHubPage() {
       setGerechten(gerData || []);
       if (setData) setSettings(setData);
       if (klantData && klantData.length > 0) setKlant(klantData[0]);
-      setHaccpRecords(haccpData || []);
       setServiceLogs(svcData || []);
       if (reflData && reflData.length > 0) setReflectie(reflData[0]);
       if (inkData && inkData.length > 0) setInkooplijst(inkData[0]);
@@ -225,6 +226,21 @@ export default function EventHubPage() {
       setLoading(false);
     })();
   }, [eventId, showToast]);
+
+  /* Los van de rest, zodat de hub niet op deze route wacht met openen. */
+  useEffect(() => {
+    if (!eventId || Number.isNaN(eventId)) return;
+    let actief = true;
+    haalKlusMetingen(eventId).then((m) => { if (actief) setMetingen(m); }, () => { if (actief) setMetingen(null); });
+    return () => { actief = false; };
+  }, [eventId]);
+
+  /* Zijn de eerdere metingen niet geladen, dan alles opnieuw ophalen: één
+     nieuwe meting mag niet lijken op het hele overzicht. */
+  async function nieuweMeting(m: HaccpMeting) {
+    if (metingen) setMetingen([...metingen, m]);
+    else setMetingen(await haalKlusMetingen(eventId).catch(() => null));
+  }
 
   const derived = useMemo(() => {
     if (!event) return null;
@@ -486,10 +502,8 @@ export default function EventHubPage() {
     setDownloading('haccp');
     try {
       const branding = buildBrandingConfig(settings);
-      const { data: records, error: recErr } = await supabase.from('haccp_records').select('*').eq('event_id', eventId);
-      if (recErr) {
-        throw new Error('HACCP-records laden mislukt: ' + recErr.message);
-      }
+      const actueel = await haalKlusMetingen(eventId);
+      setMetingen(actueel);
       await generatePDF({
         type: 'haccp',
         settings,
@@ -498,7 +512,7 @@ export default function EventHubPage() {
         eventName: event?.name || '',
         eventDatum: event?.date || '',
         eventGasten: event?.guests || 0,
-        records: records || [],
+        records: rapportRegels(actueel, event?.date),
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'onbekende fout';
@@ -902,10 +916,10 @@ export default function EventHubPage() {
                     key: 'haccp' as const,
                     Ic: ShieldCheck,
                     t: 'HACCP-pakket',
-                    s: 'Records + audit',
+                    s: metingen === undefined ? 'Metingen laden…' : metingen === null ? 'Metingen niet geladen' : metingen.length === 0 ? 'Nog niets gemeten' : `${metingen.length} ${metingen.length === 1 ? 'meting' : 'metingen'}`,
                     onClick: () => router.push('/haccp'),
                     download: downloadHaccpPdf,
-                    disabled: downloading === 'haccp',
+                    disabled: downloading === 'haccp' || !metingen?.length,
                   },
                 ]).map(d => {
                   const Ic = d.Ic;
@@ -1133,15 +1147,15 @@ export default function EventHubPage() {
               </div>
             </div>
 
-            {(serviceLogs.length > 0 || haccpRecords.length > 0 || reflectie || event.status === 'completed') && (
+            {(serviceLogs.length > 0 || !!metingen?.length || reflectie || event.status === 'completed') && (
               <div className="metal">
                 <div className="metal-head">
                   <div className="hstack"><Flame size={15} color="var(--brand-gold)" /><span style={{ fontSize: 14, fontWeight: 600 }}>Uitvoering &amp; nazorg</span></div>
                   <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-                    {serviceLogs.length} service-log{serviceLogs.length === 1 ? '' : 's'} · {haccpRecords.length} HACCP · {reflectie ? 'reflectie ingevuld' : 'geen reflectie'}
+                    {serviceLogs.length} service-log{serviceLogs.length === 1 ? '' : 's'} · {metingen?.length ?? '—'} HACCP · {reflectie ? 'reflectie ingevuld' : 'geen reflectie'}
                   </span>
                 </div>
-                <div style={{ padding: 18, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+                <div style={{ padding: 18, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 18 }}>
                   <div>
                     <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Flame size={13} color="var(--brand-gold)" />Service-logs · gangen
@@ -1172,29 +1186,7 @@ export default function EventHubPage() {
                     <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Thermometer size={13} color="var(--brand-gold)" />HACCP · laatste metingen
                     </div>
-                    {haccpRecords.length === 0 ? (
-                      <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
-                        Nog geen metingen voor dit event.
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                        {haccpRecords.slice(0, 6).map((rec: any, i: number) => {
-                          const statusColor = rec.status === 'ok' ? 'var(--green)' : rec.status === 'warn' ? 'var(--amber)' : 'var(--red)';
-                          return (
-                            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'rgba(255,255,255,.02)', borderRadius: 8, border: '1px solid var(--border)' }}>
-                              <span style={{ fontSize: 13, fontWeight: 500 }}>{rec.wat || 'Meting'}</span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <span style={{ fontSize: 11, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{rec.temp != null && rec.temp > 0 ? `${rec.temp}°C` : '—'}</span>
-                                <span style={{ width: 8, height: 8, borderRadius: '50%', background: statusColor }} />
-                              </div>
-                            </div>
-                          );
-                        })}
-                        {haccpRecords.length > 6 && (
-                          <div style={{ fontSize: 11, color: 'var(--muted)', paddingTop: 4 }}>+ {haccpRecords.length - 6} meer</div>
-                        )}
-                      </div>
-                    )}
+                    <LaatsteMetingen metingen={metingen} klusDag={event.date} />
                   </div>
                 </div>
                 {(event.status === 'completed' || reflectie) && (
@@ -1318,7 +1310,7 @@ export default function EventHubPage() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
               <EventInkooplijstCard eventId={eventId} eventName={event.name} menuGroups={menuGroups} recepten={recepten} gerechten={gerechten} />
-              <EventHaccpCard eventId={eventId} />
+              <EventHaccpCard eventId={eventId} metingen={metingen} klusDag={event.date} onGemeten={nieuweMeting} />
               <EventDraaiboekCard event={event} onSave={async (draaiboek) => {
                 await supabase.from('events').update({ draaiboek } as any).eq('id', eventId);
                 setEvent({ ...event, draaiboek });
@@ -1473,51 +1465,6 @@ function EventInkooplijstCard({ eventId, eventName, menuGroups, recepten, gerech
               <span style={{ color: 'var(--brand-gold)', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em' }}>{it.eenheid}</span>
             </div>
           ))}
-      </div>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   HACCP QUICK-LOG — temperatuur meting in één klik
-   ═══════════════════════════════════════════════════════════════════ */
-function EventHaccpCard({ eventId }: { eventId: number }) {
-  const [records, setRecords] = useState<any[]>([]);
-  const [temp, setTemp] = useState('');
-  const [wat, setWat] = useState('');
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from('haccp_records').select('*').eq('event_id', eventId).order('created_at', { ascending: false }).limit(10);
-      setRecords(data || []);
-    })();
-  }, [eventId]);
-  async function logMeting() {
-    if (!temp || !wat) return;
-    const tempNum = parseFloat(temp);
-    const status = tempNum < 7 ? 'ok' : tempNum > 63 ? 'ok' : 'warn';
-    const { data } = await supabase.from('haccp_records').insert([{ event_id: eventId, temp: tempNum, wat, status, type: 'kern' }] as any).select().single();
-    if (data) setRecords([data, ...records].slice(0, 10));
-    setTemp(''); setWat('');
-  }
-  return (
-    <div className="metal">
-      <div className="metal-head" style={{ padding: '12px 16px' }}>
-        <div className="hstack"><ShieldCheck size={14} color="var(--brand-gold)" /><span style={{ fontSize: 13, fontWeight: 600 }}>HACCP log</span>{records.length > 0 && <span style={{ fontSize: 11, color: 'var(--muted)' }}>· {records.length}</span>}</div>
-      </div>
-      <div style={{ padding: 12 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 70px auto', gap: 6, marginBottom: 10 }}>
-          <input value={wat} onChange={e => setWat(e.target.value)} placeholder="bv. kippendij" style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--card-solid)', background: 'var(--color-bg-deep)', color: 'var(--text)', fontSize: 12, outline: 'none' }} />
-          <input type="number" step="0.1" value={temp} onChange={e => setTemp(e.target.value)} placeholder="°C" style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--card-solid)', background: 'var(--color-bg-deep)', color: 'var(--text)', fontSize: 12, outline: 'none' }} />
-          <button className="btn btn-primary btn-sm" onClick={logMeting} disabled={!temp || !wat}><Plus size={11} />Log</button>
-        </div>
-        {records.length === 0 ? (
-          <div style={{ padding: '8px 4px', fontSize: 11, color: 'var(--muted)' }}>Nog geen metingen. Log kerntemperaturen hierboven.</div>
-        ) : records.map(r => (
-          <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 4px', fontSize: 11, borderBottom: '1px solid rgba(130,130,130,.08)' }}>
-            <span style={{ flex: 1 }}>{r.wat}</span>
-            <span style={{ fontWeight: 700, color: r.status === 'ok' ? 'var(--green)' : r.status === 'warn' ? 'var(--amber)' : 'var(--red)', fontVariantNumeric: 'tabular-nums' }}>{r.temp}°C</span>
-          </div>
-        ))}
       </div>
     </div>
   );

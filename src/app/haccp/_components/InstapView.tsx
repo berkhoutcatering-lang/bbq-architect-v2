@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
     ShieldCheck,
     Calendar,
@@ -11,72 +11,71 @@ import {
     ArrowRight,
 } from 'lucide-react';
 
+import Button from '@/components/Button';
+import { klusRegel, klusUitEvent, toonDag, type KlusRij } from '@/lib/haccp/metingen';
 import { useSupabase } from '@/lib/useSupabase';
 import type { DbEvent } from '@/types';
 import styles from '../haccp.module.css';
-import {
-    HACCP_ALL_DISHES,
-    HACCP_UPCOMING,
-    type HaccpEvent,
-    type UpcomingEvent,
-} from '../_data';
+import type { HaccpEvent } from '../_data';
 import { Pill } from './atoms';
 
+interface GerechtRij {
+    id: string;
+    naam: string | null;
+    actief: boolean | null;
+}
+interface Bron<T> {
+    data: T[];
+    loading: boolean;
+    error: string | null;
+    refetch: () => void;
+}
+/** Waar de keuzelijsten uit komen. Alleen het proefscherm geeft dit zelf mee. */
+export interface InstapGegevens {
+    klussen: Bron<KlusRij>;
+    gerechten: Bron<GerechtRij>;
+}
+
 interface Props {
-    onSelectEvent: (evt: HaccpEvent | { id: string; title: string; isDish: true }) => void;
+    onSelectEvent: (evt: HaccpEvent) => void;
     onOpenDossier: () => void;
+    gegevens?: InstapGegevens;
 }
 
 const MONTH_NL = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 
-function dbEventToUpcoming(e: DbEvent): UpcomingEvent {
-    const dateStr = (e.date as string | undefined) || '';
-    const parsed = dateStr ? new Date(dateStr) : null;
-    return {
-        id: String(e.id),
-        title: e.name || 'Naamloos event',
-        date: parsed ? String(parsed.getDate()).padStart(2, '0') : '?',
-        month: parsed ? MONTH_NL[parsed.getMonth()] : '?',
-        guests: e.guests ?? 0,
-        time: (e.start_time as string | null) || '17:00',
-        status: e.status === 'confirmed' ? 'bevestigd' : 'verzonden',
-        type: e.type || 'BBQ',
-    };
-}
-
-export default function InstapView({ onSelectEvent, onOpenDossier }: Props) {
+export default function InstapView({ onSelectEvent, onOpenDossier, gegevens }: Props) {
     const [mode, setMode] = useState<'event' | 'dish' | null>(null);
     const [q, setQ] = useState('');
-    const { data: dbEvents, loading: eventsLoading } = useSupabase<DbEvent>('events', []);
+    const uitEvents = useSupabase<DbEvent>('events', []);
+    const uitGerechten = useSupabase<GerechtRij>('gerechten', [], { columns: 'id,naam,actief' });
+    const klussen: Bron<KlusRij> = gegevens?.klussen ?? { ...uitEvents, data: uitEvents.data as KlusRij[] };
+    const gerechten: Bron<GerechtRij> = gegevens?.gerechten ?? uitGerechten;
 
-    // Real DB events first, fall back op demo data als geen events of nog laden.
-    const today = new Date().toISOString().slice(0, 10);
-    const realUpcoming = (dbEvents || [])
-        .filter((e) => (e.date as string | undefined) && (e.date as string) >= today)
-        .sort((a, b) => ((a.date as string) || '').localeCompare((b.date as string) || ''))
-        .slice(0, 8)
-        .map(dbEventToUpcoming);
-    const upcoming = realUpcoming.length > 0 ? realUpcoming : HACCP_UPCOMING;
+    const today = new Date().toLocaleDateString('sv-SE');
+    const upcoming = klussen.data
+        .map(klusUitEvent)
+        .filter((k) => k.date >= today)
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(0, 8);
 
-    const filtered = HACCP_ALL_DISHES.filter(
-        (d) =>
-            d.name.toLowerCase().includes(q.toLowerCase()) ||
-            d.cat.toLowerCase().includes(q.toLowerCase()),
+    const filtered = gerechten.data.filter(
+        (d) => d.actief !== false && d.naam?.toLowerCase().includes(q.trim().toLowerCase()),
     );
 
-    const handleEvent = (evt: UpcomingEvent) => {
+    const kiesGerecht = (d: GerechtRij) =>
         onSelectEvent({
-            id: evt.id,
-            title: evt.title,
-            date: '',
-            servingTime: evt.time,
-            servingHour: parseInt(evt.time.split(':')[0], 10) || 17,
-            guests: evt.guests,
-            type: evt.type,
-            status: evt.status,
-            time: evt.time,
+            id: d.id,
+            title: d.naam ?? '',
+            date: today,
+            dayLabel: toonDag(today),
+            servingTime: '',
+            servingHour: null,
+            guests: null,
+            type: 'Los gerecht',
+            status: null,
+            isDish: true,
         });
-    };
 
     return (
         <div style={{ maxWidth: 780, margin: '0 auto', paddingTop: 8 }}>
@@ -179,17 +178,20 @@ export default function InstapView({ onSelectEvent, onOpenDossier }: Props) {
                             padding: 8,
                         }}
                     >
+                        {upcoming.length === 0 && (
+                            <Stand bron={klussen} laden="Klussen laden…" leeg="Er staan geen komende klussen in de agenda." />
+                        )}
                         {upcoming.map((evt) => (
                             <div
                                 key={evt.id}
                                 className="metal"
                                 role="button"
                                 tabIndex={0}
-                                onClick={() => handleEvent(evt)}
+                                onClick={() => onSelectEvent(evt)}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {
                                         e.preventDefault();
-                                        handleEvent(evt);
+                                        onSelectEvent(evt);
                                     }
                                 }}
                                 style={{ cursor: 'pointer' }}
@@ -203,8 +205,8 @@ export default function InstapView({ onSelectEvent, onOpenDossier }: Props) {
                                     }}
                                 >
                                     <div className={styles.dateChip}>
-                                        <div className={styles.dateChipMon}>{evt.month}</div>
-                                        <div className={styles.dateChipDay}>{evt.date}</div>
+                                        <div className={styles.dateChipMon}>{MONTH_NL[Number(evt.date.slice(5, 7)) - 1]}</div>
+                                        <div className={styles.dateChipDay}>{evt.date.slice(8, 10)}</div>
                                     </div>
                                     <div style={{ flex: 1, minWidth: 0 }}>
                                         <div
@@ -218,14 +220,14 @@ export default function InstapView({ onSelectEvent, onOpenDossier }: Props) {
                                             <span style={{ fontSize: 14, fontWeight: 600 }}>
                                                 {evt.title}
                                             </span>
-                                            <Pill
-                                                variant={evt.status === 'bevestigd' ? 'ok' : 'send'}
-                                            >
-                                                {evt.status}
-                                            </Pill>
+                                            {evt.status && (
+                                                <Pill variant={evt.status === 'bevestigd' ? 'ok' : 'draft'}>
+                                                    {evt.status}
+                                                </Pill>
+                                            )}
                                         </div>
                                         <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                            {evt.guests} gasten · {evt.time} · {evt.type}
+                                            {klusRegel(evt, evt.type)}
                                         </div>
                                     </div>
                                     <ChevronRight size={16} color="var(--muted)" />
@@ -257,67 +259,24 @@ export default function InstapView({ onSelectEvent, onOpenDossier }: Props) {
                         {q && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                                 {filtered.length === 0 && (
-                                    <div
-                                        style={{
-                                            padding: 12,
-                                            fontSize: 13,
-                                            color: 'var(--muted)',
-                                        }}
-                                    >
-                                        Geen resultaten voor &quot;{q}&quot;
-                                    </div>
+                                    <Stand bron={gerechten} laden="Gerechten laden…" leeg={<>Geen gerecht gevonden met &quot;{q}&quot;.</>} />
                                 )}
                                 {filtered.map((d) => (
                                     <div
                                         key={d.id}
                                         className={styles.dishSearchRow}
-                                        onClick={() =>
-                                            onSelectEvent({
-                                                id: d.id,
-                                                title: d.name,
-                                                isDish: true,
-                                            })
-                                        }
+                                        onClick={() => kiesGerecht(d)}
                                         role="button"
                                         tabIndex={0}
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter' || e.key === ' ') {
                                                 e.preventDefault();
-                                                onSelectEvent({
-                                                    id: d.id,
-                                                    title: d.name,
-                                                    isDish: true,
-                                                });
+                                                kiesGerecht(d);
                                             }
                                         }}
                                     >
                                         <ChefHat size={14} color="var(--muted)" />
-                                        <div style={{ flex: 1 }}>
-                                            <span style={{ fontWeight: 500 }}>{d.name}</span>
-                                            <span
-                                                style={{
-                                                    fontSize: 11,
-                                                    color: 'var(--muted)',
-                                                    marginLeft: 8,
-                                                }}
-                                            >
-                                                {d.cat}
-                                            </span>
-                                        </div>
-                                        {d.tmpl && (
-                                            <span
-                                                style={{
-                                                    fontSize: 9,
-                                                    padding: '2px 6px',
-                                                    borderRadius: 4,
-                                                    background: 'rgba(34,197,94,.1)',
-                                                    color: 'var(--green)',
-                                                    fontWeight: 700,
-                                                }}
-                                            >
-                                                TEMPLATE
-                                            </span>
-                                        )}
+                                        <span style={{ flex: 1, fontWeight: 500 }}>{d.naam}</span>
                                         <ChevronRight size={14} color="var(--muted)" />
                                     </div>
                                 ))}
@@ -338,6 +297,20 @@ export default function InstapView({ onSelectEvent, onOpenDossier }: Props) {
                     <ArrowRight size={12} />
                 </button>
             </div>
+        </div>
+    );
+}
+
+/** Een lege lijst zegt waarom hij leeg is: nog bezig, mislukt, of er is echt niets. */
+function Stand({ bron, laden, leeg }: { bron: Bron<unknown>; laden: string; leeg: ReactNode }) {
+    return (
+        <div style={{ padding: 14, fontSize: 13, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{bron.loading ? laden : bron.error ? 'Het laden is niet gelukt.' : leeg}</span>
+            {bron.error && !bron.loading && (
+                <Button variant="ghost" size="sm" onClick={bron.refetch}>
+                    Opnieuw proberen
+                </Button>
+            )}
         </div>
     );
 }

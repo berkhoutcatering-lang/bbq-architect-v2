@@ -238,6 +238,7 @@ function parseMenuGangenVega(menuSel: any, knownDishes?: Set<string>): { gang: s
  * Generate a premium PDF invoice or quote
  */
 export async function generatePDF(opts: PDFOptions): Promise<void> {
+    if (opts.type === 'haccp' && !opts.records?.length) throw new Error('er zijn geen metingen.');
     try {
         // ═══ Template-based rendering path ═══
         if (opts.orgId) {
@@ -309,9 +310,9 @@ export async function generatePDF(opts: PDFOptions): Promise<void> {
                     (r.tijd || '') + (r.datum ? ' (' + nlDate(r.datum) + ')' : ''),
                     ctLabels[r.check_type] || r.type || '',
                     r.wat || '',
-                    r.temp + '\u00b0C',
-                    r.status === 'ok' ? 'OK' : r.status === 'warn' ? 'LET OP' : 'AFWIJKING',
-                    r.chef || 'Cor'
+                    r.temp == null ? '\u2014' : r.temp + '\u00b0C',
+                    r.status === 'ok' ? 'OK' : r.status === 'genoteerd' ? 'GENOTEERD' : 'AFWIJKING',
+                    r.chef || '\u2014'
                 ];
             });
 
@@ -331,7 +332,7 @@ export async function generatePDF(opts: PDFOptions): Promise<void> {
                     if (data.section === 'body' && data.column.index === 4) {
                         const val = data.cell.raw;
                         if (val === 'AFWIJKING') { data.cell.styles.textColor = [200, 50, 50]; data.cell.styles.fontStyle = 'bold'; }
-                        else if (val === 'LET OP') { data.cell.styles.textColor = [200, 150, 0]; data.cell.styles.fontStyle = 'bold'; }
+                        else if (val === 'GENOTEERD') { data.cell.styles.textColor = MID_GRAY; }
                         else { data.cell.styles.textColor = [34, 150, 80]; }
                     }
                 },

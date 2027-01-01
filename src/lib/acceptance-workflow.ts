@@ -5,8 +5,8 @@
 // 1. Factuur aanmaken (met FK naar offerte)
 // 2. Prep-taken genereren
 // 3. Inkooplijst + voorraadcheck
-// 4. HACCP-sjablonen per gerecht
-// 5. Service-mode courses (vanuit menu_selectie)
+// 4. Service-mode courses (vanuit menu_selectie)
+// HACCP-metingen maakt een mens, op /haccp of in de klushub.
 // =============================================
 
 /* supabase wordt nu als parameter doorgegeven (was globale import).
@@ -39,7 +39,6 @@ export interface WorkflowResult {
     factuur: { success: boolean; message: string; factuurId: number | null };
     prep: { success: boolean; message: string; count: number };
     inkoop: { success: boolean; message: string };
-    haccp: { success: boolean; message: string; count: number };
     courses: { success: boolean; message: string; count: number };
     /* P0.3 — placeholder-row + notification, AI-call gebeurt pas bij modal-open
        om de cap-budget niet bij acceptance al op te nemen voor events die
@@ -318,93 +317,7 @@ async function autoGenerateInkooplijst(supabase: Supa, params: WorkflowParams): 
     }
 }
 
-// ── 4. Auto-create HACCP templates ──
-async function autoCreateHaccpTemplates(supabase: Supa, params: WorkflowParams): Promise<{ success: boolean; message: string; count: number }> {
-    try {
-        if (!supabase) return { success: false, message: 'Geen database verbinding', count: 0 };
-
-        // Get event
-        const { data: event } = await supabase.from('events').select('*').eq('id', params.eventId).single();
-        if (!event) return { success: false, message: 'Event niet gevonden', count: 0 };
-
-        // Get menu gerechten names from offerte
-        let menuItems: string[] = [];
-        const menuSel = params.offerteData.menu_selectie;
-        if (Array.isArray(menuSel)) {
-            menuSel.forEach(function (sel: any) {
-                const naam = sel.gerecht_naam || sel.naam || '';
-                if (naam) menuItems.push(naam);
-            });
-        } else if (menuSel && typeof menuSel === 'object') {
-            Object.values(menuSel).forEach(function (arr: any) {
-                if (Array.isArray(arr)) {
-                    arr.forEach(function (sel: any) {
-                        const naam = typeof sel === 'string' ? sel : (sel.gerecht_naam || sel.naam || '');
-                        if (naam) menuItems.push(naam);
-                    });
-                }
-            });
-        }
-
-        if (menuItems.length === 0) {
-            // Fallback: use event menu
-            const menu = Array.isArray(event.menu) ? event.menu : [];
-            menuItems = menu.map(function (m: any) { return String(m); });
-        }
-
-        if (menuItems.length === 0) {
-            return { success: true, message: 'Geen menu-items voor HACCP', count: 0 };
-        }
-
-        const records: any[] = [];
-        const eventDatum = event.date || today();
-
-        menuItems.forEach(function (naam: string) {
-            // 3 HACCP records per gerecht: ontvangst, bereiding, uitgifte
-            records.push({
-                event_id: params.eventId,
-                datum: eventDatum,
-                tijd: '',
-                wat: naam + ' — Ontvangst grondstoffen',
-                temp: 0,
-                type: 'ontvangst',
-                status: 'ok',
-                auto_logged: true,
-                notitie: 'Automatisch aangemaakt bij offerte-acceptatie — bevestig de echte temperatuur'
-            });
-            records.push({
-                event_id: params.eventId,
-                datum: eventDatum,
-                tijd: '',
-                wat: naam + ' — Kerntemperatuur bereiding',
-                temp: 0,
-                type: 'bereiding',
-                status: 'ok',
-                auto_logged: true,
-                notitie: 'Automatisch aangemaakt bij offerte-acceptatie — bevestig de echte temperatuur'
-            });
-            records.push({
-                event_id: params.eventId,
-                datum: eventDatum,
-                tijd: '',
-                wat: naam + ' — Uitgifte temperatuur',
-                temp: 0,
-                type: 'uitgifte',
-                status: 'ok',
-                auto_logged: true,
-                notitie: 'Automatisch aangemaakt bij offerte-acceptatie — bevestig de echte temperatuur'
-            });
-        });
-
-        const { error } = await supabase.from('haccp_records').insert(records);
-        if (error) return { success: false, message: 'HACCP fout: ' + error.message, count: 0 };
-        return { success: true, message: records.length + ' HACCP-sjablonen voor ' + menuItems.length + ' gerechten', count: records.length };
-    } catch (e: any) {
-        return { success: false, message: 'HACCP fout: ' + (e.message || ''), count: 0 };
-    }
-}
-
-// ── 5. Auto-create Service Mode courses ──
+// ── 4. Auto-create Service Mode courses ──
 //
 // menu_selectie is een object { categorie: string[] } met dish-namen.
 // Categorieën worden gemapt op een gang in de service-volgorde:
@@ -633,7 +546,7 @@ export async function seedCoursesFromMenu(
     return autoCreateCourses(supabase, { eventId, offerteData: { menu_selectie: menuSelectie } });
 }
 
-// ── 6. Auto-generate logistics-checklist placeholder ──
+// ── 5. Auto-generate logistics-checklist placeholder ──
 //
 // Doel: meteen na acceptance een placeholder-rij in event_checklist_items
 // neerleggen + een notificatie dispatchen, zodat Mathijs in /vandaag
@@ -710,7 +623,7 @@ async function autoGenerateLogisticsChecklist(supabase: Supa, params: WorkflowPa
     }
 }
 
-// ── 7. Auto-push factuur naar Moneybird ──
+// ── 6. Auto-push factuur naar Moneybird ──
 //
 // Pro-tier-belofte: als tenant Moneybird heeft gekoppeld, wordt elke factuur
 // automatisch gepushed na acceptatie. Idempotent via moneybird_invoice_id
@@ -815,7 +728,6 @@ export async function runAcceptanceWorkflow(
         autoCreateFactuur(supabase, params),
         autoGeneratePrepTasks(supabase, params),
         autoGenerateInkooplijst(supabase, params),
-        autoCreateHaccpTemplates(supabase, params),
         autoCreateCourses(supabase, params),
         autoGenerateLogisticsChecklist(supabase, params),
     ]);
@@ -823,9 +735,8 @@ export async function runAcceptanceWorkflow(
     const factuurResult = results[0].status === 'fulfilled' ? results[0].value : { success: false, message: 'Factuur onverwachte fout', factuurId: null };
     const prepResult = results[1].status === 'fulfilled' ? results[1].value : { success: false, message: 'Prep onverwachte fout', count: 0 };
     const inkoopResult = results[2].status === 'fulfilled' ? results[2].value : { success: false, message: 'Inkoop onverwachte fout' };
-    const haccpResult = results[3].status === 'fulfilled' ? results[3].value : { success: false, message: 'HACCP onverwachte fout', count: 0 };
-    const coursesResult = results[4].status === 'fulfilled' ? results[4].value : { success: false, message: 'Courses onverwachte fout', count: 0 };
-    const logisticsResult = results[5].status === 'fulfilled' ? results[5].value : { success: false, message: 'Logistiek onverwachte fout' };
+    const coursesResult = results[3].status === 'fulfilled' ? results[3].value : { success: false, message: 'Courses onverwachte fout', count: 0 };
+    const logisticsResult = results[4].status === 'fulfilled' ? results[4].value : { success: false, message: 'Logistiek onverwachte fout' };
 
     /* Sequentieel ná de parallel-batch: Moneybird push heeft de net-aangemaakte
        factuur nodig. "aangemaakt" in de message betekent nieuwe factuur,
@@ -837,7 +748,6 @@ export async function runAcceptanceWorkflow(
         factuur: factuurResult,
         prep: prepResult,
         inkoop: inkoopResult,
-        haccp: haccpResult,
         courses: coursesResult,
         logistics: logisticsResult,
         moneybird: moneybirdResult,

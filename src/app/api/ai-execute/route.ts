@@ -4,6 +4,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { logAiUsageServer } from '@/lib/aiUsageServer';
 import { estimateAiCostCents } from '@/lib/aiCost';
+import { isEchteMeting, type HaccpMeting } from '@/lib/haccp/metingen';
 
 /* Zonder maxDuration kapt Vercel deze functie af op de standaardlimiet. Voor een
    route die een AI-model aanroept is dat te kort: 41 van de 48 AI-routes zetten
@@ -439,8 +440,8 @@ async function generateEventBriefing(sb: SupabaseClient, params: Record<string, 
     const offRes = await sb.from('offertes').select('id,nummer,status,basis_prijs_pp,aantal_gasten,korting,items').eq('event_id', event_id).limit(1);
     const offerte = offRes.data && offRes.data[0] ? offRes.data[0] : null;
 
-    const hacRes = await sb.from('haccp_records').select('id,datum,tijd,wat,temp,status').eq('event_id', event_id).order('datum').limit(20);
-    const haccp = hacRes.data || [];
+    const hacRes = await sb.from('haccp_records').select('id,confirmed_by_user_id,auto_logged').eq('event_id', event_id).not('confirmed_by_user_id', 'is', null).order('datum').limit(20);
+    const haccp = ((hacRes.data || []) as unknown as HaccpMeting[]).filter(isEchteMeting);
 
     return {
         briefing_datum: new Date().toISOString().slice(0, 10),

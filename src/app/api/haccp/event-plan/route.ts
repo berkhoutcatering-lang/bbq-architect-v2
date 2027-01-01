@@ -1,12 +1,13 @@
 /**
  * POST /api/haccp/event-plan — save event-bundeled checklist.
- * GET  /api/haccp/event-plan?eventId=N — fetch existing plan.
+ * GET  /api/haccp/event-plan?eventId=N — bestaand plan, de echte gerechten van
+ *      de klus en wat er al gemeten is.
  *
  * Pillar #1: bundled per-event. Mens bevestigt voor opslag.
  */
 import { NextRequest } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { getEventHaccpPlan, saveEventHaccpPlan } from '@/lib/dal/haccp';
+import { getEventHaccpPlan, getGerechtenVanEvent, getHaccpMetingen, saveEventHaccpPlan } from '@/lib/dal/haccp';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,11 +41,17 @@ export async function GET(req: NextRequest) {
     const eventId = raw && /^\d+$/.test(raw) ? parseInt(raw, 10) : null;
     if (eventId === null) return new Response(JSON.stringify({ error: 'eventId required' }), { status: 400 });
 
-    const plan = await getEventHaccpPlan(sb, auth.orgId, eventId);
-    return new Response(JSON.stringify({ plan }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-    });
+    try {
+        const [plan, gerechten, metingen] = await Promise.all([
+            getEventHaccpPlan(sb, auth.orgId, eventId),
+            getGerechtenVanEvent(sb, auth.orgId, eventId),
+            getHaccpMetingen(sb, auth.orgId, { eventId }),
+        ]);
+        return Response.json({ plan, gerechten, metingen });
+    } catch (e) {
+        console.error('[haccp/event-plan]', (e as Error).message);
+        return Response.json({ error: 'ophalen mislukt' }, { status: 500 });
+    }
 }
 
 export async function POST(req: NextRequest) {

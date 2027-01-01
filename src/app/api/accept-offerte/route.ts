@@ -207,9 +207,9 @@ export async function POST(req: NextRequest) {
         }
 
         /* 4. Run acceptance workflow — gebruikt nu de gedeelde
-           runAcceptanceWorkflow zodat hier exact dezelfde 5 stappen lopen
+           runAcceptanceWorkflow zodat hier exact dezelfde stappen lopen
            als wanneer de pitmaster zelf op "Opslaan" klikt: factuur (FK),
-           prep-tasks, inkooplijst, HACCP-sjablonen, courses + mise. */
+           prep-tasks, inkooplijst, courses + mise. */
         const { data: settingsRows } = await sb.from('settings').select('*').limit(1);
         const settings = settingsRows && settingsRows[0] ? settingsRows[0] : null;
         const { data: facturenAll } = await sb.from('facturen').select('nummer');
@@ -317,7 +317,6 @@ export async function POST(req: NextRequest) {
         if (!workflow.factuur.success) warnings.push({ step: 'factuur', message: workflow.factuur.message });
         if (!workflow.prep.success) warnings.push({ step: 'prep', message: workflow.prep.message });
         if (!workflow.inkoop.success) warnings.push({ step: 'inkoop', message: workflow.inkoop.message });
-        if (!workflow.haccp.success) warnings.push({ step: 'haccp', message: workflow.haccp.message });
         if (!workflow.courses.success) warnings.push({ step: 'courses', message: workflow.courses.message });
         if (!workflow.logistics.success) warnings.push({ step: 'logistics', message: workflow.logistics.message });
         if (!workflow.moneybird.success && !/niet geconfigureerd|geen config/i.test(workflow.moneybird.message)) {

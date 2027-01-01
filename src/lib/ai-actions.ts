@@ -6,6 +6,10 @@ import { isOpenstaand, isVerstuurd } from '@/lib/factuurStatus';
 import { haalJaaromzet } from '@/lib/haalJaaromzet';
 import { jaaromzetTekst, OMZET_ONBEKEND } from '@/lib/jaaromzet';
 import { isKantoorNotitie } from '@/lib/kantoor/week/week';
+import { isEchteMeting, type HaccpMeting } from '@/lib/haccp/metingen';
+
+/** Alleen wat een mens gemeten heeft: in haccp_records staan ook klaargezette rijen van 0,0 °C. */
+const echteMetingen = (rijen: Record<string, unknown>[] | null) => (rijen ?? []).filter((r) => isEchteMeting(r as unknown as HaccpMeting));
 
 // Converteer AI ingredienten data naar text[] array voor Supabase
 function normalizeIngredientenArray(raw: unknown): string[] {
@@ -1045,8 +1049,8 @@ export async function loadPageContextData(pathname: string, supabase: SupabaseCl
         }
 
         if (pathname === '/haccp') {
-            const hacRes = await supabase.from('haccp_records').select('*').order('datum', { ascending: false }).limit(30);
-            ctx.haccp_records = hacRes.data || [];
+            const hacRes = await supabase.from('haccp_records').select('*').not('confirmed_by_user_id', 'is', null).order('datum', { ascending: false }).limit(30);
+            ctx.haccp_records = echteMetingen(hacRes.data);
             const hacToday = new Date().toISOString().slice(0, 10);
             const hacEvRes = await supabase.from('events')
                 .select('id,name,date,status,guests')
@@ -1128,8 +1132,8 @@ export async function loadPageContextData(pathname: string, supabase: SupabaseCl
                 ctx.prep_tasks = svcPtRes.data || [];
             }
             const vandaag = new Date().toISOString().slice(0, 10);
-            const svcHacRes = await supabase.from('haccp_records').select('*').eq('datum', vandaag).order('tijd');
-            ctx.haccp_vandaag = svcHacRes.data || [];
+            const svcHacRes = await supabase.from('haccp_records').select('*').not('confirmed_by_user_id', 'is', null).eq('datum', vandaag).order('tijd');
+            ctx.haccp_vandaag = echteMetingen(svcHacRes.data);
         }
 
         if (pathname === '/financien') {
@@ -1270,8 +1274,8 @@ export async function loadPageContextData(pathname: string, supabase: SupabaseCl
                     const allergyRes = await supabase.from('event_allergies').select('*').eq('event_id', eventId);
                     if (allergyRes.data) ctx.event_allergies = allergyRes.data;
                     // HACCP records voor dit event
-                    const hacHubRes = await supabase.from('haccp_records').select('*').eq('event_id', eventId).order('datum', { ascending: false }).limit(20);
-                    ctx.haccp_records = hacHubRes.data || [];
+                    const hacHubRes = await supabase.from('haccp_records').select('*').not('confirmed_by_user_id', 'is', null).eq('event_id', eventId).order('datum', { ascending: false }).limit(20);
+                    ctx.haccp_records = echteMetingen(hacHubRes.data);
                 }
             }
         }
@@ -1475,7 +1479,7 @@ export function formatContextForPrompt(contextData: ContextData | null): string 
     if (contextData.haccp_records && contextData.haccp_records.length > 0) {
         lines.push('**HACCP records (' + contextData.haccp_records.length + ' recent):**');
         contextData.haccp_records.slice(0, 5).forEach(function (h) {
-            lines.push('- ' + (h.datum || '?') + ' ' + (h.tijd || '') + ' | ' + (h.wat || '?') + ' | ' + (h.temp || '?') + '\u00b0C | ' + (h.status || '?'));
+            lines.push('- ' + (h.datum || '?') + ' ' + (h.tijd || '') + ' | ' + (h.wat || '?') + ' | ' + (h.temp ?? '?') + '\u00b0C | ' + (h.status || '?'));
         });
         lines.push('');
     }
@@ -1507,7 +1511,7 @@ export function formatContextForPrompt(contextData: ContextData | null): string 
     if (contextData.haccp_vandaag && contextData.haccp_vandaag.length > 0) {
         lines.push('**HACCP registraties vandaag (' + contextData.haccp_vandaag.length + '):**');
         contextData.haccp_vandaag.forEach(function (h) {
-            lines.push('- ' + (h.tijd || '?') + ' | ' + (h.wat || '?') + ' | ' + (h.temp || '?') + '\u00b0C | ' + (h.status || '?'));
+            lines.push('- ' + (h.tijd || '?') + ' | ' + (h.wat || '?') + ' | ' + (h.temp ?? '?') + '\u00b0C | ' + (h.status || '?'));
         });
         lines.push('');
     }

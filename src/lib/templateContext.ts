@@ -133,7 +133,7 @@ export function buildRenderContext(opts: ContextOptions): RenderContext {
   const haccpRecords = (opts.records || []).map(function (r: any) {
     return {
       wat: r.wat || '',
-      temp: r.temp || 0,
+      temp: r.temp ?? '\u2014',
       type: r.type || '',
       status: r.status || '',
       tijd: r.tijd || '',

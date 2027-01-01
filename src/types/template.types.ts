@@ -291,7 +291,7 @@ export interface RenderContext {
   data: {
     items?: Array<{ omschrijving: string; qty: number; prijs: number; btw: number }>;
     menuSelectie?: Record<string, string[]>;
-    haccpRecords?: Array<{ wat: string; temp: number; type: string; status: string; tijd: string }>;
+    haccpRecords?: Array<{ wat: string; temp: number | string; type: string; status: string; tijd: string }>;
   };
   documentType: PdfTemplate['document_type'];
 }
