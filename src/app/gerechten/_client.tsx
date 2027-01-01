@@ -872,6 +872,7 @@ export default function Gerechten({ initial }: { initial?: GerechtenInitial } = 
                     { label: 'Uit een boek', icon: <BookOpen size={15} />, href: '/gerechten/ontleden' },
                     /* Koppelronde: alle ingrediënten één keer aan een product
                        hangen; wat je goedkeurt onthoudt de app. */
+                    { label: 'Kookboek en rekenkamer', icon: <BookOpen size={15} />, href: '/recepten/boek' },
                     { label: 'Koppelronde', icon: <Link2 size={15} />, href: '/gerechten/koppelronde' },
                     { label: 'Gang toevoegen', icon: <FolderPlus size={15} />, onClick: newGang },
                     { label: 'Snelzoeker openen', icon: <Search size={15} />, onClick: () => setCmdkOpen(true) },
