@@ -5,14 +5,7 @@ import Button from '@/components/Button';
 import { bladSchema, type Blad } from '@/lib/kookboek/boek';
 import s from './boek.module.css';
 
-type Rij=Blad['regels'][number];
-const leeg=():Rij=>({naam:'',hoeveelheid:'',eenheid:'g',tip:'',schaalregel:'lineair'});
-export default function Schrijven({toevoegen}:{toevoegen:(b:Blad)=>void}){
-    const [naam,titel]=useState(''), [gang,kies]=useState('Vlees'), [beschrijving,zin]=useState('');
-    const [porties,aantal]=useState(''), [regels,zet]=useState<Rij[]>([leeg(),leeg()]);
-    const [stappen,schrijf]=useState(''), [foto,beeld]=useState<string|undefined>();
-    const [fout,meld]=useState(''), [lezen,laad]=useState(false);
-    function verander(j:number,v:Partial<Rij>){zet(regels.map((r,n)=>n===j?{...r,...v}:r));}
+export function EigenFoto({lezen,laad,beeld,meld}:{lezen:boolean;laad:(v:boolean)=>void;beeld:(v:string)=>void;meld:(v:string)=>void}) {
     async function open(f:File) {
         laad(true);meld('');
         try{
@@ -26,6 +19,17 @@ export default function Schrijven({toevoegen}:{toevoegen:(b:Blad)=>void}){
         }catch{meld('Kies een leesbare JPG, PNG of WebP van maximaal 5,5 MB.');}
         finally{laad(false);}
     }
+    return <label><span><Camera size={16}/> Eigen foto · optioneel</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={lezen}
+        onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void open(f);}}/></label>;
+}
+type Rij=Blad['regels'][number];
+const leeg=():Rij=>({naam:'',hoeveelheid:'',eenheid:'g',tip:'',schaalregel:'lineair'});
+export default function Schrijven({toevoegen}:{toevoegen:(b:Blad)=>void}){
+    const [naam,titel]=useState(''), [gang,kies]=useState('Vlees'), [beschrijving,zin]=useState('');
+    const [porties,aantal]=useState(''), [regels,zet]=useState<Rij[]>([leeg(),leeg()]);
+    const [stappen,schrijf]=useState(''), [foto,beeld]=useState<string|undefined>();
+    const [fout,meld]=useState(''), [lezen,laad]=useState(false);
+    function verander(j:number,v:Partial<Rij>){zet(regels.map((r,n)=>n===j?{...r,...v}:r));}
     function voegToe(){
         const r=bladSchema.safeParse({id:'eigen-'+crypto.randomUUID(),naam,gang,beschrijving,accent:'',familie:'',team:'',gemak:false,
             porties:porties?Number(porties):null,regels:regels.filter(x=>x.naam.trim()||x.hoeveelheid),
@@ -44,8 +48,7 @@ export default function Schrijven({toevoegen}:{toevoegen:(b:Blad)=>void}){
             <label>Porties per partij · optioneel<input inputMode="numeric" value={porties} onChange={e=>{if(/^\d{0,6}$/.test(e.target.value))aantal(e.target.value);}}/></label>
         </div>
         <label>Korte beschrijving<textarea rows={2} maxLength={500} value={beschrijving} onChange={e=>zin(e.target.value)}/></label>
-        <label><span><Camera size={16}/> Eigen foto · optioneel</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={lezen}
-            onChange={e=>{const f=e.target.files?.[0];if(f)void open(f);}}/></label>
+        <EigenFoto lezen={lezen} laad={laad} beeld={beeld} meld={meld}/>
         {foto && <img className={s.eigenfoto} src={foto} alt="Gekozen gerecht"/>}
         <h3>Wat gaat erin?</h3>
         {regels.map((r,j)=><div className={s.invoer} key={j}>

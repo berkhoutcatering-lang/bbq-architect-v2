@@ -23,8 +23,7 @@ export const bladSchema=z.object({
 }).strict().refine(b=>!b.id.startsWith('W') ||
     (b.porties===4 && b.vulling.reduce((som,x)=>som+x[1],0)===450 && b.regels.every(r=>r.eenheid==='g')));
 export type Blad = z.infer<typeof bladSchema>;
-const boek=z.object({formaat:z.literal('HB-kookboek-1'), bladen:z.array(bladSchema).min(1).max(500),
-    prenten:prent.optional(), omslag:prent.optional()}).strict();
+const boek=z.object({formaat:z.literal('HB-kookboek-1'), bladen:z.array(bladSchema).min(1).max(500)}).strict();
 export type Boek = z.infer<typeof boek>;
 export function openBoek(inhoud:string):Boek|null {
     if(inhoud.length>50000000) return null;

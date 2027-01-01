@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, type CSSProperties } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Download, FolderOpen, Search, Wheat, Plus, Scale } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useOrg } from '@/lib/OrgContext';
@@ -25,29 +25,11 @@ export default function Kookboek(){
     return <Bibliotheek key={user.id+orgId} gebruiker={user.id} org={orgId} />;
 }
 
-export function Beeld({kaart,tegel}:{kaart:Kaart;tegel?:boolean}) {
+export function Beeld({foto}:{foto:string}) {
     const [stuk,valtUit]=useState(false);
-    const nr=Number(kaart.id.slice(1))-1;
-    if(!stuk && kaart.foto) return <img referrerPolicy="no-referrer" alt="" src={kaart.foto}
+    if(stuk) return <span className={s.vlag}>Foto niet leesbaar</span>;
+    return <img referrerPolicy="no-referrer" alt="" src={foto}
         onError={()=>valtUit(true)} loading="lazy" className={s.prent} />;
-    if(tegel && /^W\d\d$/.test(kaart.id))
-        return <span aria-hidden="true" className={s.schaal} style={{backgroundPosition:(nr%4)*100/3+'% '+Math.floor(nr/4)*25+'%'}}/>;
-    return <span className={s.monogram} aria-hidden="true"><Wheat size={36}/>{kaart.naam.slice(0,1)}</span>;
-}
-
-// Inline boeken kunnen foto's van meerdere MB bevatten. CSS-variabelen hebben
-// een lengtegrens. Gebruik tijdelijke browser-URL's en ruim ze op bij wisselen.
-function usePrent(bron?:string){
-    const [url,zet]=useState('none');
-    useEffect(()=>{
-        if(!bron){zet('none');return;}
-        const [type,data]=bron.split(',');
-        const bytes=Uint8Array.from(atob(data),letter=>letter.charCodeAt(0));
-        const adres=URL.createObjectURL(new Blob([bytes],{type:type.slice(5,-7)}));
-        zet('url('+adres+')');
-        return ()=>URL.revokeObjectURL(adres);
-    },[bron]);
-    return url;
 }
 
 export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string;start?:Boek}) {
@@ -126,15 +108,21 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
         (filter==='Alles'||b.gang===filter||(filter==='Pitmaster'&&b.team===filter)||(filter==='Korte route'&&b.gemak)) &&
         strijk([b.id,b.naam,b.beschrijving,b.familie,b.accent,...b.regels.map(x=>x.naam)].join(' ')).includes(zoekterm)
     ).map(b=>({...b,foto:b.foto||null})) : kaarten;
-    const omslag=lokaal && !zoek && filter==='Alles' && boek.omslag && boek.bladen.find(b=>b.id==='W05');
-    const kleuren={'--borden':usePrent(boek.prenten),'--omslag':usePrent(boek.omslag)} as CSSProperties;
+    const omslag=lokaal && !zoek && filter==='Alles' && boek.bladen.find(b=>b.id==='W05');
+    function bewaarFoto(foto?:string){
+        if(!open?.blad) return;
+        const blad={...open.blad,foto};
+        const volgend={...boek,bladen:boek.bladen.map(x=>x.id===blad.id?blad:x)};
+        if(new Blob([JSON.stringify(volgend)]).size>48000000){window.alert('Dit boek is te groot. Gebruik een kleinere foto.');return;}
+        zetBoek(volgend);markeer(true);toon({...open,blad});
+    }
     const toevoegen=(b:Blad)=>{
         const volgend={...boek,bladen:[b,...boek.bladen]};
-        if(JSON.stringify(volgend).length>48000000){window.alert('Dit boek is te groot. Gebruik een kleinere foto.');return;}
+        if(new Blob([JSON.stringify(volgend)]).size>48000000){window.alert('Dit boek is te groot. Gebruik een kleinere foto.');return;}
         zetBoek(volgend); markeer(true);schrijfNieuw(false);leeg();kies('eigen');zetVorig(0);
         toon({recept:proefkaart(b,false),blad:b,snel:false});window.scrollTo(0,0);
     };
-    return <div className={s.boek} style={kleuren}>
+    return <div className={s.boek}>
         <header className={s.balk}>
             <div className={s.merk}><Wheat size={26} strokeWidth={1.6}/><div>Hop &amp; Bites<small>Schoonoord · Drenthe</small></div></div>
             <nav aria-label="Boek" className={s.acties}>
@@ -152,22 +140,31 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
                     onClick={()=>{schrijfNieuw(true);window.scrollTo(0,0);}}>Nieuw recept</Button>}
             </nav>
         </header>
-        {gewijzigd && <p className={s.waarschuwing}>Je nieuwe recept staat in dit scherm. Kies Boek bewaren om je recepten en foto’s als bestand te houden.</p>}
+        {gewijzigd && <p className={s.waarschuwing}>Kies Boek bewaren om je wijzigingen en eigen foto’s als bestand te houden.</p>}
         {nieuw ? <Schrijven toevoegen={toevoegen}/> : open ?
             <Werkkaart key={open.recept.id} recept={open.recept} blad={open.blad} snel={open.snel}
-                tegel={!!boek.prenten && lokaal} terug={terug} /> : <>
+                bewaarFoto={bewaarFoto} terug={terug} /> : <>
             {!start && <div className={s.tabs}>{(Object.keys(bronnen) as Plank[]).map(b=>
                 <Button type="button" variant="ghost" key={b} aria-pressed={bron===b}
                     onClick={()=>{if(bron!==b){leeg();kies(b);}}}>{bronnen[b]}</Button>)}</div>}
             {omslag && <section className={s.omslag}>
-                <div className={s.vlag}>Het keukenboek &nbsp; / &nbsp; Deel I</div>
+                <div className={s.covertekst}><div className={s.vlag}>Het keukenboek &nbsp; / &nbsp; Deel I</div>
                 <h1>{omslag.naam.split(' met ')[0]} <em>{omslag.naam.includes(' en ')?'met '+omslag.naam.split(' en ').at(-1):omslag.naam.split(' met ')[1]}</em></h1>
                 <p>{omslag.beschrijving}</p>
                 <div className={s.acties}>
                     <Button type="button" onClick={()=>lees(omslag.id,true)} icon={<Scale size={18}/>}>20 naar 21,3 kg</Button>
                     <Button type="button" variant="ghost" onClick={()=>lees(omslag.id)}>Lees het recept</Button>
                 </div>
-                <small>W05 &nbsp; · &nbsp; {omslag.familie} &nbsp; / &nbsp; Proefrecept</small>
+                <small>W05 &nbsp; · &nbsp; {omslag.familie} &nbsp; / &nbsp; Proefrecept</small></div>
+                {omslag.foto ? <div className={s.coverfoto}><Beeld foto={omslag.foto}/></div> :
+                <div className={s.portie}>
+                    <div className={s.vlag}>Per bak &nbsp; / &nbsp; na bereiding</div>
+                    <div className={s.gewicht}>450 <em>gram</em></div>
+                    <div className={s.verdeling} aria-hidden="true">{omslag.vulling.map(([naam,g],i)=>
+                        <span key={i} style={{flex:g}} title={naam}/>)}</div>
+                    {omslag.vulling.map(([naam,g],i)=><div className={s.component} key={i}>
+                        <span>{naam}</span><b>{g} g</b></div>)}
+                </div>}
             </section>}
             <section className={s.inhoud}>
                 <div className={s.boven}>
@@ -183,16 +180,18 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
                 {bezig ? <p role="status">Recepten ophalen…</p> : !selectie.length && !fout ?
                     <p className={s.infoblok}>{lokaal && !boek.bladen.length ? 'Maak je eerste recept of open het .json-bestand uit je offline keukenboek. Je boek blijft op dit apparaat.' : 'Geen recepten gevonden. Probeer een andere zoekterm of rubriek.'}</p> :
                     <div className={s.grid}>{selectie.map((k,j)=><Button type="button" variant="ghost" className={s.kaart} key={k.id} onClick={()=>lees(k.id)}>
-                        <span className={s.fotolijst}><Beeld kaart={k} tegel={lokaal&&!!boek.prenten}/></span>
+                        {k.foto&&<span className={s.fotolijst}><Beeld foto={k.foto}/></span>}
                         <span className={s.kaarttekst}><span className={s.vlag}>{/^W\d\d$/.test(k.id)?k.id:nummers((pagina-1)*24+j+1)} &nbsp; / &nbsp; {k.gang||'Recept'}</span>
-                            <strong>{k.naam}</strong><span className={s.lees}><BookOpen size={16}/> Werkkaart <ArrowRight size={15}/></span></span>
+                            <strong>{k.naam}</strong>
+                            {'accent' in k && typeof k.accent==='string' && k.accent && <em className={s.accent}>{k.accent}</em>}
+                            <span className={s.lees}><BookOpen size={16}/> Werkkaart <ArrowRight size={15}/></span></span>
                     </Button>)}</div>}
                 {!lokaal && (pagina>1 || totaal>24) && <div className={s.acties}>
                     <Button type="button" variant="ghost" disabled={pagina===1||bezig} onClick={()=>blader(pagina-1)}>Vorige</Button>
                     <span>Blad {pagina}</span><Button type="button" variant="ghost" disabled={pagina*24>=totaal||bezig} onClick={()=>blader(pagina+1)}>Volgende</Button>
                 </div>}
             </section>
-            <footer className={s.voet}>{lokaal?'Mijn boek blijft lokaal. Bewaar wijzigingen als bestand. De voorbeeldbeelden zijn AI-illustraties van de proefrecepten.':'De winkelrecepten worden alleen gelezen. Kies Mijn boek om een eigen bestand te openen.'}</footer>
+            <footer className={s.voet}>{lokaal?'Mijn boek blijft lokaal. Bewaar wijzigingen als bestand.':'De winkelrecepten worden alleen gelezen. Kies Mijn boek om een eigen bestand te openen.'}</footer>
         </>}
     </div>;
 }

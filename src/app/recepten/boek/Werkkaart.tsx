@@ -5,16 +5,18 @@ import Button from '@/components/Button';
 import type { Recept } from '@/lib/kookboek/bron';
 import { chefPartij, grondslag, proefkaart, schrijf, type Blad } from '@/lib/kookboek/boek';
 import { andereMaat, aantalTekst, begin, bereken, dec, EUR, getal, gewicht, isMassa, kosten, weegtekst, type Instelling } from '@/lib/kookboek/rekenkamer';
+import { EigenFoto } from './Schrijven';
 import { Beeld } from './Kookboek';
 import s from './boek.module.css';
 
-type Props={recept:Recept;blad?:Blad;snel:boolean;tegel:boolean;terug:()=>void};
+type Props={recept:Recept;blad?:Blad;snel:boolean;bewaarFoto:(foto?:string)=>void;terug:()=>void};
 export default function Werkkaart(props:Props){
     const [jus,meng]=useState(false);
     const {blad}=props;
     return <Partij {...props} key={String(jus)} recept={blad?proefkaart(blad,jus):props.recept} jus={jus} meng={meng}/>;
 }
-function Partij({recept:r,blad:b,snel,tegel,terug,jus,meng}:Props&{jus:boolean;meng:(x:boolean)=>void}){
+function Partij({recept:r,blad:b,snel,bewaarFoto,terug,jus,meng}:Props&{jus:boolean;meng:(x:boolean)=>void}){
+    const [lezen,laad]=useState(false),[fout,meld]=useState('');
     const data=grondslag(r,b);
     const proef=!!b && /^W\d\d$/.test(b.id);
     const chef=r.id.startsWith('chef:');
@@ -54,8 +56,8 @@ function Partij({recept:r,blad:b,snel,tegel,terug,jus,meng}:Props&{jus:boolean;m
         schrijf('Keukenproef-'+r.id.replace(/[^\w-]/g,'-')+'.txt','HB-DIENST-3\n'+JSON.stringify(verslag,null,2));
     }
     return <article className={koken?s.koken:s.blad}>
-        <div className={s.titel}>
-            <div className={s.mini}><Beeld kaart={r} tegel={tegel}/></div>
+        <div className={r.foto?s.titel:s.zonderFoto}>
+            {r.foto&&<div className={s.mini}><Beeld key={r.foto.slice(-50)} foto={r.foto}/></div>}
             <div>
                 <div className={s.vlag}>{proef?b.id+' · Proefrecept':chef?(r.versie?'Chef · versie '+r.versie:'Chef · nog geen versie'):r.gang||'Recept'} &nbsp; / &nbsp; {b?.familie||'Keuken'}</div>
                 <h1>{r.naam}</h1>
@@ -64,6 +66,12 @@ function Partij({recept:r,blad:b,snel,tegel,terug,jus,meng}:Props&{jus:boolean;m
                     <Button type="button" onClick={()=>focus(!koken)}>{koken?'Terug naar recept':'Kookstand'}</Button>
                     <Button type="button" variant="ghost" disabled={!geldig} icon={<Printer size={16}/>} onClick={()=>window.print()}>Print werkkaart</Button>
                 </div>
+                {b&&!koken&&<details className={s.fotokeuze}>
+                    <summary>{r.foto?'Eigen foto aanpassen':'Eigen foto toevoegen'}</summary>
+                    <EigenFoto lezen={lezen} laad={laad} meld={meld} beeld={bewaarFoto}/>
+                    {r.foto&&<Button type="button" disabled={lezen} variant="ghost" onClick={()=>bewaarFoto()}>Foto weghalen</Button>}
+                    {fout&&<p role="alert">{fout}</p>}
+                </details>}
             </div>
         </div>
         {!r.blokkades.length && !!r.regels.length ? <section className={s.reken}>
