@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Button from '@/components/Button';
 import { formatEur } from '@/lib/format';
 import { lees, vergelijk, type DagWerk } from '@/lib/kantoor/week/ruimte';
 import { langeDag } from '@/lib/kantoor/week/week';
@@ -91,7 +92,7 @@ export default function WeekRuimte({ dagen, onvolledig, los }: Props) {
                         </>}
                 </section>
                 <p>Vergelijk één actie tegelijk. Controleer zelf tijdvakken, apparatuur en voorraad. Bij een gewijzigd weekbord begint de proef opnieuw.</p>
-                <button type="button" className="btn btn-ghost" onClick={() => setVelden({})}>Invoer wissen</button>
+                <Button type="button" variant="ghost" onClick={() => setVelden({})}>Invoer wissen</Button>
             </>}
         </details>
     );
