@@ -3,6 +3,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { kiloprijsLeverancier, regelsVan, telVerkocht, type Bouwsteen, type Grondstof, type LeverancierProduct, type Product, type Regels, type Tak } from './rekenen';
+import { controleerArtikel, type Controle, type Vak, type Winkelstuk } from './dagcontrole';
 import { TOONBANK_GROEP } from './toonbank';
 
 export interface PlanRij { id: string; datum: string; product_id: string; stuks: number; gemaakt: number }
@@ -46,6 +47,9 @@ export interface SpeedyData {
     plan: PlanRij[];
     /** Per-stuk-artikelen in de groep Vers vlees, plus alles wat al gekoppeld is. */
     artikelen: ToonbankArtikel[];
+    /** Alleen samenvattingen voor het dagplan. null = niet betrouwbaar gelezen. */
+    dagcontrole?: Record<string, Controle> | null;
+    planOnvolledig?: boolean;
     /** Verkochte stuks per artikel-id sinds `verkochtVanaf` (bonnen van de Toonbank). */
     verkocht: Record<string, number>;
     /** Eerste bedrijfsdag van de verkooptelling; null = niet geladen. */
@@ -58,7 +62,7 @@ export interface SpeedyData {
     ontbreekt: boolean;
 }
 
-interface ArtikelRij { id: string; naam: string; prijs_cents: number | null; actief: boolean; kanalen: string[] | null }
+interface ArtikelRij { id: string; naam: string; prijs_cents: number | null; actief: boolean; kanalen: string[] | null; verkoop_per: string | null }
 
 /**
  * @param verkochtVanaf  Vanaf welke bedrijfsdag de verkochte stuks tellen (JJJJ-MM-DD).
@@ -93,11 +97,12 @@ export async function laadSpeedy(supabase: SupabaseClient, planVan: string, plan
         .map((r) => ({ ...r, supplier_product_id: r.supplier_product_id == null ? null : Number(r.supplier_product_id) }));
     const leverancier = await laadKoppelingen(supabase, grondstoffen.map((r) => r.supplier_product_id).filter((id): id is number => id != null));
 
+    let dagcontrole: Record<string, Controle> | null = null;
     let artikelen: ToonbankArtikel[] = [];
     let verkocht: Record<string, number> = {};
     if (verkochtVanaf && !ontbreekt) {
         const gekoppeld = [...new Set(producten.map((r) => r.artikel_id).filter((id): id is string => !!id))];
-        const kolommen = 'id, naam, prijs_cents, actief, kanalen';
+        const kolommen = 'id, naam, prijs_cents, actief, kanalen, verkoop_per';
         const [groep, eigen, regels] = await Promise.all([
             supabase.from('winkel_artikelen').select(kolommen).eq('verkoop_per', 'stuk').eq('toonbank_groep', TOONBANK_GROEP).order('naam').limit(500),
             gekoppeld.length > 0
@@ -119,6 +124,12 @@ export async function laadSpeedy(supabase: SupabaseClient, planVan: string, plan
         for (const a of [...((groep.data ?? []) as ArtikelRij[]), ...((eigen.data ?? []) as ArtikelRij[])]) {
             samen.set(a.id, { id: a.id, naam: a.naam, prijs_cents: a.prijs_cents == null ? null : Number(a.prijs_cents), actief: !!a.actief, opToonbank: (a.kanalen ?? []).includes('toonbank') });
         }
+        if (gekoppeld.length && !eigen.error) {
+            const eigenArtikelen = (eigen.data ?? []) as ArtikelRij[];
+            dagcontrole = await leesDagcontrole(supabase, eigenArtikelen.map(a => ({
+                ...samen.get(a.id)!, verkoop_per: a.verkoop_per,
+            })));
+        }
         artikelen = [...samen.values()].sort((x, y) => x.naam.localeCompare(y.naam, 'nl'));
         verkocht = Object.fromEntries(telVerkocht((regels.data ?? []) as { artikel_id: string | null; aantal: number | string | null }[]));
     }
@@ -129,6 +140,8 @@ export async function laadSpeedy(supabase: SupabaseClient, planVan: string, plan
         producten,
         plan: (pl.data ?? []) as PlanRij[],
         artikelen,
+        dagcontrole,
+        planOnvolledig: Boolean(pl.error || p.error),
         verkocht,
         verkochtVanaf: verkochtVanaf ?? null,
         regels: regelsUitRij(inst.error ? null : (inst.data as Record<string, unknown> | null)),
@@ -157,4 +170,30 @@ export async function leveranciersNamen(supabase: SupabaseClient, ids: (number |
     if (orgId) q = q.eq('organization_id', orgId);
     const { data } = await q;
     return new Map(((data ?? []) as { id: number; naam: string | null }[]).map((l) => [Number(l.id), l.naam ?? '']));
+}
+
+/** Zelfde ingelogde sessie en RLS als de rest van Speedy. Geen codes mee naar de browser.
+ * Bij een onvolledige respons ook geen goedkeuring uit een afgekapt aantal vakken. */
+async function leesDagcontrole(sb: SupabaseClient, artikelen: (ToonbankArtikel & { verkoop_per: string | null })[]): Promise<Record<string, Controle> | null> {
+    if (!artikelen.length) return null;
+    try {
+        const vakken = await sb.from('winkel_artikel_slots')
+            .select('artikel_id, standaard_product_id, hoeveelheid, eenheid', { count: 'exact' })
+            .in('artikel_id', artikelen.map(a => a.id));
+        if (vakken.error || !vakken.data || vakken.count !== vakken.data.length) return null;
+        const regels = vakken.data as Vak[];
+        const ids = [...new Set(regels.map(r => r.standaard_product_id).filter((id): id is string => !!id))];
+        const producten = new Map<string, Winkelstuk>();
+        if (ids.length) {
+            const bron = await sb.from('winkel_producten')
+                .select('id, actief, eenheid, winkelprijs_incl_cents, binnen_per_sticker, ean, prijscode_nr')
+                .in('id', ids);
+            if (bron.error || !bron.data) return null;
+            for (const p of bron.data as Winkelstuk[]) producten.set(p.id, p);
+        }
+        return Object.fromEntries(artikelen.map(a => [a.id, controleerArtikel(a, regels, producten)]));
+    } catch {
+        // De dagplanning moet beschikbaar blijven als alleen de extra controle mislukt.
+        return null;
+    }
 }

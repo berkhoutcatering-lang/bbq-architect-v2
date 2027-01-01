@@ -1,0 +1,92 @@
+.tafel{padding-bottom:32px;--zacht:#e6ecdf;color:var(--den)}
+.kop,.acties,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.kop{padding:9px 0 16px}.kop>div:first-child{flex:1 1 400px}
+.tafel .kop h1{font-size:clamp(43px,5.4vw,82px);margin-top:5px}
+.tafel .kop p{font-size:19px;margin:6px 0 0}
+.acties{justify-content:flex-start;gap:8px}
+.klein,.cijfers small{font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--koper);line-height:1.55}
+.bord{padding:21px clamp(16px,3vw,37px) 25px;background:var(--den);color:var(--boter);border-radius:6px;border-left:5px solid var(--geel)}
+.intro{font-size:15px;letter-spacing:.01em;border-bottom:1px solid #fff4;padding-bottom:15px;margin-bottom:18px}
+.cijfers{display:grid;grid-template-columns:repeat(4,1fr)}
+.cijfers div{display:grid;gap:5px;border-right:1px solid #ffffff47;padding-right:15px}
+.cijfers div+div{padding-left:clamp(10px,2.4vw,42px)}
+.cijfers div:last-child{border:0}.cijfers small{color:#f3d9b0}.cijfers span{font-size:14px;color:#f7f5ea}
+.cijfers strong{font:600 clamp(45px,5vw,81px)/1 var(--kop);letter-spacing:-.025em}
+.cijfers div:last-child strong{color:var(--geel)}
+.tafel p.demo{margin:10px 0 0;max-width:none;padding:10px 15px;background:#f1e7d4;font-size:14px}
+.kolommen{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(18px,4vw,60px);margin-top:24px}
+.deel{border-top:2px solid var(--den);padding:19px 0}
+.deel>.klein{display:block;margin:11px 0 16px}
+.tafel .deel h2{margin:8px 0 12px;font-size:clamp(32px,3.2vw,48px)}
+.tafel .deel p{font-size:15px;line-height:1.46}
+.tafel .deel button{font-size:14px;padding:8px 12px}
+.tafel .deel button:disabled{opacity:.52}
+.tafel .deel p.uitleg{font-size:14px;color:var(--mos)}
+.weeglijst{margin:17px 0;border-top:1px solid var(--lijn)}
+.rij{display:grid;grid-template-columns:1fr minmax(112px,30%);align-items:center;gap:12px;padding:17px 0;border-bottom:1px solid var(--lijn)}
+.rij small,.sticker small{font-size:13px;color:var(--mos);display:block;margin-top:3px}
+.veld{position:relative}
+.tafel .veld input{padding:11px 35px 11px 8px;text-align:right;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.veld>span{position:absolute;top:50%;right:10px;transform:translateY(-50%);color:var(--mos);font-size:14px}
+.tafel input[aria-invalid=true]{border:2px solid #a84220}
+.meter{grid-column:1/-1;display:flex;gap:12px;align-items:center;font-size:13px;font-weight:600;line-height:1.35}
+.baan{display:block;flex:1;min-width:36px;background:#dbded0;border-radius:4px;overflow:hidden}
+.baan span{display:block;height:6px;background:#42634e}
+.baan [data-laag=true]{background:#aa5224}.meter>span[data-laag=true]{color:#99471e}
+.resultaat{background:var(--zacht);padding:14px 18px;font-size:15px;border-radius:4px;margin:14px 0}
+.resultaat>.flex{justify-content:flex-start}
+.resultaat strong{font-size:17px}
+.tafel .resultaat p{margin:6px 0 0}.resultaat details{border-top:1px solid #bdc9b8;padding-top:10px;margin-top:10px}
+.resultaat details .flex,.papier .flex{margin:7px 0}.resultaat .flex span,.papier .flex span{flex:1}
+.resultaat summary{cursor:pointer;font-size:14px;font-weight:700}
+.tellers{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.tafel .tellers label{grid-column:span 2;margin:0;align-content:space-between}
+.tafel .tellers label:nth-child(n+4){grid-column:span 3}
+.tafel .tellers label input{font-size:18px;font-weight:700}
+.tafel .tellers label input:disabled{background:transparent}
+.sticker{margin:20px auto 16px;text-align:center;border:1.5px dashed var(--koper);border-radius:5px;background:var(--blad);padding:14px}
+.sticker strong{display:block;font:600 36px/1.26 var(--kop);margin:3px 0}
+.controle{margin-top:26px;padding-top:18px;border-top:2px solid var(--den)}
+.tafel label.bevestig{display:flex;gap:10px;align-items:center;margin:15px 0}
+.bevestig input{height:20px;width:20px;margin:0;flex-shrink:0;accent-color:var(--den)}
+.tafel .voet{font-size:14px;max-width:none;padding-top:15px;border-top:1px solid var(--lijn);color:var(--mos)}
+.papier{display:none}
+@media(max-width:900px){
+ .kolommen{grid-template-columns:1fr;gap:3px}.cijfers{grid-template-columns:1fr 1fr;gap:19px 0}
+ .cijfers div:nth-child(even){border:0;padding:0 0 0 18px}.cijfers div:nth-child(odd){padding-left:0}
+}
+@media(max-width:540px){
+ .tafel .kop p{font-size:16px}.bord{padding:16px 13px}.intro{font-size:14px}
+ .cijfers small{font-size:10px;letter-spacing:.08em}.cijfers span{font-size:12px}
+ .cijfers div:nth-child(even){padding-left:12px}.cijfers div{gap:2px;padding-right:8px}
+ .tellers{grid-template-columns:1fr 1fr}
+ .tafel .tellers label,.tafel .tellers label:nth-child(n+4){grid-column:span 1}
+ .tafel .tellers label:last-child{grid-column:1/-1}
+ .tafel .deel button{font-size:13px;padding:8px 10px}.rij{gap:9px;font-size:15px}
+ .tafel .veld input{font-size:17px}.rij small{font-size:12px}
+ .meter{flex-wrap:wrap;gap:8px}.meter .baan{flex:1 1 55px}
+ .tafel .resultaat{padding:12px}
+}
+@media print{
+ .tafel,.tafel *{color:black!important;background:white!important}
+ .tafel .kolommen,.tafel .voet,.tafel .demo,.tafel .acties{display:none!important}
+ .tafel .papier{display:block;font-size:11pt}
+ .tafel .papier h2{margin:15pt 0 6pt}.tafel .papier p{font-size:11pt}
+ .tafel .kop h1{font-size:24pt}.tafel .kop p{font-size:13pt}.tafel .kop{padding-bottom:6pt}
+ .bord{padding:10pt 0;border-block:1pt solid black;border-left:none}.intro{padding-bottom:0;margin-bottom:6pt}
+ .cijfers{grid-template-columns:repeat(4,1fr);gap:0}.cijfers div,.cijfers div:nth-child(even){padding-left:0}
+ .cijfers strong{font-size:21pt}.cijfers span{font-size:9pt}.cijfers small{font-size:8pt}
+}
+.serie{border-block:1px solid var(--lijn);padding:12px 0;margin-top:12px}
+.serie summary{cursor:pointer;font-weight:700}
+.nummers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vellen{display:none}
+@media print{
+ .tafel[data-etiketten=true]>:not(.vellen){display:none!important}
+ .tafel[data-etiketten=true]{padding:0!important}
+ .tafel .vellen{display:grid;grid-template-columns:1fr 1fr;gap:3mm}
+ .vellen>div{border:1px dashed #666;padding:4mm;min-height:43mm;break-inside:avoid;display:grid;align-content:center;gap:1.2mm;
+    overflow-wrap:anywhere;line-height:1.15;font-size:10pt}
+ .vellen b{font-size:12pt}.vellen strong{font-size:14pt}
+ .vellen span:empty{display:none}
+}

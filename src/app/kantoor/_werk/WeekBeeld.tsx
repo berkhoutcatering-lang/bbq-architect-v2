@@ -19,6 +19,8 @@ import { STAPPEN_MIST, langeDag, nogVoorbereiden, stapSleutel, uiterlijkBeginnen
 import { opdrachtTakenHref, type PlanningDag, type PlanningRegel } from '@/lib/planning/planning';
 import { hoeveelheidKort } from '@/lib/winkel/voorraad';
 import type { VoorbereidTaak } from '../week/actions';
+import { telWerk } from '@/lib/kantoor/week/ruimte';
+import WeekRuimte from './WeekRuimte';
 import s from './werk.module.css';
 
 /** Elke knop geeft null als het gelukt is, anders wat er misging. */
@@ -231,11 +233,20 @@ export default function WeekBeeld({ week, fout, planning, los = [], mist, vandaa
     const open = week ? week.stappen.filter((x) => x.open).length : null;
     const stap = (id: string) => week?.stappen.find((x) => x.id === id);
     const bestel = week?.blad?.voorstellen ?? [];
+    const werk = telWerk((planning ?? []).filter(d => d.dag >= vandaag), week?.klussen ?? [],
+        (week?.voorstellen ?? []).flatMap(v => v.stappen?.length
+            ? v.stappen.map(t => ({ dag: gekozenDag(v, kies, t.nr), minuten: t.minuten }))
+            : [{ dag: gekozenDag(v, kies), minuten: null }]));
+    const onvolledig = fout || !week || week.vandaag !== vandaag || !planning || niet.length > 0;
     return (
         <Werkblad>
-            <WerkbladKop plek="Kantoor" titel="De week klaarzetten" zin={niet.length && open === 0 ? 'Niet alles kon gelezen worden.' : weekzin(vandaag, open)} />
+            <WerkbladKop plek="Kantoor" titel="De week klaarzetten"
+                actie={<Link className="btn btn-ghost" href="/kantoor/week/pakketten">Pakket samenstellen</Link>}
+                zin={niet.length && open === 0 ? 'Niet alles kon gelezen worden.' : weekzin(vandaag, open)} />
             {fout && !week && <Melding>De week kon niet gelezen worden. Ververs de pagina om het nog eens te proberen.</Melding>}
             {niet.length > 0 && <Melding>Niet te lezen: {niet.join(', ')}. Er kan dus iets ontbreken.</Melding>}
+            {week && planning && <WeekRuimte key={JSON.stringify([werk, los.length, onvolledig])}
+                dagen={werk} onvolledig={onvolledig} los={los.length} />}
             <div className={s.week}>
                 <section className={s.bordvak} aria-label="De week in dagen">
                     {los.length > 0 && <div className={s.los}><Lijst kop="Staat op geen enkele dag" rechts={los.length}>{los.map((r) => <Rij key={r.id} titel={r.titel} sub={<span className={s.heel}>{r.detail}</span>} href={r.href ?? undefined} pijl={Boolean(r.href)} />)}</Lijst></div>}
@@ -264,6 +275,7 @@ export default function WeekBeeld({ week, fout, planning, los = [], mist, vandaa
                         </Lijst></section>
                         <section id="aanvullen" className={s.stap}><Lijst kop="4. Aanvullen wat bijna op is" rechts={week.op.length || undefined}>{stap('aanvullen')?.onbekend ? <NietGelezen wat="De winkelvoorraad kon" /> : <Aanvullen op={week.op} acties={acties} />}</Lijst></section>
                         <section id="allergie" className={s.stap}><Lijst kop="5. Navragen over allergieën" rechts={stap('allergie')?.open || undefined}>{stap('allergie')?.onbekend ? <NietGelezen wat="De bestellingen konden" /> : <Allergie vragen={week.allergie} acties={acties} />}</Lijst></section>
+                        <Lijst kop="E-mailmarketing"><Rij titel="Weekendmail voorbereiden" sub="Lees het concept en test wat er gebeurt na afmelden." href="/kantoor/week/mail" pijl /></Lijst>
                         {week.rapport && <Lijst kop={week.rapport.voorlopig ? 'Deze week' : 'Vorige week'}><Rij titel={`${formatEur(week.rapport.cents / 100)} omzet`} sub={verschilZin(week.rapport.cents, week.rapport.vorigeCents)} href="/kantoor/ruimte/cijfers" pijl /></Lijst>}
                     </>}
                 </div>

@@ -1,0 +1,215 @@
+.boek {
+  --den:#213d33; --donker:#142b22; --inkt:#252d24; --mos:#5b685b; --boter:#faf7ee;
+  --lijn:#d7d4c6; --koper:#97532f; --geel:#f0bb73; --blad:#fffdf7;
+  --kop:"HB Book",Georgia,"Times New Roman",serif;
+  max-width:1420px; margin:auto; background:var(--boter); color:var(--inkt);
+  font:16px/1.53 "HB Sans",system-ui,sans-serif; text-align:left; overflow-wrap:anywhere; color-scheme:light;
+  padding:0 clamp(16px,4vw,60px); min-height:100vh;
+}
+.boek * {box-sizing:border-box;min-width:0}
+.boek h1,.boek h2,.boek h3,.boek p,.boek label{margin:0;color:inherit;text-transform:none;letter-spacing:normal}
+.boek h1,.boek h2,.boek h3{font-family:var(--kop);font-weight:600;line-height:1.04;letter-spacing:-.036em}
+.boek h1{font-size:clamp(35px,4.1vw,64px)}
+.boek h2{font-size:clamp(32px,3.2vw,48px)}
+.boek h3{font-size:29px;margin:26px 0 12px}
+.boek p{margin:12px 0;font-size:16px;max-width:72ch}
+.boek a{color:inherit;text-underline-offset:4px}
+.boek [hidden]{display:none}
+.boek button{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;max-width:100%;
+  border:1px solid var(--den);background:var(--den);box-shadow:none;border-radius:8px;
+  padding:10px 16px;color:white;font:600 14px/1.3 "HB Sans",system-ui,sans-serif;cursor:pointer;
+  white-space:normal;text-align:center;transition:background .16s ease,color .16s ease}
+.boek button:global(.btn-ghost){background:transparent;color:inherit;border-color:var(--lijn)}
+.boek button:disabled{opacity:.55;cursor:default}
+.boek button:hover:not(:disabled),.boek button[aria-pressed=true]{color:white;background:var(--donker);border-color:var(--donker)}
+.boek :focus-visible{outline:3px solid #cb742e;outline-offset:3px}
+.balk,.boven,.acties,.tabs,.merk,.lees,.boek .extra summary,.boek .tip summary{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.balk,.boven,.boek .extra summary,.boek .tip summary{justify-content:space-between}
+.balk{padding:21px 0;border-bottom:1px solid var(--lijn);margin-bottom:20px;gap:16px}
+.merk{font:600 27px/.98 var(--kop);letter-spacing:-.03em;color:var(--den)}
+.merk small,.vlag,.omslag small{display:block;color:var(--koper);letter-spacing:.16em;font:700 11px/1.5 "HB Sans",sans-serif;text-transform:uppercase}
+.merk small{font-size:9px;margin-top:5px}
+.omslag{display:grid;grid-template-columns:1.55fr 1fr;gap:clamp(28px,5vw,80px);align-items:center;color:var(--boter);
+  background:var(--den);padding:clamp(28px,4vw,62px);border-radius:5px;border-left:7px solid var(--geel)}
+.covertekst{position:relative}
+.coverfoto{position:relative;overflow:hidden;border-radius:4px;aspect-ratio:1/1}
+.portie{border-block:1px solid #f0bb73a6;padding:22px 0 15px}
+.portie .vlag::before{display:none}
+.gewicht{font:600 clamp(56px,6.6vw,104px)/1.08 var(--kop);letter-spacing:-.04em;margin:4px 0 16px}
+.gewicht em{font-size:.54em;font-weight:400;letter-spacing:-.015em}
+.verdeling{display:flex;height:8px;gap:3px;margin-bottom:12px}
+.verdeling span,.component:before{background:#ffbf74}
+.verdeling span:nth-child(2),.component:nth-child(5):before{background:#ece2c2}
+.verdeling span:nth-child(3),.component:nth-child(6):before{background:#e28b68}
+.verdeling span:nth-child(4),.component:nth-child(7):before{background:#99b593}
+.component{display:grid;grid-template-columns:8px 1fr auto;gap:11px;align-items:baseline;padding:7px 0;font-size:15px;line-height:1.35}
+.component:before{content:'';width:8px;height:8px;border-radius:50%}
+.component b{font-variant-numeric:tabular-nums}
+.omslag .vlag{color:var(--geel);display:flex;align-items:center;gap:14px}
+.omslag .vlag::before{content:'';width:38px;height:1px;background:currentColor}
+.omslag h1{color:#fff7e2;font-size:clamp(46px,6.1vw,94px);line-height:.96;margin:19px 0 6px}
+.omslag h1 em{display:block;font-weight:400;color:#ffd69c}
+.omslag p{font-size:17px;max-width:41ch;line-height:1.5;margin:12px 0 22px}
+.omslag small{color:#f3debc;font-size:10px;margin-top:24px}
+.omslag button,.reken button{border-color:var(--geel);background:var(--geel);color:#132820}
+.omslag button:global(.btn-ghost),.reken button:global(.btn-ghost){color:white;border-color:#fff8}
+.omslag button:hover:not(:disabled),.reken button:hover:not(:disabled),.reken button[aria-pressed=true]{background:var(--boter);color:var(--donker);border-color:var(--boter)}
+.inhoud{padding:30px 0 16px}
+.boven{margin-bottom:18px}
+.boven h2{margin-top:5px}
+.tabs{gap:7px;margin:14px 0 24px}
+.tabs button{border-radius:30px;min-height:40px;padding:8px 16px;font-weight:500}
+.boek label{display:grid;align-content:start;gap:6px;font-size:14px;font-weight:600;margin:12px 0}
+.boek input:not([type=checkbox]),.boek select,.boek textarea{border:1px solid var(--lijn);border-radius:7px;padding:10px 12px;
+  font:400 16px/1.35 "HB Sans",system-ui,sans-serif;color:var(--inkt);background:var(--blad);width:100%;max-width:100%;min-height:46px}
+.boek select{text-overflow:ellipsis;padding-right:24px}
+.boek textarea{resize:vertical}
+.boek label.zoek{display:flex;align-items:center;gap:2px;max-width:100%;width:320px;padding-left:14px;color:var(--mos);border-radius:30px;border:1px solid var(--lijn);margin:0}
+.boek .zoek input[type=search]{border:0;background:transparent;border-radius:25px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:22px;align-items:stretch}
+.boek button.kaart,.boek button.kaart:hover:not(:disabled){display:flex;flex-direction:column;justify-content:flex-start;padding:0;background:var(--blad);color:var(--inkt);text-align:left;
+ border:1px solid var(--lijn);border-top:4px solid var(--den);border-radius:3px;height:100%}
+.map:nth-child(3n+1) button.kaart{border-top-color:var(--koper)}
+.map:nth-child(3n+2) button.kaart{border-top-color:#748365}
+.fotolijst,.mini{display:block;position:relative;overflow:hidden;border-radius:3px;background:#d9dbc9}
+.fotolijst{aspect-ratio:1.45;flex:none;width:100%}
+.prent{display:block;height:100%;width:100%;position:absolute;inset:0;object-fit:cover}
+.kaarttekst{display:flex;flex-direction:column;flex:1;padding:20px;width:100%}
+.kaarttekst strong{font:600 clamp(24px,2.1vw,31px)/1.07 var(--kop);letter-spacing:-.025em;display:block;margin:11px 0 15px}
+.accent{font:italic 400 20px/1.16 var(--kop);color:var(--koper);margin:0 0 20px}
+.zonderFoto{padding:10px 0 26px;border-top:3px double var(--koper)}
+.zonderFoto h1{max-width:29ch;margin:12px 0}
+.fotokeuze{font-size:14px;color:var(--mos);margin-top:14px}
+.fotokeuze summary{cursor:pointer;width:fit-content}
+.lees{font-size:13px;font-weight:500;color:var(--mos);gap:8px;margin-top:auto;padding-top:12px;border-top:1px solid var(--lijn)}
+.lees svg:last-child{margin-left:auto}
+.kaart:hover strong{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.kaart .vlag{font-size:10px}
+.voet{display:flex;align-items:center;justify-content:center;min-height:90px;padding:18px 0;color:var(--mos);font-size:13px}
+.titel {display:grid;grid-template-columns:clamp(130px,18vw,232px) 1fr;gap:clamp(18px,3vw,48px);align-items:center;padding:16px 0 28px}
+.titel h1{margin-top:8px;max-width:25ch}
+.titel p{max-width:58ch}
+.mini{aspect-ratio:1}
+.reken{background:var(--den);color:var(--boter);border-radius:8px;padding:clamp(17px,2.3vw,32px)}
+.reken .boven{margin-bottom:12px}
+.reken h2{font-size:34px;display:flex;align-items:center;gap:12px}
+.reken p,.boek .hint{font-size:14px;color:#e0e7dc;margin:10px 0}
+.boek .hint{color:var(--mos)}
+.reken p:last-child{margin-bottom:0}
+.metingen,.velden,.invoer,.prijzen{display:grid;gap:12px;align-items:end}
+.metingen{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) minmax(0,1fr) auto}
+.metingen label,.invoer label,.velden label{margin:0}
+.metingen button{min-height:49px}
+.metingen input[inputmode=decimal]{font-size:20px;font-variant-numeric:tabular-nums;font-weight:600}
+.metingen input.nu[inputmode=decimal]{color:#122c1b;background:#ffdea9;border-color:#f6cb7e}
+.reken .metingsveld{display:block}
+.uitkomst{margin-top:16px;border-top:1px solid #ffffff44;padding-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px}
+.uitkomst small{display:block;color:#ede8d5;font-size:13px}
+.uitkomst b{display:block;font-weight:600;letter-spacing:-.035em;font-size:clamp(22px,2.2vw,32px);line-height:1.35;font-variant-numeric:tabular-nums}
+.uitkomst div:nth-child(2) b,.reken p.melding{color:#ffcb86}
+.waarschuwing,.infoblok,.tip{padding:14px 18px;margin:16px 0;background:#f1e7d4;border-left:3px solid var(--koper);border-radius:2px}
+.spread{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,4vw,60px);margin-top:34px}
+.spread h2{margin:5px 0 18px}
+.weegkop,.boek .regel{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,.82fr) minmax(0,.9fr);gap:8px;align-items:start;padding:13px 0;
+  border-bottom:1px solid var(--lijn);font-size:15px;line-height:1.36;font-weight:400;margin:0;font-variant-numeric:tabular-nums}
+.weegkop{font-size:13px}
+.boek label.regel,.boek input[type=checkbox]{cursor:pointer}
+.regel>span:first-child{display:flex;align-items:flex-start;gap:8px}
+.regel>span:nth-child(2),.weegkop>span:nth-child(2){color:var(--mos);text-align:right}
+.regel strong,.weegkop strong{text-align:right;font-weight:700;color:var(--den)}
+.regel small{display:block;margin-top:5px;font-size:12px;color:var(--mos)}
+.regel small.nakijken{color:#863a1d;font-weight:600}
+.regel:has(:checked){background:#e5e9d8}
+.regel input{width:18px;height:18px;flex-shrink:0;accent-color:var(--den);margin:1px 0}
+.stap{display:grid;grid-template-columns:36px 1fr;gap:10px;padding:15px 0;border-bottom:1px solid var(--lijn)}
+.stap p{margin:0;font-size:17px;line-height:1.6}
+.stap>span{font:italic 600 25px/1.1 var(--kop);color:var(--koper)}
+.tekst{white-space:pre-line;margin-top:16px}
+.tip{margin:24px 0}
+.tip h3{margin-top:6px}
+.boek summary{cursor:pointer;font-weight:600}
+.extra{margin-top:28px;border-top:1px solid var(--lijn)}
+.extra details{border-bottom:1px solid var(--lijn);padding:18px 0}
+.extra summary{font:600 26px/1.15 var(--kop)}
+.extra summary::-webkit-details-marker{display:none}
+.extra details[open] summary{margin-bottom:14px}
+.extra details[open] summary svg,.tip details[open] summary svg{transform:rotate(180deg)}
+.velden{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));margin:15px 0}
+.invoer{grid-template-columns:2fr 1fr .8fr 1.25fr 46px;padding:12px 0;border-top:1px solid var(--lijn)}
+.prijzen{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:0 18px}
+.prijzen label{margin:5px 0}
+.eigenfoto{max-width:280px;width:100%;border-radius:6px}
+.printkop{display:none}
+.koken .titel{display:block}
+.koken .mini,.koken .titel p,.koken .extra,.koken .reken .metingen,.koken .reken .acties,.koken .reken label{display:none}
+.koken .titel h1{font-size:32px;margin-bottom:16px}
+.koken .regel,.koken .stap p{font-size:20px}
+.koken .regel input{width:25px;height:25px}
+@media(max-width:940px){
+  .spread{grid-template-columns:1fr;gap:30px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metingen{grid-template-columns:1fr 1fr auto}
+  .metingen label:first-child{grid-column:1/-1}
+  .invoer{grid-template-columns:1fr 1fr auto}
+  .invoer label:first-child{grid-column:1/-1}
+  .invoer label:nth-child(4){grid-column:1/3}
+  .invoer label:nth-child(3){grid-column:2/4}
+}
+@media(max-width:680px){
+  .boek{padding:0 15px}
+  .balk{gap:14px;padding:17px 0;margin-bottom:14px}
+  .boek .acties{gap:7px}
+  .boek button{padding:9px 11px;font-size:13px}
+  .merk{font-size:26px}
+  .omslag{grid-template-columns:1fr;padding:24px 18px;border-left:4px solid var(--geel);gap:20px}
+  .portie{padding:12px 0 0;border-bottom:0}
+  .component{font-size:13px;padding:4px 0}
+  .gewicht{font-size:43px;margin:2px 0 9px}
+  .verdeling{height:5px;margin-bottom:6px}
+  .kaarttekst{padding:15px}
+  .omslag h1{font-size:clamp(37px,9vw,54px)}
+  .omslag p{font-size:15px;margin-bottom:14px}
+  .omslag small{font-size:9px;letter-spacing:.09em}
+  .omslag .vlag{font-size:10px;letter-spacing:.12em}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:23px 14px}
+  .kaarttekst strong{font-size:21px}
+  .kaarttekst .vlag{font-size:9px;letter-spacing:.075em}
+  .boek button.kaart{padding:0}
+  .boek label.zoek{width:100%}
+  .tabs{gap:6px}
+  .tabs button{padding:7px 12px;min-height:38px}
+  .titel{grid-template-columns:1fr;padding:4px 0 18px;gap:12px}
+  .titel h1{font-size:35px}
+  .mini{width:82px;float:left}
+  .reken{padding:15px}
+  .metingen{grid-template-columns:1fr 1fr}
+  .metingen button{grid-column:1/-1;min-height:37px}
+  .reken .acties button{padding:7px 9px}
+  .uitkomst{grid-template-columns:1fr 1fr}
+  .uitkomst small{font-size:12px}
+  .boek .regel,.weegkop{grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,.85fr);font-size:14px}
+  .weegkop{font-size:12px}
+  .koken .regel{font-size:16px}
+}
+@media(max-width:500px){.grid{grid-template-columns:1fr;gap:15px}.kaarttekst strong{font-size:26px}}
+@media print{
+  .boek{background:white;color:black;padding:0;max-width:none;--kop:Georgia,serif}
+  .boek .fotokeuze,.boek .zonderFoto p,.boek button,.boek .balk,.boek .extra,.boek .reken,.boek .mini,.boek .acties,.boek .titel p,.boek .tip details,.boek .regel input{display:none!important}
+  .boek .printkop{display:block;padding:6pt 0;border-block:1pt solid black;font-weight:700}
+  .boek .titel{display:block;padding:0 0 8pt}
+  .boek h1{font-size:21pt;max-width:none}
+  .boek .spread{display:block;margin-top:12pt}
+  .boek h2,.boek h3{font-size:16pt;margin:6pt 0;break-after:avoid}
+  .boek .regel,.boek .stap,.boek .weegkop{font-size:10pt;padding:4pt 0;break-inside:avoid}
+  .boek .regel small,.boek .stap p,.boek .hint,.boek .tekst,.boek .tip p{font-size:10pt}
+  .boek .tip{break-inside:avoid;background:white}
+  .boek .voet{display:none}
+}
+.map{position:relative;display:grid;min-width:0}
+.map .lees{padding-right:91px}
+.boek .map .bewerk{position:absolute;bottom:10px;right:9px;font-size:13px;min-height:36px;padding:7px 10px}
+.dag{border-top:2px solid var(--koper);margin:18px 0;padding:16px;background:#eee9d9}
+.dag>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.dag>div>div{flex:1 1 270px;line-height:1.55}
+.boek>p.melding{max-width:none;padding:10px 14px;font-size:14px;background:#e6ecdf;color:var(--den)}
+@media print{.boek>p.melding,.boek>p.waarschuwing,.dag{display:none!important}}

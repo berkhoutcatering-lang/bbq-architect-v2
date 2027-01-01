@@ -10,6 +10,7 @@
  * Bedragen als kommagetallen optellen levert 0,1 + 0,2 op, en dat is geen
  * € 0,30. Alles hier is een geheel getal.
  */
+import { maal, som } from './voorraadGetal';
 import type { Betaalwijze, Leverwijze, Mand, Moment, Offerte, Offerteregel, OfferteUitkomst } from './types';
 
 /* ── Wat de kassa uit de database kent ─────────────────────────────────────── */
@@ -270,13 +271,9 @@ export function componentenVan(artikelId: string, slots: Slot[] | undefined, aan
         product_id: s.standaard_product_id,
         slot_type: s.slot_type,
         naam: s.naam,
-        hoeveelheid: rond(s.hoeveelheid * (s.per === 'persoon' ? aantal : aantal)),
+        hoeveelheid: maal(s.hoeveelheid, aantal),
         eenheid: s.eenheid,
     }));
-}
-
-function rond(n: number): number {
-    return Math.round(n * 1000) / 1000;
 }
 
 /** Winkelwaarde van een hoeveelheid van een product, incl. btw, in centen. */
@@ -592,12 +589,12 @@ export function berekenOfferte(
     /* Productvoorraad (informatief, idem): alleen producten met een getal. */
     const nodigPerProduct = new Map<string, number>();
     for (const r of regels) for (const c of r.componenten) {
-        if (c.product_id) nodigPerProduct.set(c.product_id, (nodigPerProduct.get(c.product_id) ?? 0) + c.hoeveelheid);
+        if (c.product_id) nodigPerProduct.set(c.product_id, som(nodigPerProduct.get(c.product_id) ?? 0, c.hoeveelheid));
     }
     for (const [id, nodig] of nodigPerProduct) {
         const p = producten.get(id);
         if (!p || p.voorraad == null) continue;
-        if (p.voorraad - (p.voorraad_bezet ?? 0) < nodig) {
+        if (som(p.voorraad, -(p.voorraad_bezet ?? 0)) < nodig) {
             const namenVan = [...new Set(regels.filter((r) => r.componenten.some((c) => c.product_id === id)).map((r) => r.naam))];
             return { ok: false, soort: 'validatie', fouten: [`${namen(namenVan.map((naam) => ({ naam })))} ${namenVan.length === 1 ? 'is' : 'zijn'} uitverkocht: ${p.naam} is op.`] };
         }

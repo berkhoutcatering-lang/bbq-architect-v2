@@ -20,7 +20,9 @@ export type Bron = 'cron_runs' | 'pg_cron';
 
 export interface GeplandeTaak {
     taak: string;
+    /** Alleen leeg als deze taak uitsluitend op aanroep werkt. */
     rooster: string;
+    opAanroep?: boolean;
     bron: Bron;
     /** Korte uitleg in gewone taal, voor het scherm. */
     wat: string;
@@ -40,6 +42,7 @@ const WAT: Record<string, string> = {
     'recipe-cost-recompute': 'Kostprijzen van recepten herberekenen',
     'marge-alerts-scan': 'Marges controleren',
     'market-pulse-refresh': 'Marktprijzen bijwerken',
+    'weekendmail': 'Bevestigingen en goedgekeurde weekendmail verwerken',
     'mail-ophalen': 'Mail ophalen en sorteren',
     'calendar-google-sync': 'Google Agenda bijwerken',
     'ritten-vergeten': 'Vergeten ritten nalopen (maandelijks)',
@@ -83,5 +86,10 @@ export function alleTaken(crons: { path: string; schedule: string }[] = vercel.c
             ...(eerder && { ookRooster: eerder.rooster }), ...(UUR_NL[taak] !== undefined && { uurNL: UUR_NL[taak] }),
         });
     }
+    // Een proef zonder tijdschema verschijnt pas na een echte logregel.
+    // Een later ingepland rooster neemt de bewaking automatisch over.
+    if (!per.has('weekendmail')) per.set('weekendmail', {
+        taak: 'weekendmail', rooster: '', bron: 'cron_runs', wat: WAT.weekendmail, opAanroep: true,
+    });
     return [...per.values(), ...DATABASE_TAKEN];
 }

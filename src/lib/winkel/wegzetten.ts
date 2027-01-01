@@ -12,6 +12,8 @@
  * Europe/Amsterdam, net als de database.
  */
 
+import { som } from './voorraadGetal';
+
 export type Afhandeling = 'inpakken' | 'wegzetten';
 
 export interface WegzetProduct {
@@ -93,7 +95,7 @@ export function wegzetProducten(taak: Pick<WegzetTaak, 'regels'>): WegzetProduct
         for (const p of lijst) {
             const sleutel = p.product_id ?? `naam:${p.naam}`;
             const bestaand = per.get(sleutel);
-            if (bestaand) bestaand.hoeveelheid = rond(bestaand.hoeveelheid + p.hoeveelheid);
+            if (bestaand) bestaand.hoeveelheid = som(bestaand.hoeveelheid, p.hoeveelheid);
             else per.set(sleutel, { ...p });
         }
     }
@@ -229,7 +231,7 @@ export function tekortenVoorApart(
     producten: { id: string; naam: string; voorraad: number | null }[],
 ): Tekort[] {
     const nodig = new Map<string, number>();
-    for (const c of componenten) if (c.product_id) nodig.set(c.product_id, rond((nodig.get(c.product_id) ?? 0) + c.hoeveelheid));
+    for (const c of componenten) if (c.product_id) nodig.set(c.product_id, som(nodig.get(c.product_id) ?? 0, c.hoeveelheid));
     const uit: Tekort[] = [];
     for (const [id, n] of nodig) {
         const p = producten.find((x) => x.id === id);
@@ -246,8 +248,5 @@ export function tekortTekst(tekorten: Pick<Tekort, 'naam' | 'ligt_er' | 'nodig'>
         .join('; ');
 }
 
-const fmt = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString('nl-NL', { maximumSignificantDigits: 17 });
 
-function rond(n: number): number {
-    return Math.round(n * 1000) / 1000;
-}

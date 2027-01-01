@@ -1,0 +1,17 @@
+.regel {padding-bottom:12px}
+.regel summary {font-size:14px;color:var(--mos);width:fit-content}
+.stap,.deel {display:grid;grid-template-columns:1fr 46px;align-items:end;gap:12px;margin:12px 0}
+.stap label,.deel label {margin:0}
+.deel {grid-template-columns:minmax(0,1fr) 116px 46px}
+.blok {border-top:1px solid var(--lijn);padding:17px 0}
+.blok>summary {font-size:18px;color:var(--den)}
+.blok label.keuze {display:flex;align-items:center}
+.keuze input {width:20px;height:20px;accent-color:var(--den)}
+.verdeling {background:var(--blad);padding:16px;margin:12px 0;border-radius:6px;border:1px solid var(--lijn)}
+.verdeling span {font-variant-numeric:tabular-nums;color:var(--koper)}
+.opslaan {position:sticky;bottom:0;padding:14px 0;border-top:1px solid var(--lijn);background:var(--boter)}
+@media(max-width:580px){
+    .deel {grid-template-columns:minmax(0,1fr) 46px}
+    .deel label:first-child {grid-column:1/-1}
+    .opslaan button {width:100%}
+}
