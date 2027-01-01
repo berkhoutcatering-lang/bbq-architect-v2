@@ -68,7 +68,7 @@ export async function laadPartijLabels(
             unitNr: e.volgnummer,
             unitTotaal: partij.aantal_eenheden,
             bewaaradvies: partij.bewaaradvies ?? component?.bewaaradvies ?? null,
-            allergenen: component?.allergenen ?? [],
+            allergenen: component?.allergenen ?? { allergenen: [], kanBevatten: [], bekend: false },
             qrUrl: `${basisUrl}/scan/${e.scan_token}`,
             eenheidCode: e.code,
         };

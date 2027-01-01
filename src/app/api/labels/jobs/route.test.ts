@@ -65,7 +65,7 @@ vi.mock('@/lib/productie/labels', () => ({
             soort: keuze.soort,
             labels: (keuze.eenheidIds ?? ['44444444-4444-4444-8444-444444444444']).map((id, i) => ({
                 eenheidId: id,
-                data: { naam: 'Pulled pork', inhoud: '1,00 kg', productiedatum: '2026-09-16', tht: null, partijnummer: 'PP-20260916-01', unitNr: i + 1, unitTotaal: 12, bewaaradvies: null, allergenen: [], qrUrl: `https://app.test/scan/${id}`, eenheidCode: `PP-${i + 1}` },
+                data: { naam: 'Pulled pork', inhoud: '1,00 kg', productiedatum: '2026-09-16', tht: null, partijnummer: 'PP-20260916-01', unitNr: i + 1, unitTotaal: 12, bewaaradvies: null, allergenen: { allergenen: [], kanBevatten: [], bekend: false }, qrUrl: `https://app.test/scan/${id}`, eenheidCode: `PP-${i + 1}` },
             })),
         },
     }),

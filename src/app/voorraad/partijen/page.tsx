@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Printer, RefreshCw, Tag } from 'lucide-react';
 import Button from '@/components/Button';
 import SlideOverPanel from '@/components/SlideOverPanel';
@@ -18,6 +19,7 @@ import { Werkblad, WerkbladKop, Lijst, Rij, Label, Leeg } from '@/components/wer
 import { printLabels, usePrinters, werkstationPrinter } from '@/lib/labelprinter/client';
 import { formatInhoud, normaliseerEenheid } from '@/lib/productie/eenheden';
 import { datumKort } from '@/lib/labelprinter/templates/index';
+import { allergenenRegel, type BouwsteenAllergenen } from '@/lib/etiket/bouwsteen';
 
 interface PartijRegel {
     id: string; partijnummer: string; component_naam: string | null; geproduceerde_hoeveelheid: number; eenheid: string;
@@ -31,7 +33,7 @@ interface Eenheid {
 interface Detail {
     partij: PartijRegel & { bewaaradvies: string | null };
     eenheden: Eenheid[];
-    component: { name: string; allergenen: string[] } | null;
+    component: { name: string; allergenen: BouwsteenAllergenen } | null;
     event: { id: number; name: string; date: string } | null;
     personeel: { naam: string } | null;
     printJobs: Array<{ id: string; soort: string; status: string; aantal_labels: number; geprint_aantal: number; created_at: string; foutmelding: string | null; eenheid_ids: string[] }>;
@@ -131,7 +133,7 @@ export default function PartijenPagina() {
                             <p>{detail.partij.geproduceerde_hoeveelheid} {detail.partij.eenheid} gemaakt op {datumKort(detail.partij.productiedatum)}{detail.partij.tht ? ` · THT ${datumKort(detail.partij.tht)}` : ' · geen THT'}{detail.partij.bewaaradvies ? ` · bewaren ${detail.partij.bewaaradvies}` : ''}</p>
                             {detail.event && <p>Event: {detail.event.name} ({datumKort(detail.event.date)})</p>}
                             {detail.personeel && <p>Door: {detail.personeel.naam}</p>}
-                            {detail.component?.allergenen.length ? <p>Allergenen: {detail.component.allergenen.join(', ')}</p> : null}
+                            {detail.component && <p>{allergenenRegel(detail.component.allergenen)}{!detail.component.allergenen.bekend && <>. <Link href="/winkel/etiketten" className="underline">Aanvullen</Link> voordat je print.</>}</p>}
                         </div>
 
                         <div className="flex flex-wrap gap-2">

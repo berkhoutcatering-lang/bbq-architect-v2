@@ -39,6 +39,21 @@ describe('leesIngredienten', () => {
     });
 });
 
+describe('wat uit de receptuur komt blijft heel als je het tabblad Sticker opslaat', () => {
+    const regels = ['*melk*', 'kan sporen van gluten (tarwe, gerst), melk en soja bevatten'];
+    it('ingrediënten en allergenen gaan heen en terug', () => {
+        expect(leesIngredienten(regels.join(', '))).toEqual(regels);
+        const a = ['gluten (tarwe, gerst)', 'melk', 'kan sporen van ei, soja en sesam bevatten'];
+        expect(leesAllergenen(a.join(', '))).toEqual(a);
+    });
+    it('"geen" en sporen hoeven niet tussen sterretjes, soorten en synoniemen wel herkend', () => {
+        expect(controleerEtiket({ ingredienten: ['zout', 'kan sporen van melk bevatten'], allergenen: ['kan sporen van melk bevatten'] })).toBeNull();
+        expect(controleerEtiket({ ingredienten: ['zout'], allergenen: ['geen'] })).toBeNull();
+        expect(controleerEtiket({ ingredienten: ['*tarwebloem*', '*room*'], allergenen: ['gluten (tarwe)', 'melk'] })).toBeNull();
+        expect(controleerEtiket({ ingredienten: ['*tarwebloem*'], allergenen: ['melk'] })).toMatch(/melk/);
+    });
+});
+
 describe('leesAllergenen', () => {
     it('kleine letters, zonder dubbele', () => {
         expect(leesAllergenen('Melk, melk,  Ei\nnoten')).toEqual(['melk', 'ei', 'noten']);

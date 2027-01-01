@@ -11,9 +11,10 @@
  *
  * Alles komt uit de partij (fase 1); de template verzint niets. Ontbreekt een
  * regel (geen THT, geen bewaaradvies), dan valt die regel weg — nooit een
- * lege of geraden waarde.
+ * lege of geraden waarde. Alleen de allergenenregel staat er altijd.
  */
 
+import { allergenenRegel, type BouwsteenAllergenen } from '@/lib/etiket/bouwsteen';
 import type { LabelFormaat } from '../types';
 import { label, lijn, pasTekst, qr, qrVergrotingVoor, qrZijde, tekst } from '../zpl';
 import { datumKort, schaalVoor, type LabelTemplate, type RenderResultaat } from './index';
@@ -29,7 +30,8 @@ export interface ProductielabelData {
     unitTotaal: number;
     /** Letterlijke tekst van het component, bv. "≤ -18 °C". */
     bewaaradvies: string | null;
-    allergenen: string[];
+    /** Niet bekend staat ook op het label: een weggelaten regel leest als "geen allergenen". */
+    allergenen: BouwsteenAllergenen;
     /** Volledige URL die het systeem oplost naar deze eenheid. */
     qrUrl: string;
     /** Unieke code van de eenheid, bv. PP-20260916-01-007. */
@@ -103,13 +105,11 @@ export const productielabel: LabelTemplate<ProductielabelData> = {
             y += pasW.hoogte + sc.y(4);
         }
 
-        if (d.allergenen.length > 0) {
-            const al = `Allergenen: ${d.allergenen.join(', ')}`;
-            const pasA = pasTekst(al, sc.breedte - marge * 2, sc.h(20), sc.h(14), true);
-            if (!pasA.past) w.push('Allergenenregel past niet volledig op het label');
-            velden.push(tekst({ x: marge, y, hoogte: pasA.hoogte, breedte: sc.breedte - marge * 2, regels: pasA.regels, tekst: al }));
-            y += pasA.hoogte * pasA.regels;
-        }
+        const al = allergenenRegel(d.allergenen);
+        const pasA = pasTekst(al, sc.breedte - marge * 2, sc.h(20), sc.h(14), true);
+        if (!pasA.past) w.push('Allergenenregel past niet volledig op het label');
+        velden.push(tekst({ x: marge, y, hoogte: pasA.hoogte, breedte: sc.breedte - marge * 2, regels: pasA.regels, tekst: al }));
+        y += pasA.hoogte * pasA.regels;
 
         if (y > sc.hoogte - sc.y(4)) w.push('Label loopt over de onderrand; kies een groter label of minder regels');
 

@@ -30,7 +30,7 @@ const FORMATEN: Array<{ naam: string; formaat: LabelFormaat }> = [
 const VOORBEELD: ProductielabelData = {
     naam: 'Pulled pork', inhoud: '1,00 kg', productiedatum: '2026-09-16', tht: '2026-12-16',
     partijnummer: 'PP-20260916-01', unitNr: 7, unitTotaal: 12, bewaaradvies: '≤ -18 °C',
-    allergenen: ['gluten', 'soja'], qrUrl: 'https://bbq-architect-v2.vercel.app/scan/8f3a1c2e-1111-2222-3333-444455556666',
+    allergenen: { allergenen: ['gluten', 'soja'], kanBevatten: [], bekend: true }, qrUrl: 'https://bbq-architect-v2.vercel.app/scan/8f3a1c2e-1111-2222-3333-444455556666',
     eenheidCode: 'PP-20260916-01-007',
 };
 

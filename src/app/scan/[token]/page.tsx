@@ -22,13 +22,14 @@ import { useToast } from '@/components/Toast';
 import { printLabels, usePrinters, werkstationPrinter } from '@/lib/labelprinter/client';
 import { formatInhoud, normaliseerEenheid } from '@/lib/productie/eenheden';
 import { datumKort } from '@/lib/labelprinter/templates/index';
+import { allergenenRegel, type BouwsteenAllergenen } from '@/lib/etiket/bouwsteen';
 import { PUNT_LABEL } from '@/lib/productie/vrijgave';
 
 interface Eenheid { id: string; volgnummer: number; code: string; inhoud: number; eenheid: string; status: string; label_geprint_at: string | null; label_print_count: number; verbruikt_at: string | null; verbruikt_notitie: string | null }
 interface Detail {
     partij: { id: string; partijnummer: string; geproduceerde_hoeveelheid: number; eenheid: string; aantal_eenheden: number; productiedatum: string; tht: string | null; bewaaradvies: string | null; bewaarmethode: string | null; status: string; notitie: string | null };
     eenheden: Eenheid[];
-    component: { id: number; name: string; allergenen: string[] } | null;
+    component: { id: number; name: string; allergenen: BouwsteenAllergenen } | null;
     event: { id: number; name: string; date: string } | null;
     personeel: { naam: string } | null;
     gescand: Eenheid | null;
@@ -115,7 +116,7 @@ export default function ScanPagina() {
                     <span>Gemaakt {datumKort(d.partij.productiedatum)}</span>
                     {d.partij.tht && <span>THT {datumKort(d.partij.tht)}</span>}
                     {d.partij.bewaaradvies && <span>Bewaren {d.partij.bewaaradvies}</span>}
-                    {d.component?.allergenen.length ? <span>Allergenen: {d.component.allergenen.join(', ')}</span> : null}
+                    {d.component && <span>{allergenenRegel(d.component.allergenen)}</span>}
                 </div>
                 <p className="mt-3 text-[14px] font-medium" style={{ color: st?.kleur }}>
                     {st?.tekst}{e?.verbruikt_at ? ` op ${new Date(e.verbruikt_at).toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}

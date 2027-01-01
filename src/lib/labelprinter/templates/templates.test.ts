@@ -15,7 +15,7 @@ const PP: ProductielabelData = {
     unitNr: 7,
     unitTotaal: 12,
     bewaaradvies: '≤ -18 °C',
-    allergenen: ['gluten', 'soja'],
+    allergenen: { allergenen: ['gluten', 'soja'], kanBevatten: [], bekend: true },
     qrUrl: 'https://app.example.nl/scan/8f3a1c2e-1111-2222-3333-444455556666',
     eenheidCode: 'PP-20260916-01-007',
 };
@@ -35,11 +35,12 @@ describe('productielabel', () => {
         expect(zpl).toContain(PP.qrUrl);
         expect(zpl.startsWith('^XA^CI28^PW480^LL320')).toBe(true);
     });
-    it('laat regels weg die er niet zijn', () => {
-        const { zpl } = productielabel.render({ ...PP, tht: null, bewaaradvies: null, allergenen: [] }, STANDAARD_LABEL);
+    it('laat regels weg die er niet zijn, maar zegt het als allergenen niet bekend zijn', () => {
+        const { zpl } = productielabel.render({ ...PP, tht: null, bewaaradvies: null, allergenen: { allergenen: [], kanBevatten: [], bekend: false } }, STANDAARD_LABEL);
         expect(zpl).not.toContain('THT');
         expect(zpl).not.toContain('Bewaren');
-        expect(zpl).not.toContain('Allergenen');
+        expect(zpl).toContain('Allergenen: nog niet bekend');
+        expect(productielabel.render({ ...PP, allergenen: { allergenen: [], kanBevatten: [], bekend: true } }, STANDAARD_LABEL).zpl).toContain('Allergenen: geen');
     });
     it('unit-nummers krijgen evenveel cijfers als het totaal', () => {
         expect(unitTekst(7, 12)).toBe('07/12');

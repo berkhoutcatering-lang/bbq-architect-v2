@@ -104,8 +104,8 @@ const NieuwProduct = z.object({
     beschermende_atmosfeer: z.boolean().default(false),
     houdbaar_dagen: z.number().int().min(0).max(365).nullable().default(null),
     /* Het etiket: wat de eigenaar invult, nooit aangevuld. */
-    ingredienten: z.array(z.string().trim().min(1).max(200)).max(40).default([]),
-    allergenen: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+    ingredienten: z.array(z.string().trim().min(1).max(300)).max(60).default([]),
+    allergenen: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
     rauwe_melk: z.boolean().default(false),
 });
 
@@ -215,8 +215,8 @@ const Stickergegevens = z.object({
     productId: uuid,
     /* De prijs per kilo, incl. btw, in centen. */
     kiloprijs_cents: z.number().int().min(1, 'Vul een prijs per kilo in').max(99_999, 'Hooguit € 999,99 per kilo'),
-    ingredienten: z.array(z.string().trim().min(1).max(200)).max(40),
-    allergenen: z.array(z.string().trim().min(1).max(40)).max(20),
+    ingredienten: z.array(z.string().trim().min(1).max(300)).max(60),
+    allergenen: z.array(z.string().trim().min(1).max(200)).max(20),
     rauwe_melk: z.boolean(),
     bewaren: z.string().trim().max(80).nullable(),
     houdbaar_dagen: z.number().int().min(0).max(365).nullable(),
