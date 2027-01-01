@@ -7,7 +7,9 @@ import { useOrg } from '@/lib/OrgContext';
 import Button from '@/components/Button';
 import type { Bron, Kaart, Recept } from '@/lib/kookboek/bron';
 import { openBoek, schrijf, proefkaart, type Blad, type Boek } from '@/lib/kookboek/boek';
-import { apparaat, type Handeling } from '@/lib/kookboek/apparaat';
+import { apparaat, inpakken, uitpakken, type Handeling } from '@/lib/kookboek/apparaat';
+import { leesKopie, schrijfKopie, uitleg, winkelActief } from '@/lib/kookboek/winkelkopie';
+import { controleerEan } from '@/lib/winkel/ean';
 import { leesBoek, leesRecept } from './actions';
 import { leesWerkdag, pakWerkdag, type Werkstand } from '@/lib/kookboek/werkstand';
 import Werkkaart from './Werkkaart';
@@ -54,6 +56,45 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
     const [vorig,zetVorig]=useState(0);
     const taak=useRef(0), bestand=useRef<HTMLInputElement>(null);
     const lokaal=bron==='eigen';
+    const [versie,onthoud]=useState(0);
+    const [ingang,code]=useState('');
+    const online=!start&&winkelActief(org,gebruiker);
+    useEffect(()=>{
+        if(!online)return;
+        const params=new URLSearchParams(location.search);
+        const c=controleerEan(params.get('ean'));
+        if(c.ok)code(c.code);
+        if(c.ok||params.get('eigen')==='1')kies('eigen');
+    },[online]);
+    async function winkelKopie(bewaar:boolean){
+        if(!online||!org||!gebruiker||!lokaal||nieuw||opslag||bezig||(open&&!bewaar))return;
+        const nummer=++sessie.current;
+        const actief=()=>sessie.current===nummer;
+        const vak={org,kok:gebruiker,vak:'boek'};
+        schijf(true);meld('');rapporteer('');
+        try{
+            if(bewaar){
+                const inhoud=inpakken({boek,werk},org,gebruiker);
+                if(!inhoud){rapporteer('Controleer de telling en de grootte van het boek.');return;}
+                if(!window.confirm('Wil je je recepten, eigen foto’s en open tellingen in je persoonlijke winkelkopie bewaren? Alleen jouw beheerdersaccount kan deze kopie openen. Je vervangt daarmee de laatst geopende versie.'))return;
+                const v=await schrijfKopie(vak,inhoud,versie);
+                if(!actief())return;
+                onthoud(v);rapporteer('Winkelkopie opgeslagen · versie '+v+'. Open op het andere apparaat via Mijn boek → Winkelkopie openen.');
+            }else{
+                if(boek.bladen.length&&!window.confirm('Huidige invoer vervangen door de winkelkopie? Bewaar eerst je wijzigingen als bestand.'))return;
+                const k=await leesKopie(vak);
+                if(!actief())return;
+                if(!k.versie){rapporteer('Nog geen winkelkopie. Open je persoonlijke boek en kies Bewaar in winkel.');return;}
+                const dag=uitpakken(k.inhoud,org,gebruiker);
+                if(!dag){rapporteer('De winkelkopie is onleesbaar of hoort bij een andere gebruiker. De huidige invoer blijft staan.');return;}
+                zetBoek(dag.boek);bewaarWerk(dag.werk);letOp(false);leeg();toon(null);onthoud(k.versie);
+                rapporteer('Winkelkopie geopend · versie '+k.versie+'. Controleer je partij en scan opnieuw.');
+                window.scrollTo(0,0);
+            }
+            markeer(false);werkGewijzigd(false);
+        }catch(e){if(actief())rapporteer(uitleg(e));}
+        finally{if(actief())schijf(false);}
+    }
     function origineel(blad:Blad){
         const bron=start?.bladen.find(b=>b.id===blad.id);
         return !!bron && JSON.stringify({...bron,foto:null})===JSON.stringify({...blad,foto:null});
@@ -215,6 +256,15 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
                     onClick={()=>{zetVorig(window.scrollY);schrijfNieuw(true);window.scrollTo(0,0);}}>Nieuw recept</Button>}
             </nav>
         </header>
+        {online&&lokaal&&!nieuw&&<section className={s.winkelkopie} aria-label="Persoonlijke winkelkopie">
+            <div className={s.acties}>
+                <b>{opslag?'Even geduld…':versie?'Winkelkopie · v'+versie:'Mijn winkelkopie'}</b>
+                {!open&&<Button type="button" disabled={bezig||opslag} variant="ghost" onClick={()=>winkelKopie(false)}>Winkelkopie openen</Button>}
+                {!!boek.bladen.length&&<Button type="button" disabled={bezig||opslag} onClick={()=>winkelKopie(true)}>Bewaar in winkel</Button>}
+            </div>
+            <small>Voor je eigen beheerdersaccount, ook op een ander apparaat. Sla na wijzigingen zelf op. Download een reservekopie vóór het wisselen.</small>
+            {!!ingang&&<p>Artikelcode {ingang} staat klaar bij de inpaktafel. Kies het juiste recept en controleer het artikel.</p>}
+        </section>}
         {!start&&org&&gebruiker&&lokaal&&!nieuw&&<details className={s.fotokeuze}>
             <summary>Werkdag op dit apparaat</summary>
             <p>Alleen na jouw klik. Deze browser bewaart één kopie per winkel en account, ook na uitloggen. Gebruik een vertrouwd apparaat en maak daarnaast een download. Browsergegevens kunnen worden gewist.</p>
@@ -281,7 +331,7 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
                     <Button type="button" variant="ghost" key={k} aria-pressed={k===filter} onClick={()=>groep(k)}>{k}</Button>)}</div>}
                 {fout && <p role="alert" className={s.waarschuwing}>{fout}</p>}
                 {bezig ? <p role="status">Recepten ophalen…</p> : !selectie.length && !fout ?
-                    <p className={s.infoblok}>{lokaal && !boek.bladen.length ? 'Maak je eerste recept of open het .json-bestand uit je offline keukenboek. Je boek blijft op dit apparaat.' : 'Geen recepten gevonden. Probeer een andere zoekterm of rubriek.'}</p> :
+                    <p className={s.infoblok}>{lokaal && !boek.bladen.length ? 'Maak je eerste recept of open het .json-bestand uit je offline keukenboek. Het blijft lokaal tot je zelf voor de winkelkopie kiest.' : 'Geen recepten gevonden. Probeer een andere zoekterm of rubriek.'}</p> :
                     <div className={s.grid}>{selectie.map((k,j)=><div key={k.id} className={s.map}><Button type="button" variant="ghost" className={s.kaart} key={k.id} onClick={()=>lees(k.id)}>
                         {k.foto&&<span className={s.fotolijst}><Beeld foto={k.foto}/></span>}
                         <span className={s.kaarttekst}><span className={s.vlag}>{/^W\d\d$/.test(k.id)?k.id:nummers((pagina-1)*24+j+1)} &nbsp; / &nbsp; {k.gang||'Recept'}</span>
@@ -297,7 +347,7 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
                     <span>Blad {pagina}</span><Button type="button" variant="ghost" disabled={pagina*24>=totaal||bezig} onClick={()=>blader(pagina+1)}>Volgende</Button>
                 </div>}
             </section>
-            <footer className={s.voet}>{lokaal?'Mijn boek blijft lokaal. Bewaar wijzigingen als bestand.':'De winkelrecepten worden alleen gelezen. Kies Mijn boek om een eigen bestand te openen.'}</footer>
+            <footer className={s.voet}>{lokaal?'Bewaar je boek en eigen foto’s als bestand.':'De winkelrecepten worden alleen gelezen. Kies Mijn boek om een eigen bestand te openen.'}</footer>
         </>}
     </div>;
 }

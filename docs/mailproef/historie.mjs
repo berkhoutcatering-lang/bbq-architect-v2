@@ -1,0 +1,42 @@
+import {PGlite} from '@electric-sql/pglite';
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+const lees=naam=>readFileSync(new URL(naam,import.meta.url),'utf8');
+const db=new PGlite();
+const org='00000000-0000-4000-8000-000000000001',kok='00000000-0000-4000-8000-000000000003';
+const contact={email:'a@example.invalid',status:'contact',doel:'specials',datum:null,hash:null};
+const af={...contact,status:'afgemeld',datum:'2025-01-02T03:04:05Z',hash:'a'.repeat(64)};
+const klacht={...contact,status:'klacht',doel:'alle',email:'b@example.invalid'};
+const derde={...contact,email:'c@example.invalid'};
+const regels=[contact,af,klacht,derde];
+const vraag=async(sql,...args)=>(await db.query('select '+sql+' as antwoord',args)).rows[0].antwoord;
+const controle=(r,som=null,door=kok)=>vraag('public.mail_historie($1,$2,$3,$4)',org,door,JSON.stringify(r),som?JSON.stringify(som):null);
+try{
+  await db.exec(lees('fixture.sql'));
+  await db.exec("create table public.organization_members(organization_id uuid,user_id uuid,role text,status text)");
+  await db.exec(lees('../../supabase/migrations/20270101121000_weekendmail.sql'));
+  const sql=lees('../../supabase/migrations/20270101132000_mailhistorie.sql');
+  await db.exec(sql);await db.exec(sql);
+  await db.query("insert into public.organization_members values($1,$2,'Admin','active')",[org,kok]);
+  await db.exec('set role authenticated');
+  await assert.rejects(controle(regels),e=>e.code==='42501');
+  await db.exec('reset role;set role service_role');
+  await assert.rejects(controle(regels,null,org),e=>e.code==='42501');
+  const som=await controle(regels);
+  assert.deepEqual(som,{aantal:4,bestaand:0,geblokkeerd:0});
+  assert.deepEqual(await controle(regels),som);
+  await controle(regels,som);
+  await assert.rejects(controle(regels,som));
+  const nu=await controle(regels);
+  assert.equal(nu.bestaand,4);
+  assert.equal(nu.geblokkeerd,3);
+  await controle(regels,nu);
+  await assert.rejects(controle([{...af,email:derde.email}]));
+  await db.exec('reset role');
+  for(const [naam,telling] of [['adres',3],['archiefcontact',1],['inschrijving',0],['bevestigingsverzoek',0],['campagnebrief',0]])
+    assert.equal(await vraag('(select count(*)::int from mail_intern.'+naam+')'),telling);
+  assert.equal(await vraag("mail_intern.aanmelden($1,$2,true,'website',3,'proef')",org,contact.email),true);
+  assert.equal(await vraag("(select status from mail_intern.inschrijving where doel='specials')"),'afgemeld');
+  assert.equal(await vraag("(select status from mail_intern.inschrijving where doel='afhaalmoment')"),'wacht');
+  console.log('Historie geslaagd. Rechten, leesproef, dubbele verwerking, afmelding per doel, klacht, ander adres en geen mail.');
+}finally{await db.close();}

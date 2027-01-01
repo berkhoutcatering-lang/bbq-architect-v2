@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createServerSupabase } from '@/lib/supabase-server';
+import { createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
 import { laadBron } from './laden';
 import { bereken, nieuw, MAX_LEEFTIJD } from './pakket';
 import { verwerkWeekaanbod } from './website';
 
-vi.mock('@/lib/supabase-server',()=>({createServerSupabase:vi.fn()}));
+vi.mock('@/lib/supabase-server',()=>({createServerSupabase:vi.fn(),createServiceSupabase:vi.fn()}));
 vi.mock('./laden',()=>({laadBron:vi.fn()}));
 const org='4eee7660-0962-4c77-ba39-70ac46251580';
 const gebruiker='cb89aeb2-b0f1-4fdb-bcf7-7d6a5a58fc0b';
@@ -45,6 +45,23 @@ describe('Website • weekpakket',()=>{
         vi.mocked(laadBron).mockResolvedValue(bron);
     });
     afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();vi.useRealTimers();vi.clearAllMocks();});
+    it('publiceert de compacte klanttekst met het reserveringsvenster en de gecontroleerde prijs',async()=>{
+        vi.stubEnv('HB_WEEKPAKKET_ONLINE','aan');
+        vi.stubGlobal('fetch',vi.fn(async()=>Response.json({gereed:true,winkel:'proef',online:true})));
+        const {update}=oefen();
+        const tekst=bereken(pakket,bron,nu).concept!.intro;
+        const rij={organization_id:org,updated_at:'nieuw',...lopend,weekaanbod_tekst:tekst,
+            weekaanbod_tot:pakket.sluit,uitverkocht:[],sluiting_actief:false,sluiting_tot:null};
+        const rpc=vi.fn().mockReturnValue({abortSignal:async()=>({data:rij})});
+        vi.mocked(createServiceSupabase).mockReturnValue({rpc} as unknown as ReturnType<typeof createServiceSupabase>);
+        expect(await verwerkWeekaanbod({...plaatsen,online:false,tekst})).toHaveProperty('fout');
+        expect(rpc).not.toHaveBeenCalled();
+        expect(await verwerkWeekaanbod({...plaatsen,online:true,tekst})).toMatchObject({
+            stand:{online:true,huidige:{titel,tekst}},reserveren:'https://voorbeeld.invalid/#weekpakket',
+        });
+        expect(rpc).toHaveBeenCalledWith('weekactie_plaats',expect.objectContaining({p_prijs:2495,p_opzet:pakket,p_tekst:tekst}));
+        expect(update).not.toHaveBeenCalled();
+    });
     it('plaatst alleen klanttekst met versiecontrole',async()=>{
         const {eq,update}=oefen();
         expect(await verwerkWeekaanbod(plaatsen)).toMatchObject({stand:{huidige:{eigen:true,titel,tekst}}});

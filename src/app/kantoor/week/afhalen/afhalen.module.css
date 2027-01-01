@@ -1,0 +1,6 @@
+.plank{max-width:62rem;margin:1.5rem auto;line-height:1.5;overflow-wrap:anywhere}
+.plank article{padding:1.2rem;margin:1rem 0;border:1px solid #87897575;border-radius:12px}
+.plank h3,.plank h2{margin:.65rem 0}
+.plank summary{cursor:pointer;min-height:44px}
+.zoek{display:flex;flex-wrap:wrap;gap:14px;align-items:end}
+.zoek input[type=search]{display:block;min-height:44px;width:100%;padding:.55rem;border:1px solid #878975;border-radius:6px;color:inherit;background:transparent}

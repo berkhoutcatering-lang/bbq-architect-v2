@@ -190,6 +190,7 @@ export default function KantoorPc(p: KantoorPcProps) {
             <footer className={s.voet}>
                 <Button variant="ghost" className={s.voetknop} onClick={() => open('activiteit')}>Activiteit</Button>
                 {uit.length > 0 && <Button variant="ghost" className={s.voetknop} onClick={() => open('bijgebouw')}>Bijgebouw · {uit.length} kamers</Button>}
+                {!p.voorbeeld && <Link href="/kantoor/werkdag">Mijn werkdag</Link>}
                 {p.stand && <Link href={teamHref('onderhoud', !!vb)}>AI vandaag {euro(p.stand.kelder.vandaagEur)}</Link>}
             </footer>
 

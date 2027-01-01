@@ -11,8 +11,8 @@ type Concept=NonNullable<ReturnType<typeof bereken>['concept']>;
 type Website=NonNullable<Concept['web']>;
 const vers=(gelezen:number)=>Date.now()>=gelezen && Date.now()-gelezen<MAX_LEEFTIJD;
 
-export function Weekaanbod({org,gebruiker,p,gelezen,web}:{
-    org:string;gebruiker:string;p:Pakket;gelezen:number;web?:Website|null;
+export function Weekaanbod({org,gebruiker,p,gelezen,web,intro,geplaatst}:{
+    org:string;gebruiker:string;p:Pakket;gelezen:number;web?:Website|null;intro?:string;geplaatst:(link:string)=>void;
 }){
     const [stand,zetStand]=useState<Webstand|null>(null);
     const [bericht,meld]=useState('');
@@ -24,19 +24,20 @@ export function Weekaanbod({org,gebruiker,p,gelezen,web}:{
         if(actie!=='bekijk' && (!akkoord||!stand))return;
         if(actie==='plaatsen'&&(!web||!vers(gelezen))){meld('Ververs eerst je voorraad.');vink(false);return;}
         const vraag={org,gebruiker,actie,...(actie==='bekijk'?{}:{akkoord:true,versie:stand?.versie}),
-            ...(actie==='plaatsen'?{opzet:JSON.stringify(p),gelezen,titel:web?.titel,tekst:web?.tekst,van:web?.van,tot:web?.tot}:{})};
+            ...(actie==='plaatsen'?{online:stand?.online===true,opzet:JSON.stringify(p),gelezen,titel:web?.titel,tekst:stand?.online?intro:web?.tekst,van:web?.van,tot:web?.tot}:{})};
         slot.current=true;laad(true);meld('');vink(false);
         try{
             const r=await beheerWeekaanbod(vraag);
             if('fout' in r){zetStand(null);meld(r.fout);return;}
             zetStand(r.stand);meld(r.melding);
+            if(actie==='plaatsen'||actie==='intrekken'||!r.stand.huidige)geplaatst(r.reserveren??'');
         }catch{zetStand(null);meld('Uitkomst onbekend. Controleer eerst het huidige weekaanbod.');}
         finally{slot.current=false;laad(false);}
     }
     const huidig=stand?.huidige;
     return <section aria-label="Website beheren">
         <h2>Weekpakket op de homepage</h2>
-        <p>Alleen reserveren in de winkel. De website neemt geen bestelling aan. Intrekken verandert geen ingeplande mail of gedeeld bericht.</p>
+        <p>{stand?.online?'Online reserveren en betalen aan de toonbank. Maximaal tien per telefoonnummer.':'Controleer of online reserveren aanstaat voordat je het aanbod deelt.'} Intrekken verandert geen ingeplande mail of gedeeld bericht.</p>
         <Button type="button" disabled={bezig} variant="ghost" onClick={()=>verwerk('bekijk')}>Huidig weekaanbod ophalen</Button>
         {bericht&&<p role="status">{bericht}</p>}
         {huidig?<><strong>{huidig.titel}</strong><p>{huidig.tekst}</p>
@@ -44,8 +45,10 @@ export function Weekaanbod({org,gebruiker,p,gelezen,web}:{
             {huidig.eigen?<><label className={s.akkoord}><input type="checkbox" disabled={bezig} checked={akkoord} onChange={e=>vink(e.target.checked)}/>Ik wil dit weekpakket van de website halen.</label>
                 <Button type="button" disabled={!akkoord||bezig} onClick={()=>verwerk('intrekken')}>Weekpakket intrekken</Button></>
                 :<p>Deze plek is al in gebruik. Het bestaande aanbod blijft staan.</p>}</>
-            :stand && web && <><strong>{web.titel}</strong><p>{web.tekst}</p>
-                <small>Van {datum(web.van)} t/m {datum(web.tot)}. De actie stopt op de avond vóór de bestelsluiting.</small>
+            :stand && web && <><strong>{web.titel}</strong><p>{stand.online?intro:web.tekst}</p>
+                {stand.online&&<p>{formatEur(euro(p.prijs)/100)} per pakket · reserveer vóór {datum(p.sluit)} om {p.tijd} uur.
+                    {p.afhalen.map((v,i)=><span key={i}><br/>{datum(v.dag)} · {v.van}–{v.tot} · maximaal {v.aantal} pakketten</span>)}</p>}
+                <small>Van {datum(web.van)} t/m {datum(stand.online?p.sluit:web.tot)}. {stand.online?'Online tot de gekozen bestelsluiting.':'De actie stopt op de avond vóór de bestelsluiting.'}</small>
                 <label className={s.akkoord}><input type="checkbox" checked={akkoord} disabled={bezig} onChange={e=>vink(e.target.checked)}/>Ik heb prijs, tekst, ingrediënten, allergenen en afhaalmomenten gecontroleerd en wil deze actie op de homepage zetten.</label>
                 <Button type="button" disabled={!akkoord||bezig} onClick={()=>verwerk('plaatsen')}>Weekpakket op de website zetten</Button></>}
     </section>;
@@ -86,7 +89,7 @@ async function kaart(canvas:HTMLCanvasElement,p:Pakket,foto:File|null) {
     regels.forEach((r,j)=>c.fillText(r,74,boven+66+(j+1)*stap,928));
     c.fillStyle='#f8c783';c.font='bold 72px Georgia, serif';c.fillText(formatEur(euro(p.prijs)/100)+' per pakket',74,1110,928);
     c.fillRect(74,1153,928,3);
-    c.fillStyle='#fff9ee';c.font='38px sans-serif';c.fillText('Reserveer in de winkel vóór',74,1225);
+    c.fillStyle='#fff9ee';c.font='38px sans-serif';c.fillText('Reserveer vóór',74,1225);
     c.fillText(datum(p.sluit)+' om '+p.tijd+' uur',74,1280,928);
     return new Promise<Blob>((ok,fout)=>canvas.toBlob(b=>b?ok(b):fout(Error()),'image/png'));
 }

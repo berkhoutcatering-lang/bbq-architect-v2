@@ -1,0 +1,39 @@
+.dag,.plannen{--inkt:#193d33;--lijn:#d7dcd5;--grond:#f8f6ef;--goud:#9a461a;--blad:#fffef9;color:var(--inkt);font:500 16px/1.53 system-ui,sans-serif;overflow-wrap:anywhere;box-sizing:border-box}
+.dag{background:var(--grond);margin:auto;max-width:1180px;padding:clamp(15px,3vw,40px);border-radius:16px}
+.dag *,.plannen *{box-sizing:border-box;min-width:0}
+.dag a,.plannen a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}
+.boven,.kop,.rij,.regel,.snel{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.boven{padding-bottom:18px;border-bottom:1px solid var(--lijn);font-size:14px}
+.kop{padding:24px 0}
+.kop h1,.dag h2{color:inherit;font:500 clamp(39px,5vw,65px)/1.08 Georgia,serif;letter-spacing:-.03em;margin:4px 0}
+.dag h2{font-size:clamp(27px,3vw,38px);margin-bottom:13px}
+.dag small,.boven span{letter-spacing:.11em;font-size:12px;text-transform:uppercase;font-weight:750;color:var(--goud)}
+.dag section,.plannen{background:var(--blad);border-radius:14px;border:1px solid var(--lijn);padding:clamp(15px,2.4vw,27px);margin:14px 0}
+.raster{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+.raster section{margin:0}
+.dag .eerst{background:var(--inkt);color:#fffdf1}
+.dag .eerst small{color:#ffd69f}
+.dag p,.plannen p{margin:9px 0 15px;line-height:1.52;color:inherit;font-size:15px}
+.snel{justify-content:flex-start;gap:8px;margin-bottom:16px}
+.snel a,.dag button,.plannen button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;background:var(--inkt);border:none;border-radius:8px;padding:10px 15px;color:#fffdf7;cursor:pointer;font:650 15px/1.4 system-ui;text-decoration:none}
+.snel a{background:#e5ebe2;color:var(--inkt)}
+.dag button:disabled,.plannen button:disabled{opacity:.55;cursor:default}
+.snel a:hover,.dag button:enabled:hover,.plannen button:enabled:hover{background:#943e19;color:white}
+.dag :focus-visible,.plannen :focus-visible{outline:3px solid #d27f24;outline-offset:3px}
+.taak{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:15px 0;text-decoration:none;border-bottom:1px solid #8e9f8c70;font-weight:640}
+.taak:hover{text-decoration:underline}
+.regel,.product{padding:12px 0;border-top:1px solid var(--lijn)}
+.dag details{margin:12px 0;scroll-margin-top:85px}
+.dag summary{cursor:pointer;min-height:44px;padding:9px 0}
+.product summary span{float:right;color:var(--goud);margin-left:8px}
+.product summary:after{content:'';display:block;clear:both}
+.dag label,.plannen label{display:block;color:var(--inkt);font-weight:600;font-size:14px;margin:9px 0;flex:1 1 190px}
+.dag input:not([type=checkbox]),.dag select,.plannen select{display:block;border:1px solid #9fae9e;border-radius:7px;background:#fff;color:var(--inkt);width:100%;margin-top:5px;padding:9px;font:400 16px/1.5 system-ui;min-height:44px}
+.dag input[type=checkbox]{width:19px;height:19px;vertical-align:middle}
+.rij{align-items:center;margin:10px 0}
+.status{background:#f8e6c6;color:#633500;padding:14px;border-radius:10px;margin-bottom:12px}
+.plannen{padding:14px}
+.plannen>div{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.plannen>div p{flex-basis:100%}
+@media(max-width:740px){.raster{grid-template-columns:minmax(0,1fr)}.snel{display:grid;grid-template-columns:1fr 1fr}.snel a{padding:9px;font-size:14px;text-align:center}.boven span{display:none}.product summary span{display:block;margin-left:20px;float:none}.dag{border-radius:0}}
+@media print{.snel,.dag button,.boven,.status{display:none}.dag,.dag .eerst{color:#111;background:white;padding:0}.dag section{break-inside:avoid}.raster{display:block}}

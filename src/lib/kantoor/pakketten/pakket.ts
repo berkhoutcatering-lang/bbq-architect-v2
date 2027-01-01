@@ -80,7 +80,7 @@ export function maat(n: number, soort: Product['eenheid']) {
 const tijdOK = (s: string) => /^(?:0[6-9]|1\d|2[0-2]):[0-5]\d$/.test(s);
 export const MAX_LEEFTIJD = 5 * 60 * 1000;
 
-export function bereken(p: Pakket, bron: Bron, nu: Date) {
+export function bereken(p: Pakket, bron: Bron, nu: Date, link='') {
     const fouten: string[] = [];
     const vandaag = vandaagISO(nu);
     const prijs = euro(p.prijs), keuken = getal(p.keuken);
@@ -135,12 +135,13 @@ export function bereken(p: Pakket, bron: Bron, nu: Date) {
     const titel = p.titel.trim(), inleiding = p.zin.trim();
     const geld = formatEur(prijs / 100);
     const info = 'Afhalen in Schoonoord op ' + afhalen + '.';
-    const deadline = 'Reserveer vóór ' + datum(p.sluit) + ' om ' + p.tijd + ' uur bij ons in de winkel.';
+    const deadline = 'Reserveer vóór ' + datum(p.sluit) + ' om ' + p.tijd + ' uur.' + (link?'\nOnline reserveren via '+link:'');
     const tijden = p.afhalen.map(a => datum(a.dag) + ' ' + a.van + '–' + a.tot).join(' of ');
     const tekst = [inleiding, inhoud + '.', geld + ' per pakket.', 'Afhalen in Schoonoord op ' + tijden + '.',
-        'Reserveer in de winkel vóór ' + datum(p.sluit) + ' om ' + p.tijd + ' uur.'].filter(Boolean).join(' ');
+        'Reserveer vóór ' + datum(p.sluit) + ' om ' + p.tijd + ' uur.'].filter(Boolean).join(' ');
     // De website gebruikt hele dagen. Stop uiterlijk de avond vóór de sluiting.
-    // Er bestaat nog geen geverifieerde bestelpagina voor dit nieuw samengestelde pakket.
+    // De online variant toont tijden en prijs in het reserveringsformulier.
+    const intro = [inleiding, inhoud + '.'].filter(Boolean).join(' ');
     const web: BijsturingContract['weekaanbod'] = tekst.length <= 400
         ? { van: vandaag, tot: plus(p.sluit, -1), titel, tekst, producten: [] } : null;
     const mail = [
@@ -152,9 +153,9 @@ export function bereken(p: Pakket, bron: Bron, nu: Date) {
     const samen = 'Samen · ' + totaal + ' pakketten\n' + onderdelen.map(o => o.naam + ' · ' + maat(o.per * totaal, o.eenheid)).join('\n');
     const keukenplan = p.afhalen.map(a => [datum(a.dag) + ' · ' + a.van + '–' + a.tot + ' · ' + a.aantal + ' pakketten',
         ...onderdelen.map(o => o.naam + ' · ' + maat(o.per * getal(a.aantal), o.eenheid))].join('\n')).concat(samen).join('\n\n');
-    const controle = 'Intern concept. De website toont het weekpakket pas na afzonderlijke goedkeuring door de beheerder. Controleer voorraad, verpakking, openingstijden, reserveren in de winkel, ingrediënten, allergenen en foto. Mail alleen na controle van toestemming voor specials, afmelding en afzender.';
+    const controle = 'Intern concept. De website toont het weekpakket pas na afzonderlijke goedkeuring door de beheerder. Controleer voorraad, verpakking, openingstijden, reserveringsroute, ingrediënten, allergenen en foto. Mail alleen na controle van toestemming voor specials, afmelding en afzender.';
     const dossier = [controle, 'Keukenraming · geen bestellingen\n' + keukenplan,
         web ? 'Website · ' + web.van + ' t/m ' + web.tot + '\n' + titel + '\n' + web.tekst : 'Website · eerst inkorten\n' + titel + '\n' + tekst,
         'Winkelkaart\n' + kaart, 'Nieuwsbrief · specials\n' + mail, 'Sociale media\n' + post].join('\n\n──────────\n\n');
-    return { ...basis, concept: { web, tekst, kaart, mail, post, keukenplan, controle, dossier } };
+    return { ...basis, concept: { web, intro, tekst, kaart, mail, post, keukenplan, controle, dossier } };
 }

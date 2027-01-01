@@ -11,7 +11,7 @@ import {
 import {drukEtiketten} from '@/lib/kookboek/etiketAfdruk';
 import s from './etiketten.module.css';
 
-type Props={artikel:EtiketArtikel;partij:string;aantal:number;datum?:string};
+type Props={artikel:EtiketArtikel;partij:string;aantal:number;datum?:string;sjabloontekst?:EtiketTekst;bewaarKoppeling?:(tekst:EtiketTekst)=>Promise<string>};
 type Keuze='proef'|'origineel'|'herdruk';
 const schoon=(s:string)=>s.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean);
 
@@ -20,8 +20,8 @@ export default function Etiketten(props:Props){
     return <Paneel key={JSON.stringify([props.artikel,props.partij,props.datum])} {...props}/>;
 }
 
-function Paneel({artikel,partij,aantal,datum}:Props){
-    const [tekst,zet]=useState<EtiketTekst>(()=>({
+function Paneel({artikel,partij,aantal,datum,sjabloontekst,bewaarKoppeling}:Props){
+    const [tekst,zet]=useState<EtiketTekst>(()=>sjabloontekst??({
         ingredienten:artikel.ingredienten?.join(', ')??'',allergenen:artikel.allergenen?.join(', ')??'',
         bewaren:artikel.bewaren??'',bedrijf:'',aanvulling:'',
     }));
@@ -89,7 +89,12 @@ function Paneel({artikel,partij,aantal,datum}:Props){
         <summary>Verkoopetiketten · {aantal} × 450 g</summary>
         <p>Partij <b>{partij}</b> · {artikel.naam} · {artikel.ean}</p>
         <p>Neem de gecontroleerde productinformatie over. Lokale aanvullingen veranderen de winkelkaart niet.</p>
+        {sjabloontekst&&<p>Van je eerdere koppeling. Controleer samenstelling en allergenen altijd opnieuw.</p>}
         <div className={s.knoppen}>
+            {bewaarKoppeling&&<Button type="button" variant="ghost" disabled={bezig||!!fout} onClick={async()=>{
+                laad(true);
+                try{meld(await bewaarKoppeling(tekst));}finally{laad(false);}
+            }}>Koppel artikel en bewaar tekst</Button>}
             <Button type="button" variant="ghost" disabled={bezig} onClick={()=>bestand.current?.click()}>Etikettekst openen</Button>
             <input ref={bestand} type="file" accept=".json" hidden aria-label="Etikettekstbestand" onChange={e=>{
                 const f=e.target.files?.[0];e.target.value='';if(f)void open(f);

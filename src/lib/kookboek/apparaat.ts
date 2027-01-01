@@ -51,12 +51,12 @@ function transactie(db:IDBDatabase,sleutel:string[],wijzig?:{vorige?:string;volg
     });
 }
 
-function inpakken(dag:Dag,winkel:string,gebruiker:string){
+export function inpakken(dag:Dag,winkel:string,gebruiker:string){
     if(dag.werk.length)return pakWerkdag(dag.boek,dag.werk,winkel,gebruiker);
     const boek=JSON.stringify(dag.boek);
     return openBoek(boek)?JSON.stringify({formaat:'HB-lokaal-boek-1',winkel,gebruiker,boek}):null;
 }
-function uitpakken(raw:string,winkel:string,gebruiker:string):Dag|null{
+export function uitpakken(raw:string,winkel:string,gebruiker:string):Dag|null{
     const dag=leesWerkdag(raw,winkel,gebruiker);
     if(dag)return dag;
     try{

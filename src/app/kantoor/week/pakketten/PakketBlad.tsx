@@ -13,6 +13,7 @@ import { bereken, MAX_LEEFTIJD, datum, herhaal, leesOpzet, maandafstand, maat, n
 import { leesActieBron, leesPakketVoorraad } from './actions';
 import { leegPlan, type ActieBron } from '@/lib/kantoor/pakketten/advies';
 import { SocialeKaart, Weekaanbod } from './Kanalen';
+import Herhalen from './Herhalen';
 import ActieKiezer from './ActieKiezer';
 import a from './actie.module.css';
 import s from './pakket.module.css';
@@ -63,6 +64,8 @@ export default function PakketBlad() {
 
 function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
     const [p, wijzig] = useState(() => nieuw(vandaagISO()));
+    const [geplaatst,publicatie]=useState<{pakket:Pakket;link:string}|null>(null);
+    const link=geplaatst?.pakket===p?geplaatst.link:'';
     const [bron, zetBron] = useState<Bron | ActieBron | null>(null);
     const [overdracht, naarMail] = useState<{versie:number; brief:Brief; pakket:Pakket; dossier:string; sluit:string} | null>(null);
     const [advies, kiesAdvies] = useState(false);
@@ -118,13 +121,13 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
         zet({ regels: p.regels.map((r,j) => i === j ? { ...r, ...deel } : r) });
     // Een gewone voorraadverversing leest geen planning en verkoopgeschiedenis.
     const vervallen = overgenomen && bron && bron !== overgenomen.bron;
-    const uit = bron && !vervallen ? bereken(p, bron, nu) : null;
+    const uit = bron && !vervallen ? bereken(p, bron, nu, link) : null;
     const concept = uit?.concept;
     function openMail() {
         const tijd = new Date();
         klok(tijd);
         if (!bron || vervallen) return;
-        const actueel = bereken(p,bron,tijd).concept;
+        const actueel = bereken(p,bron,tijd,link).concept;
         if (!actueel) return;
         const brief = leesNieuwsbrief(actueel.dossier);
         if (!brief) { meld('Controleer de lengte en opmaak van de nieuwsbrief.'); return; }
@@ -178,6 +181,12 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
             {!bezig && <Button type="button" variant="ghost" onClick={()=>void haal(true)}>Opnieuw proberen</Button>}</div>}
     </>;
     return <>{tabs}
+    <p><a href="/kantoor/week/afhalen">Afhaallijst en reserveringen →</a></p>
+    <Herhalen pakket={p} laad={opzet=>{
+        if ((overdracht || p.titel || p.regels.length || p.prijs || p.zin || p.keuken || p.afhalen.some(v=>v.aantal))
+            && !window.confirm('Huidige invoer en eventuele open mailproef vervangen? Bewaar eerst je opzet als je die wilt houden.')) return;
+        markeer(null); naarMail(null); wijzig(opzet); zoekOp(''); void ververs();
+    }}/>
     {vervallen && <div className={a.melding} role="alert">
         Alleen de voorraad is vernieuwd. Vergelijk opnieuw of vul de capaciteit en winkelbuffers zelf opnieuw in.
         <Button type="button" onClick={()=>{ kiesAdvies(true); void haal(true); }}>Opnieuw vergelijken</Button>
@@ -292,6 +301,7 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
             {concept && <section>
                 <h2>Concepten</h2>
                 <p>{concept.controle}</p>
+                {link&&<p>De reserveringslink is opgenomen in de nieuwe concepten. Controleer het <a href={link} target="_blank" rel="noopener noreferrer">aanbod op de website</a> vóór je iets deelt.</p>}
                 <details open><summary>Keuken per afhaalmoment</summary><div>Raming · geen bestellingen</div><p>{concept.keukenplan}</p></details>
                 <details><summary>Website · weekaanbod</summary>
                     {concept.web ? <small>Voorstel van {datum(concept.web.van)} t/m {datum(concept.web.tot)} · beheer de homepage hieronder</small>
@@ -306,11 +316,11 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 <Button type="button" variant="ghost" onClick={() => {
                     const tijd = new Date();
                     klok(tijd);
-                    const actueel = bron && bereken(p, bron, tijd).concept;
+                    const actueel = bron && bereken(p, bron, tijd, link).concept;
                     if (actueel) bewaar('Pakket-' + p.sluit + '-intern.txt', actueel.dossier);
                 }}>Concepten downloaden</Button>
             </section>}
-            <Weekaanbod key={JSON.stringify([p,bron?.gelezen,!!concept])} org={orgId} gebruiker={gebruiker} p={p} gelezen={bron?.gelezen??0} web={concept?.web}/>
+            <Weekaanbod key={JSON.stringify([p,bron?.gelezen,!!concept])} org={orgId} gebruiker={gebruiker} p={p} gelezen={bron?.gelezen??0} web={concept?.web} intro={concept?.intro} geplaatst={url=>publicatie(url?{pakket:p,link:url}:null)}/>
             <section>
                 <h2>Volgende ronde</h2>
                 <p>Bewaar je opzet als bestand om later verder te werken. Bij doorschuiven blijven de inhoud en prijs staan. Controleer de winkelbuffer en vul de aantallen opnieuw in.</p>

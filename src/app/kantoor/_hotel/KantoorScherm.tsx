@@ -30,6 +30,7 @@ export default function KantoorScherm({ cellen, nu, rand, werkdag, mist, voorbee
                     : <ul>{jij.slice(0, HOOGSTENS).map((t) => <Regel key={t.id} r={taakRegel(t)} />)}</ul>}
                 {jij.length > HOOGSTENS && <p className={s.leeg}>En nog {jij.length - HOOGSTENS}. Die staan in de kamers.</p>}
                 {werkdag && !laadt && !medewerker && <Link href="/kantoor/randzaken" className={s.verder}>{bewaard(rand.length)}<ChevronRight aria-hidden /></Link>}
+                {!medewerker && !voorbeeld && <Link href="/kantoor/werkdag" className={s.verder}>Mijn werkdag<ChevronRight aria-hidden /></Link>}
                 {!medewerker && <Link href="/kantoor/vandaag" className={s.verder}>Mijn lijstje<ChevronRight aria-hidden /></Link>}
                 {!medewerker && <Link href="/kantoor/besluiten" className={s.verder}>Besluiten<ChevronRight aria-hidden /></Link>}
                 <Link href="/kantoor/schermen" className={s.verder}>Alle schermen<ChevronRight aria-hidden /></Link>

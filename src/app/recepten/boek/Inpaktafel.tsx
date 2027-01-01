@@ -7,6 +7,9 @@ import { gewicht, dec, type Instelling } from '@/lib/kookboek/rekenkamer';
 import { schrijf, type Blad } from '@/lib/kookboek/boek';
 import { meetPartij, telPartij, legeTelling, weging, type Telling, type Maat } from '@/lib/kookboek/inpaktafel';
 import type {Telstand} from '@/lib/kookboek/werkstand';
+import {useAuth} from '@/lib/AuthContext';
+import {leesKopie,leesKoppeling,komtOvereen,schrijfKopie,maakKoppeling,uitleg,winkelActief,stempel,type Koppeling} from '@/lib/kookboek/winkelkopie';
+import type {EtiketTekst} from '@/lib/kookboek/etiket';
 import {boekKeukenpartij} from './actions';
 import Etiketten from './Etiketten';
 import {partijcode,vandaagNL,type Ontvangst} from '@/lib/kookboek/ontvangst';
@@ -64,6 +67,34 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
     const volledig=geteld && !!code.trim() && route!=='' && (!scan||!!artikel);
     const klaar=volledig && gezien;
     const n=controle.nodig??0;
+    const kok=useAuth()?.user?.id;
+    const online=!demo&&winkelActief(winkel,kok);
+    const [profiel,zetProfiel]=useState<Koppeling|null>(null);
+    const [bekeken,klaarMetLezen]=useState(false);
+    const [probleem,probleemMetKoppeling]=useState('');
+    const [revisie,zetRevisie]=useState('');
+    const vraagProfiel=online&&n>0;
+    useEffect(()=>{
+        if(!vraagProfiel||!winkel||!kok)return;
+        let actief=true;
+        klaarMetLezen(false);zetProfiel(null);probleemMetKoppeling('');
+        Promise.all([leesKopie({org:winkel,kok,vak:'etiket/'+kaart.id}),stempel(kaart)]).then(([k,versie])=>{
+            if(actief){zetRevisie(versie);zetProfiel(leesKoppeling(k));}
+        }).catch(()=>{if(actief)probleemMetKoppeling('Geen toegang tot een actueel etiketsjabloon. Scan handmatig en controleer alle velden.');})
+          .finally(()=>{if(actief)klaarMetLezen(true);});
+        return ()=>{actief=false;};
+    },[vraagProfiel,winkel,kok,kaart.id,kaart.regels,kaart.alternatief]);
+    const passend=!!profiel&&!!artikel&&komtOvereen(profiel,artikel,kaart.naam,revisie);
+    async function bewaarProfiel(tekst:EtiketTekst){
+        if(!winkel||!kok||!artikel||!revisie||!bekeken||probleem)return 'Controleer je sessie en scan opnieuw.';
+        if(!window.confirm('Koppel '+kaart.naam+' aan '+artikel.naam+' ('+artikel.ean+') en bewaar deze etikettekst voor je volgende partij? Een eerdere koppeling van dit recept wordt vervangen.'))return 'Koppeling niet gewijzigd.';
+        try{
+            const inhoud=maakKoppeling(kaart.naam,artikel,tekst,revisie);
+            const versie=await schrijfKopie({org:winkel,kok,vak:'etiket/'+kaart.id},inhoud,profiel?.versie??0);
+            zetProfiel(leesKoppeling({versie,inhoud}));
+            return 'Artikel en etikettekst bewaard voor je volgende partij. De productkaart zelf blijft ongewijzigd.';
+        }catch(e){return uitleg(e);}
+    }
     const geldigArtikel=!!winkel&&!demo&&artikel?.beheer&&!!artikel.artikel&&!artikel.viaSticker;
     const geldigLot=partijcode.test(code.trim().toUpperCase());
     const eersteTelling=artikel?.voorraad===null;
@@ -296,11 +327,13 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
                 </>}
                 <div className={s.controle}>
                     <span className={s.klein}>03 &nbsp; / &nbsp; Voorraadcontrole</span>
-                    {winkel&&!demo&&n>0&&<Artikelcontrole key={ronde} winkel={winkel} kies={(a,actief)=>{
+                    {winkel&&!demo&&n>0&&<Artikelcontrole voorstel={bekeken&&profiel?.naam===kaart.naam&&profiel.revisie===revisie?profiel.artikel.ean:undefined} key={ronde} winkel={winkel} kies={(a,actief)=>{
                         bewerk();beginstand('');vorigeDatum('');
                         if(!a)datumIn('');
                         koppel(a);controleer(actief);kies(a?a.viaSticker?'sticker':'hand':'');
                     }}/>}
+                    {vraagProfiel&&probleem&&<p>{probleem}</p>}
+                    {vraagProfiel&&bekeken&&profiel&&artikel&&!passend&&<p>Ander artikel of recept, of gewijzigde productgegevens. Controleer de tekst opnieuw. Het oude sjabloon blijft buiten deze partij.</p>}
                     {artikel&&<p>Gecontroleerd artikel · <b>{artikel.naam}</b></p>}
                     {artikel&&!artikel.beheer&&<p>Voor verkoopetiketten en ontvangst is een beheerder nodig.</p>}
                     {geldigArtikel&&artikel&&<>
@@ -309,7 +342,8 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
                             <input type="date" min={vandaag} value={datum} onChange={e=>{bewerk();datumIn(e.target.value);}}/></label>
                     </>}
                 </div></div>
-                {geldigArtikel&&artikel&&geldigLot&&datumKlaar&&<Etiketten
+                {geldigArtikel&&artikel&&geldigLot&&datumKlaar&&(!online||bekeken)&&<Etiketten
+                    sjabloontekst={passend?profiel?.tekst:undefined} bewaarKoppeling={online&&bekeken&&!probleem?bewaarProfiel:undefined}
                     key={JSON.stringify([artikel,code.trim(),n,datum])} artikel={artikel} datum={datum} partij={code.trim().toUpperCase()} aantal={n}/>}
                 <div className={s.controle}>
                     <div inert={bezig||!!ontvangen}>
@@ -339,6 +373,7 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
                     {ontvangen&&<div role="status" className={s.resultaat}>
                         <strong>{ontvangen.bestond?'Reeds geboekt · geen tweede ontvangst':'Ontvangst bevestigd'}</strong>
                         <p>{ontvangen.partij} · {ontvangen.aantal} stuks · logboek {ontvangen.mutatie}. Bewaar het telrapport.</p>
+                        {artikel&&<a target="_blank" rel="noopener noreferrer" href={'/kantoor/week/pakketten?product='+encodeURIComponent(artikel.id)}>Stel met dit artikel een pakket samen</a>}
                     </div>}
                     <div className={s.acties}>
                         <Button type="button" disabled={!klaar||bezig} onClick={bewaar} icon={<Download size={15}/>}>Bewaar telrapport</Button>

@@ -18,6 +18,7 @@ export default function Mailkamer() {
     return <Werkblad>
         <WerkbladKop titel="Weekendmail" terug={{ href: '/kantoor/week', label: 'De week' }}
             zin="Maak je aanbieding en kijk wie die na een afmelding nog zou ontvangen." />
+        <a href="/kantoor/week/mail/historie">Bestaande contacten en afmeldingen controleren</a>
         {loading || wacht ? <p>Winkel ophalen…</p> : user && orgId
             ? <Proef key={user.id + orgId} orgId={orgId} gebruiker={user.id} />
             : <p>Log in en kies je winkel om te beginnen.</p>}
