@@ -49,3 +49,8 @@ export async function leesActieBron(keuze: unknown): Promise<Antwoord<ActieBron>
         return { ...bron, vandaag, taken, kassa:eigen(verkoop), buffers:eigen(buffer) };
     });
 }
+
+export async function beheerWeekaanbod(keuze: unknown) {
+    const { verwerkWeekaanbod } = await import('@/lib/kantoor/pakketten/website');
+    return verwerkWeekaanbod(keuze);
+}

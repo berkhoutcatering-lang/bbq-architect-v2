@@ -3,14 +3,14 @@ import { grondslag, openBoek, proefkaart, type Boek } from './boek';
 import { bereken, type Instelling } from './rekenkamer';
 import { meetPartij, type Telling, type Maat } from './inpaktafel';
 
-export type Telstand = {code:string; gemengd:boolean; maat:Maat; metingen:string[]; telling:Telling};
+export type Telstand = {code:string; datum?:string; gemengd:boolean; maat:Maat; metingen:string[]; telling:Telling};
 export type Werkstand = {recept:string; jus:boolean; inkoop:Instelling; tafel:Telstand};
 const invoer=z.string().max(9).regex(/^[0-9]*$/);
 const schema=z.object({
     recept:z.string().max(70),jus:z.boolean(),
     inkoop:z.object({anker:z.string().max(64),gepland:z.string().max(24),werkelijk:z.string().max(24),
         maat:z.enum(['kg','g','porties']),hele:z.boolean()}).strict(),
-    tafel:z.object({code:z.string().max(48).regex(/^[^\x00-\x1f\x7f]*$/),gemengd:z.boolean(),maat:z.enum(['kg','g']),
+    tafel:z.object({datum:z.iso.date().optional(),code:z.string().max(48).regex(/^[^\x00-\x1f\x7f]*$/),gemengd:z.boolean(),maat:z.enum(['kg','g']),
         metingen:z.array(z.string().max(14).regex(/^[0-9]*([,.][0-9]*)?$/)).min(1).max(60),
         telling:z.object({gevuld:invoer,apart:invoer,gelabeld:invoer,herdruk:invoer,reserveringen:invoer}).strict()
     }).strict()

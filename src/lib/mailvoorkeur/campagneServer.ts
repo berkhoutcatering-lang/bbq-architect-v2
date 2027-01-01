@@ -58,7 +58,7 @@ export function planKenmerk(invoer:unknown) {
         w.op,w.van,w.onderwerp,levertekst(w)]);
 }
 
-/** Eén stap voor een toekomstige taak. Geen route, geheime sleutel, vaste afzender of actieve tijdtaak. */
+/** Een enkele campagnebrief voor de tijdtaak. De aanroeper levert de bron en bezorgdienst. */
 export async function verwerkVolgende(
     bron:CampagneBron, dienst:{van:string; website:string; bezorg:Bezorg}, klok:()=>number=Date.now,
 ): Promise<Status|'leeg'|'gestopt'> {

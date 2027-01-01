@@ -7,6 +7,7 @@ import { useOrg } from '@/lib/OrgContext';
 import Button from '@/components/Button';
 import type { Bron, Kaart, Recept } from '@/lib/kookboek/bron';
 import { openBoek, schrijf, proefkaart, type Blad, type Boek } from '@/lib/kookboek/boek';
+import { apparaat, type Handeling } from '@/lib/kookboek/apparaat';
 import { leesBoek, leesRecept } from './actions';
 import { leesWerkdag, pakWerkdag, type Werkstand } from '@/lib/kookboek/werkstand';
 import Werkkaart from './Werkkaart';
@@ -46,6 +47,9 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
     const [werk,bewaarWerk]=useState<Werkstand[]>([]);
     const [gewogen,werkGewijzigd]=useState(false);
     const [bericht,rapporteer]=useState('');
+    const [opslag,schijf]=useState(false);
+    const sessie=useRef(0);
+    useEffect(()=>()=>{sessie.current++;},[org,gebruiker]);
     const [telblad,letOp]=useState(false);
     const [vorig,zetVorig]=useState(0);
     const taak=useRef(0), bestand=useRef<HTMLInputElement>(null);
@@ -71,6 +75,24 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
         schrijf('Hop-Bites-werkdag-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',data);
         markeer(false);werkGewijzigd(false);
         rapporteer('Download aangevraagd. Controleer je bestand. Hervat later via Boek openen en controleer de partij opnieuw.');
+    }
+    async function lokaleKopie(actie:Handeling){
+        if(!org||!gebruiker||start||!lokaal||nieuw||opslag||bezig||(open&&actie!=='bewaar'))return;
+        const nummer=++sessie.current;
+        const actief=()=>sessie.current===nummer;
+        schijf(true);meld('');rapporteer('');
+        try{
+            const r=await apparaat(actie,org,gebruiker,{boek,werk},actief);
+            if(!actief())return;
+            if(r.geopend){
+                zetBoek(r.geopend.boek);bewaarWerk(r.geopend.werk);
+                letOp(false);leeg();toon(null);window.scrollTo(0,0);
+            }
+            if(r.geopend||r.opgeslagen){markeer(false);werkGewijzigd(false);}
+            rapporteer(r.bericht);
+        }catch{
+            if(actief())rapporteer('Lokale opslag mislukt. Controleer vrije ruimte, privacyinstellingen en andere tabbladen. Bewaar je werk als bestand.');
+        }finally{if(actief())schijf(false);}
     }
     function stopSchrijven(){
         if(formulier&&!window.confirm('Je wijzigingen aan dit recept laten vervallen?'))return;
@@ -174,7 +196,7 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
         zetBoek(volgend); markeer(true);schrijfNieuw(false);leeg();kies('eigen');zetVorig(0);
         toon({recept:proefkaart(b,false),blad:b,snel:false});window.scrollTo(0,0);
     };
-    return <div className={s.boek}>
+    return <div className={s.boek} inert={opslag} aria-busy={opslag}>
         <header className={s.balk}>
             <div className={s.merk}><Wheat size={26} strokeWidth={1.6}/><div>Hop &amp; Bites<small>Schoonoord · Drenthe</small></div></div>
             <nav aria-label="Boek" className={s.acties}>
@@ -193,6 +215,17 @@ export function Bibliotheek({gebruiker,org,start}:{gebruiker?:string;org?:string
                     onClick={()=>{zetVorig(window.scrollY);schrijfNieuw(true);window.scrollTo(0,0);}}>Nieuw recept</Button>}
             </nav>
         </header>
+        {!start&&org&&gebruiker&&lokaal&&!nieuw&&<details className={s.fotokeuze}>
+            <summary>Werkdag op dit apparaat</summary>
+            <p>Alleen na jouw klik. Deze browser bewaart één kopie per winkel en account, ook na uitloggen. Gebruik een vertrouwd apparaat en maak daarnaast een download. Browsergegevens kunnen worden gewist.</p>
+            <div className={s.acties}>
+                <Button type="button" disabled={bezig||opslag||!boek.bladen.length} onClick={()=>lokaleKopie('bewaar')}>Op dit apparaat bewaren</Button>
+                {!open&&<>
+                    <Button type="button" variant="ghost" disabled={bezig||opslag} onClick={()=>lokaleKopie('open')}>Lokale kopie openen</Button>
+                    <Button type="button" variant="ghost" disabled={bezig||opslag} onClick={()=>lokaleKopie('wis')}>Lokale kopie wissen</Button>
+                </>}
+            </div>
+        </details>}
         {gewijzigd && <p className={s.waarschuwing}>Kies Boek bewaren om je wijzigingen en eigen foto’s als bestand te houden.</p>}
         {lokaal && !nieuw && bericht && <p className={s.melding} role="status">{bericht}</p>}
         {lokaal && !nieuw && werk.length>0 && gewogen && <p className={s.melding}>Kies <b>Werkdag bewaren</b> vóór het sluiten. Dit bewaart je boek en de invoer van de Inpaktafel in één bestand.</p>}

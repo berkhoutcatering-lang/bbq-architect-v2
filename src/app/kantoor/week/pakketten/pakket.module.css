@@ -45,3 +45,8 @@
     .blad .spring { display: inline-flex; min-height: 44px; align-items: center; color: inherit; text-decoration: underline; font-weight: 600; }
     .links, .rechts { scroll-margin-block-start: 86px; }
 }
+.blad label.akkoord{display:flex;align-items:flex-start;gap:10px;font-weight:500;cursor:pointer}
+.blad .akkoord input[type=checkbox]{min-height:22px;height:22px;width:22px;flex-shrink:0;margin:0;padding:0;accent-color:var(--brand)}
+.sociaal{display:grid;gap:12px;margin:12px 0;grid-template-columns:minmax(0,1fr)}
+.sociaal canvas{width:100%;max-width:320px;height:auto;border-radius:4px}
+.sociaal input[type=file]{max-width:100%;font-size:14px}

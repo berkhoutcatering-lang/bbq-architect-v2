@@ -1,6 +1,11 @@
 'use server';
 
 import { z } from 'zod';
+import { revalidatePath } from 'next/cache';
+import { evalueerWinkelMeldingen } from '@/lib/voorraad/meldingen';
+import { verversNaAfloop } from '@/lib/website/verversSignaal';
+import { controleerEan, eanVarianten } from '@/lib/winkel/ean';
+import { partijVoorBoeking, type Ontvangst, type Winkelstuk } from '@/lib/kookboek/ontvangst';
 import { createServerSupabase } from '@/lib/supabase-server';
 import {
     kaartVan, PER_PAGINA, uitArchief, vanChef, vanGerecht,
@@ -8,7 +13,7 @@ import {
 } from '@/lib/kookboek/bron';
 
 type Db = Awaited<ReturnType<typeof createServerSupabase>>;
-type Sessie = { db:Db; gebruiker:string; organisatie:string; stop:AbortSignal };
+type Sessie = { db:Db; gebruiker:string; organisatie:string; beheer:boolean; stop:AbortSignal };
 
 const zoekopdracht = z.object({
     orgId:z.uuid(), bron:z.enum(['gerechten','chef','archief']),
@@ -30,12 +35,12 @@ async function metWinkel<T>(organisatie:string, lees:(s:Sessie)=>Promise<T>):Pro
         const { data:{user}, error } = await db.auth.getUser();
         if (error || !user?.id) return {error:'Log opnieuw in om je kookboek te openen.'};
         if (stop.aborted) return onvolledig;
-        const lid = await db.from('organization_members').select('organization_id,user_id,status')
+        const lid = await db.from('organization_members').select('organization_id,user_id,status,role')
             .eq('organization_id',organisatie).eq('user_id',user.id).eq('status','active').abortSignal(stop).maybeSingle();
         if (lid.error || lid.data?.organization_id!==organisatie || lid.data.user_id!==user.id || lid.data.status!=='active')
             return {error:'Kies een winkel waarin je een actief lid bent.'};
         if (stop.aborted) return onvolledig;
-        return lees({db, gebruiker:user.id, organisatie, stop});
+        return lees({db, gebruiker:user.id, organisatie, beheer:lid.data.role==='Admin', stop});
     }
     try { return await Promise.race([open(),verlopen]); }
     catch { return onvolledig; }
@@ -159,25 +164,83 @@ const standSchema=z.object({
     product_id:z.uuid(),naam:z.string().min(1),eenheid:z.literal('stuk'),
     ligt_er:aantal.nullable(),gereserveerd:aantal.refine(n=>n>=0),vrij:aantal.nullable(),bijgehouden:z.boolean(),
 });
-export async function leesWinkelstuk(org:unknown,ean:unknown) {
+export async function leesWinkelstuk(org:unknown,ean:unknown):Promise<(Winkelstuk&{organisatie:string})|{error:string}> {
     const invoer=scan.safeParse({org,ean});
-    if(!invoer.success)return {error:'Scan een geldige productcode van 8 tot 14 cijfers.'};
-    return metWinkel(invoer.data.org,async({db,gebruiker,organisatie,stop})=>{
+    if(!invoer.success || !controleerEan(invoer.data.ean).ok)return {error:'Scan een geldige EAN-8, UPC-A of EAN-13 met controlecijfer.'};
+    const codes=eanVarianten(invoer.data.ean);
+    return metWinkel(invoer.data.org,async({db,gebruiker,organisatie,beheer,stop})=>{
         const product=await db.from('winkel_producten')
-            .select('id,naam,organization_id,eenheid,actief,binnen_per_sticker,ean,prijscode_nr')
-            .eq('organization_id',organisatie).eq('actief',true).eq('ean',invoer.data.ean)
+            .select('id,naam,organization_id,eenheid,actief,binnen_per_sticker,ean,prijscode_nr,updated_at,ingredienten,allergenen,bewaren,winkelprijs_incl_cents')
+            .eq('organization_id',organisatie).eq('actief',true).in('ean',codes)
             .abortSignal(stop).maybeSingle();
         const p=product.data;
-        if(product.error||!p||p.organization_id!==organisatie||p.ean!==invoer.data.ean||!p.actief||
+        if(product.error||!p||p.organization_id!==organisatie||!codes.includes(p.ean)||!p.actief||
             p.eenheid!=='stuk'||p.prijscode_nr!=null||typeof p.binnen_per_sticker!=='boolean'||!z.uuid().safeParse(p.id).success)
             throw new Error('Controleer het winkelartikel.');
-        const stand=await db.rpc('winkel_vrij_producten',{p_org:organisatie})
-            .eq('product_id',p.id).abortSignal(stop).single();
+        const [stand,scan]=await Promise.all([
+            db.rpc('winkel_vrij_producten',{p_org:organisatie}).eq('product_id',p.id).abortSignal(stop).single(),
+            db.rpc('scan_resolve',{p_org:organisatie,p_code:p.ean}).abortSignal(stop),
+        ]);
         const v=standSchema.parse(stand.data);
         if(stand.error || v.product_id!==p.id || v.naam!==p.naam ||
             v.bijgehouden!==(v.ligt_er!==null) || (v.ligt_er===null?null:v.ligt_er-v.gereserveerd)!==v.vrij)
             throw new Error('Controleer de winkelstand.');
-        return {gebruiker,organisatie,id:v.product_id,naam:v.naam,viaSticker:p.binnen_per_sticker as boolean,
-            voorraad:v.ligt_er,gereserveerd:v.gereserveerd,vrij:v.vrij};
+        let artikel:string|null=null, prijs:number|null=null;
+        if(!scan.error && scan.data?.soort==='artikel' && scan.data.code===p.ean && z.uuid().safeParse(scan.data.artikel_id).success){
+            const id=scan.data.artikel_id;
+            const [kassa,slots]=await Promise.all([
+                db.from('winkel_artikelen').select('id,actief,kanalen,verkoop_per,prijs_cents').eq('organization_id',organisatie)
+                    .eq('id',id).abortSignal(stop).single(),
+                db.from('winkel_artikel_slots').select('standaard_product_id,hoeveelheid,eenheid,keuze,per')
+                    .eq('organization_id',organisatie).eq('artikel_id',id).abortSignal(stop).single(),
+            ]);
+            const a=kassa.data,s=slots.data;
+            if(!kassa.error&&!slots.error&&a?.actief&&a.id===id&&a.kanalen?.includes('toonbank')&&a.verkoop_per==='stuk'
+                &&Number.isSafeInteger(a.prijs_cents)&&a.prijs_cents>0&&(p.winkelprijs_incl_cents==null||a.prijs_cents===p.winkelprijs_incl_cents)
+                &&s&&s.standaard_product_id===p.id&&Number(s.hoeveelheid)===1&&s.eenheid==='stuk'&&s.keuze==='vast'&&s.per==='stuk'){
+                artikel=id;prijs=a.prijs_cents;
+            }
+        }
+        const teksten=z.array(z.string()).nullable();
+        return {gebruiker,organisatie,beheer,id:v.product_id,naam:v.naam,viaSticker:p.binnen_per_sticker as boolean,
+            voorraad:v.ligt_er,gereserveerd:v.gereserveerd,vrij:v.vrij,artikel,prijs,
+            ean:String(p.ean),versie:z.iso.datetime({offset:true}).parse(p.updated_at),
+            ingredienten:beheer?teksten.parse(p.ingredienten):null,allergenen:beheer?teksten.parse(p.allergenen):null,
+            bewaren:beheer?z.string().nullable().parse(p.bewaren):null};
     }).then(r=>'error' in r ? {error:'Geen uniek actief stukartikel met leesbare voorraad gevonden. Controleer je winkel en code.'}:r);
+}
+
+const onbekend='Geen uitsluitsel over de boeking. Controleer het voorraadlogboek. Probeer alleen met dezelfde partijcode opnieuw.';
+export async function boekKeukenpartij(input:unknown):Promise<Ontvangst|{error:string}>{
+    const keuze=partijVoorBoeking(input);
+    if(!keuze)return {error:'Controleer de telling, afweging, ontvangstwijze, datum en partijcode.'};
+    try {
+        const db=await createServerSupabase();
+        const sessie=await db.auth.getUser();
+        if(sessie.error||sessie.data.user?.id!==keuze.p_gebruiker)return {error:'Wissel terug naar de juiste gebruiker en scan opnieuw.'};
+        const lid=await db.from('organization_members').select('organization_id,user_id,status,role')
+            .eq('user_id',keuze.p_gebruiker).eq('organization_id',keuze.p_org).eq('status','active').eq('role','Admin').single();
+        if(lid.error||lid.data?.user_id!==keuze.p_gebruiker||lid.data.organization_id!==keuze.p_org||
+            lid.data.role!=='Admin'||lid.data.status!=='active')return {error:'Alleen de actieve beheerder van deze winkel kan een partij boeken.'};
+        const {data,error}=await db.rpc('keuken_ontvang_partij',keuze).abortSignal(AbortSignal.timeout(12000));
+        if(error){
+            const uitleg:Record<string,string>={
+                IP001:'Controleer de datum en de partijgegevens.',
+                IP002:'Deze partijcode is al gebruikt met andere gegevens. Controleer eerst het logboek.',
+                IP003:'Het product of de voorraad is gewijzigd. Scan opnieuw en controleer de telling.',
+                IP004:'De kassa herkent dit niet als één verkoopbaar stuk tegen de juiste prijs.',
+                IP005:'Controleer de beginvoorraad en oudste datum.',
+                PGRST202:'De voorraadkoppeling is nog niet geïnstalleerd in deze omgeving.',
+            };
+            return {error:uitleg[error.code]??onbekend};
+        }
+        const ontvangst=z.object({bestond:z.boolean(),mutatie:z.string().regex(/^[1-9]\d*$/),
+            aantal:z.literal(keuze.p_geteld),partij:z.literal(keuze.p_partij)}).strict().parse(data);
+        try{
+            revalidatePath('/voorraad/winkel'); revalidatePath('/verkoop/webshop');
+            verversNaAfloop();
+            await evalueerWinkelMeldingen(keuze.p_org,[keuze.p_product]);
+        }catch{console.warn('Keukenontvangst geregistreerd. Ververs het voorraadoverzicht.');}
+        return ontvangst;
+    } catch {return {error:onbekend};}
 }

@@ -73,7 +73,7 @@ try {
     Object.assign(process.env,{HB_MAIL_BRUG:'aan',HB_MAIL_ORGANISATIE_ID:org,HB_MAIL_SLEUTEL:'test'.repeat(12)});
     const extra = dubbel ? "export { verstuurVolgendeBevestiging } from './src/lib/mailvoorkeur/bevestigen.ts'; export { POST,GET } from './src/app/api/public-mailvoorkeur/bevestigen/route.ts';" : '';
     const bundel=await build({
-        stdin:{contents:"export * from './src/lib/mailvoorkeur/campagneBron.ts'; export * from './src/lib/mailvoorkeur/campagneServer.ts';"+extra,resolveDir:process.cwd()},
+        stdin:{contents:"export * from './docs/mailproef/oudAkkoord.ts'; export * from './src/lib/mailvoorkeur/campagneBron.ts'; export * from './src/lib/mailvoorkeur/campagneServer.ts';"+extra,resolveDir:process.cwd()},
         platform:'node',format:'cjs',bundle:true,write:false,
         plugins:[{name:'proef',setup(b){
             b.onResolve({filter:/^(server-only|@\/lib\/supabase-server)$/},({path})=>({path,namespace:'proef'}));
@@ -175,7 +175,11 @@ try {
     eis(await geval.voer(halverwege),'geblokkeerd');
     geval=await klaar();
     await beheer("UPDATE mail_intern.campagne SET sluit_op=clock_timestamp()-interval '0.1 second' WHERE id='"+geval.p.campagne+"'");
-    eis(await geval.voer(),'geblokkeerd');
+    // Een verlopen brief wordt al in de claim geblokkeerd, zonder overdracht.
+    eis(await geval.voer(),'leeg');
+    await db.exec('RESET ROLE');
+    eis(await waarde('(SELECT status FROM mail_intern.campagnebrief WHERE org=$1 AND campagne=$2)',org,geval.p.campagne),'geblokkeerd');
+    await db.exec('SET LOCAL ROLE service_role');
     geval=await klaar();
     gebruiker=randomUUID();
     eis(await trekAkkoordIn(geval.p.campagne),false);

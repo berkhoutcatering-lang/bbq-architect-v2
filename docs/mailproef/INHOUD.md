@@ -14,7 +14,7 @@ Deze aanvulling vervangt de losse bron uit de eerdere planningsproef. De oefenli
 
 De server controleert de sessie en de gekozen organisatie bij elk verzoek. De database bewaart één onveranderlijke tekst per campagne en hashes per geadresseerde. Een persoonlijke afmeldcode wordt pas op de server berekend uit de afzonderlijke sleutel, winkel, campagne en inschrijving. De domeinen voor controlebewijs en afmelden zijn gescheiden. De afzender, website, inschrijving, adres, doel, tijd, tekst en persoonlijke link moeten overeenkomen met de goedgekeurde versie. Verandering van de sleutel blokkeert wachtende taken. Regel sleutelbeheer en afhandeling van openstaande taken vóór vervanging. Een eerder gemaakte afmeldlink blijft via zijn opgeslagen hash herkenbaar.
 
-De winkelplanning is standaard gesloten. De server vereist de bruginstellingen, HB_MAIL_PLANNING met de exacte waarde aan, HB_MAIL_VAN als enkel adres en HB_MAIL_WEBSITE als HTTPS-origin zonder eindslash. HB_MAIL_TOKEN_SLEUTEL is een aparte willekeurige serversleutel van 40 tot 128 base64url-tekens. Gebruik nooit een bestaande toegangs- of providersleutel. Instellingen voor taakverwerking en verzending staan hier los van. De benodigde tabellen staan uitsluitend in het lokale proefvoorstel.
+De winkelplanning is standaard gesloten. De server vereist de bruginstellingen, HB_MAIL_PLANNING met de exacte waarde aan, HB_MAIL_VAN als enkel adres en HB_MAIL_WEBSITE als HTTPS-origin zonder eindslash. HB_MAIL_TOKEN_SLEUTEL is een aparte willekeurige serversleutel van 40 tot 128 base64url-tekens. Gebruik nooit een bestaande toegangs- of providersleutel. Instellingen voor taakverwerking en verzending staan hier los van. De tabellen staan in de [mailmigratie](UITROL.md).
 
 ## Geïsoleerde test
 
@@ -25,6 +25,6 @@ npx --no-install vitest run src/lib/mailvoorkeur
 node docs/mailproef/inhoud.mjs
 ```
 
-De tweede opdracht start één lege PostgreSQL-database in geheugen, laadt de vier voorstellen en voert de echte TypeScript-serveracties uit tegen een gesimuleerde Supabase-sessie. Een nagebootste dienst verwerkt alleen een fictieve aanbieding. Tijd wordt in de test versneld. De code verifieert onder meer twee bevestigde adressen, een afmelding na planning, een gewijzigde sleutel, een geweigerde rol en intrekken. Daarna volgt een rollback. Voer de SQL-bestanden nooit als losse migraties uit.
+De tweede opdracht start één lege PostgreSQL-database in geheugen, laadt de mailmigratie en voert de echte TypeScript-serveracties uit tegen een gesimuleerde Supabase-sessie. Een nagebootste dienst verwerkt alleen een fictieve aanbieding. Tijd wordt in de test versneld. De code verifieert onder meer twee bevestigde adressen, een afmelding na planning, een gewijzigde sleutel, een geweigerde rol en intrekken. Daarna volgt een rollback. Gebruik geen SQL uit de documentatiemap in productie.
 
 Vóór activering zijn onafhankelijke beoordeling, een aparte omgeving met echte toegangsregels en gelijktijdige verbindingen, beheer van historische verzoeken, bewaking van vastgelopen opdrachten en controle van de afleverdienst nodig. Beperk logging van persoonsgegevens en van persoonlijke links. De laatste controle en de externe overdracht blijven afzonderlijke momenten.

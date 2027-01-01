@@ -152,7 +152,7 @@ export function bereken(p: Pakket, bron: Bron, nu: Date) {
     const samen = 'Samen · ' + totaal + ' pakketten\n' + onderdelen.map(o => o.naam + ' · ' + maat(o.per * totaal, o.eenheid)).join('\n');
     const keukenplan = p.afhalen.map(a => [datum(a.dag) + ' · ' + a.van + '–' + a.tot + ' · ' + a.aantal + ' pakketten',
         ...onderdelen.map(o => o.naam + ' · ' + maat(o.per * getal(a.aantal), o.eenheid))].join('\n')).concat(samen).join('\n\n');
-    const controle = 'Intern concept. De website toont dit aanbod pas na koppeling aan een zichtbaar artikel. Controleer voorraad, verpakking, openingstijden, reserveren in de winkel, ingrediënten, allergenen en foto. Mail alleen na controle van toestemming voor specials, afmelding en afzender.';
+    const controle = 'Intern concept. De website toont het weekpakket pas na afzonderlijke goedkeuring door de beheerder. Controleer voorraad, verpakking, openingstijden, reserveren in de winkel, ingrediënten, allergenen en foto. Mail alleen na controle van toestemming voor specials, afmelding en afzender.';
     const dossier = [controle, 'Keukenraming · geen bestellingen\n' + keukenplan,
         web ? 'Website · ' + web.van + ' t/m ' + web.tot + '\n' + titel + '\n' + web.tekst : 'Website · eerst inkorten\n' + titel + '\n' + tekst,
         'Winkelkaart\n' + kaart, 'Nieuwsbrief · specials\n' + mail, 'Sociale media\n' + post].join('\n\n──────────\n\n');

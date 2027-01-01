@@ -31,6 +31,7 @@ const lokaal=vi.fn(async (_url:string,_opties:RequestInit)=>Response.json({id:'l
 const verzoek=(auth='Bearer '+controle,url=pad,method='GET',body?:string)=>
     new Request(url,{method,headers:{authorization:auth},body});
 beforeEach(()=>{
+    vi.stubEnv('VERCEL_ENV','production');
     vi.stubEnv('HB_MAIL_TAAK','aan');
     vi.stubEnv('CRON_SECRET',controle);
     vi.stubEnv('HB_MAIL_BRUG','aan');
@@ -243,4 +244,17 @@ it('pauzeert tussen brieven bij uitschakeling en geeft een herhaalde claim niet 
     lokaal.mockImplementationOnce(async()=>{vi.stubEnv('HB_MAIL_TAAK','uit');return Response.json({id:'een'});});
     expect((await (await GET(verzoek())).json()).campagne).toBe('gestopt');
     expect(lokaal).toHaveBeenCalledTimes(2);
+});
+
+it('een preview en een zwakke of gedeelde taaksleutel kunnen geen opdrachten claimen',async()=>{
+    vi.stubEnv('VERCEL_ENV','preview');
+    expect((await GET(verzoek())).status).toBe(404);
+    vi.stubEnv('VERCEL_ENV','production');
+    vi.stubEnv('CRON_SECRET','kort');
+    expect((await GET(verzoek('Bearer kort'))).status).toBe(401);
+    vi.stubEnv('CRON_SECRET',controle);
+    vi.stubEnv('HB_MAIL_TOKEN_SLEUTEL',controle);
+    expect((await GET(verzoek())).status).toBe(401);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(lokaal).not.toHaveBeenCalled();
 });

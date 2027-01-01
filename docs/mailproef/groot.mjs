@@ -25,18 +25,9 @@ async function geenRecht(q) {
 
 try {
     await db.exec(lees('fixture.sql'));
-    await assert.rejects(db.exec(lees('inhoud.sql')),e=>e.code==='P0001');
-    await db.exec("SET hopbites.mailproef='lege-testdatabase'; CREATE TABLE public.organization_members(organization_id uuid,user_id uuid,role text,status text);");
-    for (const naam of ['voorstel.sql','dubbel.sql','campagne.sql','inhoud.sql']) {
-        const s=lees(naam).trimEnd();
-        if (naam==='campagne.sql') await db.exec(s);
-        else {
-            assert(s.endsWith('ROLLBACK;'));
-            await db.exec(s.slice(0,-'ROLLBACK;'.length));
-        }
-    }
+    await db.exec("BEGIN; CREATE TABLE public.organization_members(organization_id uuid,user_id uuid,role text,status text);");
+    await db.exec(lees('../../supabase/migrations/20270101121000_weekendmail.sql'));
     await db.exec("INSERT INTO public.organization_members VALUES ('"+org+"','"+eigenaar+"','Admin','active')");
-    await db.exec("INSERT INTO mail_intern.vrijgever(org,eigenaar) VALUES ('"+org+"','"+eigenaar+"')");
     for (const rol of ['anon','authenticated']) {
         await db.exec('SET LOCAL ROLE '+rol);
         await geenRecht("SELECT public.mail_selectie('"+org+"','"+eigenaar+"')");
@@ -94,6 +85,8 @@ try {
     }
     process.env.HB_MAIL_TOKEN_SLEUTEL=sleutel;
     eis(planningInstelling(),{org,van,website});
+    eis(await bekijkPlanning(winkel),null);
+    await beheer(`INSERT INTO mail_intern.vrijgever(org,eigenaar) VALUES ('${org}','${eigenaar}')`);
     eis(await bekijkPlanning(winkel),[]);
     const hash=t=>createHash('sha256').update(t).digest('hex');
     async function inschrijven(adres,specials=true) {
@@ -107,13 +100,17 @@ try {
             doelen.push(m.doel);
         }
         eis(doelen.includes('specials'),specials);
-        return waarde("mail_inschrijving($1,$2,'specials')",org,adres);
+        // Alleen de testbeheerder mag het interne nummer opzoeken.
+        await db.exec('RESET ROLE');
+        try {
+            return await waarde("(SELECT i.id FROM mail_intern.inschrijving i JOIN mail_intern.adres a ON a.org=i.org AND a.id=i.adres WHERE i.org=$1 AND a.email=$2 AND i.doel='specials')",org,adres);
+        } finally {await db.exec('SET LOCAL ROLE service_role');}
     }
     const adres='oefen@example.invalid';
     const eerste=await inschrijven(adres);
     eis(await inschrijven('alleennieuw@example.invalid',false),null);
     eis(await bekijkSelectie(invoer),null);
-    await beheer('UPDATE mail_intern.vrijgever SET historie_nagekeken_op=clock_timestamp()');
+    await beheer(`SELECT mail_intern.eigenaar('${org}','${eigenaar}',true)`);
     eis(await bekijkSelectie({...invoer,org:randomUUID()}),null);
     gebruiker=randomUUID();
     eis(await bekijkSelectie({...invoer,gebruiker}),null);

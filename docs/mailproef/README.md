@@ -1,11 +1,11 @@
 # Weekendmail in de weekruimte
 
-De proef bestaat uit een oefenscherm en een afgesloten servergedeelte. Het oefenscherm werkt met verzonnen personen. Het paneel voor de winkelplanning vereist afzonderlijke configuratie, een getoetste inschrijflijst en het akkoord van de aangewezen beheerder. De taak en de terugmeldingen staan uit. Er is geen tijdschema of migratie. De SQL is alleen voor de geïsoleerde tests.
+De proef bestaat uit een oefenscherm en een afgesloten servergedeelte. Het oefenscherm werkt met verzonnen personen. Het paneel voor de winkelplanning vereist afzonderlijke configuratie, een getoetste inschrijflijst en het akkoord van de aangewezen beheerder. De taak en de terugmeldingen staan uit. De [uitrolhandleiding](UITROL.md) beschrijft de installatie van het register en het optionele minutenrooster. De SQL in deze documentatiemap blijft uitsluitend voor geïsoleerde deelproeven.
 
 - [Website](https://github.com/berkhoutcatering-lang/hop-en-bites-website/pull/17) en [bevestiging per doel](BEVESTIGEN.md) behandelen aanmelden, bevestigen en afmelden.
 - [Planning en oefenklok](PLANNING.md) beschrijft het oefenen en de onderliggende wachtrij.
 - [Akkoord en intrekken](INHOUD.md) voegt de vaste berichtinhoud en de werkelijke serveracties toe aan de proef.
-- [Tijdtaak en terugmeldingen](TAAK.md) koppelt de opdracht aan de afleverdienst. Beoordeel de capaciteit vóór activering. Per aanroep gaat maximaal één campagnebericht door. Bij één aanroep per minuut passen in een kwartier hooguit circa vijftien ontvangers.
+- [Tijdtaak en terugmeldingen](TAAK.md) koppelt de opdracht aan de afleverdienst. Beoordeel de capaciteit vóór activering. Standaard gaat per aanroep één campagnebericht door. Met acht per minuut passen in een kwartier theoretisch 120 ontvangers.
 
 ## Wat Mathijs kan proberen
 
@@ -38,4 +38,4 @@ Zonder configuratie is de Architect-route gesloten. De website volgt dan nog de 
 - Het register start in afwachting. Alleen een vertrouwde dienst mag na controle van een echt, eenmalig bevestigingsbewijs per inschrijving en doel de interne bevestiging uitvoeren. Een bewijs-ID is op zichzelf geen bewijs. De aparte bevestigingsproef bouwt de mail en de bevestigingspagina. Beide staan standaard uit. dubbel.sql schakelt de oude directe bewijsroute uit.
 - Een vertrouwde dienst moet per doel een geldige afmeldlink met willekeurig token maken. Alleen de hash gaat naar de database. Bij een onbekende link bewaart het register de blokkade, ook als het adres later wordt gekoppeld. Controleer alle openstaande afmeldingen en koppel historische tokens voordat er iets verstuurd kan worden. Een volledig onbekend token kan nog geen specifiek adres blokkeren. Beoordeel hiervoor afzonderlijk de verzoeken waarvan de eigenaar nog ontbreekt. De oude formuliertelling voert die controle niet uit.
 - De server controleert de inschrijving, versie, afmeldlink, het doel en het akkoord vlak voor de overdracht opnieuw. Bij een fout stopt de verzending. Afmelden ná controle en vóór de externe overdracht blijft een apart aandachtspunt. Toets ook de blokkades van de provider en de verwerking van ondertekende klachten en harde bezorgfouten.
-- Test vóór een productievoorstel op een gescheiden testproject met echte gelijktijdige verbindingen, herstel na storingen en rolgrenzen. Laat de migratie, verwerking van bestaande afmeldingen, bewaartermijnen, toegang tot bewijs en eventuele herinschrijving afzonderlijk beoordelen. De oefening zet geen van deze stappen in gang.
+- Test vóór ingebruikname op een gescheiden testproject met echte gelijktijdige verbindingen, herstel na storingen en rolgrenzen. Laat de migratie, verwerking van bestaande afmeldingen, bewaartermijnen, toegang tot bewijs en eventuele herinschrijving afzonderlijk beoordelen. De oefening zet geen van deze stappen in gang.

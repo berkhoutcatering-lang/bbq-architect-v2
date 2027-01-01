@@ -53,7 +53,9 @@ export function bolletje(t: GeplandeTaak, runs: Run[], nu: Date, logboekSinds: D
     const basis = { taak: t.taak, wat: t.wat, laatsteRun: laatste?.gestart ?? null, laatsteGelukt: laatsteGelukt?.gestart ?? null };
 
     /* Wat had er moeten lopen sinds de laatste run (of sinds het logboek begon), met speelruimte? */
-    const peil = new Date(nu.getTime() - SPEELRUIMTE_MS);
+    // Een campagnevenster duurt hooguit een kwartier. Signaleer uitval binnen dat venster.
+    const speelruimte = t.taak === 'weekendmail' && t.rooster === '* * * * *' ? 120_000 : SPEELRUIMTE_MS;
+    const peil = new Date(nu.getTime() - speelruimte);
     const vanaf = laatste ? new Date(tijd(laatste.gestart)) : logboekSinds;
     const gemist = vanaf && peil > vanaf ? gepland(t, vanaf, peil, 3).length : 0;
 

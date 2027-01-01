@@ -12,6 +12,7 @@ import { leesNieuwsbrief, type Brief } from '@/lib/mailvoorkeur/proef';
 import { bereken, MAX_LEEFTIJD, datum, herhaal, leesOpzet, maandafstand, maat, nieuw, plus, type Bron, type Pakket } from '@/lib/kantoor/pakketten/pakket';
 import { leesActieBron, leesPakketVoorraad } from './actions';
 import { leegPlan, type ActieBron } from '@/lib/kantoor/pakketten/advies';
+import { SocialeKaart, Weekaanbod } from './Kanalen';
 import ActieKiezer from './ActieKiezer';
 import a from './actie.module.css';
 import s from './pakket.module.css';
@@ -191,7 +192,7 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
     <div className={s.blad}>
         <div className={s.balk}>
             <strong>Intern concept</strong><a className={s.spring} href="#pakket-resultaat">Naar jouw actie ↓</a>
-            <span>Er wordt niets gereserveerd, geboekt, gepubliceerd of verstuurd.</span>
+            <span>Samenstellen reserveert geen voorraad. Website, social media en mail vragen elk een aparte keuze.</span>
             <div className={s.knoppen}>
                 <input ref={bestand} type="file" accept=".json" hidden onChange={e => {
                     const f = e.target.files?.[0];
@@ -293,13 +294,14 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                 <p>{concept.controle}</p>
                 <details open><summary>Keuken per afhaalmoment</summary><div>Raming · geen bestellingen</div><p>{concept.keukenplan}</p></details>
                 <details><summary>Website · weekaanbod</summary>
-                    {concept.web ? <small>Voorstel van {datum(concept.web.van)} t/m {datum(concept.web.tot)} · koppel eerst een zichtbaar websiteartikel</small>
+                    {concept.web ? <small>Voorstel van {datum(concept.web.van)} t/m {datum(concept.web.tot)} · beheer de homepage hieronder</small>
                         : <div role="alert">Kort de tekst in met {concept.tekst.length - 400} tekens voor de website.</div>}
                     <p><strong>{p.titel}</strong></p><p>{concept.tekst}</p>{concept.web && <Kopieer key={concept.tekst} tekst={concept.tekst} />}
                 </details>
                 <details><summary>Winkelkaart</summary><p>{concept.kaart}</p><Kopieer key={concept.kaart} tekst={concept.kaart} /></details>
-                <details><summary>Nieuwsbrief · specials</summary><p>{concept.mail}</p><Kopieer key={concept.mail} tekst={concept.mail} /><small>Verzending staat uit. Afmeldlink en afzendergegevens ontbreken nog.</small></details>
-                <details><summary>Instagram en Facebook</summary><p>{concept.post}</p><Kopieer key={concept.post} tekst={concept.post} /><small>Fototip · Zet één portie vooraan en laat de hele doos erachter zien.</small></details>
+                <details><summary>Nieuwsbrief · specials</summary><p>{concept.mail}</p><Kopieer key={concept.mail} tekst={concept.mail} /><small>Planning en definitief akkoord staan in de mailkamer. De verzenddienst voegt de persoonlijke afmeldlink toe.</small></details>
+                <details><summary>Instagram en Facebook</summary><p>{concept.post}</p><Kopieer key={concept.post} tekst={concept.post} /><small>Fototip · Zet één portie vooraan en laat de hele doos erachter zien.</small>
+                    <SocialeKaart key={JSON.stringify([p,bron?.gelezen])} p={p} post={concept.post} gelezen={bron?.gelezen??0}/></details>
                 <Button type="button" onClick={openMail}>Open als weekendmail</Button>
                 <Button type="button" variant="ghost" onClick={() => {
                     const tijd = new Date();
@@ -308,6 +310,7 @@ function Editor({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
                     if (actueel) bewaar('Pakket-' + p.sluit + '-intern.txt', actueel.dossier);
                 }}>Concepten downloaden</Button>
             </section>}
+            <Weekaanbod key={JSON.stringify([p,bron?.gelezen,!!concept])} org={orgId} gebruiker={gebruiker} p={p} gelezen={bron?.gelezen??0} web={concept?.web}/>
             <section>
                 <h2>Volgende ronde</h2>
                 <p>Bewaar je opzet als bestand om later verder te werken. Bij doorschuiven blijven de inhoud en prijs staan. Controleer de winkelbuffer en vul de aantallen opnieuw in.</p>

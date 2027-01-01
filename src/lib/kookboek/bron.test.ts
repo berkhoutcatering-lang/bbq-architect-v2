@@ -5,6 +5,8 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { kaartVan, vanChef, vanGerecht } from './bron';
 
 vi.mock('@/lib/supabase-server',()=>({createServerSupabase:vi.fn()}));
+vi.mock('@/lib/website/verversSignaal',()=>({verversNaAfloop:vi.fn()}));
+vi.mock('@/lib/voorraad/meldingen',()=>({evalueerWinkelMeldingen:vi.fn()}));
 
 const org='11111111-1234-4321-8543-000000000001';
 const klant='11111111-1234-4321-8543-000000000002';

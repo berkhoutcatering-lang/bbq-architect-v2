@@ -1,6 +1,6 @@
 # Tijdtaak en terugmeldingen
 
-Dit voorstel voegt twee routes toe. Beide staan standaard uit. Er is geen wijziging in vercel.json of een actieve taak. De databaseproeven onder docs/mailproef blijven buiten het migratiepad.
+Beide routes staan standaard uit. De [uitrolhandleiding](UITROL.md) bevat de migratie, activering van het minutenrooster en stappen voor herstel.
 
 ## Lokaal testen
 
@@ -8,14 +8,14 @@ Gebruik vanuit de geïnstalleerde Architect-werkkopie zonder omgevingsbestanden 
 
 ## Werking
 
-Een toekomstige planner kan GET of POST gebruiken op /api/cron/weekendmail met de bestaande CRON_SECRET als Bearer. Een lege aanroep kan geen ontvanger, aantal of inhoud kiezen. De proxy laat deze route door. De route zelf controleert het geheim. Geef de website nooit de cron-sleutel.
+De planner kan GET of POST gebruiken op /api/cron/weekendmail met de bestaande CRON_SECRET als Bearer. Een lege aanroep kan geen ontvanger, aantal of inhoud kiezen. De proxy laat deze route door. De route zelf controleert het geheim. Geef de website nooit de cron-sleutel.
 
 Elke aanroep verwerkt maximaal één bevestiging en daarna maximaal acht campagnebrieven, één voor één. Tussen de stappen zit 800 ms rust. Vanaf twintig seconden na de start wordt geen nieuwe brief opgehaald. De laatste brief kan de bestaande tijdslimieten nog gebruiken binnen de zestig seconden van de route. Een mislukte of onzekere bevestiging houdt het campagnedeel voor die aanroep tegen. Elke overdracht gebruikt een eigen herhaalbare sleutel. Als de provider niet tijdig antwoordt, telt de verwerking als onzeker. Verifieer die bij de dienst voordat iemand een herstelpoging overweegt. Het cronlogboek krijgt alleen de uitkomst per onderdeel. Overgedragen betekent aanvaard door de dienst. Bezorging in de inbox is daarmee nog niet bewezen.
 
 | Serverinstelling | Functie |
 | --- | --- |
 | HB_MAIL_BRIEVEN_PER_MINUUT | Eén cijfer van 1 tot en met 8. Zonder instelling geldt 1. De geselecteerde snelheid gaat mee in het akkoord. |
-| HB_MAIL_TAAK | Alleen aan activeert de route. Een automatisch schema ontbreekt. |
+| HB_MAIL_TAAK | Alleen aan activeert de route. Het minutenrooster wordt apart geactiveerd. |
 | HB_MAIL_BRUG, HB_MAIL_SLEUTEL, HB_MAIL_ORGANISATIE_ID | De afgesproken winkel en de bestaande websiteverbinding. |
 | HB_MAIL_BEVESTIGING, HB_MAIL_BEVESTIGINGSORIGIN | Losse schakelaar en HTTPS-origin voor eenmalige bevestigingen. |
 | HB_MAIL_PLANNING, HB_MAIL_TOKEN_SLEUTEL, HB_MAIL_WEBSITE | Losse schakelaar, afzonderlijke interne sleutel en HTTPS-origin voor aanbiedingen en afmeldlinks. |

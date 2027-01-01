@@ -7,6 +7,9 @@ import { gewicht, dec, type Instelling } from '@/lib/kookboek/rekenkamer';
 import { schrijf, type Blad } from '@/lib/kookboek/boek';
 import { meetPartij, telPartij, legeTelling, weging, type Telling, type Maat } from '@/lib/kookboek/inpaktafel';
 import type {Telstand} from '@/lib/kookboek/werkstand';
+import {boekKeukenpartij} from './actions';
+import Etiketten from './Etiketten';
+import {partijcode,vandaagNL,type Ontvangst} from '@/lib/kookboek/ontvangst';
 import Artikelcontrole, { type Artikel } from './Artikelcontrole';
 import s from './inpaktafel.module.css';
 
@@ -27,6 +30,13 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
     const [metingen,weeg]=useState<string[]>(()=>hervat?.metingen??(toonVoorbeeld?['12,42','21,28','9,52','6,72']:delen.map(()=>'')));
     const [telling,tel]=useState<Telling>(()=>hervat?.telling??(toonVoorbeeld?proef:legeTelling()));
     const [code,identificeer]=useState(hervat?.code??(toonVoorbeeld?'PROEF-05':''));
+    const [datum,datumIn]=useState(hervat?.datum??'');
+    const [basisAantal,beginstand]=useState('');
+    const [oudste,vorigeDatum]=useState('');
+    const [ontvangen,geregistreerd]=useState<Ontvangst|null>(null);
+    const [bezig,verwerkt]=useState(false);
+    const [fout,waarschuw]=useState('');
+    const indiening=useRef(false);
     const [route,kies]=useState(toonVoorbeeld?'hand':'');
     const [afdruk,druk]=useState<number[]>([]);
     const [vanaf,eerste]=useState('');
@@ -46,14 +56,38 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
     useEffect(()=>{
         if(demo || !bewerkt.current)return;
         update.current?.(code || metingen.some(Boolean) || Object.values(telling).some(Boolean)
-            ?{code,gemengd:vers,maat,metingen,telling}:null);
-    },[code,vers,maat,metingen,telling,demo]);
+            ?{code,gemengd:vers,maat,metingen,telling,...(datum?{datum}:{})}:null);
+    },[code,vers,maat,metingen,telling,demo,datum]);
     const uit=meetPartij(delen.map(([naam,g]):[string,number] => [naam,g]),metingen,maat);
     const controle=telPartij(uit?.max??0,telling);
     const geteld=!!uit && controle.fout===null;
     const volledig=geteld && !!code.trim() && route!=='' && (!scan||!!artikel);
     const klaar=volledig && gezien;
     const n=controle.nodig??0;
+    const geldigArtikel=!!winkel&&!demo&&artikel?.beheer&&!!artikel.artikel&&!artikel.viaSticker;
+    const geldigLot=partijcode.test(code.trim().toUpperCase());
+    const eersteTelling=artikel?.voorraad===null;
+    const vandaag=vandaagNL();
+    const datumKlaar=datum>=vandaag;
+    const kanOntvangen=klaar&&geldigArtikel&&geldigLot&&datumKlaar&&n>0&&!ontvangen&&
+        (!eersteTelling||(/^\d{1,6}$/.test(basisAantal)&&(Number(basisAantal)===0||oudste>=vandaag)));
+    async function registreer(){
+        if(!kanOntvangen||!artikel||!winkel||!uit||indiening.current)return;
+        const tekst=eersteTelling?'Beginvoorraad '+basisAantal+' stuks zonder de nieuwe partij. ':'';
+        if(!window.confirm(tekst+'Partij '+code.trim().toUpperCase()+': '+n+' stuks '+artikel.naam+' bijboeken? Controleer dat deze partij nog niet op een andere manier is geboekt.'))return;
+        indiening.current=true;verwerkt(true);waarschuw('');
+        try{
+            const r=await boekKeukenpartij({
+                org:winkel,gebruiker:artikel.gebruiker,product:artikel.id,artikel:artikel.artikel,ean:artikel.ean,
+                partij:code.trim(),recept:kaart.id,verwacht:artikel.voorraad,versie:artikel.versie,
+                nulmeting:eersteTelling?basisAantal:null,oudste:eersteTelling&&Number(basisAantal)>0?oudste:null,datum,
+                telling,maat,weging:delen.map(([,per],j)=>({per,waarde:metingen[j]})),akkoord:gezien,ontvangst:route,
+            });
+            if('error' in r){waarschuw(r.error);return;}
+            geregistreerd(r);opgeslagen(false);onthoud(true);wijzig(true);
+        }catch{waarschuw('Boeking niet bevestigd. Controleer het logboek. Gebruik bij opnieuw proberen dezelfde partijcode.');}
+        finally{indiening.current=false;verwerkt(false);}
+    }
     const beginNr=Number(vanaf||1),eindNr=Number(tot||n);
     const kanPrinten=code.trim() && n>0 && beginNr>0 && beginNr<=eindNr && eindNr<=n && eindNr-beginNr<250;
     function etiketten(){
@@ -83,10 +117,10 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
         onthoud(v);wijzig(v);opgeslagen(!v);meld('');
     }
     function bewerk(){
-        bewerkt.current=true;toonHervatting(false);status(true);vink(false);
+        bewerkt.current=true;toonHervatting(false);status(true);vink(false);waarschuw('');
     }
     function ontkoppel(){
-        koppel(null);controleer(false);reset(r=>r+1);kies('');
+        koppel(null);controleer(false);reset(r=>r+1);kies('');beginstand('');vorigeDatum('');datumIn('');
     }
     function partij(waarde:string){
         if(code===waarde)return;
@@ -102,7 +136,7 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
     }
     function opnieuw(gemengd:boolean){
         if((open||(!demo&&(metingen.some(Boolean)||Object.values(telling).some(Boolean)))) && !window.confirm('Huidige weging en telling wissen en opnieuw beginnen?'))return;
-        ontkoppel();oudeCode.current='';eerste('');laatste('');toonHervatting(false);bewerkt.current=true;voorbeeld(false);modus(gemengd);zetMaat('kg');
+        geregistreerd(null);waarschuw('');ontkoppel();oudeCode.current='';eerste('');laatste('');toonHervatting(false);bewerkt.current=true;voorbeeld(false);modus(gemengd);zetMaat('kg');
         weeg((gemengd?kaart.scheppen:kaart.vulling).map(()=>''));
         tel(legeTelling());vink(false);identificeer('');kies('');status(false);opgeslagen(false);
     }
@@ -116,7 +150,7 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
     }
     function aantalWijzigen(k:keyof Telling,v:string){
         bewerk();
-        if(!demo&&(scan||route))ontkoppel();
+        if(!demo && (k==="gevuld"||k==="apart") && (scan||route))ontkoppel();
         const vanaf=volgorde.indexOf(k);
         if(vanaf<2){eerste('');laatste('');}
         const t={...telling,[k]:v};
@@ -134,7 +168,8 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
     function bewaar(){
         if(!uit||!klaar)return;
         const verslag={
-            formaat:'HB-inpakproef-1',voorbeeld:demo,voorraad_geboekt:false,verkoopetiket:false,
+            formaat:'HB-inpakproef-1',voorbeeld:demo,voorraad_geboekt:!!ontvangen,verkoopetiket:false,
+            ontvangstbewijs:ontvangen,houdbaar:datum||null,
             winkel:winkel??null,artikel:artikel?{id:artikel.id,naam:artikel.naam}:null,
             recept:kaart.id,naam:kaart.naam,partij:code.trim(),vastgelegd_op:new Date().toISOString(),
             rekenbasis:{omschrijving:basis,uitvoering:jus||null,plan:inkoop.gepland,binnen:inkoop.werkelijk,eenheid,
@@ -151,13 +186,13 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
     return <section data-etiketten={afdruk.length>0} className={s.tafel} aria-label="Inpaktafel">
         <div className={s.kop}>
             <div>
-                <span className={s.klein}>{kaart.id} &nbsp; / &nbsp; {demo?'Voorbeeld met fictieve metingen':'Eigen telling · lokaal'}</span>
+                <span className={s.klein}>{kaart.id} &nbsp; / &nbsp; {demo?'Voorbeeld met fictieve metingen':winkel?'Eigen telling · Architect':'Eigen telling · lokaal'}</span>
                 <h1>Inpaktafel</h1>
                 <p>{kaart.naam}{jus?' · '+jus:''}</p>
             </div>
             <div className={s.acties}>
-                <Button type="button" variant="ghost" onClick={terug} icon={<ArrowLeft size={17}/>}>Werkkaart</Button>
-                <Button type="button" onClick={()=>opnieuw(!!kaart.scheppen.length)}>{demo?'Start eigen telling':'Nieuwe telling'}</Button>
+                <Button type="button" variant="ghost" disabled={bezig} onClick={terug} icon={<ArrowLeft size={17}/>}>Werkkaart</Button>
+                <Button type="button" disabled={bezig} onClick={()=>opnieuw(!!kaart.scheppen.length)}>{demo?'Start eigen telling':'Nieuwe telling'}</Button>
             </div>
         </div>
         <div className={s.bord} aria-live={zichtbaar?'polite':'off'}>
@@ -171,7 +206,8 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
         </div>
         {demo&&<p className={s.demo}>Proefdag met verzonnen wegingen en tellingen. Kies <b>Start eigen telling</b> voor lege velden.</p>}
         <div className={s.kolommen}>
-            <div className={s.deel}>
+
+            <div className={s.deel} inert={bezig||!!ontvangen}>
                 <div className={s.flex}><span className={s.klein}>01 &nbsp; / &nbsp; Opbrengst</span>
                     <Button type="button" variant="ghost" disabled={onjuist} onClick={()=>{
                         const n=maat==='g'?'kg':'g';
@@ -217,6 +253,7 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
             <div className={s.deel}>
                 <span className={s.klein}>02 &nbsp; / &nbsp; Inpakken</span>
                 <h2>Tel de bakken</h2>
+                <div inert={bezig||!!ontvangen}>
                 <label className={s.code}>Partijcode
                     <input value={code} readOnly={demo} maxLength={48} placeholder="Eigen code, bijvoorbeeld A01"
                         onFocus={()=>{oudeCode.current=code;}} onBlur={()=>{oudeCode.current=code;}} onChange={e=>partij(e.target.value)}/></label>
@@ -259,10 +296,23 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
                 </>}
                 <div className={s.controle}>
                     <span className={s.klein}>03 &nbsp; / &nbsp; Voorraadcontrole</span>
-                    {winkel&&!demo&&geteld&&<Artikelcontrole key={ronde} winkel={winkel} kies={(a,actief)=>{
-                        bewerk();koppel(a);controleer(actief);kies(a?a.viaSticker?'sticker':'hand':'');
+                    {winkel&&!demo&&n>0&&<Artikelcontrole key={ronde} winkel={winkel} kies={(a,actief)=>{
+                        bewerk();beginstand('');vorigeDatum('');
+                        if(!a)datumIn('');
+                        koppel(a);controleer(actief);kies(a?a.viaSticker?'sticker':'hand':'');
                     }}/>}
                     {artikel&&<p>Gecontroleerd artikel · <b>{artikel.naam}</b></p>}
+                    {artikel&&!artikel.beheer&&<p>Voor verkoopetiketten en ontvangst is een beheerder nodig.</p>}
+                    {geldigArtikel&&artikel&&<>
+                        {!geldigLot&&<p>Gebruik een unieke partijcode van maximaal 48 tekens met letters, cijfers, punt, streepje, onderstreping of schuine streep. Begin met een letter of cijfer.</p>}
+                        <label>Gecontroleerde houdbaarheidsdatum
+                            <input type="date" min={vandaag} value={datum} onChange={e=>{bewerk();datumIn(e.target.value);}}/></label>
+                    </>}
+                </div></div>
+                {geldigArtikel&&artikel&&geldigLot&&datumKlaar&&<Etiketten
+                    key={JSON.stringify([artikel,code.trim(),n,datum])} artikel={artikel} datum={datum} partij={code.trim().toUpperCase()} aantal={n}/>}
+                <div className={s.controle}>
+                    <div inert={bezig||!!ontvangen}>
                     <label>Boekt de originele sticker al voorraad?
                         <select disabled={!geteld||scan} value={route} onChange={e=>{bewerk();kies(e.target.value);}}>
                             <option value="">Nog onbekend</option><option value="hand">Nee, handmatige telling</option><option value="sticker">Ja, via de sticker</option>
@@ -270,23 +320,41 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
                     </label>
                     <p className={s.uitleg}>{routeTekst}</p>
                     {geteld&&!code.trim()&&<p>Vul een partijcode in.</p>}
+                    {geldigArtikel&&eersteTelling&&<div className={s.resultaat}>
+                        <strong>Eerste telling van dit artikel</strong>
+                        <p>Tel alle eerder aanwezige bakken, ook gereserveerde. Laat deze nieuwe partij erbuiten. Vul 0 in als er nog niets lag.</p>
+                        <label>Al aanwezig vóór deze partij<input inputMode="numeric" value={basisAantal} maxLength={6}
+                         onChange={e=>{if(/^\d*$/.test(e.target.value)){bewerk();beginstand(e.target.value);if(!Number(e.target.value))vorigeDatum('');}}}/></label>
+                        {Number(basisAantal)>0&&<label>Oudste houdbaarheidsdatum al aanwezige bakken
+                            <input type="date" min={vandaag} value={oudste} onChange={e=>{bewerk();vorigeDatum(e.target.value);}}/></label>}
+                    </div>}
                     <label className={s.bevestig}><input type="checkbox" disabled={!volledig} checked={gezien} onChange={e=>{status(true);vink(e.target.checked);}}/>
                         {demo?'Ik heb de proefuitkomst bekeken.':'Ik heb de partij, bakjes en reserveringen gecontroleerd.'}</label>
+                    </div>
+                    {geldigArtikel&&!ontvangen&&<div className={s.resultaat}>
+                        <p>Je ontvangt {n} stuks. De kassa verwerkt winkelreserveringen apart. Het printen, scannen of tellen zelf boekt niets.</p>
+                        <Button type="button" disabled={!kanOntvangen||bezig} loading={bezig} onClick={registreer}>Ontvang {n} stuks in winkelvoorraad</Button>
+                        {fout&&<p role="alert">{fout}</p>}
+                    </div>}
+                    {ontvangen&&<div role="status" className={s.resultaat}>
+                        <strong>{ontvangen.bestond?'Reeds geboekt · geen tweede ontvangst':'Ontvangst bevestigd'}</strong>
+                        <p>{ontvangen.partij} · {ontvangen.aantal} stuks · logboek {ontvangen.mutatie}. Bewaar het telrapport.</p>
+                    </div>}
                     <div className={s.acties}>
-                        <Button type="button" disabled={!klaar} onClick={bewaar} icon={<Download size={15}/>}>Bewaar telrapport</Button>
-                        <Button type="button" variant="ghost" disabled={!klaar} onClick={()=>window.print()} icon={<Printer size={15}/>}>Print telblad</Button>
+                        <Button type="button" disabled={!klaar||bezig} onClick={bewaar} icon={<Download size={15}/>}>Bewaar telrapport</Button>
+                        <Button type="button" variant="ghost" disabled={!klaar||bezig} onClick={()=>window.print()} icon={<Printer size={15}/>}>Print telblad</Button>
                     </div>
                     {artikel&&klaar&&<div className={s.resultaat}>
                         <a target="_blank" rel="noopener noreferrer" href={'/voorraad/winkel?product='+encodeURIComponent(artikel.id)}>Open {artikel.naam} in de winkelvoorraad ↗</a>
-                        <p>{artikel.viaSticker?'Controleer de ontvangst. Boek deze partij niet opnieuw.':
+                        {!ontvangen&&<p>{artikel.viaSticker?'Controleer de ontvangst. Boek deze partij niet opnieuw.':
                             artikel.voorraad===null?'Tel eerst de volledige winkelvoorraad van dit artikel.':
-                            'Controleer het logboek. Het aantal vrij in deze partij is geen nieuwe winkelstand.'}</p>
+                            'Controleer het logboek. Het aantal vrij in deze partij is geen nieuwe winkelstand.'}</p>}
                     </div>}
                     {opslaan&&<p role="status">Download aangevraagd. Controleer je bestanden.</p>}
                 </div>
             </div>
         </div>
-        <p className={s.voet}>De telling boekt geen voorraad en maakt geen verkoopetiketten. Werkdag bewaren neemt je eigen metingen en recepten mee. Het telrapport is voor je administratie.</p>
+        <p className={s.voet}>{winkel&&!demo?'Ontvangst gebeurt alleen via de aparte boekingsknop.':'In deze versie wordt geen voorraad geboekt en maak je alleen interne stickers.'} Werkdag bewaren neemt je eigen metingen en recepten mee. Het telrapport is voor je administratie.</p>
         {afdruk.length>0&&<div className={s.vellen}>
             {afdruk.map(nr=><div key={nr}>
                 <span>Hop &amp; Bites · {demo?'FICTIEVE PROEF':'ALLEEN INTERN'}</span>
@@ -303,7 +371,7 @@ export default function Inpaktafel({kaart,terug,toonVoorbeeld,plan,basis,inkoop,
                 <h2>Inpakcontrole</h2>
                 {artikel&&<p>Winkelartikel · {artikel.naam}</p>}
                 {volgorde.map(k=><div className={s.flex} key={k}><span>{titels[k]}</span><b>{telling[k]}</b></div>)}
-                <p>{routeTekst}</p><p>Geen voorraad geboekt. Geen verkoopetiket.</p>
+                <p>{routeTekst}</p><p>{ontvangen?'Ontvangst · '+ontvangen.aantal+' stuks · logboek '+ontvangen.mutatie:'Geen voorraad geboekt.'} Geen verkoopetiket.</p>
             </>}
         </div>
     </section>;

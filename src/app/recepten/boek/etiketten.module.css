@@ -1,0 +1,12 @@
+.paneel{margin:12px 0 24px;padding:15px clamp(12px,2.4vw,27px);border:1px solid var(--lijn);border-left:4px solid var(--koper);border-radius:5px;background:var(--blad);overflow-wrap:anywhere}
+.paneel summary{cursor:pointer;font-size:17px;font-weight:700}
+.paneel .velden{border:0;border-top:1px solid var(--lijn);margin:22px 0 0;padding:4px 0 0;min-width:0}
+.paneel .velden legend{font-weight:bold;font-size:16px;padding-right:10px}
+.paneel p{font-size:14px}
+.paneel .velden label.vink{display:flex;align-items:center;gap:12px}
+.paneel .velden label.vink input{flex-shrink:0;accent-color:var(--den);width:20px;height:20px}
+.knoppen{display:flex;gap:9px;flex-wrap:wrap}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:0 12px}
+.voorbeeld,.bericht{padding:10px 12px;background:#edf0e5;border-radius:4px}
+.voorbeeld strong{text-decoration:underline}
+@media print{.paneel{display:none!important}}

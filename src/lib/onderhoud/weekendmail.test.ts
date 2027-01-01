@@ -26,3 +26,11 @@ it('gebruikt bij latere planning alleen het echte rooster en signaleert gemiste 
     expect(rooster).toHaveLength(1);
     expect(bolletjes({taken:rooster,runs:[oud],nu,logboekSinds})[0]).toMatchObject({kleur:'rood'});
 });
+
+it('signaleert bij een minutenrooster een gemiste start al binnen het verzendvenster', () => {
+    const rooster = alleTaken([{path:'/api/cron/weekendmail',schedule:'* * * * *'}]).filter(t=>t.taak===taak);
+    const lees=(gestart:string)=>bolletjes({taken:rooster,runs:[{...oud,gestart}],nu,logboekSinds})[0].kleur;
+    expect(lees('2027-01-01T09:58:00Z')).toBe('groen');
+    expect(lees('2027-01-01T09:57:30Z')).toBe('oranje');
+    expect(lees('2027-01-01T09:56:30Z')).toBe('rood');
+});
