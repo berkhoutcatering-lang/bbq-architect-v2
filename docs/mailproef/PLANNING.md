@@ -10,10 +10,10 @@ De proef werkt met de klok van Schoonoord en een open scherm. De klok kan ook va
 
 ## Serverproef
 
-De code voor server en scherm is gescheiden. Het scherm bedient alleen de oefenlijst. Er is geen route voor een echte campagne, geen actieve achtergrondtaak en geen client met toegang tot een verzenddienst.
+De eerste drie stappen bedienen alleen de oefenlijst. De aparte [winkelplanning](INHOUD.md) gebruikt de actuele tekst, een nieuwe ontvangersselectie en een eigen akkoord. De [tijdtaak](TAAK.md) en de route voor ondertekende terugmeldingen zijn standaard gesloten. Er is geen actief tijdschema.
 
 - De serverfuncties lezen het account van de ingelogde gebruiker. De database accepteert een opdracht uitsluitend van de vooraf aangewezen actieve beheerder van de eigen winkel. Deze rol is standaard leeg. Oude formulieren moeten afzonderlijk zijn gecontroleerd. Een onbekende afmeldlink houdt alle aanbiedingen voor deze winkel tegen tot de blokkade is opgehelderd.
-- Een akkoord geldt voor een vaste selectie, één winkel, één onderwerp en één tijd. Een vingerafdruk per geadresseerde bindt ook het adres, de afzender en de persoonlijke afmelding. De wachtrij bewaart referenties en hashes. De leesbare inhoud en tokens moeten bij gebruik uit een aparte vertrouwde bron komen.
+- Een akkoord geldt voor een vaste selectie, één winkel, één onderwerp en één tijd. Een vingerafdruk per geadresseerde bindt ook het adres, de afzender en de persoonlijke afmelding. De wachtrij bewaart referenties en hashes. De aparte servermodule voor de winkelplanning levert de goedgekeurde tekst en berekent de persoonlijke link bij gebruik.
 - Eén taak haalt hoogstens één brief op. De controles toetsen akkoord, tijdvenster en toestemming opnieuw. De klant kan tussentijds afmelden. De laatste controle leest de opdracht en de toestemming samen in één databasemoment. De eerste van reserveringssluiting en vijftien minuten na het geplande moment is de laatste grens. De vijftien minuten zijn een proefkeuze.
 - De adapter voor het bestaande Resend-model gebruikt individuele platte tekst en een stabiel kenmerk per opdracht. Een positieve reactie betekent overdracht aan de dienst. Bij een afwijzing of een onduidelijk antwoord blijft de taak onzeker. Als zelfs het vastleggen van de reactie mislukt, blijft de taak in behandeling. Geen van beide gaat vanzelf opnieuw. Controleer dan eerst de dienst.
 
@@ -31,4 +31,4 @@ Met de bevestigingsmodule laadt de test eerst het register en vervolgens de dubb
 
 ## Nog te toetsen vóór gebruik met klanten
 
-Koppel een gecontroleerde opslag voor de onveranderlijke inhoud en persoonlijke links. Laat de eigenaar in een beveiligde omgeving de getoonde selectie en versie goedkeuren. Sluit pas na controle van de oude verzoeken de afzender, providerblokkades, klachten, afwijzingen en bewaking van vastgelopen taken aan. Beslis apart over sleutelbeheer, bewaartermijnen, het geldige tijdvenster en herstel bij fouten. Beperk toegangslogs voor persoonlijke afmeldlinks. Test gelijktijdige verbindingen, herstel na uitval en de echte toegangsregels op een apart project. De periode tussen de laatste databasecontrole en de externe overdracht vraagt een aanvullende blokkade bij de dienst.
+Controleer onder de werkelijke toegangsregels de opslag, afmeldlinks, goedkeuringsrechten, capaciteit, providerblokkades en terugmeldingen. Beoordeel alle oude verzoeken. Regel bewaking van vastgelopen taken, sleutelbeheer, bewaartermijnen en herstel bij fouten. Beperk toegangslogs voor persoonlijke afmeldlinks. Test gelijktijdige verbindingen en herstel na uitval op een apart project. De periode tussen de laatste databasecontrole en de externe overdracht vraagt een aanvullende blokkade bij de dienst.

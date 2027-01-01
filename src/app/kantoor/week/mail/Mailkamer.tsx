@@ -7,6 +7,7 @@ import { Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { useOrg } from '@/lib/OrgContext';
 import { useAuth } from '@/lib/AuthContext';
 import { bewaarBrief, openBrief, geldig, leesNieuwsbrief, oefenlijst, planProef, toetsProef, uitsluiting, voorbeeld, type Brief, type Ronde } from '@/lib/mailvoorkeur/proef';
+import AkkoordPaneel from './AkkoordPaneel';
 import Dossiers from './Dossiers';
 import Tijdplan from './Planning';
 import s from './mail.module.css';
@@ -153,6 +154,7 @@ function Proef({ orgId, gebruiker }: { orgId: string; gebruiker: string }) {
             </section>
         </div>
         {ronde && <Tijdplan ronde={ronde} brief={brief} lijst={lijst} controle={uitslag && !uitslag.fout ? uitslag.ids : null} bereikbaar={!storing} />}
+        <AkkoordPaneel key={JSON.stringify([orgId,gebruiker,brief])} orgId={orgId} gebruiker={gebruiker} brief={brief} />
         <Dossiers orgId={orgId} gebruiker={gebruiker} />
     </div>;
 }

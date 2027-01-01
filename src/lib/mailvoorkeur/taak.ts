@@ -1,0 +1,60 @@
+import 'server-only';
+
+import { Resend } from 'resend';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { instelling } from './ontvangst';
+import { maakBezorger, verwerkVolgende } from './campagneServer';
+import { campagneBron } from './campagneBron';
+import { bevestigingsinstelling, verstuurVolgendeBevestiging } from './bevestigen';
+import { leesBrief, planningInstelling } from './inhoud';
+
+/** Blokkades blijven ook bij een gepauzeerde verzendtaak binnenkomen. */
+export function terugmelding() {
+    const org = process.env.HB_MAIL_ORGANISATIE_ID;
+    const van = process.env.HB_MAIL_VAN;
+    const api = process.env.HB_MAIL_RESEND_API_KEY;
+    const geheim = process.env.HB_MAIL_WEBHOOK_SECRET;
+    if (process.env.HB_MAIL_TERUG !== 'aan' || !org || !z.uuid().safeParse(org).success ||
+        !van || !z.email().max(200).safeParse(van).success ||
+        !api || !/^re_[a-zA-Z0-9_-]{20,128}$/.test(api) ||
+        !geheim || !/^whsec_[a-zA-Z0-9+/_-]{20,160}={0,2}$/.test(geheim)) return null;
+    const label = createHash('sha256').update('weekendmail-'+org).digest('hex').slice(0,24);
+    return { org,van:van.toLowerCase(),api,geheim,label };
+}
+
+type Uitkomst = { ok:boolean; bevestiging:string; campagne:string };
+
+/** Maximaal één bevestiging en één campagnemail per aanroep, zonder lussen of retries. */
+export async function draaiMailtaak():Promise<Uitkomst> {
+    const resultaat = { ok:false, bevestiging:'uit', campagne:'uit' };
+    const terug = terugmelding();
+    const org = instelling()?.org;
+    const planning = process.env.HB_MAIL_PLANNING || 'uit';
+    const bevestigen = process.env.HB_MAIL_BEVESTIGING || 'uit';
+    if (process.env.HB_MAIL_TAAK !== 'aan' || !terug || !org || org !== terug.org ||
+        ![planning,bevestigen].every(v => v==='aan' || v==='uit') ||
+        (planning !== 'aan' && bevestigen !== 'aan') ||
+        (process.env.RESEND_BASE_URL && process.env.RESEND_BASE_URL !== 'https://api.resend.com')) return resultaat;
+
+    const plan = planning === 'aan' ? planningInstelling() : null;
+    if (planning === 'aan' && (!plan || plan.org !== org || plan.van.toLowerCase() !== terug.van)) return resultaat;
+    if (bevestigen === 'aan' && bevestigingsinstelling()?.org !== org) return resultaat;
+
+    const client = new Resend(terug.api);
+    const bezorg = maakBezorger({emails:{send:async (brief,instellingen)=>{
+        // Resend 6.10 geeft de opties door aan fetch. Een afgebroken overdracht blijft onzeker.
+        const opties = {...instellingen,signal:AbortSignal.timeout(6000),redirect:'error' as const};
+        return client.emails.send({...brief,tags:[{name:'hb_mail',value:terug.label}]},opties);
+    }}},terug.van);
+
+    if (bevestigen === 'aan') {
+        resultaat.bevestiging = await verstuurVolgendeBevestiging(bezorg);
+        if (!['overgedragen','leeg'].includes(resultaat.bevestiging)) return resultaat;
+    }
+    if (plan) {
+        resultaat.campagne = await verwerkVolgende(campagneBron(leesBrief),{van:terug.van,website:plan.website,bezorg});
+        if (!['overgedragen','leeg','geblokkeerd'].includes(resultaat.campagne)) return resultaat;
+    }
+    return {...resultaat,ok:true};
+}
