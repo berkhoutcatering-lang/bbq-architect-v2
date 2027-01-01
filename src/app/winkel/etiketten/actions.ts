@@ -14,6 +14,7 @@ import { revalidatePath } from 'next/cache';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { ALLERGEENWOORDEN, nietAangevinkt, ordenAllergenen } from '@/lib/etiket/allergenen';
 import { maaktKring, type Onderdeel } from '@/lib/etiket/berekenen';
+import { artikelSleutel, isArtikelnummer, zonderDubbele, type InkoopTreffer } from '@/lib/etiket/inkoop';
 import { BRONNEN, bronnenVan, etiketRegels, laadEtiketten, meelopers, nogNietInDatabase, type EtiketRegel } from '@/lib/etiket/gegevens';
 import { controleerEtiket } from '@/lib/winkel/opGewicht';
 
@@ -23,6 +24,7 @@ export interface Gevolg { mee: string[]; wacht: string[]; mislukt: string[] }
 
 const NIET_INGELOGD = { error: 'Je bent niet ingelogd.' };
 const NIET_KLAAR = { error: 'De database kent dit nog niet. Er is niets bewaard.' };
+const AL_EEN_KAART = { error: 'Van dit product heb je al een kaart. Zoek hem op bij Ingekocht.' };
 const eersteFout = (e: z.ZodError) => e.issues[0]?.message ?? 'Controleer de velden';
 
 async function ingelogdMetOrg() {
@@ -97,6 +99,12 @@ export async function bewaarKaart(input: unknown): Promise<ActionResult<{ id: st
     }
     const s = await ingelogdMetOrg();
     if (!s) return NIET_INGELOGD;
+    /* De catalogus heeft sommige artikelen twee keer; het nummer is hetzelfde artikel. */
+    const artikel = artikelSleutel(v);
+    if (!id && artikel) {
+        const { data: al } = await s.supabase.from('productkaarten').select('leverancier, artikelnummer').eq('organization_id', s.orgId).eq('artikelnummer', v.artikelnummer!).limit(20);
+        if ((al ?? []).some((k) => artikelSleutel(k) === artikel)) return AL_EEN_KAART;
+    }
     const rij = {
         ...v, kan_bevatten: v.kan_bevatten.filter((w) => !v.bevat.includes(w)),
         bevestigd_at: bevestig ? new Date().toISOString() : null, bevestigd_door: bevestig ? s.user.id : null, updated_at: new Date().toISOString(),
@@ -106,7 +114,7 @@ export async function bewaarKaart(input: unknown): Promise<ActionResult<{ id: st
         : await s.supabase.from('productkaarten').insert({ ...rij, organization_id: s.orgId }).select('id').maybeSingle();
     if (error) {
         if (nogNietInDatabase(error.code)) return NIET_KLAAR;
-        if (error.code === '23505') return { error: 'Van dit product heb je al een kaart. Zoek hem op bij Ingekocht.' };
+        if (error.code === '23505') return AL_EEN_KAART;
         console.error('[etiketten] kaart bewaren mislukt:', error.message);
         return { error: 'De productkaart kon niet bewaard worden.' };
     }
@@ -118,24 +126,28 @@ export async function bewaarKaart(input: unknown): Promise<ActionResult<{ id: st
 
 /* ── Zoeken in wat je inkoopt ────────────────────────────────────────────── */
 
-export interface InkoopTreffer { id: number; naam: string; leverancier: string | null; artikelnummer: string | null; url: string | null }
+const TOON = 60;
+const LEES = 150;
+export interface InkoopUitslag { treffers: InkoopTreffer[]; /** Er zijn er meer dan we laten zien. */ meer: boolean }
 
-export async function zoekInkoop(input: unknown): Promise<ActionResult<InkoopTreffer[]>> {
+export async function zoekInkoop(input: unknown): Promise<ActionResult<InkoopUitslag>> {
     const parsed = z.string().trim().min(2).max(80).safeParse(input);
-    if (!parsed.success) return { data: [] };
+    if (!parsed.success) return { data: { treffers: [], meer: false } };
     const s = await ingelogdMetOrg();
     if (!s) return NIET_INGELOGD;
     let q = s.supabase.from('supplier_products').select('id, name, supplier_sku, product_url, leveranciers(naam)').eq('organization_id', s.orgId);
-    for (const w of parsed.data.split(/\s+/).slice(0, 6)) q = q.ilike('name', `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-    const { data, error } = await q.order('name').order('id').limit(25);
+    for (const w of parsed.data.split(/\s+/).slice(0, 6)) {
+        q = isArtikelnummer(w) ? q.or(`name.ilike.%${w}%,supplier_sku.ilike.${w}%`) : q.ilike('name', `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    }
+    const { data, error } = await q.order('name').order('id').limit(LEES);
     if (error) { console.error('[etiketten] zoeken mislukt:', error.message); return { error: 'Zoeken bij de groothandel lukt nu niet.' }; }
-    return {
-        data: ((data ?? []) as Record<string, unknown>[]).map((r) => {
-            const l = r.leveranciers as { naam: string } | { naam: string }[] | null;
-            const url = r.product_url as string | null;
-            return { id: Number(r.id), naam: String(r.name), leverancier: (Array.isArray(l) ? l[0]?.naam : l?.naam) ?? null, artikelnummer: (r.supplier_sku as string | null) ?? null, url: url?.startsWith('https://') ? url : null };
-        }),
-    };
+    const rijen = (data ?? []) as Record<string, unknown>[];
+    const uniek = zonderDubbele(rijen.map((r): InkoopTreffer => {
+        const l = r.leveranciers as { naam: string } | { naam: string }[] | null;
+        const url = r.product_url as string | null;
+        return { id: Number(r.id), naam: String(r.name), leverancier: (Array.isArray(l) ? l[0]?.naam : l?.naam) ?? null, artikelnummer: (r.supplier_sku as string | null) ?? null, url: url?.startsWith('https://') ? url : null };
+    }));
+    return { data: { treffers: uniek.slice(0, TOON), meer: uniek.length > TOON || rijen.length === LEES } };
 }
 
 /* ── Receptuur ───────────────────────────────────────────────────────────── */

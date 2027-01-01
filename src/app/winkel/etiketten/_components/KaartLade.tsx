@@ -12,6 +12,7 @@ import { useToast } from '@/components/Toast';
 import Drawer from '@/app/verkoop/webshop/_components/Drawer';
 import { ALLERGENEN, SOORTEN, leesLeverancierstekst, nietAangevinkt, ordenAllergenen, zonderOpmaak, type Allergeen } from '@/lib/etiket/allergenen';
 import { BRONNEN, type BronSoort, type Kaart } from '@/lib/etiket/gegevens';
+import { kortEtiketnaam } from '@/lib/etiket/inkoop';
 import { bewaarKaart } from '../actions';
 import { meldGevolg } from './melden';
 
@@ -52,7 +53,7 @@ export default function KaartLade({ begin, onClose, onBewaard }: { begin: KaartB
     const toast = useToast();
     const [bezig, start] = useTransition();
     const [naam, setNaam] = useState(begin.naam);
-    const [etiketnaam, setEtiketnaam] = useState(begin.etiketnaam ?? begin.naam.toLowerCase());
+    const [etiketnaam, setEtiketnaam] = useState(begin.etiketnaam ?? kortEtiketnaam(begin.naam));
     /* Zolang je de etiketnaam niet zelf typt, loopt hij mee met de productnaam. */
     const [eigenNaam, setEigenNaam] = useState(begin.etiketnaam != null);
     const [ingredienten, setIngredienten] = useState(begin.ingredienten ?? '');
@@ -133,7 +134,7 @@ export default function KaartLade({ begin, onClose, onBewaard }: { begin: KaartB
             <div className="et-blok">
                 <div className="kf-field">
                     <label className="kf-label" htmlFor="et-naam">Product</label>
-                    <input id="et-naam" className="kf-input" value={naam} maxLength={200} onChange={(e) => { setNaam(e.target.value); if (!eigenNaam) setEtiketnaam(e.target.value.toLowerCase()); }} />
+                    <input id="et-naam" className="kf-input" value={naam} maxLength={200} onChange={(e) => { setNaam(e.target.value); if (!eigenNaam) setEtiketnaam(kortEtiketnaam(e.target.value)); }} />
                 </div>
                 <div className="kf-field">
                     <label className="kf-label" htmlFor="et-etiketnaam">Zo heet het op je etiket</label>

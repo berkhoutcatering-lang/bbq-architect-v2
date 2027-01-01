@@ -137,8 +137,8 @@ export function zonderOpmaak(tekst: string): string {
     return tekst
         .replace(/[*{}]/g, '')
         .replace(WOORD, (w) => {
-            /* "MOSTERDzaad", "MELK": hoofdletters als nadruk. Afkortingen (E412, BBQ, MSG) blijven. */
-            const nadruk = /\p{Lu}{3}/u.test(w) && allergeenInWoord(w) != null;
+            /* "MOSTERDzaad", "EIgeel": hoofdletters als nadruk. Afkortingen (E412, BBQ, MSG) blijven. */
+            const nadruk = /\p{Lu}{2}/u.test(w) && allergeenInWoord(w) != null;
             return nadruk ? w.toLowerCase() : w;
         });
 }

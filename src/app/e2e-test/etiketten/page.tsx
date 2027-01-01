@@ -27,6 +27,7 @@ const KAARTEN: Kaart[] = [
     k('k5', 'Paprikapoeder gerookt, bus 500 g', 'gerookt paprikapoeder'),
     k('k6', 'Mosterdpoeder, bus 400 g', 'mosterdpoeder', { bevat: ['mosterd'], bron_soort: 'verpakking' }),
     k('k7', 'Buikspek met zwoerd', 'buikspek'),
+    k('k8', 'Boerensalade', 'boerensalade', { ingredienten: 'ei 40%, mayonaise (raapolie, eigeel, mosterd), zout', bevat: ['ei', 'mosterd'], bron_soort: 'leverancier' }),
 ];
 const RUB: Onderdeel[] = [o('zeezout', { kaart_id: 'k4', gram: 200 }), o('gerookt paprikapoeder', { kaart_id: 'k5', gram: 150 }), o('mosterdpoeder', { kaart_id: 'k6', gram: 40 })];
 const BOUWSTENEN: Bouwsteen[] = [
@@ -42,6 +43,7 @@ const PRODUCTEN: EtiketProduct[] = [
     p('p4', 'Pulled pork', { onderdelen: [o('varkensnek', { kaart_id: 'k1' }), o('huisrub', { component_id: 1 })] }),
     p('p5', 'Oude kaas', { ingredienten: ['*melk*', 'zout', 'stremsel'], allergenen: ['melk'] }),
     p('p6', 'Gehaktballetjes'),
+    p('p8', 'Boerensalade', { onderdelen: [o('boerensalade', { kaart_id: 'k8' })] }),
     p('p7', 'Mosterd, potje', { opGewicht: false }),
 ];
 

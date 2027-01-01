@@ -60,10 +60,30 @@ describe('berekenEtiket', () => {
         expect(u.etiket).toEqual({ ingredienten: [], allergenen: ['melk'] });
     });
     it('een allergeen dat de tekst niet noemt komt erachter te staan', () => {
-        const u = berekenEtiket([regel({ kaart_id: 'w' })], bronnen([kaart('w', { etiketnaam: 'worcestersaus', ingredienten: 'azijn, suiker', bevat: ['gluten', 'gerst', 'vis'] })]));
-        expect(u.etiket.ingredienten).toEqual(['worcestersaus (azijn, suiker; bevat: *gluten* (*gerst*), *vis*)']);
+        const u = berekenEtiket([regel({ kaart_id: 'varkensprocureur' }), regel({ kaart_id: 'w' })], bronnen([vlees, kaart('w', { etiketnaam: 'worcestersaus', ingredienten: 'azijn, suiker', bevat: ['gluten', 'gerst', 'vis'] })]));
+        expect(u.etiket.ingredienten).toEqual(['varkensprocureur', 'worcestersaus (azijn, suiker; bevat: *gluten* (*gerst*), *vis*)']);
         expect(controleerEtiket(u.etiket)).toBeNull();
-        expect(berekenEtiket([regel({ kaart_id: 'u' })], bronnen([kaart('u', { etiketnaam: 'gebakken uien', bevat: ['gluten'] })])).etiket.ingredienten).toEqual(['gebakken uien (bevat: *gluten*)']);
+        expect(berekenEtiket([regel({ kaart_id: 'varkensprocureur' }), regel({ kaart_id: 'u' })], bronnen([vlees, kaart('u', { etiketnaam: 'gebakken uien', bevat: ['gluten'] })])).etiket.ingredienten).toEqual(['varkensprocureur', 'gebakken uien (bevat: *gluten*)']);
+    });
+    it('kant-en-klaar ingekocht: de lijst van de leverancier, zonder de naam er nog eens omheen', () => {
+        const een = (over: Partial<Productkaart>) => berekenEtiket([regel({ kaart_id: 'k' })], bronnen([kaart('k', over)])).etiket;
+        const salade = een({ etiketnaam: 'boerensalade', ingredienten: 'ei 40%, mayonaise (raapolie, EIgeel, MOSTERD), zout', bevat: ['ei', 'mosterd'] });
+        expect(salade).toEqual({ ingredienten: ['*ei* 40%', '*mayonaise* (raapolie, *eigeel*, *mosterd*)', 'zout'], allergenen: ['ei', 'mosterd'] });
+        expect(controleerEtiket(salade)).toBeNull();
+        /* De naam noemt mosterd, de lijst niet: dan moet het er alsnog bij. */
+        const dressing = een({ etiketnaam: 'mosterddressing', ingredienten: 'water, olie', bevat: ['mosterd'] });
+        expect(dressing.ingredienten).toEqual(['water', 'olie', 'bevat: *mosterd*']);
+        expect(controleerEtiket(dressing)).toBeNull();
+        expect(een({ etiketnaam: 'bavette' })).toEqual({ ingredienten: ['bavette'], allergenen: ['geen'] });
+    });
+    it('je eigen saus in een potje: wat erin zit, en een tweede product zet de namen terug', () => {
+        const b = bronnen([vlees, kaart('zout'), saus], [[7, 'Huissaus', [regel({ kaart_id: 'saus' }), regel({ kaart_id: 'zout' })]]]);
+        expect(berekenEtiket([regel({ component_id: 7 })], b).ingredienten).toEqual(['*honing-mosterdsaus* (water, *mosterdzaad*, *melkeiwit*)', 'zout']);
+        expect(berekenEtiket([regel({ kaart_id: 'varkensprocureur' }), regel({ component_id: 7 })], b).ingredienten[1]).toMatch(/^huissaus \(/);
+    });
+    it('niet bevestigd blijft tegenhouden, ook bij één product', () => {
+        const u = berekenEtiket([regel({ kaart_id: 'saus' })], bronnen([{ ...saus, bevestigd: false }]));
+        expect([u.compleet, u.mist[0]?.waarom, u.bevat]).toEqual([false, 'niet_bevestigd', ['melk', 'mosterd']]);
     });
     it('een receptuur in zichzelf loopt niet vast', () => {
         const rec: [number, string, Onderdeel[]][] = [[1, 'A', [regel({ component_id: 2 })]], [2, 'B', [regel({ component_id: 1 })]]];
@@ -89,7 +109,8 @@ describe('etiketStand', () => {
         expect(etiketStand(o, u, { ingredienten: [], allergenen: [] }).stand).toBe('klaar');
         expect(etiketStand(o, u, u.etiket).stand).toBe('klopt');
         expect(etiketStand(o, u, { ingredienten: [], allergenen: ['melk', 'mosterd'] }).stand).toBe('anders');
-        expect(etiketStand([], berekenEtiket([], bronnen([])), { ingredienten: [], allergenen: ['mosterd'] }).stand).toBe('geen_receptuur');
+        expect(etiketStand([], berekenEtiket([], bronnen([])), { ingredienten: [], allergenen: ['mosterd'] }).stand).toBe('hand');
+        expect(etiketStand([], berekenEtiket([], bronnen([])), { ingredienten: [], allergenen: [] }).stand).toBe('geen_receptuur');
         const half = [regel({ naam: 'x' })];
         expect(etiketStand(half, berekenEtiket(half, bronnen([])), { ingredienten: [], allergenen: [] }).stand).toBe('mist');
     });

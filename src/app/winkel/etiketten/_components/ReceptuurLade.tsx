@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowUp, CircleAlert, Plus, TriangleAlert, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, CircleAlert, PackageCheck, Plus, TriangleAlert, X } from 'lucide-react';
 import Button from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import Drawer from '@/app/verkoop/webshop/_components/Drawer';
@@ -15,7 +15,8 @@ import { Label, Rij } from '@/components/werkblad/Werkblad';
 import { MAX_INGREDIENTEN_TEKENS } from '@/lib/winkel/opGewicht';
 import { berekenEtiket, etiketStand, type Onderdeel } from '@/lib/etiket/berekenen';
 import { bronnenVan, leesGram, type Bouwsteen, type EtiketData, type EtiketProduct } from '@/lib/etiket/gegevens';
-import { bewaarReceptuur, zoekInkoop, type InkoopTreffer } from '../actions';
+import { artikelSleutel } from '@/lib/etiket/inkoop';
+import { bewaarReceptuur, zoekInkoop, type InkoopUitslag } from '../actions';
 import KaartLade, { type KaartBegin } from './KaartLade';
 import { meldGevolg } from './melden';
 import { STAND, mistZin } from './stand';
@@ -51,7 +52,9 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
     const begin = (product ?? bouwsteen)!.onderdelen;
     const [regels, setRegels] = useState<Regel[]>(() => begin.map(maak));
     const [zoek, setZoek] = useState('');
-    const [inkoop, setInkoop] = useState<{ voor: string; l: InkoopTreffer[] } | null>(null);
+    const [inkoop, setInkoop] = useState<({ voor: string; fout: string | null } & InkoopUitslag) | null>(null);
+    /** Alle gevonden artikelen tonen, niet alleen de eerste tien. Geldt voor één zoekwoord. */
+    const [alleVoor, setAlleVoor] = useState<string | null>(null);
     /** Voor welke regel kies je een product? null = een nieuwe regel. */
     const [kiesVoor, setKiesVoor] = useState<number | null>(null);
     const [kaart, setKaart] = useState<{ begin: KaartBegin; regel: number | null } | null>(null);
@@ -70,8 +73,8 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
         if (term.length < 3) return;
         let weg = false;
         const t = setTimeout(async () => {
-            const r = await zoekInkoop(term).catch(() => ({ error: '' }));
-            if (!weg) setInkoop({ voor: term, l: 'data' in r ? r.data : [] });
+            const r = await zoekInkoop(term).catch(() => ({ error: 'Geen verbinding. Zoeken bij de groothandel lukt nu niet.' }));
+            if (!weg) setInkoop('data' in r ? { voor: term, fout: null, ...r.data } : { voor: term, fout: r.error, treffers: [], meer: false });
         }, 300);
         return () => { weg = true; clearTimeout(t); };
     }, [term]);
@@ -80,9 +83,12 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
     const kaarten = term ? data.kaarten.filter((k) => past(`${k.naam} ${k.etiketnaam}`)).slice(0, 8) : [];
     const zelf = term ? data.bouwstenen.filter((b) => b.zelf && b.id !== bouwsteen?.id && past(b.naam)).slice(0, 6) : [];
     const heeftKaart = new Set(data.kaarten.flatMap((k) => (k.supplier_product_id ? [k.supplier_product_id] : [])));
+    const heeftArtikel = new Set(data.kaarten.flatMap((k) => artikelSleutel(k) ?? []));
     const bouwKaart = new Set(data.kaarten.flatMap((k) => (k.component_id ? [k.component_id] : [])));
     const ingekocht = term ? data.bouwstenen.filter((b) => !b.zelf && !bouwKaart.has(b.id) && past(b.naam)).slice(0, 6) : [];
-    const groothandel = inkoop?.voor === term ? inkoop.l.filter((i) => !heeftKaart.has(i.id)).slice(0, 10) : [];
+    const uitslag = inkoop?.voor === term ? inkoop : null;
+    const gevonden = (uitslag?.treffers ?? []).filter((i) => !heeftKaart.has(i.id) && !heeftArtikel.has(artikelSleutel(i) ?? ''));
+    const groothandel = alleVoor === term ? gevonden : gevonden.slice(0, 10);
 
     function kies(deel: Pick<Onderdeel, 'naam' | 'kaart_id' | 'component_id'>, voor = kiesVoor) {
         setRegels((l) => (voor == null ? [...l, maak({ gram: null, ...deel })] : l.map((r) => (r.sleutel === voor ? { ...r, ...deel } : r))));
@@ -94,6 +100,13 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
         setKiesVoor(r.sleutel); setZoek(r.naam); zoekRef.current?.focus();
     }
     const nieuwBegin = (b: KaartBegin) => setKaart({ begin: b, regel: kiesVoor });
+    /* Kant-en-klaar ingekocht: één kaart is het hele product. Heb je die al, dan pakken we die. */
+    function koopZoIn() {
+        const naam = product!.naam.trim().toLowerCase();
+        const al = data.kaarten.find((k) => k.naam.trim().toLowerCase() === naam);
+        if (al) kies({ naam: al.etiketnaam, kaart_id: al.id, component_id: null }, null);
+        else setKaart({ begin: { naam: product!.naam }, regel: null });
+    }
     const schuif = (i: number, naar: number) => setRegels((l) => { const n = [...l]; const [r] = n.splice(i, 1); n.splice(naar, 0, r!); return n; });
 
     function bewaar(zet: boolean) {
@@ -152,7 +165,13 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
 
                 <div className="et-blok">
                     <span className="kf-eyebrow">Wat zit erin?</span>
-                    {regels.length === 0 && <p className="et-stil">Nog niets. Zoek hieronder het eerste product, bijvoorbeeld het vlees.</p>}
+                    {regels.length === 0 && product && (
+                        <>
+                            <Button type="button" variant="ghost" icon={<PackageCheck size={16} />} onClick={koopZoIn}>Dit koop ik zo in</Button>
+                            <p className="et-stil">Voor wat je kant-en-klaar verkoopt, zoals kaas of een salade. De ingrediënten van de leverancier komen er dan direct op. Maak je het zelf? Zoek hieronder wat erin gaat.</p>
+                        </>
+                    )}
+                    {regels.length === 0 && !product && <p className="et-stil">Nog niets. Zoek hieronder het eerste product.</p>}
                     {regels.map((r, i) => {
                         const s = gebruiktIn(r);
                         return (
@@ -164,8 +183,8 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
                                     <i>g</i>
                                 </label>
                                 <span className="et-knoppen">
-                                    {!alleGram && <Button type="button" size="icon" variant="ghost" disabled={i === 0} aria-label={`${r.naam} omhoog`} onClick={() => schuif(i, i - 1)}><ArrowUp size={15} /></Button>}
-                                    {!alleGram && <Button type="button" size="icon" variant="ghost" disabled={i === regels.length - 1} aria-label={`${r.naam} omlaag`} onClick={() => schuif(i, i + 1)}><ArrowDown size={15} /></Button>}
+                                    {!alleGram && regels.length > 1 && <Button type="button" size="icon" variant="ghost" disabled={i === 0} aria-label={`${r.naam} omhoog`} onClick={() => schuif(i, i - 1)}><ArrowUp size={15} /></Button>}
+                                    {!alleGram && regels.length > 1 && <Button type="button" size="icon" variant="ghost" disabled={i === regels.length - 1} aria-label={`${r.naam} omlaag`} onClick={() => schuif(i, i + 1)}><ArrowDown size={15} /></Button>}
                                     <Button type="button" size="icon" variant="ghost" aria-label={`${r.naam} weghalen`} onClick={() => { setRegels((l) => l.filter((x) => x.sleutel !== r.sleutel)); if (kiesVoor === r.sleutel) setKiesVoor(null); }}><X size={15} /></Button>
                                 </span>
                             </div>
@@ -187,9 +206,18 @@ export default function ReceptuurLade({ data, product, bouwsteen, onClose, onKla
                             {kaarten.map((k) => <Rij key={k.id} titel={<>{k.naam}</>} sub={<>{k.bevestigd ? 'Bevestigd' : 'Nog niet bevestigd'}{k.leverancier ? ` · ${k.leverancier}` : ''}</>} onClick={() => kies({ naam: k.etiketnaam, kaart_id: k.id, component_id: null })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />)}
                             {zelf.length > 0 && <h4>Zelfgemaakt</h4>}
                             {zelf.map((b) => <Rij key={b.id} titel={<>{b.naam}</>} onClick={() => kies({ naam: b.naam, kaart_id: null, component_id: b.id })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />)}
-                            {ingekocht.length + groothandel.length > 0 && <h4>Koop je in, nog geen kaart</h4>}
-                            {ingekocht.map((b) => <Rij key={`b${b.id}`} titel={<>{b.naam}</>} sub={<>Uit je bouwstenen</>} onClick={() => nieuwBegin({ naam: b.naam, component_id: b.id })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />)}
+                            {ingekocht.length > 0 && <h4>Uit je bouwstenen, nog geen kaart</h4>}
+                            {ingekocht.map((b) => <Rij key={`b${b.id}`} titel={<>{b.naam}</>} onClick={() => nieuwBegin({ naam: b.naam, component_id: b.id })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />)}
+                            {term.length >= 3 && <h4>Catalogus van je groothandel</h4>}
                             {groothandel.map((g) => <Rij key={g.id} titel={<>{g.naam}</>} sub={<>{[g.leverancier, g.artikelnummer].filter(Boolean).join(' · ') || 'Groothandel'}</>} onClick={() => nieuwBegin({ naam: g.naam, leverancier: g.leverancier, artikelnummer: g.artikelnummer, supplier_product_id: g.id, bron_url: g.url, bron_soort: g.url ? 'productpagina' : null })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />)}
+                            {groothandel.length < gevonden.length && <Rij titel={<>Toon er nog {gevonden.length - groothandel.length}</>} onClick={() => setAlleVoor(term)} rechts={<ChevronDown size={16} aria-hidden="true" />} pijl={false} />}
+                            {term.length >= 3 && (!uitslag || uitslag.fout || gevonden.length === 0 || (uitslag.meer && groothandel.length === gevonden.length)) && (
+                                <p className="et-stil et-uitleg" role="status">
+                                    {!uitslag ? 'Zoeken…' : uitslag.fout ? uitslag.fout
+                                        : gevonden.length === 0 ? (uitslag.treffers.length ? 'Wat hier gevonden is, staat al bij jouw producten.' : 'Niets gevonden. Het merk staat vaak niet in de naam. Zoek op wat het is, of op het artikelnummer van je factuur.')
+                                        : 'Er zijn er nog meer. Typ een woord erbij om te verfijnen.'}
+                                </p>
+                            )}
                             <h4>Staat het er niet bij?</h4>
                             <Rij titel={<>Nieuw product: {term}</>} onClick={() => nieuwBegin({ naam: term })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />
                             {kiesVoor == null && <Rij titel={<>Alleen opschrijven: {term}</>} sub={<>Product kies je later</>} onClick={() => kies({ naam: term, kaart_id: null, component_id: null })} rechts={<Plus size={16} aria-hidden="true" />} pijl={false} />}

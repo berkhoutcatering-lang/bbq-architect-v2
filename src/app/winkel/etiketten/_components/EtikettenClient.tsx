@@ -12,7 +12,7 @@ import Button from '@/components/Button';
 import { FilterChips, Label, Leeg, Lijst, Melding, Rij, Tabs, Tafel, Werkbalk, Werkblad, WerkbladKop } from '@/components/werkblad/Werkblad';
 import { allergenenTekst } from '@/lib/etiket/allergenen';
 import { berekenEtiket, type EtiketStand } from '@/lib/etiket/berekenen';
-import { bronnenVan, etiketRegels, type EtiketData } from '@/lib/etiket/gegevens';
+import { bronnenVan, etiketRegels, type EtiketData, type EtiketProduct, type EtiketRegel } from '@/lib/etiket/gegevens';
 import KaartLade, { type KaartBegin } from './KaartLade';
 import ReceptuurLade from './ReceptuurLade';
 import { STAND } from './stand';
@@ -25,7 +25,9 @@ type Filter = 'sticker' | 'doen' | 'alle';
 type Lade = { soort: 'product'; id: string } | { soort: 'bouwsteen'; id: number } | { soort: 'kaart'; begin: KaartBegin } | null;
 
 /** Wat jou nodig heeft staat bovenaan. */
-const VOLGORDE: EtiketStand[] = ['fout', 'klaar', 'mist', 'anders', 'geen_receptuur', 'klopt'];
+const VOLGORDE: EtiketStand[] = ['fout', 'klaar', 'mist', 'geen_receptuur', 'anders', 'hand', 'klopt'];
+/** Wat er nu op staat, in een paar woorden. */
+const staatErop = (p: EtiketProduct) => (p.allergenen[0] === 'geen' ? 'geen allergenen' : p.allergenen.join(', ') || 'ingrediënten, geen allergenen genoemd');
 const telt = (n: number, een: string, meer: string) => `${n} ${n === 1 ? een : meer}`;
 
 export default function EtikettenClient({ data, openProductId = null, startTab = 'etiketten' }: { data: EtiketData; openProductId?: string | null; startTab?: Tab }) {
@@ -44,12 +46,15 @@ export default function EtikettenClient({ data, openProductId = null, startTab =
     }, [data]);
 
     const past = (...s: (string | null)[]) => zoek.trim().toLowerCase().split(/\s+/).every((w) => s.filter(Boolean).join(' ').toLowerCase().includes(w));
-    const moet = (s: EtiketStand) => s === 'fout' || s === 'klaar' || s === 'mist';
-    const inFilter = (r: (typeof regels)[number], f: Filter) => f === 'alle' || (f === 'doen' ? moet(r.stand) : r.product.opGewicht || r.product.onderdelen.length > 0);
+    /* Een leeg etiket is pas werk als de weegschaal er een sticker van print. */
+    const isLeeg = (r: EtiketRegel) => r.stand === 'geen_receptuur' && r.product.opGewicht;
+    const moet = (r: EtiketRegel) => r.stand === 'fout' || r.stand === 'klaar' || r.stand === 'mist' || isLeeg(r);
+    const inFilter = (r: (typeof regels)[number], f: Filter) => f === 'alle' || (f === 'doen' ? moet(r) : r.product.opGewicht || r.product.onderdelen.length > 0);
     /* Zoeken gaat altijd door alle producten heen. */
     const lijst = regels.filter((r) => (zoek.trim() ? past(r.product.naam) : inFilter(r, filter)));
     const fout = regels.filter((r) => r.stand === 'fout');
     const klaar = regels.filter((r) => r.stand === 'klaar');
+    const leeg = regels.filter(isLeeg);
     const nakijken = data.kaarten.filter((k) => !k.bevestigd);
     const kaarten = data.kaarten.filter((k) => past(k.naam, k.etiketnaam, k.leverancier)).sort((a, b) => Number(a.bevestigd) - Number(b.bevestigd) || a.naam.localeCompare(b.naam, 'nl'));
     const zelf = data.bouwstenen.filter((b) => b.zelf && past(b.naam));
@@ -69,7 +74,7 @@ export default function EtikettenClient({ data, openProductId = null, startTab =
                     punten: [
                         { lead: 'Ingekocht.', text: 'Elk product krijgt één keer een kaart met de ingrediënten en allergenen van de verpakking. Jij bevestigt die.' },
                         { lead: 'Zelfgemaakt.', text: 'Een rub of saus die je zelf maakt, met de producten die erin gaan.' },
-                        { lead: 'Etiketten.', text: 'Per winkelproduct kies je wat erin zit. Mist er iets, dan staat dat erbij en komt er niets op het etiket.' },
+                        { lead: 'Etiketten.', text: 'Per winkelproduct kies je wat erin zit, of dat je het zo inkoopt. Mist er iets, dan staat dat erbij en komt er niets op het etiket.' },
                         { lead: 'Andere saus?', text: 'Pas je een kaart of recept aan, dan verandert het etiket mee. Een etiket dat je zelf invulde blijft staan. Stickers die al geplakt zijn houden hun tekst.' },
                     ],
                 }}
@@ -80,6 +85,7 @@ export default function EtikettenClient({ data, openProductId = null, startTab =
                     fout.length > 0 && { titel: `Op ${telt(fout.length, 'etiket mist', 'etiketten missen')} een allergeen`, sub: fout.slice(0, 3).map((r) => `${r.product.naam}: ${r.ontbreekt.join(', ')}`).join(' · '), onClick: () => { naar('etiketten'); setFilter('doen'); } },
                     klaar.length > 0 && { titel: `${telt(klaar.length, 'etiket is', 'etiketten zijn')} klaar om erop te zetten`, sub: klaar.slice(0, 3).map((r) => r.product.naam).join(', '), onClick: () => { naar('etiketten'); setFilter('doen'); } },
                     nakijken.length > 0 && { titel: `${telt(nakijken.length, 'product wacht', 'producten wachten')} op jouw bevestiging`, sub: nakijken.slice(0, 3).map((k) => k.naam).join(', '), onClick: () => naar('ingekocht') },
+                    leeg.length > 0 && { titel: `${telt(leeg.length, 'sticker', 'stickers')} zonder ingrediënten en allergenen`, sub: 'Kies per product wat erin zit, of dat je het zo inkoopt.', onClick: () => { naar('etiketten'); setFilter('doen'); } },
                 ]} />
             )}
 
@@ -92,7 +98,7 @@ export default function EtikettenClient({ data, openProductId = null, startTab =
                 {tab === 'etiketten' && !zoek.trim() && (
                     <FilterChips<Filter> actief={filter} onKies={setFilter} opties={[
                         { id: 'sticker', label: 'Met sticker', aantal: regels.filter((r) => inFilter(r, 'sticker')).length },
-                        { id: 'doen', label: 'Te doen', aantal: regels.filter((r) => moet(r.stand)).length },
+                        { id: 'doen', label: 'Te doen', aantal: regels.filter(moet).length },
                         { id: 'alle', label: 'Alle producten', aantal: regels.length },
                     ]} />
                 )}
@@ -104,7 +110,8 @@ export default function EtikettenClient({ data, openProductId = null, startTab =
                         <Rij key={r.product.id} titel={r.product.naam} onClick={() => setLade({ soort: 'product', id: r.product.id })}
                             sub={r.stand === 'fout' ? `Mist op het etiket: ${r.ontbreekt.join(', ')}`
                                 : r.stand === 'mist' ? `Mist nog: ${r.uitkomst.mist.slice(0, 2).map((m) => m.naam).join(', ')}${r.uitkomst.mist.length > 2 ? ` en nog ${r.uitkomst.mist.length - 2}` : ''}`
-                                : r.stand === 'geen_receptuur' ? (r.product.ingredienten.length || r.product.allergenen.length ? 'Etiket met de hand ingevuld' : 'Kies wat erin zit')
+                                : r.stand === 'geen_receptuur' ? 'Er staat nog niets op'
+                                : r.stand === 'hand' ? `Staat erop: ${staatErop(r.product)}`
                                 : r.uitkomst.etiket.allergenen.join(', ') || null}
                             rechts={<Label toon={STAND[r.stand].toon}>{STAND[r.stand].label}</Label>} />
                     ))}

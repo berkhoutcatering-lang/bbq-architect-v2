@@ -7,6 +7,7 @@ export const STAND: Record<EtiketStand, { label: string; toon: LabelToon }> = {
     klaar: { label: 'Klaar voor etiket', toon: 'info' },
     anders: { label: 'Zelf ingevuld', toon: 'merk' },
     klopt: { label: 'Klopt', toon: 'goed' },
+    hand: { label: 'Zelf ingevuld', toon: 'merk' },
     geen_receptuur: { label: 'Nog leeg', toon: 'stil' },
 };
 

@@ -7,7 +7,7 @@
  *   receptuur (zelfgemaakt)   →  regel in een receptuur  →  etiket
  */
 import { allergeenInWoord, allergenenTekst, gedektDoor, markeer, ordenAllergenen, nietInTekst, sporenTekst } from './allergenen';
-import { MAX_INGREDIENTEN_TEKENS } from '@/lib/winkel/opGewicht';
+import { MAX_INGREDIENTEN_TEKENS, leesIngredienten } from '@/lib/winkel/opGewicht';
 
 /** Een ingekocht product met wat er op de verpakking staat. */
 export interface Productkaart {
@@ -77,12 +77,17 @@ export function opGewicht<T extends { gram: number | null }>(regels: readonly T[
     return [...regels].map((r, i) => ({ r, i })).sort((a, b) => b.r.gram! - a.r.gram! || a.i - b.i).map((x) => x.r);
 }
 
-interface Deel { tekst: string; mist: Mist[]; bevat: { woord: string; uit: string }[]; kan: { woord: string; uit: string }[] }
+/**
+ * tekst  = als onderdeel tussen andere: "honing-mosterdsaus (water, *mosterd*)".
+ * regels = als het hele product hieruit bestaat: "water", "*mosterd*". De naam
+ *          staat dan al boven aan de sticker.
+ */
+interface Deel { tekst: string; regels: string[]; mist: Mist[]; bevat: { woord: string; uit: string }[]; kan: { woord: string; uit: string }[] }
 
 function leesOnderdelen(onderdelen: readonly Onderdeel[], bronnen: Bronnen, via: string | null, pad: readonly number[]): Deel[] {
     return opGewicht(onderdelen).map((o): Deel => {
         const mis = (waarom: Mist['waarom'], naam = o.naam): Deel => ({
-            tekst: naam, mist: [{ naam, waarom, via, kaart_id: o.kaart_id, component_id: o.component_id }], bevat: [], kan: [],
+            tekst: naam, regels: [naam], mist: [{ naam, waarom, via, kaart_id: o.kaart_id, component_id: o.component_id }], bevat: [], kan: [],
         });
         if (o.component_id != null) {
             const r = bronnen.recepturen.get(o.component_id);
@@ -90,7 +95,7 @@ function leesOnderdelen(onderdelen: readonly Onderdeel[], bronnen: Bronnen, via:
             if (pad.includes(o.component_id) || pad.length >= MAX_DIEPTE) return mis('kring', r.naam);
             const delen = leesOnderdelen(r.onderdelen, bronnen, r.naam, [...pad, o.component_id]);
             return {
-                tekst: `${r.naam.toLowerCase()} (${delen.map((d) => d.tekst).join(', ')})`,
+                tekst: `${r.naam.toLowerCase()} (${delen.map((d) => d.tekst).join(', ')})`, regels: samen(delen),
                 mist: delen.flatMap((d) => d.mist), bevat: delen.flatMap((d) => d.bevat), kan: delen.flatMap((d) => d.kan),
             };
         }
@@ -99,11 +104,16 @@ function leesOnderdelen(onderdelen: readonly Onderdeel[], bronnen: Bronnen, via:
         const lijst = k.ingredienten?.trim();
         const naam = k.etiketnaam.trim() || k.naam;
         /* Noemt de tekst een allergeen niet bij naam (worcestersaus met vis), dan zetten we het erachter: het hoort leesbaar op de sticker. */
-        const stil = nietInTekst(`${naam} ${lijst ?? ''}`, k.bevat);
-        const erbij = allergenenTekst(k.bevat.filter((w) => stil.some((g) => gedektDoor(w, [g])))).join(', ');
-        const binnen = [lijst, erbij && `bevat: ${erbij}`].filter(Boolean).join('; ');
+        const erbij = (tekst: string) => {
+            const stil = nietInTekst(tekst, k.bevat);
+            const woorden = allergenenTekst(k.bevat.filter((w) => stil.some((g) => gedektDoor(w, [g])))).join(', ');
+            return woorden && `bevat: ${woorden}`;
+        };
+        const binnen = [lijst, erbij(`${naam} ${lijst ?? ''}`)].filter(Boolean).join('; ');
+        /* Hier telt de naam niet mee: die staat niet in de lijst. */
+        const los = [lijst || naam, erbij(lijst || naam)].filter(Boolean).join(', ');
         return {
-            tekst: markeer(binnen ? `${naam} (${binnen})` : naam, k.bevat),
+            tekst: markeer(binnen ? `${naam} (${binnen})` : naam, k.bevat), regels: leesIngredienten(markeer(los, k.bevat)),
             mist: k.bevestigd ? [] : [{ naam: k.naam, waarom: 'niet_bevestigd', via, kaart_id: k.id, component_id: null }],
             /* Ook van een kaart die nog niet bevestigd is: liever te vroeg gewaarschuwd dan te laat. */
             bevat: k.bevat.map((woord) => ({ woord, uit: naam })),
@@ -111,6 +121,9 @@ function leesOnderdelen(onderdelen: readonly Onderdeel[], bronnen: Bronnen, via:
         };
     });
 }
+
+/** Bestaat het uit maar één ding, dan is het dat ding: kant-en-klare salade, of je eigen saus in een potje. */
+const samen = (delen: readonly Deel[]) => (delen.length === 1 ? delen[0]!.regels : delen.map((d) => d.tekst));
 
 export function berekenEtiket(onderdelen: readonly Onderdeel[], bronnen: Bronnen, zelf: number | null = null): EtiketUitkomst {
     const delen = leesOnderdelen(onderdelen, bronnen, null, zelf == null ? [] : [zelf]);
@@ -126,7 +139,7 @@ export function berekenEtiket(onderdelen: readonly Onderdeel[], bronnen: Bronnen
         allergeen, uit: [...new Set(delen.flatMap((d) => d.bevat).filter((b) => b.woord === allergeen).map((b) => b.uit))],
     }));
     const sporen = sporenTekst(kanBevatten);
-    const ingredienten = [...delen.map((d) => d.tekst), ...(delen.length && sporen ? [sporen] : [])];
+    const ingredienten = [...samen(delen), ...(delen.length && sporen ? [sporen] : [])];
     const tekens = ingredienten.join(', ').length;
     const teLang = tekens > MAX_INGREDIENTEN_TEKENS;
     const compleet = onderdelen.length > 0 && mist.length === 0;
@@ -143,11 +156,13 @@ export function berekenEtiket(onderdelen: readonly Onderdeel[], bronnen: Bronnen
 
 /* ── Hoe staat het etiket ervoor? ────────────────────────────────────────── */
 
-export type EtiketStand = 'geen_receptuur' | 'mist' | 'klaar' | 'klopt' | 'anders' | 'fout';
+export type EtiketStand = 'geen_receptuur' | 'hand' | 'mist' | 'klaar' | 'klopt' | 'anders' | 'fout';
 
 const gelijk = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
+ * geen_receptuur = er staat nog niets op en je koos nog niets.
+ * hand  = je koos nog niets, maar er staat al iets op dat je zelf invulde.
  * fout  = op het etiket mist een allergeen dat er volgens je producten in zit.
  * anders = je vulde het etiket zelf anders in, maar er mist geen allergeen.
  */
@@ -158,7 +173,7 @@ export function etiketStand(
     /* Met een ingrediëntenlijst drukt de kassa alleen die af, niet de regel "Bevat:". */
     const zichtbaar = nu.ingredienten.length ? gemarkeerdeWoorden(nu.ingredienten.join(', ')) : nu.allergenen.join(', ').toLowerCase();
     const ontbreekt = leeg ? [] : allergenenTekst(u.bevat).filter((a) => !staatErop(a, zichtbaar));
-    if (onderdelen.length === 0) return { stand: 'geen_receptuur', ontbreekt: [] };
+    if (onderdelen.length === 0) return { stand: leeg ? 'geen_receptuur' : 'hand', ontbreekt: [] };
     if (ontbreekt.length) return { stand: 'fout', ontbreekt };
     if (!u.compleet) return { stand: 'mist', ontbreekt: [] };
     if (gelijk(nu.ingredienten, u.etiket.ingredienten) && gelijk(nu.allergenen, u.etiket.allergenen)) return { stand: 'klopt', ontbreekt: [] };
