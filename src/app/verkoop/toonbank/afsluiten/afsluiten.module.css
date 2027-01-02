@@ -1,0 +1,16 @@
+.rij { display:grid; gap:10px; padding:14px 16px; border-top:1px solid var(--border); font-size:14px; line-height:1.55; overflow-wrap:anywhere; }
+.rij p { margin:0; }
+.kop { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 14px; }
+.kop strong { font-size:15px; color:var(--text); }
+.stil { color:var(--muted); }
+.rij a { color:var(--brand); text-decoration:underline; text-underline-offset:3px; }
+.koppel { display:grid; gap:10px; color:var(--text); }
+.koppel p { margin:0; }
+.balk { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; }
+.balk input { flex:1 1 190px; min-width:0; max-width:100%; min-height:44px; padding:9px 12px; border-radius:10px; background:var(--card-solid); border:1px solid var(--border); color:var(--text); font:inherit; }
+.bonnen { list-style:none; margin:0; padding:0; display:grid; }
+.bonnen li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; padding:10px 0; border-top:1px solid var(--border); }
+.bonnen li > div:first-child { flex:1 1 220px; min-width:0; }
+.bonnen li > div:first-child > div { color:var(--muted); }
+.zelfde { margin-left:8px; color:var(--brand); font-size:13px; }
+.zeker { flex:1 1 100%; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; outline-offset:4px; }
