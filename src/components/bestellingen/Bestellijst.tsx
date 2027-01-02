@@ -18,6 +18,9 @@ import { dagNaam } from '@/lib/planning/planning';
 import { welkeStapNodig, type OphaalKeuze } from '@/lib/winkel/ophalen';
 import s from './bestellijst.module.css';
 
+/** Oude bestellingen afsluiten met de kassabon die er al is. */
+const AFSLUITEN = '/verkoop/toonbank/afsluiten';
+
 export interface BestelActies {
     /** Geeft terug wat er eerst nagekeken moet worden (allergieslot), of null als het gelukt is. */
     zetKlaar: (b: Bestelling, klaar: boolean, nagekeken?: boolean) => Promise<string[] | null>;
@@ -56,7 +59,7 @@ function Tijd({ b, zet }: { b: Bestelling; zet: BestelActies['zetTijd'] }) {
 }
 
 /** De stappen bij het meegeven: leeftijd, betalen, meegeven. Dezelfde volgorde als in de webshop. */
-function Meegeven({ b, acties, dicht }: { b: Bestelling; acties: BestelActies; dicht: () => void }) {
+function Meegeven({ b, acties, eerder, dicht }: { b: Bestelling; acties: BestelActies; eerder?: boolean; dicht: () => void }) {
     const [keuze, setKeuze] = useState<OphaalKeuze>({});
     const [bezig, setBezig] = useState(false);
     const stap = welkeStapNodig(b.ophaal, keuze);
@@ -78,9 +81,10 @@ function Meegeven({ b, acties, dicht }: { b: Bestelling; acties: BestelActies; d
                 </>
             ) : stap === 'rest' ? (
                 <>
-                    <span><b>{formatEur(b.ophaal.rest_cents / 100)} betalen.</b> Reken je af op de kassa? Doe het daar, dan staat hij hier vanzelf op opgehaald.</span>
+                    <span><b>{formatEur(b.ophaal.rest_cents / 100)} betalen.</b> {eerder ? 'Al op de kassa aangeslagen? Kies dan niet Pin of Contant: dat telt dubbel.' : 'Reken je af op de kassa? Doe het daar, dan staat hij hier vanzelf op opgehaald.'}</span>
                     <Button className={s.doe} loading={bezig} onClick={() => verder({ ...keuze, restMethode: 'pin' })}>Pin</Button>
                     <Button className={s.doe} disabled={bezig} onClick={() => verder({ ...keuze, restMethode: 'contant' })}>Contant</Button>
+                    {eerder && b.ophaal.betaalwijze === 'bij_afhalen' && <Link className={s.prijs} href={`${AFSLUITEN}?zoek=${encodeURIComponent(b.nummer)}`}>Staat al op een kassabon</Link>}
                 </>
             ) : (
                 <>
@@ -148,7 +152,7 @@ function Rij({ b, acties, eerder, vandaag }: { b: Bestelling; acties: BestelActi
                     )}
             </span>
             {nakijken && !b.staatKlaar && <Nakijken b={b} punten={nakijken} bezig={bezig} ja={() => void zet(true, true)} dicht={() => setNakijken(null)} />}
-            {mee && <Meegeven b={b} acties={acties} dicht={() => setMee(false)} />}
+            {mee && <Meegeven b={b} acties={acties} eerder={eerder} dicht={() => setMee(false)} />}
         </li>
     );
 }
@@ -200,6 +204,7 @@ export default function Bestellijst({ lijst, vandaag, fout, vol, acties, opnieuw
                         {lijst.eerder.length} van afgelopen week niet afgevinkt<ChevronDown aria-hidden data-open={eerder || undefined} />
                     </Button>
                     {eerder && <ul>{lijst.eerder.map((b) => <Rij key={b.sleutel} b={b} acties={acties} eerder vandaag={vandaag} />)}</ul>}
+                    {eerder && <Link href={AFSLUITEN} className={s.prijs}>Alle oude bestellingen die nog open staan</Link>}
                 </>
             )}
         </section>
